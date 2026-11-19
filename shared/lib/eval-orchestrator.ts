@@ -52,6 +52,7 @@ import {
   attachPhaseDurations,
   attachStageOutcomes,
   attachTraceId,
+  attachAttemptLineage,
   enrichTrainingMetadata,
 } from './eval-record-builder.ts';
 import { loadFeatureOutcomeDiagnostics } from './feature-outcome-consumer.ts';
@@ -483,6 +484,7 @@ export async function runEvaluation(options: EvalOptions): Promise<EvalRecord> {
     record.outcomes.success = finalizeEvalSuccess(record, { repoDir });
   }
   attachPhaseDurations(record, phaseDurations);
+  attachAttemptLineage(record, stageArtifacts.attemptLineage);
 
   // Pre-populate stageOutcomes so buildTaskDescriptor can embed them in the descriptor.
   // enrichTrainingMetadata calls attachStageOutcomes again as part of its comprehensive

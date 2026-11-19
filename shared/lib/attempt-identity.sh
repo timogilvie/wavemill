@@ -13,6 +13,13 @@
 #       save_task_state; never derived from a head, timestamp or session, and
 #       never recomputed by a reader (`MINTED_ID_PATTERN` in
 #       `@hokusai/core`/`sdk-task-cost/contract.ts`).
+#   attempt_identity_mint_stage_attempt_ref <issue> <stage> [state_file]
+#       Prints the SDK task_attempt/v1 stage-attempt ref JSON (HOK-3476) for a
+#       fresh launch of <issue>'s <stage>, under the row's already-minted
+#       sdkRunId — the shell boundary's twin of TS projectStageAttempt(),
+#       called once per launch, before the child starts. Prints nothing (rc
+#       0) when the row or its sdkRunId can't be resolved; the caller then
+#       records the launch with unknown lineage rather than failing it.
 #   task_run_id <issue> [state_file]
 #       Prints the row's runId (empty for legacy rows / missing rows).
 #   task_settled_outcome <issue> [state_file]
@@ -64,6 +71,16 @@ attempt_identity_mint_sdk_id() {
     ref="${hex:0:8}-${hex:8:4}-4${hex:13:3}-a${hex:17:3}-${hex:20:12}"
   fi
   printf '%s\n' "$ref" | tr 'A-Z' 'a-z'
+}
+
+attempt_identity_mint_stage_attempt_ref() {
+  local issue="${1:-}" stage="${2:-}" state_file="${3:-${STATE_FILE:-}}" sdk_run_id
+  [[ -n "$issue" && -n "$stage" && -n "$state_file" && -f "$state_file" ]] || return 0
+  command -v jq >/dev/null 2>&1 || return 0
+  sdk_run_id="$(jq -r --arg i "$issue" '.tasks[$i].sdkRunId // empty' "$state_file" 2>/dev/null || true)"
+  [[ -n "$sdk_run_id" ]] || return 0
+  jq -nc --arg task "$issue" --arg run "$sdk_run_id" --arg stageAttempt "$(attempt_identity_mint_sdk_id)" \
+    '{task_id: $task, run_id: $run, stage_attempt_id: $stageAttempt}'
 }
 
 task_run_id() {

@@ -240,6 +240,16 @@
     "reviewExecutedIdentity": {
       "$ref": "#/$defs/ReviewExecutedIdentitySet"
     },
+    "attemptLineage": {
+      "type": "object",
+      "description": "SDK task_attempt/v1 run/stage-attempt refs minted at each stage's launch (HOK-3476), keyed by stage. A missing stage key means that stage's lineage is unknown, never fabricated.",
+      "additionalProperties": false,
+      "properties": {
+        "planning": { "$ref": "#/$defs/TaskAttemptRef" },
+        "coding": { "$ref": "#/$defs/TaskAttemptRef" },
+        "review": { "$ref": "#/$defs/TaskAttemptRef" }
+      }
+    },
     "prUrl": {
       "type": "string",
       "format": "uri",
@@ -5777,6 +5787,16 @@
         "substantiveAnalysis"
       ],
       "additionalProperties": false
+    },
+    "TaskAttemptRef": {
+      "type": "object",
+      "description": "SDK task_attempt/v1 identity ref minted by attempt-identity.ts (HOK-3476).",
+      "additionalProperties": true,
+      "properties": {
+        "task_id": { "type": "string" },
+        "run_id": { "type": "string" },
+        "stage_attempt_id": { "type": "string" }
+      }
     }
   }
 }

@@ -2,19 +2,24 @@
  * Tests for attempt-identity.ts (HOK-3373 legacy run id; HOK-3476 SDK
  * task_attempt/v1 projection).
  */
-import { describe, it } from 'node:test';
+import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   isSameRunId,
   mintAttemptEntityId,
   mintRunId,
   projectRunAttempt,
   projectStageAttempt,
+  resolveLaunchAttemptRef,
   runIdIssue,
   runIdStartedAt,
   taskAttemptRef,
 } from './attempt-identity.ts';
 import { MINTED_ID_PATTERN, validateTaskAttemptRef } from './sdk-task-cost/contract.ts';
+import { buildWorkflowState } from '../../tests/lib/task-builder.ts';
 
 // ────────────────────────────────────────────────────────────────
 // Legacy run id (HOK-3373) — unchanged, kept alongside the SDK projection.
@@ -175,5 +180,70 @@ describe('taskAttemptRef', () => {
 
   it('rejects an unminted runId', () => {
     assert.throws(() => taskAttemptRef({ taskId: 'HOK-9999', runId: 'legacy-label-not-a-uuid' }));
+  });
+});
+
+describe('resolveLaunchAttemptRef', () => {
+  let repoDir: string;
+
+  beforeEach(() => {
+    repoDir = mkdtempSync(join(tmpdir(), 'resolve-launch-attempt-ref-'));
+    mkdirSync(join(repoDir, '.wavemill'), { recursive: true });
+  });
+
+  afterEach(() => {
+    rmSync(repoDir, { recursive: true, force: true });
+  });
+
+  function seedTask(taskId: string, sdkRunId?: string): void {
+    const state = buildWorkflowState({
+      [taskId]: {
+        slug: 'resolve-launch-attempt-ref',
+        phase: 'coding',
+        worktree: join(repoDir, 'worktrees', 'resolve-launch-attempt-ref'),
+        branch: `task/resolve-launch-attempt-ref`,
+        ...(sdkRunId ? { sdkRunId } : {}),
+      },
+    });
+    writeFileSync(join(repoDir, '.wavemill', 'workflow-state.json'), JSON.stringify(state));
+  }
+
+  it('mints a stage attempt under the task row sdkRunId', () => {
+    const sdkRunId = mintAttemptEntityId();
+    seedTask('HOK-9999', sdkRunId);
+    const ref = resolveLaunchAttemptRef({ repoDir, taskId: 'HOK-9999', stage: 'coding' });
+    assert.ok(ref);
+    assert.equal(ref?.task_id, 'HOK-9999');
+    assert.equal(ref?.run_id, sdkRunId);
+    assert.ok(ref?.stage_attempt_id);
+    assert.doesNotThrow(() => validateTaskAttemptRef(ref!));
+  });
+
+  it('two launches of the same stage mint distinct stage attempts under the same run', () => {
+    const sdkRunId = mintAttemptEntityId();
+    seedTask('HOK-9999', sdkRunId);
+    const a = resolveLaunchAttemptRef({ repoDir, taskId: 'HOK-9999', stage: 'coding' });
+    const b = resolveLaunchAttemptRef({ repoDir, taskId: 'HOK-9999', stage: 'coding' });
+    assert.notEqual(a?.stage_attempt_id, b?.stage_attempt_id);
+    assert.equal(a?.run_id, b?.run_id);
+  });
+
+  it('returns undefined — never throws — when the task row has no sdkRunId yet', () => {
+    seedTask('HOK-9999');
+    assert.equal(resolveLaunchAttemptRef({ repoDir, taskId: 'HOK-9999', stage: 'coding' }), undefined);
+  });
+
+  it('returns undefined — never throws — when the task row cannot be found', () => {
+    seedTask('HOK-9999', mintAttemptEntityId());
+    assert.equal(resolveLaunchAttemptRef({ repoDir, taskId: 'HOK-0000', stage: 'coding' }), undefined);
+  });
+
+  it('returns undefined — never throws — when workflow-state.json is absent', () => {
+    const emptyRepo = mkdtempSync(join(tmpdir(), 'resolve-launch-attempt-ref-empty-'));
+    try {
+      assert.equal(resolveLaunchAttemptRef({ repoDir: emptyRepo, taskId: 'HOK-9999', stage: 'coding' }), undefined);
+    } finally {
+      rmSync(emptyRepo, { recursive: true, force: true });
+    }
   });
 });

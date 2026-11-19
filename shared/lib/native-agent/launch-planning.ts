@@ -87,6 +87,7 @@ import {
 import { loadPricingTable } from '../pricing/model-pricing.ts';
 import { priceUsageUsd } from '../sdk-task-cost/price-overrides.ts';
 import { buildAttemptId, nativeLaunchKind, newSessionRef, recordLaunch } from '../session-ownership.ts';
+import { resolveLaunchAttemptRef } from '../attempt-identity.ts';
 import { loopCostLimitUsd, resolveTaskSpendRemainder } from '../task-spend.ts';
 
 const DEFAULT_HELPER_TIMEOUT_MS = 12 * 60 * 1000;
@@ -758,6 +759,7 @@ export async function launchNativePlanning(options: LaunchNativePlanningOptions)
       launchedAt,
       attemptId: buildAttemptId(launchKind, null, launchedAt, launchToken),
       cwd: options.wtDir,
+      attemptRef: resolveLaunchAttemptRef({ repoDir: options.repoDir, taskId: options.issue, stage: 'planning' }),
     });
     const eventStreamPath = resolveSessionEventStreamPath(planningNativeSessionId, options.repoDir);
     const sessionStreamConfig: SessionStreamConfig = {

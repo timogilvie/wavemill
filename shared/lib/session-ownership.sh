@@ -9,15 +9,21 @@
 #   session_ownership_kind_for_launch <launch_phase>
 #       Prints the launch kind: $WAVEMILL_SESSION_KIND when set (remediation
 #       launchers set it), else the normalized phase (planning|coding|review).
-#   session_ownership_append <state_dir> <session_ref> <harness> <kind> <model> [attempt_id] [cwd]
+#   session_ownership_append <state_dir> <session_ref> <harness> <kind> <model> [attempt_id] [cwd] [attempt_ref_json]
 #       Appends one launch row. The stage is derived from the kind exactly like
 #       stageForKind() in the TS module. Fails (rc 1) on an invalid row; never
 #       fails a launch on its own — launch sites call it with `|| true`.
-#   session_ownership_launch_snippet <state_dir> <harness> <kind> <model>
+#       attempt_ref_json (HOK-3476), when non-empty, is the already-minted SDK
+#       task_attempt/v1 ref (attempt_identity_mint_stage_attempt_ref) to carry
+#       as the row's attemptRef; absent/empty means unknown lineage.
+#   session_ownership_launch_snippet <state_dir> <harness> <kind> <model> [issue]
 #       Prints bash for a generated launcher script: it mints the session ref at
 #       *run* time (so a relaunch never reuses a Claude --session-id), appends
 #       the row, and leaves the ref in $WM_SESSION_REF. For codex the ref is
 #       pending:<nonce> and $WM_LAUNCH_NONCE_LINE must prefix the prompt.
+#       issue (HOK-3476), when given, mints the row's SDK attemptRef at
+#       generation time (attempt_identity_mint_stage_attempt_ref against
+#       $STATE_FILE) and bakes it into the generated append call.
 #
 # Row format is pinned against the TS reader by
 # shared/lib/session-ownership.test.ts (shell twin cases).
@@ -26,6 +32,12 @@ if [[ -n "${WAVEMILL_SESSION_OWNERSHIP_SH_LOADED:-}" ]]; then
   return 0
 fi
 WAVEMILL_SESSION_OWNERSHIP_SH_LOADED=1
+
+# HOK-3476: attempt_identity_mint_stage_attempt_ref() mints the SDK ref a
+# launch row carries. Sourced here (not only via wavemill-common.sh) so this
+# module works regardless of load order in a caller's own sourcing chain.
+# shellcheck source=attempt-identity.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/attempt-identity.sh"
 
 SESSION_OWNERSHIP_FILE=".session-ownership.jsonl"
 SESSION_OWNERSHIP_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/session-ownership.sh"
@@ -89,11 +101,14 @@ _session_ownership_attempt_id() {
 
 session_ownership_append() {
   local state_dir="${1:-}" session_ref="${2:-}" harness="${3:-}" kind="${4:-}" model="${5:-}"
-  local attempt_id="${6:-}" cwd="${7:-}"
+  local attempt_id="${6:-}" cwd="${7:-}" attempt_ref_json="${8:-}"
   [[ -n "$state_dir" && -n "$session_ref" ]] || return 1
   case "$harness" in claude-code|codex|native) ;; *) return 1 ;; esac
   _session_ownership_valid_kind "$kind" || return 1
   command -v jq >/dev/null 2>&1 || return 1
+  if [[ -n "$attempt_ref_json" ]] && ! jq -e . >/dev/null 2>&1 <<<"$attempt_ref_json"; then
+    attempt_ref_json=""
+  fi
 
   local epoch launched_at stage line
   epoch="$(date -u +%s)"
@@ -107,10 +122,12 @@ session_ownership_append() {
     --arg sessionRef "$session_ref" --arg harness "$harness" --arg kind "$kind" \
     --arg stage "$stage" --arg model "$model" --arg launchedAt "$launched_at" \
     --arg attemptId "$attempt_id" --arg cwd "$cwd" \
+    --argjson attemptRef "${attempt_ref_json:-null}" \
     '{schemaVersion: 1, type: "launch", sessionRef: $sessionRef, harness: $harness, kind: $kind}
      + (if $stage == "" then {} else {stage: $stage} end)
      + {model: $model, launchedAt: $launchedAt, attemptId: $attemptId}
-     + (if $cwd == "" then {} else {cwd: $cwd} end)')" || return 1
+     + (if $cwd == "" then {} else {cwd: $cwd} end)
+     + (if $attemptRef == null then {} else {attemptRef: $attemptRef} end)')" || return 1
 
   mkdir -p "$state_dir" 2>/dev/null || return 1
   # A single short append: concurrent launchers never interleave lines.
@@ -118,13 +135,16 @@ session_ownership_append() {
 }
 
 session_ownership_launch_snippet() {
-  local state_dir="${1:-}" harness="${2:-}" kind="${3:-}" model="${4:-}"
-  local q_lib q_dir q_kind q_model q_harness
+  local state_dir="${1:-}" harness="${2:-}" kind="${3:-}" model="${4:-}" issue="${5:-}"
+  local q_lib q_dir q_kind q_model q_harness q_attempt_ref
   printf -v q_lib '%q' "$SESSION_OWNERSHIP_LIB"
   printf -v q_dir '%q' "$state_dir"
   printf -v q_kind '%q' "$kind"
   printf -v q_model '%q' "$model"
   printf -v q_harness '%q' "$harness"
+  # HOK-3476: mint the SDK attemptRef now, at generation time, for the stage
+  # this kind launches — exactly once per launch, same as the row itself.
+  printf -v q_attempt_ref '%q' "$(attempt_identity_mint_stage_attempt_ref "$issue" "$(_session_ownership_stage_for_kind "$kind")")"
   cat <<SNIPPET
 # HOK-3328: record this session before the harness starts.
 source $q_lib
@@ -141,7 +161,7 @@ SNIPPET
   fi
   [[ -n "$state_dir" ]] || return 0
   cat <<SNIPPET
-session_ownership_append $q_dir "\$WM_SESSION_REF" $q_harness $q_kind $q_model "" "\$PWD" \\
+session_ownership_append $q_dir "\$WM_SESSION_REF" $q_harness $q_kind $q_model "" "\$PWD" $q_attempt_ref \\
   || echo "[wavemill] warning: session ownership row not recorded" >&2
 SNIPPET
 }

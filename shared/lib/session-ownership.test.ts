@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
@@ -32,7 +32,8 @@ import {
   stageForKind,
   type SessionOwnershipRow,
 } from './session-ownership.ts';
-import { projectRunAttempt, projectStageAttempt } from './attempt-identity.ts';
+import { mintAttemptEntityId, projectRunAttempt, projectStageAttempt } from './attempt-identity.ts';
+import { buildWorkflowState } from '../../tests/lib/task-builder.ts';
 
 const SHELL_TWIN = join(dirname(fileURLToPath(import.meta.url)), 'session-ownership.sh');
 const cleanups: Array<() => void> = [];
@@ -277,6 +278,59 @@ session_ownership_append "$DIR" "sess-4" claude-code bogus m "" "" || echo rejec
     assert.match(ref, /^pending:/);
     assert.equal(extractLaunchNonce(nonceLine), ref.slice('pending:'.length));
     assert.equal(readFileSync(join(codexDir, SESSION_OWNERSHIP_FILE), 'utf8').includes(ref), true);
+  });
+
+  // protects (HOK-3476): the shell boundary's mint of the SDK stage-attempt
+  // ref going stale, or silently returning something when it must stay quiet.
+  it('attempt_identity_mint_stage_attempt_ref mints under the row sdkRunId, else prints nothing', () => {
+    const stateDir = tempDir();
+    const stateFile = join(stateDir, 'workflow-state.json');
+    const sdkRunId = mintAttemptEntityId();
+    writeFileSync(stateFile, JSON.stringify(buildWorkflowState({
+      'HOK-9999': { slug: 'shell-attempt-ref', phase: 'coding', worktree: join(stateDir, 'wt'), branch: 'task/shell-attempt-ref', sdkRunId },
+    })));
+    const refJson = shell('attempt_identity_mint_stage_attempt_ref HOK-9999 coding "$STATE_FILE"', { STATE_FILE: stateFile });
+    const ref = JSON.parse(refJson);
+    assert.deepEqual(ref, { task_id: 'HOK-9999', run_id: sdkRunId, stage_attempt_id: ref.stage_attempt_id });
+    assert.match(ref.stage_attempt_id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+
+    assert.equal(shell('attempt_identity_mint_stage_attempt_ref HOK-0000 coding "$STATE_FILE"', { STATE_FILE: stateFile }).trim(), '');
+    const noRunStateFile = join(stateDir, 'no-run-state.json');
+    writeFileSync(noRunStateFile, JSON.stringify(buildWorkflowState({
+      'HOK-8888': { slug: 'no-run', phase: 'coding', worktree: join(stateDir, 'wt2'), branch: 'task/no-run' },
+    })));
+    assert.equal(shell('attempt_identity_mint_stage_attempt_ref HOK-8888 coding "$STATE_FILE"', { STATE_FILE: noRunStateFile }).trim(), '');
+  });
+
+  // protects (HOK-3476): appendOwnershipRow's SDK ref validation diverging
+  // from the shell twin's, so a bash-minted ref passes the shell but the TS
+  // reader silently drops it as malformed.
+  it('session_ownership_append carries a well-formed attemptRef and drops a malformed one', () => {
+    const dir = tempDir();
+    const ref = { task_id: 'HOK-9999', run_id: mintAttemptEntityId(), stage_attempt_id: mintAttemptEntityId() };
+    shell(`session_ownership_append "$DIR" "sess-1" claude-code coding claude-opus-4-7 "" "" '${JSON.stringify(ref)}'`, { DIR: dir });
+    shell(`session_ownership_append "$DIR" "sess-2" claude-code coding claude-opus-4-7 "" "" 'not-json'`, { DIR: dir });
+    const rows = readOwnershipRows(dir);
+    assert.deepEqual(rows[0].attemptRef, ref);
+    assert.equal('attemptRef' in rows[1], false);
+  });
+
+  // protects (HOK-3476): the generated launcher never actually carrying the
+  // mint through to the row claude-code/codex sessions are recorded under.
+  it('launch snippet bakes the SDK attemptRef in when given an issue with a minted run', () => {
+    const stateDir = tempDir();
+    const sdkRunId = mintAttemptEntityId();
+    const stateFile = join(stateDir, 'workflow-state.json');
+    writeFileSync(stateFile, JSON.stringify(buildWorkflowState({
+      'HOK-9999': { slug: 'shell-launch-ref', phase: 'coding', worktree: join(stateDir, 'wt'), branch: 'task/shell-launch-ref', sdkRunId },
+    })));
+    const dir = tempDir();
+    const snippet = shell(`session_ownership_launch_snippet "$DIR" claude-code coding claude-opus-4-7 HOK-9999`, { DIR: dir, STATE_FILE: stateFile });
+    execFileSync('bash', ['-c', snippet], { env: { ...process.env, STATE_FILE: stateFile } });
+    const row = readOwnershipRows(dir)[0];
+    assert.equal(row.attemptRef?.task_id, 'HOK-9999');
+    assert.equal(row.attemptRef?.run_id, sdkRunId);
+    assert.ok(row.attemptRef?.stage_attempt_id);
   });
 });
 

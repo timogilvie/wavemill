@@ -32,6 +32,7 @@
  * @module attempt-identity
  */
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 import {
   TASK_ATTEMPT_SCHEMA_VERSION,
   validateTaskAttemptLogEntryV1,
@@ -40,6 +41,7 @@ import {
   type TaskAttemptRecordV1,
   type TaskAttemptRef,
 } from './sdk-task-cost/contract.ts';
+import { readWorkflowState } from './workflow-state.ts';
 
 /** Inputs of {@link mintRunId}. */
 export interface MintRunIdArgs {
@@ -218,4 +220,32 @@ export function taskAttemptRef(input: { taskId: string; runId: string; stageAtte
   };
   validateTaskAttemptRef(ref);
   return ref;
+}
+
+/**
+ * Resolve the SDK stage-attempt ref to stamp on one stage launch (HOK-3476):
+ * reads the task's already-minted `sdkRunId` (`save_task_state`) from
+ * `workflow-state.json` and mints a fresh {@link projectStageAttempt} under
+ * it. The single call site every native launcher (`launch-coding.ts`,
+ * `launch-planning.ts`, `review.ts`) and the stage-result CLI use so the
+ * mint logic lives once.
+ *
+ * Never throws: returns `undefined` when the task row or its `sdkRunId`
+ * can't be resolved (no state file, task not found yet, pre-HOK-3476 row),
+ * so the launch still proceeds and records honestly as unknown lineage
+ * instead of failing or fabricating one.
+ */
+export function resolveLaunchAttemptRef(input: {
+  repoDir: string;
+  taskId: string;
+  stage: string;
+}): TaskAttemptRef | undefined {
+  try {
+    const state = readWorkflowState(join(input.repoDir, '.wavemill', 'workflow-state.json'));
+    const sdkRunId = state?.tasks?.[input.taskId]?.sdkRunId;
+    if (typeof sdkRunId !== 'string' || !sdkRunId) return undefined;
+    return projectStageAttempt({ taskId: input.taskId, runId: sdkRunId, stage: input.stage }).ref;
+  } catch {
+    return undefined;
+  }
 }

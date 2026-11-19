@@ -238,6 +238,11 @@
  *   (`request | issue-override | repo-config | default`), so training can
  *   treat a defaulted budget as missing instead of a real constraint.
  *   Additive; legacy records without the field still validate.
+ * - **1.62.0**: HOK-3476 — added optional `attemptLineage` to carry the SDK
+ *   `task_attempt/v1` run/stage-attempt refs (`attempt-identity.ts`) a stage
+ *   launch minted, so compare-prs/Hokusai joins can use concrete attempt
+ *   identity instead of timestamp/head heuristics. Additive; legacy records
+ *   without the field still validate and their lineage reads as unknown.
  * - **1.61.0**: HOK-3495 — retain observed OpenRouter host/billing evidence per owned native turn.
  * - **1.60.0**: HOK-3382 — the model-time budget is named for what it
  *   measures. `budgetExhausted.kind` gains `model_time` and `stopReason`
@@ -262,7 +267,7 @@ import type {
 } from './challenge-execution-contract.ts';
 import type { ChallengeRoutingMeta } from './challenge-comparison.ts';
 import type { ChallengeStage } from './challenge-mode.ts';
-import type { TaskCostSummaryV1 } from './sdk-task-cost/contract.ts';
+import type { TaskCostSummaryV1, TaskAttemptRef } from './sdk-task-cost/contract.ts';
 import type { StageRoutes } from './route-override-record.ts';
 import type { BudgetExhaustedFact } from './native-agent/budget-exhaustion.ts';
 import type { NativeStageTimeSplit } from './native-agent/stage-time-split.ts';
@@ -299,7 +304,7 @@ export interface EvalBudgetExhaustion {
  *
  * @since 1.44.0 added unknown_attribution intervention type (HOK-2894)
  */
-export const SCHEMA_VERSION = '1.61.0';
+export const SCHEMA_VERSION = '1.62.0';
 
 /**
  * Machine-readable exploration source for an eval row.
@@ -2163,6 +2168,18 @@ export interface StageExecutionIdentity {
   };
 }
 
+/**
+ * SDK `task_attempt/v1` refs for the stages a task ran, keyed by stage
+ * (HOK-3476). Each ref is whatever `attempt-identity.ts` minted at that
+ * stage's launch; a missing key means that stage's lineage is unknown, never
+ * a fabricated relation.
+ */
+export interface EvalAttemptLineage {
+  planning?: TaskAttemptRef;
+  coding?: TaskAttemptRef;
+  review?: TaskAttemptRef;
+}
+
 // ────────────────────────────────────────────────────────────────
 // Eval Record
 // ────────────────────────────────────────────────────────────────
@@ -2603,6 +2620,16 @@ export interface EvalRecord {
 
   /** Executed review identities split by orchestration, analysis and remediation. */
   reviewExecutedIdentity?: ReviewExecutedIdentitySet;
+
+  /**
+   * SDK `task_attempt/v1` run/stage-attempt refs carried from each stage's
+   * minted lineage (`attempt-identity.ts`, HOK-3476). Per-stage refs are
+   * absent, never fabricated, when that stage's launch predates this field
+   * or ran through a path not yet migrated.
+   *
+   * @since 1.62.0
+   */
+  attemptLineage?: EvalAttemptLineage;
 
   /**
    * General routing provenance for operator and eval attribution.

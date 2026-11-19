@@ -32,6 +32,8 @@ phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 # Budgets are monitor ticks (passes), not seconds.
 journey_wait_until "$ISSUE" 5  "task launched into planning" phase_is planning
 TASK_RUN_ID="$(journey_task_field "$ISSUE" runId)"
+# HOK-3476: the SDK task_attempt/v1 run id minted alongside runId.
+TASK_SDK_RUN_ID="$(journey_task_field "$ISSUE" sdkRunId)"
 # HOK-3403: a workflow-state writer dies while its owner-stamped lock is held.
 # The real monitor must reclaim it on its next state write and finish the task.
 lock_ready="$JOURNEY_TMP/killed-state-writer.ready"
@@ -58,6 +60,19 @@ journey_assert_landed "$ISSUE"
 for stage in planning coding review ready; do
   journey_assert "$stage completion retains the launched task run" \
     jq -e --arg run "$TASK_RUN_ID" '.runId == $run' "$REPO_DIR/.wavemill/evals/artifacts/$ISSUE/.$stage-result.json"
+done
+# HOK-3476: every real stage launch mints and carries an SDK task_attempt/v1
+# stage-attempt ref through to completion, joinable on the task's sdkRunId —
+# both the stage-result file and its launch's session-ownership row.
+for stage in planning coding review; do
+  journey_assert "$stage result carries an SDK attempt ref under the task's run" \
+    jq -e --arg run "$TASK_SDK_RUN_ID" --arg task "$ISSUE" \
+      '.attemptRef.run_id == $run and .attemptRef.task_id == $task and (.attemptRef.stage_attempt_id | length) > 0' \
+      "$REPO_DIR/.wavemill/evals/artifacts/$ISSUE/.$stage-result.json"
+  journey_assert "$stage launch's ownership row carries the same SDK attempt ref" \
+    jq -es --arg run "$TASK_SDK_RUN_ID" --arg stage "$stage" \
+      '[.[] | select(.type == "launch" and .stage == $stage)] as $rows | ($rows | length) > 0 and all($rows[]; .attemptRef.run_id == $run)' \
+      "$REPO_DIR/.wavemill/evals/artifacts/$ISSUE/.session-ownership.jsonl"
 done
 journey_assert "the happy path creates no retired ledger database" \
   test ! -e "$REPO_DIR/.wavemill/ledger.sqlite"

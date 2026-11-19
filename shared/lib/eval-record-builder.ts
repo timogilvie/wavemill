@@ -50,7 +50,9 @@ import type {
   EvalExecutionEconomics,
   EvalTaskCostSummary,
   EvalTaskScorerResult,
+  EvalAttemptLineage,
 } from './eval-schema.ts';
+import type { TaskAttemptRef } from './sdk-task-cost/contract.ts';
 import { isBudgetSource } from './budget-source.ts';
 import {
   getEffectiveRegistry,
@@ -323,6 +325,32 @@ export function attachReviewExecutedIdentity(
 ): void {
   if (reviewExecutedIdentity) {
     record.reviewExecutedIdentity = reviewExecutedIdentity;
+  }
+}
+
+/**
+ * Attach SDK `task_attempt/v1` run/stage-attempt lineage to an eval record
+ * (HOK-3476), one stage at a time. Pure and null-safe like every other
+ * `attach*` helper here: an absent or `null` ref for a stage is simply left
+ * out of `attemptLineage`, never fabricated from `runId`/timestamps, and
+ * calling this with no refs at all is a no-op.
+ */
+export function attachAttemptLineage(
+  record: EvalRecord,
+  input?: {
+    planning?: TaskAttemptRef | null;
+    coding?: TaskAttemptRef | null;
+    review?: TaskAttemptRef | null;
+  } | null,
+): void {
+  if (!input) return;
+  const lineage: EvalAttemptLineage = { ...record.attemptLineage };
+  for (const stage of ['planning', 'coding', 'review'] as const) {
+    const ref = input[stage];
+    if (ref) lineage[stage] = ref;
+  }
+  if (Object.keys(lineage).length > 0) {
+    record.attemptLineage = lineage;
   }
 }
 

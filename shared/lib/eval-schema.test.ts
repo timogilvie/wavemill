@@ -790,8 +790,10 @@ function validPromptSizeDiagnostic() {
 }
 
 test('SCHEMA_VERSION is bumped for eval schema updates', () => {
-  // HOK-3390 bumped to 1.59.0; HOK-3382 bumped to 1.60.0 for the model-time budget kind.
-  assert.equal(SCHEMA_VERSION, '1.61.0');
+  // HOK-3390 bumped to 1.59.0; HOK-3382 bumped to 1.60.0 for the model-time
+  // budget kind; HOK-3495 bumped to 1.61.0; HOK-3476 bumped to 1.62.0 for
+  // attemptLineage.
+  assert.equal(SCHEMA_VERSION, '1.62.0');
 });
 
 function validReviewIdentitySet() {
@@ -2493,9 +2495,11 @@ test('Wavemill router fields validate and schema stays in parity', () => {
   assert.equal(properties.wavemill_router_scoring?.$ref, '#/$defs/WavemillRouterScoringMetadata');
 });
 
-test('Schema version constant is 1.61.0', () => {
-  // HOK-3390 bumped to 1.59.0; HOK-3382 bumped to 1.60.0 for the model-time budget kind.
-  assert.equal(SCHEMA_VERSION, '1.61.0');
+test('Schema version constant is 1.62.0', () => {
+  // HOK-3390 bumped to 1.59.0; HOK-3382 bumped to 1.60.0 for the model-time
+  // budget kind; HOK-3495 bumped to 1.61.0; HOK-3476 bumped to 1.62.0 for
+  // attemptLineage.
+  assert.equal(SCHEMA_VERSION, '1.62.0');
 });
 
 test('correctionProvenance validates when present and is rejected when malformed (HOK-3321)', () => {

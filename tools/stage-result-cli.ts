@@ -39,6 +39,8 @@ import { join } from 'node:path';
 import { readWorkflowState } from '../shared/lib/workflow-state.ts';
 import { resolveBranchTask } from '../shared/lib/pr-task-resolver.ts';
 import { parseExpectedRunIds } from '../shared/lib/task-settlement.ts';
+import { projectStageAttempt } from '../shared/lib/attempt-identity.ts';
+import type { TaskAttemptRef } from '../shared/lib/sdk-task-cost/contract.ts';
 import { applyReviewAnalysisIdentity } from '../shared/lib/review-analysis-identity.ts';
 import {
   resolveStageExecutedModel,
@@ -124,6 +126,31 @@ function stageRunId(featureDir: string, stage: StageName, status: StageStatus, f
   // on disk. Unscoped/legacy writers still preserve the recorded launch.
   const expected = parseExpectedRunIds(process.env.WAVEMILL_EXPECTED_RUN_ID)?.[resolved.location.taskId];
   return expected ?? (status === 'running' ? resolved.location.task.runId : fallback);
+}
+
+/**
+ * Stamp at launch, mirroring {@link stageRunId}: mints the SDK stage-attempt
+ * ref (HOK-3476) under the task's already-minted `sdkRunId`, through the one
+ * projector (`attempt-identity.ts`). A later transition (non-`running`)
+ * carries the existing ref forward unchanged — never reminted, never
+ * reconstructed from `runId`/timestamps.
+ */
+function stageAttemptRef(featureDir: string, stage: StageName, status: StageStatus, flags: Record<string,string>, existing: StageResult | null): TaskAttemptRef | undefined {
+  const fallback = existing?.attemptRef;
+  if (status !== 'running') return fallback;
+  const ctx = evidenceContext(featureDir, stage);
+  if (!ctx.repoDir || !ctx.branchName) return fallback;
+  const state = readWorkflowState(join(ctx.repoDir, '.wavemill', 'workflow-state.json'));
+  if (!state) return fallback;
+  const resolved = resolveBranchTask(ctx.branchName, state, { site: 'stage-result.launch-attempt-ref' });
+  if (!resolved.location || resolvePath(resolved.location.featureDir) !== resolvePath(featureDir)) return fallback;
+  const sdkRunId = resolved.location.task.sdkRunId;
+  if (typeof sdkRunId !== 'string' || !sdkRunId) return fallback;
+  try {
+    return projectStageAttempt({ taskId: resolved.location.taskId, runId: sdkRunId, stage }).ref;
+  } catch {
+    return fallback;
+  }
 }
 
 /**
@@ -373,6 +400,7 @@ async function main(): Promise<void> {
       stage,
       status,
       runId: stageRunId(featureDir, stage, status, writeFlags, existing),
+      attemptRef: stageAttemptRef(featureDir, stage, status, writeFlags, existing),
       startedAt,
       finishedAt,
       agent: writeFlags['agent'] ?? existing?.agent ?? '',
@@ -423,6 +451,8 @@ async function main(): Promise<void> {
     const status = (patch.status ?? existing?.status ?? 'running') as StageStatus;
     const runId = stageRunId(featureDir, stage, status, updateFlags, existing);
     if (runId !== undefined) patch.runId = runId;
+    const attemptRef = stageAttemptRef(featureDir, stage, status, updateFlags, existing);
+    if (attemptRef !== undefined) patch.attemptRef = attemptRef;
     const hasEvidenceFlag =
       updateFlags['intended-model'] !== undefined
       || updateFlags['executed-model'] !== undefined

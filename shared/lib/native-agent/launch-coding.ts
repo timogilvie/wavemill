@@ -133,6 +133,7 @@ import { getNativeContextManagementConfig, getNativePayloadCaptureConfig } from 
 import { equivalentOpenRouterModelIds, type NormalizedPricing } from '../openrouter-catalog.ts';
 import { logPromptUsage } from '../prompt-registry.ts';
 import { buildAttemptId, nativeLaunchKind, newSessionRef, recordLaunch } from '../session-ownership.ts';
+import { resolveLaunchAttemptRef } from '../attempt-identity.ts';
 import { loopCostLimitUsd, resolveTaskSpendRemainder } from '../task-spend.ts';
 import type { ResourceRef } from '../resource-registry.ts';
 import {
@@ -1262,6 +1263,7 @@ export async function launchNativeCoding(options: LaunchNativeCodingOptions): Pr
       launchedAt,
       attemptId: buildAttemptId(launchKind, null, launchedAt, launchToken),
       cwd: options.wtDir,
+      attemptRef: resolveLaunchAttemptRef({ repoDir: options.repoDir, taskId: options.issue, stage: 'coding' }),
     });
     const eventStreamPath = resolveSessionEventStreamPath(codingNativeSessionId, options.repoDir);
 

@@ -102,6 +102,7 @@ import { equivalentOpenRouterModelIds } from '../openrouter-catalog.ts';
 import { getNativeContextManagementConfig, getNativePayloadCaptureConfig, getNativeReviewTimeoutConfig } from '../config.ts';
 import type { NormalizedPricing } from '../openrouter-catalog.ts';
 import { buildAttemptId, nativeLaunchKind, newSessionRef, recordLaunch } from '../session-ownership.ts';
+import { resolveLaunchAttemptRef } from '../attempt-identity.ts';
 import { loopCostLimitUsd, resolveTaskSpendRemainder } from '../task-spend.ts';
 import {
   buildExecutedIdentity,
@@ -828,6 +829,9 @@ export async function runNativeReview(
     model: resolvedModelId,
     launchedAt,
     attemptId: buildAttemptId(launchKind, null, launchedAt, launchToken),
+    attemptRef: options.issue
+      ? resolveLaunchAttemptRef({ repoDir, taskId: options.issue, stage: 'review' })
+      : undefined,
   });
   const transcriptPath = makeTranscriptPath(repoDir, sessionId);
   const transcriptWriter = new TranscriptWriter({

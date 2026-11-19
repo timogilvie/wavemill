@@ -36,6 +36,8 @@ import {
 } from './route-artifact.ts';
 import { resolveTaskArtifact } from './task-artifact-lookup.ts';
 import type { BudgetSource } from './budget-source.ts';
+import { readStageResultSync } from './stage-result.ts';
+import type { EvalAttemptLineage } from './eval-schema.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -1067,6 +1069,8 @@ export function gatherStageArtifacts(
   stageResultsDir?: string;
   /** Feature slug; locates the live `.session-ownership.jsonl` (HOK-3328). */
   featureSlug?: string;
+  /** SDK task_attempt/v1 refs each stage's launch minted (HOK-3476). */
+  attemptLineage?: EvalAttemptLineage;
 } {
   // Derive feature slug
   const slug = deriveFeatureSlug(branch, issueId, repoDir);
@@ -1101,6 +1105,8 @@ export function gatherStageArtifacts(
     : undefined;
   const routing = loadResolvedModelRouting(repoDir, issueId, slug, worktreePath);
 
+  const stageResultsDir = findStageResultsDir(repoDir, slug, worktreePath, issueId);
+
   return {
     taskPacket,
     planContent,
@@ -1112,9 +1118,26 @@ export function gatherStageArtifacts(
     planningExecutionOutcome: loadPlanningExecutionOutcome(repoDir, slug, issueId, worktreePath),
     phaseDurations: computePhaseDurations(repoDir, slug, worktreePath, issueId),
     executionModel: loadStageExecutionModel(repoDir, slug, worktreePath),
-    stageResultsDir: findStageResultsDir(repoDir, slug, worktreePath, issueId),
+    stageResultsDir,
     featureSlug: slug,
+    attemptLineage: loadAttemptLineage(stageResultsDir),
   };
+}
+
+/**
+ * Read each stage's SDK task_attempt/v1 ref straight off its stage-result
+ * file (HOK-3476) — no re-derivation, no fallback to `runId`/timestamps. A
+ * stage with no result file, or a result written before this field existed,
+ * is simply absent from the returned lineage.
+ */
+function loadAttemptLineage(stageResultsDir: string | undefined): EvalAttemptLineage | undefined {
+  if (!stageResultsDir) return undefined;
+  const lineage: EvalAttemptLineage = {};
+  for (const stage of ['planning', 'coding', 'review'] as const) {
+    const ref = readStageResultSync(stageResultsDir, stage)?.attemptRef;
+    if (ref) lineage[stage] = ref;
+  }
+  return Object.keys(lineage).length > 0 ? lineage : undefined;
 }
 
 const PLANNING_STATUSES = new Set(['running', 'awaiting_user', 'completed', 'aborted', 'failed']);

@@ -14,7 +14,7 @@ import { readRouteLifecycleArtifacts } from './route-artifact.ts';
 import { applyChallengeOverride } from './route-override-record.ts';
 import { convertToRoutingDecision, type RoutingCompleteData } from './eval-context-gatherer.ts';
 import { buildTaskDescriptor } from './task-descriptor-builder.ts';
-import { attachEligibility, attachWorkflowCostMetadata, attachTaskCostSummaries, attachModelIdentityAttribution } from './eval-record-builder.ts';
+import { attachEligibility, attachWorkflowCostMetadata, attachTaskCostSummaries, attachModelIdentityAttribution, attachAttemptLineage } from './eval-record-builder.ts';
 import { getEffectiveRegistry, resolveModelRegistryKey } from './model-registry.ts';
 import { meterWorkflowCost, type MeteredWorkflowCost } from './sdk-task-cost/meter.ts';
 import { fleetCauseForAttempt, readFleetIncidents } from './fleet-incident-correlation.ts';
@@ -109,6 +109,11 @@ export async function prepareTerminalArmFeedback(
     attachWorkflowCostMetadata(recovered, measured);
     attachTaskCostSummaries(recovered, meteredCost.summaries);
     attachModelIdentityAttribution(recovered, registry);
+    attachAttemptLineage(recovered, {
+      planning: ownershipStage === 'planning' ? stageResult?.attemptRef : undefined,
+      coding: ownershipStage === 'coding' ? stageResult?.attemptRef : undefined,
+      review: ownershipStage === 'review' ? stageResult?.attemptRef : undefined,
+    });
     attachEligibility(recovered);
     return { record: recovered, meteredCost, featureDir };
   } catch {

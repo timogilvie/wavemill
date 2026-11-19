@@ -11,6 +11,7 @@ import type { EvalRecord } from './eval-schema.ts';
 import {
   attachEligibility,
   attachAgentType,
+  attachAttemptLineage,
   attachCounterfactualLineage,
   attachEvaluatedPrHeadSha,
   attachAttemptedModel,
@@ -362,6 +363,36 @@ describe('eval-record-builder', () => {
     it('leaves the record untouched when input is null', () => {
       attachCounterfactualLineage(baseRecord, null);
       expect(baseRecord.decision_source).toBeUndefined();
+    });
+  });
+
+  describe('attachAttemptLineage', () => {
+    it('attaches each stage ref under its own key', () => {
+      const coding = { task_id: 'HOK-9999', run_id: 'run-1', stage_attempt_id: 'coding-1' };
+      const review = { task_id: 'HOK-9999', run_id: 'run-1', stage_attempt_id: 'review-1' };
+      attachAttemptLineage(baseRecord, { coding, review });
+      expect(baseRecord.attemptLineage).toEqual({ coding, review });
+    });
+
+    it('leaves an absent stage out instead of fabricating it', () => {
+      const coding = { task_id: 'HOK-9999', run_id: 'run-1', stage_attempt_id: 'coding-1' };
+      attachAttemptLineage(baseRecord, { coding, planning: null, review: undefined });
+      expect(baseRecord.attemptLineage).toEqual({ coding });
+    });
+
+    it('merges into lineage already attached by an earlier stage', () => {
+      const planning = { task_id: 'HOK-9999', run_id: 'run-1', stage_attempt_id: 'planning-1' };
+      const coding = { task_id: 'HOK-9999', run_id: 'run-1', stage_attempt_id: 'coding-1' };
+      attachAttemptLineage(baseRecord, { planning });
+      attachAttemptLineage(baseRecord, { coding });
+      expect(baseRecord.attemptLineage).toEqual({ planning, coding });
+    });
+
+    it('is a no-op when input is null or carries no refs', () => {
+      attachAttemptLineage(baseRecord, null);
+      expect(baseRecord.attemptLineage).toBeUndefined();
+      attachAttemptLineage(baseRecord, {});
+      expect(baseRecord.attemptLineage).toBeUndefined();
     });
   });
 
