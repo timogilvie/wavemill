@@ -60,11 +60,17 @@ state_lock_acquire() {
       owner="$(cat "$lock_path/owner.json" 2>/dev/null || true)"; host="$(process_identity_host)"
       if state_lock_owner_reclaimable "$owner" "$host" && mkdir "$lock_path/.reclaim" 2>/dev/null; then
         current="$(cat "$lock_path/owner.json" 2>/dev/null || true)"
-        if [[ "$current" == "$owner" ]] && state_lock_owner_reclaimable "$current" "$host"; then
-          _state_lock_remove "$lock_path" || rmdir "$lock_path/.reclaim" 2>/dev/null || true
-          continue
+        if [[ "$current" == "$owner" ]]; then
+          if state_lock_owner_reclaimable "$current" "$host"; then
+            # A failed rename can mean this generation was already detached;
+            # never clean .reclaim through lock_path after that attempt,
+            # because a new claimant may now own the path.
+            _state_lock_remove "$lock_path" || true
+            continue
+          fi
+          # The same generation remains, so its reclaim marker is ours to clear.
+          rmdir "$lock_path/.reclaim" 2>/dev/null || true
         fi
-        rmdir "$lock_path/.reclaim" 2>/dev/null || true
       fi
     fi
     attempt=$((attempt + 1)); (( attempt >= max_retries )) && return 1

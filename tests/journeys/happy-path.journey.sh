@@ -46,7 +46,9 @@ done
 kill -KILL "$lock_writer_pid"
 wait "$lock_writer_pid" 2>/dev/null || true
 journey_assert "killed writer left its owner-stamped lock" test -f "$STATE_FILE.lock/owner.json"
-# HOK-3516: several writers race the monitor to reclaim the dead owner's lock.
+# HOK-3516 / REQ-F7: three writers race the monitor after the workflow-state
+# lock holder above was SIGKILLed. The journey must still merge without
+# operator attention, and sampling must never observe an ownerless lock.
 # A sampler watches the lock path throughout; the module's own operations must
 # never leave it as an ownerless directory (the 2026-11-21 incident shape).
 lock_violation="$JOURNEY_TMP/ownerless-lock-violation"
@@ -58,7 +60,7 @@ fakes_spawn bash -c '
     fi
     sleep 0.05
   done' _ "$STATE_FILE.lock" "$lock_violation"
-for waiter in 1 2; do
+for waiter in 1 2 3; do
   fakes_spawn bash -c '
     source "$1"
     for _ in 1 2 3 4 5; do

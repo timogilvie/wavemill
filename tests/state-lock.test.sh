@@ -35,6 +35,29 @@ state_lock_acquire "$lock_foreign" 1 0.01 foreign-holder
 mkdir "$lock_foreign/.reclaim"
 state_lock_release "$lock_foreign"
 [[ ! -e "$lock_foreign" ]] || { echo 'FAIL: foreign .reclaim survived release at the lock path' >&2; exit 1; }
+# HOK-3516: a failed rename must not clean .reclaim through a path that now
+# belongs to a new generation. Replace the rename helper with a controlled
+# competing-detach/claim schedule while exercising the real acquire loop.
+(
+  lock_generation="$TMP/generation.json.lock"
+  mkdir -p "$lock_generation"
+  old_host="$(process_identity_host)"
+  printf '{"pid":99999999,"processStartTime":"gone","host":"%s","acquiredAt":"old","purpose":"old"}\n' "$old_host" > "$lock_generation/owner.json"
+  generation_start=''
+  process_identity_alive() { [[ "$1" == "${BASHPID:-$$}" && "$2" == "$generation_start" ]]; }
+  _state_lock_remove() {
+    local path="$1" new_pid="${BASHPID:-$$}" new_host
+    new_host="$(process_identity_host)"
+    generation_start="$(process_identity_start_time "$new_pid")"
+    command mv "$path" "$TMP/generation-detached"
+    mkdir "$path"
+    printf '{"pid":%s,"processStartTime":"%s","host":"%s","acquiredAt":"new","purpose":"new"}\n' "$new_pid" "$generation_start" "$new_host" > "$path/owner.json"
+    mkdir "$path/.reclaim"
+    return 1
+  }
+  state_lock_acquire "$lock_generation" 3 0.001 generation-race && exit 1
+  [[ -f "$lock_generation/owner.json" && -d "$lock_generation/.reclaim" ]] || exit 1
+) || { echo 'FAIL: failed rename cleanup touched a new lock generation' >&2; exit 1; }
 # HOK-3516: an ownerless directory stays busy at runtime; only startup removes it.
 lock_dirform="$TMP/dirform.json.lock"
 mkdir "$lock_dirform"

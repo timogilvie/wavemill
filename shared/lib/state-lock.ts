@@ -47,7 +47,7 @@ function attemptClaim(lockPath: string, purpose: string): StateLockHandle | null
  * owned to absent in one atomic step; anything a waiter put inside leaves with
  * it. A failed setup or rename must never fall back to removing the lock path.
  */
-function removeLockDirectory(lockPath: string): void {
+function removeLockDirectory(lockPath: string): boolean {
   // A fresh private parent guarantees the rename target never exists, so the
   // rename can never replace an existing path (POSIX permits replacing an
   // empty directory, which would silently discard another claimant's lock).
@@ -55,11 +55,14 @@ function removeLockDirectory(lockPath: string): void {
   try { renameSync(lockPath, join(detachedParent, 'lock')); }
   catch (error) {
     rmSync(detachedParent, { recursive: true, force: true });
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    // Another remover may have detached this generation already. Do not
+    // interpret that as removing whatever generation now occupies lockPath.
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw error;
   }
   // Mutual exclusion was released by the rename; cleanup is best effort.
   try { rmSync(detachedParent, { recursive: true, force: true }); } catch { /* detached */ }
+  return true;
 }
 
 function inspectAndReclaim(lockPath: string): boolean {
@@ -71,14 +74,17 @@ function inspectAndReclaim(lockPath: string): boolean {
   // remove that claimant's directory.
   const reclaimPath = join(lockPath, '.reclaim');
   try { mkdirSync(reclaimPath); } catch { return false; }
-  let removed = false;
-  try {
-    const current = readOwner(lockPath);
-    if (!current || JSON.stringify(current) !== JSON.stringify(owner) || !isOwnerReclaimable(current)) return false;
-    removeLockDirectory(lockPath);
-    removed = true;
-    return true;
-  } finally { if (!removed) rmSync(reclaimPath, { recursive: true, force: true }); }
+  const current = readOwner(lockPath);
+  if (!current || JSON.stringify(current) !== JSON.stringify(owner) || !isOwnerReclaimable(current)) {
+    // Clean only while the same generation still occupies the path. Once a
+    // rename has been attempted, reclaimPath may name a different generation.
+    const stillCurrent = readOwner(lockPath);
+    if (stillCurrent && JSON.stringify(stillCurrent) === JSON.stringify(owner)) {
+      rmSync(reclaimPath, { recursive: true, force: true });
+    }
+    return false;
+  }
+  return removeLockDirectory(lockPath);
 }
 
 function sleepSync(ms: number): void { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
