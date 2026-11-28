@@ -1,8 +1,8 @@
 {
   "name": "workflow-state",
   "schemaPath": "shared/schemas/workflow-task.schema.json",
-  "schemaSha256": "387331b57bcac38edaea3ae0f38d744f482c08029977b723365ff39444a4ef8d",
-  "codeSha256": "4b1cfedf01c5cb9b9ca665e909dc84be7bc8c40d6d6ba0224ad411cedd7a2d07",
+  "schemaSha256": "044a727937755227f7cc46fb430fab1045219ff478e7a952a81c23b2a9ce0545",
+  "codeSha256": "c7a5cc13ae4032bfbb2d61d0b50c6dd3bea6e6ce2629bd86236604149a7ed416",
   "ajvOptions": {
     "allErrors": true,
     "strict": false
