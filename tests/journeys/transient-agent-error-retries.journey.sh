@@ -56,8 +56,8 @@ journey_assert "PR #1 merged into $JOURNEY_INTEGRATION_BRANCH" \
   test "$(fakes_gh_pr_field 1 baseRefName)" = "$JOURNEY_INTEGRATION_BRANCH"
 journey_assert "exactly two coding launches (one injected error, one recovery)" \
   test "$(journey_agent_launch_count "$ISSUE" coding)" = "2"
-journey_assert "the injected error became a shared failed-stage result" \
-  test "$(mill_log_count "Native coding failed (native-unclassified)")" = "1"
+journey_assert "the injected error followed the shared bounded-retry policy" \
+  test "$(mill_log_count "Native coding failed (native-unclassified, retryable)")" = "1"
 journey_assert "task reached merge without operator attention" \
   test "$(journey_task_field "$ISSUE" status)" != "error"
 journey_assert "zero operator touches beyond the workflow's plan approval" \
