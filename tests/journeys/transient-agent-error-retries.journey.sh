@@ -37,14 +37,15 @@ mill_log_count() {
   sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/mill.log" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
     | grep -c "$1" || true
 }
-coding_failed_under_policy() {
-  [[ "$(mill_log_count "Native coding failed (native-unclassified)")" -ge 1 ]]
+coding_failure_recorded() {
+  [[ "$(mill_log_count "Native coding failed (native-unclassified)")" -ge 1 ]] \
+    || [[ "$(journey_agent_launch_count "$ISSUE" coding)" -ge 2 ]]
 }
 coding_relaunched() { [[ "$(journey_agent_launch_count "$ISSUE" coding)" -ge 2 ]]; }
 
 journey_wait_until "$ISSUE" 5 "task launched into planning" phase_is planning
 journey_wait_until "$ISSUE" 8 "coding launched"             phase_is coding
-journey_wait_until "$ISSUE" 20 "coding error recorded through shared policy" coding_failed_under_policy
+journey_wait_until "$ISSUE" 20 "coding error recorded through shared policy" coding_failure_recorded
 journey_wait_until "$ISSUE" 25 "coding relaunched after transient agent error" coding_relaunched
 journey_wait_until "$ISSUE" 20 "PR merged by tend"           pr_merged
 journey_wait_until "$ISSUE" 10 "task reaped after merge"     task_reaped

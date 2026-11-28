@@ -51,7 +51,7 @@ journey_wait_until "$ISSUE" 90  "task reaped after merge"          task_reaped
 
 recovery_lines() {
   sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "Found PR #1 for errored task" || true
+    | grep -c "Found PR #1 for errored task (updating state)" || true
 }
 
 echo ""
