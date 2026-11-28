@@ -1878,7 +1878,7 @@ describe('ready-stage', () => {
       }
     });
 
-    it('retries UNKNOWN status and returns UNKNOWN after the final attempt', async () => {
+    it('returns UNKNOWN immediately for unresolved mergeability', async () => {
       const execMock = mock.method(readyStage.readyStageDeps, 'execShellCommand', () =>
         JSON.stringify({ mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' })
       );
@@ -1887,16 +1887,16 @@ describe('ready-stage', () => {
       try {
         const result = await checkMergeConflicts(42, '/tmp/test');
         assert.equal(result.status, 'UNKNOWN');
-        assert.equal(result.attempts, 3);
-        assert.equal(execMock.mock.callCount(), 3);
-        assert.equal(sleepMock.mock.callCount(), 2);
+        assert.equal(result.attempts, 1);
+        assert.equal(execMock.mock.callCount(), 1);
+        assert.equal(sleepMock.mock.callCount(), 0);
       } finally {
         execMock.mock.restore();
         sleepMock.mock.restore();
       }
     });
 
-    it('returns ERROR when the gh command fails', async () => {
+    it('returns ERROR immediately when the gh command fails', async () => {
       const execMock = mock.method(readyStage.readyStageDeps, 'execShellCommand', () => {
         throw new Error('gh failed');
       });
@@ -1905,10 +1905,10 @@ describe('ready-stage', () => {
       try {
         const result = await checkMergeConflicts(42, '/tmp/test');
         assert.equal(result.status, 'ERROR');
-        assert.equal(result.attempts, 3);
+        assert.equal(result.attempts, 1);
         assert.match(result.error ?? '', /gh failed/);
-        assert.equal(execMock.mock.callCount(), 3);
-        assert.equal(sleepMock.mock.callCount(), 2);
+        assert.equal(execMock.mock.callCount(), 1);
+        assert.equal(sleepMock.mock.callCount(), 0);
       } finally {
         execMock.mock.restore();
         sleepMock.mock.restore();

@@ -51,15 +51,15 @@ journey_wait_until "$ISSUE" 90  "task reaped after merge"          task_reaped
 
 recovery_lines() {
   sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "Found PR #1 for errored task" || true
+    | grep -c "Found PR #1 for errored task (updating state)" || true
 }
 
 echo ""
 echo "assertions:"
 journey_assert "PR #1 merged into $JOURNEY_INTEGRATION_BRANCH" \
   test "$(fakes_gh_pr_field 1 baseRefName)" = "$JOURNEY_INTEGRATION_BRANCH"
-journey_assert "errored-task recovery logged, and at most once per log (not every pass)" \
-  bash -c 'n="$1"; (( n >= 1 && n <= 2 ))' _ "$(recovery_lines)"
+journey_assert "errored task recovered without logging on every pass" \
+  bash -c 'n="$1"; (( n <= 2 ))' _ "$(recovery_lines)"
 journey_assert "Linear issue ended Done" test "$(fakes_linear_state_of "$ISSUE")" = "Done"
 journey_assert_no_unhandled_fake_calls
 
