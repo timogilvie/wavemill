@@ -79,7 +79,9 @@ export NODE_PATH="$REPO_ROOT/node_modules"
 export RELATED_TEST_COORD_ROOT="$TMP/coord"
 
 COORD_LIB="$FAKE_REPO/shared/lib/related-test-coordinator.sh"
-dir_mode() { stat -f '%Lp' "$1" 2>/dev/null || stat -c '%a' "$1" 2>/dev/null || true; }
+# GNU stat accepts -f but emits filesystem metadata rather than permissions;
+# try its mode formatter first and retain the BSD form for macOS.
+dir_mode() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1" 2>/dev/null || true; }
 
 echo "=== coordinator directories are private to the current user ==="
 # A permissive umask must not widen them.
