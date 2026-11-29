@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# HOK-3529: model both outcomes of the final ordinary finding/fix verification.
+# HOK-3529 hand-authored regression fixture (not a production replay): model
+# both outcomes of the final ordinary finding/fix verification.
 run_file="$FEATURE_DIR/.journey-review-runs"
 run=0
 [[ -f "$run_file" ]] && run="$(cat "$run_file")"
