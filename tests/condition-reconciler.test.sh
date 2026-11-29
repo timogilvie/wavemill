@@ -112,11 +112,14 @@ reconcile
 assert_eq "retain: the consumed operator event does not expire the new verdict" "yes" "$(held)"
 
 new_fixture
+# A frozen clock: the deadline is exact, however slow the host is.
+CLOCK=1800000000
+mill_clock_now() { echo "$CLOCK"; }
 record_retain
-mill_clock_now() { echo $(( $(date +%s) + 599 )); }
+CLOCK=$(( CLOCK + 599 ))
 reconcile
 assert_eq "retain: before the recheck deadline the verdict stands" "yes" "$(held)"
-mill_clock_now() { echo $(( $(date +%s) + 601 )); }
+CLOCK=$(( CLOCK + 1 ))
 reconcile
 assert_eq "retain: the recheck deadline expires the verdict" "no" "$(held)"
 mill_clock_now() { date +%s; }
