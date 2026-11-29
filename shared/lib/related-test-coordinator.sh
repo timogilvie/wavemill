@@ -28,10 +28,27 @@ related_tests_init() {
 }
 
 related_tests_claim_worktree() {
-  local wait_seconds="$1" deadline owner_pid
+  local wait_seconds="$1" deadline owner_pid observed_owner=0
   deadline=$((SECONDS + wait_seconds))
   while (( SECONDS <= deadline )); do
+    # Once this caller has observed an owner, its published result wins over a
+    # new claim. This closes the release/result handoff race: the owner writes
+    # the result before releasing its lock, but a follower can otherwise miss
+    # both the failed claim and the disappearing owner.json and start again.
+    if (( observed_owner )) && [[ -f "$RELATED_OWNER_RESULT" ]]; then
+      RELATED_FOLLOWER_STATUS="$(cat "$RELATED_OWNER_RESULT")"
+      echo "[run-related] followed the existing worktree run (exit $RELATED_FOLLOWER_STATUS)"
+      return 2
+    fi
     if state_lock_acquire "$RELATED_WORKTREE_LOCK" 1 0 "related-test-run"; then
+      # The previous owner can publish and release after the result check
+      # above. Re-check while holding the lock before clearing its handoff.
+      if (( observed_owner )) && [[ -f "$RELATED_OWNER_RESULT" ]]; then
+        RELATED_FOLLOWER_STATUS="$(cat "$RELATED_OWNER_RESULT")"
+        state_lock_release "$RELATED_WORKTREE_LOCK" || true
+        echo "[run-related] followed the existing worktree run (exit $RELATED_FOLLOWER_STATUS)"
+        return 2
+      fi
       RELATED_OWNED=1
       # A result belongs to exactly one owner generation. Remove a previous
       # result before this owner starts so an interrupted owner cannot let a
@@ -39,6 +56,7 @@ related_tests_claim_worktree() {
       rm -f "$RELATED_OWNER_RESULT"
       return 0
     fi
+    observed_owner=1
     if [[ -f "$RELATED_WORKTREE_LOCK/owner.json" ]]; then
       owner="$(cat "$RELATED_WORKTREE_LOCK/owner.json" 2>/dev/null || true)"
       owner_pid="$(jq -r '.pid // empty' <<< "$owner" 2>/dev/null || true)"

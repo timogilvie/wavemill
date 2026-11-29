@@ -273,7 +273,19 @@ for row in "${SELECTED_LINES[@]}"; do [[ "$(cut -f2 <<< "$row")" == journeys ]] 
 if [[ "$HAS_JOURNEYS" -eq 1 || ${#SELECTED_LINES[@]} -ge 10 ]]; then
   if ! related_tests_acquire_heavy_slot "$RELATED_MAX_HEAVY" "$RELATED_LOCK_WAIT"; then related_tests_finish 1; exit 1; fi
 fi
-trap 'status=$?; related_tests_finish "$status"' EXIT INT TERM
+cleanup_related_tests() {
+  local status="$1"
+  related_tests_finish "$status"
+}
+on_related_test_interrupt() {
+  local status="$1"
+  trap - EXIT
+  cleanup_related_tests "$status"
+  exit "$status"
+}
+trap 'status=$?; cleanup_related_tests "$status"' EXIT
+trap 'on_related_test_interrupt 130' INT
+trap 'on_related_test_interrupt 143' TERM
 
 # Group entries by runner.
 NODE_TEST_FILES=()
