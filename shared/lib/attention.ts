@@ -9,8 +9,9 @@
  *   | Item kind                    | Source (owner)                                                   |
  *   |------------------------------|------------------------------------------------------------------|
  *   | `approve-plan`               | `.planning-result.json` awaiting_user + `.plan-packet-hash` that |
- *   |                              | names the current packet bytes (HOK-3253), or a planning         |
- *   |                              | out-of-scope rejection asking for re-approval                    |
+ *   |                              | names the current packet bytes (HOK-3253) and is not approved    |
+ *   |                              | `automatic` (HOK-3471), or a planning out-of-scope rejection     |
+ *   |                              | asking for re-approval                                           |
  *   | `answer-agent`               | task-progress `blockingPrompt` / agent-own `agentState` (HOK-3101)|
  *   | `resolve-blocked-completion` | `.coding-blocked-completion.json` / `.coding-uncommitted-output.json` |
  *   | `operator-decision`          | `.needs-attention` basis `operator-decision:<code>` (HOK-3360)   |
@@ -168,6 +169,13 @@ export interface AttentionPlanningInput {
   planApproved: boolean;
   recordedPacketHash: string | null;
   currentPacketHash: string | null;
+  /**
+   * The approver `.plan-packet-hash` records for an accepted approval
+   * (HOK-3471): `automatic` when the mill approved it, `human` otherwise
+   * (legacy records without the field), null when not approved. Optional so
+   * older callers keep compiling; absent reads as null.
+   */
+  recordedApprover?: 'human' | 'automatic' | null;
   reapprovalReason: string | null;
   rejection: {
     reason: string | null;
@@ -320,7 +328,9 @@ function approvePlanItem(input: AttentionTaskInput, nowMs: number): AttentionIte
   // i.e. the recorded binding names the packet bytes on disk.
   const bindingCurrent = Boolean(planning.recordedPacketHash)
     && planning.recordedPacketHash === planning.currentPacketHash;
-  const awaiting = planning.resultStatus === 'awaiting_user' && planning.planPresent && bindingCurrent;
+  // HOK-3471: the mill already approved this binding; nobody is being asked.
+  const autoApproved = bindingCurrent && planning.recordedApprover === 'automatic';
+  const awaiting = planning.resultStatus === 'awaiting_user' && planning.planPresent && bindingCurrent && !autoApproved;
   if (!awaiting && !rejection) return null;
 
   const evidence: AttentionEvidence[] = [];
@@ -668,7 +678,7 @@ export function readAttentionMarker(featureDir: string): AttentionMarkerInput | 
 export function readPlanningInput(featureDir: string): AttentionPlanningInput {
   const resultPath = getResultFilePath(featureDir, 'planning');
   const result = readJson<{ status?: string; finishedAt?: string; startedAt?: string }>(resultPath);
-  const binding = readJson<{ packetHash?: string }>(join(featureDir, '.plan-packet-hash'));
+  const binding = readJson<{ packetHash?: string; approvedAt?: string; approver?: string }>(join(featureDir, '.plan-packet-hash'));
   const rejectionPath = join(featureDir, '.planning-rejected.json');
   const rejected = readJson<{
     reason?: string;
@@ -692,6 +702,7 @@ export function readPlanningInput(featureDir: string): AttentionPlanningInput {
     planApproved: existsSync(join(featureDir, '.plan-approved')),
     recordedPacketHash: typeof binding?.packetHash === 'string' && binding.packetHash ? binding.packetHash : null,
     currentPacketHash: currentPacketHash(featureDir),
+    recordedApprover: binding?.approvedAt ? (binding.approver === 'automatic' ? 'automatic' : 'human') : null,
     reapprovalReason,
     rejection: rejected
       ? {

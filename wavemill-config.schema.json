@@ -146,10 +146,31 @@
                 "planningMode": {
                     "type": "string",
                     "enum": [
-                        "interactive"
+                        "interactive",
+                        "auto-low-risk"
                     ],
                     "default": "interactive",
-                    "description": "How to handle the planning phase. Interactive planning launches a dedicated planning phase in tmux before implementation."
+                    "description": "How plans are approved. interactive: every plan waits for a person. auto-low-risk (HOK-3471): the mill approves a plan whose packet selects Risk: Low, is within the taskSize limits, and predicts no planAutoApproval.corePaths file; every other plan waits for a person."
+                },
+                "planAutoApproval": {
+                    "type": "object",
+                    "description": "Rule inputs for planningMode auto-low-risk (HOK-3471).",
+                    "properties": {
+                        "corePaths": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "default": [
+                                "wavemill-monitor.sh",
+                                "wavemill-common.sh",
+                                "tend-controller.ts"
+                            ],
+                            "description": "Path suffixes (whole segments, case-insensitive) that block automatic plan approval when a predicted file or glob could match them."
+                        }
+                    },
+                    "additionalProperties": false
                 },
                 "maxRetries": {
                     "type": "integer",

@@ -69,6 +69,11 @@ for fn in \
   recover_misplaced_coding_complete_marker \
   read_stage_status \
   approve_plan \
+  accept_plan_approval \
+  maybe_auto_approve_plan \
+  _plan_auto_approval_cache \
+  _plan_auto_approval_identity \
+  _plan_auto_approval_remember \
   read_phase_config \
   stage_result_field \
   planning_late_coding_complete_reconcile \

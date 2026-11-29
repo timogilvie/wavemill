@@ -24,7 +24,7 @@ RESOLVED_BASE_REF="$(jq -r '.resolvedBaseRef // empty' "$PLAN_FILE")"
 BASE_REF_PREFLIGHT_JSON="$(jq -c '.baseRefPreflight // empty' "$PLAN_FILE" 2>/dev/null || true)"
 WORKTREE_ROOT="$(jq -r '.worktreeRoot' "$PLAN_FILE")"
 PLANNING_MODE="$(jq -r '.planningMode' "$PLAN_FILE")"
-if [[ "$PLANNING_MODE" != "interactive" ]]; then
+if [[ "$PLANNING_MODE" != "interactive" && "$PLANNING_MODE" != "auto-low-risk" ]]; then
   startup_log "Warning: planningMode='$PLANNING_MODE' is no longer supported; forcing interactive planning."
   PLANNING_MODE="interactive"
 fi

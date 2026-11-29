@@ -35,7 +35,7 @@ Expect the clock to jump. Sessions get suspended for hours or days. After any ga
 
 ## What belongs to the operator (ask, don't do)
 
-- **Plan approval.** Never `touch .plan-approved`. Read the plan, summarise it in a few lines (decision, scope, anything the operator should weigh), and give the exact `! touch …/.plan-approved` command.
+- **Plan approval.** Never `touch .plan-approved`. Read the plan, summarise it in a few lines (decision, scope, anything the operator should weigh), and give the exact `! touch …/.plan-approved` command. With `mill.planningMode: auto-low-risk` the mill approves low-risk plans itself (`Plan approved automatically` in the log, `approver: automatic` in `.plan-packet-hash`); a plan that still waits logs why (`automatic approval declined (reason=…)`).
 - **Merging PRs** (task, hotfix and promotion) and **promotions to main**. Open them; the operator merges.
 - **Answering prompts inside agent panes** (model-retirement notices, "continue"). Auto mode blocks this. Tell the operator which window, and what to choose.
 - **Spending, scope and config:** budgets, local config, `~/.codex/config.toml` and other user settings. Propose a change; make it only after an explicit yes, and keep a backup.
