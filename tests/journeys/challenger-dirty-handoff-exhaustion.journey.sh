@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 # Golden journey (HOK-3454): a challenger's coder leaves a dirty tree twice at
 # the same head, exhausting the coding-dirty-handoff bounded retry
-# (HOK-3128). The challenger is quarantined through
-# `cleanup_quarantined_no_pr_challenge_arm` -> `cleanup_aborted_challenge_arm`
-# -> `mark_task_aborted_for_cleanup` (shared/lib/wavemill-monitor.sh), the
-# same writer that cleaned up the real HOK-3424_c challenger row. The
-# challenger never pushed its branch (it died before review), so cleanup
-# retains it under `needs-user` rather than reaping it outright -- that part
-# is unrelated to this fix and not asserted here.
+# (HOK-3128). The challenger is quarantined and terminalized through
+# `mark_task_aborted_for_cleanup` (shared/lib/wavemill-monitor.sh), the same
+# writer that stamped the real HOK-3424_c challenger row.
+#
+# HOK-3528: the pass that escalates the arm does not release it. Later passes
+# run `cleanup_aborted_challenge_arm` on the canonical verdict:
+#   1. escalation pass  -- terminal stamp only; worktree and dirt untouched.
+#   2. next pass        -- archive-and-reap: the dirty output is archived and
+#                          released from the worktree; the arm is then retained
+#                          by the physical guard because its commits were never
+#                          pushed and its sibling has not merged.
+#   3. sibling merged   -- the unpublished head is archived to
+#                          refs/archive/wavemill/<arm> and the arm is reaped.
 #
 # Protects against: this writer flipping `workflowOutcome` to a terminal
 # value without `retention` while `resourceDisposition` still requires it --
@@ -57,14 +63,27 @@ exclusions="$(cd "$JOURNEY_INSTALL_DIR" && node --import tsx -e '
     .map((model) => ({ model, reason: "challenger-dirty-handoff-exhaustion journey: keep the pair on the fake claude CLI" }));
   console.log(JSON.stringify(out));
 ' "${POOL_MODELS[@]}")"
+# The eval judge is pinned to a Claude model served by the shared judge shim
+# (the challenge-pair journey's): the surviving primary is eval'd before it
+# may merge, and the built-in default judge runs on the codex CLI, which has
+# no shared fake and would reach the real network.
 journey_write_config "$(jq -cn --argjson ex "$exclusions" '{
   challenge: {enabled: true, rate: 1, stageWeights: {implementation: 1}, autoMergeWinner: true},
-  modelExclusions: $ex
+  modelExclusions: $ex,
+  eval: {judge: {model: "claude-sonnet-5", provider: "anthropic"}}
 }')"
 unset WAVEMILL_DISABLE_CHALLENGE
+printf 'CHALLENGE_AUTO_MERGE=true\n' >> "$MONITOR_ENV"
+# A retained terminal arm is re-checked at most once per wall-clock interval
+# (default 600s). The journey runs on monitor ticks, so let the retained arm
+# be re-checked on the pass after its sibling merges instead of waiting it out.
+printf 'WAVEMILL_RETAINED_CHECK_INTERVAL_SECONDS=0\n' >> "$MONITOR_ENV"
+# Ahead of the shared fake for the monitor's children (the eval job) only;
+# agent panes keep the plain fake.
+export PATH="$JOURNEY_INSTALL_DIR/tests/journeys/fixtures/challenge-pair-eval/bin:$PATH"
 
 journey_start_monitor
-journey_set_tick_budget 40
+journey_set_tick_budget 60
 journey_wait_until "$ISSUE" 5  "backlog offers $ISSUE" journey_backlog_offers "$ISSUE"
 journey_command "select 1"
 
@@ -86,15 +105,27 @@ challenger_worktree_exists() {
   wt="$(field "$CHALLENGER" worktree)"
   [[ -n "$wt" && -d "$wt" ]]
 }
+challenger_reaped() { ! jq -e --arg c "$CHALLENGER" '.tasks[$c] != null' "$STATE_FILE" >/dev/null 2>&1; }
+# The first residue archive: the one taken while the dirt was still in the tree.
+challenger_residue_archive() {
+  find "$REPO_DIR/.wavemill/evals/artifacts/$CHALLENGER/retired-arm-residue" \
+    -name index.json -type f 2>/dev/null | sort | head -1 | sed 's|/index.json$||'
+}
+challenger_residue_archived() { [[ -n "$(challenger_residue_archive)" ]]; }
+challenger_retained_after_archive() {
+  [[ "$(mill_log_count "$CHALLENGER aborted challenge cleanup deferred by physical step")" -ge 1 ]]
+}
+challenger_archive_ref() {
+  git --git-dir "$FAKE_GH_ORIGIN" rev-parse --verify --quiet "refs/archive/wavemill/$CHALLENGER" 2>/dev/null || true
+}
 
 # Budgets are monitor ticks (passes), not seconds.
 journey_wait_until "$ISSUE" 5  "task launched into planning"          phase_is planning
 journey_wait_until "$ISSUE" 10 "challenger forked after the plan"     challenger_launched
 journey_wait_until "$ISSUE" 15 "dirty-handoff relaunched the coder"   dirty_handoff_relaunched
 journey_wait_until "$ISSUE" 15 "dirty-handoff exhausted on the challenger" dirty_handoff_exhausted
-# The exhaustion log line prints before cleanup_quarantined_no_pr_challenge_arm
-# -> ... -> mark_task_aborted_for_cleanup runs and persists the retention
-# stamp, so settle on the write itself before asserting its shape.
+# The exhaustion log line prints before mark_task_aborted_for_cleanup persists
+# the retention stamp, so settle on the write itself before asserting its shape.
 journey_wait_until "$ISSUE" 5  "challenger lifecycle.retention is persisted" challenger_retention_stamped
 journey_wait_until "$ISSUE" 5  "challenger worktree survives escalation pass" challenger_worktree_exists
 
@@ -122,6 +153,36 @@ journey_assert "the task-record write guard logged no schema violations" \
   bash -c '[[ ! -f "$1/state-schema-violations.jsonl" ]] || [[ ! -s "$1/state-schema-violations.jsonl" ]]' _ "$STATE_DIR"
 journey_assert "the primary's own row is untouched by the sibling's quarantine" \
   test "$(field "$ISSUE" status)" != "aborted"
+
+# -- Later pass: archive-and-reap decision, executed ------------------------
+# The dirt is archived before anything is released, and the arm is still held
+# afterwards: its branch carries commits that were never pushed and the
+# sibling has not merged, so the physical guard retains it.
+journey_wait_until "$ISSUE" 10 "later pass archived the challenger's residue" challenger_residue_archived
+journey_wait_until "$ISSUE" 5  "the physical guard retained the unpublished arm" challenger_retained_after_archive
+RESIDUE_ARCHIVE="$(challenger_residue_archive)"
+CHALLENGER_WT="$(field "$CHALLENGER" worktree)"
+CHALLENGER_HEAD="$(jq -r '.localHead // empty' "$RESIDUE_ARCHIVE/index.json")"
+journey_assert "the archive holds the uncommitted coding output" \
+  grep -q "^+dirty $CHALLENGER: written after .coding-complete, never committed" "$RESIDUE_ARCHIVE/diff.patch"
+journey_assert "the archive bundles the arm's unpublished commits" test -s "$RESIDUE_ARCHIVE/unpublished.bundle"
+journey_assert "the archived output was released from the retained worktree" \
+  bash -c '[[ -d "$1" && -z "$(git -C "$1" status --porcelain --untracked-files=no)" ]]' _ "$CHALLENGER_WT"
+journey_assert "the arm is still registered while its head is unpublished" \
+  test "$(field "$CHALLENGER" status)" = "aborted"
+journey_assert "nothing was reaped before the sibling merged" \
+  test "$(mill_log_count "Complete (aborted challenge cleanup)")" = "0"
+
+# -- Sibling merged: abandon authority, head archived, arm reaped ------------
+journey_wait_until "$ISSUE" 40 "primary PR merged by tend" journey_pr_merged
+journey_wait_until "$ISSUE" 25 "challenger reaped after its sibling merged" challenger_reaped
+journey_assert "the unpublished head was archived to refs/archive before the branch was deleted" \
+  test "$(challenger_archive_ref)" = "$CHALLENGER_HEAD"
+journey_assert "the challenger worktree was removed" test ! -e "$CHALLENGER_WT"
+journey_assert "the aborted-arm cleanup is what reaped the challenger" \
+  test "$(mill_log_count "$CHALLENGER: Complete (aborted challenge cleanup)")" -ge 1
+journey_assert "the residue archive outlives the reaped worktree" \
+  grep -q "^+dirty $CHALLENGER: written after .coding-complete, never committed" "$RESIDUE_ARCHIVE/diff.patch"
 journey_assert_no_unhandled_fake_calls
 
 journey_finish
