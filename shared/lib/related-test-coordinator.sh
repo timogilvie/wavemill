@@ -58,25 +58,32 @@ related_tests_result_ready() {
   [[ -f "$RELATED_OWNER_RESULT" && ! -L "$RELATED_OWNER_RESULT" ]]
 }
 
+related_tests_result_status_for_owner() {
+  local owner="$1" result
+  related_tests_result_ready || return 1
+  result="$(cat "$RELATED_OWNER_RESULT" 2>/dev/null)" || return 1
+  RELATED_FOLLOWER_STATUS="$(jq -r --argjson owner "$owner" \
+    'if .owner == $owner and (.status | type == "number") then .status else empty end' \
+    <<< "$result" 2>/dev/null)"
+  [[ "$RELATED_FOLLOWER_STATUS" =~ ^[0-9]+$ ]]
+}
+
 related_tests_claim_worktree() {
-  local wait_seconds="$1" deadline owner_pid observed_owner=0
+  local wait_seconds="$1" deadline owner owner_pid owner_start observed_owner='' observed_owner_alive=0
   deadline=$((SECONDS + wait_seconds))
   while (( SECONDS <= deadline )); do
-    # Once this caller has observed an owner, its published result wins over a
-    # new claim. This closes the release/result handoff race: the owner writes
-    # the result before releasing its lock, but a follower can otherwise miss
-    # both the failed claim and the disappearing owner.json and start again.
-    if (( observed_owner )) && related_tests_result_ready; then
-      RELATED_FOLLOWER_STATUS="$(cat "$RELATED_OWNER_RESULT")"
-      echo "[run-related] followed the existing worktree run (exit $RELATED_FOLLOWER_STATUS)"
-      return 2
-    fi
     if state_lock_acquire "$RELATED_WORKTREE_LOCK" 1 0 "related-test-run"; then
-      # The previous owner can publish and release after the result check
-      # above. Re-check while holding the lock before clearing its handoff.
-      if (( observed_owner )) && related_tests_result_ready; then
-        RELATED_FOLLOWER_STATUS="$(cat "$RELATED_OWNER_RESULT")"
+      # A follower only accepts a result from the specific live owner it
+      # observed. A reclaimed/dead owner can leave a result behind, and a new
+      # owner can acquire before this caller; neither may be followed.
+      if [[ -n "$observed_owner" && "$observed_owner_alive" == 1 ]] && related_tests_result_status_for_owner "$observed_owner"; then
+        # Pass the completed generation through this short-lived follower
+        # ownership so other waiters that observed us also receive the same
+        # result rather than starting a duplicate run.
+        RELATED_OWNED=1
+        related_tests_publish_status "$RELATED_FOLLOWER_STATUS"
         state_lock_release "$RELATED_WORKTREE_LOCK" || true
+        RELATED_OWNED=0
         echo "[run-related] followed the existing worktree run (exit $RELATED_FOLLOWER_STATUS)"
         return 2
       fi
@@ -87,17 +94,16 @@ related_tests_claim_worktree() {
       rm -f "$RELATED_OWNER_RESULT"
       return 0
     fi
-    observed_owner=1
     if [[ -f "$RELATED_WORKTREE_LOCK/owner.json" ]]; then
       owner="$(cat "$RELATED_WORKTREE_LOCK/owner.json" 2>/dev/null || true)"
       owner_pid="$(jq -r '.pid // empty' <<< "$owner" 2>/dev/null || true)"
       owner_start="$(jq -r '.processStartTime // empty' <<< "$owner" 2>/dev/null || true)"
-      while [[ -n "$owner_pid" ]] && process_identity_alive "$owner_pid" "$owner_start" && (( SECONDS <= deadline )); do sleep 0.2; done
-      if [[ ! -e "$RELATED_WORKTREE_LOCK" ]] && related_tests_result_ready; then
-        RELATED_FOLLOWER_STATUS="$(cat "$RELATED_OWNER_RESULT")"
-        echo "[run-related] followed the existing worktree run (exit $RELATED_FOLLOWER_STATUS)"
-        return 2
+      observed_owner="$owner"
+      observed_owner_alive=0
+      if [[ -n "$owner_pid" ]] && process_identity_alive "$owner_pid" "$owner_start"; then
+        observed_owner_alive=1
       fi
+      while [[ -n "$owner_pid" ]] && process_identity_alive "$owner_pid" "$owner_start" && (( SECONDS <= deadline )); do sleep 0.2; done
     fi
     sleep 0.2
   done
@@ -139,7 +145,8 @@ related_tests_publish_status() {
     # Rename into place so an existing path is replaced, never written through.
     local staged
     staged="$(mktemp "$RELATED_OWNER_RESULT.XXXXXX")"
-    printf '%s\n' "$1" > "$staged"
+    jq -cn --argjson owner "$(cat "$RELATED_WORKTREE_LOCK/owner.json")" --argjson status "$1" \
+      '{owner:$owner,status:$status}' > "$staged"
     mv -f "$staged" "$RELATED_OWNER_RESULT"
     RELATED_COMPLETED=1
   fi

@@ -172,7 +172,7 @@ RESULT_OUT="$(
 )"
 RESULT_RC=$?
 set -e
-if [[ "$RESULT_RC" -eq 0 && "$RESULT_OUT" == "result=0 planted=7" ]]; then
+if [[ "$RESULT_RC" -eq 0 && "$RESULT_OUT" == *'"status":0}'* && "$RESULT_OUT" == *'planted=7' ]]; then
   pass "symlinked result is ignored on read and replaced on publish"
 else
   fail "symlinked result" "exit=$RESULT_RC output=$RESULT_OUT"
@@ -380,8 +380,11 @@ echo "=== stale worktree owner is reclaimed ==="
 STALE_LOCK="$(source "$COORD_LIB"; related_tests_init "$FAKE_REPO"; printf '%s\n' "$RELATED_WORKTREE_LOCK")"
 mkdir -p "$STALE_LOCK"
 HOST_NAME="$(hostname)"
-printf '{"pid":999999,"processStartTime":"1","host":"%s"}\n' "$HOST_NAME" > "$STALE_LOCK/owner.json"
-printf '0\n' > "${STALE_LOCK%.lock}.result"
+STALE_OWNER="$(printf '{"pid":999999,"processStartTime":"1","host":"%s"}' "$HOST_NAME")"
+printf '%s\n' "$STALE_OWNER" > "$STALE_LOCK/owner.json"
+# A stale result that is correctly bound to the dead lock owner must still
+# never be followed by a caller that reclaims that lock generation.
+jq -cn --argjson owner "$STALE_OWNER" --argjson status 0 '{owner:$owner,status:$status}' > "${STALE_LOCK%.lock}.result"
 rm -f "$RELATED_TEST_COORD_ROOT/count"
 set +e
 (
