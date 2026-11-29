@@ -7759,6 +7759,9 @@ emit_native_terminal_failure_attention() {
   failure_kind="$(jq -r '.failureKind' <<<"$decision")"
   failure_class="$(jq -r '.class' <<<"$decision")"
   next_action="$(jq -r '.nextAction' <<<"$decision")"
+  if [[ "$failure_kind" == "coding-exited-without-result" ]]; then
+    next_action="$(coding_failure_next_action "$issue" "$(pass_task_field "$issue" slug)" "$(pass_task_field "$issue" branch)")"
+  fi
   handoff_reason="$(jq -r '.handoffReason // empty' <<<"$decision")"
   envelope_cause="$(jq -r '.envelopeCause // empty' <<<"$decision")"
   envelope_model="$(jq -r '.envelopeModel // empty' <<<"$decision")"
@@ -7843,6 +7846,9 @@ emit_challenge_stage_failure_quarantine() {
   detail="$(jq -r '.detail' <<<"$decision")"
   failure_kind="$(jq -r '.failureKind' <<<"$decision")"
   next_action="$(jq -r '.nextAction' <<<"$decision")"
+  if [[ "$failure_kind" == "coding-exited-without-result" ]]; then
+    next_action="$(coding_failure_next_action "$issue" "$(basename "$feature_dir")" "$(pass_task_field "$issue" branch)")"
+  fi
   handoff_reason="$(jq -r '.handoffReason // empty' <<<"$decision")"
   envelope_cause="$(jq -r '.envelopeCause // empty' <<<"$decision")"
   envelope_model="$(jq -r '.envelopeModel // empty' <<<"$decision")"
@@ -7864,7 +7870,9 @@ emit_challenge_stage_failure_quarantine() {
     "$(challenge_abort_scope_for_failure "$issue" "$failure_kind" "$retried")" || return 1
 
   log_warn "$issue → challenge arm failed at ${stage} (${failure_kind}). Pair quarantined. ${next_action}"
-  cleanup_quarantined_no_pr_challenge_arm "$issue" "$feature_dir" "$stage" "${prefix//_/ }:${failure_kind}" || true
+  # The arm has just crossed its failure/escalation boundary in this pass.
+  # Pair accounting is durable; leave resource release to the next pass so its
+  # canonical cleanup decision sees settled lifecycle and worktree evidence.
   return 0
 }
 
@@ -15501,6 +15509,15 @@ task_has_local_commit_evidence() {
   return 1
 }
 
+coding_failure_next_action() {
+  local issue="$1" slug="$2" branch="$3"
+  if task_has_local_commit_evidence "$issue" "$branch" "$slug"; then
+    printf '%s\n' 'the coding agent settled without recording a terminal result; durable commits beyond base are preserved. Inspect them before relaunching coding'
+  else
+    printf '%s\n' 'the coding agent settled without recording a terminal result; inspect the worktree before relaunching coding'
+  fi
+}
+
 should_skip_post_completion_eval() {
   local issue="$1" pr="$2" branch="$3" slug="$4"
   local status challenge_aborted state_pr
@@ -15861,7 +15878,7 @@ cleanup_quarantined_no_pr_challenge_arm() {
 cleanup_aborted_challenge_arm() {
   local issue="$1" slug="${2:-}" reason="${3:-challenge aborted}"
   local win target_gone wt_dir task_branch state_branch pr feature_dir
-  local cleanup_candidate_json cleanup_decision_action=""
+  local cleanup_candidate_json cleanup_decision_action="" cleanup_reset_after_archive=false
   local decision_rc=0
 
   [[ -z "$slug" ]] && slug=$(pass_task_field "$issue" slug)
@@ -15937,11 +15954,6 @@ cleanup_aborted_challenge_arm() {
     cleanup_candidate_json="$(cleanup_episode_candidate_json "$issue" "$slug" "" "$pr" 2>/dev/null || true)"
   fi
 
-  if ! archive_stage_artifacts "$issue" "$slug"; then
-    log_warn "  $issue aborted cleanup could not archive stage artifacts; keeping task state"
-    return 1
-  fi
-
   # HOK-3312: archive-and-reap residue BEFORE any destructive step. The
   # archive carries the dirt and any unpublished commits for operator
   # inspection; the reset below leaves the shell cleanup a clean tree.
@@ -15952,10 +15964,26 @@ cleanup_aborted_challenge_arm() {
         log_warn "  $issue aborted challenge cleanup could not archive residue; keeping task state"
         return 1
       fi
-      if [[ -d "$wt_dir" ]]; then
-        git -C "$wt_dir" reset --hard HEAD >/dev/null 2>&1 || true
-        git -C "$wt_dir" clean -fdx >/dev/null 2>&1 || true
-      fi
+      cleanup_reset_after_archive=true
+    else
+      set_window_attention_state "$win" "needs-user"
+      log_warn "  $issue aborted challenge cleanup cannot archive residue (archive runner unavailable); keeping task state"
+      return 1
+    fi
+  fi
+
+  if ! archive_stage_artifacts "$issue" "$slug"; then
+    set_window_attention_state "$win" "needs-user"
+    log_warn "  $issue aborted cleanup could not archive stage artifacts; keeping task state"
+    return 1
+  fi
+
+  if [[ "$cleanup_reset_after_archive" == "true" && -d "$wt_dir" ]]; then
+    if ! git -C "$wt_dir" reset --hard HEAD >/dev/null 2>&1 \
+      || ! git -C "$wt_dir" clean -fdx >/dev/null 2>&1; then
+      set_window_attention_state "$win" "needs-user"
+      log_warn "  $issue aborted cleanup could not clear archived residue; keeping task state"
+      return 1
     fi
   fi
 

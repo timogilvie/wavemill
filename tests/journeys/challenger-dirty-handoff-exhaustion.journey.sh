@@ -81,6 +81,11 @@ dirty_handoff_exhausted() { [[ "$(challenger_quarantined_count)" -ge 1 ]]; }
 challenger_lifecycle() { jq -c --arg c "$CHALLENGER" '.tasks[$c].lifecycle // {}' "$STATE_FILE" 2>/dev/null; }
 challenger_lifecycle_field() { challenger_lifecycle | jq -r "$1 // empty"; }
 challenger_retention_stamped() { [[ -n "$(challenger_lifecycle_field .retention.reason)" ]]; }
+challenger_worktree_exists() {
+  local wt
+  wt="$(field "$CHALLENGER" worktree)"
+  [[ -n "$wt" && -d "$wt" ]]
+}
 
 # Budgets are monitor ticks (passes), not seconds.
 journey_wait_until "$ISSUE" 5  "task launched into planning"          phase_is planning
@@ -91,6 +96,7 @@ journey_wait_until "$ISSUE" 15 "dirty-handoff exhausted on the challenger" dirty
 # -> ... -> mark_task_aborted_for_cleanup runs and persists the retention
 # stamp, so settle on the write itself before asserting its shape.
 journey_wait_until "$ISSUE" 5  "challenger lifecycle.retention is persisted" challenger_retention_stamped
+journey_wait_until "$ISSUE" 5  "challenger worktree survives escalation pass" challenger_worktree_exists
 
 echo ""
 echo "assertions:"
@@ -109,6 +115,9 @@ journey_assert "challenger lifecycle.retention.reason is stamped" \
   test -n "$(challenger_lifecycle_field .retention.reason)"
 journey_assert "challenger lifecycle.retention.actor = mark_task_aborted_for_cleanup" \
   test "$(challenger_lifecycle_field .retention.actor)" = "mark_task_aborted_for_cleanup"
+journey_assert "challenger worktree remains registered for later cleanup" challenger_worktree_exists
+journey_assert "cleanup did not reap the arm in its escalation pass" \
+  test "$(mill_log_count "Complete (aborted challenge cleanup)")" = "0"
 journey_assert "the task-record write guard logged no schema violations" \
   bash -c '[[ ! -f "$1/state-schema-violations.jsonl" ]] || [[ ! -s "$1/state-schema-violations.jsonl" ]]' _ "$STATE_DIR"
 journey_assert "the primary's own row is untouched by the sibling's quarantine" \

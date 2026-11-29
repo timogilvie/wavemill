@@ -2501,6 +2501,9 @@ cleanup_archive_residue_step() {
     log_warn "  $issue archive-residue failed: $(printf '%s' "$output" | jq -r '.failureReason // "unknown"' 2>/dev/null || echo "unknown")"
     return 1
   fi
+  local archive_path
+  archive_path="$(printf '%s' "$output" | jq -r '.archivePath // empty' 2>/dev/null || true)"
+  [[ -z "$archive_path" ]] || log "info" "  $issue task residue archived at ${archive_path}"
   return 0
 }
 

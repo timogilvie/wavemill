@@ -165,6 +165,30 @@ async function main(): Promise<void> {
     }
   }
 
+  // HOK-3528: supplemental cleanup-path incident evidence lives in its
+  // incident folder so it can coexist with the canonical dirty-cleanup class
+  // fixture while still replaying the failure/escalation chain.
+  {
+    const fixturePath = join(REAL_FIXTURES_DIR, 'hok3528-dirty-reap', 'incident.json');
+    if (existsSync(fixturePath)) {
+      runs += 1;
+      try {
+        const result = await runRealFixture(fixturePath);
+        if (!result.ok || !result.recovery || result.recovery.outcome !== 'escalated') {
+          const reason = !result.ok ? result.reason ?? 'assertion failed' : `expected recovery escalation, got ${result.recovery?.outcome ?? 'no recovery result'}`;
+          failures.push({ fixture: 'hok3528-dirty-reap/incident.json', reason });
+          console.error(`  FAIL  hok3528-dirty-reap/incident.json — ${reason}`);
+        } else {
+          passed += 1;
+          console.log(`  PASS  hok3528-dirty-reap/incident.json — final=${result.cycle.finalLifecycle} recovery=${result.recovery.outcome}`);
+        }
+      } catch (err: unknown) {
+        failures.push({ fixture: 'hok3528-dirty-reap/incident.json', reason: err instanceof Error ? err.message : String(err) });
+        console.error(`  FAIL  hok3528-dirty-reap/incident.json — ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
+
   // HOK-3382: the hung-harness replay must retry through the controller,
   // attribute the failure to the harness, and never write a model-fault row.
   {

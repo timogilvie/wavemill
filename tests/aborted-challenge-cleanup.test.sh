@@ -140,6 +140,8 @@ cleanup_file="$tmp/aborted-cleanup.sh"
   printf '\n'
   extract_function "$MONITOR_SCRIPT_FILE" "task_has_local_commit_evidence"
   printf '\n'
+  extract_function "$MONITOR_SCRIPT_FILE" "coding_failure_next_action"
+  printf '\n'
   extract_function "$MONITOR_SCRIPT_FILE" "should_skip_post_completion_eval"
 } > "$cleanup_file"
 
@@ -185,6 +187,17 @@ EOF
     log() { LOG_OUTPUT+="$*\n"; }
     log_warn() { WARN_OUTPUT+="$*\n"; }
     set_window_attention_state() { ATTENTION="$2"; }
+    cleanup_decision_launch_job() {
+      case "$TEST_CASE" in
+        dirty-archive|archive-residue-failure) printf '%s' 'archive-and-reap' ;;
+        *) printf '%s' 'reap' ;;
+      esac
+    }
+    cleanup_archive_residue_step() {
+      ORDER+="residue;"
+      [[ "$TEST_CASE" != "archive-residue-failure" ]] || return 1
+      printf '%s\n' "$REPO_DIR/.wavemill/evals/artifacts/$ISSUE/retired-arm-residue/manifest.json" > "$CASE_DIR/archive-location"
+    }
     check_challenge_sibling_merged() { [[ "$TEST_CASE" == "sibling-merged-unpublished" ]]; }
     archive_stage_artifacts() {
       ORDER+="archive;"
@@ -224,6 +237,8 @@ EOF
       GIT_CALLS+="$*;"
       case "${1:-} ${2:-}" in
         "status --porcelain") return 0 ;;
+        "reset --hard") ORDER+="reset;"; return 0 ;;
+        "clean -fdx") ORDER+="clean;"; return 0 ;;
         "worktree remove") ORDER+="git-worktree;" ; return 0 ;;
         "fetch origin") return 0 ;;
         "show-ref --verify") return 0 ;;
@@ -277,6 +292,7 @@ EOF
     printf "cleaned=%s\n" "$(monitor_task_registered "$ISSUE" || echo 1)"
     printf "git_calls=%s\n" "$GIT_CALLS"
     printf "attention=%s\n" "$ATTENTION"
+    printf "coding_guidance=%s\n" "$(coding_failure_next_action "$ISSUE" "$SLUG" "task/$SLUG")"
     printf "skip_eval=%s\n" "$(should_skip_post_completion_eval "$ISSUE" "" "task/$SLUG" "$SLUG" && echo yes || echo no)"
     [[ -f "$REPO_DIR/.wavemill/evals/artifacts/$ISSUE/.challenge-aborted.json" ]] && printf "archived_abort=yes\n"
     [[ -f "$REPO_DIR/.wavemill/evals/artifacts/$ISSUE/.coding-failure-handoff.json" ]] && printf "archived_handoff=yes\n"
@@ -290,6 +306,7 @@ output="$(run_cleanup_case success)"
 [[ "$output" == *"cleaned=1"* ]] || { echo "$output"; echo "task not marked cleaned" >&2; exit 1; }
 [[ "$output" == *"skip_eval=yes"* ]] || { echo "$output"; echo "eval guard did not skip" >&2; exit 1; }
 [[ "$output" == *"archived_abort=yes"* && "$output" == *"archived_handoff=yes"* ]] || { echo "$output"; echo "failure artifacts missing" >&2; exit 1; }
+[[ "$output" == *"coding_guidance=the coding agent settled without recording a terminal result; inspect the worktree"* && "$output" != *"durable commits beyond base are preserved"* ]] || { echo "$output"; echo "base-head failure guidance claimed durable commits" >&2; exit 1; }
 
 output="$(run_cleanup_case persistent-window)"
 [[ "$output" == *"present=true"* ]] || { echo "$output"; echo "persistent window should keep task state" >&2; exit 1; }
@@ -310,8 +327,17 @@ output="$(run_cleanup_case preserved-local-work)"
 output="$(run_cleanup_case sibling-merged-unpublished)"
 [[ "$output" == *"push:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:refs/archive/wavemill/HOK-2839_c;git-worktree;git-branch;"* ]] || { echo "$output"; echo "sibling-merged arm was not archived before removal" >&2; exit 1; }
 [[ "$output" == *"present=false"* ]] || { echo "$output"; echo "sibling-merged arm state was not removed" >&2; exit 1; }
+[[ "$output" == *"coding_guidance=the coding agent settled without recording a terminal result; durable commits beyond base are preserved"* ]] || { echo "$output"; echo "commit-backed failure guidance omitted preserved commits" >&2; exit 1; }
 
 output="$(run_cleanup_case archive-failure)"
 [[ "$output" == *"present=true"* && "$output" != *"git-worktree"* && "$output" != *"tmux;"* ]] || { echo "$output"; echo "archive failure released resources" >&2; exit 1; }
+
+
+output="$(run_cleanup_case dirty-archive)"
+[[ "$output" == *"order=state;residue;archive;reset;clean;tmux;git-worktree;git-branch;state;"* ]] || { echo "$output"; echo "dirty residue was not archived before reset and removal" >&2; exit 1; }
+[[ "$output" == *"present=false"* ]] || { echo "$output"; echo "archived dirty task was not reaped" >&2; exit 1; }
+
+output="$(run_cleanup_case archive-residue-failure)"
+[[ "$output" == *"present=true"* && "$output" != *"reset;"* && "$output" != *"tmux;"* && "$output" != *"git-worktree"* ]] || { echo "$output"; echo "residue archive failure released task resources" >&2; exit 1; }
 
 echo "aborted-challenge-cleanup test passed"
