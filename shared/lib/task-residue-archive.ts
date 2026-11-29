@@ -12,7 +12,7 @@
  *   .wavemill/evals/artifacts/<ID>/retired-arm-residue/<ISO-timestamp>/
  *     ├── index.json          -- provenance (issue, branch, pr, head SHAs,
  *     │                          dirty status, bundle presence, timestamp)
- *     ├── diff.patch          -- `git diff HEAD` (empty file if clean)
+ *     ├── diff.patch          -- `git diff --binary HEAD` (empty file if clean)
  *     ├── untracked/          -- copies of each untracked file (if any)
  *     └── unpublished.bundle  -- `git bundle` of base..branch (PR-less only)
  *
@@ -63,7 +63,9 @@ const MAX_UNTRACKED_FILES = 500;
 const MAX_UNTRACKED_BYTES_PER_FILE = 10 * 1024 * 1024;
 
 function defaultGit(args: string[], cwd: string): string {
-  return execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+  // The default 1 MiB stdout cap would turn a large residue diff into a read
+  // failure; the diff is the archive, so give it room.
+  return execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1024 * 1024 * 1024 });
 }
 
 function safeNow(options: ArchiveTaskResidueOptions): string {
@@ -135,18 +137,24 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
   // The archive lives under `.wavemill/evals/artifacts/<ID>/` which may be
   // inside the worktree; listing untracked after mkdir would otherwise count
   // archive-created directories as fresh untracked entries.
+  // Both reads fail closed (HOK-3528): an archive that could not read the
+  // tracked diff or the untracked list holds none of that residue, so it must
+  // not report success. `--binary` keeps binary edits in the patch; without it
+  // the patch only says "Binary files differ" and the bytes are not archived.
   let diffBody = '';
   try {
-    diffBody = git(['-C', options.worktree, 'diff', 'HEAD'], options.worktree);
-  } catch {
-    diffBody = '';
+    diffBody = git(['-C', options.worktree, 'diff', '--binary', 'HEAD'], options.worktree);
+  } catch (error) {
+    result.failureReason = `archive_diff_read_failed:${(error as Error).message}`;
+    return result;
   }
 
   let untracked: string[] = [];
   try {
     untracked = listUntrackedFiles(options.worktree, git);
-  } catch {
-    untracked = [];
+  } catch (error) {
+    result.failureReason = `archive_untracked_list_failed:${(error as Error).message}`;
+    return result;
   }
   if (untracked.length > MAX_UNTRACKED_FILES) {
     result.failureReason = 'archive_untracked_overflow';

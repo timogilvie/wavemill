@@ -301,10 +301,10 @@ rc=0; _maybe_retry_failed_stage_now T-1_c "$fd" coding win-c || rc=$?
 if [[ "$rc" -eq 1 ]] && emit_challenge_stage_failure_quarantine T-1_c "$fd" coding win-c \
   && [[ "$(get_task_meta T-1_c challengeAborted)" == "terminal_stage_failure:native-unclassified" ]] \
   && [[ -z "$(get_task_meta T-1 challengeAborted)" ]] \
-  && [[ -z "$CLEANUP_CALLS" ]]; then
-  pass "exhausted challenger retires single-sided and defers cleanup to the next pass"
+  && [[ "$CLEANUP_CALLS" == *"T-1_c|coding|retry exhausted:native-unclassified"* ]]; then
+  pass "exhausted challenger retires single-sided so the healthy primary proceeds"
 else
-  fail "challenger exhaustion scoping or pass boundary wrong (rc=$rc)"
+  fail "challenger exhaustion scoping wrong (rc=$rc)"
 fi
 unset WAVEMILL_STAGE_FAILURE_MAX_ATTEMPTS
 

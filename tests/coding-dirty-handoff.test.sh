@@ -397,7 +397,7 @@ if [[ "$rc" == "0" ]] \
   && grep -q "dirty-handoff relaunch exhausted after 1 attempt(s) at head $head" "$sentinel" \
   && grep -q 'src/feature.ts' "$sentinel" \
   && [[ "$(stage_result_field "$fd" coding status)" == "failed" ]] \
-  && [[ -z "$CLEANUP_CALLS" ]] \
+  && [[ "$CLEANUP_CALLS" == *"PAIR-7_c|coding|terminal_stage_failure:coding-dirty-handoff"* ]] \
   && [[ "$(jq -r '.reason' "$fd/.challenge-aborted.json")" == "terminal_stage_failure:coding-dirty-handoff" ]] \
   && grep -q 'challenger quarantined, primary released' "$WARN_FILE"; then
   pass "tick 2: exhausted challenger is aborted (single scope) with a recorded sentinel"

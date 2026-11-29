@@ -6566,6 +6566,7 @@ coding_dirty_handoff_terminalize() {
   challenge_abort_pair "$issue" "$feature_dir" "$win" "coding" "$model" \
     "terminal_stage_failure:coding-dirty-handoff" "$reason" "$next_action" "single" || return 1
   log_warn "$issue → coding-dirty-handoff exhausted: challenger quarantined, primary released"
+  cleanup_quarantined_no_pr_challenge_arm "$issue" "$feature_dir" "coding" "terminal_stage_failure:coding-dirty-handoff" || true
   return 0
 }
 
@@ -7809,12 +7810,10 @@ emit_native_terminal_failure_attention() {
     wavemill_reconcile_terminal "$SESSION" "$issue" "recovery_failure" || true
   fi
   if [[ "$is_challenge" == "true" ]]; then
-    # The monitor's aborted-task pass performs cleanup on a later tick.  Do
-    # not reap in the same pass that records the terminal escalation: it must
-    # remain observable to the operator and any dirty tree must first enter
-    # the durable residue archive path.
-    log_warn "$issue → Native ${stage} failed (${failure_kind}). Pair quarantined; cleanup deferred. ${next_action}"
-    return 0
+    if cleanup_quarantined_no_pr_challenge_arm "$issue" "$feature_dir" "$stage" "native terminal failure" 2>/dev/null; then
+      log_warn "$issue → Native ${stage} failed (${failure_kind}). Pair quarantined. ${next_action}"
+      return 0
+    fi
   fi
   set_window_attention_state "$win" "needs-user"
   log_warn "$issue → Native ${stage} failed (${failure_kind}). ${next_action}"
@@ -7871,9 +7870,7 @@ emit_challenge_stage_failure_quarantine() {
     "$(challenge_abort_scope_for_failure "$issue" "$failure_kind" "$retried")" || return 1
 
   log_warn "$issue → challenge arm failed at ${stage} (${failure_kind}). Pair quarantined. ${next_action}"
-  # The arm has just crossed its failure/escalation boundary in this pass.
-  # Pair accounting is durable; leave resource release to the next pass so its
-  # canonical cleanup decision sees settled lifecycle and worktree evidence.
+  cleanup_quarantined_no_pr_challenge_arm "$issue" "$feature_dir" "$stage" "${prefix//_/ }:${failure_kind}" || true
   return 0
 }
 
@@ -8723,6 +8720,7 @@ handle_coding_launch_refusal() {
         "varied_model_unlaunchable" "Challenge arm aborted: varied coder $launch_model refused at launch ($diagnostic)" \
         "${certify:+run: $certify}" "single" || true
       log_warn "$issue → challenger varied coder $launch_model is not launchable: challenger quarantined, primary released"
+      cleanup_quarantined_no_pr_challenge_arm "$issue" "$feature_dir" "coding" "varied_model_unlaunchable" || true
     fi
     return 0
   fi
@@ -15512,9 +15510,9 @@ task_has_local_commit_evidence() {
 coding_failure_next_action() {
   local issue="$1" slug="$2" branch="$3"
   if task_has_local_commit_evidence "$issue" "$branch" "$slug"; then
-    printf '%s\n' 'the coding agent settled without recording a terminal result; durable commits beyond base are preserved. Inspect them before relaunching coding'
+    printf '%s\n' 'the coding agent settled without recording a terminal result. Durable commits beyond base are preserved. Inspect them before relaunching coding'
   else
-    printf '%s\n' 'the coding agent settled without recording a terminal result; inspect the worktree before relaunching coding'
+    printf '%s\n' 'the coding agent settled without recording a terminal result. Inspect the worktree before relaunching coding'
   fi
 }
 
@@ -15855,6 +15853,13 @@ mark_task_aborted_for_cleanup() {
   return 0
 }
 
+# HOK-3528: hand a just-quarantined PR-less challenge arm to cleanup without
+# releasing anything. The quarantine emitters call this in the same monitor
+# pass that writes the arm's escalation, so it only stamps the terminal
+# lifecycle. It never touches the worktree, branch or pane. The physical
+# release belongs to a later pass: monitor_issue_state sees the aborted row
+# and runs cleanup_aborted_challenge_arm, which executes the cleanup verdict
+# (archive first, then the guarded removal).
 cleanup_quarantined_no_pr_challenge_arm() {
   local issue="$1" feature_dir="${2:-}" stage="${3:-challenge}" reason="${4:-challenge quarantined}"
   local is_challenge pr slug
@@ -15872,14 +15877,14 @@ cleanup_quarantined_no_pr_challenge_arm() {
   fi
   [[ -n "$slug" ]] || return 1
 
-  cleanup_aborted_challenge_arm "$issue" "$slug" "quarantined ${stage}: ${reason}"
+  mark_task_aborted_for_cleanup "$issue" "quarantined ${stage}: ${reason}"
 }
 
 cleanup_aborted_challenge_arm() {
   local issue="$1" slug="${2:-}" reason="${3:-challenge aborted}"
   local win target_gone wt_dir task_branch state_branch pr feature_dir
   local cleanup_candidate_json cleanup_decision_action=""
-  local decision_rc=0
+  local decision_rc=0 residue_archive="" archived_head=""
 
   [[ -z "$slug" ]] && slug=$(pass_task_field "$issue" slug)
   [[ -n "$slug" ]] || {
@@ -15955,8 +15960,8 @@ cleanup_aborted_challenge_arm() {
   fi
 
   # Stop the terminal agent before snapshotting or changing its worktree.
-  # A still-running pane can otherwise write between the residue archive and
-  # the reset below, silently losing output that was not in the archive.
+  # A still-running pane would otherwise keep writing while its output is
+  # being archived and released.
   target_gone="false"
   local teardown_rc=0
   stage_agent_teardown "$issue" "$feature_dir" "aborted-arm" --worktree "$wt_dir" --no-settle || teardown_rc=$?
@@ -15975,14 +15980,16 @@ cleanup_aborted_challenge_arm() {
 
   # HOK-3312: archive-and-reap residue before any destructive step, after the
   # writer has been quiesced. The archive carries the dirt and any unpublished
-  # commits for operator inspection; the reset below leaves shell cleanup clean.
+  # commits for operator inspection.
   if [[ "$cleanup_decision_action" == "archive-and-reap" ]]; then
     if declare -F cleanup_archive_residue_step >/dev/null 2>&1; then
+      CLEANUP_RESIDUE_ARCHIVE_PATH=""
       if ! cleanup_archive_residue_step "$issue" "$wt_dir" "$task_branch" "$pr"; then
         set_window_attention_state "$win" "needs-user"
         log_warn "  $issue aborted challenge cleanup could not archive residue; keeping task state"
         return 1
       fi
+      residue_archive="${CLEANUP_RESIDUE_ARCHIVE_PATH:-}"
     else
       set_window_attention_state "$win" "needs-user"
       log_warn "  $issue aborted challenge cleanup cannot archive residue (archive runner unavailable); keeping task state"
@@ -15996,10 +16003,19 @@ cleanup_aborted_challenge_arm() {
     return 1
   fi
 
-  # Do not clear a worktree after archiving it.  `safe_remove_*` owns the
-  # final physical dirty-tree check and Git's non-forced removal is the last
-  # race-safe guard.  Reset/clean here could erase files written after the
-  # archive snapshot but before that guard runs.
+  if [[ "$cleanup_decision_action" == "archive-and-reap" && -d "$wt_dir" ]]; then
+    # HOK-3528: no reset/clean and no stash. Only residue the archive
+    # verifiably holds leaves the worktree; anything written or committed
+    # after the archive snapshot stays where it is and the arm is retained.
+    # safe_remove_* below remains the final guard: it re-reads the dirty
+    # status, is pinned to the archived head, and removes without force.
+    if ! cleanup_release_archived_residue "$issue" "$wt_dir" "$residue_archive"; then
+      set_window_attention_state "$win" "needs-user"
+      log_warn "  $issue aborted challenge cleanup found residue its archive does not hold; keeping worktree and task state"
+      return 1
+    fi
+    archived_head="${CLEANUP_RESIDUE_ARCHIVED_HEAD:-}"
+  fi
 
   local cleanup_rc=0
   local cleanup_outcome=""
@@ -16017,7 +16033,7 @@ cleanup_aborted_challenge_arm() {
     abandon_issue="$issue"
   fi
   WAVEMILL_CLEANUP_ABANDON_ISSUE="$abandon_issue" \
-    safe_remove_task_worktree_and_branch "$wt_dir" "$task_branch" "$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")" "cleanup_aborted_challenge_arm" "$issue" "" || cleanup_rc=$?
+    safe_remove_task_worktree_and_branch "$wt_dir" "$task_branch" "$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")" "cleanup_aborted_challenge_arm" "$issue" "" "$archived_head" || cleanup_rc=$?
   cleanup_outcome="${WAVEMILL_CLEANUP_OUTCOME:-}"
   CLEANUP_EPISODE_CURRENT_FINGERPRINT=""
   if [[ "$cleanup_rc" -eq 10 ]] || cleanup_outcome_is_retain "$cleanup_outcome"; then
