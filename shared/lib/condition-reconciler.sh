@@ -83,8 +83,6 @@ condition_reconcile_task() {
      [[ -f "$state_dir/.expanded-reroute-result.json" ]] || \
      [[ -f "$state_dir/.conflict-remediation.json" ]] || \
      [[ -f "$state_dir/.cleanup-decision.json" ]] || \
-     [[ -f "$state_dir/.ready-gate-refusal.json" ]] || \
-     [[ -f "$state_dir/.retry-exhausted-escalation.json" ]] || \
      [[ -f "$state_dir/.tend-attempt-result.json" ]] || \
      compgen -G "$state_dir/.retry-*-exhausted" >/dev/null 2>&1 || \
      compgen -G "$state_dir/.failed-ready-recheck-exhausted" >/dev/null 2>&1; then
@@ -291,7 +289,7 @@ condition_reconcile_task() {
           if [[ -n "$recheck_after" ]]; then
             local deadline_epoch now_epoch
             deadline_epoch=$(_condition_iso_to_epoch "$recheck_after")
-            now_epoch=$(mill_clock_now)
+            now_epoch=$(IFS=$' \t\n' mill_clock_now) # the trigger loop's IFS=, breaks the tick clock's read
             # An unparseable deadline never fires (fail closed).
             if [[ -n "$deadline_epoch" && "$now_epoch" -ge "$deadline_epoch" ]]; then
               echo "deadline:recheck time elapsed"
@@ -386,39 +384,16 @@ condition_reconcile_task() {
     fi
   fi
 
-  # Cleanup decisions are condition-keyed verdicts too. The monitor never
-  # clears them; this reconciler owns head/operator/deadline expiry.
-  if [[ -f "$state_dir/.cleanup-decision.json" ]]; then
-    if reason=$(_should_expire "$state_dir/.cleanup-decision.json"); then
-      _log_clear ".cleanup-decision.json" "${reason%%:*}" "${reason#*:}"
-      marker_clear "$state_dir/.cleanup-decision.json"
-    fi
-  fi
-
-  if [[ -f "$state_dir/.ready-gate-refusal.json" ]]; then
-    if reason=$(_should_expire "$state_dir/.ready-gate-refusal.json"); then
-      _log_clear ".ready-gate-refusal.json" "${reason%%:*}" "${reason#*:}"
-      marker_clear "$state_dir/.ready-gate-refusal.json"
-    fi
-  fi
-
-  if [[ -f "$state_dir/.retry-exhausted-escalation.json" ]]; then
-    if reason=$(_should_expire "$state_dir/.retry-exhausted-escalation.json"); then
-      _log_clear ".retry-exhausted-escalation.json" "${reason%%:*}" "${reason#*:}"
-      marker_clear "$state_dir/.retry-exhausted-escalation.json"
-    fi
-  fi
-
   # Reconcile async check results (HOK-3206), the in-flight conflict
   # resolver record (HOK-3273), tend's merge-attempt fact (HOK-3316) and the
-  # eval-failure decision (HOK-3452).
+  # eval-failure decision (HOK-3452) and held cleanup verdicts.
   # Readers already refuse a result for another head; expiring it here keeps
   # the marker from outliving its condition (cross-PR guard: head; CI status:
   # remote PR head; expanded reroute: operator event; conflict remediation:
   # the resolver's push moves head and remote; tend attempt: remote PR head
   # or operator event — a moved base is checked by its readers).
   local async_marker
-  for async_marker in "$eval_decision_marker" .cross-pr-guard-result.json .pr-ci-status-result.json .expanded-reroute-result.json .conflict-remediation.json .tend-attempt-result.json; do
+  for async_marker in "$eval_decision_marker" .cleanup-decision.json .cross-pr-guard-result.json .pr-ci-status-result.json .expanded-reroute-result.json .conflict-remediation.json .tend-attempt-result.json; do
     if [[ -f "$state_dir/$async_marker" ]]; then
       local reason
       if reason=$(_should_expire "$state_dir/$async_marker"); then
@@ -577,6 +552,8 @@ reconcile_condition_markers_tick() {
       state_dir="$wt_dir/features/$slug"
     fi
 
+    # A task whose worktree is gone keeps its cleanup decision under the repo.
+    [[ -d "$wt_dir" ]] || ! declare -F cleanup_hold_dir >/dev/null 2>&1 || state_dir="$(cleanup_hold_dir "$issue" "$wt_dir")"
     # Run reconciliation
     condition_reconcile_task "$issue" "$wt_dir" "$state_dir" || true
   done

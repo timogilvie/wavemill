@@ -764,28 +764,12 @@ cleanup_decision_job_run() {
     return 1
   fi
   detail="$output"
-  local action expires_on="head,operator-event,remote" retention_reason=""
-  local -a marker_args
-  action="$(jq -r '.action // empty' <<<"$detail")"
-  if [[ "$action" == "retain" ]]; then
-    retention_reason="$(jq -r '.decision.refusalReason // "cleanup-decision-retain"' <<<"$detail")"
-    expires_on="head,operator-event,deadline"
-    local interval="${WAVEMILL_RETAINED_CHECK_INTERVAL_SECONDS:-600}"
-    [[ "$interval" =~ ^[0-9]+$ ]] || interval=600
-    marker_args=(--kind cleanup-decision --head "$head_sha" --expires-on "$expires_on" --recheck-after-seconds "$interval")
-  else
-    marker_args=(--kind cleanup-decision --head "$head_sha" --expires-on "$expires_on")
-  fi
-  local previous_action
-  previous_action="$(cleanup_decision_marker_action "$marker")"
-  marker_write "$marker" "${marker_args[@]}" \
+  marker_write "$marker" \
+    --kind cleanup-decision \
+    --head "$head_sha" \
+    --expires-on "head,operator-event,remote" \
     --reason "cleanup decision role=$role" \
-    --detail-json "$detail" || { rm -f "$tmp_out"; return 1; }
-  if [[ "$action" == "retain" && "$previous_action" != "retain" ]]; then
-    # Only a newly written verdict is announced. A still-current marker is
-    # returned by cleanup_decision_launch_job without invoking this writer.
-    log_warn "  $issue cleanup verdict 'retain' (${retention_reason}); keeping task state"
-  fi
+    --detail-json "$detail"
 }
 
 # cleanup_decision_marker_action <marker>
@@ -827,32 +811,14 @@ cleanup_decision_marker_retention_reason() {
 # marker's action, or (bounded-retry gated) launch the async decision job
 # and return 4 to signal "pending".
 #
-# Prints the action on success (reap|archive-and-reap|retain|kept|not-terminal)
+# Prints the action on success (reap|archive-and-reap|retain|kept|not-terminal|held)
 # and returns 0; prints empty and returns 4 while the decision is pending;
 # prints empty and returns 1 when the budget is spent for this head.
 cleanup_decision_launch_job() {
   local state_dir="$1" issue="$2" role="${3:-primary}" feature_dir="${4:-}" wt_dir="${5:-}"
   local marker head_sha job_id decision meta action
   marker="$state_dir/$CLEANUP_DECISION_RESULT_MARKER"
-  # Head is the task worktree's HEAD; falls back to the repo head when the
-  # worktree is already gone. An empty head still condition-keys the marker
-  # for the operator-event / remote reconcilers.
-  head_sha=""
-  if [[ -n "$wt_dir" && -d "$wt_dir" ]]; then
-    head_sha="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || true)"
-  fi
-  [[ -n "$head_sha" ]] || head_sha="$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || true)"
-  [[ -n "$head_sha" ]] || head_sha="no-head"
-
-  # A retained verdict is authoritative until its declared condition expires.
-  # Do not consume it on every pass: only the reconciler's deadline/head/event
-  # invalidation may permit another expensive cleanup decision.
-  if [[ -f "$marker" ]] && [[ "$(cleanup_decision_marker_action "$marker")" == "retain" ]] \
-      && ! marker_is_stale "$marker" "$head_sha"; then
-    monitor_async_job_stat cleanup-decision consumed
-    printf 'retain\n'
-    return 0
-  fi
+  head_sha="$(cleanup_hold_head "$wt_dir")"
 
   if ! marker_is_stale "$marker" "$head_sha"; then
     action="$(cleanup_decision_marker_action "$marker")"
@@ -870,21 +836,11 @@ cleanup_decision_launch_job() {
   decision="$(_async_check_retry_gate "$state_dir" "$CLEANUP_DECISION_JOB_BUCKET" "$head_sha")"
   case "$decision" in
     exhausted|exhausted-quiet)
-      if [[ "$decision" == "exhausted" ]]; then
-        if bounded_retry_mark_exhausted "$state_dir" "$CLEANUP_DECISION_JOB_BUCKET" \
+      if [[ "$decision" == "exhausted" ]] && bounded_retry_mark_exhausted "$state_dir" "$CLEANUP_DECISION_JOB_BUCKET" \
           "Cleanup-decision job failed ${ASYNC_CHECK_JOB_RETRY_LIMIT} time(s) at ${head_sha:0:12}"; then
-          local exhaustion_marker="$state_dir/.retry-exhausted-escalation.json"
-          local exhaustion_message="Cleanup-decision exhausted for $issue at ${head_sha:0:12}"
-          if [[ ! -f "$exhaustion_marker" ]] || marker_is_stale "$exhaustion_marker" "$head_sha"; then
-            if marker_write "$exhaustion_marker" --kind retry-exhausted-escalation --head "$head_sha" \
-              --state-dir "$state_dir" --expires-on head,operator-event --reason "$exhaustion_message" \
-              --detail-json "$(jq -cn --arg bucket "$CLEANUP_DECISION_JOB_BUCKET" '{bucket:$bucket}')"; then
-              escalate_operator_attention "$state_dir" exhausted "$CLEANUP_DECISION_JOB_BUCKET" \
-                "$exhaustion_message" --head "$head_sha" --expires-on head,operator-event || true
-              log_warn "  $exhaustion_message; keeping task state"
-            fi
-          fi
-        fi
+        escalate_operator_attention "$state_dir" exhausted "$CLEANUP_DECISION_JOB_BUCKET" \
+          "Cleanup-decision exhausted for $issue at ${head_sha:0:12}" --head "$head_sha" --expires-on head,operator-event || true
+        cleanup_hold_record "$state_dir" "$issue" "$head_sha" "cleanup-decision-exhausted" "head,operator-event" || true
       fi
       printf '\n'
       return 1
@@ -993,7 +949,7 @@ in_flight_touch_set_gate() {
     "${WAVEMILL_IN_FLIGHT_TOUCH_SET_TIMEOUT_SECONDS:-30}" "$meta" \
     in_flight_touch_set_job_run "$issue" "$wt_dir" "$state_dir" "$head_sha" "$base_branch" "$phase" "$feature_dir"
   echo '[]'
-  return 0
+  return 1
 }
 
 # ── Deferred launch queue ────────────────────────────────────────────────────

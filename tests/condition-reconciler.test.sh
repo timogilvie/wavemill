@@ -88,52 +88,60 @@ assert_eq "re-review: audit entry written once" "1" "$(grep -c 'status=error' "$
 reconcile
 assert_eq "second tick: no repeat audit entry" "1" "$(grep -c 'status=error' "$STATE_DIR/.condition-reconcile.jsonl")"
 
-echo "=== HOK-3504: cleanup retain expires by deadline ==="
+echo "=== held cleanup verdict: one record, expired only by its condition ==="
+# The real writer and reader. `held` answers "does the verdict still stand?"
+# the way the monitor asks before it decides or logs again.
+held() { cleanup_hold_current "$STATE_DIR" "$(git -C "$WT" rev-parse HEAD)" && echo yes || echo no; }
+record_retain() { cleanup_hold_record "$STATE_DIR" "$ISSUE" "$(git -C "$WT" rev-parse HEAD)" "retain_dirty" "head,operator-event,deadline" 2>>"$TMP_DIR/hold.log"; }
+warnings() { grep -c "cleanup held" "$TMP_DIR/hold.log" 2>/dev/null || true; }
+log_warn() { echo "WARN: $*" >&2; }
+export WAVEMILL_RETAINED_CHECK_INTERVAL_SECONDS=600
+
+new_fixture; : > "$TMP_DIR/hold.log"
+record_retain
+record_retain
+assert_eq "retain: announced once while it stands" "1" "$(warnings)"
+for _ in 1 2 3 4 5; do reconcile; done
+assert_eq "retain: unchanged condition keeps the verdict" "yes" "$(held)"
+operator_event_record "$STATE_DIR" "re-review" "$ISSUE"
+reconcile
+assert_eq "retain: operator event expires the verdict" "no" "$(held)"
+record_retain
+assert_eq "retain: the re-decision is announced" "2" "$(warnings)"
+reconcile
+assert_eq "retain: the consumed operator event does not expire the new verdict" "yes" "$(held)"
+
+new_fixture
+record_retain
+mill_clock_now() { echo $(( $(date +%s) + 599 )); }
+reconcile
+assert_eq "retain: before the recheck deadline the verdict stands" "yes" "$(held)"
+mill_clock_now() { echo $(( $(date +%s) + 601 )); }
+reconcile
+assert_eq "retain: the recheck deadline expires the verdict" "no" "$(held)"
+mill_clock_now() { date +%s; }
+
+new_fixture
+record_retain
+git -C "$WT" -c user.email=t@t -c user.name=t commit -q --allow-empty -m changed-head
+assert_eq "retain: a new head no longer matches the verdict" "no" "$(held)"
+reconcile
+assert_eq "retain: head change removes the marker" "no" "$(exists "$STATE_DIR/.cleanup-decision.json")"
+
+new_fixture
+cleanup_hold_record "$STATE_DIR" "$ISSUE" "$HEAD_SHA" "cleanup-decision-exhausted" "head,operator-event" 2>/dev/null
+mill_clock_now() { echo $(( $(date +%s) + 86400 )); }
+reconcile
+assert_eq "exhausted: no deadline, time alone never re-arms it" "yes" "$(held)"
+mill_clock_now() { date +%s; }
+operator_event_record "$STATE_DIR" "re-review" "$ISSUE"
+reconcile
+assert_eq "exhausted: operator event expires the verdict" "no" "$(held)"
+
 new_fixture
 marker_write "$STATE_DIR/.cleanup-decision.json" --kind cleanup-decision --head "$HEAD_SHA" \
-  --expires-on "head,operator-event,deadline" --recheck-after-seconds 10 --reason "held retain" \
-  --detail-json '{"action":"retain","decision":{"refusalReason":"dirty_worktree"}}'
-reconcile
-assert_eq "current retained decision remains" "yes" "$(exists "$STATE_DIR/.cleanup-decision.json")"
-# Rewrite the condition with an already elapsed deadline to exercise the same
-# reconciler path without sleeping or depending on the wall clock.
-jq '.condition.recheckAfter = "2000-01-01T00:00:00Z"' "$STATE_DIR/.cleanup-decision.json" > "$STATE_DIR/.cleanup-decision.tmp"
-mv "$STATE_DIR/.cleanup-decision.tmp" "$STATE_DIR/.cleanup-decision.json"
-reconcile
-assert_eq "deadline expires retained decision" "no" "$(exists "$STATE_DIR/.cleanup-decision.json")"
-
-echo "=== HOK-3504: ready refusal expires on head or operator event ==="
-new_fixture
-marker_write "$STATE_DIR/.ready-gate-refusal.json" --kind ready-gate-refusal --head "$HEAD_SHA" \
-  --expires-on head,operator-event --reason "terminal ready-gate refusal" --detail-json '{"cause":"terminal"}'
-reconcile
-assert_eq "same head keeps ready refusal" "yes" "$(exists "$STATE_DIR/.ready-gate-refusal.json")"
-operator_event_record "$STATE_DIR" "retry-ready" "$ISSUE"
-reconcile
-assert_eq "operator event expires ready refusal" "no" "$(exists "$STATE_DIR/.ready-gate-refusal.json")"
-
-new_fixture
-marker_write "$STATE_DIR/.ready-gate-refusal.json" --kind ready-gate-refusal --head "$HEAD_SHA" \
-  --expires-on head,operator-event --reason "terminal ready-gate refusal" --detail-json '{"cause":"terminal"}'
-git -C "$WT" -c user.email=t@t -c user.name=t commit -q --allow-empty -m changed-head
-reconcile
-assert_eq "head change expires ready refusal" "no" "$(exists "$STATE_DIR/.ready-gate-refusal.json")"
-
-new_fixture
-marker_write "$STATE_DIR/.retry-exhausted-escalation.json" --kind retry-exhausted-escalation --head "$HEAD_SHA" \
-  --expires-on head,operator-event --reason "terminal retry exhaustion"
-reconcile
-assert_eq "same head keeps retry exhaustion verdict" "yes" "$(exists "$STATE_DIR/.retry-exhausted-escalation.json")"
-operator_event_record "$STATE_DIR" "retry-stage" "$ISSUE"
-reconcile
-assert_eq "operator event expires retry exhaustion verdict" "no" "$(exists "$STATE_DIR/.retry-exhausted-escalation.json")"
-
-new_fixture
-marker_write "$STATE_DIR/.retry-exhausted-escalation.json" --kind retry-exhausted-escalation --head "$HEAD_SHA" \
-  --expires-on head,operator-event --reason "terminal retry exhaustion"
-git -C "$WT" -c user.email=t@t -c user.name=t commit -q --allow-empty -m changed-head
-reconcile
-assert_eq "head change expires retry exhaustion verdict" "no" "$(exists "$STATE_DIR/.retry-exhausted-escalation.json")"
+  --expires-on "head,operator-event,remote" --reason "cleanup decision role=primary" --detail-json '{"action":"reap"}'
+assert_eq "a reap verdict is not a hold" "no" "$(held)"
 
 echo "=== HOK-3168: substantive verdict supersedes same-head infra marker ==="
 new_fixture

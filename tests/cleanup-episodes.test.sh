@@ -6,6 +6,8 @@ REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 # shellcheck source=../shared/lib/wavemill-common.sh
 source "$REPO_DIR/shared/lib/wavemill-common.sh"
+# shellcheck source=../shared/lib/transient-marker.sh
+source "$REPO_DIR/shared/lib/transient-marker.sh"
 
 PASS=0
 FAIL=0
@@ -26,6 +28,11 @@ check_eq() {
 
 TEST_TMP="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMP"' EXIT
+
+WARN_LOG="$TEST_TMP/warn.log"
+: > "$WARN_LOG"
+log_warn() { printf '%s\n' "$*" >> "$WARN_LOG"; }
+held_warnings() { grep -c "cleanup held" "$WARN_LOG" || true; }
 
 REPO_DIR="$TEST_TMP/repo"
 WORKTREE_ROOT="$TEST_TMP/worktrees"
@@ -84,12 +91,20 @@ check_eq "retained episode records attempt count" \
   "$(jq -r '.tasks["HOK-2955"].lifecycle.cleanupEpisode.attemptCount' "$STATE_FILE")" "1"
 check_eq "retained episode records fingerprint" \
   "$(jq -r '.tasks["HOK-2955"].lifecycle.cleanupEpisode.fingerprint' "$STATE_FILE")" "$fingerprint"
-check_eq "retained episode no longer owns a skip branch" \
-  "$(cleanup_episode_should_attempt "HOK-2955" "cleanup-episode" "" "")" "attempt"
+check_eq "retained episode is held: unchanged input skips" \
+  "$(cleanup_episode_should_attempt "HOK-2955" "cleanup-episode" "" "")" "skip"
+check_eq "explicit inbox cleanup retries a retained episode" \
+  "$(WAVEMILL_TERMINAL_INBOX_CLEANUP=1 cleanup_episode_should_attempt "HOK-2955" "cleanup-episode" "" "")" "attempt"
+cleanup_episode_record_outcome "HOK-2955" "retained" "expected-preservation" "local-work-preserved" "$candidate"
+check_eq "a held verdict is announced once" "$(held_warnings)" "1"
 
 printf 'new head\n' >> "$REPO_DIR/file.txt"
 git -C "$REPO_DIR" commit -q -am "new head"
 check_eq "changed local head rearms cleanup" \
+  "$(cleanup_episode_should_attempt "HOK-2955" "cleanup-episode" "" "")" "attempt"
+
+state_mutate "$STATE_FILE" '.tasks["HOK-2955"].lifecycle.cleanupEpisode = {"disposition":"retained"}' >/dev/null 2>&1
+check_eq "malformed cleanup episode fails closed to attempt" \
   "$(cleanup_episode_should_attempt "HOK-2955" "cleanup-episode" "" "")" "attempt"
 
 state_mutate "$STATE_FILE" '
@@ -115,12 +130,13 @@ check_eq "transient second attempt doubles backoff" \
 WAVEMILL_TEST_NOW_EPOCH=1030 cleanup_episode_record_outcome "HOK-2955" "transient" "transient" "remote-branch-cleanup-unverified" "$candidate"
 check_eq "transient exhaustion transitions to needs-user" \
   "$(jq -r '.tasks["HOK-2955"].lifecycle.cleanupEpisode.disposition' "$STATE_FILE")" "needs-user"
-check_eq "needs-user episode no longer owns a skip branch" \
+check_eq "exhausted episode is held: no further attempt on unchanged input" \
+  "$(WAVEMILL_TEST_NOW_EPOCH=2000 cleanup_episode_should_attempt "HOK-2955" "cleanup-episode" "" "")" "skip"
+check_eq "exhaustion is announced once" "$(grep -c "cleanup held (needs-user:" "$WARN_LOG" || true)" "1"
+printf 'newer head\n' >> "$REPO_DIR/file.txt"
+git -C "$REPO_DIR" commit -q -am "newer head"
+check_eq "a new head rearms an exhausted cleanup" \
   "$(WAVEMILL_TEST_NOW_EPOCH=2000 cleanup_episode_should_attempt "HOK-2955" "cleanup-episode" "" "")" "attempt"
-
-state_mutate "$STATE_FILE" '.tasks["HOK-2955"].lifecycle.cleanupEpisode = {"disposition":"retained"}' >/dev/null
-check_eq "malformed cleanup episode fails closed to attempt" \
-  "$(cleanup_episode_should_attempt "HOK-2955" "cleanup-episode" "" "")" "attempt"
 
 echo
 if [[ "$FAIL" -eq 0 ]]; then
