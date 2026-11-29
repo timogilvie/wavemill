@@ -113,6 +113,7 @@ if [[ "$NO_JOURNEYS" -eq 1 && "$ALL_JOURNEYS" -eq 1 ]]; then
 fi
 
 timestamp_start=$(date +%s)
+RELATED_COMPLETED=0
 
 resolve_base_ref() {
   if [[ -n "$BASE_REF" ]]; then
@@ -238,6 +239,42 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   exit 0
 fi
 
+# Execution limits are loaded through the canonical config reader when
+# available; standalone fake repos use the documented defaults.
+RELATED_MAX_LOCAL=40
+RELATED_MAX_HEAVY=2
+RELATED_LOCK_WAIT=1800
+if [[ -f "$REPO_ROOT/shared/lib/config.ts" ]]; then
+  read -r RELATED_MAX_LOCAL RELATED_MAX_HEAVY RELATED_LOCK_WAIT < <(
+    cd "$REPO_ROOT" && npx tsx -e "import {getRelatedTestsConfig} from './shared/lib/config.ts'; const c=getRelatedTestsConfig(process.cwd()); console.log(c.maxLocalTests,c.maxHeavyRuns,c.lockWaitSeconds)"
+  )
+fi
+TOTAL_SELECTION=${#SELECTED_LINES[@]}
+if (( TOTAL_SELECTION > RELATED_MAX_LOCAL )); then
+  FOCUSED_LINES=(); DEFERRED_COUNT=0
+  for row in "${SELECTED_LINES[@]}"; do
+    IFS=$'\t' read -r p runner reason <<< "$row"
+    if [[ "$reason" == "ts-dep" ]]; then DEFERRED_COUNT=$((DEFERRED_COUNT + 1)); else FOCUSED_LINES+=("$row"); fi
+  done
+  SELECTED_LINES=("${FOCUSED_LINES[@]}")
+  echo "[run-related] oversized selection: total=$TOTAL_SELECTION local=${#SELECTED_LINES[@]} deferred=$DEFERRED_COUNT transitive dependents; PR CI runs the complete suite"
+fi
+if [[ ${#SELECTED_LINES[@]} -eq 0 ]]; then echo "[INFO] No focused tests remain; complete suite coverage is deferred to PR CI."; exit 0; fi
+
+source "$REPO_ROOT/shared/lib/related-test-coordinator.sh"
+related_tests_init "$REPO_ROOT"
+set +e
+related_tests_claim_worktree "$RELATED_LOCK_WAIT"
+CLAIM_STATUS=$?
+set -e
+if [[ "$CLAIM_STATUS" -eq 2 ]]; then exit "$RELATED_FOLLOWER_STATUS"; elif [[ "$CLAIM_STATUS" -ne 0 ]]; then exit 1; fi
+HAS_JOURNEYS=0
+for row in "${SELECTED_LINES[@]}"; do [[ "$(cut -f2 <<< "$row")" == journeys ]] && HAS_JOURNEYS=1; done
+if [[ "$HAS_JOURNEYS" -eq 1 || ${#SELECTED_LINES[@]} -ge 10 ]]; then
+  if ! related_tests_acquire_heavy_slot "$RELATED_MAX_HEAVY" "$RELATED_LOCK_WAIT"; then related_tests_finish 1; exit 1; fi
+fi
+trap 'status=$?; related_tests_finish "$status"' EXIT INT TERM
+
 # Group entries by runner.
 NODE_TEST_FILES=()
 TSX_TEST_FILES=()
@@ -265,7 +302,7 @@ run_label() {
 report_failure() {
   local label="$1"
   local output_file="$2"
-  echo "[FAIL] $label"
+    echo "[FAIL] $label"
   if [[ -s "$output_file" ]]; then
     local total
     total=$(wc -l < "$output_file" | tr -d ' ')
@@ -283,6 +320,11 @@ run_one() {
   local label="$1"; shift
   local output="$TMP_DIR/out.$(printf '%s' "$label" | tr '/.:' '___').log"
   run_label "$label"
+  if [[ -n "${WAVEMILL_RUN_RELATED_EXECUTOR:-}" ]]; then
+    if "$WAVEMILL_RUN_RELATED_EXECUTOR" "$label" > "$output" 2>&1; then echo "[OK] $label"; return 0; fi
+    FAILED_FILES+=("$label"$'\t'"$output")
+    return 0
+  fi
   if [[ -n "${WAVEMILL_RUN_RELATED_FAKE_RUNNER:-}" ]]; then
     echo "[FAKE] $label"
     echo "[OK] $label"
@@ -331,8 +373,9 @@ fi
 elapsed=$(( $(date +%s) - timestamp_start ))
 
 if [[ ${#FAILED_FILES[@]} -eq 0 ]]; then
-  echo "[OK] all ${#SELECTED_LINES[@]} selected tests passed"
+  echo "[OK] all ${#SELECTED_LINES[@]} local tests passed"
   echo "[elapsed] ${elapsed}s"
+  related_tests_publish_status 0
   exit 0
 fi
 
@@ -343,4 +386,5 @@ for row in "${FAILED_FILES[@]}"; do
   report_failure "$label" "$output_file"
 done
 echo "[elapsed] ${elapsed}s"
+related_tests_publish_status 1
 exit 1

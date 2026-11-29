@@ -6,8 +6,8 @@
 #   - a tiny shell dep tree (lib.sh sourced by tests/lib.test.sh)
 #
 # Then exercises --list, --dry-run, mill-core journey selection (smoke +
-# changed journeys, --all-journeys, --no-journeys), and
-# the [FAIL] truncation path. All writes go to the mktemp tree (no tracked
+# changed journeys, --all-journeys, --no-journeys), execution coordination,
+# and the [FAIL] truncation path. All writes go to the mktemp tree (no tracked
 # repo paths), satisfying the HOK-3157 tracked-tree guard.
 
 set -euo pipefail
@@ -27,6 +27,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 FAKE_REPO="$TMP/repo"
 mkdir -p "$FAKE_REPO/shared/lib" "$FAKE_REPO/tools/related-tests" "$FAKE_REPO/tests"
+git -C "$FAKE_REPO" init -q
 
 # TS graph: a.ts imports b.ts; tests/a.test.ts imports a.ts
 cat > "$FAKE_REPO/shared/lib/b.ts" <<'EOF'
@@ -68,10 +69,14 @@ cp "$REPO_ROOT/tools/related-tests/select-core.ts" "$FAKE_REPO/tools/related-tes
 cp "$REPO_ROOT/tools/related-tests/build-ts-graph.ts" "$FAKE_REPO/tools/related-tests/"
 cp "$REPO_ROOT/shared/lib/test-discovery.ts" "$FAKE_REPO/shared/lib/"
 cp "$REPO_ROOT/tests/run-related.sh" "$FAKE_REPO/tests/"
+cp "$REPO_ROOT/shared/lib/related-test-coordinator.sh" "$FAKE_REPO/shared/lib/"
+cp "$REPO_ROOT/shared/lib/state-lock.sh" "$FAKE_REPO/shared/lib/"
+cp "$REPO_ROOT/shared/lib/process-identity.sh" "$FAKE_REPO/shared/lib/"
 chmod +x "$FAKE_REPO/tests/run-related.sh"
 
 # Point module resolution at the real node_modules so the fake repo can resolve it.
 export NODE_PATH="$REPO_ROOT/node_modules"
+export RELATED_TEST_COORD_ROOT="$TMP/coord"
 
 run_in_fake() {
   (
@@ -204,14 +209,51 @@ else
   fail "sorted" "output not sorted:\n$OUT1\n---sorted---\n$SORTED"
 fi
 
+echo "=== same-worktree duplicate attaches to one execution ==="
+cat > "$TMP/executor.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+echo run >> "$RELATED_TEST_COORD_ROOT/count"
+sleep 1
+EOF
+chmod +x "$TMP/executor.sh"
+set +e
+(
+  cd "$FAKE_REPO"
+  WAVEMILL_RUN_RELATED_SCAN_ROOTS="$FAKE_REPO/shared:$FAKE_REPO/tools:$FAKE_REPO/tests" \
+    RELATED_TEST_COORD_ROOT="$RELATED_TEST_COORD_ROOT" WAVEMILL_RUN_RELATED_EXECUTOR="$TMP/executor.sh" \
+    bash "$FAKE_REPO/tests/run-related.sh" shared/lib/b.ts
+) > "$TMP/owner.log" 2>&1 &
+OWNER_PID=$!
+sleep 0.25
+(
+  cd "$FAKE_REPO"
+  WAVEMILL_RUN_RELATED_SCAN_ROOTS="$FAKE_REPO/shared:$FAKE_REPO/tools:$FAKE_REPO/tests" \
+    RELATED_TEST_COORD_ROOT="$RELATED_TEST_COORD_ROOT" WAVEMILL_RUN_RELATED_EXECUTOR="$TMP/executor.sh" \
+    bash "$FAKE_REPO/tests/run-related.sh" shared/lib/b.ts
+) > "$TMP/follower.log" 2>&1
+FOLLOWER_RC=$?
+wait "$OWNER_PID"; OWNER_RC=$?
+set -e
+RUN_COUNT=$(wc -l < "$RELATED_TEST_COORD_ROOT/count" | tr -d ' ')
+if [[ "$OWNER_RC" -eq 0 && "$FOLLOWER_RC" -eq 0 && "$RUN_COUNT" -eq 1 ]] && grep -q 'followed the existing' "$TMP/follower.log"; then
+  pass "duplicate caller follows owner; one execution only"
+else
+  fail "same-worktree duplicate" "owner=$OWNER_RC follower=$FOLLOWER_RC executions=$RUN_COUNT"
+fi
+
 echo "=== [FAIL] output truncates to first 20 lines ==="
 # Create a shell test that fails with 100 lines of output, drive run-related
 # with WAVEMILL_RUN_RELATED_FAKE_RUNNER unset so the real runner executes.
 FAKE_REPO2="$TMP/repo2"
 mkdir -p "$FAKE_REPO2/shared/lib" "$FAKE_REPO2/tools/related-tests" "$FAKE_REPO2/tests"
+git -C "$FAKE_REPO2" init -q
 cp "$REPO_ROOT/tools/related-tests/"*.ts "$FAKE_REPO2/tools/related-tests/"
 cp "$REPO_ROOT/shared/lib/test-discovery.ts" "$FAKE_REPO2/shared/lib/"
 cp "$REPO_ROOT/tests/run-related.sh" "$FAKE_REPO2/tests/"
+cp "$REPO_ROOT/shared/lib/related-test-coordinator.sh" "$FAKE_REPO2/shared/lib/"
+cp "$REPO_ROOT/shared/lib/state-lock.sh" "$FAKE_REPO2/shared/lib/"
+cp "$REPO_ROOT/shared/lib/process-identity.sh" "$FAKE_REPO2/shared/lib/"
 chmod +x "$FAKE_REPO2/tests/run-related.sh"
 cat > "$FAKE_REPO2/shared/lib/subject.sh" <<'EOF'
 #!/usr/bin/env bash
