@@ -242,6 +242,130 @@ else
   fail "same-worktree duplicate" "owner=$OWNER_RC follower=$FOLLOWER_RC executions=$RUN_COUNT"
 fi
 
+echo "=== same-worktree follower returns owner failure ==="
+cat > "$TMP/failing-executor.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+echo run >> "$RELATED_TEST_COORD_ROOT/failing-count"
+sleep 1
+exit 1
+EOF
+chmod +x "$TMP/failing-executor.sh"
+set +e
+(
+  cd "$FAKE_REPO"
+  WAVEMILL_RUN_RELATED_SCAN_ROOTS="$FAKE_REPO/shared:$FAKE_REPO/tools:$FAKE_REPO/tests" \
+    RELATED_TEST_COORD_ROOT="$RELATED_TEST_COORD_ROOT" WAVEMILL_RUN_RELATED_EXECUTOR="$TMP/failing-executor.sh" \
+    bash "$FAKE_REPO/tests/run-related.sh" shared/lib/b.ts
+) > "$TMP/failing-owner.log" 2>&1 &
+OWNER_PID=$!
+sleep 0.25
+(
+  cd "$FAKE_REPO"
+  WAVEMILL_RUN_RELATED_SCAN_ROOTS="$FAKE_REPO/shared:$FAKE_REPO/tools:$FAKE_REPO/tests" \
+    RELATED_TEST_COORD_ROOT="$RELATED_TEST_COORD_ROOT" WAVEMILL_RUN_RELATED_EXECUTOR="$TMP/failing-executor.sh" \
+    bash "$FAKE_REPO/tests/run-related.sh" shared/lib/b.ts
+) > "$TMP/failing-follower.log" 2>&1
+FOLLOWER_RC=$?
+wait "$OWNER_PID"; OWNER_RC=$?
+set -e
+RUN_COUNT=$(wc -l < "$RELATED_TEST_COORD_ROOT/failing-count" | tr -d ' ')
+if [[ "$OWNER_RC" -eq 1 && "$FOLLOWER_RC" -eq 1 && "$RUN_COUNT" -eq 1 ]] && grep -q 'followed the existing.*exit 1' "$TMP/failing-follower.log"; then
+  pass "duplicate caller returns failing owner result"
+else
+  fail "same-worktree failure propagation" "owner=$OWNER_RC follower=$FOLLOWER_RC executions=$RUN_COUNT"
+fi
+
+echo "=== stale worktree owner is reclaimed ==="
+STALE_LOCK="$RELATED_TEST_COORD_ROOT/worktrees/$(printf '%s' "$FAKE_REPO" | shasum -a 256 | awk '{print $1}').lock"
+mkdir -p "$STALE_LOCK"
+HOST_NAME="$(hostname)"
+printf '{"pid":999999,"processStartTime":"1","host":"%s"}\n' "$HOST_NAME" > "$STALE_LOCK/owner.json"
+set +e
+(
+  cd "$FAKE_REPO"
+  WAVEMILL_RUN_RELATED_SCAN_ROOTS="$FAKE_REPO/shared:$FAKE_REPO/tools:$FAKE_REPO/tests" \
+    RELATED_TEST_COORD_ROOT="$RELATED_TEST_COORD_ROOT" WAVEMILL_RUN_RELATED_EXECUTOR="$TMP/executor.sh" \
+    bash "$FAKE_REPO/tests/run-related.sh" shared/lib/b.ts
+) > "$TMP/stale-owner.log" 2>&1
+STALE_RC=$?
+set -e
+if [[ "$STALE_RC" -eq 0 ]] && grep -q 'local tests passed' "$TMP/stale-owner.log"; then
+  pass "dead worktree owner is reclaimed"
+else
+  fail "stale worktree owner" "exit=$STALE_RC output=$(cat "$TMP/stale-owner.log")"
+fi
+
+echo "=== sibling worktrees admit only two heavy runs ==="
+for i in $(seq 1 10); do
+  printf 'import "../shared/lib/b.ts";\n' > "$FAKE_REPO/tests/heavy-$i.test.ts"
+done
+git -C "$FAKE_REPO" add .
+git -C "$FAKE_REPO" -c user.name=test -c user.email=test@example.invalid commit -qm fixture
+FAKE_SIBLING_A="$TMP/repo-sibling-a"
+FAKE_SIBLING_B="$TMP/repo-sibling-b"
+git -C "$FAKE_REPO" worktree add -q -b sibling-a "$FAKE_SIBLING_A"
+git -C "$FAKE_REPO" worktree add -q -b sibling-b "$FAKE_SIBLING_B"
+cat > "$TMP/heavy-executor.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+coord_root="$RELATED_TEST_COORD_ROOT_BASE"
+echo "$PWD $RELATED_COORD_ROOT" >> "$coord_root/heavy-roots"
+while ! mkdir "$coord_root/active.lock" 2>/dev/null; do sleep 0.01; done
+active=0
+[[ -f "$coord_root/active" ]] && active="$(cat "$coord_root/active")"
+active=$((active + 1))
+printf '%s\n' "$active" > "$coord_root/active"
+maximum=0
+[[ -f "$coord_root/max-active" ]] && maximum="$(cat "$coord_root/max-active")"
+(( active > maximum )) && printf '%s\n' "$active" > "$coord_root/max-active"
+rmdir "$coord_root/active.lock"
+sleep 1
+while ! mkdir "$coord_root/active.lock" 2>/dev/null; do sleep 0.01; done
+active="$(cat "$coord_root/active")"
+printf '%s\n' "$((active - 1))" > "$coord_root/active"
+rmdir "$coord_root/active.lock"
+EOF
+chmod +x "$TMP/heavy-executor.sh"
+HEAVY_PIDS=()
+for repo in "$FAKE_REPO" "$FAKE_SIBLING_A" "$FAKE_SIBLING_B"; do
+  (
+    cd "$repo"
+    WAVEMILL_RUN_RELATED_SCAN_ROOTS="$repo/shared:$repo/tools:$repo/tests" \
+    RELATED_TEST_COORD_ROOT_BASE="$RELATED_TEST_COORD_ROOT" RELATED_TEST_COORD_ROOT="$RELATED_TEST_COORD_ROOT" WAVEMILL_RUN_RELATED_EXECUTOR="$TMP/heavy-executor.sh" \
+      bash "$repo/tests/run-related.sh" shared/lib/b.ts
+  ) > "$TMP/heavy-$(basename "$repo").log" 2>&1 &
+  HEAVY_PIDS+=("$!")
+done
+set +e
+for pid in "${HEAVY_PIDS[@]}"; do wait "$pid" || HEAVY_FAILURE=1; done
+set -e
+MAX_ACTIVE="$(cat "$RELATED_TEST_COORD_ROOT/max-active" 2>/dev/null || true)"
+if [[ -z "${HEAVY_FAILURE:-}" && "$MAX_ACTIVE" -eq 2 ]]; then
+  pass "sibling worktrees respect the two-run heavy cap"
+else
+  fail "heavy run cap" "max=${MAX_ACTIVE:-missing} failure=${HEAVY_FAILURE:-0} roots=$(tr '\n' ' ' < "$RELATED_TEST_COORD_ROOT/heavy-roots") logs=$(cat "$TMP/heavy-repo.log" "$TMP/heavy-repo-sibling-a.log" "$TMP/heavy-repo-sibling-b.log")"
+fi
+
+echo "=== oversized selection defers transitive suite to CI ==="
+for i in $(seq 1 41); do
+  printf 'import "../shared/lib/b.ts";\n' > "$FAKE_REPO/tests/oversized-$i.test.ts"
+done
+set +e
+OUT="$(
+  cd "$FAKE_REPO"
+  WAVEMILL_RUN_RELATED_SCAN_ROOTS="$FAKE_REPO/shared:$FAKE_REPO/tools:$FAKE_REPO/tests" \
+    RELATED_TEST_COORD_ROOT="$RELATED_TEST_COORD_ROOT" \
+    bash "$FAKE_REPO/tests/run-related.sh" shared/lib/b.ts 2>&1
+)"
+OVERSIZED_RC=$?
+set -e
+if [[ "$OVERSIZED_RC" -eq 0 ]] && grep -q 'oversized selection: total=' <<< "$OUT" && grep -q 'complete suite coverage is deferred to PR CI' <<< "$OUT"; then
+  pass "oversized selection defers transitive suite to PR CI"
+else
+  fail "oversized selection" "exit=$OVERSIZED_RC output=$OUT"
+fi
+
 echo "=== [FAIL] output truncates to first 20 lines ==="
 # Create a shell test that fails with 100 lines of output, drive run-related
 # with WAVEMILL_RUN_RELATED_FAKE_RUNNER unset so the real runner executes.

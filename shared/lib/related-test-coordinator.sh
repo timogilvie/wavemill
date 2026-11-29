@@ -4,7 +4,7 @@
 related_tests_init() {
   local repo_root="$1" runtime_root="${RELATED_TEST_COORD_ROOT:-${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}}" identity
   source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/state-lock.sh"
-  identity="$(git -C "$repo_root" rev-parse --git-common-dir 2>/dev/null || git -C "$repo_root" rev-parse --show-toplevel)"
+  identity="$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || git -C "$repo_root" rev-parse --show-toplevel)"
   [[ "$identity" == /* ]] || identity="$repo_root/$identity"
   identity="$(cd "$(dirname "$identity")" && pwd)/$(basename "$identity")"
   identity="$(printf '%s' "$identity" | shasum -a 256 | awk '{print $1}')"
@@ -17,6 +17,7 @@ related_tests_init() {
   RELATED_OWNED=0
   RELATED_SLOT_LOCK=""
   RELATED_SLOT_OWNED=0
+  export RELATED_COORD_ROOT
 }
 
 related_tests_claim_worktree() {
