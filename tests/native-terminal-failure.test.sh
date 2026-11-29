@@ -446,10 +446,10 @@ write_hook "PAIR-1_c" "error" "Native review failed: Provider finish_reason: err
 bounded_retry_mark_exhausted "$fd" "stage-failure-review" "unknown-failure-after-retries:review:provider-transient-error"
 if emit_challenge_stage_failure_quarantine "PAIR-1_c" "$fd" "review" "win-review"; then
   if [[ "$(jq -r '.tasks["PAIR-1_c"].challengeAbortedStage' "$STATE_FILE")" == "review" ]] \
-    && [[ "$CLEANUP_CALLS" == *"PAIR-1_c|review|retry exhausted:provider-transient-error"* ]]; then
-    pass "review-stage quarantine schedules aborted cleanup"
+    && [[ -z "$CLEANUP_CALLS" ]]; then
+    pass "review-stage quarantine defers resource cleanup until a later pass"
   else
-    fail "review-stage quarantine did not schedule cleanup"
+    fail "review-stage quarantine released resources in the escalation pass"
   fi
   # HOK-2885: a transient challenger fault aborts the challenger only — the
   # healthy primary keeps running so the pair can resolve by forfeit.
