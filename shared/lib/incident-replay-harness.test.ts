@@ -189,6 +189,25 @@ async function main(): Promise<void> {
     }
   }
 
+  // HOK-3528: the converted monitor timeline verifies the recovery incident;
+  // this companion replay executes the actual aborted-arm cleanup seam with a
+  // dirty-tree archive case. It must retain on archive failure and must close
+  // the writer before archiving/resetting, so it fails if cleanup reintroduces
+  // the same-pass destructive reap from the recorded incident.
+  {
+    runs += 1;
+    const cleanupReplay = join(FIXTURES_DIR, '..', '..', 'aborted-challenge-cleanup.test.sh');
+    try {
+      execFileSync('bash', [cleanupReplay], { encoding: 'utf8', stdio: 'pipe' });
+      passed += 1;
+      console.log('  PASS  hok3528-dirty-reap/cleanup-replay — dirty residue archived only after writer teardown');
+    } catch (err: unknown) {
+      const detail = err instanceof Error ? err.message : String(err);
+      failures.push({ fixture: 'hok3528-dirty-reap/cleanup-replay', reason: detail });
+      console.error(`  FAIL  hok3528-dirty-reap/cleanup-replay — ${detail}`);
+    }
+  }
+
   // HOK-3382: the hung-harness replay must retry through the controller,
   // attribute the failure to the harness, and never write a model-fault row.
   {

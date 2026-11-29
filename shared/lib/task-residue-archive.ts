@@ -173,6 +173,12 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
     try {
       if (copyUntrackedFile(options.worktree, archivePath, rel)) {
         result.untrackedCount += 1;
+      } else {
+        // Never report a complete archive if a discovered untracked file was
+        // not copied (including size-limited or non-regular files). Callers
+        // reset/clean only after success, so this must retain the worktree.
+        result.failureReason = `archive_untracked_copy_incomplete:${rel}`;
+        return result;
       }
     } catch (error) {
       result.failureReason = `archive_untracked_copy_failed:${rel}:${(error as Error).message}`;

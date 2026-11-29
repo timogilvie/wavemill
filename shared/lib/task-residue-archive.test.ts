@@ -128,6 +128,28 @@ test('archiveTaskResidue reports failure for an absent worktree', () => {
   }
 });
 
+test('archiveTaskResidue fails closed when an untracked file exceeds the capture limit', () => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-residue-oversized-'));
+  try {
+    initRepo(root);
+    writeFileSync(join(root, 'oversized.bin'), Buffer.alloc(10 * 1024 * 1024 + 1));
+    const result = archiveTaskResidue({
+      issue: 'HOK-3528_c',
+      worktree: root,
+      repoDir: root,
+      branch: 'task/demo',
+      baseBranch: 'auto/integration',
+      prNumber: '101',
+      now: () => '2026-11-29T12:00:00Z',
+    });
+    assert.equal(result.success, false);
+    assert.equal(result.failureReason, 'archive_untracked_copy_incomplete:oversized.bin');
+    assert.ok(existsSync(join(root, 'oversized.bin')), 'the caller must retain the uncaptured file');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('archiveTaskResidue retains fail-closed when the archive directory cannot be written', () => {
   const root = mkdtempSync(join(tmpdir(), 'archive-residue-rdonly-'));
   try {
