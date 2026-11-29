@@ -2,7 +2,9 @@
 # Worktree de-duplication and repository/host heavy-run admission.
 # All ownership and reclamation is delegated to state-lock.sh.
 related_tests_init() {
-  local repo_root="$1" runtime_root="${RELATED_TEST_COORD_ROOT:-${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}}" identity
+  # The default is deliberately host-wide rather than XDG_RUNTIME_DIR/TMPDIR:
+  # those locations are commonly per-user and would split the host cap.
+  local repo_root="$1" runtime_root="${RELATED_TEST_COORD_ROOT:-/tmp}" identity
   source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/state-lock.sh"
   identity="$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || git -C "$repo_root" rev-parse --show-toplevel)"
   [[ "$identity" == /* ]] || identity="$repo_root/$identity"
