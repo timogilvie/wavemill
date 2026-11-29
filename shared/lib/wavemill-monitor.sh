@@ -13100,6 +13100,10 @@ review_result_summary() {
         "verdict=" + (($review.verdict // "missing") | tostring),
         "iterations=" + (($review.iterations // "missing") | tostring),
         "blockers=" + (($raw // "missing") | tostring),
+        (if (($review.findings // []) | type) == "array" then
+          [$review.findings[]? | (.message // .description // empty) | strings | select(length > 0)]
+          | if length > 0 then "findings=" + join("; ") else empty end
+        else empty end),
         (if (($review.dismissedBlockers // []) | length) > 0 then
           "dismissedBlockers=" + (($review.dismissedBlockers | length) | tostring)
           + ", effectiveBlockers=" + (
@@ -13199,7 +13203,11 @@ handle_review_gate_refusal() {
       log_error "  $issue: review found code-failure; remediation sent to agent"
       ;;
     retryable)
-      relaunch_review_after_infra_recovery "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$pr_number" "$state_dir"
+      # Preserve the recovery launch result: 6 means the recovery was accepted
+      # and the monitor must not turn it into a failed Ready transition.
+      local recovery_rc=0
+      relaunch_review_after_infra_recovery "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$pr_number" "$state_dir" || recovery_rc=$?
+      return "$recovery_rc"
       ;;
     terminal)
       [[ -z "$pr_number" ]] || strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
