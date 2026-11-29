@@ -276,6 +276,7 @@ fi
 cleanup_related_tests() {
   local status="$1"
   related_tests_finish "$status"
+  cleanup_tmp
 }
 on_related_test_interrupt() {
   local status="$1"
