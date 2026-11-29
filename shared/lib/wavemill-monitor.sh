@@ -15921,8 +15921,9 @@ cleanup_aborted_challenge_arm() {
       ;;
     retain)
       set_window_attention_state "$win" "needs-user"
+      local decision_marker="$feature_dir/${CLEANUP_DECISION_RESULT_MARKER:-.cleanup-decision.json}"
       cleanup_hold_record "$feature_dir" "$issue" "$(cleanup_hold_head "$wt_dir")" "non-delivered residue" "head,operator-event,deadline" \
-        "$(jq -c '.detail' "$feature_dir/$CLEANUP_DECISION_RESULT_MARKER" 2>/dev/null)" \
+        "$(jq -c '.detail' "$decision_marker" 2>/dev/null)" \
         || log_warn "  $issue aborted challenge cleanup verdict 'retain' (non-delivered residue); keeping task state"
       return 0
       ;;
