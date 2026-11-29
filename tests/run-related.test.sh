@@ -78,17 +78,104 @@ chmod +x "$FAKE_REPO/tests/run-related.sh"
 export NODE_PATH="$REPO_ROOT/node_modules"
 export RELATED_TEST_COORD_ROOT="$TMP/coord"
 
-echo "=== coordinator root is shared despite a restrictive umask ==="
-(
-  umask 077
-  source "$FAKE_REPO/shared/lib/related-test-coordinator.sh"
+COORD_LIB="$FAKE_REPO/shared/lib/related-test-coordinator.sh"
+dir_mode() { stat -f '%Lp' "$1" 2>/dev/null || stat -c '%a' "$1" 2>/dev/null || true; }
+
+echo "=== coordinator directories are private to the current user ==="
+# A permissive umask must not widen them.
+COORD_DIRS="$(
+  umask 000
+  source "$COORD_LIB"
   related_tests_init "$FAKE_REPO"
-)
-COORD_PERMISSIONS="$(stat -f '%Lp' "$RELATED_TEST_COORD_ROOT/wavemill-related-tests" 2>/dev/null || true)"
-if [[ "$COORD_PERMISSIONS" == "777" && -k "$RELATED_TEST_COORD_ROOT/wavemill-related-tests" ]]; then
-  pass "coordinator root is sticky and cross-user writable"
+  printf '%s\n' "$RELATED_TEST_COORD_ROOT/wavemill-related-tests" "$RELATED_COORD_ROOT" "$RELATED_COORD_ROOT/worktrees" "$RELATED_COORD_ROOT/slots"
+)"
+COORD_MODES=""
+while IFS= read -r dir; do COORD_MODES+="$(dir_mode "$dir") "; done <<< "$COORD_DIRS"
+if [[ "$COORD_MODES" == "700 700 700 700 " ]]; then
+  pass "coordinator directories are owner-only (0700)"
 else
-  fail "coordinator root permissions" "expected 1777, got ${COORD_PERMISSIONS:-missing}"
+  fail "coordinator directory permissions" "expected 700 at every level, got: $COORD_MODES"
+fi
+
+echo "=== default coordinator root is per-user ==="
+mkdir -p "$TMP/user-tmp"
+DEFAULT_ROOT="$(
+  unset RELATED_TEST_COORD_ROOT
+  export TMPDIR="$TMP/user-tmp/"
+  source "$COORD_LIB"
+  related_tests_init "$FAKE_REPO"
+  printf '%s\n' "$RELATED_COORD_ROOT"
+)"
+DEFAULT_BASE="$TMP/user-tmp/wavemill-related-tests-$(id -u)"
+if [[ "$(dirname "$DEFAULT_ROOT")" == "$DEFAULT_BASE" && "$(dir_mode "$DEFAULT_BASE")" == "700" ]]; then
+  pass "default root is a private per-user directory under TMPDIR"
+else
+  fail "default root under TMPDIR" "root=$DEFAULT_ROOT mode=$(dir_mode "$DEFAULT_BASE")"
+fi
+# Path computation only: nothing is created outside the mktemp tree.
+NO_TMPDIR_BASE="$(unset RELATED_TEST_COORD_ROOT TMPDIR; source "$COORD_LIB"; related_tests_default_root)"
+if [[ "$NO_TMPDIR_BASE" == "/tmp/wavemill-related-tests-$(id -u)" ]]; then
+  pass "default root without TMPDIR is keyed by the user id"
+else
+  fail "default root without TMPDIR" "got $NO_TMPDIR_BASE"
+fi
+
+echo "=== untrusted coordinator root is refused ==="
+mkdir -p "$TMP/symlink-root" "$TMP/symlink-target"
+ln -s "$TMP/symlink-target" "$TMP/symlink-root/wavemill-related-tests"
+set +e
+SYMLINK_OUT="$(RELATED_TEST_COORD_ROOT="$TMP/symlink-root" bash -c 'source "$1"; related_tests_init "$2"' _ "$COORD_LIB" "$FAKE_REPO" 2>&1)"
+SYMLINK_RC=$?
+set -e
+if [[ "$SYMLINK_RC" -ne 0 ]] && grep -q 'refusing coordination directory' <<< "$SYMLINK_OUT" && [[ -z "$(ls -A "$TMP/symlink-target")" ]]; then
+  pass "symlinked root is refused and its target is left untouched"
+else
+  fail "symlinked root" "exit=$SYMLINK_RC target=$(ls -A "$TMP/symlink-target") output=$SYMLINK_OUT"
+fi
+# A directory owned by another user cannot be created without privileges, so
+# use an existing system directory; the check runs before any change to it.
+FOREIGN_DIR=""
+for candidate in /var/empty /usr/share /usr; do
+  if [[ -d "$candidate" && ! -L "$candidate" && ! -O "$candidate" ]]; then FOREIGN_DIR="$candidate"; break; fi
+done
+if [[ "$(id -u)" -eq 0 || -z "$FOREIGN_DIR" ]]; then
+  echo "  SKIP  foreign-owned root (no directory owned by another user is available)"
+else
+  FOREIGN_MODE_BEFORE="$(dir_mode "$FOREIGN_DIR")"
+  set +e
+  FOREIGN_OUT="$(bash -c 'source "$1"; related_tests_private_dir "$2"' _ "$COORD_LIB" "$FOREIGN_DIR" 2>&1)"
+  FOREIGN_RC=$?
+  set -e
+  if [[ "$FOREIGN_RC" -ne 0 ]] && grep -q 'owned by the current user' <<< "$FOREIGN_OUT" && [[ "$(dir_mode "$FOREIGN_DIR")" == "$FOREIGN_MODE_BEFORE" ]]; then
+    pass "root owned by another user is refused"
+  else
+    fail "foreign-owned root" "exit=$FOREIGN_RC output=$FOREIGN_OUT"
+  fi
+fi
+
+echo "=== symlinked result is never read or written through ==="
+set +e
+RESULT_OUT="$(
+  bash -c '
+    set -euo pipefail
+    source "$1"; related_tests_init "$2"
+    printf "7\n" > "$3/planted-result"
+    ln -s "$3/planted-result" "$RELATED_OWNER_RESULT"
+    if related_tests_result_ready; then echo "read-through"; fi
+    related_tests_claim_worktree 1
+    ln -s "$3/planted-result" "$RELATED_OWNER_RESULT"
+    related_tests_publish_status 0
+    related_tests_finish 0
+    [[ ! -L "$RELATED_OWNER_RESULT" ]] && echo "result=$(cat "$RELATED_OWNER_RESULT") planted=$(cat "$3/planted-result")"
+    rm -f "$RELATED_OWNER_RESULT"
+  ' _ "$COORD_LIB" "$FAKE_REPO" "$TMP" 2>&1
+)"
+RESULT_RC=$?
+set -e
+if [[ "$RESULT_RC" -eq 0 && "$RESULT_OUT" == "result=0 planted=7" ]]; then
+  pass "symlinked result is ignored on read and replaced on publish"
+else
+  fail "symlinked result" "exit=$RESULT_RC output=$RESULT_OUT"
 fi
 
 run_in_fake() {
@@ -290,7 +377,7 @@ else
 fi
 
 echo "=== stale worktree owner is reclaimed ==="
-STALE_LOCK="$RELATED_TEST_COORD_ROOT/worktrees/$(printf '%s' "$FAKE_REPO" | shasum -a 256 | awk '{print $1}').lock"
+STALE_LOCK="$(source "$COORD_LIB"; related_tests_init "$FAKE_REPO"; printf '%s\n' "$RELATED_WORKTREE_LOCK")"
 mkdir -p "$STALE_LOCK"
 HOST_NAME="$(hostname)"
 printf '{"pid":999999,"processStartTime":"1","host":"%s"}\n' "$HOST_NAME" > "$STALE_LOCK/owner.json"
@@ -356,8 +443,9 @@ set +e
 for pid in "${HEAVY_PIDS[@]}"; do wait "$pid" || HEAVY_FAILURE=1; done
 set -e
 MAX_ACTIVE="$(cat "$RELATED_TEST_COORD_ROOT/max-active" 2>/dev/null || true)"
-if [[ -z "${HEAVY_FAILURE:-}" && "$MAX_ACTIVE" -eq 2 ]]; then
-  pass "sibling worktrees respect the two-run heavy cap"
+HEAVY_ROOT_COUNT="$(awk '{print $2}' "$RELATED_TEST_COORD_ROOT/heavy-roots" | sort -u | wc -l | tr -d ' ')"
+if [[ -z "${HEAVY_FAILURE:-}" && "$MAX_ACTIVE" -eq 2 && "$HEAVY_ROOT_COUNT" -eq 1 ]]; then
+  pass "same-user sibling worktrees share one coordinator root and its two-run heavy cap"
 else
   fail "heavy run cap" "max=${MAX_ACTIVE:-missing} failure=${HEAVY_FAILURE:-0} roots=$(tr '\n' ' ' < "$RELATED_TEST_COORD_ROOT/heavy-roots") logs=$(cat "$TMP/heavy-repo.log" "$TMP/heavy-repo-sibling-a.log" "$TMP/heavy-repo-sibling-b.log")"
 fi

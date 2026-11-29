@@ -18,8 +18,12 @@ The optional `relatedTests` object configures local `tests/run-related.sh`
 execution. `maxLocalTests` defaults to 40 selected entries; above that limit,
 transitive `ts-dep` tests are explicitly deferred to PR CI while changed tests,
 preflight, and selected journeys remain local. `maxHeavyRuns` defaults to 2
-simultaneous heavy runs per repository on a host. `lockWaitSeconds` defaults
-to 1800 seconds for worktree ownership and heavy-slot admission. Repository
+simultaneous heavy runs per repository for the current OS user. `lockWaitSeconds`
+defaults to 1800 seconds for worktree ownership and heavy-slot admission.
+Coordination is per-user by design (the mill runs under one account): its
+state lives in owner-only directories under `$TMPDIR` (or
+`/tmp/wavemill-related-tests-<uid>` when `TMPDIR` is unset), so worktrees of
+the same user share the cap and no other user can reach the result handoff. Repository
 settings can be overridden in `.wavemill-config.local.json`, following the
 normal deep-merge precedence above.
 

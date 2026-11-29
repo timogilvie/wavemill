@@ -1,22 +1,47 @@
 #!/usr/bin/env bash
-# Worktree de-duplication and repository/host heavy-run admission.
+# Worktree de-duplication and per-user heavy-run admission for one repository.
 # All ownership and reclamation is delegated to state-lock.sh.
+#
+# Scope is the current OS user by design: the mill runs under a single account,
+# so the cap only has to hold across that user's worktrees, and owner-only
+# directories keep the owner-to-follower result handoff out of other users'
+# reach.
+related_tests_default_root() {
+  if [[ -n "${RELATED_TEST_COORD_ROOT:-}" ]]; then
+    printf '%s\n' "$RELATED_TEST_COORD_ROOT/wavemill-related-tests"
+  elif [[ -n "${TMPDIR:-}" ]]; then
+    printf '%s\n' "${TMPDIR%/}/wavemill-related-tests-$(id -u)"
+  else
+    printf '%s\n' "/tmp/wavemill-related-tests-$(id -u)"
+  fi
+}
+
+# Create (or adopt) an owner-only directory. An existing path is trusted only
+# when it is a real directory owned by the current user.
+related_tests_private_dir() {
+  local dir="$1"
+  mkdir -m 700 "$dir" 2>/dev/null || true
+  if [[ -L "$dir" || ! -d "$dir" || ! -O "$dir" ]]; then
+    echo "[run-related] refusing coordination directory $dir: it must be a real directory owned by the current user (set RELATED_TEST_COORD_ROOT to a private location)" >&2
+    return 1
+  fi
+  chmod 700 "$dir"
+}
+
 related_tests_init() {
-  # The default is deliberately host-wide rather than XDG_RUNTIME_DIR/TMPDIR:
-  # those locations are commonly per-user and would split the host cap.
-  local repo_root="$1" runtime_root="${RELATED_TEST_COORD_ROOT:-/tmp}" identity
+  local repo_root="$1" coord_base identity
   source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/state-lock.sh"
+  coord_base="$(related_tests_default_root)"
   identity="$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || git -C "$repo_root" rev-parse --show-toplevel)"
   [[ "$identity" == /* ]] || identity="$repo_root/$identity"
   identity="$(cd "$(dirname "$identity")" && pwd)/$(basename "$identity")"
   identity="$(printf '%s' "$identity" | shasum -a 256 | awk '{print $1}')"
-  RELATED_COORD_ROOT="$runtime_root/wavemill-related-tests/$identity"
-  # The coordinator is deliberately shared across all worktrees on a host.
-  # Make every level explicitly sticky/world-writable instead of inheriting a
-  # caller's umask: a root made by one OS user must admit another user's
-  # worktree without allowing either user to remove the other's entries.
-  mkdir -p "$runtime_root/wavemill-related-tests" "$RELATED_COORD_ROOT/worktrees" "$RELATED_COORD_ROOT/slots"
-  chmod 1777 "$runtime_root/wavemill-related-tests" "$RELATED_COORD_ROOT" "$RELATED_COORD_ROOT/worktrees" "$RELATED_COORD_ROOT/slots"
+  RELATED_COORD_ROOT="$coord_base/$identity"
+  mkdir -p "$(dirname "$coord_base")"
+  related_tests_private_dir "$coord_base" || return 1
+  related_tests_private_dir "$RELATED_COORD_ROOT" || return 1
+  related_tests_private_dir "$RELATED_COORD_ROOT/worktrees" || return 1
+  related_tests_private_dir "$RELATED_COORD_ROOT/slots" || return 1
   RELATED_WORKTREE_KEY="$(git -C "$repo_root" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$repo_root")"
   RELATED_WORKTREE_KEY="$(printf '%s' "$RELATED_WORKTREE_KEY" | shasum -a 256 | awk '{print $1}')"
   RELATED_WORKTREE_LOCK="$RELATED_COORD_ROOT/worktrees/$RELATED_WORKTREE_KEY.lock"
@@ -27,6 +52,12 @@ related_tests_init() {
   export RELATED_COORD_ROOT
 }
 
+# The result is a regular file in the private directory; a symlink there is
+# never read as a result.
+related_tests_result_ready() {
+  [[ -f "$RELATED_OWNER_RESULT" && ! -L "$RELATED_OWNER_RESULT" ]]
+}
+
 related_tests_claim_worktree() {
   local wait_seconds="$1" deadline owner_pid observed_owner=0
   deadline=$((SECONDS + wait_seconds))
@@ -35,7 +66,7 @@ related_tests_claim_worktree() {
     # new claim. This closes the release/result handoff race: the owner writes
     # the result before releasing its lock, but a follower can otherwise miss
     # both the failed claim and the disappearing owner.json and start again.
-    if (( observed_owner )) && [[ -f "$RELATED_OWNER_RESULT" ]]; then
+    if (( observed_owner )) && related_tests_result_ready; then
       RELATED_FOLLOWER_STATUS="$(cat "$RELATED_OWNER_RESULT")"
       echo "[run-related] followed the existing worktree run (exit $RELATED_FOLLOWER_STATUS)"
       return 2
@@ -43,7 +74,7 @@ related_tests_claim_worktree() {
     if state_lock_acquire "$RELATED_WORKTREE_LOCK" 1 0 "related-test-run"; then
       # The previous owner can publish and release after the result check
       # above. Re-check while holding the lock before clearing its handoff.
-      if (( observed_owner )) && [[ -f "$RELATED_OWNER_RESULT" ]]; then
+      if (( observed_owner )) && related_tests_result_ready; then
         RELATED_FOLLOWER_STATUS="$(cat "$RELATED_OWNER_RESULT")"
         state_lock_release "$RELATED_WORKTREE_LOCK" || true
         echo "[run-related] followed the existing worktree run (exit $RELATED_FOLLOWER_STATUS)"
@@ -62,7 +93,7 @@ related_tests_claim_worktree() {
       owner_pid="$(jq -r '.pid // empty' <<< "$owner" 2>/dev/null || true)"
       owner_start="$(jq -r '.processStartTime // empty' <<< "$owner" 2>/dev/null || true)"
       while [[ -n "$owner_pid" ]] && process_identity_alive "$owner_pid" "$owner_start" && (( SECONDS <= deadline )); do sleep 0.2; done
-      if [[ ! -e "$RELATED_WORKTREE_LOCK" && -f "$RELATED_OWNER_RESULT" ]]; then
+      if [[ ! -e "$RELATED_WORKTREE_LOCK" ]] && related_tests_result_ready; then
         RELATED_FOLLOWER_STATUS="$(cat "$RELATED_OWNER_RESULT")"
         echo "[run-related] followed the existing worktree run (exit $RELATED_FOLLOWER_STATUS)"
         return 2
@@ -105,7 +136,11 @@ related_tests_finish() {
 
 related_tests_publish_status() {
   if [[ "${RELATED_OWNED:-0}" == 1 ]]; then
-    printf '%s\n' "$1" > "$RELATED_OWNER_RESULT"
+    # Rename into place so an existing path is replaced, never written through.
+    local staged
+    staged="$(mktemp "$RELATED_OWNER_RESULT.XXXXXX")"
+    printf '%s\n' "$1" > "$staged"
+    mv -f "$staged" "$RELATED_OWNER_RESULT"
     RELATED_COMPLETED=1
   fi
 }
