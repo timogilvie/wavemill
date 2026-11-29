@@ -130,6 +130,7 @@ monitor_log() {
 journey_assert "the automatic approval declined once, for the missing risk label" \
   test "$(monitor_log | grep -c "$ISSUE → plan waits for a person: automatic approval declined (reason=risk_missing)")" = "1"
 journey_assert "the person's approval is recorded as human" \
-  jq -e '.binding.approver == "human" and .binding.packetDigest == .binding.packetHash' <<<"$JOURNEY_CODING_SNAPSHOT"
+  journey_jq_true '.approver == "human" and .packetDigest == .packetHash and (.approvedAt | type == "string")' \
+  "$(journey_feature_dir "$ISSUE")/.plan-packet-hash"
 
 journey_finish
