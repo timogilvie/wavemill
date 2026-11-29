@@ -5368,14 +5368,15 @@ approve_plan() {
 # (HOK-2921 / REQ-F4). The next pass sees planning completed and launches
 # coding through the unchanged handoff.
 # Usage: accept_plan_approval <issue> <feature_dir> <wt_dir> <agent> [approver] [rule_json]
-# Returns 0 approved; 1 not approved (overreach rejected, or the automatic
-# record could not be written — state unchanged).
+# Returns 0 approved; 1 the automatic record could not be written (state
+# unchanged); 2 planning overreached its boundary (rejected, awaiting
+# re-approval — state and attention already written).
 accept_plan_approval() {
   local issue="$1" feature_dir="$2" wt_dir="$3" current_agent="$4" approver="${5:-human}" rule_json="${6:-}"
 
   if ! validate_planning_phase_output "$wt_dir"; then
     handle_planning_overreach_rejection "$issue" "$feature_dir" "${WIN:-}" "$current_agent"
-    return 1
+    return 2
   fi
   approve_plan "$feature_dir" "$current_agent" "" "approval" "$approver" "$rule_json" || return 1
   reap_completed_planning_pane "$issue" "$feature_dir" "$wt_dir" || true
@@ -5409,7 +5410,8 @@ _plan_auto_approval_remember() {
 
 # Approve a low-risk plan without a person (HOK-3471). Call only after
 # ensure_task_inputs_ready passed for a plan awaiting approval. Returns 0 when
-# the plan was approved automatically; 1 leaves today's awaiting_user path
+# this pass is handled: approved automatically, or the planning-boundary check
+# rejected the plan for re-approval. 1 leaves today's awaiting_user path
 # untouched (mode off, operator already approved, declined, tool error or
 # timeout — each decided once per plan/packet identity and logged once).
 # Usage: maybe_auto_approve_plan <issue> <feature_dir> <wt_dir> <agent>
@@ -5445,7 +5447,14 @@ maybe_auto_approve_plan() {
   fi
 
   rule_json="$(jq -c '.rule' <<<"$out" 2>/dev/null || echo "")"
-  if ! accept_plan_approval "$issue" "$feature_dir" "$wt_dir" "$current_agent" "automatic" "$rule_json"; then
+  local accept_rc=0
+  accept_plan_approval "$issue" "$feature_dir" "$wt_dir" "$current_agent" "automatic" "$rule_json" || accept_rc=$?
+  if (( accept_rc == 2 )); then
+    _plan_auto_approval_remember "$feature_dir" "$identity" "rejected" "planning_overreach"
+    log "status" "$issue → automatic plan approval withheld: planning edited files outside its boundary"
+    return 0
+  fi
+  if (( accept_rc != 0 )); then
     _plan_auto_approval_remember "$feature_dir" "$identity" "not_recorded" "approval_not_recorded"
     log_warn "$issue → automatic plan approval not recorded; plan waits for a person"
     return 1
@@ -21102,7 +21111,6 @@ monitor_issue_state() {
               # approved by the mill before anyone is asked; any other plan
               # is offered for approval exactly as before.
               if maybe_auto_approve_plan "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
-                set_window_attention_state "$WIN" "clear"
                 active_count=$((active_count + 1))
                 return 0
               fi
@@ -21151,7 +21159,6 @@ monitor_issue_state() {
             # low-risk plan itself, through the same accept seam and record.
             if maybe_auto_approve_plan "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
               unset "$approval_wait_var" 2>/dev/null || true
-              set_window_attention_state "$WIN" "clear"
               active_count=$((active_count + 1))
               return 0
             fi
@@ -21188,7 +21195,6 @@ monitor_issue_state() {
             fi
             if maybe_auto_approve_plan "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
               unset "$approval_wait_var" 2>/dev/null || true
-              set_window_attention_state "$WIN" "clear"
               active_count=$((active_count + 1))
               return 0
             fi

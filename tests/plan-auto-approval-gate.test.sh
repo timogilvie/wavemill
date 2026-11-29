@@ -225,6 +225,22 @@ rc=0; maybe_auto_approve_plan JRN-1 "$fd" "$TMP/worktrees/race" claude || rc=$?
 check_eq "a packet changed at acceptance is not approved" "$rc:$(planning_status "$fd"):$(plan_packet_recorded_approver "$fd")" "1:awaiting_user:"
 stub_tool
 
+fd="$(new_bound_feature overreach)"
+: > "$TOOL_CALLS"; TOOL_REPLY="$APPROVE_REPLY"; LOG_OUT=""
+REJECTIONS=0
+validate_planning_phase_output() { return 1; }
+handle_planning_overreach_rejection() {
+  REJECTIONS=$((REJECTIONS + 1))
+  write_stage_result "$2" planning awaiting_user "" "" "Planning edited x. awaiting re-approval"
+}
+rc=0; maybe_auto_approve_plan JRN-1 "$fd" "$TMP/worktrees/overreach" claude || rc=$?
+check_eq "a planning overreach is handled as a rejection, not approved" \
+  "$rc:$REJECTIONS:$(planning_status "$fd"):$(plan_packet_recorded_approver "$fd")" "0:1:awaiting_user:"
+check_contains "the rejection's re-approval request is kept" "$(jq -r .notes "$fd/.planning-result.json")" "awaiting re-approval"
+rc=0; maybe_auto_approve_plan JRN-1 "$fd" "$TMP/worktrees/overreach" claude || rc=$?
+check_eq "after an overreach the re-approval belongs to a person" "$rc:$(tool_calls):$REJECTIONS" "1:1:1"
+validate_planning_phase_output() { return 0; }
+
 echo "--- real decision tool ---"
 real_tool
 printf '{"mill":{"planningMode":"auto-low-risk"}}\n' > "$TMP/repo/.wavemill-config.json"
