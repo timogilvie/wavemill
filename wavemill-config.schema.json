@@ -4259,7 +4259,7 @@
                     "type": "integer",
                     "minimum": 1,
                     "default": 40,
-                    "description": "Maximum locally executed selections before lower-priority selections are deferred to PR CI."
+                    "description": "Selection threshold above which transitive dependents are deferred to PR CI while focused checks remain local."
                 },
                 "heavyTestThreshold": {
                     "type": "integer",

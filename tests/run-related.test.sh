@@ -464,9 +464,33 @@ OUT="$(
 OVERSIZED_RC=$?
 set -e
 if [[ "$OVERSIZED_RC" -eq 0 ]] && grep -q 'oversized selection: total=' <<< "$OUT" && grep -q '\[OK\] all 40 local tests passed' <<< "$OUT"; then
-  pass "oversized selection executes no more than the local ceiling"
+  pass "oversized selection defers transitive suite to PR CI"
 else
   fail "oversized selection" "exit=$OVERSIZED_RC output=$OUT"
+fi
+
+echo "=== oversized focused failure remains a local failure ==="
+for i in $(seq 1 41); do
+  printf 'export const direct_%s = %s;\n' "$i" "$i" > "$FAKE_REPO/tests/direct-$i.test.ts"
+done
+cat > "$TMP/failing-executor.sh" <<'EOF'
+#!/usr/bin/env bash
+exit 1
+EOF
+chmod +x "$TMP/failing-executor.sh"
+set +e
+OUT="$(
+  cd "$FAKE_REPO"
+  WAVEMILL_RUN_RELATED_SCAN_ROOTS="$FAKE_REPO/shared:$FAKE_REPO/tools:$FAKE_REPO/tests" \
+    RELATED_TEST_COORD_ROOT="$RELATED_TEST_COORD_ROOT" WAVEMILL_RUN_RELATED_EXECUTOR="$TMP/failing-executor.sh" \
+    bash "$FAKE_REPO/tests/run-related.sh" tests/direct-*.test.ts 2>&1
+)"
+FOCUSED_FAILURE_RC=$?
+set -e
+if [[ "$FOCUSED_FAILURE_RC" -eq 1 ]] && grep -q '\[FAIL\] node --test' <<< "$OUT"; then
+  pass "oversized focused failure remains a local failure"
+else
+  fail "oversized focused failure" "exit=$FOCUSED_FAILURE_RC output=$OUT"
 fi
 
 echo "=== [FAIL] output truncates to first 20 lines ==="

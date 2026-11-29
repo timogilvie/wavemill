@@ -255,7 +255,7 @@ if (( TOTAL_SELECTION > RELATED_MAX_LOCAL )); then
   FOCUSED_LINES=(); DEFERRED_COUNT=0
   for row in "${SELECTED_LINES[@]}"; do
     IFS=$'\t' read -r p runner reason <<< "$row"
-    if [[ "$reason" != "ts-dep" && ${#FOCUSED_LINES[@]} -lt RELATED_MAX_LOCAL ]]; then FOCUSED_LINES+=("$row"); else DEFERRED_COUNT=$((DEFERRED_COUNT + 1)); fi
+    if [[ "$reason" != "ts-dep" ]]; then FOCUSED_LINES+=("$row"); else DEFERRED_COUNT=$((DEFERRED_COUNT + 1)); fi
   done
   for row in "${SELECTED_LINES[@]}"; do
     IFS=$'\t' read -r p runner reason <<< "$row"

@@ -15,9 +15,9 @@ Wavemill configuration has two file layers plus environment variables:
 ## Related-Test Runner Limits
 
 The optional `relatedTests` object configures local `tests/run-related.sh`
-execution. `maxLocalTests` defaults to 40 selected entries; above that limit,
-direct selections are retained first and lower-priority transitive `ts-dep`
-tests are deferred to PR CI. `heavyTestThreshold` defaults to 10 local
+execution. `maxLocalTests` defaults to 40 selected entries; above that threshold,
+focused changed tests, preflight, and selected journeys are retained while
+lower-priority transitive `ts-dep` tests are deferred to PR CI. `heavyTestThreshold` defaults to 10 local
 selections; a run at or above it (or any journey run) consumes a heavy-run slot.
 `maxHeavyRuns` defaults to 2 simultaneous heavy runs per repository for the
 current OS user. `lockWaitSeconds`
