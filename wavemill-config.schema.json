@@ -4259,7 +4259,13 @@
                     "type": "integer",
                     "minimum": 1,
                     "default": 40,
-                    "description": "Maximum locally executed selections before transitive dependents are deferred to PR CI."
+                    "description": "Maximum locally executed selections before lower-priority selections are deferred to PR CI."
+                },
+                "heavyTestThreshold": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 10,
+                    "description": "Number of locally executed selections that makes a related-test run consume a host-wide heavy-run slot."
                 },
                 "maxHeavyRuns": {
                     "type": "integer",

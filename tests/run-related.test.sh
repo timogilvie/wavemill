@@ -450,7 +450,7 @@ else
   fail "heavy run cap" "max=${MAX_ACTIVE:-missing} failure=${HEAVY_FAILURE:-0} roots=$(tr '\n' ' ' < "$RELATED_TEST_COORD_ROOT/heavy-roots") logs=$(cat "$TMP/heavy-repo.log" "$TMP/heavy-repo-sibling-a.log" "$TMP/heavy-repo-sibling-b.log")"
 fi
 
-echo "=== oversized selection defers transitive suite to CI ==="
+echo "=== oversized selection obeys the local execution ceiling ==="
 for i in $(seq 1 41); do
   printf 'import "../shared/lib/b.ts";\n' > "$FAKE_REPO/tests/oversized-$i.test.ts"
 done
@@ -463,8 +463,8 @@ OUT="$(
 )"
 OVERSIZED_RC=$?
 set -e
-if [[ "$OVERSIZED_RC" -eq 0 ]] && grep -q 'oversized selection: total=' <<< "$OUT" && grep -q 'complete suite coverage is deferred to PR CI' <<< "$OUT"; then
-  pass "oversized selection defers transitive suite to PR CI"
+if [[ "$OVERSIZED_RC" -eq 0 ]] && grep -q 'oversized selection: total=' <<< "$OUT" && grep -q '\[OK\] all 40 local tests passed' <<< "$OUT"; then
+  pass "oversized selection executes no more than the local ceiling"
 else
   fail "oversized selection" "exit=$OVERSIZED_RC output=$OUT"
 fi

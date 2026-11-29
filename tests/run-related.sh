@@ -242,11 +242,12 @@ fi
 # Execution limits are loaded through the canonical config reader when
 # available; standalone fake repos use the documented defaults.
 RELATED_MAX_LOCAL=40
+RELATED_HEAVY_TEST_THRESHOLD=10
 RELATED_MAX_HEAVY=2
 RELATED_LOCK_WAIT=1800
 if [[ -f "$REPO_ROOT/shared/lib/config.ts" ]]; then
-  read -r RELATED_MAX_LOCAL RELATED_MAX_HEAVY RELATED_LOCK_WAIT < <(
-    cd "$REPO_ROOT" && npx tsx -e "import {getRelatedTestsConfig} from './shared/lib/config.ts'; const c=getRelatedTestsConfig(process.cwd()); console.log(c.maxLocalTests,c.maxHeavyRuns,c.lockWaitSeconds)"
+  read -r RELATED_MAX_LOCAL RELATED_HEAVY_TEST_THRESHOLD RELATED_MAX_HEAVY RELATED_LOCK_WAIT < <(
+    cd "$REPO_ROOT" && npx tsx -e "import {getRelatedTestsConfig} from './shared/lib/config.ts'; const c=getRelatedTestsConfig(process.cwd()); console.log(c.maxLocalTests,c.heavyTestThreshold,c.maxHeavyRuns,c.lockWaitSeconds)"
   )
 fi
 TOTAL_SELECTION=${#SELECTED_LINES[@]}
@@ -254,10 +255,17 @@ if (( TOTAL_SELECTION > RELATED_MAX_LOCAL )); then
   FOCUSED_LINES=(); DEFERRED_COUNT=0
   for row in "${SELECTED_LINES[@]}"; do
     IFS=$'\t' read -r p runner reason <<< "$row"
-    if [[ "$reason" == "ts-dep" ]]; then DEFERRED_COUNT=$((DEFERRED_COUNT + 1)); else FOCUSED_LINES+=("$row"); fi
+    if [[ "$reason" != "ts-dep" && ${#FOCUSED_LINES[@]} -lt RELATED_MAX_LOCAL ]]; then FOCUSED_LINES+=("$row"); else DEFERRED_COUNT=$((DEFERRED_COUNT + 1)); fi
+  done
+  for row in "${SELECTED_LINES[@]}"; do
+    IFS=$'\t' read -r p runner reason <<< "$row"
+    if [[ "$reason" == "ts-dep" && ${#FOCUSED_LINES[@]} -lt RELATED_MAX_LOCAL ]]; then
+      FOCUSED_LINES+=("$row")
+      DEFERRED_COUNT=$((DEFERRED_COUNT - 1))
+    fi
   done
   SELECTED_LINES=("${FOCUSED_LINES[@]}")
-  echo "[run-related] oversized selection: total=$TOTAL_SELECTION local=${#SELECTED_LINES[@]} deferred=$DEFERRED_COUNT transitive dependents; PR CI runs the complete suite"
+  echo "[run-related] oversized selection: total=$TOTAL_SELECTION local=${#SELECTED_LINES[@]} deferred=$DEFERRED_COUNT entries; PR CI runs the complete suite"
 fi
 if [[ ${#SELECTED_LINES[@]} -eq 0 ]]; then echo "[INFO] No focused tests remain; complete suite coverage is deferred to PR CI."; exit 0; fi
 
@@ -270,7 +278,7 @@ set -e
 if [[ "$CLAIM_STATUS" -eq 2 ]]; then exit "$RELATED_FOLLOWER_STATUS"; elif [[ "$CLAIM_STATUS" -ne 0 ]]; then exit 1; fi
 HAS_JOURNEYS=0
 for row in "${SELECTED_LINES[@]}"; do [[ "$(cut -f2 <<< "$row")" == journeys ]] && HAS_JOURNEYS=1; done
-if [[ "$HAS_JOURNEYS" -eq 1 || ${#SELECTED_LINES[@]} -ge 10 ]]; then
+if [[ "$HAS_JOURNEYS" -eq 1 || ${#SELECTED_LINES[@]} -ge RELATED_HEAVY_TEST_THRESHOLD ]]; then
   if ! related_tests_acquire_heavy_slot "$RELATED_MAX_HEAVY" "$RELATED_LOCK_WAIT"; then related_tests_finish 1; exit 1; fi
 fi
 cleanup_related_tests() {

@@ -92,6 +92,7 @@ export interface TaskSelectionConfig {
 /** Local related-test execution limits (HOK-3525). */
 export interface RelatedTestsConfig {
   maxLocalTests?: number;
+  heavyTestThreshold?: number;
   maxHeavyRuns?: number;
   lockWaitSeconds?: number;
 }
@@ -2895,6 +2896,7 @@ export function getRelatedTestsConfig(repoDir?: string): Required<RelatedTestsCo
   const config = loadWavemillConfig(repoDir).relatedTests ?? {};
   return {
     maxLocalTests: config.maxLocalTests ?? 40,
+    heavyTestThreshold: config.heavyTestThreshold ?? 10,
     maxHeavyRuns: config.maxHeavyRuns ?? 2,
     lockWaitSeconds: config.lockWaitSeconds ?? 1800,
   };
