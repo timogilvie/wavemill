@@ -6566,7 +6566,6 @@ coding_dirty_handoff_terminalize() {
   challenge_abort_pair "$issue" "$feature_dir" "$win" "coding" "$model" \
     "terminal_stage_failure:coding-dirty-handoff" "$reason" "$next_action" "single" || return 1
   log_warn "$issue → coding-dirty-handoff exhausted: challenger quarantined, primary released"
-  cleanup_quarantined_no_pr_challenge_arm "$issue" "$feature_dir" "coding" "terminal_stage_failure:coding-dirty-handoff" || true
   return 0
 }
 
@@ -7810,10 +7809,12 @@ emit_native_terminal_failure_attention() {
     wavemill_reconcile_terminal "$SESSION" "$issue" "recovery_failure" || true
   fi
   if [[ "$is_challenge" == "true" ]]; then
-    if cleanup_quarantined_no_pr_challenge_arm "$issue" "$feature_dir" "$stage" "native terminal failure" 2>/dev/null; then
-      log_warn "$issue → Native ${stage} failed (${failure_kind}). Pair quarantined. ${next_action}"
-      return 0
-    fi
+    # The monitor's aborted-task pass performs cleanup on a later tick.  Do
+    # not reap in the same pass that records the terminal escalation: it must
+    # remain observable to the operator and any dirty tree must first enter
+    # the durable residue archive path.
+    log_warn "$issue → Native ${stage} failed (${failure_kind}). Pair quarantined; cleanup deferred. ${next_action}"
+    return 0
   fi
   set_window_attention_state "$win" "needs-user"
   log_warn "$issue → Native ${stage} failed (${failure_kind}). ${next_action}"
@@ -8722,7 +8723,6 @@ handle_coding_launch_refusal() {
         "varied_model_unlaunchable" "Challenge arm aborted: varied coder $launch_model refused at launch ($diagnostic)" \
         "${certify:+run: $certify}" "single" || true
       log_warn "$issue → challenger varied coder $launch_model is not launchable: challenger quarantined, primary released"
-      cleanup_quarantined_no_pr_challenge_arm "$issue" "$feature_dir" "coding" "varied_model_unlaunchable" || true
     fi
     return 0
   fi
@@ -15878,7 +15878,7 @@ cleanup_quarantined_no_pr_challenge_arm() {
 cleanup_aborted_challenge_arm() {
   local issue="$1" slug="${2:-}" reason="${3:-challenge aborted}"
   local win target_gone wt_dir task_branch state_branch pr feature_dir
-  local cleanup_candidate_json cleanup_decision_action="" cleanup_reset_after_archive=false
+  local cleanup_candidate_json cleanup_decision_action=""
   local decision_rc=0
 
   [[ -z "$slug" ]] && slug=$(pass_task_field "$issue" slug)
@@ -15983,7 +15983,6 @@ cleanup_aborted_challenge_arm() {
         log_warn "  $issue aborted challenge cleanup could not archive residue; keeping task state"
         return 1
       fi
-      cleanup_reset_after_archive=true
     else
       set_window_attention_state "$win" "needs-user"
       log_warn "  $issue aborted challenge cleanup cannot archive residue (archive runner unavailable); keeping task state"
@@ -15997,23 +15996,10 @@ cleanup_aborted_challenge_arm() {
     return 1
   fi
 
-  if [[ "$cleanup_reset_after_archive" == "true" && -d "$wt_dir" ]]; then
-    # Re-snapshot immediately before destructive clearing.  Teardown prevents
-    # the stage writer from racing cleanup, but an external writer can still
-    # create residue after the first archive and before reset/clean.  Do not
-    # make that interval a data-loss window.
-    if ! cleanup_archive_residue_step "$issue" "$wt_dir" "$task_branch" "$pr"; then
-      set_window_attention_state "$win" "needs-user"
-      log_warn "  $issue aborted cleanup could not re-archive residue before clearing; keeping task state"
-      return 1
-    fi
-    if ! git -C "$wt_dir" reset --hard HEAD >/dev/null 2>&1 \
-      || ! git -C "$wt_dir" clean -fdx >/dev/null 2>&1; then
-      set_window_attention_state "$win" "needs-user"
-      log_warn "  $issue aborted cleanup could not clear archived residue; keeping task state"
-      return 1
-    fi
-  fi
+  # Do not clear a worktree after archiving it.  `safe_remove_*` owns the
+  # final physical dirty-tree check and Git's non-forced removal is the last
+  # race-safe guard.  Reset/clean here could erase files written after the
+  # archive snapshot but before that guard runs.
 
   local cleanup_rc=0
   local cleanup_outcome=""

@@ -248,7 +248,12 @@ EOF
       fi
       GIT_CALLS+="$*;"
       case "${1:-} ${2:-}" in
-        "status --porcelain") return 0 ;;
+        "status --porcelain")
+          case "$TEST_CASE" in
+            dirty-archive|new-dirt-after-archive) printf " M shared/lib/coding-output.ts\\n" ;;
+          esac
+          return 0
+          ;;
         "reset --hard") ORDER+="reset;"; return 0 ;;
         "clean -fdx") ORDER+="clean;"; return 0 ;;
         "worktree remove") ORDER+="git-worktree;" ; return 0 ;;
@@ -346,13 +351,46 @@ output="$(run_cleanup_case archive-failure)"
 
 
 output="$(run_cleanup_case dirty-archive)"
-[[ "$output" == *"order=state;tmux;residue;archive;residue;reset;clean;git-worktree;git-branch;state;"* ]] || { echo "$output"; echo "dirty residue was not re-archived immediately before reset/removal" >&2; exit 1; }
-[[ "$output" == *"present=false"* ]] || { echo "$output"; echo "archived dirty task was not reaped" >&2; exit 1; }
+[[ "$output" == *"order=state;tmux;residue;archive;"* && "$output" == *"present=true"* ]] \
+  && [[ "$output" != *"reset;"* && "$output" != *"clean;"* && "$output" != *"git-worktree;"* ]] \
+  || { echo "$output"; echo "dirty residue was not retained after its durable archive" >&2; exit 1; }
 
 output="$(run_cleanup_case new-dirt-after-archive)"
-[[ "$output" == *"order=state;tmux;residue;archive;residue;"* && "$output" == *"present=true"* && "$output" != *"reset;"* && "$output" != *"git-worktree"* ]] || { echo "$output"; echo "new residue after the first archive was not retained before destructive cleanup" >&2; exit 1; }
+[[ "$output" == *"order=state;tmux;residue;archive;"* && "$output" == *"present=true"* && "$output" != *"reset;"* && "$output" != *"git-worktree"* ]] || { echo "$output"; echo "new residue after the archive was not retained before destructive cleanup" >&2; exit 1; }
 
 output="$(run_cleanup_case archive-residue-failure)"
 [[ "$output" == *"order=state;tmux;residue;"* && "$output" == *"present=true"* && "$output" != *"reset;"* && "$output" != *"git-worktree"* ]] || { echo "$output"; echo "residue archive failure released task resources after teardown" >&2; exit 1; }
+
+# HOK-3528 incident replay: use the sanitized fixture to create the same
+# eight tracked edits plus an untracked coding artifact in a real Git worktree.
+# The residue archive must contain both forms of output and cleanup must leave
+# the tree intact for the later monitor pass instead of reset/cleaning it.
+real_fixture="${INCIDENT_FIXTURE:-$REPO_DIR/tests/fixtures/incident-replay/real/hok3528-dirty-reap/incident.json}"
+tracked_count="$(jq -r '.incident.metadata.modifiedTrackedFiles' "$real_fixture")"
+[[ "$tracked_count" == "8" ]] || { echo "fixture tracked-file count changed: $tracked_count" >&2; exit 1; }
+real_repo="$tmp/hok3528-real-worktree"
+mkdir -p "$real_repo/shared/lib" "$real_repo/tests"
+git init -q -b auto/integration "$real_repo"
+git -C "$real_repo" config user.email test@example.com
+git -C "$real_repo" config user.name "Wavemill test"
+for n in $(seq 1 "$tracked_count"); do
+  if (( n <= 4 )); then path="$real_repo/shared/lib/recovered-$n.ts"; else path="$real_repo/tests/recovered-$n.test.ts"; fi
+  printf 'base %s\n' "$n" > "$path"
+done
+git -C "$real_repo" add shared tests
+git -C "$real_repo" commit -qm seed
+git -C "$real_repo" checkout -qb task/aborted-challenge-dirty-coding-output
+for n in $(seq 1 "$tracked_count"); do
+  if (( n <= 4 )); then path="$real_repo/shared/lib/recovered-$n.ts"; else path="$real_repo/tests/recovered-$n.test.ts"; fi
+  printf 'uncommitted coding output %s\n' "$n" >> "$path"
+done
+printf 'untracked coding output\n' > "$real_repo/coding-output.txt"
+archive_json="$(npx tsx "$REPO_DIR/tools/archive-task-residue.ts" --issue HOK-FIXTURE-3528_c --worktree "$real_repo" --repo-dir "$real_repo" --branch task/aborted-challenge-dirty-coding-output --base-branch auto/integration)"
+archive_path="$(printf '%s' "$archive_json" | jq -r '.archivePath // empty')"
+[[ -n "$archive_path" && -f "$archive_path/index.json" && -f "$archive_path/diff.patch" ]] || { echo "$archive_json"; echo "real fixture did not produce a durable residue archive" >&2; exit 1; }
+[[ "$(jq -r '.untrackedCount' "$archive_path/index.json")" == "1" ]] || { echo "real fixture archive missed untracked output" >&2; exit 1; }
+grep -q 'uncommitted coding output 1' "$archive_path/diff.patch" || { echo "real fixture archive missed tracked diff" >&2; exit 1; }
+[[ -f "$archive_path/untracked/coding-output.txt" ]] || { echo "real fixture archive missed untracked file" >&2; exit 1; }
+[[ -n "$(git -C "$real_repo" status --porcelain)" ]] || { echo "real fixture cleanup erased the dirty worktree" >&2; exit 1; }
 
 echo "aborted-challenge-cleanup test passed"
