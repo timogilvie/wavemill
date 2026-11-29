@@ -301,7 +301,7 @@ EOF
 }
 
 output="$(run_cleanup_case success)"
-[[ "$output" == *"order=state;archive;tmux;git-worktree;git-branch;state;"* ]] || { echo "$output"; echo "cleanup order wrong" >&2; exit 1; }
+[[ "$output" == *"order=state;tmux;archive;git-worktree;git-branch;state;"* ]] || { echo "$output"; echo "cleanup did not quiesce the writer before archiving" >&2; exit 1; }
 [[ "$output" == *"present=false"* ]] || { echo "$output"; echo "task state was not removed" >&2; exit 1; }
 [[ "$output" == *"cleaned=1"* ]] || { echo "$output"; echo "task not marked cleaned" >&2; exit 1; }
 [[ "$output" == *"skip_eval=yes"* ]] || { echo "$output"; echo "eval guard did not skip" >&2; exit 1; }
@@ -330,14 +330,14 @@ output="$(run_cleanup_case sibling-merged-unpublished)"
 [[ "$output" == *"coding_guidance=the coding agent settled without recording a terminal result; durable commits beyond base are preserved"* ]] || { echo "$output"; echo "commit-backed failure guidance omitted preserved commits" >&2; exit 1; }
 
 output="$(run_cleanup_case archive-failure)"
-[[ "$output" == *"present=true"* && "$output" != *"git-worktree"* && "$output" != *"tmux;"* ]] || { echo "$output"; echo "archive failure released resources" >&2; exit 1; }
+[[ "$output" == *"order=state;tmux;archive;"* && "$output" == *"present=true"* && "$output" != *"git-worktree"* ]] || { echo "$output"; echo "archive failure released task resources after teardown" >&2; exit 1; }
 
 
 output="$(run_cleanup_case dirty-archive)"
-[[ "$output" == *"order=state;residue;archive;reset;clean;tmux;git-worktree;git-branch;state;"* ]] || { echo "$output"; echo "dirty residue was not archived before reset and removal" >&2; exit 1; }
+[[ "$output" == *"order=state;tmux;residue;archive;reset;clean;git-worktree;git-branch;state;"* ]] || { echo "$output"; echo "dirty residue was not archived after writer teardown and before reset/removal" >&2; exit 1; }
 [[ "$output" == *"present=false"* ]] || { echo "$output"; echo "archived dirty task was not reaped" >&2; exit 1; }
 
 output="$(run_cleanup_case archive-residue-failure)"
-[[ "$output" == *"present=true"* && "$output" != *"reset;"* && "$output" != *"tmux;"* && "$output" != *"git-worktree"* ]] || { echo "$output"; echo "residue archive failure released task resources" >&2; exit 1; }
+[[ "$output" == *"order=state;tmux;residue;"* && "$output" == *"present=true"* && "$output" != *"reset;"* && "$output" != *"git-worktree"* ]] || { echo "$output"; echo "residue archive failure released task resources after teardown" >&2; exit 1; }
 
 echo "aborted-challenge-cleanup test passed"

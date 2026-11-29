@@ -15954,9 +15954,28 @@ cleanup_aborted_challenge_arm() {
     cleanup_candidate_json="$(cleanup_episode_candidate_json "$issue" "$slug" "" "$pr" 2>/dev/null || true)"
   fi
 
-  # HOK-3312: archive-and-reap residue BEFORE any destructive step. The
-  # archive carries the dirt and any unpublished commits for operator
-  # inspection; the reset below leaves the shell cleanup a clean tree.
+  # Stop the terminal agent before snapshotting or changing its worktree.
+  # A still-running pane can otherwise write between the residue archive and
+  # the reset below, silently losing output that was not in the archive.
+  target_gone="false"
+  local teardown_rc=0
+  stage_agent_teardown "$issue" "$feature_dir" "aborted-arm" --worktree "$wt_dir" --no-settle || teardown_rc=$?
+  [[ "$teardown_rc" -ne 1 ]] && target_gone="true"
+
+  if [[ "$target_gone" != "true" ]]; then
+    set_window_attention_state "$win" "needs-user"
+    if [[ -n "${cleanup_candidate_json:-}" ]]; then
+      cleanup_episode_record_outcome "$issue" "transient" "operational" "tmux-window-close-failed" "$cleanup_candidate_json" "" 2>/dev/null || true
+    fi
+	    log_warn "  $issue aborted challenge cleanup could not close tmux window, task is terminal and cleanup will retry"
+    return 1
+  fi
+
+  log "debug" "Closed window: $win"
+
+  # HOK-3312: archive-and-reap residue before any destructive step, after the
+  # writer has been quiesced. The archive carries the dirt and any unpublished
+  # commits for operator inspection; the reset below leaves shell cleanup clean.
   if [[ "$cleanup_decision_action" == "archive-and-reap" ]]; then
     if declare -F cleanup_archive_residue_step >/dev/null 2>&1; then
       if ! cleanup_archive_residue_step "$issue" "$wt_dir" "$task_branch" "$pr"; then
@@ -15986,22 +16005,6 @@ cleanup_aborted_challenge_arm() {
       return 1
     fi
   fi
-
-  target_gone="false"
-  local teardown_rc=0
-  stage_agent_teardown "$issue" "$feature_dir" "aborted-arm" --worktree "$wt_dir" --no-settle || teardown_rc=$?
-  [[ "$teardown_rc" -ne 1 ]] && target_gone="true"
-
-  if [[ "$target_gone" != "true" ]]; then
-    set_window_attention_state "$win" "needs-user"
-    if [[ -n "${cleanup_candidate_json:-}" ]]; then
-      cleanup_episode_record_outcome "$issue" "transient" "operational" "tmux-window-close-failed" "$cleanup_candidate_json" "" 2>/dev/null || true
-    fi
-	    log_warn "  $issue aborted challenge cleanup could not close tmux window, task is terminal and cleanup will retry"
-    return 1
-  fi
-
-  log "debug" "Closed window: $win"
 
   local cleanup_rc=0
   local cleanup_outcome=""

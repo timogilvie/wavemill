@@ -81,8 +81,7 @@
     "maxTickCount": 15,
     "tickIntervalSeconds": 30
   },
-  "journey": null,
-  "journeyNullReason": "cleanup resource-release boundary is asserted by aborted-challenge-cleanup.test.sh",
+  "journey": "challenger-dirty-handoff-exhaustion",
   "expected": {
     "category": "stale_orphaned_state",
     "rootCauseClass": "cleanup_dirty_worktree",
