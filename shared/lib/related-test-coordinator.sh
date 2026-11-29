@@ -26,6 +26,10 @@ related_tests_claim_worktree() {
   while (( SECONDS <= deadline )); do
     if state_lock_acquire "$RELATED_WORKTREE_LOCK" 1 0 "related-test-run"; then
       RELATED_OWNED=1
+      # A result belongs to exactly one owner generation. Remove a previous
+      # result before this owner starts so an interrupted owner cannot let a
+      # follower mistake yesterday's status for its own.
+      rm -f "$RELATED_OWNER_RESULT"
       return 0
     fi
     if [[ -f "$RELATED_WORKTREE_LOCK/owner.json" ]]; then

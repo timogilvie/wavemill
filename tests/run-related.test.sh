@@ -281,6 +281,8 @@ STALE_LOCK="$RELATED_TEST_COORD_ROOT/worktrees/$(printf '%s' "$FAKE_REPO" | shas
 mkdir -p "$STALE_LOCK"
 HOST_NAME="$(hostname)"
 printf '{"pid":999999,"processStartTime":"1","host":"%s"}\n' "$HOST_NAME" > "$STALE_LOCK/owner.json"
+printf '0\n' > "${STALE_LOCK%.lock}.result"
+rm -f "$RELATED_TEST_COORD_ROOT/count"
 set +e
 (
   cd "$FAKE_REPO"
@@ -290,8 +292,8 @@ set +e
 ) > "$TMP/stale-owner.log" 2>&1
 STALE_RC=$?
 set -e
-if [[ "$STALE_RC" -eq 0 ]] && grep -q 'local tests passed' "$TMP/stale-owner.log"; then
-  pass "dead worktree owner is reclaimed"
+if [[ "$STALE_RC" -eq 0 ]] && grep -q 'local tests passed' "$TMP/stale-owner.log" && [[ "$(wc -l < "$RELATED_TEST_COORD_ROOT/count" | tr -d ' ')" -eq 1 ]]; then
+  pass "dead worktree owner is reclaimed without reusing a stale result"
 else
   fail "stale worktree owner" "exit=$STALE_RC output=$(cat "$TMP/stale-owner.log")"
 fi
