@@ -11,7 +11,12 @@ related_tests_init() {
   identity="$(cd "$(dirname "$identity")" && pwd)/$(basename "$identity")"
   identity="$(printf '%s' "$identity" | shasum -a 256 | awk '{print $1}')"
   RELATED_COORD_ROOT="$runtime_root/wavemill-related-tests/$identity"
-  mkdir -p "$RELATED_COORD_ROOT/worktrees" "$RELATED_COORD_ROOT/slots"
+  # The coordinator is deliberately shared across all worktrees on a host.
+  # Make every level explicitly sticky/world-writable instead of inheriting a
+  # caller's umask: a root made by one OS user must admit another user's
+  # worktree without allowing either user to remove the other's entries.
+  mkdir -p "$runtime_root/wavemill-related-tests" "$RELATED_COORD_ROOT/worktrees" "$RELATED_COORD_ROOT/slots"
+  chmod 1777 "$runtime_root/wavemill-related-tests" "$RELATED_COORD_ROOT" "$RELATED_COORD_ROOT/worktrees" "$RELATED_COORD_ROOT/slots"
   RELATED_WORKTREE_KEY="$(git -C "$repo_root" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$repo_root")"
   RELATED_WORKTREE_KEY="$(printf '%s' "$RELATED_WORKTREE_KEY" | shasum -a 256 | awk '{print $1}')"
   RELATED_WORKTREE_LOCK="$RELATED_COORD_ROOT/worktrees/$RELATED_WORKTREE_KEY.lock"

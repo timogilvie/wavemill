@@ -78,6 +78,19 @@ chmod +x "$FAKE_REPO/tests/run-related.sh"
 export NODE_PATH="$REPO_ROOT/node_modules"
 export RELATED_TEST_COORD_ROOT="$TMP/coord"
 
+echo "=== coordinator root is shared despite a restrictive umask ==="
+(
+  umask 077
+  source "$FAKE_REPO/shared/lib/related-test-coordinator.sh"
+  related_tests_init "$FAKE_REPO"
+)
+COORD_PERMISSIONS="$(stat -f '%Lp' "$RELATED_TEST_COORD_ROOT/wavemill-related-tests" 2>/dev/null || true)"
+if [[ "$COORD_PERMISSIONS" == "777" && -k "$RELATED_TEST_COORD_ROOT/wavemill-related-tests" ]]; then
+  pass "coordinator root is sticky and cross-user writable"
+else
+  fail "coordinator root permissions" "expected 1777, got ${COORD_PERMISSIONS:-missing}"
+fi
+
 run_in_fake() {
   (
     cd "$FAKE_REPO"
