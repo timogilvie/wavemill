@@ -328,6 +328,32 @@ describe('deriveAttentionItems — conditions expire items without a clear call'
     assert.deepEqual(byTask((await project()).items, 'HOK-1'), []);
   });
 
+  it('holds no approve-plan item for a plan the mill approved automatically, and keeps one for a stale binding', async () => {
+    // protects: HOK-3471 — an auto-approved plan must not page a person, while
+    // an automatic record bound to an older packet suppresses nothing.
+    seedWorld();
+    const fd = join(worktrees, 'plan-awaiting', 'features', 'plan-awaiting');
+    const packet = '# Task packet\nDo the thing.\n';
+    const automatic = {
+      packetHash: sha256(packet), packetKind: 'single', source: 'preparation',
+      approvedAt: '2026-11-05T11:00:00Z', approver: 'automatic', packetDigest: sha256(packet), rule: { id: 'low-risk-v1' },
+    };
+    write(fd, '.plan-packet-hash', automatic);
+    assert.deepEqual(byTask((await project()).items, 'HOK-1'), []);
+
+    // A human-approved record of a plan still awaiting_user keeps today's item.
+    write(fd, '.plan-packet-hash', { ...automatic, approver: 'human' });
+    assert.equal(byTask((await project()).items, 'HOK-1').length, 1);
+
+    // An automatic record for an older packet: the regenerated packet has no
+    // current binding, so the existing gate rules (no item) still apply and
+    // a re-bound request is not suppressed.
+    write(fd, '.plan-packet-hash', { ...automatic, packetHash: sha256('older'), packetDigest: sha256('older') });
+    assert.deepEqual(byTask((await project()).items, 'HOK-1'), []);
+    write(fd, '.plan-packet-hash', { packetHash: sha256(packet), packetKind: 'single', source: 'preparation' });
+    assert.equal(byTask((await project()).items, 'HOK-1').length, 1);
+  });
+
   it('drops an escalation item once the reconciler has expired its marker (new head)', async () => {
     // protects: the inbox holding an escalation after HOK-3172 expired it —
     // the next projection simply finds no marker.

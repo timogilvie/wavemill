@@ -102,6 +102,11 @@ cat "$REPO_DIR/shared/lib/monitor-async-jobs.sh" >> "$MONITOR_FUNC_FILE"
 cat "$REPO_DIR/tests/lib/inline-ready-checks.sh" >> "$MONITOR_FUNC_FILE"
 for fn in \
   approve_plan \
+  accept_plan_approval \
+  maybe_auto_approve_plan \
+  _plan_auto_approval_cache \
+  _plan_auto_approval_identity \
+  _plan_auto_approval_remember \
   capture_planning_baseline \
   validate_planning_phase_output \
   planning_rejection_files_summary \

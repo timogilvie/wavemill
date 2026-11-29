@@ -9,6 +9,7 @@ features/*/plan.md||evidence|
 features/*/task-packet.md||evidence|
 features/*/task-packet-header.md||evidence|
 features/*/task-packet-details.md||evidence|
+features/*/.plan-packet-hash||evidence|
 features/*/.routing-complete||evidence|
 features/*/.initial-route.json||evidence|
 features/*/.post-expansion-route.json||evidence|

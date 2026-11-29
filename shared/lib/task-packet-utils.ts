@@ -338,3 +338,120 @@ export function extractReleaseReadiness(markdown: string): ParsedReleaseReadines
     rawFields,
   };
 }
+
+// ────────────────────────────────────────────────────────────────
+// Risk label and predicted files (HOK-3471)
+// ────────────────────────────────────────────────────────────────
+
+export type RiskLevel = 'Low' | 'Medium' | 'High';
+
+const RISK_LEVELS: Readonly<Record<string, RiskLevel>> = { low: 'Low', medium: 'Medium', high: 'High' };
+const PROPOSED_LABELS_HEADING = /^##\s+(?:\d+\.\s+)?Proposed Labels\s*$/gim;
+/** `**Selected**: \`Risk: Low\`` — the selection the issue-writer prompt prescribes. */
+const RISK_SELECTED_LINE = /^\s*\*\*Selected\*\*\s*:\s*`?\s*Risk\s*:\s*([^`\s]+)\s*`?\s*$/i;
+/** `- Risk: Low` — one line of the Label Summary block. */
+const RISK_SUMMARY_LINE = /^\s*[-*]\s+Risk\s*:\s*(\S+)\s*$/i;
+
+/** Bodies of every `## Proposed Labels` section, each running to the next `##` heading. */
+function proposedLabelSections(markdown: string): string[] {
+  const sections: string[] = [];
+  for (const match of markdown.matchAll(PROPOSED_LABELS_HEADING)) {
+    const start = (match.index ?? 0) + match[0].length;
+    const rest = markdown.slice(start);
+    const next = /^##\s+\S/m.exec(rest);
+    sections.push(next && next.index !== undefined ? rest.slice(0, next.index) : rest);
+  }
+  return sections;
+}
+
+/**
+ * The packet's selected risk level, read only from its Proposed Labels
+ * section (`**Selected**: \`Risk: X\`` or a Label Summary `- Risk: X` line).
+ *
+ * Returns undefined when the section or the selection is missing, when a
+ * selection is not one of Low/Medium/High, or when two selections disagree.
+ * A missing value is reported, never defaulted.
+ */
+export function extractRiskLevel(markdown: string): RiskLevel | undefined {
+  const selected = new Set<string>();
+  for (const section of proposedLabelSections(markdown)) {
+    for (const line of section.split('\n')) {
+      const match = RISK_SELECTED_LINE.exec(line) ?? RISK_SUMMARY_LINE.exec(line);
+      if (match) selected.add(match[1].toLowerCase());
+    }
+  }
+  if (selected.size !== 1) return undefined;
+  return RISK_LEVELS[[...selected][0]];
+}
+
+const KEY_FILES_HEADING = /^#{2,3}\s+Key Files\s*$/gim;
+const FILES_TO_MODIFY_LABEL = /\*\*Files to Modify\*\*/gi;
+const LIST_ITEM = /^\s*(?:[-*+]|\d+\.)\s+(.*)$/;
+const BACKTICK_SPAN = /`([^`\n]+)`/g;
+const PATH_LIKE = /^[^\s`]*(?:\/|\.[A-Za-z0-9]+$)[^\s`]*$/;
+
+function keyFilesBodies(markdown: string): string[] {
+  const bodies: string[] = [];
+  for (const match of markdown.matchAll(KEY_FILES_HEADING)) {
+    const rest = markdown.slice((match.index ?? 0) + match[0].length);
+    const next = /^#{1,4}\s+/m.exec(rest);
+    bodies.push(next && next.index !== undefined ? rest.slice(0, next.index) : rest);
+  }
+  return bodies;
+}
+
+/** The list directly under each `**Files to Modify**` label (one leading prose line is skipped). */
+function filesToModifyBodies(markdown: string): string[] {
+  const bodies: string[] = [];
+  for (const match of markdown.matchAll(FILES_TO_MODIFY_LABEL)) {
+    const rest = markdown.slice((match.index ?? 0) + match[0].length).split('\n').slice(1);
+    const items: string[] = [];
+    for (const line of rest) {
+      if (LIST_ITEM.test(line)) {
+        items.push(line);
+        continue;
+      }
+      if (items.length > 0 || /^\s*(?:#|\*\*|---)/.test(line)) break;
+    }
+    bodies.push(items.join('\n'));
+  }
+  return bodies;
+}
+
+/** Path entries of one list item: its backticked path-like spans, else a leading bare path token. */
+function listItemPaths(item: string): string[] {
+  const spans = [...item.matchAll(BACKTICK_SPAN)]
+    .map((match) => match[1].trim())
+    .filter((span) => PATH_LIKE.test(span));
+  if (spans.length > 0) return spans;
+  const lead = item.trim().split(/\s+/, 1)[0]?.replace(/[:,;]+$/, '') ?? '';
+  return lead && PATH_LIKE.test(lead) && !lead.startsWith('**') ? [lead] : [];
+}
+
+/**
+ * Every path the packet predicts it will touch: the list items of each §2
+ * `Key Files` section and each `**Files to Modify**` list, deduplicated in
+ * order of first appearance. `(new)` / `(planned)` annotations are dropped
+ * with the prose around the path.
+ *
+ * Entries are returned as written (after trimming) — globs, absolute and
+ * parent-relative paths included — so a caller deciding on them can refuse
+ * what it cannot resolve instead of never seeing it.
+ */
+export function extractPredictedFiles(markdown: string): string[] {
+  const seen = new Set<string>();
+  const files: string[] = [];
+  for (const body of [...keyFilesBodies(markdown), ...filesToModifyBodies(markdown)]) {
+    for (const line of body.split('\n')) {
+      const item = LIST_ITEM.exec(line);
+      if (!item) continue;
+      for (const path of listItemPaths(item[1])) {
+        const cleaned = path.replace(/\s*\((?:new|planned)\)\s*$/i, '');
+        if (!cleaned || seen.has(cleaned)) continue;
+        seen.add(cleaned);
+        files.push(cleaned);
+      }
+    }
+  }
+  return files;
+}

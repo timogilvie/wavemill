@@ -20,7 +20,8 @@
 #
 # Storage per feature dir:
 #   .plan-packet-hash   JSON: {"packetHash", "packetKind", "planHash",
-#                              "recordedAt", "source", "approvedAt"?} — source
+#                              "recordedAt", "source", "approvedAt"?,
+#                              "approver"?, "packetDigest"?, "rule"?} — source
 #                       is "preparation" (approval request published),
 #                       "divergence-review" (operator asked to review a
 #                       regenerated packet), or the legacy "approval" /
@@ -139,15 +140,30 @@ plan_packet_record_binding() {
 
 # Annotate an accepted approval on the existing binding without touching
 # packetHash/planHash (HOK-3253): approval accepts what the request showed.
-# Falls back to recording a fresh "approval" binding only when no binding was
-# ever recorded (plans published before this gate existed). Best-effort.
-# Usage: plan_packet_record_approval <feature_dir>
+# The annotation adds approvedAt, approver ("human" | "automatic", HOK-3471)
+# and packetDigest (the bound packetHash it accepted). A record without
+# approver is a legacy human approval.
+#
+# human (default): best-effort. Falls back to recording a fresh "approval"
+#   binding only when no binding was ever recorded (plans published before
+#   this gate existed). Never relabels an automatic approval of the same
+#   binding as human.
+# automatic: strict, returns non-zero without writing on any doubt. It needs a
+#   "preparation" binding whose packetHash AND planHash still name the bytes on
+#   disk (re-checked here, at acceptance), never creates a binding, writes
+#   the rule JSON with the approval, and reads the record back before
+#   returning 0.
+# Usage: plan_packet_record_approval <feature_dir> [human|automatic] [rule_json]
 plan_packet_record_approval() {
-  local feature_dir="$1"
+  local feature_dir="$1" approver="${2:-human}" rule_json="${3:-}"
   local marker="$feature_dir/.plan-packet-hash"
   local approved_at tmp
 
   [[ -d "$feature_dir" ]] || return 0
+  if [[ "$approver" == "automatic" ]]; then
+    _plan_packet_record_automatic_approval "$feature_dir" "$rule_json"
+    return $?
+  fi
   if [[ -z "$(plan_packet_recorded_packet_hash "$feature_dir")" ]]; then
     plan_packet_record_binding "$feature_dir" "approval"
     return 0
@@ -155,12 +171,54 @@ plan_packet_record_approval() {
   command -v jq >/dev/null 2>&1 || return 0
   approved_at="$(date -u +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || echo "")"
   tmp="$(mktemp "$feature_dir/.plan-packet-hash.tmp.XXXXXX" 2>/dev/null)" || return 0
-  if jq -c --arg approvedAt "$approved_at" '. + {approvedAt: $approvedAt}' "$marker" > "$tmp" 2>/dev/null; then
+  if jq -c --arg approvedAt "$approved_at" '
+      if (.approver == "automatic" and (.approvedAt // "") != "") then .
+      else . + {approvedAt: $approvedAt, approver: "human", packetDigest: .packetHash} end
+    ' "$marker" > "$tmp" 2>/dev/null; then
     mv "$tmp" "$marker" 2>/dev/null || rm -f "$tmp"
   else
     rm -f "$tmp"
   fi
   return 0
+}
+
+_plan_packet_record_automatic_approval() {
+  local feature_dir="$1" rule_json="$2"
+  local marker="$feature_dir/.plan-packet-hash"
+  local recorded current plan_recorded plan_current approved_at tmp
+
+  command -v jq >/dev/null 2>&1 || return 1
+  plan_packet_hash_available || return 1
+  [[ -n "$rule_json" ]] && jq -e 'type == "object" and (.id | type == "string")' <<<"$rule_json" >/dev/null 2>&1 || return 1
+  [[ "$(plan_packet_recorded_source "$feature_dir")" == "preparation" ]] || return 1
+  recorded="$(plan_packet_recorded_packet_hash "$feature_dir")"
+  current="$(plan_packet_current_hash "$feature_dir" 2>/dev/null | awk '{print $1}')"
+  [[ -n "$recorded" && "$recorded" == "$current" ]] || return 1
+  plan_recorded="$(plan_packet_recorded_plan_hash "$feature_dir")"
+  plan_current="$(plan_packet_plan_hash "$feature_dir")"
+  [[ -n "$plan_recorded" && "$plan_recorded" == "$plan_current" ]] || return 1
+
+  approved_at="$(date -u +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || echo "")"
+  [[ -n "$approved_at" ]] || return 1
+  tmp="$(mktemp "$feature_dir/.plan-packet-hash.tmp.XXXXXX" 2>/dev/null)" || return 1
+  if ! jq -c --arg approvedAt "$approved_at" --argjson rule "$rule_json" \
+      '. + {approvedAt: $approvedAt, approver: "automatic", rule: $rule, packetDigest: .packetHash}' \
+      "$marker" > "$tmp" 2>/dev/null || ! mv "$tmp" "$marker" 2>/dev/null; then
+    rm -f "$tmp"
+    return 1
+  fi
+  jq -e --arg packetHash "$recorded" --arg approvedAt "$approved_at" \
+    '.approver == "automatic" and .approvedAt == $approvedAt and .packetDigest == $packetHash and .packetHash == $packetHash and (.rule.id | type == "string")' \
+    "$marker" >/dev/null 2>&1
+}
+
+# Read the recorded approver: "human" | "automatic" for an accepted approval
+# (a legacy accepted record without approver is "human"), empty when the
+# binding has not been approved.
+plan_packet_recorded_approver() {
+  local marker="$1/.plan-packet-hash"
+  [[ -f "$marker" ]] || { echo ""; return 0; }
+  jq -r 'if (.approvedAt // "") == "" then "" else (.approver // "human") end' "$marker" 2>/dev/null || echo ""
 }
 
 # Read the recorded binding source (empty when marker is missing).

@@ -118,6 +118,8 @@ export interface TouchEvent {
   class: InterventionClass;
   /** GitHub login or local user, when the source records one. */
   actor?: string;
+  /** For `plan-approval`: who the approval record names (HOK-3471). */
+  approver?: 'human' | 'automatic';
   /** De-dupe bucket key: `<minute-slot>|<kind>` for near-coincident records. */
   bucket: string;
 }
@@ -150,8 +152,10 @@ export interface TaskReliability {
   touchCount: number;
   /** Per-class touch counts after dedup. */
   touchClasses: Record<InterventionClass, number>;
-  /** Plan approvals (not human touches). */
+  /** Plan approvals by a person (not human touches). */
   approvals: number;
+  /** Plan approvals the mill recorded itself (HOK-3471); also in `automationCount`. */
+  automaticApprovals: number;
   /** Mill automation touches (not human touches). */
   automationCount: number;
   /** Commits that could not be attributed to agent or operator. */
@@ -225,10 +229,12 @@ export interface ReliabilityBucket {
   touchClasses: Record<InterventionClass, number>;
   /** Tasks with at least one touch of each class. */
   touchedTasksByClass: Record<InterventionClass, number>;
-  /** Plan approvals summed over the bucket's tasks. */
+  /** Plan approvals by a person, summed over the bucket's tasks. */
   approvals: number;
-  /** Tasks with at least one approval. */
+  /** Tasks with at least one approval by a person. */
   tasksWithApprovals: number;
+  /** Plan approvals the mill recorded itself (HOK-3471). */
+  automaticApprovals: number;
   /** Mill automation touches by kind. */
   automationByKind: Record<TouchKind, number>;
   /** Tasks with at least one unattributed commit. */
@@ -991,6 +997,7 @@ export function collectOperatorTouches(opts: CollectTouchesOptions): TouchEvent[
   raw.push(...readEvalInterventions(ctx.evals, task, { dropSessionRedirects: sessionRedirects.transcriptsRead }));
   raw.push(...readTouchLog(ctx.touchLog, task));
   raw.push(...sessionRedirects.touches);
+  raw.push(...readAutomaticPlanApprovalTouches(resolveTaskSource(task, 'plan-packet-hash')));
 
   const timeline = opts.timeline !== undefined ? opts.timeline : readTaskTimeline(task, ctx);
   if (timeline) {
@@ -1000,6 +1007,25 @@ export function collectOperatorTouches(opts: CollectTouchesOptions): TouchEvent[
   raw.push(...readExternalMergeTouches(task, timeline, ctx));
 
   return dedupeTouches(raw);
+}
+
+/**
+ * The mill's own plan approval (HOK-3471), read from the approval record.
+ * Only `approver: automatic` records produce a touch: a person's approval is
+ * already counted from the operator event or message that gave it, so reading
+ * it here too would count it twice.
+ */
+function readAutomaticPlanApprovalTouches(path: string | undefined): RawTouch[] {
+  if (!path) return [];
+  try {
+    const binding = JSON.parse(readFileSync(path, 'utf-8')) as { approvedAt?: unknown; approver?: unknown; rule?: { id?: unknown } };
+    if (binding.approver !== 'automatic' || typeof binding.approvedAt !== 'string' || parseMs(binding.approvedAt) === null) return [];
+    const rule = typeof binding.rule?.id === 'string' ? binding.rule.id : 'unknown';
+    return [{ kind: 'plan-approval', at: binding.approvedAt, detail: `automatic: ${rule}`, approver: 'automatic' }];
+  } catch (err) {
+    console.warn(`[reliability-metrics] Failed to read ${path}: ${errorMessage(err)}`);
+    return [];
+  }
 }
 
 function readOperatorEvents(path: string | undefined): RawTouch[] {
@@ -2051,6 +2077,7 @@ function emptyAutomationByKind(): Record<TouchKind, number> {
     'external-merge': 0,
     'manual-push': 0,
     'state-edit': 0,
+    'plan-approval': 0,
   };
 }
 
@@ -2119,6 +2146,7 @@ function aggregateBucket(tasks: TaskReliability[], key: string, label: string): 
   let approvals = 0;
   const automationByKind = emptyAutomationByKind();
   let tasksWithApprovals = 0;
+  let automaticApprovals = 0;
   let tasksWithUnattributedCommits = 0;
   for (const t of tasks) {
     const counts = t.touchClasses ?? countTouchClasses(t.touches);
@@ -2128,6 +2156,8 @@ function aggregateBucket(tasks: TaskReliability[], key: string, label: string): 
     }
     approvals += t.approvals;
     if (t.approvals > 0) tasksWithApprovals += 1;
+    // Legacy task rows (and test doubles) predate the field.
+    automaticApprovals += t.automaticApprovals ?? 0;
     if (t.unattributedCommits > 0) tasksWithUnattributedCommits += 1;
   }
   const stallCauses = aggregateStallCausesForTasks(tasks);
@@ -2143,6 +2173,7 @@ function aggregateBucket(tasks: TaskReliability[], key: string, label: string): 
     touchedTasksByClass,
     approvals,
     tasksWithApprovals,
+    automaticApprovals,
     automationByKind,
     tasksWithUnattributedCommits,
     stallCauses,
@@ -2209,7 +2240,7 @@ export function renderReliabilitySummary(summary: ReliabilitySummary, opts: Rend
   lines.push(`Coverage: full=${o.coverage.full}, partial=${o.coverage.partial}, none=${o.coverage.none}`);
   lines.push(`Touches by class:             ${fmtClasses(o.touchClasses)}`);
   lines.push(`Tasks touched by class:       ${fmtClasses(o.touchedTasksByClass)}`);
-  lines.push(`Approvals:                    ${o.approvals} (${o.tasksWithApprovals} tasks)`);
+  lines.push(`Plan approvals:               human ${o.approvals} (${o.tasksWithApprovals} tasks) · automatic ${o.automaticApprovals ?? 0}`);
   lines.push(`Stall causes (>1h):           ${fmtStallCauses(o.stallCauses)}`);
   lines.push(...renderGateSection(o));
   if (summary.sources) lines.push(renderSources(summary.sources));
@@ -2399,6 +2430,7 @@ export function computeTaskReliability(
   const humanTouches = allTouches.filter((t) => t.attribution === 'human');
   const approvals = allTouches.filter((t) => t.attribution === 'approval').length;
   const automation = allTouches.filter((t) => t.attribution === 'automation');
+  const automaticApprovals = automation.filter((t) => t.kind === 'plan-approval').length;
   const unattributedCommits = automation.filter((t) => t.kind === 'manual-push').length;
   const stuck = computeTimeStuck({
     task,
@@ -2420,6 +2452,7 @@ export function computeTaskReliability(
     // having to act.
     touchClasses: countTouchClasses(humanTouches),
     approvals,
+    automaticApprovals,
     automationCount: automation.length,
     unattributedCommits,
     stuckMs: stuck.stuckMs,
