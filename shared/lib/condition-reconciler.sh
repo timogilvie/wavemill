@@ -82,6 +82,9 @@ condition_reconcile_task() {
      [[ -f "$state_dir/.pr-ci-status-result.json" ]] || \
      [[ -f "$state_dir/.expanded-reroute-result.json" ]] || \
      [[ -f "$state_dir/.conflict-remediation.json" ]] || \
+     [[ -f "$state_dir/.cleanup-decision.json" ]] || \
+     [[ -f "$state_dir/.ready-gate-refusal.json" ]] || \
+     [[ -f "$state_dir/.retry-exhausted-escalation.json" ]] || \
      [[ -f "$state_dir/.tend-attempt-result.json" ]] || \
      compgen -G "$state_dir/.retry-*-exhausted" >/dev/null 2>&1 || \
      compgen -G "$state_dir/.failed-ready-recheck-exhausted" >/dev/null 2>&1; then
@@ -380,6 +383,29 @@ condition_reconcile_task() {
     if reason=$(_should_expire "$state_dir/.ready-waiting-on.json"); then
       _log_clear ".ready-waiting-on.json" "${reason%%:*}" "${reason#*:}"
       marker_clear "$state_dir/.ready-waiting-on.json"
+    fi
+  fi
+
+  # Cleanup decisions are condition-keyed verdicts too. The monitor never
+  # clears them; this reconciler owns head/operator/deadline expiry.
+  if [[ -f "$state_dir/.cleanup-decision.json" ]]; then
+    if reason=$(_should_expire "$state_dir/.cleanup-decision.json"); then
+      _log_clear ".cleanup-decision.json" "${reason%%:*}" "${reason#*:}"
+      marker_clear "$state_dir/.cleanup-decision.json"
+    fi
+  fi
+
+  if [[ -f "$state_dir/.ready-gate-refusal.json" ]]; then
+    if reason=$(_should_expire "$state_dir/.ready-gate-refusal.json"); then
+      _log_clear ".ready-gate-refusal.json" "${reason%%:*}" "${reason#*:}"
+      marker_clear "$state_dir/.ready-gate-refusal.json"
+    fi
+  fi
+
+  if [[ -f "$state_dir/.retry-exhausted-escalation.json" ]]; then
+    if reason=$(_should_expire "$state_dir/.retry-exhausted-escalation.json"); then
+      _log_clear ".retry-exhausted-escalation.json" "${reason%%:*}" "${reason#*:}"
+      marker_clear "$state_dir/.retry-exhausted-escalation.json"
     fi
   fi
 

@@ -84,10 +84,8 @@ check_eq "retained episode records attempt count" \
   "$(jq -r '.tasks["HOK-2955"].lifecycle.cleanupEpisode.attemptCount' "$STATE_FILE")" "1"
 check_eq "retained episode records fingerprint" \
   "$(jq -r '.tasks["HOK-2955"].lifecycle.cleanupEpisode.fingerprint' "$STATE_FILE")" "$fingerprint"
-check_eq "unchanged retained fingerprint skips" \
-  "$(cleanup_episode_should_attempt "HOK-2955" "cleanup-episode" "" "")" "skip"
-check_eq "explicit inbox cleanup retries a retained episode" \
-  "$(WAVEMILL_TERMINAL_INBOX_CLEANUP=1 cleanup_episode_should_attempt "HOK-2955" "cleanup-episode" "" "")" "attempt"
+check_eq "retained episode no longer owns a skip branch" \
+  "$(cleanup_episode_should_attempt "HOK-2955" "cleanup-episode" "" "")" "attempt"
 
 printf 'new head\n' >> "$REPO_DIR/file.txt"
 git -C "$REPO_DIR" commit -q -am "new head"
@@ -117,8 +115,8 @@ check_eq "transient second attempt doubles backoff" \
 WAVEMILL_TEST_NOW_EPOCH=1030 cleanup_episode_record_outcome "HOK-2955" "transient" "transient" "remote-branch-cleanup-unverified" "$candidate"
 check_eq "transient exhaustion transitions to needs-user" \
   "$(jq -r '.tasks["HOK-2955"].lifecycle.cleanupEpisode.disposition' "$STATE_FILE")" "needs-user"
-check_eq "exhausted unchanged episode skips" \
-  "$(WAVEMILL_TEST_NOW_EPOCH=2000 cleanup_episode_should_attempt "HOK-2955" "cleanup-episode" "" "")" "skip"
+check_eq "needs-user episode no longer owns a skip branch" \
+  "$(WAVEMILL_TEST_NOW_EPOCH=2000 cleanup_episode_should_attempt "HOK-2955" "cleanup-episode" "" "")" "attempt"
 
 state_mutate "$STATE_FILE" '.tasks["HOK-2955"].lifecycle.cleanupEpisode = {"disposition":"retained"}' >/dev/null
 check_eq "malformed cleanup episode fails closed to attempt" \

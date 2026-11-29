@@ -1140,10 +1140,6 @@ cleanup_episode_should_attempt() {
     return 0
   fi
   case "$disposition" in
-    retained|needs-user)
-      printf 'skip\n'
-      return 0
-      ;;
     transient)
       next_retry_at="$(printf '%s' "$stored_json" | jq -r '.nextRetryAt // empty' 2>/dev/null || true)"
       [[ -z "$next_retry_at" ]] && { printf 'attempt\n'; return 0; }
@@ -2556,8 +2552,7 @@ cleanup_completed_task() {
         ;;
       *)
         set_task_lifecycle_disposition "$issue" "" "verification-required" "cleanup-decision-exhausted" "cleanup_completed_task" 2>/dev/null || true
-        log_warn "  $issue cleanup decision retries exhausted; keeping task state"
-        return 1
+        return 0
         ;;
     esac
   else
@@ -2578,13 +2573,12 @@ cleanup_completed_task() {
       [[ -n "$retention_reason" ]] || retention_reason="cleanup-decision-retain"
       set_task_lifecycle_disposition "$issue" "" "retained" "$retention_reason" "cleanup_completed_task" 2>/dev/null || true
       declare -F set_window_attention_state >/dev/null 2>&1 && set_window_attention_state "$win" "needs-user"
-      log_warn "  $issue cleanup verdict 'retain' (${retention_reason}); keeping task state"
-      return 1
+      return 0
       ;;
     archive-and-reap|reap) : ;;
     *)
       log_warn "  $issue cleanup verdict '${cleanup_decision_action}' unexpected; treating as retain"
-      return 1
+      return 0
       ;;
   esac
 

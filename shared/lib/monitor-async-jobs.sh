@@ -764,12 +764,28 @@ cleanup_decision_job_run() {
     return 1
   fi
   detail="$output"
-  marker_write "$marker" \
-    --kind cleanup-decision \
-    --head "$head_sha" \
-    --expires-on "head,operator-event,remote" \
+  local action expires_on="head,operator-event,remote" retention_reason=""
+  local -a marker_args
+  action="$(jq -r '.action // empty' <<<"$detail")"
+  if [[ "$action" == "retain" ]]; then
+    retention_reason="$(jq -r '.decision.refusalReason // "cleanup-decision-retain"' <<<"$detail")"
+    expires_on="head,operator-event,deadline"
+    local interval="${WAVEMILL_RETAINED_CHECK_INTERVAL_SECONDS:-600}"
+    [[ "$interval" =~ ^[0-9]+$ ]] || interval=600
+    marker_args=(--kind cleanup-decision --head "$head_sha" --expires-on "$expires_on" --recheck-after-seconds "$interval")
+  else
+    marker_args=(--kind cleanup-decision --head "$head_sha" --expires-on "$expires_on")
+  fi
+  local previous_action
+  previous_action="$(cleanup_decision_marker_action "$marker")"
+  marker_write "$marker" "${marker_args[@]}" \
     --reason "cleanup decision role=$role" \
-    --detail-json "$detail"
+    --detail-json "$detail" || { rm -f "$tmp_out"; return 1; }
+  if [[ "$action" == "retain" && "$previous_action" != "retain" ]]; then
+    # Only a newly written verdict is announced. A still-current marker is
+    # returned by cleanup_decision_launch_job without invoking this writer.
+    log_warn "  $issue cleanup verdict 'retain' (${retention_reason}); keeping task state"
+  fi
 }
 
 # cleanup_decision_marker_action <marker>
@@ -828,6 +844,16 @@ cleanup_decision_launch_job() {
   [[ -n "$head_sha" ]] || head_sha="$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || true)"
   [[ -n "$head_sha" ]] || head_sha="no-head"
 
+  # A retained verdict is authoritative until its declared condition expires.
+  # Do not consume it on every pass: only the reconciler's deadline/head/event
+  # invalidation may permit another expensive cleanup decision.
+  if [[ -f "$marker" ]] && [[ "$(cleanup_decision_marker_action "$marker")" == "retain" ]] \
+      && ! marker_is_stale "$marker" "$head_sha"; then
+    monitor_async_job_stat cleanup-decision consumed
+    printf 'retain\n'
+    return 0
+  fi
+
   if ! marker_is_stale "$marker" "$head_sha"; then
     action="$(cleanup_decision_marker_action "$marker")"
     if [[ -n "$action" ]]; then
@@ -847,8 +873,17 @@ cleanup_decision_launch_job() {
       if [[ "$decision" == "exhausted" ]]; then
         if bounded_retry_mark_exhausted "$state_dir" "$CLEANUP_DECISION_JOB_BUCKET" \
           "Cleanup-decision job failed ${ASYNC_CHECK_JOB_RETRY_LIMIT} time(s) at ${head_sha:0:12}"; then
-          escalate_operator_attention "$state_dir" exhausted "$CLEANUP_DECISION_JOB_BUCKET" \
-            "Cleanup-decision exhausted for $issue at ${head_sha:0:12}" --head "$head_sha" --expires-on head,operator-event || true
+          local exhaustion_marker="$state_dir/.retry-exhausted-escalation.json"
+          local exhaustion_message="Cleanup-decision exhausted for $issue at ${head_sha:0:12}"
+          if [[ ! -f "$exhaustion_marker" ]] || marker_is_stale "$exhaustion_marker" "$head_sha"; then
+            if marker_write "$exhaustion_marker" --kind retry-exhausted-escalation --head "$head_sha" \
+              --state-dir "$state_dir" --expires-on head,operator-event --reason "$exhaustion_message" \
+              --detail-json "$(jq -cn --arg bucket "$CLEANUP_DECISION_JOB_BUCKET" '{bucket:$bucket}')"; then
+              escalate_operator_attention "$state_dir" exhausted "$CLEANUP_DECISION_JOB_BUCKET" \
+                "$exhaustion_message" --head "$head_sha" --expires-on head,operator-event || true
+              log_warn "  $exhaustion_message; keeping task state"
+            fi
+          fi
         fi
       fi
       printf '\n'
@@ -958,7 +993,7 @@ in_flight_touch_set_gate() {
     "${WAVEMILL_IN_FLIGHT_TOUCH_SET_TIMEOUT_SECONDS:-30}" "$meta" \
     in_flight_touch_set_job_run "$issue" "$wt_dir" "$state_dir" "$head_sha" "$base_branch" "$phase" "$feature_dir"
   echo '[]'
-  return 1
+  return 0
 }
 
 # ── Deferred launch queue ────────────────────────────────────────────────────

@@ -1,6 +1,5 @@
 /**
- * Preflight guard for the condition-keyed marker invariant (HOK-3172),
- * extended for the eval-failure decision record (HOK-3452).
+ * Preflight guard for condition-keyed marker decisions (HOK-3172/HOK-3452/HOK-3504).
  *
  * `.eval-failure-decision.json` is a reconciled marker: it may only be written
  * through `marker_write` (via `eval_failure_decision_record`) and only read
@@ -24,6 +23,31 @@ export const CONDITION_MARKERS_GUARD: GuardSpec = {
     'tools/check-condition-markers.ts', // install-paths: allow invariantPaths list, not an argv target
   ],
   patterns: [
+    {
+      name: 'private-retained-check-epoch',
+      description: 'private retained-check epoch file — cleanup holds must use condition markers',
+      lang: 'both',
+      re: /\.retained-check-last-at|monitor_retained_check_(?:throttled|record|clear)/,
+    },
+    {
+      name: 'private-task-inputs-failure-cache',
+      description: 'private task-input failure cache — terminal outcomes use reconciled markers',
+      lang: 'both',
+      re: /\.task-inputs-failure\.json|task_inputs_failure_marker/,
+      excludePaths: ['shared/lib/failure-policy-guard.ts'],
+    },
+    {
+      name: 'verdict-case-warn-return-one',
+      description: 'held verdict warns then returns non-zero — record a marker and return success',
+      lang: 'bash',
+      re: /(?:retain|terminal|exhausted)[^\n]*\n(?:(?!\n\s*;;)[\s\S]){0,800}?log_warn[^\n]*keeping task state[\s\S]{0,160}?return 1/,
+    },
+    {
+      name: 'private-held-verdict-cache',
+      description: 'held verdicts must use condition-reconciled marker files, not local skip caches',
+      lang: 'both',
+      re: /(?:retained[-_]check[-_](?:last[-_]at|epoch|throttled|record)|(?:cleanup|ready|retry)[-_]verdict[-_]skip|skip[-_](?:cleanup|ready|retry)[-_]verdict)/i,
+    },
     {
       name: 'raw-eval-failure-decision-write',
       description:

@@ -11614,7 +11614,7 @@ ready_failure_classify_and_act() {
 
 _execute_recovery_escalation() {
   local issue="$1" state_dir="$2" stage="$3" win="$4" recovery="$5"
-  local kind basis bucket message head pr
+  local kind basis bucket message head pr marker
   kind="$(jq -r '.decision.escalationBasis.kind' <<<"$recovery")"
   basis="$(jq -r '.decision.escalationBasis.code // .decision.escalationBasis.decisionClass // empty' <<<"$recovery")"
   message="$(jq -r '.decision.rationale + ": " + (.failure.detail // "")' <<<"$recovery")"
@@ -11627,13 +11627,28 @@ _execute_recovery_escalation() {
     bucket="$(jq -r '.decision.escalationBasis.bucket' <<<"$recovery")"
     message="unknown-failure-after-retries:${stage}:$(jq -r '.decision.failureKind' <<<"$recovery") after $(bounded_retry_count "$state_dir" "$bucket") relaunch(es) at head ${head:-unknown}: $message"
     bounded_retry_mark_exhausted "$state_dir" "$bucket" "$message" || true
-    escalate_operator_attention "$state_dir" exhausted "$bucket" "$message" --head "$head" --expires-on head,operator-event || true
+    marker="$state_dir/.retry-exhausted-escalation.json"
+    if [[ ! -f "$marker" ]] || marker_is_stale "$marker" "$head"; then
+      if marker_write "$marker" --kind retry-exhausted-escalation --head "$head" --state-dir "$state_dir" \
+          --expires-on head,operator-event --reason "$message" \
+          --detail-json "$(jq -cn --arg stage "$stage" --arg bucket "$bucket" '{stage:$stage,bucket:$bucket}')"; then
+        escalate_operator_attention "$state_dir" exhausted "$bucket" "$message" --head "$head" --expires-on head,operator-event || true
+        log_warn "$issue → $message; escalating to needs-user"
+      fi
+    fi
   else
-    escalate_operator_attention "$state_dir" "$kind" "$basis" "$message" --head "$head" --expires-on head,operator-event || true
+    marker="$state_dir/.retry-exhausted-escalation.json"
+    if [[ ! -f "$marker" ]] || marker_is_stale "$marker" "$head"; then
+      if marker_write "$marker" --kind retry-exhausted-escalation --head "$head" --state-dir "$state_dir" \
+          --expires-on head,operator-event --reason "$message" \
+          --detail-json "$(jq -cn --arg stage "$stage" --arg kind "$kind" '{stage:$stage,kind:$kind}')"; then
+        escalate_operator_attention "$state_dir" "$kind" "$basis" "$message" --head "$head" --expires-on head,operator-event || true
+        log_warn "$issue → $message; escalating to needs-user"
+      fi
+    fi
   fi
-  log_warn "$issue → $message; escalating to needs-user"
   set_window_attention_state "$win" needs-user
-  return 1
+  return 0
 }
 
 # --- Ready-exhausted challenge arm retirement (HOK-3147) ---------------------
@@ -15907,8 +15922,7 @@ cleanup_aborted_challenge_arm() {
       4) return 0 ;;
       *)
         set_window_attention_state "$win" "needs-user"
-        log_warn "  $issue aborted challenge cleanup decision retries exhausted; keeping task state"
-        return 1
+        return 0
         ;;
     esac
   else
@@ -15922,14 +15936,12 @@ cleanup_aborted_challenge_arm() {
       ;;
     retain)
       set_window_attention_state "$win" "needs-user"
-      log_warn "  $issue aborted challenge cleanup verdict 'retain' (non-delivered residue); keeping task state"
-      return 1
+      return 0
       ;;
     reap) : ;;
     archive-and-reap) : ;;
     *)
-      log_warn "  $issue aborted challenge cleanup verdict '${cleanup_decision_action}' unexpected (keeping task state)"
-      return 1
+      return 0
       ;;
   esac
 
@@ -16047,19 +16059,6 @@ cleanup_pair_aborted_no_pr_arms() {
 monitor_cleanup_episode_skip() {
   local issue="$1" slug="$2" pr="${3:-}"
   local decision
-  # HOK-3190: short-circuit the per-pass cleanup-episode check for retained
-  # terminal tasks whose cleanup episode has not changed within the last
-  # WAVEMILL_RETAINED_CHECK_INTERVAL_SECONDS (default 600s). This is a
-  # time-based gate on top of the existing cleanup_episode fingerprint
-  # check: for a terminal task that's "retained" (nothing to do), the
-  # expensive episode compare runs at most once every 10 minutes rather
-  # than on every pass. A new marker drop or operator event wakes the
-  # monitor and clears the throttle.
-  if monitor_retained_check_throttled "$issue"; then
-    cleanup_skipped_count=$(( ${cleanup_skipped_count:-0} + 1 ))
-    remote_call_avoided_count=$(( ${remote_call_avoided_count:-0} + 1 ))
-    return 0
-  fi
   if ! declare -F cleanup_episode_should_attempt >/dev/null 2>&1; then
     return 1
   fi
@@ -16067,60 +16066,10 @@ monitor_cleanup_episode_skip() {
   if [[ "$decision" == "skip" ]]; then
     cleanup_skipped_count=$(( ${cleanup_skipped_count:-0} + 1 ))
     remote_call_avoided_count=$(( ${remote_call_avoided_count:-0} + 1 ))
-    monitor_retained_check_record "$issue" || true
     log "debug" "$issue cleanup episode unchanged; skipping terminal cleanup attempt"
     return 0
   fi
   return 1
-}
-
-# HOK-3190: per-task last-check epoch, so retained terminal tasks don't re-run
-# the cleanup-episode compare on every pass. Lives in STATE_DIR so it survives
-# monitor restarts; one small file keyed by issue.
-_monitor_retained_check_file() {
-  [[ -n "${STATE_DIR:-}" ]] || { printf '\n'; return 1; }
-  printf '%s/.retained-check-last-at\n' "$STATE_DIR"
-}
-
-monitor_retained_check_throttled() {
-  local issue="$1" interval last_at now
-  interval="${WAVEMILL_RETAINED_CHECK_INTERVAL_SECONDS:-600}"
-  [[ "$interval" =~ ^[0-9]+$ ]] || interval=600
-  (( interval > 0 )) || return 1
-  local file; file="$(_monitor_retained_check_file)" || return 1
-  [[ -f "$file" ]] || return 1
-  last_at=$(awk -F$'\t' -v k="$issue" '$1==k {print $2; exit}' "$file" 2>/dev/null || echo "")
-  [[ "$last_at" =~ ^[0-9]+$ ]] || return 1
-  now=$(date +%s)
-  (( now - last_at < interval ))
-}
-
-monitor_retained_check_record() {
-  local issue="$1" file tmp
-  file="$(_monitor_retained_check_file)" || return 1
-  mkdir -p "$(dirname "$file")" 2>/dev/null || true
-  tmp="${file}.tmp.$$"
-  local now; now=$(date +%s)
-  # Rewrite the file keeping other issues, replacing just this one.
-  {
-    if [[ -f "$file" ]]; then
-      awk -F$'\t' -v k="$issue" '$1 != k {print}' "$file" 2>/dev/null || true
-    fi
-    printf '%s\t%s\n' "$issue" "$now"
-  } > "$tmp" 2>/dev/null && mv "$tmp" "$file" 2>/dev/null || rm -f "$tmp" 2>/dev/null
-  return 0
-}
-
-# Clear the throttle for an issue (called by command dispatch and marker
-# wakeups so operator action does not have to wait on the 10-minute window).
-monitor_retained_check_clear() {
-  local issue="$1" file tmp
-  file="$(_monitor_retained_check_file)" || return 0
-  [[ -f "$file" ]] || return 0
-  tmp="${file}.tmp.$$"
-  awk -F$'\t' -v k="$issue" '$1 != k {print}' "$file" 2>/dev/null > "$tmp" \
-    && mv "$tmp" "$file" 2>/dev/null || rm -f "$tmp" 2>/dev/null
-  return 0
 }
 
 wavemill_monitor_now_ms() {
@@ -22762,9 +22711,13 @@ monitor_issue_state() {
         # unless it is an infra failure, which launch_ready_phase recovers by
         # relaunching review. Abort on the first refusal instead of retrying.
         if review_gate_refusal_is_terminal "$ready_state_dir_path"; then
-          if bounded_retry_mark_exhausted "$ready_state_dir_path" "pending-ready-recheck" \
-              "Ready launch refused for PR #$PR: review verdict does not pass the readiness gate (terminal until the review artifact changes)" \
-              --head "$current_head" --expires-on "head,operator-event,review-artifact" --review-artifact; then
+          local ready_refusal_marker="$ready_state_dir_path/.ready-gate-refusal.json"
+          if [[ ! -f "$ready_refusal_marker" ]] || marker_is_stale "$ready_refusal_marker" "$current_head"; then
+            local refusal_detail
+            refusal_detail="$(jq -c '{status,finishedAt,artifacts}' "$ready_state_dir_path/.review-result.json" 2>/dev/null || printf '{}')"
+            marker_write "$ready_refusal_marker" --kind ready-gate-refusal --head "$current_head" \
+              --state-dir "$ready_state_dir_path" --expires-on head,operator-event --reason "Ready launch refused for PR #$PR: terminal review-gate cause" \
+              --detail-json "$refusal_detail" || true
             log "status" "⛔ $ISSUE → Ready launch refused by review gate for PR #$PR; not retrying (terminal cause)"
           fi
           # HOK-3154: a challenge arm with a green sibling is retired instead

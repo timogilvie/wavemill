@@ -122,7 +122,7 @@ check_raw_marker_writes() {
   (( ${#scan_dirs[@]} > 0 )) || return 0
 
   local violations
-  violations=$(cd "$root" && grep -rnF '.eval-failure-decision.json' \
+  violations=$(cd "$root" && grep -rnE '\.(eval-failure-decision|cleanup-decision|ready-gate-refusal)\.json' \
     "${scan_dirs[@]}" --include='*.sh' --include='*.ts' \
     | grep -v '\.test\.' \
     | grep -E '>>?|\btee\b|writeFileSync|cat[[:space:]]*>' \
@@ -133,8 +133,8 @@ check_raw_marker_writes() {
     [[ -z "$match" ]] && continue
     file="${match%%:*}"
     [[ "$file" == "shared/lib/transient-marker.sh" ]] && continue
-    echo "FAIL: $file writes .eval-failure-decision.json directly" >&2
-    echo "      Route it through marker_write (eval_failure_decision_record)" >&2
+    echo "FAIL: $file writes a condition-keyed decision marker directly" >&2
+    echo "      Route it through marker_write" >&2
     failed=true
   done <<< "$violations"
 
