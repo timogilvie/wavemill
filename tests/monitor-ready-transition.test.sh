@@ -95,6 +95,8 @@ extract_function "$MONITOR_SCRIPT_FILE" "_execute_recovery_escalation" >> "$MONI
 extract_function "$MONITOR_SCRIPT_FILE" "_ready_failure_update_base" >> "$MONITOR_FUNC_FILE"
 
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_passes_ready_gate" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_result_summary" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "handle_review_gate_refusal" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_has_final_evidence" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_missing_final_evidence" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_infra_failure" >> "$MONITOR_FUNC_FILE"
@@ -147,6 +149,7 @@ run_monitor_case() {
     QUIT_REQUESTED="false"
     active_count=0
     CURRENT_PHASE="review"
+    CURRENT_TITLE="Monitor ready transition"
     CURRENT_AGENT="codex"
     RESOLVED_PHASE="review"
     REVIEW_STATUS="running"
@@ -173,6 +176,8 @@ run_monitor_case() {
     CHALLENGE_TASK="false"
     HANDLER_RC=0
     HANDLER_CALLS=0
+    ESCALATION_COUNT=0
+    REFUSAL_CALLS=0
 
     mkdir -p "$WORKTREE_ROOT/$SLUG/features/$SLUG" "$REPO_DIR"
     FEATURE_DIR="$WORKTREE_ROOT/$SLUG/features/$SLUG"
@@ -608,6 +613,18 @@ JSON
         CURRENT_PHASE="review"
         VALIDATE_MERGED="true"
         ;;
+      completed_not_ready_review)
+        CURRENT_PHASE="review"
+        REVIEW_STATUS="completed"
+        CURRENT_TITLE="Task with unresolved review blocker"
+        PR=""
+        unset "PR_BY_ISSUE[$ISSUE]"
+        FOUND_PR=""
+        REVIEW_DISPOSITION="terminal"
+        cat > "$FEATURE_DIR/.review-result.json" <<JSON
+{"stage":"review","status":"completed","artifacts":{"type":"review","exitCode":1,"verdict":"not_ready","iterations":3,"blockerCount":1,"findings":[{"category":"review-blocking","message":"default namespace remains user scoped"}]}}
+JSON
+        ;;
       *)
         echo "unknown case: $CASE_NAME" >&2
         exit 1
@@ -626,8 +643,32 @@ JSON
     monitor_task_reap_reason() { return 1; }
     codex_capacity_idle_confirmed() { return 1; }
     review_gate_refusal_is_terminal() { return 1; }
+    operator_escalation_has_marker() { return 0; }
+    review_gate_decide_disposition() { printf '%s\n' "${REVIEW_DISPOSITION:-terminal}"; }
+    review_gate_dedup_key() { printf 'review-key\n'; }
+    agent_remediation_deliver() { :; }
+    strip_ready_label_if_review_not_passed() { :; }
+    relaunch_review_after_infra_recovery() { REVIEW_LAUNCH_COUNT=$((REVIEW_LAUNCH_COUNT + 1)); return 0; }
+    pass_task_field() { printf '%s\n' "codex"; }
     effective_task_base_branch() { printf "%s\n" "$BASE_BRANCH"; }
     read_state_value() { printf "%s\n" "${1-}"; }
+    pass_task_field() {
+      if [[ "$2" == "title" ]]; then printf '%s\n' "$CURRENT_TITLE"; else printf '%s\n' "codex"; fi
+    }
+    handle_review_gate_refusal() {
+      local _issue="$1" _slug="$2" _title="$3" _wt="$4" _branch="$5" _base="$6" _state="$7" _pr="${8:-}"
+      local _summary _disposition
+      _summary="$(review_result_summary "$_state")"
+      _disposition="$(review_gate_decide_disposition "$_state")"
+      REFUSAL_CALLS=$((REFUSAL_CALLS + 1))
+      if [[ "$_disposition" == "terminal" ]]; then
+        ESCALATION_COUNT=$((ESCALATION_COUNT + 1))
+      WRITE_READY_ATTENTION_CALLS+="policy-terminal terminal Review verdict does not pass readiness gate ($_summary)"
+      LOG_OUTPUT+="ATTENTION: Review verdict does not pass readiness gate ($_summary)\n"
+      fi
+      return 1
+    }
+    inject_depends_on_pr_block() { :; }
     set_window_attention_state() { ATTENTION_STATE="$2"; }
     cleanup_completed_task() { CLEANUP_COUNT=$((CLEANUP_COUNT + 1)); }
     execute() { :; }
@@ -710,6 +751,7 @@ JSON
     validate_pr_merge() { [[ "$VALIDATE_MERGED" == "true" ]]; }
     # HOK-3360: the one escalation step; capture the full call (basis + message).
     escalate_operator_attention() {
+      ESCALATION_COUNT=$((ESCALATION_COUNT + 1))
       printf -v WRITE_READY_ATTENTION_CALLS '%s%s\n' "$WRITE_READY_ATTENTION_CALLS" "$*"
       return 0
     }
@@ -766,6 +808,7 @@ JSON
     fi
     needs_attention="absent"
     [[ -f "$READY_DIR/.needs-attention" ]] && needs_attention="present"
+    [[ -f "$FEATURE_DIR/.needs-attention" ]] && needs_attention="present"
     transient_attention="absent"
     [[ -f "$READY_DIR/.needs-attention-transient" ]] && transient_attention="present"
     printf "phase=%s\nattention=%s\nready_launches=%s\nreview_launches=%s\nrestore_calls=%s\ncleanup_count=%s\nactive_count=%s\nwrite_stage=%s\nready_args=%s\nreview_args=%s\nattention_calls=%s\nbypass_warn_count=%s\nsave_task_state_status=%s\nneeds_attention=%s\ntransient_attention=%s\nlogs=%s\n" \
@@ -797,7 +840,8 @@ JSON
     pending_exhausted_log_count="$(printf "%s" "$LOG_OUTPUT" | grep -o "Pending-ready re-checks exhausted" | grep -c . || true)"
     printf "pending_count=%s\npending_sentinel=%s\npending_exhausted_log_count=%s\n" \
       "$pending_count" "$pending_sentinel" "$pending_exhausted_log_count"
-    printf "handler_calls=%s\n" "$HANDLER_CALLS"
+    printf "handler_calls=%s\nescalation_count=%s\nrefusal_calls=%s\n" "$HANDLER_CALLS" "$ESCALATION_COUNT" "$REFUSAL_CALLS"
+    printf "attention_evidence=%s\n" "$WRITE_READY_ATTENTION_CALLS"
   '
 }
 
@@ -1046,6 +1090,13 @@ check_contains "merge-needed tend arrival (queue off) keeps the arm active" "$re
 
 echo ""
 echo "=== HOK-3110 merged-PR lineage discovery ==="
+
+completed_not_ready_review_output="$(run_monitor_case completed_not_ready_review)"
+check_contains "completed not-ready review stays in Review" "$completed_not_ready_review_output" "phase=review"
+check_contains "completed not-ready review never launches Ready" "$completed_not_ready_review_output" "ready_launches=0"
+check_not_contains "completed not-ready review does not spend PR-open retries" "$completed_not_ready_review_output" "review-pr-open"
+check_contains "completed not-ready review escalates exactly once" "$completed_not_ready_review_output" "refusal_calls=1"
+check_contains "completed not-ready review attention includes its blocker count" "$completed_not_ready_review_output" "blockers=1"
 
 # HOK-3110: when tend merged a PR before monitor first observed it, the
 # primary must bind the merged PR via launch lineage and take the merged
