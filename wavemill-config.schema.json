@@ -4271,6 +4271,37 @@
                 }
             },
             "additionalProperties": false
+        },
+        "relatedTests": {
+            "type": "object",
+            "description": "Local related-test runner coordination and selection limits (HOK-3525).",
+            "properties": {
+                "maxLocalTests": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 40,
+                    "description": "Selection threshold above which transitive dependents are deferred to PR CI while focused checks remain local."
+                },
+                "heavyTestThreshold": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 10,
+                    "description": "Number of locally executed selections that makes a related-test run consume a host-wide heavy-run slot."
+                },
+                "maxHeavyRuns": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 2,
+                    "description": "Maximum simultaneous heavy related-test runs for this repository on a host."
+                },
+                "lockWaitSeconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 1800,
+                    "description": "Maximum seconds to wait for a worktree owner or heavy execution slot."
+                }
+            },
+            "additionalProperties": false
         }
     },
     "additionalProperties": false

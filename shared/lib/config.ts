@@ -102,6 +102,14 @@ export interface TaskSelectionConfig {
   enterLaunchesWave?: boolean;
 }
 
+/** Local related-test execution limits (HOK-3525). */
+export interface RelatedTestsConfig {
+  maxLocalTests?: number;
+  heavyTestThreshold?: number;
+  maxHeavyRuns?: number;
+  lockWaitSeconds?: number;
+}
+
 /**
  * Limits for the task-size hold (HOK-3469). Expansion records a size estimate
  * in packet §12; the picker re-evaluates it against these limits at pick time,
@@ -1207,6 +1215,7 @@ export interface WavemillConfig {
   agents?: AgentsConfig;
   dashboard?: DashboardConfig;
   taskSelection?: TaskSelectionConfig;
+  relatedTests?: RelatedTestsConfig;
   taskSize?: TaskSizeConfig;
   projectContext?: ProjectContextConfig;
   eval?: EvalConfig;
@@ -2894,6 +2903,16 @@ export function getIncidentConfig(repoDir?: string): Required<Pick<IncidentConfi
 
 export function getTaskSelectionConfig(repoDir?: string): TaskSelectionConfig {
   return loadWavemillConfig(repoDir).taskSelection || {};
+}
+
+export function getRelatedTestsConfig(repoDir?: string): Required<RelatedTestsConfig> {
+  const config = loadWavemillConfig(repoDir).relatedTests ?? {};
+  return {
+    maxLocalTests: config.maxLocalTests ?? 40,
+    heavyTestThreshold: config.heavyTestThreshold ?? 10,
+    maxHeavyRuns: config.maxHeavyRuns ?? 2,
+    lockWaitSeconds: config.lockWaitSeconds ?? 1800,
+  };
 }
 
 /** Default core files for the task-size core-file rule (HOK-3469). */
