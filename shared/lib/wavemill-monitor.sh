@@ -15998,6 +15998,15 @@ cleanup_aborted_challenge_arm() {
   fi
 
   if [[ "$cleanup_reset_after_archive" == "true" && -d "$wt_dir" ]]; then
+    # Re-snapshot immediately before destructive clearing.  Teardown prevents
+    # the stage writer from racing cleanup, but an external writer can still
+    # create residue after the first archive and before reset/clean.  Do not
+    # make that interval a data-loss window.
+    if ! cleanup_archive_residue_step "$issue" "$wt_dir" "$task_branch" "$pr"; then
+      set_window_attention_state "$win" "needs-user"
+      log_warn "  $issue aborted cleanup could not re-archive residue before clearing; keeping task state"
+      return 1
+    fi
     if ! git -C "$wt_dir" reset --hard HEAD >/dev/null 2>&1 \
       || ! git -C "$wt_dir" clean -fdx >/dev/null 2>&1; then
       set_window_attention_state "$win" "needs-user"

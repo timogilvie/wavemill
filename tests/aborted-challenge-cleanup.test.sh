@@ -7,6 +7,15 @@ MILL_SCRIPT="$REPO_DIR/shared/lib/wavemill-mill.sh"
 MONITOR_SCRIPT_FILE="$REPO_DIR/shared/lib/wavemill-monitor.sh"
 COMMON_SCRIPT="$REPO_DIR/shared/lib/wavemill-common.sh"
 STAGE_TEARDOWN_SCRIPT="$REPO_DIR/shared/lib/stage-teardown.sh"
+INCIDENT_FIXTURE="${1:-}"
+
+if [[ -n "$INCIDENT_FIXTURE" ]]; then
+  [[ -f "$INCIDENT_FIXTURE" ]] || { echo "incident fixture not found: $INCIDENT_FIXTURE" >&2; exit 1; }
+  [[ "$(jq -r '.expected.cleanup.samePass // empty' "$INCIDENT_FIXTURE")" == "retain" ]] \
+    || { echo "fixture must require same-pass retention" >&2; exit 1; }
+  [[ "$(jq -r '.expected.cleanup.laterOutcome // empty' "$INCIDENT_FIXTURE")" == "archive-and-reap" ]] \
+    || { echo "fixture must require archive-and-reap on a later pass" >&2; exit 1; }
+fi
 
 extract_function() {
   local source_file="$1"
@@ -181,6 +190,7 @@ EOF
     WARN_OUTPUT=""
     LOG_OUTPUT=""
     KILLED=0
+    RESIDUE_ARCHIVES=0
     GIT_CALLS=""
     ATTENTION=""
 
@@ -189,13 +199,15 @@ EOF
     set_window_attention_state() { ATTENTION="$2"; }
     cleanup_decision_launch_job() {
       case "$TEST_CASE" in
-        dirty-archive|archive-residue-failure) printf '%s' 'archive-and-reap' ;;
+        dirty-archive|archive-residue-failure|new-dirt-after-archive) printf '%s' 'archive-and-reap' ;;
         *) printf '%s' 'reap' ;;
       esac
     }
     cleanup_archive_residue_step() {
+      RESIDUE_ARCHIVES=$((RESIDUE_ARCHIVES + 1))
       ORDER+="residue;"
       [[ "$TEST_CASE" != "archive-residue-failure" ]] || return 1
+      [[ "$TEST_CASE" != "new-dirt-after-archive" || "$RESIDUE_ARCHIVES" -eq 1 ]] || return 1
       printf '%s\n' "$REPO_DIR/.wavemill/evals/artifacts/$ISSUE/retired-arm-residue/manifest.json" > "$CASE_DIR/archive-location"
     }
     check_challenge_sibling_merged() { [[ "$TEST_CASE" == "sibling-merged-unpublished" ]]; }
@@ -334,8 +346,11 @@ output="$(run_cleanup_case archive-failure)"
 
 
 output="$(run_cleanup_case dirty-archive)"
-[[ "$output" == *"order=state;tmux;residue;archive;reset;clean;git-worktree;git-branch;state;"* ]] || { echo "$output"; echo "dirty residue was not archived after writer teardown and before reset/removal" >&2; exit 1; }
+[[ "$output" == *"order=state;tmux;residue;archive;residue;reset;clean;git-worktree;git-branch;state;"* ]] || { echo "$output"; echo "dirty residue was not re-archived immediately before reset/removal" >&2; exit 1; }
 [[ "$output" == *"present=false"* ]] || { echo "$output"; echo "archived dirty task was not reaped" >&2; exit 1; }
+
+output="$(run_cleanup_case new-dirt-after-archive)"
+[[ "$output" == *"order=state;tmux;residue;archive;residue;"* && "$output" == *"present=true"* && "$output" != *"reset;"* && "$output" != *"git-worktree"* ]] || { echo "$output"; echo "new residue after the first archive was not retained before destructive cleanup" >&2; exit 1; }
 
 output="$(run_cleanup_case archive-residue-failure)"
 [[ "$output" == *"order=state;tmux;residue;"* && "$output" == *"present=true"* && "$output" != *"reset;"* && "$output" != *"git-worktree"* ]] || { echo "$output"; echo "residue archive failure released task resources after teardown" >&2; exit 1; }

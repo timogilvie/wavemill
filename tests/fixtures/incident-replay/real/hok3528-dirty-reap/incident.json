@@ -89,7 +89,13 @@
     "lifecycleWhilePresent": "observed",
     "finalLifecycle": "resolved",
     "resolutionReasonPrefix": "not re-observed",
-    "recurrences": 0
+    "recurrences": 0,
+    "cleanup": {
+      "samePass": "retain",
+      "laterOutcome": "archive-and-reap",
+      "archiveBeforeDestruction": true,
+      "retainOnNewResidue": true
+    }
   },
   "source": {
     "category": "stale_orphaned_state",

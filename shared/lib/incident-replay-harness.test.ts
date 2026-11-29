@@ -197,10 +197,11 @@ async function main(): Promise<void> {
   {
     runs += 1;
     const cleanupReplay = join(FIXTURES_DIR, '..', '..', 'aborted-challenge-cleanup.test.sh');
+    const cleanupFixture = join(REAL_FIXTURES_DIR, 'hok3528-dirty-reap', 'incident.json');
     try {
-      execFileSync('bash', [cleanupReplay], { encoding: 'utf8', stdio: 'pipe' });
+      execFileSync('bash', [cleanupReplay, cleanupFixture], { encoding: 'utf8', stdio: 'pipe' });
       passed += 1;
-      console.log('  PASS  hok3528-dirty-reap/cleanup-replay — dirty residue archived only after writer teardown');
+      console.log('  PASS  hok3528-dirty-reap/cleanup-replay — fixture requires escalation retention and later durable archive');
     } catch (err: unknown) {
       const detail = err instanceof Error ? err.message : String(err);
       failures.push({ fixture: 'hok3528-dirty-reap/cleanup-replay', reason: detail });
