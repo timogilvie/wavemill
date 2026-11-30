@@ -16,6 +16,8 @@ fakes_linear_add_issue "$ISSUE" "Add journey output file" Todo
 fakes_linear_add_issue JRN-2 "Leave a second task in the backlog" Todo
 journey_write_monitor_env
 workflow_decisions="$JOURNEY_TMP/workflow-decisions.jsonl"
+# Fixture provenance: hand-authored HOK-3480 workflow-decision sidecar for
+# this golden journey; it provides an independent picker override oracle.
 printf '%s\n' "{\"schemaVersion\":1,\"issueId\":\"$ISSUE\",\"classifierVersion\":\"journey\",\"inputsHash\":\"$(printf '%064d' 0)\",\"inputs\":{\"issueId\":\"$ISSUE\",\"title\":\"Add journey output file\",\"description\":\"\",\"project\":\"journey\"},\"proposal\":{\"workflow\":\"direct\",\"confidence\":0.9,\"reason\":\"Known small change.\"},\"provenance\":{\"kind\":\"model\"}}" > "$workflow_decisions"
 printf 'WAVEMILL_WORKFLOW_DECISIONS_FILE=%q\n' "$workflow_decisions" >> "$MONITOR_ENV"
 journey_start_monitor
@@ -23,8 +25,8 @@ journey_set_tick_budget 60
 journey_wait_until "$ISSUE" 5 "backlog offers task" journey_backlog_offers "$ISSUE"
 workflow_visible() { grep -q 'workflow: direct (90%)' "$JOURNEY_TMP/logs/monitor.out" 2>/dev/null; }
 journey_wait_until "$ISSUE" 5 "workflow proposal appears in picker" workflow_visible
-journey_command "workflow $ISSUE operate"
-workflow_override_recorded() { jq -e --arg issue "$ISSUE" 'select(.issueId == $issue) | .resolution.choice == "operate" and .resolution.originalProposal.workflow == "direct"' "$workflow_decisions" >/dev/null 2>&1; }
+journey_command "w"
+workflow_override_recorded() { jq -e --arg issue "$ISSUE" 'select(.issueId == $issue) | .resolution.choice == "standard" and .resolution.originalProposal.workflow == "direct"' "$workflow_decisions" >/dev/null 2>&1; }
 journey_wait_until "$ISSUE" 5 "workflow override is durable" workflow_override_recorded
 journey_command "select 1"
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }

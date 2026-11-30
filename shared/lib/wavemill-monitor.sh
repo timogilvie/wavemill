@@ -20328,6 +20328,30 @@ execute_or_defer_monitor_command() {
     re-review|re-review\ *)
       handle_re_review_command "$event" "$free_slots"
       ;;
+    w|W)
+      # The monitor picker is line-oriented: a single `w` cycles the first
+      # offered task, the same one shown as row 1 in the display.
+      local workflow_issue workflow_decisions_file workflow_current workflow_label
+      workflow_issue="$(head -1 <<<"$select_from" | cut -d'|' -f1)"
+      workflow_decisions_file="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME:-}/.wavemill/workflow-decisions/decisions.jsonl}"
+      workflow_current="$(jq -sr --arg id "${workflow_issue^^}" 'map(select((.issueId // "" | ascii_upcase) == $id)) | last | (.resolution.choice // .proposal.workflow // "standard")' "$workflow_decisions_file" 2>/dev/null || printf 'standard')"
+      case "$workflow_current" in
+        direct) workflow_label=standard ;;
+        standard) workflow_label=investigate ;;
+        investigate) workflow_label=interactive ;;
+        interactive) workflow_label=operate ;;
+        operate) workflow_label=decompose ;;
+        *) workflow_label=direct ;;
+      esac
+      if [[ -n "$workflow_issue" ]] && _with_timeout 30 wavemill_run_tool "workflow-decision.ts" override "$workflow_issue" "$workflow_label" >/dev/null 2>&1; then
+        log "info" "Workflow choice recorded for $workflow_issue"
+        LAST_DISPLAY=""
+        MONITOR_COMMAND_STATUS="handled"
+      else
+        log_warn "Could not cycle the first workflow choice; confirm a proposal exists"
+        MONITOR_COMMAND_STATUS="invalid"
+      fi
+      ;;
     workflow\ *)
       if [[ "$event" =~ ^workflow[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]+(direct|standard|investigate|interactive|operate|decompose)$ ]]; then
         local workflow_issue="${BASH_REMATCH[1]}" workflow_label="${BASH_REMATCH[2]}"
@@ -20405,7 +20429,7 @@ process_deferred_monitor_commands() {
 # "Invalid selection: re-review" and never reached its handler.
 monitor_reply_is_task_command() {
   case "$1" in
-    advance\ *|re-review\ *|workflow\ *) return 0 ;;
+    w|W|advance\ *|re-review\ *|workflow\ *) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -20414,6 +20438,7 @@ normalize_prompt_command_reply() {
   local event="$1"
   case "$event" in
     enter) printf '%s\n' "enter" ;;
+    w|W) printf '%s\n' "$event" ;;
     select\ *) printf '%s\n' "${event#select }" ;;
     more) printf '%s\n' "m" ;;
     quit) printf '%s\n' "q" ;;
@@ -24391,7 +24416,7 @@ while :; do
           _task_frame+=$'\n'
           _enter_hint=""
           [[ "${ENTER_ACTION:-none}" == "wave" ]] && _enter_hint="press Enter to launch recommended wave, "
-          _workflow_hint="type workflow <ID> <label> to override, "
+          _workflow_hint="press 'w' to cycle the first workflow label, "
           if [[ "$USING_GROUPED_VIEW" == "true" ]]; then
             _task_frame+="Enter number(s) to start (e.g. 1 3), ${_enter_hint}${_workflow_hint}'m' for more, 'd' for deps, 'q' to quit, or wait ${POLL_SECONDS}s to refresh:"$'\n'
           elif (( avail_blocked_count > 0 )); then

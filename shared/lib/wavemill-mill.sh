@@ -1808,7 +1808,7 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
         fi
       fi
     fi
-    echo "Workflow label: type 'workflow <ID> <label>' before selection."
+    echo "Press w to cycle the first offered task's workflow label before selection."
     SELECTED_EOF=false
     read -r SELECTED || SELECTED_EOF=true
 
@@ -1840,6 +1840,31 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
 
     if [[ "$SELECTED" =~ ^[mM] ]] && (( BLOCKED_COUNT > 0 )) && [[ "$SHOW_BLOCKED_TASKS" != "true" ]]; then
       SHOW_BLOCKED_TASKS=true
+      continue
+    fi
+
+    # A picker is line-oriented, so `w` acts on its first offered row. Repeated
+    # presses cycle the label while keeping selection and execution unchanged.
+    if [[ "$SELECTED" =~ ^[wW]$ ]]; then
+      workflow_issue="$(head -1 <<<"$CANDIDATES" | cut -d'|' -f1)"
+      workflow_decisions_file="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME:-}/.wavemill/workflow-decisions/decisions.jsonl}"
+      workflow_current="$(jq -sr --arg id "${workflow_issue^^}" 'map(select((.issueId // "" | ascii_upcase) == $id)) | last | (.resolution.choice // .proposal.workflow // "standard")' "$workflow_decisions_file" 2>/dev/null || printf 'standard')"
+      case "$workflow_current" in
+        direct) workflow_label=standard ;;
+        standard) workflow_label=investigate ;;
+        investigate) workflow_label=interactive ;;
+        interactive) workflow_label=operate ;;
+        operate) workflow_label=decompose ;;
+        *) workflow_label=direct ;;
+      esac
+      echo ""
+      if [[ -n "$workflow_issue" ]] && _with_timeout 30 wavemill_run_tool "workflow-decision.ts" override "$workflow_issue" "$workflow_label"; then
+        log "info" "Workflow choice recorded. Refreshing picker..."
+      else
+        log_error "No workflow proposal found for the first offered task or the label could not be recorded"
+      fi
+      refresh_startup_candidates
+      echo ""
       continue
     fi
 

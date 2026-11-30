@@ -22,6 +22,8 @@ journey_init happy-path
 fakes_linear_add_issue "$ISSUE" "Add journey output file" Todo
 journey_write_monitor_env
 workflow_decisions="$JOURNEY_TMP/workflow-decisions.jsonl"
+# Fixture provenance: hand-authored HOK-3480 workflow-decision sidecar for
+# this golden journey; it exercises picker rendering without a model call.
 printf '%s\n' "{\"schemaVersion\":1,\"issueId\":\"$ISSUE\",\"classifierVersion\":\"journey\",\"inputsHash\":\"$(printf '%064d' 0)\",\"inputs\":{\"issueId\":\"$ISSUE\",\"title\":\"Add journey output file\",\"description\":\"\",\"project\":\"journey\"},\"proposal\":{\"workflow\":\"direct\",\"confidence\":0.9,\"reason\":\"Known small change.\"},\"provenance\":{\"kind\":\"model\"}}" > "$workflow_decisions"
 printf 'WAVEMILL_WORKFLOW_DECISIONS_FILE=%q\n' "$workflow_decisions" >> "$MONITOR_ENV"
 

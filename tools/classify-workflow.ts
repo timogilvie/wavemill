@@ -38,7 +38,9 @@ const inputs: WorkflowInputs = {
   description: issue.description ?? '',
   project: issue.project?.name ?? '',
   parent: issue.parent ? `${issue.parent.identifier}: ${issue.parent.title}` : null,
-  isEpic: /^\s*\[?epic\]?\b/i.test(issue.title),
+  // Linear's Epic marker is authoritative; retain the title convention for
+  // imported issues whose marker has not been backfilled yet.
+  isEpic: issue.labels.nodes.some((label) => label.name.trim().toLowerCase() === 'epic') || /^\s*\[?epic\]?\b/i.test(issue.title),
   openChildCount,
   predictedTouchSet,
 };
