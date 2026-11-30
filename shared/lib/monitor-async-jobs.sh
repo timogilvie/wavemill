@@ -134,22 +134,41 @@ monitor_async_job_launch() {
 # Workflow proposals are advisory shadow data. Run them as tracked background
 # jobs so neither startup refreshes nor monitor picker passes wait on the model.
 workflow_classifier_job_run() {
-  local issue="$1" title="${2:-$1}" project="${3:-}"
+  local issue="$1" title="${2:-$1}" project="${3:-}" feature_dir="${4:-}" retry_state_dir="${5:-}" retry_key="${6:-}"
   WAVEMILL_WORKFLOW_DECISIONS_FILE="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME}/.wavemill/workflow-decisions/decisions.jsonl}" \
     wavemill_run_tool "classify-workflow.ts" "$issue" "${REPO_DIR:-$PWD}" "$title" "" "$project" >/dev/null
+  [[ -n "$retry_state_dir" && -n "$retry_key" ]] && bounded_retry_clear "$retry_state_dir" "$WORKFLOW_CLASSIFIER_JOB_BUCKET"
+  # A launch can race the advisory classifier. The launch leaves this durable
+  # request when no proposal exists yet; consume it once the proposal lands.
+  if [[ -n "$feature_dir" && -f "$feature_dir/.workflow-decision-accept-pending" ]]; then
+    if _with_timeout 10 wavemill_run_tool "workflow-decision.ts" accept-current "$issue" >/dev/null 2>&1; then
+      rm -f "$feature_dir/.workflow-decision-accept-pending"
+    fi
+  fi
 }
 
 workflow_classifier_prepare() {
-  local issue="$1" title="${2:-$1}" project="${3:-}" decisions_file job_id
+  local issue="$1" title="${2:-$1}" project="${3:-}" slug="${4:-}" decisions_file job_id state_dir key decision meta feature_dir
   decisions_file="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME}/.wavemill/workflow-decisions/decisions.jsonl}"
   # A prior issue record is not a cache hit: task inputs and classifier version
   # are part of the decision key. classify-workflow.ts checks that exact key.
   job_id="workflow-classifier-$(sanitize_job_token "$issue")"
+  state_dir="${STATE_DIR:-$(dirname "$decisions_file")}"
+  key="$(printf '%s\\0%s\\0%s' "$issue" "$title" "$project" | shasum -a 256 | awk '{print $1}')"
+  feature_dir="${WORKTREE_ROOT:-}/$slug/features/$slug"
   monitor_async_job_stat workflow-classifier pending
   monitor_async_job_running "$job_id" && return 0
-  monitor_async_job_launch workflow-classifier "$job_id" "$issue" "" 150 '{}' \
-    workflow_classifier_job_run "$issue" "$title" "$project"
+  decision="$(_async_check_retry_gate "$state_dir" "$WORKFLOW_CLASSIFIER_JOB_BUCKET" "$key")"
+  case "$decision" in
+    proceed) ;;
+    backoff|exhausted|exhausted-quiet) return 0 ;;
+  esac
+  meta="$(jq -cn --arg s "$state_dir" --arg b "$WORKFLOW_CLASSIFIER_JOB_BUCKET" --arg k "$key" '{stateDir: $s, bucket: $b, key: $k}')"
+  monitor_async_job_launch workflow-classifier "$job_id" "$issue" "" 150 "$meta" \
+    workflow_classifier_job_run "$issue" "$title" "$project" "$feature_dir" "$state_dir" "$key"
 }
+
+WORKFLOW_CLASSIFIER_JOB_BUCKET="workflow-classifier-job"
 
 # Poll arm for check kinds (called from poll_tracked_jobs for unsettled jobs;
 # succeeded check jobs are settled by job-tracker.ts itself). A failed or

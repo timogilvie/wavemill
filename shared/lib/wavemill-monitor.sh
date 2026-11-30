@@ -618,7 +618,15 @@ dispatch_task_and_persist() {
     log_error "launch_task failed for $issue (exit $rc); monitor continues"
     mark_task_needs_user_and_defer "$issue" "$slug" "launch_failed" "launch_task exit $rc"
   else
-    _with_timeout 10 wavemill_run_tool "workflow-decision.ts" accept-current "$issue" >/dev/null 2>&1 || true
+    # Classification is deliberately asynchronous. Persist an acceptance
+    # request before trying the current proposal so a late proposal is still
+    # recorded as the operator's unchanged choice by its job runner.
+    local workflow_feature_dir="${WORKTREE_ROOT}/${slug}/features/${slug}"
+    mkdir -p "$workflow_feature_dir" 2>/dev/null || true
+    : > "$workflow_feature_dir/.workflow-decision-accept-pending"
+    if _with_timeout 10 wavemill_run_tool "workflow-decision.ts" accept-current "$issue" >/dev/null 2>&1; then
+      rm -f "$workflow_feature_dir/.workflow-decision-accept-pending"
+    fi
   fi
   return 0
 }
@@ -24351,7 +24359,7 @@ while :; do
           # decision writer; pending rows remain selectable and never gate launch.
           while IFS='|' read -r _wf_issue _wf_slug _wf_title _wf_project _wf_score _wf_blocked; do
             [[ -n "$_wf_issue" ]] || continue
-            workflow_classifier_prepare "$_wf_issue" "$_wf_title" "$_wf_project" 2>/dev/null || true
+            workflow_classifier_prepare "$_wf_issue" "$_wf_title" "$_wf_project" "$_wf_slug" 2>/dev/null || true
           done < <(printf '%s\n' "$available" | head -12)
 
           # Check queue-health backoff before attempting planner
