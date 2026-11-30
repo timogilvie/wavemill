@@ -55,7 +55,7 @@ export const WORKFLOW_DEFINITIONS: Record<Workflow, string> = {
   direct: 'A change with a known pattern and a small blast radius. One model can do it from the issue text without a plan, and a wrong result is cheap to catch in review and to revert.',
   standard: 'Technical work that needs a plan before code: several files or components, a design choice, or a risky surface. It runs plan, code, review, and it is the default when nothing else fits.',
   investigate: 'The output is knowledge: a report, a measurement, an audit, a spike result or a design memo. The PR adds documents, data or throwaway code and changes no production behavior.',
-  interactive: 'The issue needs a person to decide or judge. A decision is open, the goal is unclear, or the result depends on taste and takes several rounds. The session can end in a PR, such as a redesigned page, or in issues rewritten so they can run.',
+  interactive: 'The issue needs a person to decide or judge. A decision is open, the goal is unclear, or the result depends on taste and takes several rounds; the session can end in a PR, such as a redesigned page, or in issues rewritten so they can run.',
   operate: 'The deliverable is an action, not a change to code: a step run against a live system (mainnet, a testnet, production infrastructure, production data, a model registry), or a step a person does by hand (an account, a sign-up, a key, a meeting). A PR may be part of it, but the risk is in the execution, so it needs a runbook, a rehearsal where one is possible, and a human gate.',
   decompose: 'The issue is a container: an epic, programme or umbrella whose work lives in child issues. The output is a set of child issues, each with a workflow label and its dependencies.',
 };

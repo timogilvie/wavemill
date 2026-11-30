@@ -2024,13 +2024,6 @@ declare -A TASK_REVIEW_MODE_BY_ISSUE
 
 
 if (( ${#TASKS[@]} > 0 )); then
-  # Capture the launch-time human label for shadow evaluation. A prior picker
-  # override is immutable; accept-current leaves it untouched.
-  for t in "${TASKS[@]}"; do
-    IFS='|' read -r ISSUE _ <<<"$t"
-    [[ -n "$ISSUE" ]] && _with_timeout 10 wavemill_run_tool "workflow-decision.ts" accept-current "$ISSUE" >/dev/null 2>&1 || true
-  done
-
   # Pre-allocate migration numbers for parallel work
   # Fetch first so we scan the latest state of the base branch (not stale local files)
   if [[ "$DRY_RUN" == "true" ]]; then

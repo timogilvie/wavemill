@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { appendWorkflowDecision, buildWorkflowPrompt, classifyWorkflow, loadGoldWorkflowExamples, loadWorkflowExamplePool, parseWorkflowProposal, readWorkflowDecisions, resolveWorkflowDecision, retrieveNearestExamples, workflowInputsHash, type WorkflowDecision, type WorkflowExample, type WorkflowInputs } from './workflow-classifier.ts';
+import { WORKFLOW_DEFINITIONS, appendWorkflowDecision, buildWorkflowPrompt, classifyWorkflow, loadGoldWorkflowExamples, loadWorkflowExamplePool, parseWorkflowProposal, readWorkflowDecisions, resolveWorkflowDecision, retrieveNearestExamples, workflowInputsHash, type WorkflowDecision, type WorkflowExample, type WorkflowInputs } from './workflow-classifier.ts';
 import { buildWorkflowShadowReport } from './workflow-shadow-report.ts';
 
 const task: WorkflowInputs = { issueId: 'HOK-1', title: 'Add login page link', description: 'Add a link to the login page.', project: 'website' };
@@ -19,6 +19,12 @@ test('nearest examples are deterministic and bounded; prompt omits direct launch
   const prompt = buildWorkflowPrompt(task, selected);
   assert.match(prompt, /Add a link to the page/);
   assert.doesNotMatch(prompt, /Low-risk enough|never-direct list|predicted touch set at most|CI workflow files/i);
+});
+
+test('workflow prompt definitions retain two sentences per workflow', () => {
+  for (const definition of Object.values(WORKFLOW_DEFINITIONS)) {
+    assert.equal((definition.match(/[.!?](?:\s|$)/g) ?? []).length, 2, definition);
+  }
 });
 
 test('checked-in gold set contains 150 complete, uniquely keyed examples', () => {
