@@ -37,8 +37,12 @@ test('hard rules classify epic children and live system tasks without calling mo
   assert.equal(live.proposal.workflow, 'operate');
   const productionData = await classifyWorkflow({ ...task, description: 'Run migration against production data' }, examples, model);
   assert.equal(productionData.proposal.workflow, 'operate');
+  const hyphenatedProductionData = await classifyWorkflow({ ...task, description: 'Run migration against production-data' }, examples, model);
+  assert.equal(hyphenatedProductionData.proposal.workflow, 'operate');
   const registry = await classifyWorkflow({ ...task, description: 'Promote version to the model registry' }, examples, model);
   assert.equal(registry.proposal.workflow, 'operate');
+  const hyphenatedRegistry = await classifyWorkflow({ ...task, description: 'Promote version to the model-registry' }, examples, model);
+  assert.equal(hyphenatedRegistry.proposal.workflow, 'operate');
   assert.equal(calls, 0);
 });
 
