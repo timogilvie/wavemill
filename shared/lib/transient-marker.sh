@@ -589,9 +589,9 @@ marker_condition_json() {
 
   # Add recheckAfter
   if [[ -n "$recheck_after_seconds" ]]; then
-    local recheck_at=$(date -u -v+"${recheck_after_seconds}S" +'%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || \
-                       date -u -d "+${recheck_after_seconds} seconds" +'%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || \
-                       echo "")
+    # Same clock as the reconciler's deadline check (tick clock seam).
+    local recheck_base=$(declare -F mill_clock_now >/dev/null 2>&1 && mill_clock_now || date +%s)
+    local recheck_at=$(jq -nr --argjson t "$(( recheck_base + recheck_after_seconds ))" '$t | todateiso8601' 2>/dev/null || echo "")
     if [[ -n "$recheck_at" ]]; then
       condition=$(jq --arg recheckAfter "$recheck_at" '.recheckAfter = $recheckAfter' <<< "$condition")
     fi

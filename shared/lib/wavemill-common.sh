@@ -973,15 +973,6 @@ cleanup_episode_get() {
   jq -c --arg issue "$issue" '.tasks[$issue].lifecycle.cleanupEpisode // empty' "$STATE_FILE" 2>/dev/null
 }
 
-cleanup_episode_ack_present() {
-  local issue="$1"
-  [[ -n "${STATE_FILE:-}" && -f "$STATE_FILE" ]] || return 1
-  # allow-task-field: legacy cleanupRecoveryAcknowledged fallback for pre-cleanupEpisode state files
-  jq -e --arg issue "$issue" '
-    (.tasks[$issue].lifecycle.cleanupEpisode.operatorAcknowledgedAt // "") != ""
-  ' "$STATE_FILE" >/dev/null 2>&1
-}
-
 cleanup_episode_required_action() {
   local failure_class="$1" outcome="$2" branch="$3"
   case "$failure_class:$outcome" in
@@ -1129,17 +1120,66 @@ cleanup_episode_record_outcome() {
     --arg nowIso "$now_iso" \
     --arg nextRetryAt "$next_retry_at" \
     --argjson maxAttempts "$max_attempts" \
-    --argjson candidate "$candidate_json"
+    --argjson candidate "$candidate_json" || return 1
+  # Preserved work is re-decided at the recheck deadline; a spent budget only on new input.
+  [[ "$disposition" == "retained" || "$disposition" == "needs-user" ]] || return 0
+  local wt_dir expires_on="head,operator-event"
+  wt_dir="$(printf '%s' "$candidate_json" | jq -r '.fingerprintInputs.worktree // empty' 2>/dev/null || true)"
+  [[ "$disposition" == "retained" ]] && expires_on+=",deadline"
+  cleanup_hold_record "$(cleanup_hold_dir "$issue" "$wt_dir")" "$issue" "$(cleanup_hold_head "$wt_dir")" "${disposition}:${last_outcome}" "$expires_on" || true
+}
+
+# Held cleanup verdicts (decider `retain`, preserved local work, a spent retry
+# budget) are recorded once in the cleanup-decision marker. Only
+# condition-reconciler.sh expires it; while current, nothing re-decides or logs.
+# cleanup_hold_dir <issue> <wt_dir>: the directory holding that marker.
+cleanup_hold_dir() {
+  [[ -n "$2" && -d "$2" ]] && { printf '%s/features/%s\n' "$2" "$(basename "$2")"; return 0; }
+  printf '%s/terminal-cleanup/%s\n' "$(dirname "${STATE_FILE:-${REPO_DIR:-.}/.wavemill/workflow-state.json}")" "$1"
+}
+
+# cleanup_hold_head <wt_dir>: its head key (the repo's once the worktree is gone).
+cleanup_hold_head() {
+  local head=""
+  [[ -n "$1" && -d "$1" ]] && head="$(git -C "$1" rev-parse HEAD 2>/dev/null || true)"
+  [[ -n "$head" ]] || head="$(git -C "${REPO_DIR:-.}" rev-parse HEAD 2>/dev/null || true)"
+  printf '%s\n' "${head:-no-head}"
+}
+
+# cleanup_hold_current <state_dir> <head>: exit 0 while a held verdict stands.
+cleanup_hold_current() {
+  local marker="$1/${CLEANUP_DECISION_RESULT_MARKER:-.cleanup-decision.json}"
+  declare -F marker_is_stale >/dev/null 2>&1 && [[ -f "$marker" ]] || return 1
+  marker_is_stale "$marker" "$2" && return 1
+  jq -e '.detail.held == true' "$marker" >/dev/null 2>&1
+}
+
+# cleanup_hold_record <state_dir> <issue> <head> <reason> <expires_on> [decision_json]
+# The one writer and the one log line of a held verdict.
+cleanup_hold_record() {
+  local state_dir="$1" issue="$2" head="$3" reason="$4" expires_on="$5" detail="${6:-}"
+  local interval="${WAVEMILL_RETAINED_CHECK_INTERVAL_SECONDS:-600}"
+  local -a recheck=()
+  declare -F marker_write >/dev/null 2>&1 || return 1
+  cleanup_hold_current "$state_dir" "$head" && return 0
+  [[ "$interval" =~ ^[1-9][0-9]*$ ]] || interval=600
+  [[ "$expires_on" == *deadline* ]] && recheck=(--recheck-after-seconds "$interval")
+  detail="$(jq -cn --arg reason "$reason" --argjson decision "${detail:-null}" '($decision // {action: "held", reason: $reason}) + {held: true}')"
+  marker_write "$state_dir/${CLEANUP_DECISION_RESULT_MARKER:-.cleanup-decision.json}" --kind cleanup-decision \
+    --head "$head" --expires-on "$expires_on" "${recheck[@]}" --reason "cleanup held: $reason" --detail-json "$detail" || return 1
+  log_warn "  $issue cleanup held (${reason}); keeping task state"
 }
 
 cleanup_episode_should_attempt() {
-  local issue="$1" slug="$2" reason="${3:-}" pr="${4:-}" candidate_json stored_json disposition fingerprint stored_fingerprint next_retry_at next_retry_epoch now_epoch
+  local issue="$1" slug="$2" reason="${3:-}" pr="${4:-}" candidate_json stored_json disposition fingerprint stored_fingerprint next_retry_at next_retry_epoch now_epoch wt_dir
   [[ "${WAVEMILL_TERMINAL_INBOX_CLEANUP:-0}" == "1" ]] && { printf 'attempt\n'; return 0; }
-  cleanup_episode_enabled || { printf 'attempt\n'; return 0; }
   [[ -n "${STATE_FILE:-}" && -f "$STATE_FILE" ]] || { printf 'attempt\n'; return 0; }
+  wt_dir="$(jq -r --arg issue "$issue" '.tasks[$issue].worktree // empty' "$STATE_FILE" 2>/dev/null || true)"
+  [[ -n "$wt_dir" ]] || wt_dir="${WORKTREE_ROOT:-}/${slug}"
+  cleanup_hold_current "$(cleanup_hold_dir "$issue" "$wt_dir")" "$(cleanup_hold_head "$wt_dir")" && { printf 'skip\n'; return 0; }
+  cleanup_episode_enabled || { printf 'attempt\n'; return 0; }
   stored_json="$(cleanup_episode_get "$issue" || true)"
   [[ -n "$stored_json" ]] || { printf 'attempt\n'; return 0; }
-  cleanup_episode_ack_present "$issue" && { printf 'attempt\n'; return 0; }
 
   candidate_json="$(cleanup_episode_candidate_json "$issue" "$slug" "$reason" "$pr")"
   fingerprint="$(printf '%s' "$candidate_json" | jq -r '.fingerprint')"
@@ -1149,28 +1189,16 @@ cleanup_episode_should_attempt() {
     printf 'attempt\n'
     return 0
   fi
-  case "$disposition" in
-    retained|needs-user)
-      printf 'skip\n'
-      return 0
-      ;;
-    transient)
-      next_retry_at="$(printf '%s' "$stored_json" | jq -r '.nextRetryAt // empty' 2>/dev/null || true)"
-      [[ -z "$next_retry_at" ]] && { printf 'attempt\n'; return 0; }
-      next_retry_epoch="$(jq -nr --arg t "$next_retry_at" '$t | fromdateiso8601? // 0' 2>/dev/null || echo 0)"
-      now_epoch="$(cleanup_episode_now_epoch)"
-      if [[ "$next_retry_epoch" =~ ^[0-9]+$ ]] && (( now_epoch < next_retry_epoch )); then
-        printf 'skip\n'
-      else
-        printf 'attempt\n'
-      fi
-      return 0
-      ;;
-    *)
-      printf 'attempt\n'
-      return 0
-      ;;
-  esac
+  # Only a transient episode waits here (retry backoff); held verdicts are the marker above.
+  next_retry_at="$(printf '%s' "$stored_json" | jq -r '.nextRetryAt // empty' 2>/dev/null || true)"
+  [[ "$disposition" == "transient" && -n "$next_retry_at" ]] || { printf 'attempt\n'; return 0; }
+  next_retry_epoch="$(jq -nr --arg t "$next_retry_at" '$t | fromdateiso8601? // 0' 2>/dev/null || echo 0)"
+  now_epoch="$(cleanup_episode_now_epoch)"
+  if [[ "$next_retry_epoch" =~ ^[0-9]+$ ]] && (( now_epoch < next_retry_epoch )); then
+    printf 'skip\n'
+  else
+    printf 'attempt\n'
+  fi
 }
 
 # Bounded incident-record basename for a task branch (HOK-3208).
@@ -2631,11 +2659,10 @@ cleanup_completed_task() {
   # worktree is already gone they live under the repo's .wavemill, so the
   # decision can still run (and reap via safe_resources_absent) without any
   # writer recreating the dead worktree path (the HOK-2595 orphan).
-  local decision_dir="$feature_dir"
-  if [[ ! -d "$wt_dir" ]]; then
-    decision_dir="$(dirname "${STATE_FILE:-${REPO_DIR:-.}/.wavemill/workflow-state.json}")/terminal-cleanup/${issue}"
-    mkdir -p "$decision_dir" 2>/dev/null || true
-  fi
+  local decision_dir decision_head
+  decision_dir="$(cleanup_hold_dir "$issue" "$wt_dir")"
+  decision_head="$(cleanup_hold_head "$wt_dir")"
+  [[ -d "$wt_dir" ]] || mkdir -p "$decision_dir" 2>/dev/null || true
 
   # HOK-3312: the TS decider owns the reap / archive-and-reap / retain / kept
   # decision. The monitor runs it as a tracked async job (HOK-3206) and
@@ -2655,8 +2682,7 @@ cleanup_completed_task() {
         ;;
       *)
         set_task_lifecycle_disposition "$issue" "" "verification-required" "cleanup-decision-exhausted" "cleanup_completed_task" 2>/dev/null || true
-        log_warn "  $issue cleanup decision retries exhausted; keeping task state"
-        return 1
+        return 0
         ;;
     esac
   else
@@ -2665,20 +2691,20 @@ cleanup_completed_task() {
   fi
 
   case "$cleanup_decision_action" in
-    kept|not-terminal|'')
+    kept|not-terminal|held|'')
       log "debug" "$issue cleanup verdict '${cleanup_decision_action:-none}'; skipping reap"
       return 0
       ;;
     retain)
-      local retention_reason=""
-      if declare -F cleanup_decision_marker_retention_reason >/dev/null 2>&1; then
-        retention_reason="$(cleanup_decision_marker_retention_reason "$decision_dir/$CLEANUP_DECISION_RESULT_MARKER" 2>/dev/null || true)"
-      fi
+      local retention_reason
+      retention_reason="$(cleanup_decision_marker_retention_reason "$decision_dir/$CLEANUP_DECISION_RESULT_MARKER" 2>/dev/null || true)"
       [[ -n "$retention_reason" ]] || retention_reason="cleanup-decision-retain"
       set_task_lifecycle_disposition "$issue" "" "retained" "$retention_reason" "cleanup_completed_task" 2>/dev/null || true
       declare -F set_window_attention_state >/dev/null 2>&1 && set_window_attention_state "$win" "needs-user"
-      log_warn "  $issue cleanup verdict 'retain' (${retention_reason}); keeping task state"
-      return 1
+      cleanup_hold_record "$decision_dir" "$issue" "$decision_head" "$retention_reason" "head,operator-event,deadline" \
+        "$(jq -c '.detail' "$decision_dir/$CLEANUP_DECISION_RESULT_MARKER" 2>/dev/null)" \
+        || log_warn "  $issue cleanup verdict 'retain' (${retention_reason}); keeping task state"
+      return 0
       ;;
     archive-and-reap|reap) : ;;
     *)
@@ -2827,6 +2853,8 @@ cleanup_completed_task() {
     fi
     set_task_lifecycle_disposition "$issue" "" "$lifecycle_resource_disposition" "$episode_outcome" "cleanup_completed_task" 2>/dev/null || true
     declare -F set_window_attention_state >/dev/null 2>&1 && set_window_attention_state "$win" "needs-user"
+    # Preserved work is a held verdict once recorded; a failed lookup is not.
+    [[ "$episode_disposition" == "retained" ]] && cleanup_hold_current "$decision_dir" "$(cleanup_hold_head "$wt_dir")" && return 0
     log_warn "  $issue cleanup deferred by physical step (${log_detail}); will retry"
     return 1
   fi

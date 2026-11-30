@@ -7,7 +7,7 @@ shared/lib/bounded-retry.sh 2  # pre-HOK-3373 site (task-path-probe×2); migrate
 shared/lib/condition-reconciler.sh 1  # pre-HOK-3373 site (task-path-probe×1); migrate to the resolver
 shared/lib/incident-replay-harness.ts 1  # replay harness writes a synthetic state file in a temp dir
 shared/lib/linear.ts 1  # setIssueState definition (the API client), not a call site
-shared/lib/monitor-async-jobs.sh 5  # pre-HOK-3373 site (task-path-probe×5); migrate to the resolver
+shared/lib/monitor-async-jobs.sh 4  # pre-HOK-3373 site (task-path-probe×4); migrate to the resolver
 shared/lib/native-agent/tools/intended-files.ts 1  # pre-HOK-3373 site (task-path-probe×1); migrate to the resolver
 shared/lib/ready-watchdog.ts 3  # pre-HOK-3373 site (task-path-probe×3); migrate to the resolver
 shared/lib/review-metrics.ts 1  # pre-HOK-3373 direct write; migrate to mutateWorkflowState
