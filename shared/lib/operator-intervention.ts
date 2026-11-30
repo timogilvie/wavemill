@@ -339,7 +339,9 @@ export type OperatorTouchKind =
   /** Commit on the task branch outside every recorded agent window. */
   | 'manual-push'
   /** `workflow-state.json` mutation from an interactive shell. */
-  | 'state-edit';
+  | 'state-edit'
+  /** Accepted plan approval recorded on `.plan-packet-hash` (HOK-3471). */
+  | 'plan-approval';
 
 /** Operator commands (`operator_event_record`) → class. Unknown → `R`. */
 export const OPERATOR_COMMAND_CLASS: Readonly<Record<string, InterventionClass>> = {
@@ -459,6 +461,8 @@ export interface ClassifiableTouch {
   millActor?: boolean;
   /** For `operator-intervention`: `true` when a dirty-tree handoff resolved via an owned relaunch. */
   selfRecovered?: boolean;
+  /** For `plan-approval`: who the record says approved; absent (legacy) is human. */
+  approver?: 'human' | 'automatic';
 }
 
 /** Commit attribution answers used by the classifier and reporting. */
@@ -635,6 +639,10 @@ export function classifyOperatorTouch(touch: ClassifiableTouch): { attribution: 
       if (touch.hasTendReceipt || touch.millActor) return { attribution: 'automation', class: 'S' };
       return { attribution: 'human', class: 'S' };
     }
+    case 'plan-approval':
+      // HOK-3471: the mill approving a low-risk plan is not a person acting.
+      if (touch.approver === 'automatic') return { attribution: 'automation', class: 'L' };
+      return { attribution: 'approval', class: 'L' };
     default:
       return { attribution: 'human', class: 'R' };
   }

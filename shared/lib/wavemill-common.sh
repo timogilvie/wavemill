@@ -3294,7 +3294,7 @@ load_config() {
   SETUP_CMD="${SETUP_CMD:-$_CFG_SETUP_CMD}"
   DEFAULT_MAX_COST_USD="${DEFAULT_MAX_COST_USD:-$_CFG_DEFAULT_MAX_COST_USD}"
 
-  if [[ "$PLANNING_MODE" != "interactive" ]]; then
+  if [[ "$PLANNING_MODE" != "interactive" && "$PLANNING_MODE" != "auto-low-risk" ]]; then
     echo "Warning: planningMode='$PLANNING_MODE' is no longer supported; forcing interactive planning." >&2
     PLANNING_MODE="interactive"
   fi
