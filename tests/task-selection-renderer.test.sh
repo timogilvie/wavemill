@@ -747,6 +747,7 @@ test_render_launch_set_header_emitted_once() {
 
 test_render_workflow_decision_sidecar() {
   local output decisions queue_plan candidates
+  # Fixture provenance: hand-authored HOK-3480 workflow-decision sidecar.
   decisions="$TEST_TMP/workflow-decisions.jsonl"
   printf '%s\n' '{"schemaVersion":1,"issueId":"HOK-700","proposal":{"workflow":"direct","confidence":0.87,"reason":"Known, narrow change."},"resolution":{"choice":"standard"}}' > "$decisions"
   candidates='HOK-700|workflow-task|Workflow task|core|90|0'

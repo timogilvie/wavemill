@@ -140,13 +140,11 @@ workflow_classifier_job_run() {
 }
 
 workflow_classifier_prepare() {
-  local issue="$1" title="${2:-$1}" project="${3:-}" decisions_file job_id job_dir
+  local issue="$1" title="${2:-$1}" project="${3:-}" decisions_file job_id
   decisions_file="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME}/.wavemill/workflow-decisions/decisions.jsonl}"
   # A prior issue record is not a cache hit: task inputs and classifier version
   # are part of the decision key. classify-workflow.ts checks that exact key.
   job_id="workflow-classifier-$(sanitize_job_token "$issue")"
-  job_dir="$(monitor_async_job_dir "$job_id")"
-  [[ -f "$job_dir/job-result.json" ]] && return 0
   monitor_async_job_stat workflow-classifier pending
   monitor_async_job_running "$job_id" && return 0
   monitor_async_job_launch workflow-classifier "$job_id" "$issue" "" 150 '{}' \
