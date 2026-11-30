@@ -840,6 +840,14 @@ cleanup_decision_launch_job() {
 
   if ! marker_is_stale "$marker" "$head_sha"; then
     action="$(cleanup_decision_marker_action "$marker")"
+    # A retain verdict for an aborted challenge arm depends on its sibling's
+    # delivery state, not only on this arm's head. Re-evaluate that verdict so
+    # a sibling merge cannot leave an unpublished arm held behind a cached
+    # pre-merge decision.
+    if [[ "$role" == "aborted-arm" && "$action" == "retain" ]]; then
+      marker_clear "$marker"
+      action=""
+    fi
     if [[ -n "$action" ]]; then
       monitor_async_job_stat cleanup-decision consumed
       printf '%s\n' "$action"
