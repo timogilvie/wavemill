@@ -7800,6 +7800,10 @@ get_challenge_sibling_pr() {
           // .terminalTaskHistory.challengePairs[$pair].primary.pr
           // .terminalTaskHistory.tasks[$issue].prNumber
           // .terminalTaskHistory.tasks[$issue].pr
+          // ((.terminalTaskTombstones // {}) | to_entries[]
+              | select((.value.issue // "") == $issue)
+              | .value.prNumber // .value.pr
+              | select(. != null and . != ""))
           // empty
       end' "$STATE_FILE" 2>/dev/null || true
 }
