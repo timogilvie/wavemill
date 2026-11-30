@@ -84,7 +84,7 @@ wavemill_tool_path() {
 
 # The single failure policy (HOK-3176), via shared/lib/failure-policy.ts.
 #
-# Usage: failure_policy_decide <stage> <failure_kind> <detail> [handoff_reason] [challenge_arm] [budget_kind]
+# Usage: failure_policy_decide <stage> <failure_kind> <detail> [handoff_reason] [challenge_arm] [budget_kind] [execution_evidence_source] [execution_evidence_model]
 # Prints one JSON line: {class, failureKind, terminalCode, retryBucket,
 # nextAction, rationale}. class is terminal | code-failure | retryable. Always
 # returns 0: when the bridge cannot run, the decision is the policy default
@@ -94,13 +94,23 @@ wavemill_tool_path() {
 # `budget_kind` (HOK-3492) is the recorded `budgetExhausted.kind` from the
 # stage envelope. `cost` is the task's one spend limit exhausted, which the
 # policy treats as terminal; every other kind keeps its existing retry.
+#
+# HOK-3531: `execution_evidence_source` / `execution_evidence_model` carry
+# the attribution evidence a failing stage may have recorded. When both are
+# present the policy attributes the failure to the named model (so a
+# `coding-stopped-incomplete` with the voluntary-stop model becomes model-
+# attributed reliability signal); absent evidence stays `unattributed` by
+# the one HOK-3255 rule.
 failure_policy_decide() {
   local stage="$1" failure_kind="${2:-}" detail="${3:-}" handoff_reason="${4:-}" challenge_arm="${5:-false}" budget_kind="${6:-}"
+  local evidence_source="${7:-}" evidence_model="${8:-}"
   local -a args=(--stage "$stage" "--detail=$detail")
   [[ -z "$failure_kind" ]] || args+=("--failure-kind=$failure_kind")
   [[ -z "$handoff_reason" ]] || args+=("--handoff-reason=$handoff_reason")
   [[ -z "$budget_kind" ]] || args+=("--budget-kind=$budget_kind")
   [[ "$challenge_arm" != "true" ]] || args+=(--challenge-arm)
+  [[ -z "$evidence_source" ]] || args+=("--execution-evidence-source=$evidence_source")
+  [[ -z "$evidence_model" ]] || args+=("--execution-evidence-model=$evidence_model")
   local out=""
   out="$(_failure_policy_cli "${args[@]}")" || out=""
   if [[ -n "$out" ]] && jq -e '.class' <<<"$out" >/dev/null 2>&1; then

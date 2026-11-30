@@ -201,6 +201,23 @@ test('HOK-3382: a settled-without-result attempt with harness-hold evidence is t
   );
 });
 
+test('HOK-3531: coding-stopped-incomplete is unconditionally a model fault', () => {
+  // The stamp has screened harness-hung out of this kind, so the taxonomy
+  // does not need `exitEvidence.harnessHold` to answer.
+  assert.equal(classifyArmFault({ failureKind: 'coding-stopped-incomplete' }), 'model-fault');
+  assert.equal(
+    classifyArmFault({
+      failureKind: 'coding-stopped-incomplete',
+      exitEvidence: {
+        reason: 'agent-idle-after-launch',
+        stage: 'coding',
+        harnessHold: { toolName: 'run_tests', toolCallId: 'call-1', startedAt: '2026-11-28T15:44:00.000Z' },
+      },
+    }),
+    'model-fault',
+  );
+});
+
 test('classifies the HOK-3128 dirty-handoff and sibling-stalled kinds', () => {
   // The model finished coding but left its own output uncommitted and did not
   // repair it when relaunched: completion-protocol failure, model quality.

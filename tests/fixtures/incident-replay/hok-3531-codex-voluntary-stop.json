@@ -1,0 +1,34 @@
+{
+  "chain": "coding-stopped-incomplete",
+  "provenance": "Built from the HOK-3504 (2026-11-28) and HOK-3529 (2026-11-29) sessions: codex-cli gpt-6-luna ended its own turn with 'I did not complete the coding phase', no .coding-complete, no .coding-blocked-completion.json. The stamp read this as `coding-exited-without-result, attribution=unattributed` and relaunched the same model four times. HOK-3531 makes the stop a model-attributed `coding-stopped-incomplete`.",
+  "incidents": [],
+  "initialState": {
+    "task": {
+      "issue": "HOK-REPLAY-3531",
+      "slug": "replay-coding-stopped-incomplete",
+      "phase": "coding",
+      "status": "working"
+    },
+    "hook": {
+      "state": "working",
+      "event": "PreToolUse",
+      "writer": "agent",
+      "timestamp": 1764334000
+    }
+  },
+  "fault": "coding_stopped_incomplete",
+  "failure": {
+    "stage": "coding",
+    "detail": "Interrupted: coding agent stopped incomplete (agent-idle-after-launch)",
+    "executionEvidence": {
+      "source": "provider-response",
+      "model": "openai/gpt-6-luna"
+    },
+    "survivesRelaunches": 0
+  },
+  "convergence": {
+    "mustMerge": true,
+    "maxTickCount": 15,
+    "tickIntervalSeconds": 30
+  }
+}
