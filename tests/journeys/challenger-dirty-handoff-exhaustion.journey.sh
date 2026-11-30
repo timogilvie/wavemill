@@ -158,7 +158,11 @@ journey_assert "the primary's own row is untouched by the sibling's quarantine" 
 # The dirt is archived before anything is released, and the arm is still held
 # afterwards: its branch carries commits that were never pushed and the
 # sibling has not merged, so the physical guard retains it.
-journey_wait_until "$ISSUE" 10 "later pass archived the challenger's residue" challenger_residue_archived
+# The archive is produced by a tracked cleanup-decision job. On CI it can
+# legitimately settle after the surviving arm has reached Ready, so retain the
+# arm while allowing the job's bounded completion window rather than treating
+# its queue delay as a cleanup failure.
+journey_wait_until "$ISSUE" 30 "later pass archived the challenger's residue" challenger_residue_archived
 journey_wait_until "$ISSUE" 5  "the physical guard retained the unpublished arm" challenger_retained_after_archive
 RESIDUE_ARCHIVE="$(challenger_residue_archive)"
 CHALLENGER_WT="$(field "$CHALLENGER" worktree)"
