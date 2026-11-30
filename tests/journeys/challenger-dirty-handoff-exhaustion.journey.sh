@@ -105,7 +105,16 @@ challenger_worktree_exists() {
   wt="$(field "$CHALLENGER" worktree)"
   [[ -n "$wt" && -d "$wt" ]]
 }
-challenger_reaped() { ! jq -e --arg c "$CHALLENGER" '.tasks[$c] != null' "$STATE_FILE" >/dev/null 2>&1; }
+# The reap predicate must settle on the final log line, not just the state
+# removal. `cleanup_aborted_challenge_arm` writes the "Complete" log a few
+# lines after `remove_task_state`; polling the state file alone can observe
+# the row gone before that log has reached STATUS_LOG_FILE, which turns the
+# subsequent cleanup-path assertion into a flake. Gating on both pins the
+# wait to the end of the function.
+challenger_reaped() {
+  ! jq -e --arg c "$CHALLENGER" '.tasks[$c] != null' "$STATE_FILE" >/dev/null 2>&1 \
+    && [[ "$(mill_log_count "$CHALLENGER: Complete (aborted challenge cleanup)")" -ge 1 ]]
+}
 # The first residue archive: the one taken while the dirt was still in the tree.
 challenger_residue_archive() {
   find "$REPO_DIR/.wavemill/evals/artifacts/$CHALLENGER/retired-arm-residue" \
