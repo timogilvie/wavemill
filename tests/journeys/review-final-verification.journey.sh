@@ -15,6 +15,15 @@ FAKE_AGENT_SCRIPT_DIR="$(cd "$(dirname "$0")/fixtures/review-final-verification/
 journey_init review-final-verification
 fakes_linear_add_issue "$ISSUE" "Add journey output file" Todo
 
+# This behavioral replay is the executable counterpart of the recorded
+# HOK-3525 incident. Keep the fixture linked to the assertions below so the
+# incident evidence cannot become a detached static record.
+REPLAY_FIXTURE="$JOURNEY_INSTALL_DIR/tests/fixtures/incident-replay/real/hok3525-final-review-fix-unverified.json"
+journey_assert "incident fixture declares this journey" \
+  test "$(jq -r '.journey' "$REPLAY_FIXTURE")" = "review-final-verification"
+journey_assert "incident fixture records the unverified final finding" \
+  jq -e '.failure.detail | contains("no verification pass ran")' "$REPLAY_FIXTURE" >/dev/null
+
 journey_start_monitor
 journey_set_tick_budget 90
 journey_wait_until "$ISSUE" 5 "backlog offers $ISSUE" journey_backlog_offers "$ISSUE"

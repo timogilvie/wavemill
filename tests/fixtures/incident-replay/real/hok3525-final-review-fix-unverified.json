@@ -68,8 +68,7 @@
     "maxTickCount": 15,
     "tickIntervalSeconds": 30
   },
-  "journey": null,
-  "journeyNullReason": "incident detector replay: review artifact, fix head, PR publication and operator re-review facts are captured; the real-monitor behavioral path is covered by review-final-verification journey",
+  "journey": "review-final-verification",
   "expected": {
     "category": "stale_orphaned_state",
     "rootCauseClass": "inspection_required",
