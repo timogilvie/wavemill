@@ -141,6 +141,8 @@ cleanup_file="$tmp/aborted-cleanup.sh"
   printf '\n'
   extract_function "$MONITOR_SCRIPT_FILE" "mark_task_aborted_for_cleanup"
   printf '\n'
+  extract_function "$(dirname "$MONITOR_SCRIPT_FILE")/monitor-async-jobs.sh" "cleanup_decision_marker_sibling_merged"
+  printf '\n'
   # HOK-3359: cleanup_aborted_challenge_arm's window kill is now one call
   # into the shared teardown primitive. --no-settle short-circuits the
   # settle phase without calling its private helpers, and the terminate /
@@ -223,7 +225,7 @@ EOF
       printf '%s\n' "$REPO_DIR/.wavemill/evals/artifacts/$ISSUE/retired-arm-residue/manifest.json" > "$CASE_DIR/archive-location"
     }
     cleanup_release_archived_residue() { ORDER+="release;"; RELEASED=1; }
-    check_challenge_sibling_merged() { [[ "$TEST_CASE" == "sibling-merged-unpublished" ]]; }
+    cleanup_decision_marker_sibling_merged() { [[ "$TEST_CASE" == "sibling-merged-unpublished" ]]; }
     archive_stage_artifacts() {
       ORDER+="archive;"
       [[ "$TEST_CASE" != "archive-failure" ]] || return 1
@@ -529,7 +531,7 @@ archive_stage_artifacts() {
   return 0
 }
 # Injection point 2a: the release has run, the final guard has not started.
-check_challenge_sibling_merged() {
+cleanup_decision_marker_sibling_merged() {
   [[ "$TEST_CASE" == "head-change-after-release" ]] || return 1
   [[ -f "$CASE_DIR/late-head" ]] || late_commit
   # A merged sibling is the abandon authority that would otherwise archive

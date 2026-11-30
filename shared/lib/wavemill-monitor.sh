@@ -16024,12 +16024,12 @@ cleanup_aborted_challenge_arm() {
   else
     CLEANUP_EPISODE_CURRENT_FINGERPRINT=""
   fi
-  # HOK-3312: abandon authority follows the TS decider. A delivered aborted
-  # arm (sibling merged) is granted abandon so the unpublished head goes to
-  # refs/archive/wavemill/<issue> instead of being discarded.
+  # HOK-3312: take delivery authority from the cleanup-decision marker that
+  # selected this action. The primary can have been reaped since that decision,
+  # so independently re-querying its state here can lose the merged sibling.
   local abandon_issue=""
-  if [[ -z "$pr" ]] && declare -F check_challenge_sibling_merged >/dev/null 2>&1 \
-    && check_challenge_sibling_merged "$issue"; then
+  if [[ -z "$pr" ]] && declare -F cleanup_decision_marker_sibling_merged >/dev/null 2>&1 \
+    && cleanup_decision_marker_sibling_merged "$feature_dir/.cleanup-decision.json"; then
     abandon_issue="$issue"
   fi
   WAVEMILL_CLEANUP_ABANDON_ISSUE="$abandon_issue" \
