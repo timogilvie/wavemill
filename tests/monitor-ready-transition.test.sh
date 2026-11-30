@@ -643,18 +643,13 @@ JSON
     monitor_task_reap_reason() { return 1; }
     codex_capacity_idle_confirmed() { return 1; }
     review_gate_refusal_is_terminal() { return 1; }
-    operator_escalation_has_marker() { return 0; }
     review_gate_decide_disposition() { printf '%s\n' "${REVIEW_DISPOSITION:-terminal}"; }
     review_gate_dedup_key() { printf 'review-key\n'; }
     agent_remediation_deliver() { :; }
     strip_ready_label_if_review_not_passed() { :; }
     relaunch_review_after_infra_recovery() { REVIEW_LAUNCH_COUNT=$((REVIEW_LAUNCH_COUNT + 1)); return 0; }
-    pass_task_field() { printf '%s\n' "codex"; }
     effective_task_base_branch() { printf "%s\n" "$BASE_BRANCH"; }
     read_state_value() { printf "%s\n" "${1-}"; }
-    pass_task_field() {
-      if [[ "$2" == "title" ]]; then printf '%s\n' "$CURRENT_TITLE"; else printf '%s\n' "codex"; fi
-    }
     handle_review_gate_refusal() {
       local _issue="$1" _slug="$2" _title="$3" _wt="$4" _branch="$5" _base="$6" _state="$7" _pr="${8:-}"
       local _summary _disposition
