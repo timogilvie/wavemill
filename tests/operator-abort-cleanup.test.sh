@@ -103,6 +103,8 @@ cleanup_file="$tmp/operator-abort-cleanup.sh"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "safe_remove_task_worktree_and_branch"
   printf '\n'
+  extract_function "$COMMON_SCRIPT" "monitor_task_registered"
+  printf '\n'
   extract_function "$COMMON_SCRIPT" "monitor_deregister_terminal_task"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "remove_task_state"
@@ -256,7 +258,7 @@ output="$(run_operator_abort_case no-pr)"
 [[ "$output" == *"challenge_aborted="* ]] || { echo "$output"; echo "challengeAborted should be empty in regression case" >&2; exit 1; }
 [[ "$output" == *"present=false"* ]] || { echo "$output"; echo "operator-aborted no-PR task state was not removed" >&2; exit 1; }
 [[ "$output" == *"cleaned=1"* ]] || { echo "$output"; echo "operator-aborted no-PR task not marked cleaned" >&2; exit 1; }
-[[ "$output" == *"tmux;git-worktree;git-branch;"* ]] || { echo "$output"; echo "operator-aborted no-PR resources were not fully cleaned" >&2; exit 1; }
+[[ "$output" == *"tmux;archive;git-worktree;git-branch;"* ]] || { echo "$output"; echo "operator-aborted no-PR resources were not fully cleaned" >&2; exit 1; }
 
 output="$(run_operator_abort_case with-pr 1234)"
 [[ "$output" == *"after_set_phase=aborted/aborted"* ]] || { echo "$output"; echo "set_task_phase did not terminalize PR task status" >&2; exit 1; }

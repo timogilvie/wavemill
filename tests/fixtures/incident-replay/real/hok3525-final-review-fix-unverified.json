@@ -1,0 +1,95 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "review_final_fix_unverified",
+  "incidents": ["hok3529a3525c0ffee20261129reviewlastfindingfixunverified"],
+  "initialState": {
+    "task": {
+      "issue": "HOK-FIXTURE-3529",
+      "slug": "incident-review-final-fix-unverified-3529",
+      "phase": "review",
+      "status": "working"
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "inspection_required",
+    "severity": "high",
+    "confidence": "high",
+    "summary": "The third and final ordinary review pass found one blocker, committed a targeted fix, and recorded completed/not_ready without verifying that commit. The mill opened PR #1918, then Ready refused the same artifact as terminal until an operator launched re-review.",
+    "operatorAction": "The operator ran re-review HOK-3525 at the same PR head. The new review produced fresh evidence so Ready could proceed.",
+    "metadata": {
+      "sourceTask": "HOK-3525",
+      "prNumber": 1918,
+      "reviewStatus": "completed",
+      "verdict": "not_ready",
+      "exitCode": 1,
+      "iterations": 3,
+      "blockerCount": 1,
+      "terminalReason": "review_complete",
+      "fixCommit": "108953fb",
+      "reviewedHead": "before-fix",
+      "fixedHead": "108953fb",
+      "ciPassed": 77,
+      "ciSkipped": 1,
+      "attentionBasis": "policy-terminal:terminal"
+    }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "stage_result",
+          "source": "HOK-3525/features/<fixture-slug>/.review-result.json",
+          "timestamp": "2026-11-29T16:20:00.000Z",
+          "redactedData": "status=completed exitCode=1 verdict=not_ready iterations=3 blockerCount=1 terminalReason=review_complete fixCommit=108953fb prNumber=1918",
+          "key": "review-final-fix-unverified:HOK-3525:108953fb"
+        },
+        {
+          "type": "operator_action",
+          "source": "mill prompt",
+          "timestamp": "2026-11-29T16:32:00.000Z",
+          "redactedData": "re-review HOK-3525 at unchanged PR head",
+          "key": "review-final-fix-unverified:HOK-3525:operator-rereview"
+        }
+      ]
+    }
+  ],
+  "trailingAbsentCycles": 6,
+  "failure": {
+    "stage": "review",
+    "failureKind": "review-verdict-not-ready",
+    "detail": "last ordinary iteration committed a finding fix but no verification pass ran; the completed not_ready artifact was used to open the PR and then blocked Ready",
+    "survivesRelaunches": 1
+  },
+  "convergence": {
+    "mustMerge": true,
+    "maxTickCount": 15,
+    "tickIntervalSeconds": 30
+  },
+  "journey": "review-final-verification",
+  "expected": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "inspection_required",
+    "occurrenceCount": 1,
+    "lifecycleWhilePresent": "observed",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "not re-observed",
+    "recurrences": 0
+  },
+  "source": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "inspection_required",
+    "severity": "high",
+    "confidence": "high",
+    "recordedLifecycle": "resolved",
+    "recordedResolution": "auto_resolved",
+    "occurrenceCount": 1,
+    "firstObservedAt": "2026-11-29T16:20:00.000Z",
+    "lastObservedAt": "2026-11-29T16:32:00.000Z",
+    "stateSnapshot": null,
+    "convertedBy": "HOK-3529 incident facts hand-crafted",
+    "observationsTruncated": false
+  }
+}

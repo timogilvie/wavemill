@@ -84,7 +84,7 @@ wavemill_tool_path() {
 
 # The single failure policy (HOK-3176), via shared/lib/failure-policy.ts.
 #
-# Usage: failure_policy_decide <stage> <failure_kind> <detail> [handoff_reason] [challenge_arm] [budget_kind]
+# Usage: failure_policy_decide <stage> <failure_kind> <detail> [handoff_reason] [challenge_arm] [budget_kind] [execution_evidence_source] [execution_evidence_model]
 # Prints one JSON line: {class, failureKind, terminalCode, retryBucket,
 # nextAction, rationale}. class is terminal | code-failure | retryable. Always
 # returns 0: when the bridge cannot run, the decision is the policy default
@@ -94,13 +94,23 @@ wavemill_tool_path() {
 # `budget_kind` (HOK-3492) is the recorded `budgetExhausted.kind` from the
 # stage envelope. `cost` is the task's one spend limit exhausted, which the
 # policy treats as terminal; every other kind keeps its existing retry.
+#
+# HOK-3531: `execution_evidence_source` / `execution_evidence_model` carry
+# the attribution evidence a failing stage may have recorded. When both are
+# present the policy attributes the failure to the named model (so a
+# `coding-stopped-incomplete` with the voluntary-stop model becomes model-
+# attributed reliability signal); absent evidence stays `unattributed` by
+# the one HOK-3255 rule.
 failure_policy_decide() {
   local stage="$1" failure_kind="${2:-}" detail="${3:-}" handoff_reason="${4:-}" challenge_arm="${5:-false}" budget_kind="${6:-}"
+  local evidence_source="${7:-}" evidence_model="${8:-}"
   local -a args=(--stage "$stage" "--detail=$detail")
   [[ -z "$failure_kind" ]] || args+=("--failure-kind=$failure_kind")
   [[ -z "$handoff_reason" ]] || args+=("--handoff-reason=$handoff_reason")
   [[ -z "$budget_kind" ]] || args+=("--budget-kind=$budget_kind")
   [[ "$challenge_arm" != "true" ]] || args+=(--challenge-arm)
+  [[ -z "$evidence_source" ]] || args+=("--execution-evidence-source=$evidence_source")
+  [[ -z "$evidence_model" ]] || args+=("--execution-evidence-model=$evidence_model")
   local out=""
   out="$(_failure_policy_cli "${args[@]}")" || out=""
   if [[ -n "$out" ]] && jq -e '.class' <<<"$out" >/dev/null 2>&1; then
@@ -1816,6 +1826,10 @@ wavemill_classify_task_cleanup() {
 # Optional issue/pr args unlock the terminal-PR deletion authority; when
 # absent they are derived best-effort from durable task state, and derivation
 # is never itself deletion proof - only exact PR headRefOid equality is.
+# Optional expected-head arg (HOK-3528): a caller that archived the branch
+# passes the head its archive recorded. A branch that is no longer at that
+# head is retained (local_head_changed) under every authority, abandon
+# included, so the head check spans archive -> removal, not only this call.
 safe_remove_task_worktree_and_branch() {
   local wt_dir="${1:-}"
   local task_branch="${2:-}"
@@ -1823,6 +1837,7 @@ safe_remove_task_worktree_and_branch() {
   local caller="${4:-cleanup}"
   local issue="${5:-}"
   local pr="${6:-}"
+  local expected_head_sha="${7:-}"
   local branch_is_deletable="false"
   local dirty_status=""
   local local_branch_exists="false"
@@ -1984,6 +1999,9 @@ safe_remove_task_worktree_and_branch() {
       verification_reason="local_head_unresolvable"
     else
       local_head_sha="$initial_head_sha"
+      if [[ -n "$expected_head_sha" && "$initial_head_sha" != "$expected_head_sha" ]]; then
+        verification_reason="local_head_changed"
+      fi
     fi
 
     remote_timeout="$(wavemill_git_remote_timeout_seconds)"
@@ -2513,6 +2531,7 @@ monitor_task_registered() {
 cleanup_archive_residue_step() {
   local issue="$1" worktree="$2" branch="${3:-}" pr_number="${4:-}"
   local base_branch rc=0 output
+  CLEANUP_RESIDUE_ARCHIVE_PATH=""
   base_branch="$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")"
   if ! declare -F wavemill_run_tool >/dev/null 2>&1; then
     # Standalone/legacy context: cannot run the TS tool; retain and let the
@@ -2529,6 +2548,86 @@ cleanup_archive_residue_step() {
     log_warn "  $issue archive-residue failed: $(printf '%s' "$output" | jq -r '.failureReason // "unknown"' 2>/dev/null || echo "unknown")"
     return 1
   fi
+  local archive_path
+  archive_path="$(printf '%s' "$output" | jq -r '.archivePath // empty' 2>/dev/null || true)"
+  [[ -z "$archive_path" ]] || log "info" "  $issue task residue archived at ${archive_path}"
+  CLEANUP_RESIDUE_ARCHIVE_PATH="$archive_path"
+  return 0
+}
+
+# HOK-3528: take out of a task worktree exactly the residue a completed
+# archive holds, and nothing else. This replaces a blind reset + clean between
+# the archive and the removal, which destroyed anything written after the
+# archive snapshot.
+#
+#   - tracked edits: the archived diff.patch is reverse-applied. `git apply`
+#     is all-or-nothing and refuses unless the files still carry the archived
+#     content, so a file edited after the archive is left as it is.
+#   - untracked files: removed only while byte-identical to the archived
+#     copy. Declared mill output is skipped; it keeps its own verified discard
+#     in safe_remove_task_worktree_and_branch (mill-owned-paths).
+#   - the worktree must still be at the head the archive recorded.
+#
+# This classifies nothing. Whatever it leaves behind is still seen by
+# safe_remove_task_worktree_and_branch, which stays the final guard: a
+# non-zero return here, or any dirt that guard finds afterwards, retains the
+# worktree. On success CLEANUP_RESIDUE_ARCHIVED_HEAD carries the archived
+# head for that guard's expected-head check.
+cleanup_release_archived_residue() {
+  local issue="$1" worktree="$2" archive="${3:-}"
+  local archived_head="" current_head="" tree_status="" rel=""
+  CLEANUP_RESIDUE_ARCHIVED_HEAD=""
+  if [[ -z "$archive" || ! -f "$archive/index.json" || ! -f "$archive/diff.patch" ]]; then
+    log_warn "  $issue archived residue not released: no completed archive to verify against"
+    return 1
+  fi
+  # Only a registered worktree is handed to git: from a plain directory git
+  # would walk up and edit the enclosing checkout instead (HOK-2595).
+  if ! task_worktree_path_status "$worktree" >/dev/null 2>&1; then
+    log_warn "  $issue archived residue not released: ${worktree} is not a registered task worktree"
+    return 1
+  fi
+  archived_head="$(jq -r '.localHead // empty' "$archive/index.json" 2>/dev/null || true)"
+  # allow-settled-attempt: read-only rev-parse behind the resolver gate (HOK-3528)
+  current_head="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)"
+  if [[ -z "$archived_head" || "$archived_head" != "$current_head" ]]; then
+    log_warn "  $issue archived residue not released: head moved after the archive (${archived_head:-unknown} -> ${current_head:-unknown})"
+    return 1
+  fi
+  if [[ -s "$archive/diff.patch" ]]; then
+    # allow-settled-attempt: read-only status behind the resolver gate (HOK-3528)
+    tree_status="$(git -C "$worktree" status --porcelain --untracked-files=no 2>/dev/null)" || return 1
+    # The archive holds worktree-vs-HEAD. A path staged and then edited again
+    # (both status columns set) has a staged version the archive does not
+    # hold, so the index is left alone and the worktree retained.
+    if grep -qE '^[^ ?!][^ ?!]' <<<"$tree_status"; then
+      log_warn "  $issue archived residue not released: a staged path was edited again and the archive holds only its worktree version"
+      return 1
+    fi
+    if grep -qE '^[^ ?!]' <<<"$tree_status"; then
+      # Index only; working files are not touched.
+      # allow-settled-attempt: index-only reset behind the resolver gate (HOK-3528)
+      git -C "$worktree" reset -q >/dev/null 2>&1 || return 1
+    fi
+    # allow-settled-attempt: verified reverse-apply of the archived patch behind the resolver gate (HOK-3528)
+    if ! git -C "$worktree" apply -R --whitespace=nowarn "$archive/diff.patch" >/dev/null 2>&1; then
+      log_warn "  $issue archived residue not released: tracked files changed after the archive"
+      return 1
+    fi
+  fi
+  while IFS= read -r -d '' rel; do
+    [[ -n "$rel" && "$rel" != /* && "$rel" != *../* ]] || return 1
+    wavemill_mill_owned_path "$rel" && continue
+    [[ -e "$worktree/$rel" || -L "$worktree/$rel" ]] || continue
+    if [[ -f "$worktree/$rel" && ! -L "$worktree/$rel" && -f "$archive/untracked/$rel" ]] \
+      && cmp -s "$worktree/$rel" "$archive/untracked/$rel"; then
+      rm -f -- "${worktree:?}/${rel:?}" || return 1
+    else
+      log_warn "  $issue archived residue not released: ${rel} changed after the archive"
+      return 1
+    fi
+  done < <(jq -j '.untrackedFiles[]? | (., "\u0000")' "$archive/index.json" 2>/dev/null)
+  CLEANUP_RESIDUE_ARCHIVED_HEAD="$archived_head"
   return 0
 }
 
@@ -7739,6 +7838,10 @@ get_challenge_sibling_pr() {
           // .terminalTaskHistory.challengePairs[$pair].primary.pr
           // .terminalTaskHistory.tasks[$issue].prNumber
           // .terminalTaskHistory.tasks[$issue].pr
+          // ((.terminalTaskTombstones // {}) | to_entries[]
+              | select((.value.issue // "") == $issue)
+              | .value.prNumber // .value.pr
+              | select(. != null and . != ""))
           // empty
       end' "$STATE_FILE" 2>/dev/null || true
 }

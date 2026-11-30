@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# HOK-3529 hand-authored regression fixture (not a production replay): model
+# both outcomes of the final ordinary finding/fix verification.
+run_file="$FEATURE_DIR/.journey-review-runs"
+run=0
+[[ -f "$run_file" ]] && run="$(cat "$run_file")"
+run=$((run + 1))
+printf '%s\n' "$run" > "$run_file"
+
+# JRN-1 verifies the repaired head. JRN-2 keeps the final finding unresolved
+# so the real monitor must withhold its PR and escalate exactly once.
+if [[ "$WAVEMILL_ISSUE" == "JRN-2" ]]; then
+  printf 'three ordinary review iterations completed; verification still found blocker\n' >> "$FEATURE_DIR/.journey-review-events"
+  artifacts="$(jq -cn --arg head "$(git rev-parse HEAD)" \
+    '{type:"review",exitCode:1,verdict:"not_ready",iterations:4,blockerCount:1,warningCount:0,reviewHeadSha:$head,findings:[{category:"review-blocking",message:"default namespace remains user scoped"}]}')"
+  run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed --notes "Verification-only pass retained unresolved blocker" --artifacts "$artifacts"
+  exit 0
+fi
+
+# One review-stage process plays three ordinary iterations, commits the
+# third-pass fix, then performs one verification-only invocation.
+printf 'three ordinary review iterations completed; third found one blocker\n' >> "$FEATURE_DIR/.journey-review-events"
+for iteration in 1 2 3; do
+  if (( iteration == 3 )); then
+    printf 'blocker fix committed at iteration 3\n' >> "$FEATURE_DIR/.journey-review-events"
+    printf 'verified review fix for %s\n' "$WAVEMILL_ISSUE" >> journey-output.txt
+    git add journey-output.txt
+    git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q -m "fix: Address self-review findings (iteration 3)"
+  fi
+done
+printf 'verification-only invocation passed\n' >> "$FEATURE_DIR/.journey-review-events"
+artifacts="$(jq -cn --arg head "$(git rev-parse HEAD)" --arg title "$WAVEMILL_ISSUE: verified final review" \
+  --arg body "## Self-review\nThird ordinary pass found one blocker; committed fix and automatic verification passed." \
+  '{type:"review",prTitle:$title,prBody:$body,exitCode:0,verdict:"ready",iterations:4,blockerCount:0,warningCount:0,reviewHeadSha:$head}')"
+printf '%s\n' "$artifacts" > "$FEATURE_DIR/.journey-verified-review.json"
+run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed --notes "Verification-only pass passed after final finding fix" --artifacts "$artifacts"

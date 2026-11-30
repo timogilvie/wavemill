@@ -371,6 +371,17 @@ export function settledWithoutResultDetail(stage: string, reason: string): strin
   return `Interrupted: ${stage} agent settled without a result (${reason})`;
 }
 
+/**
+ * Detail wording for a coding agent that ended its own turn alive, with no
+ * terminal result and no blocked-completion note (HOK-3531). Sibling of
+ * {@link settledWithoutResultDetail}: the stamp screens voluntary stops in
+ * the shell, and this wording makes {@link detectFailureKind} return
+ * `coding-stopped-incomplete` so the model becomes the attributed author.
+ */
+export function stoppedIncompleteDetail(stage: string, reason: string): string {
+  return `Interrupted: ${stage} agent stopped incomplete (${reason})`;
+}
+
 export function canonicalFailureKind(kind: string | null | undefined): string {
   const trimmed = (kind ?? '').trim();
   if (!trimmed) return '';
@@ -426,6 +437,13 @@ const NATIVE_PRE_PROVIDER_SIGNATURES: ReadonlyArray<readonly [RegExp, string]> =
  * Payment Required)" still classifies as the provider fault.
  */
 const NATIVE_POST_PROVIDER_SIGNATURES: ReadonlyArray<readonly [RegExp, string]> = [
+  // HOK-3531: the voluntary-stop wording wins over the generic settled-
+  // without-result signature below — the stamp emits this detail only when
+  // the agent ended its own turn alive with no terminal result and no
+  // blocked-completion note, so the two cases must classify differently
+  // (`coding-stopped-incomplete` is model-fault; harness-hung and process
+  // exits keep the generic kind and their existing attribution).
+  [/interrupted: coding agent stopped incomplete/, 'coding-stopped-incomplete'],
   // HOK-3386: the generalised stage-agent disposition's settled-without-
   // result write ("agent settled without a result") must classify the same
   // as the pre-HOK-3386 coding_stage_mark_interrupted wording ("agent
@@ -565,7 +583,8 @@ const NEXT_ACTIONS: Readonly<Record<string, string>> = {
   'coding-dirty-handoff': 'the coding agent exited after writing .coding-complete with uncommitted output and did not repair it when relaunched (completion-protocol failure); a challenger is forfeited so the primary proceeds, and a primary keeps its hold so the delivered work can still be reviewed',
   'planning-artifact-invalid': 'the plan artifact failed structural validation after one repair turn. Inspect the recorded validationError; the model for the next attempt is Hokusai\'s decision',
   'review-no-output': 'the review model finished without emitting findings or a terminal verdict. Relaunch the review phase on a stronger reviewer',
-  'coding-exited-without-result': 'the coding agent settled without recording a terminal result (durable commits preserved) — either it exited, or a harness tool held the loop until the recovery controller settled it. Relaunch coding to resume from the last durable commit',
+  'coding-exited-without-result': 'the coding agent settled without recording a terminal result — either it exited, or a harness tool held the loop until the recovery controller settled it. Inspect the worktree before relaunching coding',
+  'coding-stopped-incomplete': 'the coding model ended its own turn alive with no terminal result and no blocked-completion note; the attributed record reaches Hokusai so routing can learn from it. Relaunch coding under the standard stage-failure-coding bucket',
   'github-rate-limited': 'the GitHub API rate-limit is exhausted; this is an external dependency fault, not a model/provider signal. The mill retries it with backoff; wait for the window to reset or top up CI minutes',
   'native-unclassified': 'unrecognised failure signature: the mill retries it with backoff and one fresh relaunch before escalating. Inspect the recorded detail if it escalates',
 };
