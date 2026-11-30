@@ -13170,13 +13170,13 @@ record_review_pr_reconciliation() {
   local artifacts_json
   artifacts_json="$(review_artifacts_with_pr_number "$feature_dir" "$pr_number")"
 
-  if review_result_passes_ready_gate "$feature_dir"; then
+  if review_result_has_final_evidence "$feature_dir"; then
     write_stage_result "$feature_dir" "review" "completed" "$current_agent" "$model" "PR #$pr_number" "$artifacts_json"
     return 0
   fi
 
   write_stage_result "$feature_dir" "review" "running" "$current_agent" "$model" \
-    "PR #$pr_number exists, but review evidence is missing or does not pass readiness; re-review required" "$artifacts_json"
+    "PR #$pr_number exists, but no review verdict is recorded; re-review required" "$artifacts_json"
   return 1
 }
 
@@ -13190,7 +13190,8 @@ handle_review_gate_refusal() {
   disposition="$(review_gate_decide_disposition "$state_dir")"
   current_agent="$(pass_task_field "$issue" agent)"
   current_head="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || echo "")"
-  pr_context="${pr_number:+ for PR #$pr_number}"
+  pr_context=""
+  [[ -z "$pr_number" ]] || pr_context=" for PR #$pr_number"
 
   case "$disposition" in
     code-failure)
