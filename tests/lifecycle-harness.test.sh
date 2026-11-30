@@ -305,6 +305,11 @@ harness_extract_real_functions() {
     resolve_phase \
     resolve_stage_result_model \
     approve_plan \
+    accept_plan_approval \
+    maybe_auto_approve_plan \
+    _plan_auto_approval_cache \
+    _plan_auto_approval_identity \
+    _plan_auto_approval_remember \
     write_stage_result \
     write_stage_result_with_history \
     _write_stage_result_trace_event \

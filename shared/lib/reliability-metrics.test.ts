@@ -1149,6 +1149,57 @@ describe('prompt-cache hit rate section', () => {
       }
     });
 
+    it('counts automatic plan approvals apart from human ones, and never as a person acting', () => {
+      // protects: HOK-3471 — the mill approving a low-risk plan is automation;
+      // a legacy record without `approver` stays a human approval, counted
+      // once from its operator event.
+      const repo = makeTmpDir();
+      try {
+        const task = (issue: string, binding: Record<string, unknown> | null, approveEvent: boolean) => {
+          const dir = join(repo, '.wavemill', 'evals', 'artifacts', issue);
+          mkdirSync(dir, { recursive: true });
+          if (binding) writeFileSync(join(dir, '.plan-packet-hash'), JSON.stringify(binding));
+          if (approveEvent) {
+            writeFixture(join(dir, '.operator-events.jsonl'), [{ seq: 1, command: 'approve', issue, at: '2026-11-05T10:00:00Z' }]);
+          }
+          return computeTaskReliability(
+            { issue, title: issue, mergedAt: '2026-11-06T10:00:00Z', archiveDir: dir },
+            { repoDir: repo, github: { enabled: false } },
+          );
+        };
+        const auto = (issue: string) => task(issue, {
+          packetHash: 'a'.repeat(64), source: 'preparation', approvedAt: '2026-11-05T09:00:00Z',
+          approver: 'automatic', packetDigest: 'a'.repeat(64), rule: { id: 'low-risk-v1' },
+        }, false);
+        const human = task('HOK-9101', { packetHash: 'b'.repeat(64), approvedAt: '2026-11-05T10:00:00Z', approver: 'human' }, true);
+        const legacy = task('HOK-9102', { packetHash: 'c'.repeat(64), approvedAt: '2026-11-05T10:00:00Z' }, true);
+        const automatic = [auto('HOK-9103'), auto('HOK-9104'), auto('HOK-9105')];
+
+        assert.equal(human.approvals, 1);
+        assert.equal(human.automaticApprovals, 0);
+        assert.equal(legacy.approvals, 1);
+        for (const t of automatic) {
+          assert.equal(t.approvals, 0);
+          assert.equal(t.automaticApprovals, 1);
+          assert.equal(t.touchCount, 0);
+          assert.equal(t.automationCount, 1);
+        }
+
+        const window = { sinceIso: '2026-11-01T00:00:00Z', untilIso: '2026-11-08T00:00:00Z', bucket: 'rolling7d' as const };
+        const summary = aggregateReliability([human, legacy, ...automatic], window);
+        assert.equal(summary.overall.approvals, 2);
+        assert.equal(summary.overall.automaticApprovals, 3);
+        assert.equal(summary.overall.unattended, 5);
+        assert.match(renderReliabilitySummary(summary), /Plan approvals: +human 2 \(2 tasks\) · automatic 3/);
+
+        const none = aggregateReliability([], window);
+        assert.equal(none.overall.approvals, 0);
+        assert.equal(none.overall.automaticApprovals, 0);
+      } finally {
+        rmSync(repo, { recursive: true, force: true });
+      }
+    });
+
     it('drops eval session-redirect copies when the transcripts were readable', () => {
       // protects: the transcript (with its provenance) is the source of truth;
       // the eval copy would otherwise double-count the same message.

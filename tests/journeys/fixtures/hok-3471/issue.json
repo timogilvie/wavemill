@@ -1,0 +1,6 @@
+{
+  "identifier": "JRN-3471",
+  "title": "Low-risk plan approved by the mill",
+  "state": "Todo",
+  "description": "## 1. Objective & Scope\nAdd journey-output.txt recording that a low-risk plan was approved by the mill (HOK-3471 journey).\n\n## 2. Technical Context\n\n### Key Files\n- `journey-output.txt` (new): one line written by the coder\n\n## 3. Implementation Approach\nAppend one line to journey-output.txt.\n\nEstimated added lines: 1\n\n## 4. Success Criteria\n- [REQ-F1] journey-output.txt exists on the integration branch.\n\n## 5. Implementation Constraints\nNone.\n\n## 6. Validation Steps\ncat journey-output.txt\n\n## 7. Definition of Done\nMerged.\n\n## 8. Rollback Plan\nRevert the commit.\n\n## 10. Proposed Labels\n\n**Risk Level**\n\n**Selected**: `Risk: Low`\n\n**Justification**: Low. One new text file in a fixture repository."
+}

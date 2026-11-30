@@ -5326,14 +5326,26 @@ phase_should_remain_active_without_pr() {
 }
 
 # Approve a plan: transition planning from awaiting_user to completed.
-# Usage: approve_plan <feature_dir> [agent] [model] [binding]
-#   binding: "approval" (default) annotates the operator's accept on the
-#            plan<->packet binding; "none" only writes the stage result (the
-#            plan->code handoff re-asserting completed must never touch the
-#            binding — HOK-3253).
+# Usage: approve_plan <feature_dir> [agent] [model] [binding] [approver] [rule_json]
+#   binding: "approval" (default) annotates the accept on the plan<->packet
+#            binding; "none" only writes the stage result (the plan->code
+#            handoff re-asserting completed must never touch the binding —
+#            HOK-3253).
+#   approver: "human" (default) or "automatic" (HOK-3471). An automatic
+#            approval is recorded first and strictly: when the record cannot
+#            be written and read back, nothing is approved and this returns 1.
 approve_plan() {
   local feature_dir="$1"
-  local agent="${2:-}" model="${3:-}" binding="${4:-approval}"
+  local agent="${2:-}" model="${3:-}" binding="${4:-approval}" approver="${5:-human}" rule_json="${6:-}"
+  if [[ "$approver" == "automatic" ]]; then
+    [[ "$binding" == "approval" ]] && declare -F plan_packet_record_approval >/dev/null 2>&1 || return 1
+    plan_packet_record_approval "$feature_dir" "automatic" "$rule_json" || return 1
+    plan_packet_clear_reapproval_reason "$feature_dir"
+    write_stage_result "$feature_dir" "planning" "completed" "$agent" "$model" \
+      "Plan approved automatically (rule $(jq -r '.id // "unknown"' <<<"$rule_json" 2>/dev/null || echo unknown))" \
+      '{"type":"planning","planFile":"plan.md"}'
+    return 0
+  fi
   write_stage_result "$feature_dir" "planning" "completed" "$agent" "$model" "Plan approved by user" '{"type":"planning","planFile":"plan.md"}'
   [[ "$binding" == "approval" ]] || return 0
   # HOK-3099 / HOK-3253: the binding was recorded when the approval request was
@@ -5347,6 +5359,109 @@ approve_plan() {
   elif declare -F plan_packet_record_binding >/dev/null 2>&1; then
     plan_packet_record_binding "$feature_dir" "approval" || true
   fi
+}
+
+# Accept a plan approval (HOK-3471): the one approved transition both the
+# operator's .plan-approved and the mill's automatic approval take. Rejects a
+# plan whose planning run edited files outside its boundary, records the
+# approval through approve_plan, and reaps a planning pane that kept running
+# (HOK-2921 / REQ-F4). The next pass sees planning completed and launches
+# coding through the unchanged handoff.
+# Usage: accept_plan_approval <issue> <feature_dir> <wt_dir> <agent> [approver] [rule_json]
+# Returns 0 approved; 1 the automatic record could not be written (state
+# unchanged); 2 planning overreached its boundary (rejected, awaiting
+# re-approval — state and attention already written).
+accept_plan_approval() {
+  local issue="$1" feature_dir="$2" wt_dir="$3" current_agent="$4" approver="${5:-human}" rule_json="${6:-}"
+
+  if ! validate_planning_phase_output "$wt_dir"; then
+    handle_planning_overreach_rejection "$issue" "$feature_dir" "${WIN:-}" "$current_agent"
+    return 2
+  fi
+  approve_plan "$feature_dir" "$current_agent" "" "approval" "$approver" "$rule_json" || return 1
+  reap_completed_planning_pane "$issue" "$feature_dir" "$wt_dir" || true
+  return 0
+}
+
+# Bound on the decision tool; a timeout is "no approval" (the plan waits).
+PLAN_AUTO_APPROVAL_TIMEOUT_SECONDS=30
+
+# The automatic-approval decision cache: one decision per (plan, packet)
+# identity, so a declined plan costs one tool call, not one per pass.
+_plan_auto_approval_cache() { printf '%s\n' "$1/.plan-auto-approval.json"; }
+
+_plan_auto_approval_identity() {
+  local feature_dir="$1"
+  printf '%s:%s\n' "$(plan_packet_plan_hash "$feature_dir")" "$(plan_packet_recorded_packet_hash "$feature_dir")"
+}
+
+_plan_auto_approval_remember() {
+  local feature_dir="$1" identity="$2" outcome="$3" reason="$4" tmp cache
+  cache="$(_plan_auto_approval_cache "$feature_dir")"
+  tmp="$(mktemp "$feature_dir/.plan-auto-approval.tmp.XXXXXX" 2>/dev/null)" || return 0
+  if jq -cn --arg identity "$identity" --arg outcome "$outcome" --arg reason "$reason" \
+      --arg decidedAt "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" \
+      '{identity: $identity, outcome: $outcome, reason: $reason, decidedAt: $decidedAt}' > "$tmp" 2>/dev/null; then
+    mv "$tmp" "$cache" 2>/dev/null || rm -f "$tmp"
+  else
+    rm -f "$tmp"
+  fi
+}
+
+# Approve a low-risk plan without a person (HOK-3471). Call only after
+# ensure_task_inputs_ready passed for a plan awaiting approval. Returns 0 when
+# this pass is handled: approved automatically, or the planning-boundary check
+# rejected the plan for re-approval. 1 leaves today's awaiting_user path
+# untouched (mode off, operator already approved, declined, tool error or
+# timeout — each decided once per plan/packet identity and logged once).
+# Usage: maybe_auto_approve_plan <issue> <feature_dir> <wt_dir> <agent>
+maybe_auto_approve_plan() {
+  local issue="$1" feature_dir="$2" wt_dir="$3" current_agent="$4"
+  local identity cache tool out="" rc=0 decision_approve reason rule_json
+
+  [[ "${PLANNING_MODE:-interactive}" == "auto-low-risk" ]] || return 1
+  [[ -f "$feature_dir/plan.md" && ! -f "$feature_dir/.plan-approved" ]] || return 1
+  declare -F plan_packet_record_approval >/dev/null 2>&1 || return 1
+  command -v jq >/dev/null 2>&1 || return 1
+
+  identity="$(_plan_auto_approval_identity "$feature_dir")"
+  cache="$(_plan_auto_approval_cache "$feature_dir")"
+  if [[ -f "$cache" ]] && [[ "$(jq -r '.identity // ""' "$cache" 2>/dev/null)" == "$identity" ]]; then
+    return 1
+  fi
+
+  tool="$(wavemill_tool_path plan-auto-approval.ts)"
+  out="$(_with_timeout "$PLAN_AUTO_APPROVAL_TIMEOUT_SECONDS" wavemill_run_tsx_tool "$tool" \
+    --feature-dir "$feature_dir" --repo-dir "${REPO_DIR:-$wt_dir}" 2>/dev/null | tail -n 1)" || rc=$?
+  decision_approve="$(jq -r 'if .approve == true then "true" elif .approve == false then "false" else "" end' <<<"$out" 2>/dev/null || echo "")"
+  if (( rc != 0 )) || [[ -z "$decision_approve" ]]; then
+    _plan_auto_approval_remember "$feature_dir" "$identity" "error" "decision_error rc=$rc"
+    log_warn "$issue → automatic plan approval unavailable (decision tool rc=$rc); plan waits for a person"
+    return 1
+  fi
+  if [[ "$decision_approve" != "true" ]]; then
+    reason="$(jq -r '.reason // "unknown"' <<<"$out" 2>/dev/null || echo unknown)"
+    _plan_auto_approval_remember "$feature_dir" "$identity" "declined" "$reason"
+    log "status" "$issue → plan waits for a person: automatic approval declined (reason=$reason)"
+    return 1
+  fi
+
+  rule_json="$(jq -c '.rule' <<<"$out" 2>/dev/null || echo "")"
+  local accept_rc=0
+  accept_plan_approval "$issue" "$feature_dir" "$wt_dir" "$current_agent" "automatic" "$rule_json" || accept_rc=$?
+  if (( accept_rc == 2 )); then
+    _plan_auto_approval_remember "$feature_dir" "$identity" "rejected" "planning_overreach"
+    log "status" "$issue → automatic plan approval withheld: planning edited files outside its boundary"
+    return 0
+  fi
+  if (( accept_rc != 0 )); then
+    _plan_auto_approval_remember "$feature_dir" "$identity" "not_recorded" "approval_not_recorded"
+    log_warn "$issue → automatic plan approval not recorded; plan waits for a person"
+    return 1
+  fi
+  _plan_auto_approval_remember "$feature_dir" "$identity" "approved" "$(jq -r '.id' <<<"$rule_json")"
+  log "status" "$issue → Plan approved automatically (rule $(jq -r '.id' <<<"$rule_json"), risk=$(jq -r '.inputs.risk' <<<"$rule_json"))"
+  return 0
 }
 
 # HOK-3099: gate the plan->code handoff on the plan<->packet binding.
@@ -19057,7 +19172,7 @@ EOF
 
   # Copy details file to worktree and build details context string
   if [[ -f "$details_file" ]]; then
-    if [[ "$PLANNING_MODE" == "interactive" ]]; then
+    if [[ "$PLANNING_MODE" == "interactive" || "$PLANNING_MODE" == "auto-low-risk" ]]; then
       local feature_dir="$wt_dir/features/$slug"
       mkdir -p "$feature_dir"
       cp "$details_file" "$feature_dir/task-packet-details.md"
@@ -19388,7 +19503,10 @@ done < "$TASKS_FILE"
 
 monitor_github_session_init
 log "status" "Monitoring tasks and managing work queue..."
-[[ "$PLANNING_MODE" == "interactive" ]] && log "info" "  Planning mode: interactive (watching for plan approval)"
+case "$PLANNING_MODE" in
+  interactive) log "info" "  Planning mode: interactive (watching for plan approval)" ;;
+  auto-low-risk) log "info" "  Planning mode: auto-low-risk (low-risk plans approved by the mill, others watched for approval)" ;;
+esac
 if (( EFFECTIVE_MAX_PARALLEL < MAX_PARALLEL )); then
   log "status" "  Max parallel: $EFFECTIVE_MAX_PARALLEL (reduced from $MAX_PARALLEL - all models degraded)$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")"
 else
@@ -21034,6 +21152,13 @@ monitor_issue_state() {
                 return 0
               fi
               unset "$approval_wait_var" 2>/dev/null || true
+              # HOK-3471: with planningMode auto-low-risk a low-risk plan is
+              # approved by the mill before anyone is asked; any other plan
+              # is offered for approval exactly as before.
+              if maybe_auto_approve_plan "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
+                active_count=$((active_count + 1))
+                return 0
+              fi
               local approval_note="Plan ready for review" reapproval_reason=""
               declare -F plan_packet_reapproval_reason >/dev/null 2>&1 \
                 && reapproval_reason="$(plan_packet_reapproval_reason "$FEATURE_DIR")"
@@ -21068,17 +21193,17 @@ monitor_issue_state() {
             fi
             if [[ -f "$FEATURE_DIR/.plan-approved" ]]; then
               unset "$approval_wait_var" 2>/dev/null || true
-              if ! validate_planning_phase_output "$WT_DIR"; then
-                handle_planning_overreach_rejection "$ISSUE" "$FEATURE_DIR" "$WIN" "$current_agent"
-                active_count=$((active_count + 1))
-                return 0
+              if accept_plan_approval "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
+                log "status" "$ISSUE → Plan approved (via .plan-approved marker), marking as completed"
               fi
-              log "status" "$ISSUE → Plan approved (via .plan-approved marker), marking as completed"
-              approve_plan "$FEATURE_DIR" "$current_agent" ""
-              # A planning agent that announced completion but kept running would
-              # swallow the next launch's send-keys (HOK-2921 / REQ-F4).
-              reap_completed_planning_pane "$ISSUE" "$FEATURE_DIR" "${WORKTREE_ROOT}/${SLUG}" || true
               # Next iteration will detect resolved_phase == "coding" and launch coding
+              active_count=$((active_count + 1))
+              return 0
+            fi
+            # HOK-3471: with planningMode auto-low-risk the mill approves a
+            # low-risk plan itself, through the same accept seam and record.
+            if maybe_auto_approve_plan "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
+              unset "$approval_wait_var" 2>/dev/null || true
               active_count=$((active_count + 1))
               return 0
             fi
@@ -21106,17 +21231,15 @@ monitor_issue_state() {
             # Check if user signaled approval by creating .plan-approved marker
             if [[ -f "$FEATURE_DIR/.plan-approved" ]]; then
               unset "$approval_wait_var" 2>/dev/null || true
-              if ! validate_planning_phase_output "$WT_DIR"; then
-                handle_planning_overreach_rejection "$ISSUE" "$FEATURE_DIR" "$WIN" "$current_agent"
-                active_count=$((active_count + 1))
-                return 0
+              if accept_plan_approval "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
+                log "status" "$ISSUE → User approved plan (via .plan-approved marker)"
               fi
-              log "status" "$ISSUE → User approved plan (via .plan-approved marker)"
-              approve_plan "$FEATURE_DIR" "$current_agent" ""
-              # A planning agent that announced completion but kept running would
-              # swallow the next launch's send-keys (HOK-2921 / REQ-F4).
-              reap_completed_planning_pane "$ISSUE" "$FEATURE_DIR" "${WORKTREE_ROOT}/${SLUG}" || true
               # Now completed — next poll iteration will pick up and launch coding
+              active_count=$((active_count + 1))
+              return 0
+            fi
+            if maybe_auto_approve_plan "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
+              unset "$approval_wait_var" 2>/dev/null || true
               active_count=$((active_count + 1))
               return 0
             fi

@@ -205,7 +205,7 @@ journey_write_monitor_env() {
     printf 'DRY_RUN=false\n'
     printf 'BASE_BRANCH=%q\n' "$JOURNEY_INTEGRATION_BRANCH"
     printf 'PROJECT_NAME=\n'
-    printf 'PLANNING_MODE=interactive\n'
+    printf 'PLANNING_MODE=%q\n' "${JOURNEY_PLANNING_MODE:-interactive}"
     printf 'AGENT_CMD=claude\n'
     printf 'AGENT_CMD_EXPLICIT=true\n'
     printf 'ROUTER_ENABLED=false\n'
