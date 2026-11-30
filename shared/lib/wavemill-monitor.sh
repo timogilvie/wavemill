@@ -16163,6 +16163,13 @@ cleanup_aborted_challenge_arm() {
     if [[ -n "${cleanup_candidate_json:-}" ]]; then
       cleanup_episode_record_outcome "$issue" "transient" "transient" "$episode_outcome" "$cleanup_candidate_json" "" 2>/dev/null || true
     fi
+    # The physical guard observed a new cleanup condition after this verdict:
+    # archive-and-reap may have released the captured dirt, while a PR-less
+    # head still needs sibling-delivery authority.  Do not reuse that
+    # pre-release decision on the next pass.
+    if declare -F marker_clear >/dev/null 2>&1; then
+      marker_clear "$feature_dir/${CLEANUP_DECISION_RESULT_MARKER:-.cleanup-decision.json}"
+    fi
     log_warn "  $issue aborted challenge cleanup deferred by physical step (${episode_outcome}); next tick retries"
     return 1
   elif [[ "$cleanup_rc" -ne 0 ]] || cleanup_outcome_is_failed "$cleanup_outcome"; then

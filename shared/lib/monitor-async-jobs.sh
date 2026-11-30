@@ -840,11 +840,12 @@ cleanup_decision_launch_job() {
 
   if ! marker_is_stale "$marker" "$head_sha"; then
     action="$(cleanup_decision_marker_action "$marker")"
-    # An aborted challenge arm's retain and archive-and-reap verdicts depend
-    # on its sibling's delivery state, not only on this arm's head. Re-evaluate
-    # either verdict so a sibling merge cannot leave an unpublished arm behind
-    # a cached pre-merge decision.
-    if [[ "$role" == "aborted-arm" && ( "$action" == "retain" || "$action" == "archive-and-reap" ) ]]; then
+    # A retained aborted challenge arm must be re-evaluated because its
+    # sibling can merge without changing this arm's head.  An
+    # archive-and-reap verdict, however, has not yet performed its archive:
+    # consume it once and let the physical cleanup invalidate it if it retains
+    # the arm afterwards.
+    if [[ "$role" == "aborted-arm" && "$action" == "retain" ]]; then
       action=""
     fi
     if [[ -n "$action" ]]; then
