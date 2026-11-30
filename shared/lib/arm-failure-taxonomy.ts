@@ -82,6 +82,12 @@ export type ArmFailureKind =
   | 'planning-artifact-invalid'
   | 'review-no-output'
   | 'coding-exited-without-result'
+  // HOK-3531: the coding model ended its own turn alive, with no terminal
+  // result and no blocked-completion note. Distinct from
+  // `coding-exited-without-result` (process death or harness hold): the
+  // stamp has already screened those paths out of this kind, so this one is
+  // unconditionally model-fault.
+  | 'coding-stopped-incomplete'
   // HOK-3509: a GitHub call failed because the API rate limit is exhausted.
   // An external dependency fault; never model signal.
   | 'github-rate-limited';
@@ -365,6 +371,12 @@ export function classifyArmFault(input: {
     // substring, so the mill stops charging a wedged harness to the model.
     case 'coding-exited-without-result':
       return isHarnessHoldEvidence(input.exitEvidence?.harnessHold) ? 'harness-fault' : 'model-fault';
+    // HOK-3531: the coding model ended its own turn alive with no terminal
+    // result — a voluntary stop. Unlike `coding-exited-without-result`, the
+    // stamp has already screened the harness-hung path out of this kind, so
+    // this case does not consult `exitEvidence.harnessHold`.
+    case 'coding-stopped-incomplete':
+      return 'model-fault';
     // HOK-3129: the planning artifact failed structural validation (both the
     // base variant and the pre-suffix startsWith branch above). Model-fault
     // only reaches this arm when the suffixed form was not emitted.

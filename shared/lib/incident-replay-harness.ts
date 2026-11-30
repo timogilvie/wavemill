@@ -55,6 +55,10 @@ export const INCIDENT_REPLAY_FAULTS = [
   // HOK-3382: a native harness tool wedged past its timeout; the recovery
   // controller reassesses the stalled stage and retries it as harness-fault.
   'native_harness_hang',
+  // HOK-3531: a coding agent that ended its own turn alive with no terminal
+  // result and no blocked-completion note — a voluntary stop. Attributed to
+  // the model when executed-model evidence is present.
+  'coding_stopped_incomplete',
   // sentinel: the "no fault" control used by the harness's own canary.
   'control_no_fault',
 ] as const;

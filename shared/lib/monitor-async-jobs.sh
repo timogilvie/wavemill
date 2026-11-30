@@ -821,22 +821,14 @@ cleanup_decision_marker_retention_reason() {
 # marker's action, or (bounded-retry gated) launch the async decision job
 # and return 4 to signal "pending".
 #
-# Prints the action on success (reap|archive-and-reap|retain|kept|not-terminal)
+# Prints the action on success (reap|archive-and-reap|retain|kept|not-terminal|held)
 # and returns 0; prints empty and returns 4 while the decision is pending;
 # prints empty and returns 1 when the budget is spent for this head.
 cleanup_decision_launch_job() {
   local state_dir="$1" issue="$2" role="${3:-primary}" feature_dir="${4:-}" wt_dir="${5:-}"
   local marker head_sha job_id decision meta action
   marker="$state_dir/$CLEANUP_DECISION_RESULT_MARKER"
-  # Head is the task worktree's HEAD; falls back to the repo head when the
-  # worktree is already gone. An empty head still condition-keys the marker
-  # for the operator-event / remote reconcilers.
-  head_sha=""
-  if [[ -n "$wt_dir" && -d "$wt_dir" ]]; then
-    head_sha="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || true)"
-  fi
-  [[ -n "$head_sha" ]] || head_sha="$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || true)"
-  [[ -n "$head_sha" ]] || head_sha="no-head"
+  head_sha="$(cleanup_hold_head "$wt_dir")"
 
   if ! marker_is_stale "$marker" "$head_sha"; then
     action="$(cleanup_decision_marker_action "$marker")"
@@ -862,12 +854,11 @@ cleanup_decision_launch_job() {
   decision="$(_async_check_retry_gate "$state_dir" "$CLEANUP_DECISION_JOB_BUCKET" "$head_sha")"
   case "$decision" in
     exhausted|exhausted-quiet)
-      if [[ "$decision" == "exhausted" ]]; then
-        if bounded_retry_mark_exhausted "$state_dir" "$CLEANUP_DECISION_JOB_BUCKET" \
+      if [[ "$decision" == "exhausted" ]] && bounded_retry_mark_exhausted "$state_dir" "$CLEANUP_DECISION_JOB_BUCKET" \
           "Cleanup-decision job failed ${ASYNC_CHECK_JOB_RETRY_LIMIT} time(s) at ${head_sha:0:12}"; then
-          escalate_operator_attention "$state_dir" exhausted "$CLEANUP_DECISION_JOB_BUCKET" \
-            "Cleanup-decision exhausted for $issue at ${head_sha:0:12}" --head "$head_sha" --expires-on head,operator-event || true
-        fi
+        escalate_operator_attention "$state_dir" exhausted "$CLEANUP_DECISION_JOB_BUCKET" \
+          "Cleanup-decision exhausted for $issue at ${head_sha:0:12}" --head "$head_sha" --expires-on head,operator-event || true
+        cleanup_hold_record "$state_dir" "$issue" "$head_sha" "cleanup-decision-exhausted" "head,operator-event" || true
       fi
       printf '\n'
       return 1

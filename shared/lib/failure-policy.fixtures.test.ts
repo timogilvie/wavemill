@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseAbortFailureKind } from './arm-failure-taxonomy.ts';
-import { classifyFailure, settledWithoutResultDetail, type FailureClass, type FailureEvidence } from './failure-policy.ts';
+import { classifyFailure, settledWithoutResultDetail, stoppedIncompleteDetail, type FailureClass, type FailureEvidence } from './failure-policy.ts';
 
 interface Fixture {
   name: string;
@@ -155,6 +155,30 @@ const HISTORICAL_FIXTURES: Fixture[] = [
     evidence: { stage: 'coding', detail: 'Interrupted: coding agent settled without a result (harness-hung)' },
     expectedClass: 'retryable',
     expectedKind: 'coding-exited-without-result',
+  },
+  // HOK-3531: voluntary-stop wording and its attribution matrix. The stamp
+  // emits this detail only when the coding agent ended its own turn alive
+  // with no completion marker and no blocked-completion note — a distinct
+  // kind (`coding-stopped-incomplete`) that, with executed-model evidence,
+  // becomes model-attributed reliability signal.
+  {
+    name: 'HOK-3531: voluntary stop with executed-model evidence is model-attributed',
+    evidence: {
+      stage: 'coding',
+      detail: stoppedIncompleteDetail('coding', 'agent-idle-after-launch'),
+      executionEvidence: { source: 'provider-response', model: 'openai/gpt-6-luna' },
+    },
+    expectedClass: 'retryable',
+    expectedKind: 'coding-stopped-incomplete',
+  },
+  {
+    name: 'HOK-3531: voluntary stop without executed-model evidence stays unattributed',
+    evidence: {
+      stage: 'coding',
+      detail: stoppedIncompleteDetail('coding', 'agent-idle-after-launch'),
+    },
+    expectedClass: 'retryable',
+    expectedKind: 'coding-stopped-incomplete',
   },
   {
     name: 'HOK-3129: review produced no findings',
@@ -457,6 +481,17 @@ const REPLAY_FAULT_DETAILS: Record<string, { evidence: FailureEvidence; expected
     evidence: { stage: 'coding', detail: 'HTTP 402 Payment Required: insufficient credits' },
     expectedClass: 'retryable',
   },
+  // HOK-3531: a coding agent that ended its own turn alive with no terminal
+  // result is the one voluntary-stop fault class — the fixture mirrors the
+  // HOK-3504 / HOK-3529 sessions that first exposed the misclassification.
+  coding_stopped_incomplete: {
+    evidence: {
+      stage: 'coding',
+      detail: stoppedIncompleteDetail('coding', 'agent-idle-after-launch'),
+      executionEvidence: { source: 'provider-response', model: 'openai/gpt-6-luna' },
+    },
+    expectedClass: 'retryable',
+  },
 };
 
 for (const fixture of HISTORICAL_FIXTURES) {
@@ -499,6 +534,45 @@ test('HOK-3382: a hung harness retries under stage-failure-coding and is never m
   assert.equal(decided.failureKind, 'coding-exited-without-result');
   assert.equal(decided.retryBucket, 'stage-failure-coding');
   assert.equal(decided.attribution, 'unattributed');
+});
+
+// protects: HOK-3531 — a coding agent that ends its own turn alive with no
+// terminal result is a model-attributed voluntary stop (distinct from the
+// coding-exited-without-result kind). The HOK-3504 / HOK-3529 sessions were
+// hidden as unattributed harness exits before this change.
+test('HOK-3531: voluntary stop with executed-model evidence is model-attributed', () => {
+  const decision = classifyFailure({
+    stage: 'coding',
+    detail: stoppedIncompleteDetail('coding', 'agent-idle-after-launch'),
+    executionEvidence: { source: 'provider-response', model: 'openai/gpt-6-luna' },
+  });
+  assert.equal(decision.class, 'retryable');
+  assert.equal(decision.failureKind, 'coding-stopped-incomplete');
+  assert.equal(decision.retryBucket, 'stage-failure-coding');
+  assert.equal(decision.attribution, 'model');
+});
+
+test('HOK-3531: voluntary stop without executed-model evidence stays unattributed', () => {
+  const decision = classifyFailure({
+    stage: 'coding',
+    detail: stoppedIncompleteDetail('coding', 'agent-idle-after-launch'),
+  });
+  assert.equal(decision.class, 'retryable');
+  assert.equal(decision.failureKind, 'coding-stopped-incomplete');
+  assert.equal(decision.attribution, 'unattributed');
+});
+
+test('HOK-3531: the harness-hung settled-without-result path keeps its wording', () => {
+  // A harness-hung settle is `coding-exited-without-result`, never the new
+  // voluntary-stop kind, even if `executionEvidence` is somehow present —
+  // the stamp emits distinct wording for this case, and the taxonomy still
+  // rewrites to harness-fault via `exitEvidence.harnessHold`.
+  const decision = classifyFailure({
+    stage: 'coding',
+    detail: settledWithoutResultDetail('coding', 'harness-hung'),
+    executionEvidence: { source: 'provider-response', model: 'openai/gpt-6-luna' },
+  });
+  assert.equal(decision.failureKind, 'coding-exited-without-result');
 });
 
 // protects: HOK-3498 — a retryable model-fault with direct evidence is
