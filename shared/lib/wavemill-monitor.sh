@@ -7952,6 +7952,9 @@ emit_native_terminal_failure_attention() {
   failure_kind="$(jq -r '.failureKind' <<<"$decision")"
   failure_class="$(jq -r '.class' <<<"$decision")"
   next_action="$(jq -r '.nextAction' <<<"$decision")"
+  if [[ "$failure_kind" == "coding-exited-without-result" ]]; then
+    next_action="$(coding_failure_next_action "$issue" "$(pass_task_field "$issue" slug)" "$(pass_task_field "$issue" branch)")"
+  fi
   handoff_reason="$(jq -r '.handoffReason // empty' <<<"$decision")"
   envelope_cause="$(jq -r '.envelopeCause // empty' <<<"$decision")"
   envelope_model="$(jq -r '.envelopeModel // empty' <<<"$decision")"
@@ -8036,6 +8039,9 @@ emit_challenge_stage_failure_quarantine() {
   detail="$(jq -r '.detail' <<<"$decision")"
   failure_kind="$(jq -r '.failureKind' <<<"$decision")"
   next_action="$(jq -r '.nextAction' <<<"$decision")"
+  if [[ "$failure_kind" == "coding-exited-without-result" ]]; then
+    next_action="$(coding_failure_next_action "$issue" "$(basename "$feature_dir")" "$(pass_task_field "$issue" branch)")"
+  fi
   handoff_reason="$(jq -r '.handoffReason // empty' <<<"$decision")"
   envelope_cause="$(jq -r '.envelopeCause // empty' <<<"$decision")"
   envelope_model="$(jq -r '.envelopeModel // empty' <<<"$decision")"
@@ -15694,6 +15700,15 @@ task_has_local_commit_evidence() {
   return 1
 }
 
+coding_failure_next_action() {
+  local issue="$1" slug="$2" branch="$3"
+  if task_has_local_commit_evidence "$issue" "$branch" "$slug"; then
+    printf '%s\n' 'the coding agent settled without recording a terminal result. Durable commits beyond base are preserved. Inspect them before relaunching coding'
+  else
+    printf '%s\n' 'the coding agent settled without recording a terminal result. Inspect the worktree before relaunching coding'
+  fi
+}
+
 should_skip_post_completion_eval() {
   local issue="$1" pr="$2" branch="$3" slug="$4"
   local status challenge_aborted state_pr
@@ -16031,6 +16046,13 @@ mark_task_aborted_for_cleanup() {
   return 0
 }
 
+# HOK-3528: hand a just-quarantined PR-less challenge arm to cleanup without
+# releasing anything. The quarantine emitters call this in the same monitor
+# pass that writes the arm's escalation, so it only stamps the terminal
+# lifecycle. It never touches the worktree, branch or pane. The physical
+# release belongs to a later pass: monitor_issue_state sees the aborted row
+# and runs cleanup_aborted_challenge_arm, which executes the cleanup verdict
+# (archive first, then the guarded removal).
 cleanup_quarantined_no_pr_challenge_arm() {
   local issue="$1" feature_dir="${2:-}" stage="${3:-challenge}" reason="${4:-challenge quarantined}"
   local is_challenge pr slug
@@ -16048,14 +16070,14 @@ cleanup_quarantined_no_pr_challenge_arm() {
   fi
   [[ -n "$slug" ]] || return 1
 
-  cleanup_aborted_challenge_arm "$issue" "$slug" "quarantined ${stage}: ${reason}"
+  mark_task_aborted_for_cleanup "$issue" "quarantined ${stage}: ${reason}"
 }
 
 cleanup_aborted_challenge_arm() {
   local issue="$1" slug="${2:-}" reason="${3:-challenge aborted}"
   local win target_gone wt_dir task_branch state_branch pr feature_dir
-  local cleanup_candidate_json cleanup_decision_action=""
-  local decision_rc=0
+  local cleanup_candidate_json cleanup_decision_action="" abandon_issue=""
+  local decision_rc=0 residue_archive="" archived_head=""
 
   [[ -z "$slug" ]] && slug=$(pass_task_field "$issue" slug)
   [[ -n "$slug" ]] || {
@@ -16130,28 +16152,9 @@ cleanup_aborted_challenge_arm() {
     cleanup_candidate_json="$(cleanup_episode_candidate_json "$issue" "$slug" "" "$pr" 2>/dev/null || true)"
   fi
 
-  if ! archive_stage_artifacts "$issue" "$slug"; then
-    log_warn "  $issue aborted cleanup could not archive stage artifacts; keeping task state"
-    return 1
-  fi
-
-  # HOK-3312: archive-and-reap residue BEFORE any destructive step. The
-  # archive carries the dirt and any unpublished commits for operator
-  # inspection; the reset below leaves the shell cleanup a clean tree.
-  if [[ "$cleanup_decision_action" == "archive-and-reap" ]]; then
-    if declare -F cleanup_archive_residue_step >/dev/null 2>&1; then
-      if ! cleanup_archive_residue_step "$issue" "$wt_dir" "$task_branch" "$pr"; then
-        set_window_attention_state "$win" "needs-user"
-        log_warn "  $issue aborted challenge cleanup could not archive residue; keeping task state"
-        return 1
-      fi
-      if [[ -d "$wt_dir" ]]; then
-        git -C "$wt_dir" reset --hard HEAD >/dev/null 2>&1 || true
-        git -C "$wt_dir" clean -fdx >/dev/null 2>&1 || true
-      fi
-    fi
-  fi
-
+  # Stop the terminal agent before snapshotting or changing its worktree.
+  # A still-running pane would otherwise keep writing while its output is
+  # being archived and released.
   target_gone="false"
   local teardown_rc=0
   stage_agent_teardown "$issue" "$feature_dir" "aborted-arm" --worktree "$wt_dir" --no-settle || teardown_rc=$?
@@ -16168,6 +16171,54 @@ cleanup_aborted_challenge_arm() {
 
   log "debug" "Closed window: $win"
 
+  # HOK-3312: archive-and-reap residue before any destructive step, after the
+  # writer has been quiesced. The archive carries the dirt and any unpublished
+  # commits for operator inspection.
+  if [[ "$cleanup_decision_action" == "archive-and-reap" ]]; then
+    if declare -F cleanup_archive_residue_step >/dev/null 2>&1; then
+      CLEANUP_RESIDUE_ARCHIVE_PATH=""
+      if ! cleanup_archive_residue_step "$issue" "$wt_dir" "$task_branch" "$pr"; then
+        set_window_attention_state "$win" "needs-user"
+        log_warn "  $issue aborted challenge cleanup could not archive residue; keeping task state"
+        return 1
+      fi
+      residue_archive="${CLEANUP_RESIDUE_ARCHIVE_PATH:-}"
+    else
+      set_window_attention_state "$win" "needs-user"
+      log_warn "  $issue aborted challenge cleanup cannot archive residue (archive runner unavailable); keeping task state"
+      return 1
+    fi
+  fi
+
+  if ! archive_stage_artifacts "$issue" "$slug"; then
+    set_window_attention_state "$win" "needs-user"
+    log_warn "  $issue aborted cleanup could not archive stage artifacts; keeping task state"
+    return 1
+  fi
+
+  # The decision marker is untracked task residue and may be released below.
+  # Preserve the already-decided sibling delivery authority before that
+  # release; the final cleanup guard still re-checks the archived head and
+  # all remaining worktree state.
+  if [[ -z "$pr" ]] && declare -F cleanup_decision_marker_sibling_merged >/dev/null 2>&1 \
+    && cleanup_decision_marker_sibling_merged "$feature_dir/.cleanup-decision.json"; then
+    abandon_issue="$issue"
+  fi
+
+  if [[ "$cleanup_decision_action" == "archive-and-reap" && -d "$wt_dir" ]]; then
+    # HOK-3528: no reset/clean and no stash. Only residue the archive
+    # verifiably holds leaves the worktree; anything written or committed
+    # after the archive snapshot stays where it is and the arm is retained.
+    # safe_remove_* below remains the final guard: it re-reads the dirty
+    # status, is pinned to the archived head, and removes without force.
+    if ! cleanup_release_archived_residue "$issue" "$wt_dir" "$residue_archive"; then
+      set_window_attention_state "$win" "needs-user"
+      log_warn "  $issue aborted challenge cleanup found residue its archive does not hold; keeping worktree and task state"
+      return 1
+    fi
+    archived_head="${CLEANUP_RESIDUE_ARCHIVED_HEAD:-}"
+  fi
+
   local cleanup_rc=0
   local cleanup_outcome=""
   if [[ -n "${cleanup_candidate_json:-}" ]]; then
@@ -16175,16 +16226,8 @@ cleanup_aborted_challenge_arm() {
   else
     CLEANUP_EPISODE_CURRENT_FINGERPRINT=""
   fi
-  # HOK-3312: abandon authority follows the TS decider. A delivered aborted
-  # arm (sibling merged) is granted abandon so the unpublished head goes to
-  # refs/archive/wavemill/<issue> instead of being discarded.
-  local abandon_issue=""
-  if [[ -z "$pr" ]] && declare -F check_challenge_sibling_merged >/dev/null 2>&1 \
-    && check_challenge_sibling_merged "$issue"; then
-    abandon_issue="$issue"
-  fi
   WAVEMILL_CLEANUP_ABANDON_ISSUE="$abandon_issue" \
-    safe_remove_task_worktree_and_branch "$wt_dir" "$task_branch" "$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")" "cleanup_aborted_challenge_arm" "$issue" "" || cleanup_rc=$?
+    safe_remove_task_worktree_and_branch "$wt_dir" "$task_branch" "$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")" "cleanup_aborted_challenge_arm" "$issue" "" "$archived_head" || cleanup_rc=$?
   cleanup_outcome="${WAVEMILL_CLEANUP_OUTCOME:-}"
   CLEANUP_EPISODE_CURRENT_FINGERPRINT=""
   if [[ "$cleanup_rc" -eq 10 ]] || cleanup_outcome_is_retain "$cleanup_outcome"; then
@@ -16197,6 +16240,13 @@ cleanup_aborted_challenge_arm() {
     set_window_attention_state "$win" "needs-user"
     if [[ -n "${cleanup_candidate_json:-}" ]]; then
       cleanup_episode_record_outcome "$issue" "transient" "transient" "$episode_outcome" "$cleanup_candidate_json" "" 2>/dev/null || true
+    fi
+    # The physical guard observed a new cleanup condition after this verdict:
+    # archive-and-reap may have released the captured dirt, while a PR-less
+    # head still needs sibling-delivery authority.  Do not reuse that
+    # pre-release decision on the next pass.
+    if declare -F marker_clear >/dev/null 2>&1; then
+      marker_clear "$feature_dir/${CLEANUP_DECISION_RESULT_MARKER:-.cleanup-decision.json}"
     fi
     log_warn "  $issue aborted challenge cleanup deferred by physical step (${episode_outcome}); next tick retries"
     return 1
@@ -20641,6 +20691,8 @@ monitor_issue_state() {
         return 0
       fi
 
+      local ready_state_dir_path
+      ready_state_dir_path="$(ready_state_dir "${WORKTREE_ROOT}/${SLUG}" "$SLUG")"
       if launch_ready_phase "$ISSUE" "$SLUG" "$title" "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$PR"; then
         launch_rc=0
       else
@@ -21807,6 +21859,8 @@ monitor_issue_state() {
             # own sync-path publication and the HOK-3371 disposition.
             publish_stage_head "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$FEATURE_DIR" "$ISSUE" "review" "review-fix" \
               || log_warn "$ISSUE → review head publication deferred to Ready: ${PUBLISH_STAGE_HEAD_DETAIL:-no detail}"
+            local ready_state_dir_path
+            ready_state_dir_path="$(ready_state_dir "${WORKTREE_ROOT}/${SLUG}" "$SLUG")"
             if launch_ready_phase "$ISSUE" "$SLUG" "$title" "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$pr_number"; then
               local launch_rc=0
             else

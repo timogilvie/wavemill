@@ -12,6 +12,23 @@ Wavemill configuration has two file layers plus environment variables:
 
 `sync-config` writes `.wavemill-config.json` only. It never modifies `.wavemill-config.local.json`.
 
+## Related-Test Runner Limits
+
+The optional `relatedTests` object configures local `tests/run-related.sh`
+execution. `maxLocalTests` defaults to 40 selected entries; above that threshold,
+focused changed tests, preflight, and selected journeys are retained while
+lower-priority transitive `ts-dep` tests are deferred to PR CI. `heavyTestThreshold` defaults to 10 local
+selections; a run at or above it (or any journey run) consumes a heavy-run slot.
+`maxHeavyRuns` defaults to 2 simultaneous heavy runs per repository for the
+current OS user. `lockWaitSeconds`
+defaults to 1800 seconds for worktree ownership and heavy-slot admission.
+Coordination is per-user by design (the mill runs under one account): its
+state lives in owner-only directories under `$TMPDIR` (or
+`/tmp/wavemill-related-tests-<uid>` when `TMPDIR` is unset), so worktrees of
+the same user share the cap and no other user can reach the result handoff. Repository
+settings can be overridden in `.wavemill-config.local.json`, following the
+normal deep-merge precedence above.
+
 ## Precedence at Runtime
 
 At runtime, Wavemill loads config in this order:

@@ -384,10 +384,11 @@ if [[ "$(native_terminal_failure_next_action review-no-output)" == *"stronger re
 else
   fail "review-no-output next action missing"
 fi
-if [[ "$(native_terminal_failure_next_action coding-exited-without-result)" == *"durable commits preserved"* ]]; then
-  pass "coding-exited-without-result next action points at durable commits"
+if [[ "$(native_terminal_failure_next_action coding-exited-without-result)" == *"coding agent settled without recording a terminal result"* ]] \
+  && [[ "$(native_terminal_failure_next_action coding-exited-without-result)" != *"durable commits preserved"* ]]; then
+  pass "coding-exited-without-result guidance makes no unsupported preservation claim"
 else
-  fail "coding-exited-without-result next action missing"
+  fail "coding-exited-without-result guidance is not evidence-neutral"
 fi
 
 # ── End-to-end: terminal record preserves the typed handoff evidence ──────────

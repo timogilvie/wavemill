@@ -165,6 +165,50 @@ async function main(): Promise<void> {
     }
   }
 
+  // HOK-3528: supplemental cleanup-path incident evidence lives in its
+  // incident folder so it can coexist with the canonical dirty-cleanup class
+  // fixture while still replaying the failure/escalation chain.
+  {
+    const fixturePath = join(REAL_FIXTURES_DIR, 'hok3528-dirty-reap', 'incident.json');
+    if (existsSync(fixturePath)) {
+      runs += 1;
+      try {
+        const result = await runRealFixture(fixturePath);
+        if (!result.ok || !result.recovery || result.recovery.outcome !== 'escalated') {
+          const reason = !result.ok ? result.reason ?? 'assertion failed' : `expected recovery escalation, got ${result.recovery?.outcome ?? 'no recovery result'}`;
+          failures.push({ fixture: 'hok3528-dirty-reap/incident.json', reason });
+          console.error(`  FAIL  hok3528-dirty-reap/incident.json — ${reason}`);
+        } else {
+          passed += 1;
+          console.log(`  PASS  hok3528-dirty-reap/incident.json — final=${result.cycle.finalLifecycle} recovery=${result.recovery.outcome}`);
+        }
+      } catch (err: unknown) {
+        failures.push({ fixture: 'hok3528-dirty-reap/incident.json', reason: err instanceof Error ? err.message : String(err) });
+        console.error(`  FAIL  hok3528-dirty-reap/incident.json — ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
+
+  // HOK-3528: the converted monitor timeline verifies the recovery incident;
+  // this companion replay executes the actual aborted-arm cleanup seam with a
+  // dirty-tree archive case. It must retain on archive failure and must close
+  // the writer before archiving/resetting, so it fails if cleanup reintroduces
+  // the same-pass destructive reap from the recorded incident.
+  {
+    runs += 1;
+    const cleanupReplay = join(FIXTURES_DIR, '..', '..', 'aborted-challenge-cleanup.test.sh');
+    const cleanupFixture = join(REAL_FIXTURES_DIR, 'hok3528-dirty-reap', 'incident.json');
+    try {
+      execFileSync('bash', [cleanupReplay, cleanupFixture], { encoding: 'utf8', stdio: 'pipe' });
+      passed += 1;
+      console.log('  PASS  hok3528-dirty-reap/cleanup-replay — fixture requires escalation retention and later durable archive');
+    } catch (err: unknown) {
+      const detail = err instanceof Error ? err.message : String(err);
+      failures.push({ fixture: 'hok3528-dirty-reap/cleanup-replay', reason: detail });
+      console.error(`  FAIL  hok3528-dirty-reap/cleanup-replay — ${detail}`);
+    }
+  }
+
   // HOK-3382: the hung-harness replay must retry through the controller,
   // attribute the failure to the harness, and never write a model-fault row.
   {
