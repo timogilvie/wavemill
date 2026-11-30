@@ -781,6 +781,16 @@ cleanup_decision_marker_action() {
   jq -r '.detail.action // empty' "$marker" 2>/dev/null || printf '\n'
 }
 
+# The physical cleanup step must use the same delivered-sibling evidence as
+# the terminal-cleanup decider. Re-querying the state after the primary is
+# reaped can lose that evidence and turn an approved archive-and-reap into an
+# indefinite retain_unpublished loop.
+cleanup_decision_marker_sibling_merged() {
+  local marker="$1"
+  [[ -f "$marker" ]] || return 1
+  jq -e '.detail.decision.siblingPrState == "MERGED"' "$marker" >/dev/null 2>&1
+}
+
 # cleanup_decision_marker_retention_reason <marker>
 # Maps the TS decider's `refusalReason` to the shell retention classification
 # (retain_dirty / retain_unpublished / retain_closed_unmerged /
@@ -830,6 +840,14 @@ cleanup_decision_launch_job() {
 
   if ! marker_is_stale "$marker" "$head_sha"; then
     action="$(cleanup_decision_marker_action "$marker")"
+    # A retained aborted challenge arm must be re-evaluated because its
+    # sibling can merge without changing this arm's head.  An
+    # archive-and-reap verdict, however, has not yet performed its archive:
+    # consume it once and let the physical cleanup invalidate it if it retains
+    # the arm afterwards.
+    if [[ "$role" == "aborted-arm" && "$action" == "retain" ]]; then
+      action=""
+    fi
     if [[ -n "$action" ]]; then
       monitor_async_job_stat cleanup-decision consumed
       printf '%s\n' "$action"
