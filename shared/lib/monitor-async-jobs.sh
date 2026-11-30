@@ -845,7 +845,6 @@ cleanup_decision_launch_job() {
     # a sibling merge cannot leave an unpublished arm held behind a cached
     # pre-merge decision.
     if [[ "$role" == "aborted-arm" && "$action" == "retain" ]]; then
-      marker_clear "$marker"
       action=""
     fi
     if [[ -n "$action" ]]; then
