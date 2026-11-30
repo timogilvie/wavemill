@@ -13100,6 +13100,10 @@ review_result_summary() {
         "verdict=" + (($review.verdict // "missing") | tostring),
         "iterations=" + (($review.iterations // "missing") | tostring),
         "blockers=" + (($raw // "missing") | tostring),
+        (if (($review.findings // []) | type) == "array" then
+          [$review.findings[]? | (.message // .description // empty) | strings | select(length > 0)]
+          | if length > 0 then "findings=" + join("; ") else empty end
+        else empty end),
         (if (($review.dismissedBlockers // []) | length) > 0 then
           "dismissedBlockers=" + (($review.dismissedBlockers | length) | tostring)
           + ", effectiveBlockers=" + (
@@ -13173,6 +13177,54 @@ record_review_pr_reconciliation() {
 
   write_stage_result "$feature_dir" "review" "running" "$current_agent" "$model" \
     "PR #$pr_number exists, but no review verdict is recorded; re-review required" "$artifacts_json"
+  return 1
+}
+
+# Apply the single review-readiness refusal path before publication and at
+# Ready. A refusal never authorizes a PR; disposition remains owned by the
+# existing review-gate remediation policy.
+handle_review_gate_refusal() {
+  local issue="$1" slug="$2" title="$3" wt_dir="$4" branch="$5" base_branch="$6" state_dir="$7" pr_number="${8:-}"
+  local review_summary disposition current_agent current_head pr_context
+  review_summary="$(review_result_summary "$state_dir")"
+  disposition="$(review_gate_decide_disposition "$state_dir")"
+  current_agent="$(pass_task_field "$issue" agent)"
+  current_head="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || echo "")"
+  pr_context=""
+  [[ -z "$pr_number" ]] || pr_context=" for PR #$pr_number"
+
+  case "$disposition" in
+    code-failure)
+      [[ -z "$pr_number" ]] || strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
+      agent_remediation_deliver "$state_dir" "$issue" \
+        "$state_dir/.review-gate-remediation.json" \
+        "Review found issues that can be fixed: $review_summary. Review the findings and correct the issues." \
+        "$(review_gate_dedup_key "$state_dir")" \
+        --expires-on "head,operator-event,review-artifact" || true
+      log_error "  $issue: review found code-failure; remediation sent to agent"
+      ;;
+    retryable)
+      # Preserve the recovery launch result: 6 means the recovery was accepted
+      # and the monitor must not turn it into a failed Ready transition.
+      local recovery_rc=0
+      relaunch_review_after_infra_recovery "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$pr_number" "$state_dir" || recovery_rc=$?
+      return "$recovery_rc"
+      ;;
+    terminal)
+      [[ -z "$pr_number" ]] || strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
+      escalate_operator_attention "$state_dir" policy-terminal "$disposition" \
+        "Review verdict does not pass readiness gate${pr_context} ($review_summary). Configuration or policy review required." \
+        --head "$current_head" --expires-on "head,operator-event,review-artifact" --review-artifact || true
+      log_error "  $issue: refusing review publication${pr_context}; $review_summary (terminal)"
+      ;;
+    *)
+      [[ -z "$pr_number" ]] || strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
+      write_stage_result "$state_dir" "review" "failed" "$current_agent" "" \
+        "Review verdict does not pass readiness gate${pr_context} ($review_summary). Unknown remediation disposition '${disposition:-<empty>}'; investigate review-gate-remediation-cli." \
+        "$(jq -cn --argjson pr "${pr_number:-null}" '{type:"review",verdict:"fail"} + (if $pr == null then {} else {prNumber:$pr} end) + {failureKind:"review-gate-unknown-disposition"}')"
+      log_error "  $issue: refusing review publication${pr_context}; unknown disposition '${disposition:-<empty>}'"
+      ;;
+  esac
   return 1
 }
 
@@ -13864,56 +13916,8 @@ launch_ready_phase() {
   fi
 
   if ! review_result_passes_ready_gate "$state_dir"; then
-    local review_summary disposition
-    review_summary="$(review_result_summary "$state_dir")"
-
-    # ONE DISPOSITION for all review refusals (HOK-2890)
-    disposition=$(review_gate_decide_disposition "$state_dir")
-
-    case "$disposition" in
-      code-failure)
-        # Remediable scope violations, verification failures → deliver to agent
-        strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
-        agent_remediation_deliver "$feature_dir" "$issue" \
-          "$state_dir/.review-gate-remediation.json" \
-          "Review found issues that can be fixed: $review_summary. Review the findings and correct the issues." \
-          "$(review_gate_dedup_key "$state_dir")" \
-          --expires-on "head,operator-event,review-artifact" || true
-        log_error "  $issue: review found code-failure; remediation sent to agent"
-        return 1
-        ;;
-      retryable)
-        # Transient infrastructure failures → relaunch review
-        relaunch_review_after_infra_recovery "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$pr_number" "$state_dir"
-        return $?
-        ;;
-      terminal)
-        # Config errors, policy violations → operator attention. The review
-        # gate's disposition IS the typed FailureClass (HOK-2890); pass it
-        # through as the policy-terminal basis (HOK-3360).
-        strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
-        local _ready_gate_head
-        _ready_gate_head=$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || echo "")
-        escalate_operator_attention "$state_dir" policy-terminal "$disposition" \
-          "Review verdict does not pass readiness gate for PR #$pr_number ($review_summary). Configuration or policy review required." \
-          --head "$_ready_gate_head" --expires-on "head,operator-event,review-artifact" --review-artifact || true
-        log_error "  $issue: refusing ready phase; $review_summary (terminal)"
-        return 1
-        ;;
-      *)
-        # An unknown disposition token (empty string, future enum value, or
-        # mangled CLI output) must never silently fall through past the review
-        # gate. Per HOK-3176 an unclassified failure is retryable by default:
-        # record the failed review stage result and let the next tick
-        # re-decide; the review-gate CLI is not a page on its own (HOK-3360).
-        strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
-        write_stage_result "$state_dir" "review" "failed" "$current_agent" "" \
-          "Review verdict does not pass readiness gate for PR #$pr_number ($review_summary). Unknown remediation disposition '${disposition:-<empty>}'; investigate review-gate-remediation-cli." \
-          "$(jq -cn --argjson pr "$pr_number" '{type:"review",verdict:"fail",prNumber:$pr,failureKind:"review-gate-unknown-disposition"}')"
-        log_error "  $issue: refusing ready phase; unknown disposition '${disposition:-<empty>}' from review-gate CLI"
-        return 1
-        ;;
-    esac
+    handle_review_gate_refusal "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$state_dir" "$pr_number"
+    return $?
   fi
 
   if [[ "$(post_pr_reconciliation_enabled "$wt_dir")" == "true" ]]; then
@@ -21773,6 +21777,22 @@ monitor_issue_state() {
           # harness fault: it retries through the bounded `review-pr-open`
           # bucket and pages only on exhaustion; it never sets `error`.
           if [[ -z "$pr_number" && "$review_status" == "completed" ]]; then
+            if ! review_result_passes_ready_gate "$FEATURE_DIR"; then
+              set_task_phase "$ISSUE" "review"
+              title=$(pass_task_field "$ISSUE" title)
+              if [[ -z "$title" ]]; then
+                issue_json=$(cat "/tmp/${SESSION}-${ISSUE}-issue.json" 2>/dev/null || echo "{}")
+                title=$(echo "$issue_json" | jq -r '.title // "Task"' 2>/dev/null || echo "Task")
+              fi
+              handle_review_gate_refusal "$ISSUE" "$SLUG" "$title" "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$FEATURE_DIR" "" || true
+              if operator_escalation_has_marker "$FEATURE_DIR"; then
+                set_window_attention_state "$WIN" "needs-user"
+              else
+                set_window_attention_state "$WIN" "clear"
+              fi
+              active_count=$((active_count + 1))
+              return 0
+            fi
             local pr_open_head pr_open_gate pr_open_title
             pr_open_head="$(git -C "${WORKTREE_ROOT}/${SLUG}" rev-parse HEAD 2>/dev/null || true)"
             pr_open_gate="$(bounded_retry_gate "$FEATURE_DIR" "review-pr-open" "$pr_open_head" 5)"

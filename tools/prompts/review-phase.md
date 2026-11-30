@@ -6,7 +6,7 @@ The implementation is complete. Your job is to review it and write the PR descri
 
 ### Your Responsibilities
 
-1. **Run self-review tool** (up to 3 iterations):
+1. **Run self-review tool** (3 ordinary finding/fix iterations, plus at most one verification-only invocation):
    IMPORTANT: Run from your current directory (the worktree). Do NOT change directories.
    IMPORTANT: This tool calls the Claude API and takes 2-5 minutes. Configure your tool's built-in timeout (for Claude Code's Bash tool: `timeout: 600000` — 600000 ms = 10 minutes) so the call is not killed at the default cap. Do NOT prefix the command with the external `timeout` binary — it is not installed by default on macOS and will fail with `command not found: timeout`.
    npx tsx {{TOOLS_DIR}}/review-changes.ts {{BASE_BRANCH}} --json --operating-mode {{OPERATING_MODE}}{{REVIEWER_MODEL_ARG}}
@@ -46,7 +46,19 @@ The implementation is complete. Your job is to review it and write the PR descri
    - If the guard exits 2, scope could not be verified (tool/git failure — infrastructure, not a violation): capture the guard's stderr, note "review scope unverified (infrastructure)" in the commit message body and PR body, and proceed with the commit. Do not treat exit 2 as a scope violation.
    - If the guard exits 3, scope passed but no PR exists yet for this branch (the normal pre-PR state, not a violation): proceed exactly as for exit 0.
    - Commit fixes: git commit -m "fix: Address self-review findings (iteration N)"
-   - Re-run the review tool (step 1)
+   - Re-run the review tool (step 1) after each targeted fix, until the verdict
+     is ready or three ordinary finding/fix iterations have run.
+   - If ordinary iteration 3 returns blockers, do not record that result as
+     final if you commit a targeted fix for any finding. After the commit and
+     scope check, run exactly one verification-only invocation against that
+     committed head. Do not make further fixes or start another review loop
+     after this invocation. Record its actual structured verdict and counts. If
+     it is `ready`, use that result as final; if it is `not_ready`, stop with the
+     truthful unresolved findings. If the invocation errors, preserve its
+     failure category and error details using the existing error contract.
+   - If iteration 3 returns blockers and no targeted fix is committed (for
+     example, the findings are dismissed with evidence), record that actual
+     final result; do not run a verification-only invocation.
 
 3. **Write the PR title and body.** Do NOT run `gh pr create` or `gh pr edit`, and do NOT push the branch. The mill publishes your commits and opens the PR with its own credentials once you record the review result in step 4.
    The title is `{{ISSUE}}: <concise summary>`.
@@ -79,10 +91,11 @@ The implementation is complete. Your job is to review it and write the PR descri
 
 4. **Record final review evidence and the PR description** in `{{FEATURE_DIR}}/.review-result.json`.
    Use `tools/stage-result-cli.ts` to update the review stage with explicit final self-review outcome fields. `status: "completed"` only means the review phase finished and recorded its PR description; it does not mean the review passed. Always record `prTitle` and `prBody` (steps 3) in the artifacts; the mill opens the PR from them.
-   - If the final run exited 0 with verdict `ready` and zero blockers, record `exitCode: 0`, `verdict: "ready"`, `iterations: <count>`, `blockerCount: 0`, and `warningCount`.
-   - If the final run exited 1, record `exitCode: 1`, `verdict: "not_ready"`, `iterations`, `blockerCount`, and `warningCount`. Report the verdict and counts truthfully — never report zero blockers to force readiness.
+   - If the final run exited 0 with verdict `ready` and zero blockers, record `exitCode: 0`, `verdict: "ready"`, `iterations: <total invocation count, including verification-only>`, `blockerCount: 0`, and `warningCount`.
+   - If the final run exited 1, record `exitCode: 1`, `verdict: "not_ready"`, `iterations: <total invocation count, including verification-only>`, `blockerCount`, and `warningCount`. Report the verdict and counts truthfully — never report zero blockers to force readiness.
    - If you disproved blockers (step 2), additionally record `dismissedBlockers`: an array with one entry per dismissed blocker, each `{location, category, description, justification, evidence}`. `justification` is REQUIRED and must be non-empty; `evidence` should cite the verification command you ran. Keep `blockerCount` as the raw count — the orchestrator's ready gate derives the effective (undismissed) count from these entries and passes when every raw blocker is validly dismissed.
    - If the final run exited 2, record `exitCode: 2`, `verdict: "error"`, `iterations`, `blockerCount: 0`, `warningCount: 0`, `reviewToolError`, and `diagnostics`.
+   - PR title/body are supporting artifact data only; their presence or a completed review status never authorizes publication. The mill admits publication only when its structured readiness predicate passes.
    - If the final review JSON contains a `failureCategory`, you MUST record it verbatim in the artifacts (and `reviewToolError` when present). The orchestrator uses `failureCategory` to decide whether a failed review is retryable infrastructure (e.g. `review-scope-unverifiable`) rather than a genuine defect — dropping it stalls the task permanently.
    Example:
    ```bash
