@@ -20562,6 +20562,48 @@ monitor_issue_state() {
     return 0
   fi
 
+  # Task-level error recovery (HOK-3246, HOK-3527). When a task was marked
+  # `error` but a PR already exists on its branch, clear the error so the
+  # controller keeps advancing through the normal review/ready/tend path.
+  # The status transition from error → active is the single-winner seam:
+  # the next tick sees status=active and skips this block, so the log and
+  # state write fire once per recovery episode, not every pass.
+  #
+  # The recover path (an open PR was found) advances the task; it is safe
+  # to run even while the active stage is running because clearing the
+  # task-level status does not interfere with the stage's own failure
+  # hooks reaching the shared failure policy.
+  #
+  # The park path (no open PR and no cached PR to drive forward) is the
+  # one HOK-3459's stage-running guard targets: wait for the stage's
+  # terminal hooks before parking. A cached PR that is no longer
+  # `current-open` (already merged or closed) falls through so the
+  # normal merged/closed-PR handling below can still reap the task.
+  if [[ "$task_status" == "error" ]]; then
+    if check_pr_exists "$BRANCH"; then
+      local recovered_pr
+      recovered_pr=$(find_pr_for_branch "$BRANCH")
+      if [[ -n "$recovered_pr" ]]; then
+        PR="$recovered_pr"
+        PR_BY_ISSUE["$ISSUE"]="$recovered_pr"
+        log "status" "$ISSUE → Found PR #$recovered_pr for errored task (updating state)"
+        save_task_state "$ISSUE" "$SLUG" "$BRANCH" "$WT_DIR" "$recovered_pr" "active" "$current_agent"
+        set_task_phase "$ISSUE" "review"
+        set_window_attention_state "$WIN" "needs-user"
+        active_count=$((active_count + 1))
+        return 0
+      fi
+    fi
+    if [[ -z "$PR" ]]; then
+      current_phase=$(get_task_phase "$ISSUE")
+      if [[ "$(read_stage_status "$FEATURE_DIR" "${current_phase:-coding}" 2>/dev/null || true)" != "running" ]]; then
+        set_window_attention_state "$WIN" "needs-user"
+        active_count=$((active_count + 1))
+        return 0
+      fi
+    fi
+  fi
+
   # Check if PR exists
   if [[ -z "$PR" ]]; then
     PR="$(find_pr_for_branch "$BRANCH")"
@@ -20723,24 +20765,6 @@ monitor_issue_state() {
       # Resolve current phase from controller-owned stage state
       local resolved_phase
       resolved_phase=$(resolve_phase "$FEATURE_DIR")
-
-      # Let terminal agent hooks on the active stage reach the shared failure
-      # policy before task-level error handling can park the task.
-      if [[ "$task_status" == "error" && "$(read_stage_status "$FEATURE_DIR" "$current_phase" 2>/dev/null || true)" != "running" ]]; then
-        if check_pr_exists "$BRANCH"; then
-          local recovered_pr
-          recovered_pr=$(find_pr_for_branch "$BRANCH")
-          if [[ -n "$recovered_pr" ]]; then
-            PR_BY_ISSUE["$ISSUE"]="$recovered_pr"
-            log "status" "$ISSUE → Found PR #$recovered_pr for errored task (updating state)"
-            save_task_state "$ISSUE" "$SLUG" "$BRANCH" "$WT_DIR" "$recovered_pr" "active" "$current_agent"
-            set_task_phase "$ISSUE" "review"
-          fi
-        fi
-        set_window_attention_state "$WIN" "needs-user"
-        active_count=$((active_count + 1))
-        return 0
-      fi
 
       case "$current_phase" in
         routing)
