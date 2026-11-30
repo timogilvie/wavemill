@@ -15883,7 +15883,7 @@ cleanup_quarantined_no_pr_challenge_arm() {
 cleanup_aborted_challenge_arm() {
   local issue="$1" slug="${2:-}" reason="${3:-challenge aborted}"
   local win target_gone wt_dir task_branch state_branch pr feature_dir
-  local cleanup_candidate_json cleanup_decision_action=""
+  local cleanup_candidate_json cleanup_decision_action="" abandon_issue=""
   local decision_rc=0 residue_archive="" archived_head=""
 
   [[ -z "$slug" ]] && slug=$(pass_task_field "$issue" slug)
@@ -16003,6 +16003,15 @@ cleanup_aborted_challenge_arm() {
     return 1
   fi
 
+  # The decision marker is untracked task residue and may be released below.
+  # Preserve the already-decided sibling delivery authority before that
+  # release; the final cleanup guard still re-checks the archived head and
+  # all remaining worktree state.
+  if [[ -z "$pr" ]] && declare -F cleanup_decision_marker_sibling_merged >/dev/null 2>&1 \
+    && cleanup_decision_marker_sibling_merged "$feature_dir/.cleanup-decision.json"; then
+    abandon_issue="$issue"
+  fi
+
   if [[ "$cleanup_decision_action" == "archive-and-reap" && -d "$wt_dir" ]]; then
     # HOK-3528: no reset/clean and no stash. Only residue the archive
     # verifiably holds leaves the worktree; anything written or committed
@@ -16023,14 +16032,6 @@ cleanup_aborted_challenge_arm() {
     CLEANUP_EPISODE_CURRENT_FINGERPRINT="$(printf '%s' "$cleanup_candidate_json" | jq -r '.fingerprint // empty' 2>/dev/null || true)"
   else
     CLEANUP_EPISODE_CURRENT_FINGERPRINT=""
-  fi
-  # HOK-3312: take delivery authority from the cleanup-decision marker that
-  # selected this action. The primary can have been reaped since that decision,
-  # so independently re-querying its state here can lose the merged sibling.
-  local abandon_issue=""
-  if [[ -z "$pr" ]] && declare -F cleanup_decision_marker_sibling_merged >/dev/null 2>&1 \
-    && cleanup_decision_marker_sibling_merged "$feature_dir/.cleanup-decision.json"; then
-    abandon_issue="$issue"
   fi
   WAVEMILL_CLEANUP_ABANDON_ISSUE="$abandon_issue" \
     safe_remove_task_worktree_and_branch "$wt_dir" "$task_branch" "$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")" "cleanup_aborted_challenge_arm" "$issue" "" "$archived_head" || cleanup_rc=$?

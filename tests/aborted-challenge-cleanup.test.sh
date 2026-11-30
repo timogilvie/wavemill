@@ -530,7 +530,7 @@ archive_stage_artifacts() {
   esac
   return 0
 }
-# Injection point 2a: the release has run, the final guard has not started.
+# Injection point 2a: the archive has run, before verified residue release.
 cleanup_decision_marker_sibling_merged() {
   [[ "$TEST_CASE" == "head-change-after-release" ]] || return 1
   [[ -f "$CASE_DIR/late-head" ]] || late_commit
@@ -665,14 +665,14 @@ assert_retained dirt-after-release
 [[ "$output" == *"late_untracked=late untracked output"* && "$output" == *$'wt_status<<\n?? late-output.txt\n>>'* ]] \
   || real_fail dirt-after-release "a file written during final verification was not retained"
 
-# 5. Head change after the release, with abandon authority (merged sibling):
-#    without the archived-head pin the guard would push this head to
-#    refs/archive and delete the branch. It must retain instead.
+# 5. Head change after the archive, with abandon authority (merged sibling):
+#    the verified release must retain it before the final guard could push
+#    a head the archive does not hold.
 output="$(run_real_cleanup_case head-change-after-release)"
 assert_pass1_held head-change-after-release
 assert_retained head-change-after-release
 late_head="$(sed -n 's/^late_head=//p' <<<"$output")"
-[[ -n "$late_head" && "$output" == *"branch_head=$late_head"* && "$output" == *"archive_ref="$'\n'* && "$output" == *"local_head_changed"* ]] \
+[[ -n "$late_head" && "$output" == *"branch_head=$late_head"* && "$output" == *"archive_ref="$'\n'* && "$output" == *"head moved after the archive"* ]] \
   || real_fail head-change-after-release "a head that moved after the archive was abandoned instead of retained"
 
 # 6. A path staged and then edited again: the archive holds only its worktree
