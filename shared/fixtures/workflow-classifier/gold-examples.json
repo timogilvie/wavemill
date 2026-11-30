@@ -1,4 +1,6 @@
-[
+{
+  "provenance": "Tim's 150 labeled Gold set from the HOK-3486 sheet; snapshot checked in for workflow-classifier few-shot retrieval.",
+  "examples": [
   {
     "issueId": "HOK-1071",
     "title": "Visual changes to Proposal page",
@@ -1050,3 +1052,4 @@
     "workflow": "decompose"
   }
 ]
+}

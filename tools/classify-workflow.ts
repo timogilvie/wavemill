@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { callLLM } from '../shared/lib/llm-cli.ts';
 import { getIssue } from '../shared/lib/linear.ts';
 import { createGitRepoProbe, predictTouchSet } from '../shared/lib/touch-set-predictor.ts';
-import { appendWorkflowDecision, classifyWorkflow, loadWorkflowExamplePool, workflowInputsHash, WORKFLOW_CLASSIFIER_VERSION, type WorkflowDecision, type WorkflowInputs } from '../shared/lib/workflow-classifier.ts';
+import { appendWorkflowDecision, classifyWorkflow, readWorkflowDecisions, loadWorkflowExamplePool, workflowInputsHash, WORKFLOW_CLASSIFIER_VERSION, type WorkflowDecision, type WorkflowInputs } from '../shared/lib/workflow-classifier.ts';
 
 const issueId = process.argv[2];
 if (!issueId) throw new Error('usage: classify-workflow.ts <issue-id> [repo-dir]');
@@ -44,6 +44,13 @@ const inputs: WorkflowInputs = {
 };
 const examplesPath = fileURLToPath(new URL('../shared/fixtures/workflow-classifier/gold-examples.json', import.meta.url));
 const decisionsPath = process.env.WAVEMILL_WORKFLOW_DECISIONS_FILE ?? resolve(homedir(), '.wavemill/workflow-decisions/decisions.jsonl');
+const inputsHash = workflowInputsHash(inputs);
+const existing = readWorkflowDecisions(decisionsPath).find((row) => row.issueId.toUpperCase() === inputs.issueId.toUpperCase()
+  && row.inputsHash === inputsHash && row.classifierVersion === WORKFLOW_CLASSIFIER_VERSION);
+if (existing) {
+  process.stdout.write(`${JSON.stringify(existing)}\n`);
+  process.exit(0);
+}
 const examples = loadWorkflowExamplePool(examplesPath, decisionsPath);
 const result = await classifyWorkflow(inputs, examples, async (prompt) => {
   const response = await callLLM(prompt, { taskType: 'classify', repoDir, cwd: repoDir, timeout: 90_000, retry: true, maxRetries: 1 });
@@ -53,7 +60,7 @@ const decision: WorkflowDecision = {
   schemaVersion: 1,
   issueId: inputs.issueId,
   classifierVersion: WORKFLOW_CLASSIFIER_VERSION,
-  inputsHash: workflowInputsHash(inputs),
+  inputsHash,
   inputs,
   proposal: result.proposal,
   provenance: result.provenance,

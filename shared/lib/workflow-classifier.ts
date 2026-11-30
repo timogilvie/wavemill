@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { compileSchemaValidator, loadPrecompiledValidator, WORKFLOW_DECISION_AJV_OPTIONS, type SchemaValidatorFunction } from './schema-validators.ts';
+import { acquireStateLockSync, releaseStateLock } from './state-lock.ts';
 
 export const WORKFLOW_CLASSIFIER_VERSION = 'workflow-classifier-v0.1';
 export const WORKFLOWS = ['direct', 'standard', 'investigate', 'interactive', 'operate', 'decompose'] as const;
@@ -36,6 +38,17 @@ export interface WorkflowDecision {
   proposal: WorkflowProposal;
   provenance: { kind: 'model' | 'hard-rule' | 'fallback'; rule?: string; diagnostic?: string };
   resolution?: { choice: Workflow; source: 'override' | 'accepted'; actor: string; recordedAt: string; originalProposal: WorkflowProposal };
+}
+
+const workflowDecisionSchemaPath = new URL('../schemas/workflow-decision.schema.json', import.meta.url).pathname;
+let workflowDecisionValidator: SchemaValidatorFunction | undefined;
+function validateWorkflowDecision(value: unknown): boolean {
+  if (!workflowDecisionValidator) {
+    const schemaText = readFileSync(workflowDecisionSchemaPath, 'utf8');
+    workflowDecisionValidator = loadPrecompiledValidator('workflow-decision', schemaText, WORKFLOW_DECISION_AJV_OPTIONS, 'ajv/dist/2020')
+      ?? compileSchemaValidator(JSON.parse(schemaText), WORKFLOW_DECISION_AJV_OPTIONS, 'ajv/dist/2020');
+  }
+  return workflowDecisionValidator(value);
 }
 
 export const WORKFLOW_DEFINITIONS: Record<Workflow, string> = {
@@ -105,6 +118,7 @@ export function parseWorkflowProposal(value: unknown): WorkflowProposal {
 }
 
 export function isWorkflowDecision(value: unknown): value is WorkflowDecision {
+  if (!validateWorkflowDecision(value)) return false;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const row = value as Partial<WorkflowDecision>;
   const inputs = row.inputs as WorkflowInputs | undefined;
@@ -143,8 +157,9 @@ export function readWorkflowDecisions(path: string): WorkflowDecision[] {
 
 export function loadGoldWorkflowExamples(path: string): WorkflowExample[] {
   const parsed = JSON.parse(readFileSync(path, 'utf8')) as unknown;
-  if (!Array.isArray(parsed)) throw new Error('gold workflow example snapshot must be an array');
-  return parsed.filter((row): row is WorkflowExample => Boolean(row && typeof row === 'object'
+  const examples = Array.isArray(parsed) ? parsed : (parsed as { examples?: unknown })?.examples;
+  if (!Array.isArray(examples)) throw new Error('gold workflow example snapshot must contain an examples array');
+  return examples.filter((row): row is WorkflowExample => Boolean(row && typeof row === 'object'
     && typeof (row as WorkflowExample).issueId === 'string'
     && typeof (row as WorkflowExample).title === 'string'
     && typeof (row as WorkflowExample).project === 'string'
@@ -155,18 +170,20 @@ export function loadGoldWorkflowExamples(path: string): WorkflowExample[] {
 export function appendWorkflowDecision(path: string, decision: WorkflowDecision): void {
   if (!isWorkflowDecision(decision)) throw new Error('invalid workflow decision record');
   mkdirSync(dirname(path), { recursive: true });
-  const existing = readWorkflowDecisions(path);
-  const sameKey = existing.filter((row) => row.issueId === decision.issueId && row.inputsHash === decision.inputsHash && row.classifierVersion === decision.classifierVersion);
-  if (decision.resolution) {
-    const previousResolution = sameKey.at(-1)?.resolution;
-    if (previousResolution?.choice === decision.resolution.choice && previousResolution.source === decision.resolution.source) return;
-  } else {
-    if (sameKey.length > 0) return;
-    const priorHumanLabel = latestWorkflowDecisions(existing)
-      .find((row) => row.issueId.toUpperCase() === decision.issueId.toUpperCase())?.resolution;
-    if (priorHumanLabel) decision = { ...decision, resolution: priorHumanLabel };
-  }
-  appendFileSync(path, `${JSON.stringify(decision)}\n`, { encoding: 'utf8', mode: 0o600 });
+  const lock = acquireStateLockSync(path, { timeoutMs: 5_000, purpose: 'workflow-decision-append' });
+  try {
+    const existing = readWorkflowDecisions(path);
+    const sameKey = existing.filter((row) => row.issueId === decision.issueId && row.inputsHash === decision.inputsHash && row.classifierVersion === decision.classifierVersion);
+    if (decision.resolution) {
+      const previousResolution = sameKey.at(-1)?.resolution;
+      if (previousResolution?.choice === decision.resolution.choice && previousResolution.source === decision.resolution.source) return;
+    } else {
+      if (sameKey.length > 0) return;
+      const priorHumanLabel = latestWorkflowDecisions(existing).find((row) => row.issueId.toUpperCase() === decision.issueId.toUpperCase())?.resolution;
+      if (priorHumanLabel) decision = { ...decision, resolution: priorHumanLabel };
+    }
+    appendFileSync(path, `${JSON.stringify(decision)}\n`, { encoding: 'utf8', mode: 0o600 });
+  } finally { releaseStateLock(lock); }
 }
 
 export function latestWorkflowDecisions(records: WorkflowDecision[]): WorkflowDecision[] {

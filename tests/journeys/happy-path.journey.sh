@@ -20,11 +20,17 @@ export FAKE_AGENT_SCRIPT_DIR
 FAKE_AGENT_SCRIPT_DIR="$(cd "$(dirname "$0")/fixtures/happy-path/fake-agent" && pwd)"
 journey_init happy-path
 fakes_linear_add_issue "$ISSUE" "Add journey output file" Todo
+journey_write_monitor_env
+workflow_decisions="$JOURNEY_TMP/workflow-decisions.jsonl"
+printf '%s\n' "{\"schemaVersion\":1,\"issueId\":\"$ISSUE\",\"classifierVersion\":\"journey\",\"inputsHash\":\"$(printf '%064d' 0)\",\"inputs\":{\"issueId\":\"$ISSUE\",\"title\":\"Add journey output file\",\"description\":\"\",\"project\":\"journey\"},\"proposal\":{\"workflow\":\"direct\",\"confidence\":0.9,\"reason\":\"Known small change.\"},\"provenance\":{\"kind\":\"model\"}}" > "$workflow_decisions"
+printf 'WAVEMILL_WORKFLOW_DECISIONS_FILE=%q\n' "$workflow_decisions" >> "$MONITOR_ENV"
 
 journey_start_monitor
 journey_set_tick_budget 60
 # The operator picks the first backlog task, as from the mill prompt.
 journey_wait_until "$ISSUE" 5  "backlog offers $ISSUE" journey_backlog_offers "$ISSUE"
+workflow_visible() { grep -q 'workflow: direct (90%)' "$JOURNEY_TMP/logs/monitor.out" 2>/dev/null; }
+journey_wait_until "$ISSUE" 5 "workflow proposal appears in the picker" workflow_visible
 journey_command "select 1"
 
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
