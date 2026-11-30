@@ -33,7 +33,6 @@ mill_log_count() {
 held_count() { mill_log_count "$ISSUE cleanup held"; }
 held_at_least() { (( $(held_count) >= $1 )); }
 ticks_passed() { (( $(journey_tick) >= $1 )); }
-ready_published() { [[ "$(jq -r '.state // empty' "$(journey_feature_dir "$ISSUE")/.ready-tend-handoff.json" 2>/dev/null)" == "ready-published" ]]; }
 
 journey_wait_until "$ISSUE" 5  "task launched into planning" phase_is planning
 journey_wait_until "$ISSUE" 8  "review launched"             phase_is review
@@ -43,10 +42,13 @@ wt="$(journey_task_field "$ISSUE" worktree)"
 wt="${wt:-$WORKTREE_ROOT/$slug}"
 
 # Uncommitted work appears in the worktree after Ready passed and before tend
-# merges: the PR is delivered, the worktree is not safe to delete.
-journey_wait_until "$ISSUE" 20 "ready published to tend" ready_published
-printf 'not committed anywhere\n' > "$wt/operator-notes.txt"
-journey_wait_until "$ISSUE" 15 "PR merged by tend" journey_pr_merged
+# merges: the PR is delivered, the worktree is not safe to delete. The harness
+# runs tend in the same step that first sees the ready handoff, so the work is
+# left from its before-first-tend hook; a wait on the handoff state can miss it.
+leave_uncommitted_work() { printf 'not committed anywhere\n' > "$wt/operator-notes.txt"; }
+JOURNEY_BEFORE_FIRST_TEND=leave_uncommitted_work
+journey_wait_until "$ISSUE" 30 "PR merged by tend" journey_pr_merged
+journey_assert "the uncommitted work was in place before the merge" test -f "$wt/operator-notes.txt"
 
 journey_wait_until "$ISSUE" 10 "cleanup held for the uncommitted work" held_at_least 1
 first_hold_tick="$(journey_tick)"
