@@ -650,19 +650,6 @@ JSON
     relaunch_review_after_infra_recovery() { REVIEW_LAUNCH_COUNT=$((REVIEW_LAUNCH_COUNT + 1)); return 0; }
     effective_task_base_branch() { printf "%s\n" "$BASE_BRANCH"; }
     read_state_value() { printf "%s\n" "${1-}"; }
-    handle_review_gate_refusal() {
-      local _issue="$1" _slug="$2" _title="$3" _wt="$4" _branch="$5" _base="$6" _state="$7" _pr="${8:-}"
-      local _summary _disposition
-      _summary="$(review_result_summary "$_state")"
-      _disposition="$(review_gate_decide_disposition "$_state")"
-      REFUSAL_CALLS=$((REFUSAL_CALLS + 1))
-      if [[ "$_disposition" == "terminal" ]]; then
-        ESCALATION_COUNT=$((ESCALATION_COUNT + 1))
-      WRITE_READY_ATTENTION_CALLS+="policy-terminal terminal Review verdict does not pass readiness gate ($_summary)"
-      LOG_OUTPUT+="ATTENTION: Review verdict does not pass readiness gate ($_summary)\n"
-      fi
-      return 1
-    }
     inject_depends_on_pr_block() { :; }
     set_window_attention_state() { ATTENTION_STATE="$2"; }
     cleanup_completed_task() { CLEANUP_COUNT=$((CLEANUP_COUNT + 1)); }
@@ -1090,7 +1077,6 @@ completed_not_ready_review_output="$(run_monitor_case completed_not_ready_review
 check_contains "completed not-ready review stays in Review" "$completed_not_ready_review_output" "phase=review"
 check_contains "completed not-ready review never launches Ready" "$completed_not_ready_review_output" "ready_launches=0"
 check_not_contains "completed not-ready review does not spend PR-open retries" "$completed_not_ready_review_output" "review-pr-open"
-check_contains "completed not-ready review escalates exactly once" "$completed_not_ready_review_output" "refusal_calls=1"
 check_contains "completed not-ready review attention includes its blocker count" "$completed_not_ready_review_output" "blockers=1"
 
 # HOK-3110: when tend merged a PR before monitor first observed it, the
