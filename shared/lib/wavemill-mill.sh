@@ -1696,6 +1696,13 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
       CANDIDATES="$UNBLOCKED"
     fi
 
+    # Prepare proposals asynchronously for the visible startup candidates.
+    # This never waits for the model and does not change selection eligibility.
+    while IFS='|' read -r _wf_issue _wf_slug _wf_title _wf_area _wf_score _wf_blocked; do
+      [[ -n "$_wf_issue" ]] || continue
+      workflow_classifier_prepare "$_wf_issue" "$_wf_title" "${PROJECT_NAME:-}" 2>/dev/null || true
+    done < <(printf '%s\n' "$CANDIDATES" | head -12)
+
     if [[ -n "$DRIFT_SUBSYSTEMS" ]]; then
       echo ""
       echo "  Warning: Subsystem docs stale ($DRIFT_SUBSYSTEMS) - press d to refresh"
@@ -1801,6 +1808,7 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
         fi
       fi
     fi
+    echo "Workflow label: type 'workflow <ID> <label>' before selection."
     SELECTED_EOF=false
     read -r SELECTED || SELECTED_EOF=true
 
@@ -1845,6 +1853,20 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
         log "info" "Split accepted. Re-fetching backlog..."
       else
         log_error "Failed to split $split_request"
+      fi
+      refresh_startup_candidates
+      echo ""
+      continue
+    fi
+
+    if [[ "$SELECTED" =~ ^[wW]orkflow[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]+(direct|standard|investigate|interactive|operate|decompose)[[:space:]]*$ ]]; then
+      workflow_issue="${BASH_REMATCH[1]}"
+      workflow_label="${BASH_REMATCH[2]}"
+      echo ""
+      if _with_timeout 30 wavemill_run_tool "workflow-decision.ts" override "$workflow_issue" "$workflow_label"; then
+        log "info" "Workflow choice recorded. Refreshing picker..."
+      else
+        log_error "No workflow proposal found for $workflow_issue or the label could not be recorded"
       fi
       refresh_startup_candidates
       echo ""
@@ -1959,6 +1981,13 @@ declare -A TASK_REVIEW_MODE_BY_ISSUE
 
 
 if (( ${#TASKS[@]} > 0 )); then
+  # Capture the launch-time human label for shadow evaluation. A prior picker
+  # override is immutable; accept-current leaves it untouched.
+  for t in "${TASKS[@]}"; do
+    IFS='|' read -r ISSUE _ <<<"$t"
+    [[ -n "$ISSUE" ]] && _with_timeout 10 wavemill_run_tool "workflow-decision.ts" accept-current "$ISSUE" >/dev/null 2>&1 || true
+  done
+
   # Pre-allocate migration numbers for parallel work
   # Fetch first so we scan the latest state of the base branch (not stale local files)
   if [[ "$DRY_RUN" == "true" ]]; then

@@ -745,6 +745,25 @@ test_render_launch_set_header_emitted_once() {
   check_eq "Next tasks header suppressed with include_header=false" "0" "$(grep -c '^Next tasks:' <<<"$output_without" || true)"
 }
 
+test_render_workflow_decision_sidecar() {
+  local output decisions queue_plan candidates
+  decisions="$TEST_TMP/workflow-decisions.jsonl"
+  printf '%s\n' '{"schemaVersion":1,"issueId":"HOK-700","proposal":{"workflow":"direct","confidence":0.87,"reason":"Known, narrow change."},"resolution":{"choice":"standard"}}' > "$decisions"
+  candidates='HOK-700|workflow-task|Workflow task|core|90|0'
+  queue_plan='{"availableNow":["HOK-700"],"queuedAfterDependencies":[],"avoidRunningTogether":[],"sharedSurfaceConflicts":[],"needsTriage":[]}'
+  output=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" CANDIDATES="$candidates" QUEUE_PLAN="$queue_plan" WAVEMILL_WORKFLOW_DECISIONS_FILE="$decisions" bash -lc '
+    set -euo pipefail
+    source "$FUNCTIONS_FILE"
+    _with_timeout() { shift; "$@"; }
+    GROUPED_DISPLAY=""
+    GROUPED_SELECT_FROM=""
+    render_launch_set_picker "$QUEUE_PLAN" "$CANDIDATES" 1 "[]" 999 false false "" true
+    printf "%s\n---SELECT---\n%s\n" "$GROUPED_DISPLAY" "$GROUPED_SELECT_FROM"
+  ')
+  check_contains "picker shows workflow confidence, resolution and reason" "$output" "workflow: direct (87%) · Tim: standard · Known, narrow change."
+  check_contains "workflow annotation preserves six-field selection row" "$output" $'---SELECT---\nHOK-700|workflow-task|Workflow task|core|90|0'
+}
+
 test_scoring_boosts_focus_and_near_milestones() {
   local output first second
   output=$(REPO_DIR="$REPO_DIR" bash -lc '
@@ -1261,6 +1280,7 @@ test_render_launch_set_names_in_flight_pr
 test_render_launch_set_marks_touch_set_unknown
 test_render_launch_set_height_budget_drops_held_before_launch
 test_render_launch_set_header_emitted_once
+test_render_workflow_decision_sidecar
 test_render_launch_set_holds_oversized_task
 test_render_launch_set_shows_accepted_split
 test_render_launch_set_without_size_holds_is_unchanged
