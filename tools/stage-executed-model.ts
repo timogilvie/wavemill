@@ -79,6 +79,10 @@ runTool({
       }
       process.exit(1);
     }
-    console.log(JSON.stringify({ source: resolved.evidenceSource, model: resolved.executedModel }));
+    console.log(JSON.stringify({
+      source: resolved.evidenceSource,
+      model: resolved.executedModel,
+      status: resolved.evidenceStatus,
+    }));
   },
 });
