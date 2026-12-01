@@ -42,7 +42,11 @@ The implementation is complete. Your job is to review it and write the PR descri
    - Make targeted fixes only — do not refactor unrelated code
    - Run the review scope guard immediately before committing:
      `npx tsx {{TOOLS_DIR}}/check-review-scope.ts --repo-dir .`
-   - If the guard exits 1, do not commit a refused path. Restore each refused staged or working-tree path (`git restore --staged --worktree -- <path>`, or delete it when it is a new untracked file; the guard prints the exact commands) and re-run the guard; once it passes, commit the remaining in-scope fixes. Record every refused path as a finding in the review result, `{"category":"scope-violation","offendingPath":"<path>","message":"<why the change needs it>"}`, with verdict `not_ready`, and finish the review normally — the mill returns the task to coding with those paths. A refused path that is already in committed history cannot be restored in place: record the same finding and finish with verdict `not_ready`. No review commit may be created while the guard refuses it, and never end the review without writing its result.
+   - If the guard exits 1, do not commit a refused path. Restore each refused staged or working-tree path (`git restore --staged --worktree -- <path>`, or delete it when it is a new untracked file; the guard prints the exact commands) and re-run the guard; once it passes, commit the remaining in-scope fixes. Record every refused path as a finding in the review result. Build the findings array as:
+     ```bash
+     SCOPE_FINDINGS_JSON='[{"category":"scope-violation","offendingPath":"<path>","message":"<why the change needs it>"}]'
+     ```
+     Use `not_ready` verdict and finish the review normally — the mill returns the task to coding with those paths. A refused path that is already in committed history cannot be restored in place: record the same finding and finish with verdict `not_ready`. No review commit may be created while the guard refuses it, and never end the review without writing its result.
    - If the guard exits 2, scope could not be verified (tool/git failure — infrastructure, not a violation): capture the guard's stderr, note "review scope unverified (infrastructure)" in the commit message body and PR body, and proceed with the commit. Do not treat exit 2 as a scope violation.
    - If the guard exits 3, scope passed but no PR exists yet for this branch (the normal pre-PR state, not a violation): proceed exactly as for exit 0.
    - Commit fixes: git commit -m "fix: Address self-review findings (iteration N)"
