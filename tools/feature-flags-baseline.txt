@@ -143,6 +143,7 @@ WAVEMILL_MONITOR_ASYNC_JOBS_LOADED  # plumbing: internal mill variable (HOK-3235
 WAVEMILL_MONITOR_ENV_PATH  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_MONITOR_PASS_WARN_MS  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_MONITOR_PID  # plumbing: internal mill variable (HOK-3235 baseline seed)
+WAVEMILL_MONITOR_RESTART_LIMIT  # plumbing: runtime constant, monitor supervisor restart budget per run (HOK-3526)
 WAVEMILL_MONITOR_SOURCE_ONLY  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_MONITOR_SPAWN_TALLY  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_NATIVE_CERTIFICATION_ROOT  # plumbing: internal mill variable (HOK-3235 baseline seed)
