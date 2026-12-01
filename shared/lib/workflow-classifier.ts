@@ -80,8 +80,7 @@ export function retrieveNearestExamples(inputs: WorkflowInputs, examples: Workfl
     for (const word of query) if (words.has(word)) overlap++;
     const score = overlap / Math.max(1, Math.sqrt(query.size * words.size));
     return { example, score };
-  }).filter(({ score }) => score > 0)
-    .sort((a, b) => b.score - a.score || a.example.issueId.localeCompare(b.example.issueId));
+  }).sort((a, b) => b.score - a.score || a.example.issueId.localeCompare(b.example.issueId));
   const picked: WorkflowExample[] = [];
   const counts = new Map<Workflow, number>();
   for (const { example } of scored) {

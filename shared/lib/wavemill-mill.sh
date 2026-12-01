@@ -1718,7 +1718,7 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
     # This never waits for the model and does not change selection eligibility.
     while IFS='|' read -r _wf_issue _wf_slug _wf_title _wf_area _wf_score _wf_blocked; do
       [[ -n "$_wf_issue" ]] || continue
-      workflow_classifier_prepare "$_wf_issue" "$_wf_title" "${PROJECT_NAME:-}" 2>/dev/null || true
+      workflow_classifier_prepare "$_wf_issue" "$_wf_title" "${PROJECT_NAME:-}" "$_wf_slug" 2>/dev/null || true
     done < <(printf '%s\n' "$CANDIDATES" | head -12)
 
     if [[ -n "$DRIFT_SUBSYSTEMS" ]]; then

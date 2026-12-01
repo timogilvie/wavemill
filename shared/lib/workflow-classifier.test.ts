@@ -21,6 +21,12 @@ test('nearest examples are deterministic and bounded; prompt omits direct launch
   assert.doesNotMatch(prompt, /Low-risk enough|never-direct list|predicted touch set at most|CI workflow files/i);
 });
 
+test('nearest examples retain deterministic labeled context for a no-overlap task', () => {
+  const selected = retrieveNearestExamples({ ...task, title: 'Quantum lattice calibration', description: 'Calibrate a flux lattice.', project: 'research' }, examples, 12);
+  assert.deepEqual(selected.map((example) => example.issueId), ['HOK-2', 'HOK-3']);
+  assert.doesNotMatch(buildWorkflowPrompt(task, selected), /Labeled examples:\n\n\(none\)/);
+});
+
 test('workflow prompt definitions retain two sentences per workflow', () => {
   for (const definition of Object.values(WORKFLOW_DEFINITIONS)) {
     assert.equal((definition.match(/[.!?](?:\s|$)/g) ?? []).length, 2, definition);
