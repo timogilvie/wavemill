@@ -55,40 +55,48 @@ bash "$REPO_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
   exit 1
 }
 
-# HOK-3526 replay: the recorded failed backstage-health lock release exits a
-# monitor process.  The next supervised poll must run to completion without
-# operator intervention.  This test is absent on the base (which has no
-# supervisor), so it demonstrates the incident's failing and repaired paths.
-lock_release_detail="$(jq -r '.failure.detail' "$INCIDENT_FIXTURE")"
-[[ "$lock_release_detail" == *"backstage-health.json.lock"* ]] || {
-  echo "FAIL: HOK-3526 fixture does not describe the recorded lock release" >&2
-  exit 1
-}
+# HOK-3526 replay: drive the recorded lock-release failure through the real
+# backstage-health writer.  Its best-effort boundary must let the monitor poll
+# complete, so the supervisor does not need to relaunch it.
 cat > "$TMP_DIR/lock-release-monitor.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+source "$REPLAY_REPO/shared/lib/wavemill-common.sh"
+fixture="$INCIDENT_FIXTURE"
 count_file="$(dirname "$0")/lock-release-monitor-count"
 count=0
 [[ ! -f "$count_file" ]] || count="$(cat "$count_file")"
 count=$((count + 1))
 printf '%s\n' "$count" > "$count_file"
-if (( count == 1 )); then
-  printf 'state_mutate: failed to release lock: %s/backstage-health.json.lock\n' "$(dirname "$count_file")" >&2
-  exit 1
-fi
+detail="$(jq -r '.failure.detail' "$fixture")"
+recorded_status="$(jq -r '.incident.metadata.monitorExitStatus' "$fixture")"
+lock_name="$(jq -r '.incident.metadata.lockPath | split("/") | last' "$fixture")"
+[[ "$detail" == *"$lock_name"* && "$recorded_status" == "1" ]] || exit 2
+state_mutate() {
+  mkdir -p "${1}.lock"
+  printf '{"pid":123,"purpose":"incident-replay"}\n' > "${1}.lock/owner.json"
+  printf 'state_mutate: failed to release lock: %s\n' "${1}.lock" >&2
+  return "$recorded_status"
+}
+wavemill_write_backstage_service_health "$(dirname "$count_file")/backstage-health.json" monitor healthy "$detail" 0 "" "123" "2026-11-28T17:27:37Z" 1
 printf 'monitor poll completed after lock-release failure\n'
 EOF
 chmod +x "$TMP_DIR/lock-release-monitor.sh"
-lock_release_output="$(WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_BASE_SECONDS=0 \
+lock_release_output="$(REPLAY_REPO="$REPO_DIR" INCIDENT_FIXTURE="$INCIDENT_FIXTURE" \
+WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_BASE_SECONDS=0 \
 WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_CAP_SECONDS=0 \
 bash "$REPO_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
   supervisor-test "$TMP_DIR/lock-release-monitor.sh" "$TMP_DIR/monitor.env" 2>&1)"
-[[ "$(cat "$TMP_DIR/lock-release-monitor-count")" == "2" ]] || {
-  echo "FAIL: failed lock-release monitor was not restarted" >&2
+[[ "$(cat "$TMP_DIR/lock-release-monitor-count")" == "1" ]] || {
+  echo "FAIL: failed lock-release health write restarted the monitor" >&2
   exit 1
 }
-[[ "$lock_release_output" == *"monitor exited unexpectedly with status 1"* ]] || {
-  echo "FAIL: failed lock-release monitor exit was not supervised" >&2
+[[ "$lock_release_output" == *"Backstage monitor health write failed (non-critical)"* ]] || {
+  echo "FAIL: failed lock-release health write was not contained" >&2
+  exit 1
+}
+[[ "$lock_release_output" == *"monitor poll completed after lock-release failure"* ]] || {
+  echo "FAIL: monitor did not continue after the fixture failure" >&2
   exit 1
 }
 

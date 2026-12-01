@@ -272,4 +272,11 @@ assert_contains "health write consumes the failed release" "$health_error" "non-
 assert_contains "health write logs the lock path" "$health_error" "$HEALTH_FILE.lock"
 assert_contains "health write logs available owner metadata" "$health_error" '"purpose":"health-test"'
 
+# Health file initialization is part of the same best-effort telemetry
+# boundary: a non-critical directory/write failure must not escape callers.
+wavemill_init_backstage_health_file() { return 1; }
+init_error="$(wavemill_write_backstage_service_health "$HEALTH_FILE" monitor healthy "poll" 0 "" "123" "$(old_iso 1)" 1 2>&1)"
+assert_contains "health initialization failure is non-critical" "$init_error" "non-critical"
+assert_contains "health initialization failure logs the lock path" "$init_error" "$HEALTH_FILE.lock"
+
 echo "backstage tend watchdog tests passed"

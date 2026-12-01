@@ -3021,8 +3021,12 @@ wavemill_write_backstage_service_health() {
   if [[ "$instance_count" =~ ^[0-9]+$ ]]; then
     instance_count_json="$instance_count"
   fi
-  wavemill_init_backstage_health_file "$path"
   lock_path="${path}.lock"
+  if ! wavemill_init_backstage_health_file "$path"; then
+    printf 'Backstage %s health write failed (non-critical): lock=%s owner=unavailable error=health initialization failed\n' \
+      "$service" "$lock_path" >&2
+    return 0
+  fi
   error_file="$(mktemp "${TMPDIR:-/tmp}/wavemill-health-write.XXXXXX")" || error_file="/dev/null"
   if state_mutate "$path" '
     .updatedAt = $updatedAt
