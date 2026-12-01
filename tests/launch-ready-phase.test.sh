@@ -90,7 +90,10 @@ extract_function "$MONITOR_SCRIPT_FILE" "review_result_infra_failure" >> "$LAUNC
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_failure_category" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_review_head_sha" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_decide_disposition" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_gate_dedup_key" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_record_obligations" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_result_has_fixable_blockers" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_scope_stop_evidence" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "stage_result_field" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_infra_recovery_category_label" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_infra_recovery_next_action" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "recovery_contract_json" >> "$LAUNCH_FUNC_FILE"
@@ -686,6 +689,7 @@ EOF
       printf -v WRITE_STAGE_CALLS "%s%s|%s|%s|%s|%s|%s|%s\n" \
         "$WRITE_STAGE_CALLS" "${1-}" "${2-}" "${3-}" "${4-}" "${5-}" "${6-}" "${7-}"
     }
+    set_task_phase() { printf -v WRITE_STAGE_CALLS "%sphase:%s=%s\n" "$WRITE_STAGE_CALLS" "${1-}" "${2-}"; }
     write_stage_result_with_history() {
       write_stage_result "$@"
       if [[ "${2-}" == "review" ]]; then
@@ -1509,12 +1513,17 @@ check_contains "running preserved infra verdict increments infra retry" "$output
 
 # HOK-2889 (other direction): a plain not_ready with no failure category is a
 # genuine review failure and must refuse without any infra retry.
+# HOK-3547: its blocker is a fixable code/test finding, so it fails the review
+# stage for the bounded return to coding instead of paging the operator.
 output="$(run_launch_case review_not_ready_no_category)"
-check_contains "plain not_ready refuses ready" "$output" "rc=1"
+check_contains "plain not_ready refuses ready (recovery accepted)" "$output" "rc=6"
 check_contains "plain not_ready does not launch review" "$output" "review_launch_calls=0"
 check_not_contains "plain not_ready does not increment infra retry" "$output" "infra_retry_count=1"
-check_contains "plain not_ready writes readiness attention" "$output" "Review verdict does not pass readiness gate"
+check_contains "plain not_ready fails the review stage" "$output" "|review|failed|"
+check_contains "plain not_ready routes the blocker to coding" "$output" "review-blocking-finding"
+check_contains "plain not_ready hands the task back to the review phase" "$output" "=review"
 check_contains "plain not_ready marks failed verdict" "$output" "verdictState=failed"
+check_not_contains "plain not_ready raises no policy attention" "$output" "Review verdict does not pass readiness gate"
 
 # HOK-2932: a completed not_ready artifact whose only blocker is auditably
 # dismissed (non-blank justification) passes the ready gate — the ready phase
@@ -1528,9 +1537,9 @@ check_not_contains "dismissed blockers pass does not relaunch review" "$output" 
 # HOK-2932 fail-closed: a dismissal with a blank justification is rejected and
 # the artifact still refuses readiness like any other unresolved blocker.
 output="$(run_launch_case dismissed_blockers_invalid)"
-check_contains "invalid dismissal refuses ready" "$output" "rc=1"
+check_contains "invalid dismissal refuses ready (recovery accepted)" "$output" "rc=6"
 check_contains "invalid dismissal does not launch review" "$output" "review_launch_calls=0"
-check_contains "invalid dismissal writes readiness attention" "$output" "Review verdict does not pass readiness gate"
+check_contains "invalid dismissal routes the blocker to coding" "$output" "review-blocking-finding"
 check_contains "invalid dismissal marks failed verdict" "$output" "verdictState=failed"
 
 output="$(run_launch_case ready_label_failure)"

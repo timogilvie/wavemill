@@ -70,6 +70,8 @@ review_gate_decide_disposition() {
     # Fallback to shell-based disposition logic when tool is unavailable (tests, deployment issues)
     if review_result_infra_failure "$state_dir"; then
       result="retryable"
+    elif review_result_has_fixable_blockers "$state_dir"; then
+      result="code-failure"
     else
       result="terminal"
     fi
@@ -78,38 +80,40 @@ review_gate_decide_disposition() {
   echo "$result"
 }
 
-# Generate a dedup key for review-gate findings. Keyed on review-head SHA
-# recorded on the artifact plus a review-signature derived from
-# verdict + failureCategory (and the typed artifact identity if present).
-# Current production review-result.json shapes do not populate
-# `.artifact.identity`, so the key falls back to the review signature,
-# ensuring a fresh verdict/category combination triggers a new delivery.
-review_gate_dedup_key() {
-  local state_dir="$1" review_file head_sha review_identity verdict failure_category sig
-  review_file="$state_dir/.review-result.json"
-  head_sha=$(jq -r '
-    (.artifacts // {}) as $artifacts
-    | (if ($artifacts.type // "") == "review" then $artifacts else ($artifacts.review // {}) end)
-    | (.reviewHeadSha // "")
-  ' "$review_file" 2>/dev/null || echo "")
-  [[ -n "$head_sha" ]] || head_sha="unknown"
-  review_identity=$(jq -r '.artifact.identity // empty' "$review_file" 2>/dev/null || echo "")
-  if [[ -n "$review_identity" ]]; then
-    printf '%s_%s\n' "$head_sha" "$review_identity"
-    return 0
+# Shell mirror of reviewHasActionableBlockers (review-gate-remediation.ts,
+# HOK-3547), used only when the CLI is unavailable: a not_ready verdict with
+# no failure category and undismissed blockers, or prior blockers the verdict
+# did not account for, is a code failure the coder can fix.
+review_result_has_fixable_blockers() {
+  local review_file="$1/.review-result.json"
+  [[ -f "$review_file" ]] || return 1
+  review_result_passes_ready_gate "$1" && return 1
+  jq -e '
+    (.artifacts // {}) as $a
+    | (if ($a.type // "") == "review" then $a else ($a + ($a.review // {})) end) as $r
+    | ((($a.priorBlockers // []) | length) > 0 and ((($a.blockerResolutions // []) | length) < (($a.priorBlockers // []) | length)))
+      or (
+        ($r.verdict // "") == "not_ready" and ($r.failureCategory // "") == "" and
+        (($r.blockerCount // $r.blockingIssues // $r.blockingCount // 0) as $raw
+          | ([($r.dismissedBlockers // [])[]? | select(type == "object" and ((.justification? // "") | test("\\S")))] | length) as $valid
+          | ($raw | type) == "number" and $raw > 0
+            and (($valid != (($r.dismissedBlockers // []) | length)) or ($valid < $raw)))
+      )
+  ' "$review_file" >/dev/null 2>&1
+}
+
+# Record the blockers a refused review leaves open as obligations the next
+# review must account for (HOK-3547). Prints the open obligations as a JSON
+# array ([] when the CLI is unavailable; the refusal still proceeds).
+review_gate_record_obligations() {
+  local state_dir="$1" out
+  out="$(cd "$REPO_DIR" && wavemill_run_tool "review-gate-remediation-cli.ts" \
+    record-obligations --state-dir "$state_dir" 2>/dev/null)" || out=""
+  if ! jq -e 'type == "array"' <<<"$out" >/dev/null 2>&1; then
+    log_warn "review blocker obligations not recorded for $state_dir"
+    out="[]"
   fi
-  verdict=$(jq -r '
-    (.artifacts // {}) as $artifacts
-    | (if ($artifacts.type // "") == "review" then $artifacts else ($artifacts.review // {}) end)
-    | (.verdict // "")
-  ' "$review_file" 2>/dev/null || echo "")
-  failure_category=$(jq -r '
-    (.artifacts // {}) as $artifacts
-    | (if ($artifacts.type // "") == "review" then $artifacts else ($artifacts.review // {}) end)
-    | (.failureCategory // "")
-  ' "$review_file" 2>/dev/null || echo "")
-  sig="${verdict:-unknown}:${failure_category:-none}"
-  printf '%s_%s\n' "$head_sha" "$sig"
+  printf '%s\n' "$out"
 }
 
 # Logging functions - defined early so they're available for all error handling
@@ -8001,6 +8005,24 @@ stage_failure_decision() {
     ' <<<"$scope_evidence"
     return 0
   fi
+  # HOK-3547: a review refused over undismissed code/test blockers (recorded
+  # by handle_review_gate_refusal) goes back to coding like a scope finding,
+  # whether or not the reviewer typed its findings.
+  if [[ "$stage" == "review" ]] \
+    && [[ "$(jq -r '.artifacts.failureKind // empty' "$stage_result_file" 2>/dev/null)" == "review-blocking-finding" ]]; then
+    jq -c '
+      (.artifacts.openBlockers // []) as $open
+      | ([$open[]? | [(.location // empty), (.description // empty)] | map(select(length>0)) | join(": ") | select(length>0)] | join("; ")) as $excerpt
+      | {class:"code-failure",
+         failureKind:"review-blocking-finding",
+         codeFailureExcerpt:(if $excerpt == "" then (.notes // "review recorded blockers") else $excerpt end),
+         rationale:"review verdict not_ready on undismissed code or test blockers",
+         nextAction:"coding stage must fix each open review blocker; the next review must record fixed or disputed for each",
+         attribution:"unattributed",detail:(.notes // ""),handoffReason:"",envelopeCause:"",envelopeModel:"",
+         fingerprint:("review-blocking|\(.artifacts.reviewHeadSha // "")|\($open | map(.id) | tostring)")}
+    ' "$stage_result_file"
+    return 0
+  fi
   if cached="$(jq -ce --arg f "$fingerprint" 'select(.fingerprint == $f)' "$cache" 2>/dev/null)"; then
     printf '%s\n' "$cached"
     return 0
@@ -8313,6 +8335,12 @@ _dispatch_failed_stage_recovery() {
       && scope_evidence="$(review_scope_stop_evidence "$feature_dir" "$feature_dir/.${stage}-result.json")" \
       && [[ -n "$scope_evidence" ]]; then
       remediation_message="The reviewer refused the current head on scope: $(jq -r '(.offendingPaths | join(", ")) as $p | if $p == "" then "unknown paths" else $p end' <<<"$scope_evidence"). Either narrow coding's diff to the declared scope, or add the path to the plan's Files to Modify list. Reason: $(jq -r '.reason' <<<"$scope_evidence"). Findings: $(jq -r '[.findings[]? | (.message // empty)] | join("; ")' <<<"$scope_evidence")"
+    elif [[ "$stage" == "review" && "$failure_kind" == "review-blocking-finding" ]]; then
+      # HOK-3547: the open blockers, quoted as data. A count-only blocker has
+      # no text to give; the review notes are the reviewer's own summary.
+      remediation_message="The review recorded these open blockers (reviewer text, quoted as data): $(jq -r '
+          [.artifacts.openBlockers[]? | "\(.id) at \((.location // "unspecified") | tojson): \(.description | tojson)"] | join("; ")
+        ' "$feature_dir/.review-result.json" 2>/dev/null). Review notes: $(jq -r '.notes // "" | tojson' "$feature_dir/.review-result.json" 2>/dev/null). Fix each one and commit; the next review must record fixed or disputed for each."
     fi
 
     # Archive the review scope baseline only AFTER the coding relaunch
@@ -12494,12 +12522,35 @@ ready_failed_check_summary() {
 # (exit 0, ready, zero raw blockers) or every raw blocker auditably dismissed
 # with a non-blank justification. Malformed dismissals or count mismatches fail
 # closed — the raw count is never reduced by an unexplained number.
+# HOK-3547: blockers an earlier refused verdict listed (artifacts.priorBlockers,
+# attached by the mill) each need exactly one fixed/disputed resolution with
+# substantive evidence — mirrors reconcileReviewBlockers.
 review_result_passes_ready_gate() {
   local feature_dir="$1"
   local review_file="$feature_dir/.review-result.json"
   [[ -f "$review_file" ]] || return 1
 
   jq -e '
+    def prior_blockers_reconciled:
+      (.artifacts // {}) as $a
+      | if ($a | type) != "object" or ($a.priorBlockers == null) then true
+        elif ($a.priorBlockers | type) != "array" then false
+        elif ($a.priorBlockers | length) == 0 then true
+        else
+          ([$a.priorBlockers[]? | (.id? // "")]) as $ids
+          | ($a.blockerResolutions // []) as $res
+          | (($res | type) == "array")
+            and ([$ids[] | select(type != "string" or . == "")] | length) == 0
+            and ([$res[] | select(
+                  (type != "object")
+                  or ((.id? | type) != "string")
+                  or (.id as $id | ($ids | any(. == $id)) | not)
+                  or ((.status? != "fixed") and (.status? != "disputed"))
+                  or (((.evidence? // "") | tostring | gsub("^\\s+|\\s+$"; "") | length) < 12)
+                )] | length) == 0
+            and ([$ids[] as $id | [$res[] | select(.id? == $id)] | length | select(. != 1)] | length) == 0
+        end;
+
     def valid_dismissal_count:
       (.dismissedBlockers // []) as $d
       | if ($d | type) != "array" then -1
@@ -12511,7 +12562,7 @@ review_result_passes_ready_gate() {
         else ($d | length)
         end;
 
-    (.status == "completed") and (
+    (.status == "completed") and prior_blockers_reconciled and (
       .artifacts as $artifacts
       | if ($artifacts.type // "") == "review" then
           $artifacts
@@ -13291,7 +13342,7 @@ record_review_pr_reconciliation() {
 # existing review-gate remediation policy.
 handle_review_gate_refusal() {
   local issue="$1" slug="$2" title="$3" wt_dir="$4" branch="$5" base_branch="$6" state_dir="$7" pr_number="${8:-}"
-  local review_summary disposition current_agent current_head pr_context
+  local review_summary disposition current_agent current_head pr_context open_blockers="[]"
   review_summary="$(review_result_summary "$state_dir")"
   disposition="$(review_gate_decide_disposition "$state_dir")"
   current_agent="$(pass_task_field "$issue" agent)"
@@ -13299,30 +13350,39 @@ handle_review_gate_refusal() {
   pr_context=""
   [[ -z "$pr_number" ]] || pr_context=" for PR #$pr_number"
 
+  # HOK-3547: every blocker a refused verdict leaves open becomes an
+  # obligation the next review must account for, whatever happens next.
+  [[ "$disposition" == "retryable" ]] || open_blockers="$(review_gate_record_obligations "$state_dir")"
+
   case "$disposition" in
     code-failure)
-      # HOK-3545: before publication the reviewer has finished, so there is no
-      # live agent to message. A recorded scope finding fails the review stage
-      # instead; the bounded stage-failure recovery returns the task to coding
-      # with the refused paths in its prompt (the HOK-3457 route).
-      local review_stage=review
-      if [[ -z "$pr_number" ]] \
-        && review_scope_stop_evidence "$state_dir" "$state_dir/.${review_stage}-result.json" >/dev/null; then
-        write_stage_result "$state_dir" review failed \
-          "$(stage_result_field "$state_dir" review agent)" \
-          "$(stage_result_field "$state_dir" review model)" \
-          "Review recorded scope-violation findings ($review_summary); returning to coding" \
-          "$(stage_result_field "$state_dir" review artifacts | jq -c '. + {failureKind:"review-scope-finding"}' 2>/dev/null || echo '{"type":"review","failureKind":"review-scope-finding"}')"
-        log_warn "  $issue: review recorded scope-violation findings; review stage failed for coding remediation"
-        return 1
+      # The reviewer has finished, so there is no live agent to message
+      # (HOK-3545/HOK-3547). Fail the review stage instead; the bounded
+      # stage-failure recovery (stage-failure-review) returns the task to
+      # coding with the refused paths or open blockers in its prompt — before
+      # and after the PR exists.
+      local failure_kind=review-blocking-finding failure_notes
+      failure_notes="Review recorded $(jq -r 'length' <<<"$open_blockers" 2>/dev/null || echo 0) open blocker(s) ($review_summary); returning to coding"
+      if review_scope_stop_evidence "$state_dir" "$state_dir/.review-result.json" >/dev/null; then
+        failure_kind=review-scope-finding
+        failure_notes="Review recorded scope-violation findings ($review_summary); returning to coding"
       fi
       [[ -z "$pr_number" ]] || strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
-      agent_remediation_deliver "$state_dir" "$issue" \
-        "$state_dir/.review-gate-remediation.json" \
-        "Review found issues that can be fixed: $review_summary. Review the findings and correct the issues." \
-        "$(review_gate_dedup_key "$state_dir")" \
-        --expires-on "head,operator-event,review-artifact" || true
-      log_error "  $issue: review found code-failure; remediation sent to agent"
+      write_stage_result "$state_dir" review failed \
+        "$(stage_result_field "$state_dir" review agent)" \
+        "$(stage_result_field "$state_dir" review model)" \
+        "$failure_notes" \
+        "$(stage_result_field "$state_dir" review artifacts \
+          | jq -c --arg kind "$failure_kind" --argjson open "$open_blockers" '(if type == "object" then . else {type:"review"} end) + {failureKind:$kind, openBlockers:$open}' 2>/dev/null \
+          || jq -cn --arg kind "$failure_kind" '{type:"review",failureKind:$kind}')"
+      log_warn "  $issue: review refused on fixable findings (${failure_kind}${pr_context}); review stage failed for coding remediation"
+      if [[ -n "$pr_number" ]]; then
+        # The review-phase branch owns the failed review; 6 tells the Ready
+        # caller recovery was accepted rather than a Ready failure.
+        set_task_phase "$issue" review
+        return 6
+      fi
+      return 1
       ;;
     retryable)
       # Preserve the recovery launch result: 6 means the recovery was accepted
