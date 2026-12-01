@@ -734,7 +734,7 @@ check_not_contains "PR-less without abandon never archives" "$output" "archive-p
 check_contains "PR-less without abandon guidance names --abandon" "$output" "--abandon --execute"
 
 output="$(run_cleanup_case archive-fails)"
-check_contains "archive failure returns non-zero" "$output" "rc=1"
+check_contains "handled archive refusal does not fail monitor command" "$output" "rc=0"
 check_contains "archive failure stops before tmux/git" "$output" "order=archive;"
 check_contains "archive failure preserves state" "$output" "remove_state_calls=0"
 check_contains "archive failure warns" "$output" "could not archive stage artifacts"

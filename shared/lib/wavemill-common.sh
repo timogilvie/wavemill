@@ -359,7 +359,7 @@ publish_stage_head() {
   local out rc=0 extra_args=()
   PUBLISH_STAGE_HEAD_OUTCOME="" PUBLISH_STAGE_HEAD_REASON="" PUBLISH_STAGE_HEAD_DETAIL=""
   [[ -n "$expected_sha" ]] && extra_args+=(--expected-sha "$expected_sha")
-  out=$(wavemill_run_tool "publish-stage-head.ts" --worktree "$wt_dir" --branch "$branch" \
+  out=$(wavemill_run_tool "publish-stage-head.ts" --worktree="$wt_dir" --branch="$branch" \
     --state-dir "$state_dir" --issue "$issue" --stage "$stage" --kind "$kind" \
     "${extra_args[@]}" 2>/dev/null) || rc=$?
   if [[ -n "$out" ]]; then
@@ -392,7 +392,7 @@ open_task_pr() {
   local out rc=0 extra_args=()
   OPEN_TASK_PR_NUMBER="" OPEN_TASK_PR_OUTCOME="" OPEN_TASK_PR_REASON="" OPEN_TASK_PR_DETAIL=""
   [[ -n "$fallback_title" ]] && extra_args+=(--fallback-title "$fallback_title")
-  out=$(wavemill_run_tool "open-task-pr.ts" --worktree "$wt_dir" --branch "$branch" \
+  out=$(wavemill_run_tool "open-task-pr.ts" --worktree="$wt_dir" --branch="$branch" \
     --base "$base_branch" --state-dir "$state_dir" --issue "$issue" \
     "${extra_args[@]}" 2>/dev/null) || rc=$?
   if [[ -n "$out" ]]; then
@@ -439,7 +439,7 @@ change_identity_fresh() {
   fi
   local out rc=0 extra_args=()
   [[ -n "$evidence_change_id" ]] && extra_args+=(--evidence-change-id "$evidence_change_id")
-  out=$(wavemill_run_tool "change-identity.ts" --worktree "$wt_dir" --base-ref "$base_ref" \
+  out=$(wavemill_run_tool "change-identity.ts" --worktree="$wt_dir" --base-ref "$base_ref" \
     --evidence-head "$evidence_head" --current-head "$current_head" "${extra_args[@]}" 2>/dev/null) || rc=$?
   CHANGE_IDENTITY_REASON=$(printf '%s\n' "$out" | tail -n 1 | jq -r '.reason // empty' 2>/dev/null || true)
   if (( rc == 0 )); then
@@ -733,8 +733,8 @@ archive_stage_artifacts() {
   local issue="$1" slug="$2"
   local wt_dir="${WORKTREE_ROOT}/${slug}"
   [[ -d "$wt_dir" ]] || return 0
-  if ! wavemill_run_tool archive-task-evidence.ts --issue "$issue" --slug "$slug" \
-    --repo-dir "$REPO_DIR" --worktree "$wt_dir" >/dev/null; then
+  if ! wavemill_run_tool archive-task-evidence.ts --issue="$issue" --slug="$slug" \
+    --repo-dir="$REPO_DIR" --worktree="$wt_dir" >/dev/null; then
     log_warn "  $issue cleanup could not archive task evidence; keeping resources"
     return 1
   fi
@@ -2429,18 +2429,20 @@ safe_remove_task_worktree_and_branch() {
       if ! untracked_evidence="$(wavemill_discard_mill_owned_untracked "$wt_dir" --list-evidence)"; then
         log_warn "  Could not read task evidence in worktree: $wt_dir; retained"
         WAVEMILL_CLEANUP_OUTCOME="operation_failed"
+        SAFE_CLEANUP_VERIFICATION_REASON="evidence_archive_failed"
         _wavemill_record_cleanup_decision "operation_failed" "operation_failed" "evidence_archive_failed" "false" "cleanup-decisions" 2>/dev/null || true
         return 20
       fi
       if [[ -n "$untracked_evidence" ]]; then
         evidence_release_list="$(mktemp "${TMPDIR:-/tmp}/wavemill-evidence-release.XXXXXX")" \
           && [[ -n "$issue" ]] \
-          && wavemill_run_tool archive-task-evidence.ts --issue "$issue" --slug "$(basename "$wt_dir")" \
-            --repo-dir "$REPO_DIR" --worktree "$wt_dir" --release-list "$evidence_release_list" >/dev/null \
+          && wavemill_run_tool archive-task-evidence.ts --issue="$issue" --slug="$(basename "$wt_dir")" \
+            --repo-dir="$REPO_DIR" --worktree="$wt_dir" --release-list="$evidence_release_list" >/dev/null \
           || {
             [[ -n "$evidence_release_list" ]] && rm -f "$evidence_release_list"
             log_warn "  Could not archive task evidence before discard: $wt_dir; retained"
             WAVEMILL_CLEANUP_OUTCOME="operation_failed"
+            SAFE_CLEANUP_VERIFICATION_REASON="evidence_archive_failed"
             _wavemill_record_cleanup_decision "operation_failed" "operation_failed" "evidence_archive_failed" "false" "cleanup-decisions" 2>/dev/null || true
             return 20
           }
@@ -2539,8 +2541,8 @@ cleanup_archive_residue_step() {
     log_warn "  $issue archive-residue skipped: wavemill_run_tool unavailable"
     return 1
   fi
-  local -a cmd=(archive-task-residue.ts --issue "$issue" --worktree "$worktree" --repo-dir "$REPO_DIR")
-  [[ -n "$branch" ]] && cmd+=(--branch "$branch")
+  local -a cmd=(archive-task-residue.ts --issue="$issue" --worktree="$worktree" --repo-dir="$REPO_DIR")
+  [[ -n "$branch" ]] && cmd+=(--branch="$branch")
   [[ -n "$base_branch" ]] && cmd+=(--base-branch "$base_branch")
   [[ -n "$pr_number" ]] && cmd+=(--pr-number "$pr_number")
   output="$(wavemill_run_tool "${cmd[@]}" 2>/dev/null)" || rc=$?
@@ -2638,6 +2640,7 @@ cleanup_release_archived_residue() {
 cleanup_completed_task() {
   local issue="$1"
   local slug="$2"
+  local session="${SESSION:-${WAVEMILL_SESSION:-wavemill}}"
   local completion_reason="${3:-}"
   local win="$issue-$slug"
   local release_rc=0
@@ -2751,7 +2754,9 @@ cleanup_completed_task() {
     fi
     set_task_lifecycle_disposition "$issue" "" "verification-required" "archive-stage-artifacts-failed" "cleanup_completed_task" 2>/dev/null || true
     log_warn "  $issue cleanup could not archive stage artifacts; keeping task state"
-    return 1
+    # This expected refusal has been recorded in the cleanup episode. Return
+    # handled success so the monitor does not raise its ERR trap each pass.
+    return 0
   fi
 
   # HOK-3312: pane release is unconditional for terminal tasks. The TS
@@ -2759,7 +2764,7 @@ cleanup_completed_task() {
   # is finished by lifecycle. The shared primitive still returns non-zero on
   # genuine tmux failures (not live-process signals); we log and defer.
   if declare -F wavemill_release_terminal_pane >/dev/null 2>&1; then
-    wavemill_release_terminal_pane "$SESSION" "$issue" "$slug" "${completion_reason:-completed}" "$pr" || release_rc=$?
+    wavemill_release_terminal_pane "$session" "$issue" "$slug" "${completion_reason:-completed}" "$pr" || release_rc=$?
   else
     # Legacy fallback for contexts that source wavemill-common.sh without
     # terminal-reconciler.sh (no archive/record support). HOK-3359: still
@@ -2769,7 +2774,7 @@ cleanup_completed_task() {
     wavemill_cleanup_run stage_agent_teardown "$issue" "$feature_dir" "terminal-cleanup" \
       --worktree "${WORKTREE_ROOT}/${slug}" --no-settle || release_rc=$?
     if [[ "$release_rc" -eq 0 ]]; then
-      rm -f "/tmp/wavemill-${SESSION}-${issue}.hook" 2>/dev/null || true
+      rm -f "/tmp/wavemill-${session}-${issue}.hook" 2>/dev/null || true
     fi
   fi
 
@@ -2802,10 +2807,18 @@ cleanup_completed_task() {
   # (git corruption, tmux crash, remote failure), not a cleanup decision.
   # The task is preserved so the next monitor tick retries.
   if [[ "$cleanup_rc" -eq 20 ]] || cleanup_outcome_is_failed "$cleanup_outcome"; then
+    local cleanup_failure_reason="worktree-or-local-branch-cleanup-failed"
+    [[ "$SAFE_CLEANUP_VERIFICATION_REASON" == "evidence_archive_failed" ]] \
+      && cleanup_failure_reason="archive-stage-artifacts-failed"
     if [[ -n "$cleanup_candidate_json" ]]; then
-      cleanup_episode_record_outcome "$issue" "transient" "operational" "worktree-or-local-branch-cleanup-failed" "$cleanup_candidate_json" "" 2>/dev/null || true
+      cleanup_episode_record_outcome "$issue" "transient" "operational" "$cleanup_failure_reason" "$cleanup_candidate_json" "" 2>/dev/null || true
     fi
-    set_task_lifecycle_disposition "$issue" "" "verification-required" "worktree-or-local-branch-cleanup-failed" "cleanup_completed_task" 2>/dev/null || true
+    set_task_lifecycle_disposition "$issue" "" "verification-required" "$cleanup_failure_reason" "cleanup_completed_task" 2>/dev/null || true
+    if [[ "$SAFE_CLEANUP_VERIFICATION_REASON" == "evidence_archive_failed" ]]; then
+      # Retain and retry through the cleanup episode; this is a handled
+      # evidence refusal, not an unexpected monitor command failure.
+      return 0
+    fi
     return 1
   elif [[ "$cleanup_rc" -ne 0 ]] || cleanup_outcome_is_retain "$cleanup_outcome"; then
     local verification_reason="${SAFE_CLEANUP_VERIFICATION_REASON:-}"
@@ -2879,7 +2892,7 @@ cleanup_completed_task() {
   wavemill_cleanup_run git -C "$REPO_DIR" worktree prune >>"${MILL_LOG_FILE:-/dev/null}" 2>/dev/null || true
   reconciliation_lease_release "${WORKTREE_ROOT}/${slug}/features/${slug}" 2>/dev/null || true
   rm -f "${WORKTREE_ROOT}/${slug}/features/${slug}/.pane-release-blocked.json" 2>/dev/null || true
-  rm -f "/tmp/wavemill-${SESSION}-${issue}.hook" 2>/dev/null || true
+  rm -f "/tmp/wavemill-${session}-${issue}.hook" 2>/dev/null || true
   if [[ -n "$cleanup_candidate_json" ]]; then
     cleanup_episode_record_outcome "$issue" "reaped" "none" "cleanup-complete" "$cleanup_candidate_json" "" 2>/dev/null || true
   fi
@@ -5605,7 +5618,7 @@ phase_config_write_stages() {
   local feature_dir="${1:?phase_config_write_stages requires a feature dir}"
   shift
   wavemill_run_tool "recovery-contract.ts" write \
-    --feature-dir "$feature_dir" --repo "${REPO_DIR:-$PWD}" --json "$@"
+    --feature-dir="$feature_dir" --repo="${REPO_DIR:-$PWD}" --json "$@"
 }
 
 # HOK-3156 fail-closed check: after a challenge arm's route is written, assert

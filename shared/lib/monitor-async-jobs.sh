@@ -722,12 +722,12 @@ launch_route_job_run() {
   stderr_file=$(mktemp 2>/dev/null) || stderr_file=""
   if [[ -n "$stderr_file" ]]; then
     route_json=$(wavemill_run_tool "$TOOLS_DIR/route-task.ts" --json --file "$packet_file" --repo-dir "$REPO_DIR" \
-      --feature-dir "$feature_dir" --issue-id "$issue" --source live --input-kind task-packet "${cost_args[@]}" 2>"$stderr_file") || rc=$?
+      --feature-dir="$feature_dir" --issue-id="$issue" --source live --input-kind task-packet "${cost_args[@]}" 2>"$stderr_file") || rc=$?
     stderr_output=$(cat "$stderr_file" 2>/dev/null || echo "")
     rm -f "$stderr_file"
   else
     route_json=$(wavemill_run_tool "$TOOLS_DIR/route-task.ts" --json --file "$packet_file" --repo-dir "$REPO_DIR" \
-      --feature-dir "$feature_dir" --issue-id "$issue" --source live --input-kind task-packet "${cost_args[@]}") || rc=$?
+      --feature-dir="$feature_dir" --issue-id="$issue" --source live --input-kind task-packet "${cost_args[@]}") || rc=$?
     stderr_output=""
   fi
   if (( rc != 0 )) || ! printf '%s' "$route_json" | jq -e '.planner and .coder and .reviewer' >/dev/null 2>&1; then
@@ -960,7 +960,7 @@ in_flight_touch_set_job_run() {
   local files_json head_after rc=0
   local -a tool_args=(--worktree-dir "$wt_dir" --base-branch "$base_branch" --head-sha "$head_sha" --task-id "$issue" --repo-dir "${REPO_DIR:-$PWD}")
   [[ -n "$phase" ]] && tool_args+=(--phase "$phase")
-  [[ -n "$feature_dir" ]] && tool_args+=(--feature-dir "$feature_dir")
+  [[ -n "$feature_dir" ]] && tool_args+=(--feature-dir="$feature_dir")
 
   files_json=$(wavemill_run_tsx_tool "$TOOLS_DIR/compute-in-flight-touch-set.ts" "${tool_args[@]}") || rc=$?
 

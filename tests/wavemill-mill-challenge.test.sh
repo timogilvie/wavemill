@@ -27,6 +27,16 @@ check_contains() {
   fi
 }
 
+check_contains_either() {
+  local name="$1" haystack="$2" first="$3" second="$4"
+  if [[ "$haystack" == *"$first"* || "$haystack" == *"$second"* ]]; then
+    pass "$name"
+  else
+    echo "    missing: $first or $second"
+    fail "$name"
+  fi
+}
+
 echo "=== Challenge Routing --file Guards ==="
 
 if [[ ! -f "$MILL_SCRIPT" ]]; then
@@ -49,7 +59,9 @@ RUNTIME_BLOCK="$(awk '
 ' "$MONITOR_SCRIPT_FILE")"
 
 if [[ -n "$STARTUP_BLOCK" ]]; then
-  check_contains "startup block includes feature-dir hook" "$STARTUP_BLOCK" 'challenge_args+=(--feature-dir "${WORKTREE_ROOT}/${SLUG}/features/${SLUG}")'
+  check_contains_either "startup block includes feature-dir hook" "$STARTUP_BLOCK" \
+    'challenge_args+=(--feature-dir "${WORKTREE_ROOT}/${SLUG}/features/${SLUG}")' \
+    'challenge_args+=(--feature-dir="${WORKTREE_ROOT}/${SLUG}/features/${SLUG}")'
   check_contains "startup block passes task packet file" "$STARTUP_BLOCK" 'challenge_args+=(--file "/tmp/${SESSION}-${ISSUE}-taskpacket.md")'
   check_contains "startup block resolves challenge task" "$STARTUP_BLOCK" 'resolve-challenge-task.ts'
 else
@@ -241,8 +253,10 @@ if [[ -n "$FINALIZATION_HELPER" ]]; then
   check_contains "finalizer requires expanded artifact" "$FINALIZATION_HELPER" '[[ -f "$feature_dir/.post-expansion-route.json" ]] || return 0'
   check_contains "finalizer reads the persisted challenge intent before rerouting" "$FINALIZATION_HELPER" '(.tasks[$i].challengeExecutionIntent // .tasks[$i].challengeIntent) // empty'
   check_contains "finalizer resolves the sealed decision instead of rerunning the lottery" "$FINALIZATION_HELPER" '--resolve-sealed'
-  check_contains "finalizer passes the sealed intent to the resolver" "$FINALIZATION_HELPER" '--sealed-intent "$existing_intent"'
-  check_contains "finalizer passes feature-dir to resolver" "$FINALIZATION_HELPER" '--feature-dir "$feature_dir"'
+  check_contains_either "finalizer passes the sealed intent to the resolver" "$FINALIZATION_HELPER" \
+    '--sealed-intent "$existing_intent"' '--sealed-intent="$existing_intent"'
+  check_contains_either "finalizer passes feature-dir to resolver" "$FINALIZATION_HELPER" \
+    '--feature-dir "$feature_dir"' '--feature-dir="$feature_dir"'
   check_contains "finalizer skips refinalization when a deferred arm holds the selection" "$FINALIZATION_HELPER" 'challenge_arms_list_awaiting_expanded_route'
   check_contains "finalizer handles a sealed single-model decision" "$FINALIZATION_HELPER" 'case "$status" in'
   check_contains "finalizer keeps a sealed single as single" "$FINALIZATION_HELPER" 'Sealed as single at launch'

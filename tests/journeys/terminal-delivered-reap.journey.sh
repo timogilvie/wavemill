@@ -21,7 +21,7 @@ ISSUE="JRN-1"
 # override before init so the coder stamps the waiting hook as it exits.
 export FAKE_AGENT_SCRIPT_DIR="$FIXTURE_DIR/fake-agent"
 journey_init terminal-delivered-reap
-fakes_linear_add_issue "$ISSUE" "Terminal cleanup under a live hook" Todo
+fakes_linear_add_issue "$ISSUE" "[Epic] Terminal cleanup under a live hook" Todo
 
 journey_start_monitor
 journey_set_tick_budget 70
@@ -34,6 +34,9 @@ journey_wait_until "$ISSUE" 5  "task launched into planning" phase_is planning
 journey_wait_until "$ISSUE" 8  "coding launched"             phase_is coding
 journey_wait_until "$ISSUE" 8  "review launched"             phase_is review
 journey_wait_until "$ISSUE" 15 "PR merged by tend"           journey_pr_merged
+# shellcheck disable=SC2016 # jq and positional arguments are expanded by bash -c
+journey_assert "punctuation-leading title produced a dash-leading slug" \
+  bash -c 'slug=$(jq -r --arg i "$1" ".tasks[\$i].slug" "$2/workflow-state.json"); [[ "$slug" == -* ]]' _ "$ISSUE" "$STATE_DIR"
 
 # The coder stamped a fresh `waiting:Notification` hook before exiting. Pre-
 # HOK-3312 that hook would have refused pane release and parked the task in
