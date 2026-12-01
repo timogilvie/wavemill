@@ -951,7 +951,7 @@ arm_termination_record() {
       --model "${model:-unknown}" \
       --detail "$detail" \
       --next-action "$next_action" \
-      --feature-dir="$feature_dir" \
+      --feature-dir "$feature_dir" \
       ${STATE_FILE:+--state-file "$STATE_FILE"} \
       "$@"
   ) >/dev/null 2> >(while IFS= read -r line; do log_warn "$line"; done) || true
@@ -13488,7 +13488,7 @@ set_ready_pass_labels() {
   fi
 
   tool_stderr_file=$(mktemp)
-  if ! (cd "$wt_dir" && wavemill_run_tool "ready-tend-handoff.ts" checked "$pr_number" --feature-dir="$feature_dir" --head="$head_sha") 2>"$tool_stderr_file"; then
+  if ! (cd "$wt_dir" && wavemill_run_tool "ready-tend-handoff.ts" checked "$pr_number" --feature-dir "$feature_dir" --head "$head_sha") 2>"$tool_stderr_file"; then
     # HOK-3371: attach the refusal text to the typed sentinel.
     tool_stderr=$(head -c 2000 "$tool_stderr_file" 2>/dev/null || true)
     rm -f "$tool_stderr_file"
@@ -13501,7 +13501,7 @@ set_ready_pass_labels() {
   # Publish handoff. HOK-3181: The label reconciler sets wm:ready on the next
   # tend tick once it sees the handoff at this head.
   tool_stderr_file=$(mktemp)
-  if ! (cd "$wt_dir" && wavemill_run_tool "ready-tend-handoff.ts" publish "$pr_number" --feature-dir="$feature_dir" --head="$head_sha") 2>"$tool_stderr_file"; then
+  if ! (cd "$wt_dir" && wavemill_run_tool "ready-tend-handoff.ts" publish "$pr_number" --feature-dir "$feature_dir" --head "$head_sha") 2>"$tool_stderr_file"; then
     # HOK-3371: attach the publish refusal text to the typed sentinel.
     tool_stderr=$(head -c 2000 "$tool_stderr_file" 2>/dev/null || true)
     rm -f "$tool_stderr_file"

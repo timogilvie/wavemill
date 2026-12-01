@@ -15,8 +15,8 @@
     "operatorAction": "No manual cleanup is needed after the argv fix; persistent archive failures use the cleanup episode's bounded escalation."
   },
   "observations": [{"absentCyclesBefore": 0, "evidence": [{"type": "monitor_log", "source": "sanitized monitor log", "timestamp": "2026-12-01T02:44:22.000Z", "redactedData": "Option '--slug' argument is ambiguous; cleanup could not archive task evidence; Monitor command failed with exit 1", "key": "monitor:HOK-3546:dash-slug-archive-refusal"}]}],
-  "trailingAbsentCycles": 3,
-  "failure": {"stage": "cleanup", "failureKind": "argv-option-ambiguity", "detail": "archive-task-evidence received --slug followed by a dash-leading value", "survivesRelaunches": 1},
+  "trailingAbsentCycles": 6,
+  "failure": {"stage": "tend", "failureKind": "argv-option-ambiguity", "detail": "archive-task-evidence received --slug followed by a dash-leading value", "survivesRelaunches": 1},
   "convergence": {"mustMerge": true, "maxTickCount": 10, "tickIntervalSeconds": 120},
   "journey": "terminal-delivered-reap",
   "expected": {

@@ -2640,6 +2640,7 @@ cleanup_release_archived_residue() {
 cleanup_completed_task() {
   local issue="$1"
   local slug="$2"
+  local session="${SESSION:-${WAVEMILL_SESSION:-wavemill}}"
   local completion_reason="${3:-}"
   local win="$issue-$slug"
   local release_rc=0
@@ -2763,7 +2764,7 @@ cleanup_completed_task() {
   # is finished by lifecycle. The shared primitive still returns non-zero on
   # genuine tmux failures (not live-process signals); we log and defer.
   if declare -F wavemill_release_terminal_pane >/dev/null 2>&1; then
-    wavemill_release_terminal_pane "$SESSION" "$issue" "$slug" "${completion_reason:-completed}" "$pr" || release_rc=$?
+    wavemill_release_terminal_pane "$session" "$issue" "$slug" "${completion_reason:-completed}" "$pr" || release_rc=$?
   else
     # Legacy fallback for contexts that source wavemill-common.sh without
     # terminal-reconciler.sh (no archive/record support). HOK-3359: still
@@ -2773,7 +2774,7 @@ cleanup_completed_task() {
     wavemill_cleanup_run stage_agent_teardown "$issue" "$feature_dir" "terminal-cleanup" \
       --worktree "${WORKTREE_ROOT}/${slug}" --no-settle || release_rc=$?
     if [[ "$release_rc" -eq 0 ]]; then
-      rm -f "/tmp/wavemill-${SESSION}-${issue}.hook" 2>/dev/null || true
+      rm -f "/tmp/wavemill-${session}-${issue}.hook" 2>/dev/null || true
     fi
   fi
 
@@ -2891,7 +2892,7 @@ cleanup_completed_task() {
   wavemill_cleanup_run git -C "$REPO_DIR" worktree prune >>"${MILL_LOG_FILE:-/dev/null}" 2>/dev/null || true
   reconciliation_lease_release "${WORKTREE_ROOT}/${slug}/features/${slug}" 2>/dev/null || true
   rm -f "${WORKTREE_ROOT}/${slug}/features/${slug}/.pane-release-blocked.json" 2>/dev/null || true
-  rm -f "/tmp/wavemill-${SESSION}-${issue}.hook" 2>/dev/null || true
+  rm -f "/tmp/wavemill-${session}-${issue}.hook" 2>/dev/null || true
   if [[ -n "$cleanup_candidate_json" ]]; then
     cleanup_episode_record_outcome "$issue" "reaped" "none" "cleanup-complete" "$cleanup_candidate_json" "" 2>/dev/null || true
   fi
