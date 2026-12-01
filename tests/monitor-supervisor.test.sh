@@ -48,6 +48,38 @@ bash "$REPO_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
   exit 1
 }
 
+# HOK-3526 replay: the recorded failed backstage-health lock release exits a
+# monitor process.  The next supervised poll must run to completion without
+# operator intervention.  This test is absent on the base (which has no
+# supervisor), so it demonstrates the incident's failing and repaired paths.
+cat > "$TMP_DIR/lock-release-monitor.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+count_file="$(dirname "$0")/lock-release-monitor-count"
+count=0
+[[ ! -f "$count_file" ]] || count="$(cat "$count_file")"
+count=$((count + 1))
+printf '%s\n' "$count" > "$count_file"
+if (( count == 1 )); then
+  printf 'state_mutate: failed to release lock: %s/backstage-health.json.lock\n' "$(dirname "$count_file")" >&2
+  exit 1
+fi
+printf 'monitor poll completed after lock-release failure\n'
+EOF
+chmod +x "$TMP_DIR/lock-release-monitor.sh"
+lock_release_output="$(WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_BASE_SECONDS=0 \
+WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_CAP_SECONDS=0 \
+bash "$REPO_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
+  supervisor-test "$TMP_DIR/lock-release-monitor.sh" "$TMP_DIR/monitor.env" 2>&1)"
+[[ "$(cat "$TMP_DIR/lock-release-monitor-count")" == "2" ]] || {
+  echo "FAIL: failed lock-release monitor was not restarted" >&2
+  exit 1
+}
+[[ "$lock_release_output" == *"monitor exited unexpectedly with status 1"* ]] || {
+  echo "FAIL: failed lock-release monitor exit was not supervised" >&2
+  exit 1
+}
+
 # A TERM sent while the supervisor waits for its monitor is an operator
 # shutdown, not a monitor failure.  It must stop both processes rather than
 # re-entering the restart loop with wait's interrupted status.

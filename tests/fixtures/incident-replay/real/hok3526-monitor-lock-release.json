@@ -52,8 +52,7 @@
     "maxTickCount": 15,
     "tickIntervalSeconds": 30
   },
-  "journey": null,
-  "journeyNullReason": "The supervisor restart is exercised directly by tests/monitor-supervisor.test.sh.",
+  "journey": "monitor-supervisor-recovery",
   "expected": {
     "category": "product_defect",
     "rootCauseClass": "unclassified_local_failure",

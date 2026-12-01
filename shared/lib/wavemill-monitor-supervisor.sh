@@ -69,7 +69,12 @@ while :; do
       continue
       ;;
     backoff)
-      delay="$(bounded_retry_backoff_seconds "$(bounded_retry_count "$STATE_DIR" "$bucket")")"
+      # Keep the sleep calculation aligned with bounded_retry_gate's
+      # bucket-specific configuration.  Calling the calculator without these
+      # resolved values would silently fall back to the global defaults.
+      base="$(_bounded_retry_resolve_base "$bucket")"
+      cap="$(_bounded_retry_resolve_cap "$bucket")"
+      delay="$(bounded_retry_backoff_seconds "$(bounded_retry_count "$STATE_DIR" "$bucket")" "$base" "$cap")"
       sleep "$delay"
       continue
       ;;
