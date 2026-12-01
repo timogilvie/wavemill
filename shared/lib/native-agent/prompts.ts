@@ -52,7 +52,8 @@ const PHASE_PROFILES: Readonly<Record<ToolPhase, PhaseProfile>> = {
       'investigate the codebase, understand the task requirements, and produce a detailed implementation plan',
     output: [
       'Produce a clear, structured implementation plan that covers:',
-      '- Files to modify and the nature of each change',
+      '- A `## Files to Modify` section listing every repo path the task will touch, one backticked path per item, including invariant companions (regenerated validators, the feature-flag baseline, the condition-marker reconciler, the job-kind registry)',
+      '- The nature of each change',
       '- Architectural decisions and their rationale',
       '- Dependencies, risks, and edge cases',
       '- Concrete step-by-step implementation approach',

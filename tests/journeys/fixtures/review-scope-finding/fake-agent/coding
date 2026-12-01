@@ -1,0 +1,6 @@
+# shellcheck shell=bash
+# Fake coder for the review-scope-finding journey (HOK-3545): the default
+# coder, recording whether the coding launch is the remediation relaunch.
+printf '%s phase=coding issue=%s relaunch=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" \
+  "$([[ -f "$FEATURE_DIR/.journey-review-refused" ]] && echo yes || echo no)" >> "$FAKE_AGENT_LOG"
+default_coding

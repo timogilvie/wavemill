@@ -1552,14 +1552,15 @@ This is a REQUIRED step — do not skip it or substitute your own review.
    - Make targeted fixes only — do not refactor unrelated code
    - Run the review scope guard immediately before committing:
      npx tsx $tools_dir/check-review-scope.ts --repo-dir .
-   - If the guard exits 1, preserve the index, report the violation, and stop — the tool has already recorded a typed scope-stop finding at `.review-scope-stop.json` in the feature directory. Do NOT commit, do NOT wait, and do NOT retry — exit 1 immediately. No review commit may be created until the guard passes. The mill reads the stop and returns the task to coding with the offending paths in the next coding prompt.
+   - If the guard exits 1, do not commit a refused path. Restore each refused staged or working-tree path (\`git restore --staged --worktree -- <path>\`, or delete it when it is a new untracked file; the guard prints the exact commands) and re-run the guard; once it passes, commit the remaining in-scope fixes. Record every refused path as a finding in the review result, \`{"category":"scope-violation","offendingPath":"<path>","message":"<why the change needs it>"}\`, with verdict \`not_ready\`, and finish the review normally — the mill returns the task to coding with those paths. A refused path that is already in committed history cannot be restored in place: record the same finding and finish with verdict \`not_ready\`. No review commit may be created while the guard refuses it, and never end the review without writing its result.
    - If the guard exits 2, scope could not be verified (tool/git failure — infrastructure, not a violation): capture the guard's stderr, note "review scope unverified (infrastructure)" in the commit message body and PR body, and proceed with the commit. Do not treat exit 2 as a scope violation.
    - If the guard exits 3, scope passed but no PR exists yet for this branch (the normal pre-PR state, not a violation): proceed exactly as for exit 0.
    - Commit fixes: git commit -m "fix: Address self-review findings (iteration N)"
    - Re-run the review tool (step 1)
 
 3. Write the PR title ("$issue: <concise summary>") and body, and record them
-   as prTitle and prBody in the review stage result. The mill opens the PR.
+   as prTitle and prBody in the review stage result, with any scope-violation
+   findings from step 2 as findings. The mill opens the PR.
    The PR body MUST include:
    - A "## Summary" section with 2-4 bullet points describing what changed and why
    - A "## Changes" section listing the key files/modules modified

@@ -19,17 +19,29 @@ function assertGuardBeforeCommit(content: string, guardCommand: string, label: s
   assert.ok(guardIndex < commitIndex, `${label} must run the guard before the review-fix commit`);
 
   const interveningText = content.slice(guardIndex, commitIndex);
-  assert.match(
-    interveningText,
-    /preserve the index, report the violation, and stop/i,
-    `${label} must stop instead of committing when the guard fails`,
-  );
-  assert.match(
-    interveningText,
-    /No review commit may be created/i,
-    `${label} must include the fail-closed no-commit contract`,
-  );
+  assertScopeRefusalEndsInVerdict(interveningText, label);
   assertExitCodeDistinction(interveningText, label);
+}
+
+// HOK-3545: a refusal restores the refused paths and ends in a recorded
+// scope-violation finding and a verdict — never an agent exit without a result.
+function assertScopeRefusalEndsInVerdict(text: string, label: string): void {
+  assert.match(text, /do not commit a refused path/i, `${label} must refuse to commit a refused path`);
+  assert.match(text, /git restore --staged --worktree -- <path>/, `${label} must name the restore command`);
+  assert.match(
+    text,
+    /"category":"scope-violation","offendingPath":"<path>"/,
+    `${label} must record each refused path as a scope-violation finding`,
+  );
+  assert.match(text, /verdict \\?`not_ready\\?`/, `${label} must finish with a failing verdict`);
+  assert.match(
+    text,
+    /never end the review without writing its result/i,
+    `${label} must forbid ending the review without a result`,
+  );
+  // allow-scope-stop-record: asserts the banned phrase is absent from every surface.
+  assert.doesNotMatch(text, /exit 1 immediately/i, `${label} must not tell the reviewer to exit on a scope stop`);
+  assert.match(text, /No review commit may be created/i, `${label} must include the fail-closed no-commit contract`);
 }
 
 // Exit 1 (policy violation) fails closed; exit 2 (scope unverified —
@@ -99,16 +111,7 @@ test('workflow command Phase 4 requires review scope guard before review-fix com
   assert.notEqual(guardIndex, -1, 'workflow.md must include the review scope guard command');
 
   const followingText = content.slice(guardIndex);
-  assert.match(
-    followingText,
-    /preserve the index, report the violation, and stop/i,
-    'workflow.md must stop instead of committing when the guard fails',
-  );
-  assert.match(
-    followingText,
-    /No review commit may be created/i,
-    'workflow.md must include the fail-closed no-commit contract',
-  );
+  assertScopeRefusalEndsInVerdict(followingText, 'workflow.md');
   assertExitCodeDistinction(followingText, 'workflow.md');
 });
 

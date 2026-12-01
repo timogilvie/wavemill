@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Golden journey (HOK-3545): a review whose edit the scope guard refuses
+# reaches a verdict in the same review stage, and the refused path goes back
+# to coding as a typed finding — never an agent exit without a result.
+#
+# Before HOK-3545 the prompt told the reviewer to exit on a refusal. The stage
+# settled without a result (agent-idle-after-launch), HOK-3457's stop record
+# sent the task back to coding, coding committed the reviewer's file, and the
+# next review started over (HOK-3480: five review launches, no verdict).
+#
+# Oracles (none of them is "the PR merged"):
+#   - the first review ran the real guard, was refused, restored the path with
+#     the commands the guard printed and re-ran the guard to a pass;
+#   - that review recorded a scope-violation finding, the monitor failed the
+#     review stage on it and relaunched coding through code-failure
+#     (failure kind review-scope-finding), with no review settling without a
+#     result;
+#   - the refused file never landed and no operator was needed.
+set -euo pipefail
+source "$(dirname "$0")/harness.sh"
+
+reason="$(journey_skip_reason)"
+if [[ -n "$reason" ]]; then
+  echo "SKIP review-scope-finding journey: $reason"
+  exit 0
+fi
+
+ISSUE="JRN-3546"
+export FAKE_AGENT_SCRIPT_DIR
+FAKE_AGENT_SCRIPT_DIR="$(cd "$(dirname "$0")/fixtures/review-scope-finding/fake-agent" && pwd)"
+journey_init review-scope-finding
+journey_set_approval_budget 1
+fakes_linear_add_issue "$ISSUE" "Record journey output" Todo
+
+journey_start_monitor
+journey_set_tick_budget 40
+
+phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
+coding_relaunched() { grep -q "phase=coding issue=$ISSUE relaunch=yes" "$FAKE_AGENT_LOG"; }
+
+journey_wait_until "$ISSUE" 5  "backlog offers $ISSUE" journey_backlog_offers "$ISSUE"
+journey_command "select 1"
+journey_wait_until "$ISSUE" 5  "task launched into planning"         phase_is planning
+journey_wait_until "$ISSUE" 10 "coding launched"                     phase_is coding
+journey_wait_until "$ISSUE" 8  "review launched"                     phase_is review
+journey_wait_until "$ISSUE" 20 "coding relaunched on the finding"    coding_relaunched
+journey_wait_until "$ISSUE" 30 "PR merged by tend"                   journey_pr_merged
+journey_wait_until "$ISSUE" 8  "task reaped after merge"             journey_task_reaped "$ISSUE"
+
+echo ""
+echo "assertions:"
+journey_assert "the real guard refused the reviewer's edit" \
+  grep -q "review-guard issue=$ISSUE rc=1$" "$FAKE_AGENT_LOG"
+journey_assert "the guard printed the restore command for the refused path" \
+  grep -q "guard:   git rm -f --quiet -- 'docs/workflow-definitions.md'" "$FAKE_AGENT_LOG"
+journey_assert "after the restore the guard passed in the same review" \
+  grep -q "review-guard-recheck issue=$ISSUE rc=[03]$" "$FAKE_AGENT_LOG"
+journey_assert "the monitor failed the review on the recorded finding" \
+  grep -q "review recorded scope-violation findings" "$JOURNEY_TMP/logs/status.log"
+journey_assert "coding was relaunched through code-failure on the finding" \
+  grep -q "coding failed (review-scope-finding, code-failure)" "$JOURNEY_TMP/logs/status.log"
+journey_assert "no review settled without a result" \
+  bash -c '! grep -q "settled without a result" "$1"' _ "$JOURNEY_TMP/logs/status.log"
+journey_assert "the agent CLI got exactly two review launches (one per coding head)" \
+  test "$(journey_agent_launch_count "$ISSUE" review)" = "2"
+journey_assert "the refused file never landed on integration" \
+  bash -c '! git --git-dir "$1" cat-file -e "refs/heads/$2:docs/workflow-definitions.md" 2>/dev/null' \
+    _ "$FAKE_GH_ORIGIN" "$JOURNEY_INTEGRATION_BRANCH"
+journey_assert "no operator attention needed" test "$JOURNEY_SAW_ATTENTION" = "0"
+journey_assert_landed "$ISSUE"
+
+journey_finish

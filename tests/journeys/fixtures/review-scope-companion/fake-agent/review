@@ -1,0 +1,22 @@
+# shellcheck shell=bash
+# Fake reviewer for the review-scope-companion journey (HOK-3545).
+#
+# The review finds a real gap, as HOK-3480's did: the new marker must be
+# written through marker_write and registered with the condition reconciler.
+# The reconciler is outside the declared scope but is an invariant companion
+# of the marker write, so the real guard admits it and the review reaches its
+# verdict in this one stage.
+printf 'held_marker_write() { marker_write "$(held_marker_path "$1")" --kind held --expires-on head; }\n' >> shared/lib/held-marker.sh
+printf '# held: expires on head\n' >> shared/lib/condition-reconciler.sh
+git add shared/lib/held-marker.sh shared/lib/condition-reconciler.sh
+
+guard_rc=0
+guard_out="$(run_tool check-review-scope.ts --repo-dir "$WT" --feature-dir "$FEATURE_DIR" 2>&1)" || guard_rc=$?
+printf '%s review-guard issue=%s rc=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$guard_rc" >> "$FAKE_AGENT_LOG"
+printf '%s\n' "$guard_out" | sed 's/^/guard: /' >> "$FAKE_AGENT_LOG"
+if [[ "$guard_rc" != 0 && "$guard_rc" != 3 ]]; then
+  # The pre-HOK-3545 outcome: the stage ends without a verdict.
+  exit 1
+fi
+git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q -m "fix: Address self-review findings (iteration 1)"
+default_review
