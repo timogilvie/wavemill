@@ -4,17 +4,25 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 # shellcheck disable=SC1091
+source "$REPO_DIR/tests/lib/state-fixtures.sh"
+# shellcheck disable=SC1091
+source "$REPO_DIR/tests/fakes/lib.sh"
+# shellcheck disable=SC1091
 source "$REPO_DIR/shared/lib/wavemill-common.sh"
 # shellcheck disable=SC1091
 source "$REPO_DIR/shared/lib/transient-marker.sh"
 
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
-REPO_DIR="$tmp/repo"
+trap 'fakes_teardown; rm -rf "$tmp"' EXIT
+fakes_setup "$tmp/fakes" "acme/dash-slug-cleanup" "auto/integration"
+REPO_DIR="$FAKE_REPO_DIR"
 WORKTREE_ROOT="$tmp/worktrees"
-mkdir -p "$REPO_DIR" "$WORKTREE_ROOT/-epic-foo/features/-epic-foo"
+mkdir -p "$WORKTREE_ROOT"
+git -C "$REPO_DIR" worktree add -q -b "task/-epic-foo" "$WORKTREE_ROOT/-epic-foo"
+mkdir -p "$WORKTREE_ROOT/-epic-foo/features/-epic-foo"
 STATE_FILE="$REPO_DIR/workflow-state.json"
-printf '%s\n' '{"tasks":{"HOK-3546":{"slug":"-epic-foo","branch":"task/-epic-foo","worktree":"'"$WORKTREE_ROOT"'/-epic-foo","pr":"","status":"merged","phase":"done","lifecycle":{"schemaVersion":1,"workflowOutcome":"merged","resourceDisposition":"reaping"}}}}' > "$STATE_FILE"
+fixture_workflow_state "$STATE_FILE" HOK-3546 slug=-epic-foo branch=task/-epic-foo \
+  worktree="$WORKTREE_ROOT/-epic-foo" pr= status=merged phase=done
 set_task_lifecycle_disposition() { :; }
 wavemill_release_terminal_pane() { return 0; }
 safe_remove_task_worktree_and_branch() { WAVEMILL_CLEANUP_OUTCOME="safe_ancestor"; return 0; }
@@ -75,7 +83,8 @@ fi
 
 # Re-seed the dash-slug task and exhaust the shared episode budget. The third
 # handled failure creates one held escalation and retains the worktree.
-printf '%s\n' '{"tasks":{"HOK-3546":{"slug":"-epic-foo","branch":"task/-epic-foo","worktree":"'"$WORKTREE_ROOT"'/-epic-foo","pr":"","status":"merged","phase":"done","lifecycle":{"schemaVersion":1,"workflowOutcome":"merged","resourceDisposition":"reaping"}}}}' > "$STATE_FILE"
+fixture_workflow_state "$STATE_FILE" HOK-3546 slug=-epic-foo branch=task/-epic-foo \
+  worktree="$WORKTREE_ROOT/-epic-foo" pr= status=merged phase=done
 wavemill_run_tool() { return 1; }
 for now in 2000 2010 2030; do
   [[ "$(WAVEMILL_TEST_NOW_EPOCH="$now" cleanup_episode_should_attempt HOK-3546 -epic-foo)" == "attempt" ]] || {
@@ -105,7 +114,7 @@ done
 }
 
 incident_fixture="$SCRIPT_DIR/fixtures/incident-replay/real/hok3546-dash-slug-cleanup.json"
-[[ "$(jq -r '.slug' "$incident_fixture")" == "-epic-workflow-classifier-v0-in-shadow" ]]
+[[ "$(jq -r '.initialState.task.slug' "$incident_fixture")" == "-epic-workflow-classifier-v0-in-shadow" ]]
 [[ "$(jq -r '.expected.archiveOption' "$incident_fixture")" == '--slug=<value>' ]]
 [[ "$(jq -r '.schemaVersion' "$incident_fixture")" == 'incident-fixture/1' ]]
 [[ "$(jq -r '.observations[0].evidence[0].key' "$incident_fixture")" == 'monitor:HOK-3546:dash-slug-archive-refusal' ]]
