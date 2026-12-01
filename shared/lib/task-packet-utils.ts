@@ -384,17 +384,23 @@ export function extractRiskLevel(markdown: string): RiskLevel | undefined {
   return RISK_LEVELS[[...selected][0]];
 }
 
-const KEY_FILES_HEADING = /^#{2,3}\s+Key Files\s*$/gim;
+/**
+ * `## Key Files`, `## Files to Modify`, `### Key Files to Modify` and the
+ * numbered `## 2. Files to modify` form — every heading that introduces the
+ * task's file list.
+ */
+const FILE_LIST_HEADING = /^(#{2,4})\s+(?:\d+\.\s+)?(?:Key\s+Files(?:\s+to\s+Modify)?|Files\s+to\s+Modify)\s*$/gim;
 const FILES_TO_MODIFY_LABEL = /\*\*Files to Modify\*\*/gi;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+\.)\s+(.*)$/;
 const BACKTICK_SPAN = /`([^`\n]+)`/g;
 const PATH_LIKE = /^[^\s`]*(?:\/|\.[A-Za-z0-9]+$)[^\s`]*$/;
 
-function keyFilesBodies(markdown: string): string[] {
+/** Body of each file-list heading, running to the next heading of the same or a higher level. */
+function fileListHeadingBodies(markdown: string): string[] {
   const bodies: string[] = [];
-  for (const match of markdown.matchAll(KEY_FILES_HEADING)) {
+  for (const match of markdown.matchAll(FILE_LIST_HEADING)) {
     const rest = markdown.slice((match.index ?? 0) + match[0].length);
-    const next = /^#{1,4}\s+/m.exec(rest);
+    const next = new RegExp(`^#{1,${match[1].length}}\\s+`, 'm').exec(rest);
     bodies.push(next && next.index !== undefined ? rest.slice(0, next.index) : rest);
   }
   return bodies;
@@ -429,10 +435,13 @@ function listItemPaths(item: string): string[] {
 }
 
 /**
- * Every path the packet predicts it will touch: the list items of each §2
- * `Key Files` section and each `**Files to Modify**` list, deduplicated in
- * order of first appearance. `(new)` / `(planned)` annotations are dropped
- * with the prose around the path.
+ * Every path the packet or plan predicts it will touch: the list items under
+ * each `Key Files` / `Files to Modify` heading and each `**Files to Modify**`
+ * list, deduplicated in order of first appearance. `(new)` / `(planned)`
+ * annotations are dropped with the prose around the path.
+ *
+ * This is the only file-list parser: plan auto-approval, task sizing and the
+ * review scope guard's declared scope (via `task-contract.ts`) all read it.
  *
  * Entries are returned as written (after trimming) — globs, absolute and
  * parent-relative paths included — so a caller deciding on them can refuse
@@ -441,7 +450,7 @@ function listItemPaths(item: string): string[] {
 export function extractPredictedFiles(markdown: string): string[] {
   const seen = new Set<string>();
   const files: string[] = [];
-  for (const body of [...keyFilesBodies(markdown), ...filesToModifyBodies(markdown)]) {
+  for (const body of [...fileListHeadingBodies(markdown), ...filesToModifyBodies(markdown)]) {
     for (const line of body.split('\n')) {
       const item = LIST_ITEM.exec(line);
       if (!item) continue;

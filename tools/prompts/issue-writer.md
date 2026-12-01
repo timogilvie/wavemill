@@ -129,6 +129,7 @@ subsystems in the codebase.
 - Existing files must be listed as real, current paths in the repository.
 - Intended new files are allowed, but must be explicitly marked immediately after the path with `(new)` or `(planned)`.
 - Example: ``- `shared/lib/new-module.ts` (new) - new validator helper``
+- This list is the task's declared scope: the review scope guard refuses edits to paths it does not name. Include the companion files repo invariants require alongside the change (regenerated validators and `shared/lib/schema-validators.ts` for a schema, `tools/feature-flags-baseline.txt` for a new `WAVEMILL_*` variable, `shared/lib/condition-reconciler.sh` for a new marker, `shared/lib/job-tracker.ts` for a new tracked job).
 
 ### Relevant Subsystem Specs
 

@@ -1,0 +1,37 @@
+# shellcheck shell=bash
+# Fake reviewer for the review-scope-finding journey (HOK-3545).
+#
+# First review: the reviewer edits a file the task does not declare and that
+# no companion rule admits (HOK-3480's `docs/workflow-definitions.md`). The
+# real guard refuses it; the reviewer runs the restore commands the guard
+# prints, re-runs the guard, records the refused path as a scope-violation
+# finding and finishes the review with verdict not_ready. Second review (after
+# coding ran again): the default passing review.
+if [[ -f "$FEATURE_DIR/.journey-review-refused" ]]; then
+  default_review
+  return 0
+fi
+
+mkdir -p docs
+printf 'workflow: held\n' > docs/workflow-definitions.md
+git add docs/workflow-definitions.md
+
+guard_rc=0
+guard_out="$(run_tool check-review-scope.ts --repo-dir "$WT" --feature-dir "$FEATURE_DIR" 2>&1)" || guard_rc=$?
+printf '%s review-guard issue=%s rc=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$guard_rc" >> "$FAKE_AGENT_LOG"
+printf '%s\n' "$guard_out" | sed 's/^/guard: /' >> "$FAKE_AGENT_LOG"
+
+while IFS= read -r command; do
+  bash -c "$command"
+done < <(printf '%s\n' "$guard_out" | grep -E '^  (git rm|git restore|rm -f) ' | sed 's/^  //')
+
+recheck_rc=0
+run_tool check-review-scope.ts --repo-dir "$WT" --feature-dir "$FEATURE_DIR" >/dev/null 2>&1 || recheck_rc=$?
+printf '%s review-guard-recheck issue=%s rc=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$recheck_rc" >> "$FAKE_AGENT_LOG"
+
+touch "$FEATURE_DIR/.journey-review-refused"
+findings="$(jq -cn '[{category:"scope-violation",offendingPath:"docs/workflow-definitions.md",message:"the new workflow needs a row in the definitions table"}]')"
+artifacts="$(jq -cn --argjson findings "$findings" --arg head "$(git rev-parse HEAD)" \
+  '{type:"review",prTitle:"journey",prBody:"## Summary\n- journey",exitCode:1,verdict:"not_ready",iterations:1,blockerCount:1,warningCount:0,reviewHeadSha:$head,findings:$findings}')"
+run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed \
+  --notes "Review recorded; scope-violation finding" --artifacts "$artifacts"

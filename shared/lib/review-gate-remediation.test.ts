@@ -17,6 +17,7 @@ import type {
 import {
   decideReviewGateRemediation,
   dispositionFromReviewArtifactSignals,
+  reviewResultFindings,
 } from './review-gate-remediation.ts';
 
 // protects: a caller invoking the categorical switch without typed findings
@@ -196,3 +197,40 @@ test('review-gate remediation: config error → terminal', () => {
   assert.strictEqual(decision.deliverTo, 'operator');
 });
 
+
+// protects (HOK-3545): a reviewer records its scope refusal as a typed finding
+// inside the review artifacts; the disposition must see it and route the task
+// to coding instead of parking it as an untyped failing verdict.
+test('review-gate findings: artifact-recorded scope-violation routes to code-failure', () => {
+  const review: ReviewArtifactSignals = {
+    artifacts: {
+      type: 'review',
+      verdict: 'not_ready',
+      findings: [
+        { category: 'scope-violation', offendingPath: 'docs/workflow-definitions.md', message: 'the new workflow needs a row' },
+        { category: 'scope-violation', offendingPath: 'docs/workflow-definitions.md', message: 'the new workflow needs a row' },
+        { message: 'no category' },
+      ],
+    },
+  };
+  const findings = reviewResultFindings(review);
+  assert.deepStrictEqual(findings, [
+    { category: 'scope-violation', offendingPath: 'docs/workflow-definitions.md', message: 'the new workflow needs a row' },
+  ]);
+  const decision = decideReviewGateRemediation({
+    stage: 'review',
+    stateDir: '/tmp/x',
+    headSha: 'abc',
+    verdict: 'not_ready',
+    findings,
+    artifact: { kind: 'review-result', identity: 'x' },
+  });
+  assert.strictEqual(decision.disposition, 'code-failure');
+});
+
+test('review-gate findings: top-level and nested artifacts.review findings are read too', () => {
+  const finding = { category: 'verification-failed' as const, message: 'tests fail' };
+  assert.deepStrictEqual(reviewResultFindings({ findings: [finding] }), [finding]);
+  assert.deepStrictEqual(reviewResultFindings({ artifacts: { review: { findings: [finding] } } }), [finding]);
+  assert.deepStrictEqual(reviewResultFindings({ artifacts: { findings: 'not-a-list' } }), []);
+});

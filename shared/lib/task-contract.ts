@@ -11,7 +11,11 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { extractReleaseReadiness, type ReleaseReadinessField } from './task-packet-utils.ts';
+import {
+  extractPredictedFiles,
+  extractReleaseReadiness,
+  type ReleaseReadinessField,
+} from './task-packet-utils.ts';
 
 export const TASK_CONTRACT_SCHEMA_VERSION = '1.0.0';
 
@@ -462,23 +466,35 @@ function extractRiskLevelAndReasons(sources: SourceText[]): {
   };
 }
 
+/** `allowedPaths.source` suffix when a file list (`extractPredictedFiles`) supplied the scope. */
+export const DECLARED_SCOPE_FILE_LIST = '#files';
+/** `allowedPaths.source` suffix for the legacy `Scope In` prose fallback. */
+export const DECLARED_SCOPE_SCOPE_IN = '#scope-in';
+
+/**
+ * Declared scope: the union of every source's file list (the plan refines the
+ * packet, so a path either one declares is in scope), else legacy `Scope In`
+ * prose from the first source that has it.
+ */
 function extractAllowedPaths(sources: SourceText[]): TaskContractField<string[]> {
+  const files = new Set<string>();
+  const listSources: string[] = [];
   for (const { path, text } of sources) {
-    const filesToModifyText = extractSection(text, /^#{2,4}\s+(?:\d+\.\s+)?Files\s+to\s+Modify\s*$/im);
-    if (filesToModifyText) {
-      const items = extractListItems(filesToModifyText);
-      if (items.length > 0) return present(items, `${path}#Files to Modify`);
-    }
+    const predicted = extractPredictedFiles(text);
+    if (predicted.length === 0) continue;
+    listSources.push(`${path}${DECLARED_SCOPE_FILE_LIST}`);
+    for (const file of predicted) files.add(file);
   }
+  if (files.size > 0) return present([...files], listSources.join(','));
 
   for (const { path, text } of sources) {
     const sectionText = extractSection(text, /^#{2,4}\s+Scope\s+In\s*$/im);
     if (sectionText) {
       const items = extractListItems(sectionText);
-      if (items.length > 0) return present(items, path);
+      if (items.length > 0) return present(items, `${path}${DECLARED_SCOPE_SCOPE_IN}`);
     }
   }
-  return absent('no Scope In section found');
+  return absent('no Files to Modify / Key Files list or Scope In section found');
 }
 
 function extractOutOfScope(sources: SourceText[]): TaskContractField<string[]> {
@@ -804,6 +820,31 @@ export function buildTaskContract(options: BuildTaskContractOptions): BuildTaskC
   };
 
   return { contract, warnings };
+}
+
+export type DeclaredScopeAssessment =
+  | { ok: true; paths: string[]; source: string }
+  | { ok: false; reason: string; source: string | null };
+
+/**
+ * Whether the task declares the files it will touch (HOK-3545). Only a file
+ * list counts — `Scope In` prose gives the review scope guard nothing to
+ * match, so a task scoped by prose alone is refused before coding starts
+ * instead of looping review on every new path.
+ */
+export function assessDeclaredScope(featureDir: string): DeclaredScopeAssessment {
+  const allowed = buildTaskContract({ featureDir }).contract.fields.allowedPaths;
+  if (allowed.present && allowed.value && allowed.source?.endsWith(DECLARED_SCOPE_FILE_LIST)) {
+    // Every list source ends with the file-list suffix; Scope In never does.
+    return { ok: true, paths: allowed.value, source: allowed.source };
+  }
+  return {
+    ok: false,
+    source: allowed.source,
+    reason: allowed.present
+      ? `declared scope comes only from Scope In prose (${allowed.source}); add a "## Files to Modify" list to plan.md`
+      : 'no "## Files to Modify" list in plan.md or the task packet',
+  };
 }
 
 function buildRouteSourceTexts(texts: Map<string, string>): SourceText[] {

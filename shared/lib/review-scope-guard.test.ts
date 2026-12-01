@@ -1225,3 +1225,106 @@ test('check-review-scope CLI exits 2 and reports unverified on a git failure', (
     rmSync(repoDir, { recursive: true, force: true });
   }
 });
+
+test('invariant companion rules admit a required companion while its trigger is in the diff (HOK-3545)', () => {
+  const { repoDir, featureDir, baseCommit, cleanup } = makeRepo();
+  try {
+    commitFile(repoDir, 'src/app.ts', 'export const value = 1;\n', 'coding');
+    validateReviewScope({ repoDir, featureDir, sinceCommit: baseCommit, writeBaseline: true });
+
+    // The reviewer adds a marker write in scope and registers it with the reconciler.
+    stageFile(repoDir, 'src/app.ts', 'export const value = 1;\n// marker_write "$dir/.held.json" --expires-on head\n');
+    stageFile(repoDir, 'shared/lib/condition-reconciler.sh', 'held_marker=1\n');
+    // A new schema needs its regenerated validator; a new flag needs its baseline row.
+    stageFile(repoDir, 'shared/schemas/thing.schema.json', '{}\n');
+    stageFile(repoDir, 'shared/validators/thing.validator.cjs', 'module.exports = {};\n');
+    stageFile(repoDir, 'src/app.test.ts', "process.env.WAVEMILL_THING = '1';\n");
+    stageFile(repoDir, 'tools/feature-flags-baseline.txt', 'WAVEMILL_THING\n');
+
+    const result = validateReviewScope({ repoDir, featureDir, includeWorkingTree: true, writeBaseline: false });
+
+    assert.deepEqual(
+      result.ruleAdmittedPaths,
+      [
+        { path: 'shared/lib/condition-reconciler.sh', ruleId: 'condition-markers' },
+        { path: 'shared/validators/thing.validator.cjs', ruleId: 'schema-validators' },
+        { path: 'tools/feature-flags-baseline.txt', ruleId: 'feature-flags' },
+      ],
+    );
+    // The schema itself is not a companion: it stays out of scope.
+    assert.deepEqual(result.outOfScopePaths, ['shared/schemas/thing.schema.json']);
+  } finally {
+    cleanup();
+  }
+});
+
+test('a companion without its trigger, or a non-companion file, is still refused (HOK-3545)', () => {
+  const { repoDir, featureDir, baseCommit, cleanup } = makeRepo();
+  try {
+    commitFile(repoDir, 'src/app.ts', 'export const value = 1;\n', 'coding');
+    validateReviewScope({ repoDir, featureDir, sinceCommit: baseCommit, writeBaseline: true });
+
+    stageFile(repoDir, 'shared/lib/condition-reconciler.sh', '# marker_write --expires-on head\n');
+    stageFile(repoDir, 'docs/workflow-definitions.md', 'one word\n');
+
+    const result = validateReviewScope({ repoDir, featureDir, includeWorkingTree: true, writeBaseline: false });
+
+    assert.equal(result.status, 'fail');
+    assert.deepEqual(result.ruleAdmittedPaths, []);
+    assert.deepEqual(result.outOfScopePaths, ['docs/workflow-definitions.md', 'shared/lib/condition-reconciler.sh']);
+  } finally {
+    cleanup();
+  }
+});
+
+test('an untracked companion is admitted by a trigger in an untracked file (HOK-3545)', () => {
+  const { repoDir, featureDir, baseCommit, cleanup } = makeRepo();
+  try {
+    commitFile(repoDir, 'src/app.ts', 'export const value = 1;\n', 'coding');
+    validateReviewScope({ repoDir, featureDir, sinceCommit: baseCommit, writeBaseline: true });
+
+    mkdirSync(join(repoDir, 'src'), { recursive: true });
+    writeFileSync(join(repoDir, 'src/app.test.ts'), 'launch_tracked_job my-kind\n');
+    mkdirSync(join(repoDir, 'shared/lib'), { recursive: true });
+    writeFileSync(join(repoDir, 'shared/lib/job-tracker.ts'), "export const CHECK_JOB_KINDS = ['my-kind'];\n");
+
+    const result = validateReviewScope({ repoDir, featureDir, includeWorkingTree: true, writeBaseline: false });
+
+    assert.deepEqual(result.ruleAdmittedPaths, [{ path: 'shared/lib/job-tracker.ts', ruleId: 'tracked-job-kinds' }]);
+    assert.equal(result.outOfScopePaths.includes('shared/lib/job-tracker.ts'), false);
+  } finally {
+    cleanup();
+  }
+});
+
+test('check-review-scope CLI prints restore commands and a findings snippet that clear the refusal (HOK-3545)', () => {
+  const { repoDir, cleanup } = makeGitOnlyRepo();
+  try {
+    git(repoDir, 'checkout -b task/cli-remedy');
+    commitFile(repoDir, 'tools/observer.ts', 'export const a = 1;\n', 'task work');
+    stageFile(repoDir, 'tools/unrelated.ts', 'export const b = 2;\n');
+    stageFile(repoDir, 'README.md', 'reviewer edit\n');
+    writeFileSync(join(repoDir, 'tools/scratch.ts'), 'scratch\n');
+
+    const refused = runCli(repoDir);
+    assert.equal(refused.status, 1, refused.stdout);
+    const restore = refused.stdout.split('\n').filter((line) => /^ {2}(git rm|git restore|rm) /.test(line));
+    assert.deepEqual(restore.map((line) => line.trim()).sort(), [
+      "git restore --source=HEAD --staged --worktree -- 'README.md'",
+      "git rm -f --quiet -- 'tools/unrelated.ts'",
+      "rm -f -- 'tools/scratch.ts'",
+    ]);
+    const snippet = refused.stdout.split('\n').find((line) => line.trim().startsWith('[{"category":"scope-violation"'));
+    assert.ok(snippet, refused.stdout);
+    assert.deepEqual(
+      (JSON.parse(snippet.trim()) as Array<{ offendingPath: string }>).map((finding) => finding.offendingPath).sort(),
+      ['README.md', 'tools/scratch.ts', 'tools/unrelated.ts'],
+    );
+
+    for (const command of restore) execSync(command.trim(), { cwd: repoDir });
+    const cleared = runCli(repoDir);
+    assert.notEqual(cleared.status, 1, cleared.stdout);
+  } finally {
+    cleanup();
+  }
+});
