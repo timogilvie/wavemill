@@ -24,7 +24,29 @@ journey_write_monitor_env
 workflow_decisions="$JOURNEY_TMP/workflow-decisions.jsonl"
 # Fixture provenance: hand-authored HOK-3480 workflow-decision sidecar for
 # this golden journey; it exercises picker rendering without a model call.
-printf '%s\n' "{\"schemaVersion\":1,\"issueId\":\"$ISSUE\",\"classifierVersion\":\"journey\",\"inputsHash\":\"$(printf '%064d' 0)\",\"inputs\":{\"issueId\":\"$ISSUE\",\"title\":\"Add journey output file\",\"description\":\"\",\"project\":\"journey\"},\"proposal\":{\"workflow\":\"direct\",\"confidence\":0.9,\"reason\":\"Known small change.\"},\"provenance\":{\"kind\":\"model\"}}" > "$workflow_decisions"
+node --import tsx --input-type=module - "$ISSUE" > "$workflow_decisions" <<'NODE'
+import { WORKFLOW_CLASSIFIER_VERSION, workflowInputsHash } from './shared/lib/workflow-classifier.ts';
+const issueId = process.argv[2];
+const inputs = {
+  issueId,
+  title: 'Add journey output file',
+  description: `Journey fixture issue ${issueId}`,
+  project: '',
+  parent: null,
+  isEpic: false,
+  openChildCount: 0,
+  predictedTouchSet: null,
+};
+console.log(JSON.stringify({
+  schemaVersion: 1,
+  issueId,
+  classifierVersion: WORKFLOW_CLASSIFIER_VERSION,
+  inputsHash: workflowInputsHash(inputs),
+  inputs,
+  proposal: { workflow: 'direct', confidence: 0.9, reason: 'Known small change.' },
+  provenance: { kind: 'model' },
+}));
+NODE
 printf 'WAVEMILL_WORKFLOW_DECISIONS_FILE=%q\n' "$workflow_decisions" >> "$MONITOR_ENV"
 
 journey_start_monitor
