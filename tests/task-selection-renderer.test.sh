@@ -824,7 +824,7 @@ test_grouped_render_deduplicates_and_keeps_one_item_per_line() {
   ')
 
   check_eq "render shows HOK-11 once across sections" "1" "$(grep -c 'HOK-11 - Depends on foundation' <<<"$output" || true)"
-  check_eq "triage item rendered on its own line" "1" "$(grep -c '^[[:space:]]*[0-9]\+\. HOK-14 - Broken dependency \[triage\]$' <<<"$output" || true)"
+  check_eq "triage item rendered on its own line" "1" "$(grep -c '^[[:space:]]*[0-9]\+\. HOK-14 - Broken dependency \[triage\] \[workflow: pending\]$' <<<"$output" || true)"
   check_not_contains "no collapsed triage formatting line" "$output" "[triage]  "
 }
 
