@@ -1285,6 +1285,23 @@ test_mill_flat_list_excludes_size_held() {
   check_eq "no queue plan keeps every candidate" "$candidates" "$output"
 }
 
+# HOK-3530: run the real fixture-backed planner/rendering suite with the two
+# mill-session path variables deliberately poisoned. The child re-runs the
+# assertions above; the bootstrap pins its tool resolution back to REPO_DIR.
+test_foreign_parent_paths_cannot_redirect_helpers() {
+  local foreign_tools foreign_install output
+  foreign_tools="$TEST_TMP/foreign-tools"
+  foreign_install="$TEST_TMP/foreign-install"
+  mkdir -p "$foreign_tools" "$foreign_install"
+
+  output=$(TOOLS_DIR="$foreign_tools" WAVEMILL_INSTALL_DIR="$foreign_install" \
+    TASK_SELECTION_RENDERER_FOREIGN_ENV_CHILD=1 \
+    bash "$SCRIPT_DIR/task-selection-renderer.test.sh")
+
+  check_contains "foreign mill paths keep fixture planner output" "$output" "Passed:"
+  check_contains "foreign mill paths leave no failed queue-plan assertions" "$output" "Failed: 0"
+}
+
 echo "=== Task Selection Renderer ==="
 test_fetch_queue_plan_transforms_linear_backlog
 test_backlog_refresh_persists_cache_in_parent_shell
@@ -1320,6 +1337,9 @@ test_fetch_queue_plan_failure_diagnostics_dependency_planning
 test_fetch_queue_plan_failure_diagnostics_validation
 test_fetch_queue_plan_failure_diagnostics_empty_queue
 test_fetch_queue_plan_warning_stays_quiet_without_debug
+if [[ -z "${TASK_SELECTION_RENDERER_FOREIGN_ENV_CHILD:-}" ]]; then
+  test_foreign_parent_paths_cannot_redirect_helpers
+fi
 
 echo
 echo "Passed: $PASS"
