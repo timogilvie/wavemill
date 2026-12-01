@@ -199,6 +199,39 @@ fakes_spawn() {
   FAKES_LAST_SPAWN_PID="$pid"
 }
 
+# Rename faults: opt in before spawning the process under test, then arm a
+# failure of the next <count> renames whose source is <path>. The fake
+# (fault-bin/perl) is the real perl for everything else, so the production
+# state-lock release in shared/lib/state-lock.sh runs unmodified and its own
+# rename is what fails. Children spawned before the opt-in keep the real perl.
+fakes_enable_rename_faults() {
+  : "${FAKE_ROOT:?fakes_enable_rename_faults: call fakes_setup first}"
+  export FAKE_RENAME_FAULT_DIR="$FAKE_ROOT/rename-faults"
+  mkdir -p "$FAKE_RENAME_FAULT_DIR"
+  : > "$FAKE_RENAME_FAULT_DIR/hits.log"
+  export PATH="$FAKES_DIR/fault-bin:$PATH"
+}
+
+# Args: rename source path, optional count (default 1).
+fakes_fail_rename_of() {
+  local path="${1:?fakes_fail_rename_of: path required}" count="${2:-1}" i
+  : "${FAKE_RENAME_FAULT_DIR:?fakes_fail_rename_of: call fakes_enable_rename_faults first}"
+  for (( i = 0; i < count; i++ )); do
+    printf '%s\n' "$path" > "$FAKE_RENAME_FAULT_DIR/$$.$RANDOM.$i.pending"
+  done
+  # Publish each token whole: the fake only ever sees a complete *.token file.
+  for i in "$FAKE_RENAME_FAULT_DIR"/"$$".*.pending; do
+    mv "$i" "${i%.pending}.token"
+  done
+}
+
+# Renames of <path> the fake has failed so far.
+fakes_rename_fault_hits() {
+  local path="${1:?fakes_rename_fault_hits: path required}"
+  awk -F '\t' -v path="$path" '$1 == path { n++ } END { print n + 0 }' \
+    "${FAKE_RENAME_FAULT_DIR:?}/hits.log" 2>/dev/null || echo 0
+}
+
 # Start the fake push sink (HOK-3424): an ephemeral loopback HTTP server that
 # appends one JSON line per request to <capture> and writes its bound port to
 # <port-file>. Registered through fakes_spawn so world teardown kills it.

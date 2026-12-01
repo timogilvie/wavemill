@@ -3069,6 +3069,10 @@ wavemill_write_backstage_service_health() {
   [[ "$error_file" == "/dev/null" ]] || rm -f "$error_file"
   printf 'Backstage %s health write failed (non-critical): lock=%s owner=%s error=%s\n' \
     "$service" "$lock_path" "${owner:-unavailable}" "${error_detail:-unknown}" >&2
+  # A release that failed leaves the lock owned by this still-running process,
+  # which no later writer can reclaim. Ask the lock module to release it again:
+  # it removes only a lock this process owns, so another writer's is untouched.
+  state_lock_release "$lock_path" 2>/dev/null || true
   return 0
 }
 
