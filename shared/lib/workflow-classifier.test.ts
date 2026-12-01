@@ -86,8 +86,11 @@ test('hash and append are stable and idempotent; resolution stays append-only', 
     const changed = readWorkflowDecisions(path);
     assert.equal(changed.at(-1)?.resolution?.choice, 'operate');
     assert.equal(changed.at(-1)?.resolution?.originalProposal.workflow, 'interactive');
+    const reclassifiedAgain = { ...decision, classifierVersion: 'v3', inputsHash: 'b'.repeat(64), proposal: { workflow: 'direct' as const, confidence: 0.8, reason: 'latest proposal' } };
+    appendWorkflowDecision(path, reclassifiedAgain);
+    assert.equal(readWorkflowDecisions(path).at(-1)?.resolution?.choice, 'operate');
     resolveWorkflowDecision(path, 'HOK-1', 'operate', 'override', 'tim', new Date(2));
-    assert.equal(readWorkflowDecisions(path).length, changed.length);
+    assert.equal(readWorkflowDecisions(path).length, changed.length + 1);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

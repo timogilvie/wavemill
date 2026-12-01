@@ -80,6 +80,7 @@ condition_reconcile_task() {
      [[ -f "$state_dir/.ready-waiting-on.json" ]] || \
      [[ -f "$state_dir/.cross-pr-guard-result.json" ]] || \
      [[ -f "$state_dir/.pr-ci-status-result.json" ]] || \
+     [[ -f "$state_dir/.workflow-decision-accept-pending" ]] || \
      [[ -f "$state_dir/.expanded-reroute-result.json" ]] || \
      [[ -f "$state_dir/.conflict-remediation.json" ]] || \
      [[ -f "$state_dir/.cleanup-decision.json" ]] || \

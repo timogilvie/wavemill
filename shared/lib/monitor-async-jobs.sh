@@ -141,9 +141,7 @@ workflow_classifier_job_run() {
   # A launch can race the advisory classifier. The launch leaves this durable
   # request when no proposal exists yet; consume it once the proposal lands.
   if [[ -n "$feature_dir" && -f "$feature_dir/.workflow-decision-accept-pending" ]]; then
-    if _with_timeout 10 wavemill_run_tool "workflow-decision.ts" accept-current "$issue" >/dev/null 2>&1; then
-      rm -f "$feature_dir/.workflow-decision-accept-pending"
-    fi
+    _with_timeout 10 wavemill_run_tool "workflow-decision.ts" accept-current "$issue" >/dev/null 2>&1 || true
   fi
 }
 

@@ -179,7 +179,7 @@ export function appendWorkflowDecision(path: string, decision: WorkflowDecision)
       if (previousResolution?.choice === decision.resolution.choice && previousResolution.source === decision.resolution.source) return;
     } else {
       if (sameKey.length > 0) return;
-      const priorHumanLabel = latestWorkflowDecisions(existing).find((row) => row.issueId.toUpperCase() === decision.issueId.toUpperCase())?.resolution;
+      const priorHumanLabel = [...existing].reverse().find((row) => row.issueId.toUpperCase() === decision.issueId.toUpperCase() && row.resolution)?.resolution;
       if (priorHumanLabel) decision = { ...decision, resolution: priorHumanLabel };
     }
     appendFileSync(path, `${JSON.stringify(decision)}\n`, { encoding: 'utf8', mode: 0o600 });

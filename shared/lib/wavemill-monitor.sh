@@ -618,14 +618,19 @@ dispatch_task_and_persist() {
     log_error "launch_task failed for $issue (exit $rc); monitor continues"
     mark_task_needs_user_and_defer "$issue" "$slug" "launch_failed" "launch_task exit $rc"
   else
-    # Classification is deliberately asynchronous. Persist an acceptance
-    # request before trying the current proposal so a late proposal is still
-    # recorded as the operator's unchanged choice by its job runner.
+    # Classification is deliberately asynchronous. If no proposal has landed,
+    # persist a condition-keyed acceptance request so the job runner can
+    # record the operator's unchanged choice when it does.
     local workflow_feature_dir="${WORKTREE_ROOT}/${slug}/features/${slug}"
     mkdir -p "$workflow_feature_dir" 2>/dev/null || true
-    : > "$workflow_feature_dir/.workflow-decision-accept-pending"
-    if _with_timeout 10 wavemill_run_tool "workflow-decision.ts" accept-current "$issue" >/dev/null 2>&1; then
-      rm -f "$workflow_feature_dir/.workflow-decision-accept-pending"
+    if ! WAVEMILL_WORKFLOW_DECISIONS_FILE="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME}/.wavemill/workflow-decisions/decisions.jsonl}" \
+      _with_timeout 10 wavemill_run_tool "workflow-decision.ts" accept-current "$issue" >/dev/null 2>&1; then
+      marker_write "$workflow_feature_dir/.workflow-decision-accept-pending" \
+        --kind workflow-decision-accept-pending \
+        --state-dir "$workflow_feature_dir" \
+        --expires-on "operator-event,deadline" \
+        --recheck-after-seconds 900 \
+        --reason "Workflow classifier proposal pending for launched task" || true
     fi
   fi
   return 0

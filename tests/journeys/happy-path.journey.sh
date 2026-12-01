@@ -36,9 +36,11 @@ journey_wait_until "$ISSUE" 5 "workflow proposal appears in the picker" workflow
 journey_command "select 1"
 
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
+workflow_acceptance_recorded() { jq -e --arg issue "$ISSUE" 'select(.issueId == $issue) | .resolution.choice == "direct" and .resolution.source == "accepted"' "$workflow_decisions" >/dev/null 2>&1; }
 
 # Budgets are monitor ticks (passes), not seconds.
 journey_wait_until "$ISSUE" 5  "task launched into planning" phase_is planning
+journey_wait_until "$ISSUE" 5 "unchanged workflow accepted at launch" workflow_acceptance_recorded
 TASK_RUN_ID="$(journey_task_field "$ISSUE" runId)"
 TASK_SDK_RUN_ID="$(journey_task_field "$ISSUE" sdkRunId)"
 # HOK-3403: a workflow-state writer dies while its owner-stamped lock is held.
