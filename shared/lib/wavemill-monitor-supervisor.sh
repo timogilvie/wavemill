@@ -42,6 +42,10 @@ publish_health() {
   wavemill_write_backstage_service_health "$health_file" monitor "$status" "$detail" "$count" "" "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" 1 || true
 }
 
+# The restart budget belongs to one mill run. A new run is changed input, so
+# the shared helper drops whatever an earlier run counted or exhausted.
+bounded_retry_reset_if_new_key "$STATE_DIR" "$bucket" "$identity"
+
 while :; do
   publish_health healthy "monitor loop is running" "$(bounded_retry_count "$STATE_DIR" "$bucket")"
   set +e
@@ -56,7 +60,6 @@ while :; do
 
   # A clean exit is the monitor's intentional quit path (or completed session).
   if (( monitor_rc == 0 )); then
-    bounded_retry_clear "$STATE_DIR" "$bucket"
     publish_health healthy "monitor exited cleanly" 0
     exit 0
   fi

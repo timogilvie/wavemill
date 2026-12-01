@@ -46,8 +46,10 @@ bash "$REPO_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
   echo "FAIL: supervisor did not restart once after an abnormal exit" >&2
   exit 1
 }
-[[ ! -e "$STATE_DIR/.retry-monitor-process-restart-count" ]] || {
-  echo "FAIL: clean monitor recovery did not clear its bounded retry state" >&2
+# The restart stays counted against this run after the monitor recovers: the
+# budget bounds restarts per mill run, and only a new run replenishes it.
+[[ "$(cat "$STATE_DIR/.retry-monitor-process-restart-count" 2>/dev/null)" == "1" ]] || {
+  echo "FAIL: the supervised restart was not counted against its run" >&2
   exit 1
 }
 [[ "$(jq -r '.services.monitor.status' "$STATE_DIR/backstage-health.json")" == "healthy" ]] || {
@@ -102,6 +104,9 @@ bash "$REPO_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
 
 # Bounded recovery must become visible to an operator rather than respawning
 # forever.  This uses the real escalation seam and asserts its durable marker.
+# It is a new mill run (new run epoch), so the restart counted above must not
+# be charged to it: the full budget of two restarts is available.
+sed 's/^WAVEMILL_RUN_EPOCH=.*/WAVEMILL_RUN_EPOCH=20261202T080000Z/' "$TMP_DIR/monitor.env" > "$TMP_DIR/next-run.env"
 cat > "$TMP_DIR/always-fail-monitor.sh" <<'EOF'
 #!/usr/bin/env bash
 count_file="$(dirname "$0")/always-fail-monitor-count"
@@ -116,7 +121,7 @@ exhaustion_output="$(WAVEMILL_MONITOR_RESTART_LIMIT=2 \
 WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_BASE_SECONDS=1 \
 WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_CAP_SECONDS=1 \
 bash "$REPO_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
-  supervisor-test "$TMP_DIR/always-fail-monitor.sh" "$TMP_DIR/monitor.env" 2>&1)"
+  supervisor-test "$TMP_DIR/always-fail-monitor.sh" "$TMP_DIR/next-run.env" 2>&1)"
 exhaustion_rc=$?
 set -e
 [[ "$exhaustion_rc" == "23" ]] || {
@@ -124,7 +129,7 @@ set -e
   exit 1
 }
 [[ "$(cat "$TMP_DIR/always-fail-monitor-count")" == "3" ]] || {
-  echo "FAIL: retry limit 2 launched more than two supervised restarts" >&2
+  echo "FAIL: a new run did not get exactly its own two supervised restarts" >&2
   exit 1
 }
 [[ -f "$STATE_DIR/.retry-monitor-process-restart-exhausted" ]] || {
