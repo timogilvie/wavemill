@@ -5,9 +5,8 @@
 # subshell is self-contained; failures are reported via FAIL via check_eq.
 set -uo pipefail
 
-# Stay hermetic inside a mill session: an inherited PROJECT_NAME switches
-# build_queue_plan_once to the cached/classifier path (HOK-3130), which would
-# call a real LLM and write the repo's task-dependency cache.
+# Do not inherit the mill's project/cache selection. Planner fixtures below
+# opt into their TEST_TMP cache explicitly, which also disables live inference.
 unset PROJECT_NAME
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,13 +14,12 @@ REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 MILL_SCRIPT="$REPO_DIR/shared/lib/wavemill-mill.sh"
 MONITOR_SCRIPT_FILE="$REPO_DIR/shared/lib/wavemill-monitor.sh"
 COMMON_SCRIPT="$REPO_DIR/shared/lib/wavemill-common.sh"
-# HOK-3305: the extracted picker calls wavemill_run_tool, which resolves
-# select-wave.ts through TOOLS_DIR / WAVEMILL_INSTALL_DIR. CI shells have
-# neither set, so every bash -lc subshell must inherit a repo-relative path
-# or _picker_select_wave returns empty and the picker emits nothing.
+# HOK-3305 / HOK-3530: extracted helpers resolve tools through
+# TOOLS_DIR / WAVEMILL_INSTALL_DIR. Pin both to this checkout so inherited
+# mill-session paths cannot run helpers from a different installation.
 export REPO_DIR
-export TOOLS_DIR="${TOOLS_DIR:-$REPO_DIR/tools}"
-export WAVEMILL_INSTALL_DIR="${WAVEMILL_INSTALL_DIR:-$REPO_DIR}"
+export TOOLS_DIR="$REPO_DIR/tools"
+export WAVEMILL_INSTALL_DIR="$REPO_DIR"
 
 PASS=0
 FAIL=0
@@ -182,6 +180,26 @@ LINEAR_BACKLOG_JSON=$(cat <<'EOF'
 EOF
 )
 
+# Seed the real planner's validated cache in TEST_TMP. The renderer fixture
+# uses identical touch sets for HOK-11 and HOK-13 so shared-surface behavior
+# is deterministic without invoking the host's configured LLM executor.
+mkdir -p "$TEST_TMP/.wavemill/cache/task-dependency-plans"
+FIXTURE_CACHE_NOW="$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"
+cat > "$TEST_TMP/.wavemill/cache/task-dependency-plans/task-selection-renderer-fixture.json" <<EOF
+{
+  "schemaVersion": 1,
+  "projectSlug": "task-selection-renderer-fixture",
+  "updatedAt": "$FIXTURE_CACHE_NOW",
+  "touchSets": {
+    "HOK-10": { "fingerprint": "d64637c27fc8258a48c58b8920f9f07005b3262b6a899ec418d5dffe7a519344", "computedAt": "$FIXTURE_CACHE_NOW", "entries": [{ "path": "fixture/foundation.ts", "source": "explicit" }], "status": "predicted" },
+    "HOK-11": { "fingerprint": "c3bffd0a4816a41ab84e4b1ef9a7e913812899880d963a8ac4f8fad926a33014", "computedAt": "$FIXTURE_CACHE_NOW", "entries": [{ "path": "fixture/shared.ts", "source": "explicit" }], "status": "predicted" },
+    "HOK-12": { "fingerprint": "d5b47a571b30ba796d560234d66df894004036224a9a0fa838db830096563c86", "computedAt": "$FIXTURE_CACHE_NOW", "entries": [{ "path": "fixture/other.ts", "source": "explicit" }], "status": "predicted" },
+    "HOK-13": { "fingerprint": "32f0d4399ab285602fe36d90b29f95c4dd0f8aedc02a742d2298c1a2ac3df1cb", "computedAt": "$FIXTURE_CACHE_NOW", "entries": [{ "path": "fixture/shared.ts", "source": "explicit" }], "status": "predicted" },
+    "HOK-14": { "fingerprint": "7217539e0de78771a5c14639e03538f9d079fba7c8a541715e7cba0f6af62d77", "computedAt": "$FIXTURE_CACHE_NOW", "entries": [{ "path": "fixture/blocked.ts", "source": "explicit" }], "status": "predicted" }
+  }
+}
+EOF
+
 render_prompt_under_test() {
   local available="$1" avail_unblocked avail_blocked avail_blocked_count queue_plan_json queue_plan_diag_file queue_plan_diag_previous
   avail_unblocked=$(echo "$available" | awk -F'|' '$6 == 0 || $6 == ""')
@@ -232,15 +250,19 @@ declare -f render_prompt_under_test > "$RENDER_PROMPT_FILE"
 
 test_fetch_queue_plan_transforms_linear_backlog() {
   local output
-  output=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" REPO_DIR="$REPO_DIR" LINEAR_BACKLOG_JSON="$LINEAR_BACKLOG_JSON" bash -lc '
+  output=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" REPO_DIR="$REPO_DIR" LINEAR_BACKLOG_JSON="$LINEAR_BACKLOG_JSON" SCRATCH_DIR="$TEST_TMP" bash -lc '
     set -euo pipefail
     # shellcheck source=/dev/null
     source "$FUNCTIONS_FILE"
+    # The current queue planner only disables grounded LLM inference when
+    # PROJECT_NAME is set. Use a scratch cwd so this fixture cannot read or
+    # write a repository task-dependency cache.
+    cd "$SCRATCH_DIR"
+    PROJECT_NAME=task-selection-renderer-fixture
     BACKLOG_CACHE_TTL=60
     BACKLOG_JSON_CACHE="$LINEAR_BACKLOG_JSON"
     QUEUE_PLAN_CACHE=""
     LAST_QUEUE_PLAN_FETCH=0
-    TOOLS_DIR="$REPO_DIR/tools"
     _with_timeout() {
       shift
       "$@"
@@ -259,9 +281,8 @@ test_fetch_queue_plan_transforms_linear_backlog() {
 
 test_backlog_refresh_persists_cache_in_parent_shell() {
   local output
-  # PROJECT_NAME below selects the cached/classifier planner path. Run it from a
-  # scratch cwd with a stubbed classifier so the test never calls a real LLM or
-  # writes the repo's .wavemill task-dependency cache (HOK-3130).
+  # Select the seeded TEST_TMP cache so the planner never calls a real LLM or
+  # reads/writes the repo's .wavemill task-dependency cache.
   output=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" REPO_DIR="$REPO_DIR" LINEAR_BACKLOG_JSON="$LINEAR_BACKLOG_JSON" \
     SCRATCH_DIR="$TEST_TMP" CLAUDE_CMD=false bash -lc '
     set -euo pipefail
@@ -274,7 +295,7 @@ test_backlog_refresh_persists_cache_in_parent_shell() {
     QUEUE_PLAN_CACHE="stale-plan"
     LAST_BACKLOG_FETCH=0
     LAST_QUEUE_PLAN_FETCH=42
-    PROJECT_NAME="hok"
+    PROJECT_NAME="task-selection-renderer-fixture"
     TOOLS_DIR="$REPO_DIR/tools"
     score_and_rank_issues() {
       cat <<'"'"'EOF'"'"'
@@ -517,15 +538,16 @@ test_filter_active_parents_stay_quiet_across_refreshes() {
 
 test_invoke_first_wave_helper_packs_priority_without_violating_dependencies() {
   local wave_result
-  wave_result=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" REPO_DIR="$REPO_DIR" LINEAR_BACKLOG_JSON="$LINEAR_BACKLOG_JSON" CANDIDATES="$CANDIDATES" bash -lc '
+  wave_result=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" REPO_DIR="$REPO_DIR" LINEAR_BACKLOG_JSON="$LINEAR_BACKLOG_JSON" CANDIDATES="$CANDIDATES" SCRATCH_DIR="$TEST_TMP" bash -lc '
     set -euo pipefail
     # shellcheck source=/dev/null
     source "$FUNCTIONS_FILE"
+    cd "$SCRATCH_DIR"
+    PROJECT_NAME=task-selection-renderer-fixture
     BACKLOG_CACHE_TTL=60
     BACKLOG_JSON_CACHE="$LINEAR_BACKLOG_JSON"
     QUEUE_PLAN_CACHE=""
     LAST_QUEUE_PLAN_FETCH=0
-    TOOLS_DIR="$REPO_DIR/tools"
     MAX_PARALLEL=3
     _with_timeout() {
       shift
@@ -545,7 +567,7 @@ test_invoke_first_wave_helper_packs_priority_without_violating_dependencies() {
 test_grouped_render_with_fixture_output() {
   local queue_plan output first_select third_select
   # Strip touchSetStatus so the renderer sees known touch sets (tests HOK-3305 section labels, not unknown-touch-set behavior).
-  queue_plan=$(cd "$REPO_DIR" && node tools/plan-queue.ts --backlog-file fixtures/plan-queue/backlog-basic.json --json | jq 'del(.touchSetStatus)')
+  queue_plan=$(cd "$REPO_DIR" && node tools/plan-queue.ts --backlog-file fixtures/plan-queue/backlog-basic.json --json --no-infer | jq 'del(.touchSetStatus)')
   output=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" CANDIDATES="$CANDIDATES" QUEUE_PLAN="$queue_plan" bash -lc '
     set -euo pipefail
     # shellcheck source=/dev/null
@@ -1263,6 +1285,23 @@ test_mill_flat_list_excludes_size_held() {
   check_eq "no queue plan keeps every candidate" "$candidates" "$output"
 }
 
+# HOK-3530: run the real fixture-backed planner/rendering suite with the two
+# mill-session path variables deliberately poisoned. The child re-runs the
+# assertions above; the bootstrap pins its tool resolution back to REPO_DIR.
+test_foreign_parent_paths_cannot_redirect_helpers() {
+  local foreign_tools foreign_install output
+  foreign_tools="$TEST_TMP/foreign-tools"
+  foreign_install="$TEST_TMP/foreign-install"
+  mkdir -p "$foreign_tools" "$foreign_install"
+
+  output=$(TOOLS_DIR="$foreign_tools" WAVEMILL_INSTALL_DIR="$foreign_install" \
+    TASK_SELECTION_RENDERER_FOREIGN_ENV_CHILD=1 \
+    bash "$SCRIPT_DIR/task-selection-renderer.test.sh")
+
+  check_contains "foreign mill paths keep fixture planner output" "$output" "Passed:"
+  check_contains "foreign mill paths leave no failed queue-plan assertions" "$output" "Failed: 0"
+}
+
 echo "=== Task Selection Renderer ==="
 test_fetch_queue_plan_transforms_linear_backlog
 test_backlog_refresh_persists_cache_in_parent_shell
@@ -1298,6 +1337,9 @@ test_fetch_queue_plan_failure_diagnostics_dependency_planning
 test_fetch_queue_plan_failure_diagnostics_validation
 test_fetch_queue_plan_failure_diagnostics_empty_queue
 test_fetch_queue_plan_warning_stays_quiet_without_debug
+if [[ -z "${TASK_SELECTION_RENDERER_FOREIGN_ENV_CHILD:-}" ]]; then
+  test_foreign_parent_paths_cannot_redirect_helpers
+fi
 
 echo
 echo "Passed: $PASS"
