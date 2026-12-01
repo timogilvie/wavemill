@@ -7806,44 +7806,17 @@ is_challenge_task() {
   [[ "$(get_task_meta "$issue" "challenge")" == "true" ]]
 }
 
+# HOK-3537: the sibling's PR, from the one lookup in
+# shared/lib/challenge-sibling.ts (live row, terminal history, tombstones,
+# pair history). A merged sibling is usually reaped before the surviving arm
+# asks, so the answer must not depend on the sibling's row still existing.
+# Prints the PR number, or nothing when none is known (status 0 either way, so
+# `set -e` callers keep the old contract); returns 1 only without state.
 get_challenge_sibling_pr() {
   local issue="$1"
-  local pair_id role sibling_key
-
-  pair_id=$(get_task_meta "$issue" "challengePairId")
-  role=$(get_task_meta "$issue" "challengeRole")
-
-  [[ -z "$pair_id" || -z "$role" ]] && return 1
-
-  if [[ "$role" == "primary" ]]; then
-    sibling_key="$(task_identity_challenger_key "$pair_id")"
-  elif [[ "$role" == "challenger" ]]; then
-    sibling_key="$pair_id"
-  else
-    return 1
-  fi
-
-  jq -r --arg issue "$sibling_key" --arg pair "$pair_id" --arg role "$role" '
-    (.tasks[$issue].pr // empty) as $activePr
-    | if $activePr != "" then
-        $activePr
-      elif $role == "primary" then
-        .terminalTaskHistory.challengePairs[$pair].challenger.prNumber
-          // .terminalTaskHistory.challengePairs[$pair].challenger.pr
-          // .terminalTaskHistory.tasks[$issue].prNumber
-          // .terminalTaskHistory.tasks[$issue].pr
-          // empty
-      else
-        .terminalTaskHistory.challengePairs[$pair].primary.prNumber
-          // .terminalTaskHistory.challengePairs[$pair].primary.pr
-          // .terminalTaskHistory.tasks[$issue].prNumber
-          // .terminalTaskHistory.tasks[$issue].pr
-          // ((.terminalTaskTombstones // {}) | to_entries[]
-              | select((.value.issue // "") == $issue)
-              | .value.prNumber // .value.pr
-              | select(. != null and . != ""))
-          // empty
-      end' "$STATE_FILE" 2>/dev/null || true
+  [[ -n "$issue" && -n "${STATE_FILE:-}" && -f "$STATE_FILE" ]] || return 1
+  wavemill_run_tool challenge-sibling-pr.ts --issue "$issue" --state-file "$STATE_FILE" \
+    --repo-dir "${REPO_DIR:-$PWD}" 2>/dev/null || true
 }
 
 # Check if a challenge task's sibling PR was merged.
