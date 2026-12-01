@@ -56,7 +56,7 @@ journey_assert "the guard printed the restore command for the refused path" \
 journey_assert "after the restore the guard passed in the same review" \
   grep -q "review-guard-recheck issue=$ISSUE rc=[03]$" "$FAKE_AGENT_LOG"
 journey_assert "the monitor failed the review on the recorded finding" \
-  grep -q "review recorded scope-violation findings" "$JOURNEY_TMP/logs/status.log"
+  grep -q "review refused on fixable findings (review-scope-finding" "$JOURNEY_TMP/logs/status.log"
 journey_assert "coding was relaunched through code-failure on the finding" \
   grep -q "coding failed (review-scope-finding, code-failure)" "$JOURNEY_TMP/logs/status.log"
 journey_assert "no review settled without a result" \
