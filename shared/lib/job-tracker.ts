@@ -366,7 +366,7 @@ export async function launchJob({ statePath, job }: LaunchJobOptions): Promise<M
       jobs,
       updated: new Date().toISOString(),
     };
-  });
+  }, { createIfMissing: true, initial: { tasks: {}, monitorCommandOffset: 0 } });
 
   return storedJob;
 }

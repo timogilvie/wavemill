@@ -8,3 +8,4 @@
 shared/lib/wavemill-monitor.sh 42
 shared/lib/ready-watchdog.ts 3
 shared/lib/tend-controller.ts 1
+shared/lib/monitor-async-jobs.sh 1

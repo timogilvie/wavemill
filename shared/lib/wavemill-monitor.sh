@@ -20357,7 +20357,7 @@ execute_or_defer_monitor_command() {
         operate) workflow_label=decompose ;;
         *) workflow_label=direct ;;
       esac
-      if [[ -n "$workflow_issue" ]] && _with_timeout 30 wavemill_run_tool "workflow-decision.ts" override "$workflow_issue" "$workflow_label" >/dev/null 2>&1; then
+      if [[ -n "$workflow_issue" ]] && WAVEMILL_WORKFLOW_DECISIONS_FILE="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME:-}/.wavemill/workflow-decisions/decisions.jsonl}" _with_timeout 30 wavemill_run_tool "workflow-decision.ts" override "$workflow_issue" "$workflow_label" >/dev/null 2>&1; then
         log "info" "Workflow choice recorded for $workflow_issue"
         LAST_DISPLAY=""
         MONITOR_COMMAND_STATUS="handled"
@@ -20369,7 +20369,7 @@ execute_or_defer_monitor_command() {
     workflow\ *)
       if [[ "$event" =~ ^workflow[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]+(direct|standard|investigate|interactive|operate|decompose)$ ]]; then
         local workflow_issue="${BASH_REMATCH[1]}" workflow_label="${BASH_REMATCH[2]}"
-        if _with_timeout 30 wavemill_run_tool "workflow-decision.ts" override "$workflow_issue" "$workflow_label" >/dev/null 2>&1; then
+        if WAVEMILL_WORKFLOW_DECISIONS_FILE="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME:-}/.wavemill/workflow-decisions/decisions.jsonl}" _with_timeout 30 wavemill_run_tool "workflow-decision.ts" override "$workflow_issue" "$workflow_label" >/dev/null 2>&1; then
           log "info" "Workflow choice recorded for $workflow_issue"
           LAST_DISPLAY=""
           MONITOR_COMMAND_STATUS="handled"
