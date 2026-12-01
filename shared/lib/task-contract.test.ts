@@ -7,6 +7,7 @@ import { describe, it } from 'node:test';
 import Ajv2020 from 'ajv/dist/2020.js';
 import {
   TASK_CONTRACT_SCHEMA_VERSION,
+  assessDeclaredScope,
   buildTaskContract,
   serializeTaskContract,
 } from './task-contract.ts';
@@ -259,12 +260,71 @@ describe('task-contract — full packet [REQ-F1]', () => {
     const { contract } = buildTaskContract({ featureDir: scopedDir });
     const allowed = contract.fields.allowedPaths;
     assert.equal(allowed.present, true);
-    assert.equal(allowed.source, 'task-packet.md#Files to Modify');
+    assert.equal(allowed.source, 'task-packet.md#files');
     assert.deepEqual(allowed.value, [
-      '`shared/lib/review-scope-guard.ts`',
-      '`tools/check-review-scope.ts`',
+      'shared/lib/review-scope-guard.ts',
+      'tools/check-review-scope.ts',
     ]);
     rmSync(scopedDir, { recursive: true, force: true });
+  });
+
+  it('reads a Key Files list when the packet has no Files to Modify heading (HOK-3545)', () => {
+    const scopedDir = makeTempDir();
+    writeFile(scopedDir, 'task-packet-details.md', `# Task
+
+## 2. Technical Context
+
+### Key Files
+
+- \`shared/lib/workflow-classifier.ts\` (new): classifier
+- \`shared/schemas/workflow-decision.schema.json\` (new)
+
+### Scope In
+
+- Classifier prose
+`);
+    const { contract } = buildTaskContract({ featureDir: scopedDir });
+    assert.equal(contract.fields.allowedPaths.source, 'task-packet-details.md#files');
+    assert.deepEqual(contract.fields.allowedPaths.value, [
+      'shared/lib/workflow-classifier.ts',
+      'shared/schemas/workflow-decision.schema.json',
+    ]);
+    rmSync(scopedDir, { recursive: true, force: true });
+  });
+
+  it('unions the packet Key Files with the plan Files to Modify list', () => {
+    const scopedDir = makeTempDir();
+    writeFile(scopedDir, 'task-packet.md', '# Task\n\n### Key Files\n- `shared/lib/a.ts`\n');
+    writeFile(scopedDir, 'plan.md', '# Plan\n\n## Files to Modify\n- `shared/lib/a.ts`\n- `shared/lib/condition-reconciler.sh`\n');
+    const allowed = buildTaskContract({ featureDir: scopedDir }).contract.fields.allowedPaths;
+    assert.deepEqual(allowed.value, ['shared/lib/a.ts', 'shared/lib/condition-reconciler.sh']);
+    assert.equal(allowed.source, 'task-packet.md#files,plan.md#files');
+    rmSync(scopedDir, { recursive: true, force: true });
+  });
+
+  it('assessDeclaredScope refuses Scope-In-only scope and accepts a plan.md file list', () => {
+    const scopedDir = makeTempDir();
+    writeFile(scopedDir, 'task-packet.md', '# Task\n\n## Scope In\n\n- Broad workflow safety work\n');
+    const prose = assessDeclaredScope(scopedDir);
+    assert.equal(prose.ok, false);
+    assert.equal(prose.source, 'task-packet.md#scope-in');
+
+    writeFile(scopedDir, 'plan.md', '# Plan\n\n## Files to Modify\n\n- `tools/check-declared-scope.ts` (new)\n');
+    const listed = assessDeclaredScope(scopedDir);
+    assert.deepEqual(listed, {
+      ok: true,
+      paths: ['tools/check-declared-scope.ts'],
+      source: 'plan.md#files',
+    });
+    rmSync(scopedDir, { recursive: true, force: true });
+  });
+
+  it('assessDeclaredScope refuses a feature dir with no scope at all', () => {
+    const emptyDir = makeTempDir();
+    const result = assessDeclaredScope(emptyDir);
+    assert.equal(result.ok, false);
+    assert.equal(result.source, null);
+    rmSync(emptyDir, { recursive: true, force: true });
   });
 
   it('extracts out-of-scope notes', () => {

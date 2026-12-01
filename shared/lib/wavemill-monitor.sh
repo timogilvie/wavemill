@@ -5641,6 +5641,8 @@ _plan_packet_relaunch_planning() {
 
   if [[ "$decision" == "packet_after_plan" ]]; then
     note="Task packet prepared after plan.md was written (current=${current:-none}), preserving stale plan and re-planning against it before approval"
+  elif [[ "$decision" == "declared_scope_missing" ]]; then
+    note="Plan declares no \"## Files to Modify\" list (HOK-3545), preserving it and re-planning before approval"
   else
     note="Plan/packet divergence ($decision): packet regenerated after approval (recorded=${recorded:-none} current=${current:-none}), preserving stale plan and re-planning"
   fi
@@ -5659,8 +5661,13 @@ _plan_packet_needs_user() {
   local decision="$5" recorded="$6" current="$7"
   local detail next_action hook_protocol
 
-  detail="Plan/packet divergence ($decision) after re-plan budget exhausted (recorded=${recorded:-none} current=${current:-none})"
-  next_action="Review the regenerated packet in $feature_dir and re-plan manually before approving."
+  if [[ "$decision" == "declared_scope_missing" ]]; then
+    detail="Plan still declares no \"## Files to Modify\" list after re-plan budget exhausted (packet=${current:-none})"
+    next_action="Add a \"## Files to Modify\" list to $feature_dir/plan.md naming every path the task touches, then approve."
+  else
+    detail="Plan/packet divergence ($decision) after re-plan budget exhausted (recorded=${recorded:-none} current=${current:-none})"
+    next_action="Review the regenerated packet in $feature_dir and re-plan manually before approving."
+  fi
 
   # HOK-3253: this request asks the operator to review the regenerated packet,
   # so bind it now; the accept then annotates instead of re-binding.
@@ -5783,6 +5790,80 @@ task_inputs_demote_planning() {
   log "status" "$issue → planning held until task inputs are ready ($detail)"
 }
 
+# ── Declared scope before coding (HOK-3545) ─────────────────────────────────
+#
+# The review scope guard admits a new path only when the task declares it. A
+# plan scoped by prose alone gave HOK-3480's reviews nothing to match, so each
+# review refused the next companion file and the task looped review → coding.
+# A plan whose task inputs carry no file list is re-planned through the
+# bounded plan-packet re-plan gate before it is offered for approval.
+
+# task_inputs_declared_scope_ready <issue> <feature_dir>
+# 0 = a file list is declared (or the check is unavailable), 1 = missing.
+# Decided once per plan/packet identity; DECLARED_SCOPE_DETAIL holds the
+# reason on 1.
+task_inputs_declared_scope_ready() {
+  local issue="$1" feature_dir="$2" identity cache tool out="" rc=0
+  DECLARED_SCOPE_DETAIL=""
+  [[ -f "$feature_dir/plan.md" ]] || return 0
+  command -v jq >/dev/null 2>&1 || return 0
+
+  cache="$feature_dir/.declared-scope-check.json"
+  identity="$(plan_packet_plan_hash "$feature_dir" 2>/dev/null):$(plan_packet_current_hash "$feature_dir" 2>/dev/null | awk '{print $1}')"
+  if [[ -f "$cache" ]] && [[ "$(jq -r '.identity // ""' "$cache" 2>/dev/null)" == "$identity" ]]; then
+    DECLARED_SCOPE_DETAIL="$(jq -r '.reason // ""' "$cache" 2>/dev/null)"
+    [[ "$(jq -r '.ok' "$cache" 2>/dev/null)" == "true" ]]
+    return
+  fi
+
+  tool="$(wavemill_tool_path check-declared-scope.ts)"
+  out="$(wavemill_run_tsx_tool "$tool" --feature-dir "$feature_dir" --json 2>/dev/null)" || rc=$?
+  if (( rc != 0 && rc != 1 )) || ! jq -e 'has("ok")' >/dev/null 2>&1 <<<"$out"; then
+    log_warn "  $issue: [task-inputs] declared-scope check unavailable (rc=$rc); not gating on it"
+    return 0
+  fi
+  jq -c --arg identity "$identity" '{identity: $identity, ok: .ok, reason: (.reason // ""), source: (.source // null)}' \
+    <<<"$out" > "$cache" 2>/dev/null || rm -f "$cache"
+  DECLARED_SCOPE_DETAIL="$(jq -r '.reason // ""' <<<"$out" 2>/dev/null)"
+  (( rc == 0 ))
+}
+
+# task_inputs_declared_scope_gate <issue> <feature_dir> <win> <agent>
+# 0 = proceed. 1 = held: the plan is re-planned once through
+# plan_packet_replan_gate; once that budget is spent the operator is asked
+# once per plan identity, and later passes hold silently until plan.md changes.
+task_inputs_declared_scope_gate() {
+  local issue="$1" feature_dir="$2" win="$3" current_agent="${4:-}"
+  local cache="$feature_dir/.declared-scope-check.json" tmp
+
+  declare -F plan_packet_replan_gate >/dev/null 2>&1 || return 0
+  task_inputs_declared_scope_ready "$issue" "$feature_dir" && return 0
+
+  if [[ "$(jq -r '.escalated // false' "$cache" 2>/dev/null)" == "true" ]]; then
+    set_window_attention_state "$win" "needs-user"
+    return 1
+  fi
+  log_warn "$issue → plan declares no files to modify (${DECLARED_SCOPE_DETAIL:-no file list}); re-planning before approval"
+  if declare -F plan_packet_set_reapproval_reason >/dev/null 2>&1; then
+    plan_packet_set_reapproval_reason "$feature_dir" \
+      "the previous plan had no \"## Files to Modify\" list; the review scope guard needs every path, including invariant companions (validators, flag baseline, reconciler, job registry)"
+  fi
+  plan_packet_replan_gate "$issue" "$feature_dir" "$win" "$current_agent" "declared_scope_missing" \
+    "$(plan_packet_recorded_packet_hash "$feature_dir")" \
+    "$(plan_packet_current_hash "$feature_dir" 2>/dev/null | awk '{print $1}')" || true
+  # plan.md still in place means the re-plan budget was spent and the
+  # operator was asked (a relaunch preserves plan.md as plan.stale-*.md).
+  if [[ -f "$feature_dir/plan.md" && -f "$cache" ]]; then
+    tmp="$(mktemp "$feature_dir/.declared-scope-check.tmp.XXXXXX" 2>/dev/null)" || return 1
+    if jq -c '.escalated = true' "$cache" > "$tmp" 2>/dev/null; then
+      mv "$tmp" "$cache" 2>/dev/null || rm -f "$tmp"
+    else
+      rm -f "$tmp"
+    fi
+  fi
+  return 1
+}
+
 # ensure_task_inputs_ready <issue> <slug> <feature_dir> <win> <agent> <mode>
 #   publish  plan.md just appeared while planning is `running`: on ready, bind
 #            the plan to the current packet (source "preparation") — unless
@@ -5816,6 +5897,11 @@ ensure_task_inputs_ready() {
       [[ "${TASK_INPUTS_EXHAUSTED:-false}" == "true" ]] || set_window_attention_state "$win" "needs-user"
       log_warn "$issue → task-input preparation failed before plan approval: $detail"
     fi
+    return 1
+  fi
+
+  if [[ "$mode" == "publish" || "$mode" == "accept" ]] \
+    && ! task_inputs_declared_scope_gate "$issue" "$feature_dir" "$win" "$current_agent"; then
     return 1
   fi
 
