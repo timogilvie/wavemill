@@ -5272,7 +5272,7 @@ reconciliation_capsule_refresh() {
       --feature-dir "$state_dir" \
       --task-id "$issue" \
       --title "$title" \
-      --slug "$slug" \
+      --slug="$slug" \
       --branch "$branch" \
       --base-branch "$base_branch" \
       --pr "$pr_number" \
@@ -7896,7 +7896,7 @@ task_spend_remaining_usd() {
   slug="$(basename "$feature_dir")"
   out="$(cd "$repo_dir" && wavemill_run_tool task-spend-cli.ts \
     --repo-dir "$repo_dir" --worktree "$wt_dir" --feature-dir "$feature_dir" \
-    --issue "$issue" --slug "$slug" 2>/dev/null)" || return 0
+    --issue "$issue" --slug="$slug" 2>/dev/null)" || return 0
   # The CLI keeps its JSON on stdout; take the last JSON line defensively.
   jq -r '.remainingUsd // empty' <<<"$(printf '%s\n' "$out" | grep '^{' | tail -1)" 2>/dev/null || true
 }
@@ -18881,7 +18881,7 @@ EOF
     else
       local _dyn_rs=$remaining_slots
       (( _dyn_rs < 2 )) && _dyn_rs=2
-      challenge_args=(--issue "$issue" --slug "$slug" --title "$title" --repo-dir "$REPO_DIR" --remaining-slots "$_dyn_rs")
+      challenge_args=(--issue "$issue" --slug="$slug" --title "$title" --repo-dir "$REPO_DIR" --remaining-slots "$_dyn_rs")
       [[ -n "$task_model" ]] && challenge_args+=(--primary-model "$task_model")
       [[ -n "$packet_file" ]] && challenge_args+=(--file "$packet_file")
       if [[ -d "${WORKTREE_ROOT}/${slug}/features/${slug}" ]]; then

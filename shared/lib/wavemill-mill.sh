@@ -2363,7 +2363,7 @@ for t in "${TASKS[@]}"; do
   else
     _rs=$((STARTUP_SLOT_LIMIT - slots_used))
     (( _rs < 2 )) && _rs=2
-    challenge_args=(--issue "$ISSUE" --slug "$SLUG" --title "$TITLE" --repo-dir "$REPO_DIR" --remaining-slots "$_rs")
+    challenge_args=(--issue "$ISSUE" --slug="$SLUG" --title "$TITLE" --repo-dir "$REPO_DIR" --remaining-slots "$_rs")
     if [[ -d "${WORKTREE_ROOT}/${SLUG}/features/${SLUG}" ]]; then
       challenge_args+=(--feature-dir "${WORKTREE_ROOT}/${SLUG}/features/${SLUG}")
     fi

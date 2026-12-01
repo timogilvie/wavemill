@@ -1,0 +1,17 @@
+{
+  "incident": "HOK-3546",
+  "relatedIssue": "HOK-3480",
+  "title": "[Epic] Workflow classifier v0 in shadow",
+  "slug": "-epic-workflow-classifier-v0-in-shadow",
+  "observedFailure": "Option '--slug' argument is ambiguous",
+  "repeatedMonitorSymptoms": [
+    "cleanup could not archive task evidence; keeping resources",
+    "cleanup could not archive stage artifacts; keeping task state",
+    "Monitor command failed with exit 1"
+  ],
+  "expected": {
+    "archiveOption": "--slug=<value>",
+    "archiveFailure": "bounded-cleanup-episode",
+    "resourcesRetainedUntilArchiveSucceeds": true
+  }
+}
