@@ -460,6 +460,7 @@
       "Golden Journey (transient-agent-error-retries)": "bash tests/journeys/run-journeys.sh transient-agent-error-retries",
       "Golden Journey (challenger-dirty-handoff-exhaustion)": "bash tests/journeys/run-journeys.sh challenger-dirty-handoff-exhaustion",
       "Golden Journey (mill-owned-output-reap)": "bash tests/journeys/run-journeys.sh mill-owned-output-reap",
+      "Golden Journey (monitor-supervisor-recovery)": "bash tests/journeys/run-journeys.sh monitor-supervisor-recovery",
       "Golden Journeys": "bash tests/run-related.sh"
     },
     "postPrReconciliation": {
