@@ -16201,7 +16201,7 @@ cleanup_quarantined_no_pr_challenge_arm() {
 cleanup_aborted_challenge_arm() {
   local issue="$1" slug="${2:-}" reason="${3:-challenge aborted}"
   local win target_gone wt_dir task_branch state_branch pr feature_dir
-  local cleanup_candidate_json cleanup_decision_action="" abandon_issue=""
+  local cleanup_candidate_json="" cleanup_decision_action="" abandon_issue=""
   local decision_rc=0 residue_archive="" archived_head=""
 
   [[ -z "$slug" ]] && slug=$(pass_task_field "$issue" slug)
