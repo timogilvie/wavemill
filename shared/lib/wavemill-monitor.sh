@@ -617,6 +617,22 @@ dispatch_task_and_persist() {
   if (( rc != 0 )); then
     log_error "launch_task failed for $issue (exit $rc); monitor continues"
     mark_task_needs_user_and_defer "$issue" "$slug" "launch_failed" "launch_task exit $rc"
+  else
+    # Classification is deliberately asynchronous. If no proposal has landed,
+    # persist a condition-keyed acceptance request so the job runner can
+    # record the operator's unchanged choice when it does.
+    local workflow_feature_dir="${WORKTREE_ROOT}/${slug}/features/${slug}"
+    mkdir -p "$workflow_feature_dir" 2>/dev/null || true
+    # Write before trying acceptance: the classifier can complete between the
+    # two operations, and its job runner consumes this durable request.
+    marker_write "$workflow_feature_dir/.workflow-decision-accept-pending" \
+      --kind workflow-decision-accept-pending \
+      --state-dir "$workflow_feature_dir" \
+      --expires-on "operator-event,deadline" \
+      --recheck-after-seconds 900 \
+      --reason "Workflow classifier proposal pending for launched task" || true
+    WAVEMILL_WORKFLOW_DECISIONS_FILE="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME}/.wavemill/workflow-decisions/decisions.jsonl}" \
+      _with_timeout 10 wavemill_run_tool "workflow-decision.ts" accept-current "$issue" >/dev/null 2>&1 || true
   fi
   return 0
 }
@@ -15008,7 +15024,7 @@ handle_comparison_job_success() {
 
 # Poll every tracked job once per pass: challenge eval/comparison jobs and the
 # HOK-3206 check jobs (cross-pr-guard, pr-ci-status, ready-watchdog,
-# route-task, prepare-task-inputs). Succeeded check jobs are settled by
+# route-task, prepare-task-inputs, workflow-classifier). Succeeded check jobs are settled by
 # job-tracker.ts itself; their result marker is the output.
 poll_tracked_jobs() {
   local poll_json
@@ -15044,7 +15060,7 @@ poll_tracked_jobs() {
     fi
 
     case "$kind" in
-      cross-pr-guard|pr-ci-status|ready-watchdog|route-task|prepare-task-inputs|in-flight-touch-set|state-invariants|attention-projection|root-cause-investigation)
+      cross-pr-guard|pr-ci-status|ready-watchdog|route-task|prepare-task-inputs|in-flight-touch-set|state-invariants|attention-projection|root-cause-investigation|workflow-classifier)
         [[ "$status" == "succeeded" ]] || handle_check_job_failure "$job_id" "$kind" "$status" "$reason" "$result_path" "$excerpt"
         settle_tracked_job "$job_id"
         continue
@@ -20326,6 +20342,46 @@ execute_or_defer_monitor_command() {
     re-review|re-review\ *)
       handle_re_review_command "$event" "$free_slots"
       ;;
+    w|W)
+      # The monitor picker is line-oriented: a single `w` cycles the first
+      # offered task, the same one shown as row 1 in the display.
+      local workflow_issue workflow_decisions_file workflow_current workflow_label
+      workflow_issue="$(head -1 <<<"$select_from" | cut -d'|' -f1)"
+      workflow_decisions_file="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME:-}/.wavemill/workflow-decisions/decisions.jsonl}"
+      workflow_current="$(jq -sr --arg id "${workflow_issue^^}" 'map(select((.issueId // "" | ascii_upcase) == $id)) | last | (.resolution.choice // .proposal.workflow // "standard")' "$workflow_decisions_file" 2>/dev/null || printf 'standard')"
+      case "$workflow_current" in
+        direct) workflow_label=standard ;;
+        standard) workflow_label=investigate ;;
+        investigate) workflow_label=interactive ;;
+        interactive) workflow_label=operate ;;
+        operate) workflow_label=decompose ;;
+        *) workflow_label=direct ;;
+      esac
+      if [[ -n "$workflow_issue" ]] && WAVEMILL_WORKFLOW_DECISIONS_FILE="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME:-}/.wavemill/workflow-decisions/decisions.jsonl}" _with_timeout 30 wavemill_run_tool "workflow-decision.ts" override "$workflow_issue" "$workflow_label" >/dev/null 2>&1; then
+        log "info" "Workflow choice recorded for $workflow_issue"
+        LAST_DISPLAY=""
+        MONITOR_COMMAND_STATUS="handled"
+      else
+        log_warn "Could not cycle the first workflow choice; confirm a proposal exists"
+        MONITOR_COMMAND_STATUS="invalid"
+      fi
+      ;;
+    workflow\ *)
+      if [[ "$event" =~ ^workflow[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]+(direct|standard|investigate|interactive|operate|decompose)$ ]]; then
+        local workflow_issue="${BASH_REMATCH[1]}" workflow_label="${BASH_REMATCH[2]}"
+        if WAVEMILL_WORKFLOW_DECISIONS_FILE="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME:-}/.wavemill/workflow-decisions/decisions.jsonl}" _with_timeout 30 wavemill_run_tool "workflow-decision.ts" override "$workflow_issue" "$workflow_label" >/dev/null 2>&1; then
+          log "info" "Workflow choice recorded for $workflow_issue"
+          LAST_DISPLAY=""
+          MONITOR_COMMAND_STATUS="handled"
+        else
+          log_warn "Could not record workflow choice; confirm a proposal exists and use one of the six workflow labels"
+          MONITOR_COMMAND_STATUS="invalid"
+        fi
+      else
+        log_warn "Use: workflow <issue-id> <direct|standard|investigate|interactive|operate|decompose>"
+        MONITOR_COMMAND_STATUS="invalid"
+      fi
+      ;;
     select\ *)
       handle_select_command "$event" "$free_slots" "$select_from"
       ;;
@@ -20387,7 +20443,7 @@ process_deferred_monitor_commands() {
 # "Invalid selection: re-review" and never reached its handler.
 monitor_reply_is_task_command() {
   case "$1" in
-    advance\ *|re-review\ *) return 0 ;;
+    w|W|advance\ *|re-review\ *|workflow\ *) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -20396,11 +20452,13 @@ normalize_prompt_command_reply() {
   local event="$1"
   case "$event" in
     enter) printf '%s\n' "enter" ;;
+    w|W) printf '%s\n' "$event" ;;
     select\ *) printf '%s\n' "${event#select }" ;;
     more) printf '%s\n' "m" ;;
     quit) printf '%s\n' "q" ;;
     advance\ *) printf '%s\n' "$event" ;;
     re-review\ *) printf '%s\n' "$event" ;;
+    workflow\ *) printf '%s\n' "$event" ;;
     unknown\ *) printf '%s\n' "unknown ${event#unknown }" ;;
     *) printf '%s\n' "" ;;
   esac
@@ -24303,6 +24361,13 @@ while :; do
           fi
           export WAVEMILL_IN_FLIGHT_FILE="${_in_flight_file:-}"
 
+          # Advisory workflow inference is asynchronous and cached by the
+          # decision writer; pending rows remain selectable and never gate launch.
+          while IFS='|' read -r _wf_issue _wf_slug _wf_title _wf_project _wf_score _wf_blocked; do
+            [[ -n "$_wf_issue" ]] || continue
+            workflow_classifier_prepare "$_wf_issue" "$_wf_title" "$_wf_project" "$_wf_slug" 2>/dev/null || true
+          done < <(printf '%s\n' "$available" | head -12)
+
           # Check queue-health backoff before attempting planner
           queue_health_init 2>/dev/null || true
           if queue_health_should_skip_attempt 2>/dev/null; then
@@ -24365,12 +24430,13 @@ while :; do
           _task_frame+=$'\n'
           _enter_hint=""
           [[ "${ENTER_ACTION:-none}" == "wave" ]] && _enter_hint="press Enter to launch recommended wave, "
+          _workflow_hint="press 'w' to cycle the first workflow label, "
           if [[ "$USING_GROUPED_VIEW" == "true" ]]; then
-            _task_frame+="Enter number(s) to start (e.g. 1 3), ${_enter_hint}'m' for more, 'd' for deps, 'q' to quit, or wait ${POLL_SECONDS}s to refresh:"$'\n'
+            _task_frame+="Enter number(s) to start (e.g. 1 3), ${_enter_hint}${_workflow_hint}'m' for more, 'd' for deps, 'q' to quit, or wait ${POLL_SECONDS}s to refresh:"$'\n'
           elif (( avail_blocked_count > 0 )); then
-            _task_frame+="Enter number(s) to start (e.g. 1 3), ${_enter_hint}'m' for more, 'q' to quit, or wait ${POLL_SECONDS}s to refresh:"$'\n'
+            _task_frame+="Enter number(s) to start (e.g. 1 3), ${_enter_hint}${_workflow_hint}'m' for more, 'q' to quit, or wait ${POLL_SECONDS}s to refresh:"$'\n'
           else
-            _task_frame+="Enter number(s) to start (e.g. 1 3), ${_enter_hint}'q' to quit, or wait ${POLL_SECONDS}s to refresh:"$'\n'
+            _task_frame+="Enter number(s) to start (e.g. 1 3), ${_enter_hint}${_workflow_hint}'q' to quit, or wait ${POLL_SECONDS}s to refresh:"$'\n'
           fi
 
           paint_task_list_frame "$_task_frame"

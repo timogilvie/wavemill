@@ -84,7 +84,7 @@ Near-misses:
 
 ### `workflow:interactive`
 
-The issue needs a person to decide or judge. A decision is open, the goal is unclear, or the result depends on taste and takes several rounds. The session can end in a PR, such as a redesigned page, or in issues rewritten so they can run.
+The issue needs a person to decide or judge. A decision is open, the goal is unclear, or the result depends on taste and takes several rounds; the session can end in a PR, such as a redesigned page, or in issues rewritten so they can run.
 
 Examples:
 - HOK-3405: Decide whether to cap local test concurrency across mill agents.

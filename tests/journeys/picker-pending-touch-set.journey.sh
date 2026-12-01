@@ -15,9 +15,41 @@ journey_init picker-pending-touch-set
 fakes_linear_add_issue "$ISSUE" "Add journey output file" Todo
 fakes_linear_add_issue JRN-2 "Leave a second task in the backlog" Todo
 journey_write_monitor_env
+workflow_decisions="$JOURNEY_TMP/workflow-decisions.jsonl"
+# Fixture provenance: hand-authored HOK-3480 workflow-decision sidecar for
+# this golden journey; it provides an independent picker override oracle.
+node --import tsx --input-type=module - "$ISSUE" > "$workflow_decisions" <<'NODE'
+import { WORKFLOW_CLASSIFIER_VERSION, workflowInputsHash } from './shared/lib/workflow-classifier.ts';
+const issueId = process.argv[2];
+const inputs = {
+  issueId,
+  title: 'Add journey output file',
+  description: `Journey fixture issue ${issueId}`,
+  project: '',
+  parent: null,
+  isEpic: false,
+  openChildCount: 0,
+  predictedTouchSet: null,
+};
+console.log(JSON.stringify({
+  schemaVersion: 1,
+  issueId,
+  classifierVersion: WORKFLOW_CLASSIFIER_VERSION,
+  inputsHash: workflowInputsHash(inputs),
+  inputs,
+  proposal: { workflow: 'direct', confidence: 0.9, reason: 'Known small change.' },
+  provenance: { kind: 'model' },
+}));
+NODE
+printf 'WAVEMILL_WORKFLOW_DECISIONS_FILE=%q\n' "$workflow_decisions" >> "$MONITOR_ENV"
 journey_start_monitor
 journey_set_tick_budget 60
 journey_wait_until "$ISSUE" 5 "backlog offers task" journey_backlog_offers "$ISSUE"
+workflow_visible() { grep -q 'workflow: direct (90%)' "$JOURNEY_TMP/logs/monitor.out" 2>/dev/null; }
+journey_wait_until "$ISSUE" 5 "workflow proposal appears in picker" workflow_visible
+journey_command "w"
+workflow_override_recorded() { jq -e --arg issue "$ISSUE" 'select(.issueId == $issue) | .resolution.choice == "standard" and .resolution.originalProposal.workflow == "direct"' "$workflow_decisions" >/dev/null 2>&1; }
+journey_wait_until "$ISSUE" 5 "workflow override is durable" workflow_override_recorded
 journey_command "select 1"
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 touch_set_tracked() {
@@ -30,6 +62,7 @@ touch_set_cached() {
   jq -e '.detail.files | type == "array"' "$fd/.in-flight-touch-set-result.json" >/dev/null 2>&1
 }
 journey_wait_until "$ISSUE" 5 "task launched" phase_is planning
+journey_assert "launch acceptance preserves Tim's workflow override" workflow_override_recorded
 # The spare slot and backlog force the production picker to serialize the
 # pending result while this task is active, rather than use slots-full UI.
 journey_wait_until "$ISSUE" 8 "touch set job registered" touch_set_tracked

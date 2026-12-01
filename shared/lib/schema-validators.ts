@@ -83,6 +83,7 @@ export const MODEL_REGISTRY_AJV_OPTIONS: AjvOptions = { allErrors: true };
 export const WAVEMILL_CONFIG_AJV_OPTIONS: AjvOptions = { allErrors: true, strict: false };
 export const EVAL_RECORD_AJV_OPTIONS: AjvOptions = { allErrors: true, strict: false, validateFormats: false };
 export const WORKFLOW_STATE_AJV_OPTIONS: AjvOptions = { allErrors: true, strict: false };
+export const WORKFLOW_DECISION_AJV_OPTIONS: AjvOptions = { allErrors: true, strict: false };
 
 /** Schemas on the TS tool hot path that ship a precompiled validator. */
 export const PRECOMPILED_SCHEMAS: readonly PrecompiledSchemaSpec[] = [
@@ -109,6 +110,7 @@ export const PRECOMPILED_SCHEMAS: readonly PrecompiledSchemaSpec[] = [
     ajvModule: 'ajv/dist/2020',
     refSchemaPaths: ['shared/schemas/task-lifecycle-state.schema.json'],
   },
+  { name: 'workflow-decision', schemaPath: 'shared/schemas/workflow-decision.schema.json', ajvOptions: WORKFLOW_DECISION_AJV_OPTIONS, ajvModule: 'ajv/dist/2020' },
 ];
 
 export function sha256(content: string | Buffer): string {

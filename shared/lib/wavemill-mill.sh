@@ -64,6 +64,12 @@ source "$SCRIPT_DIR/wavemill-common.sh"
 if [[ -f "$SCRIPT_DIR/wavemill-picker.sh" ]]; then
 source "$SCRIPT_DIR/wavemill-picker.sh"
 fi
+# The startup picker prepares advisory workflow proposals through the same
+# tracked-job contract used by the monitor. These two monitor primitives are
+# needed before sourcing its async-job helpers.
+if [[ -f "$SCRIPT_DIR/monitor-async-jobs.sh" ]]; then
+source "$SCRIPT_DIR/monitor-async-jobs.sh"
+fi
 source "$SCRIPT_DIR/agent-adapters.sh"
 source "$SCRIPT_DIR/queue-health.sh"
 if [[ -f "$SCRIPT_DIR/terminal-reconciler.sh" ]]; then
@@ -1696,6 +1702,13 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
       CANDIDATES="$UNBLOCKED"
     fi
 
+    # Prepare proposals asynchronously for the visible startup candidates.
+    # This never waits for the model and does not change selection eligibility.
+    while IFS='|' read -r _wf_issue _wf_slug _wf_title _wf_area _wf_score _wf_blocked; do
+      [[ -n "$_wf_issue" ]] || continue
+      workflow_classifier_prepare "$_wf_issue" "$_wf_title" "${PROJECT_NAME:-}" "$_wf_slug" 2>/dev/null || true
+    done < <(printf '%s\n' "$CANDIDATES" | head -12)
+
     if [[ -n "$DRIFT_SUBSYSTEMS" ]]; then
       echo ""
       echo "  Warning: Subsystem docs stale ($DRIFT_SUBSYSTEMS) - press d to refresh"
@@ -1801,6 +1814,7 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
         fi
       fi
     fi
+    echo "Press w to cycle the first offered task's workflow label before selection."
     SELECTED_EOF=false
     read -r SELECTED || SELECTED_EOF=true
 
@@ -1835,6 +1849,31 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
       continue
     fi
 
+    # A picker is line-oriented, so `w` acts on its first offered row. Repeated
+    # presses cycle the label while keeping selection and execution unchanged.
+    if [[ "$SELECTED" =~ ^[wW]$ ]]; then
+      workflow_issue="$(head -1 <<<"$CANDIDATES" | cut -d'|' -f1)"
+      workflow_decisions_file="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME:-}/.wavemill/workflow-decisions/decisions.jsonl}"
+      workflow_current="$(jq -sr --arg id "${workflow_issue^^}" 'map(select((.issueId // "" | ascii_upcase) == $id)) | last | (.resolution.choice // .proposal.workflow // "standard")' "$workflow_decisions_file" 2>/dev/null || printf 'standard')"
+      case "$workflow_current" in
+        direct) workflow_label=standard ;;
+        standard) workflow_label=investigate ;;
+        investigate) workflow_label=interactive ;;
+        interactive) workflow_label=operate ;;
+        operate) workflow_label=decompose ;;
+        *) workflow_label=direct ;;
+      esac
+      echo ""
+      if [[ -n "$workflow_issue" ]] && _with_timeout 30 wavemill_run_tool "workflow-decision.ts" override "$workflow_issue" "$workflow_label"; then
+        log "info" "Workflow choice recorded. Refreshing picker..."
+      else
+        log_error "No workflow proposal found for the first offered task or the label could not be recorded"
+      fi
+      refresh_startup_candidates
+      echo ""
+      continue
+    fi
+
     # HOK-3469: `split <ID>` accepts the task's proposed slices as sub-issues;
     # `override <ID> [reason]` records a one-task override so it may launch.
     if [[ "$SELECTED" =~ ^[sS]plit[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]*$ ]]; then
@@ -1845,6 +1884,20 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
         log "info" "Split accepted. Re-fetching backlog..."
       else
         log_error "Failed to split $split_request"
+      fi
+      refresh_startup_candidates
+      echo ""
+      continue
+    fi
+
+    if [[ "$SELECTED" =~ ^[wW]orkflow[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]+(direct|standard|investigate|interactive|operate|decompose)[[:space:]]*$ ]]; then
+      workflow_issue="${BASH_REMATCH[1]}"
+      workflow_label="${BASH_REMATCH[2]}"
+      echo ""
+      if _with_timeout 30 wavemill_run_tool "workflow-decision.ts" override "$workflow_issue" "$workflow_label"; then
+        log "info" "Workflow choice recorded. Refreshing picker..."
+      else
+        log_error "No workflow proposal found for $workflow_issue or the label could not be recorded"
       fi
       refresh_startup_candidates
       echo ""

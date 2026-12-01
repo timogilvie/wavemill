@@ -80,6 +80,7 @@ condition_reconcile_task() {
      [[ -f "$state_dir/.ready-waiting-on.json" ]] || \
      [[ -f "$state_dir/.cross-pr-guard-result.json" ]] || \
      [[ -f "$state_dir/.pr-ci-status-result.json" ]] || \
+     [[ -f "$state_dir/.workflow-decision-accept-pending" ]] || \
      [[ -f "$state_dir/.expanded-reroute-result.json" ]] || \
      [[ -f "$state_dir/.conflict-remediation.json" ]] || \
      [[ -f "$state_dir/.cleanup-decision.json" ]] || \
@@ -381,6 +382,27 @@ condition_reconcile_task() {
     if reason=$(_should_expire "$state_dir/.ready-waiting-on.json"); then
       _log_clear ".ready-waiting-on.json" "${reason%%:*}" "${reason#*:}"
       marker_clear "$state_dir/.ready-waiting-on.json"
+    fi
+  fi
+
+  # A launch writes this request before attempting acceptance so a classifier
+  # job cannot finish in the gap. Once the decision ledger shows a resolution,
+  # the request's condition no longer holds and only the reconciler clears it.
+  if [[ -f "$state_dir/.workflow-decision-accept-pending" ]]; then
+    local decisions_file latest_resolution
+    decisions_file="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME}/.wavemill/workflow-decisions/decisions.jsonl}"
+    latest_resolution=$(jq -sr --arg issue "${issue^^}" \
+      'map(select((.issueId // "" | ascii_upcase) == $issue)) | last | .resolution // empty' \
+      "$decisions_file" 2>/dev/null || true)
+    if [[ -n "$latest_resolution" && "$latest_resolution" != "null" ]]; then
+      _log_clear ".workflow-decision-accept-pending" "workflow-decision" "resolution recorded"
+      marker_clear "$state_dir/.workflow-decision-accept-pending"
+    else
+      local reason
+      if reason=$(_should_expire "$state_dir/.workflow-decision-accept-pending"); then
+        _log_clear ".workflow-decision-accept-pending" "${reason%%:*}" "${reason#*:}"
+        marker_clear "$state_dir/.workflow-decision-accept-pending"
+      fi
     fi
   fi
 

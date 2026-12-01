@@ -65,6 +65,21 @@ test('launchJob deduplicates active jobs', async () => {
   }
 });
 
+test('launchJob initializes workflow state when the first tracked job starts', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'job-tracker-empty-state-'));
+  const statePath = join(root, 'workflow-state.json');
+  try {
+    const job = makeJob({ id: 'workflow-classifier-HOK-1', kind: 'workflow-classifier' });
+    await launchJob({ statePath, job });
+    const state = JSON.parse(readFileSync(statePath, 'utf-8'));
+    assert.deepEqual(state.tasks, {});
+    assert.equal(state.monitorCommandOffset, 0);
+    assert.equal(state.jobs[job.id].kind, 'workflow-classifier');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('pollJobs marks finished jobs as succeeded from result files', async () => {
   const { root, statePath, cleanup } = makeTempState();
   try {

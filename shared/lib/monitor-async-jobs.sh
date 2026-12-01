@@ -29,6 +29,36 @@
 
 WAVEMILL_MONITOR_ASYNC_JOBS_LOADED=1
 
+# Shared by the monitor and startup runner; keep job identity and run
+# attribution consistent across both launch paths.
+sanitize_job_token() {
+  printf '%s' "${1:-unknown}" | sed 's/[^A-Za-z0-9._-]/-/g'
+}
+
+launch_tracked_job() {
+  local kind="$1" job_id="$2" issue_id="$3" side="$4" pair_id="$5" pr_numbers="$6" pid="$7" timeout_seconds="$8" log_path="$9" result_path="${10}"
+  local args=(
+    launch
+    --state-file "$STATE_FILE" \
+    --kind "$kind" \
+    --job-id "$job_id" \
+    --pr-numbers "$pr_numbers" \
+    --pid "$pid" \
+    --timeout-seconds "$timeout_seconds" \
+    --log-path "$log_path" \
+    --result-path "$result_path"
+  )
+  [[ -n "$issue_id" ]] && args+=(--issue-id "$issue_id")
+  [[ -n "$side" ]] && args+=(--side "$side")
+  [[ -n "$pair_id" ]] && args+=(--pair-id "$pair_id")
+  [[ -n "${SESSION:-}" ]] && args+=(--session "$SESSION")
+  # HOK-3373: the job settles for the run it was launched for.
+  local run_id="${11:-}"
+  if [[ -z "$run_id" && -n "$issue_id" ]]; then run_id="$(task_run_id "$issue_id" 2>/dev/null || true)"; fi
+  [[ -n "$run_id" ]] && args+=(--run-id "$run_id")
+  wavemill_run_tool "job-tracker.ts" "${args[@]}" >/dev/null
+}
+
 ASYNC_CHECK_JOB_RETRY_LIMIT="${WAVEMILL_ASYNC_CHECK_JOB_RETRY_LIMIT:-3}"
 # Re-read CI for a PR at most this often while a result for its head exists.
 PR_CI_STATUS_REFRESH_SECONDS="${WAVEMILL_PR_CI_STATUS_REFRESH_SECONDS:-30}"
@@ -130,6 +160,43 @@ monitor_async_job_launch() {
   monitor_async_job_stat "$kind" launched
   return 0
 }
+
+# Workflow proposals are advisory shadow data. Run them as tracked background
+# jobs so neither startup refreshes nor monitor picker passes wait on the model.
+workflow_classifier_job_run() {
+  local issue="$1" title="${2:-$1}" project="${3:-}" feature_dir="${4:-}" retry_state_dir="${5:-}" retry_key="${6:-}"
+  WAVEMILL_WORKFLOW_DECISIONS_FILE="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME}/.wavemill/workflow-decisions/decisions.jsonl}" \
+    wavemill_run_tool "classify-workflow.ts" "$issue" "${REPO_DIR:-$PWD}" "$title" "" "$project" >/dev/null
+  [[ -n "$retry_state_dir" && -n "$retry_key" ]] && bounded_retry_clear "$retry_state_dir" "$WORKFLOW_CLASSIFIER_JOB_BUCKET"
+  # A launch can race the advisory classifier. The launch leaves this durable
+  # request when no proposal exists yet; consume it once the proposal lands.
+  if [[ -n "$feature_dir" && -f "$feature_dir/.workflow-decision-accept-pending" ]]; then
+    _with_timeout 10 wavemill_run_tool "workflow-decision.ts" accept-current "$issue" >/dev/null 2>&1 || true
+  fi
+}
+
+workflow_classifier_prepare() {
+  local issue="$1" title="${2:-$1}" project="${3:-}" slug="${4:-}" decisions_file job_id state_dir key decision meta feature_dir
+  decisions_file="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME}/.wavemill/workflow-decisions/decisions.jsonl}"
+  # A prior issue record is not a cache hit: task inputs and classifier version
+  # are part of the decision key. classify-workflow.ts checks that exact key.
+  job_id="workflow-classifier-$(sanitize_job_token "$issue")"
+  state_dir="${STATE_DIR:-$(dirname "$decisions_file")}"
+  key="$(printf '%s\\0%s\\0%s' "$issue" "$title" "$project" | shasum -a 256 | awk '{print $1}')"
+  feature_dir="${WORKTREE_ROOT:-}/$slug/features/$slug"
+  monitor_async_job_stat workflow-classifier pending
+  monitor_async_job_running "$job_id" && return 0
+  decision="$(_async_check_retry_gate "$state_dir" "$WORKFLOW_CLASSIFIER_JOB_BUCKET" "$key")"
+  case "$decision" in
+    proceed) ;;
+    backoff|exhausted|exhausted-quiet) return 0 ;;
+  esac
+  meta="$(jq -cn --arg s "$state_dir" --arg b "$WORKFLOW_CLASSIFIER_JOB_BUCKET" --arg k "$key" '{stateDir: $s, bucket: $b, key: $k}')"
+  monitor_async_job_launch workflow-classifier "$job_id" "$issue" "" 150 "$meta" \
+    workflow_classifier_job_run "$issue" "$title" "$project" "$feature_dir" "$state_dir" "$key"
+}
+
+WORKFLOW_CLASSIFIER_JOB_BUCKET="workflow-classifier-job"
 
 # Poll arm for check kinds (called from poll_tracked_jobs for unsettled jobs;
 # succeeded check jobs are settled by job-tracker.ts itself). A failed or
