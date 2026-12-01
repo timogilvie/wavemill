@@ -300,6 +300,13 @@ run_lifecycle_scenario() {
       }
     }
 
+    # HOK-3537: scenarios that need the real sibling-PR lookup (the
+    # TypeScript bridge reading $STATE_FILE) restore the production
+    # definitions over the harness stubs from their setup_<scenario>.
+    load_real_challenge_sibling_lookup_for_scenario() {
+      eval "$(sed -n "/^get_challenge_sibling_pr() {/,/^}/p; /^check_challenge_sibling_merged() {/,/^}/p" "$COMMON_LIB")"
+    }
+
     lifecycle_default_state() {
       declare -gAg BRANCH_BY_ISSUE=()
       declare -gAg SLUG_BY_ISSUE=()
