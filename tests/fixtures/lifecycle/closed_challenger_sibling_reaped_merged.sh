@@ -33,10 +33,17 @@ setup_closed_challenger_sibling_reaped_merged() {
 
 assert_closed_challenger_sibling_reaped_merged() {
   local output="$1"
-  local linear_done_count
-  linear_done_count=$(awk 'BEGIN { c=0 } { n=gsub(/\|Done/, "&"); c+=n } END { print c }' <<<"$output")
+  local scenario_dir linear_applied
 
-  check_eq "reaped merged sibling moves the shared issue to Done once" "1" "$linear_done_count"
+  scenario_dir=$(printf '%s\n' "$output" | awk -F= '/^scenario_dir=/{print $2; exit}')
+  # The reconciler marks linearApplied only once it resolves a Linear status
+  # from the sibling's outcome; an unresolved sibling leaves it false and
+  # retries every poll. (The challenger itself never writes Linear, HOK-3115.)
+  linear_applied=$(jq -r --arg issue "HOK-1294" --arg key "pr_closed_unmerged:1392" \
+    '.tasks[$issue].terminalReconciliations[$key].linearApplied // "missing"' \
+    "$scenario_dir/workflow-state.json" 2>/dev/null || echo "missing")
+
+  check_eq "reaped merged sibling resolves the arm's Linear outcome" "true" "$linear_applied"
   check_contains "monitor reports the reaped sibling's merge" "$output" "Challenge sibling merged → marking Linear as Done"
   check_not_contains "monitor does not defer on a missing sibling row" "$output" "Challenge sibling PR not found yet"
   check_not_contains "reaped merged sibling never demotes Linear to Backlog" "$output" "|Backlog"
