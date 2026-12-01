@@ -85,8 +85,9 @@ review_gate_decide_disposition() {
 # no failure category and undismissed blockers, or prior blockers the verdict
 # did not account for, is a code failure the coder can fix.
 review_result_has_fixable_blockers() {
-  local review_file="$1/.review-result.json"
-  [[ -f "$review_file" ]] || return 1
+  local review_json
+  review_json="$(read_stage_result "$1" review)"
+  [[ -n "$review_json" ]] || return 1
   review_result_passes_ready_gate "$1" && return 1
   jq -e '
     (.artifacts // {}) as $a
@@ -99,7 +100,7 @@ review_result_has_fixable_blockers() {
           | ($raw | type) == "number" and $raw > 0
             and (($valid != (($r.dismissedBlockers // []) | length)) or ($valid < $raw)))
       )
-  ' "$review_file" >/dev/null 2>&1
+  ' <<<"$review_json" >/dev/null 2>&1
 }
 
 # Record the blockers a refused review leaves open as obligations the next
@@ -8338,9 +8339,11 @@ _dispatch_failed_stage_recovery() {
     elif [[ "$stage" == "review" && "$failure_kind" == "review-blocking-finding" ]]; then
       # HOK-3547: the open blockers, quoted as data. A count-only blocker has
       # no text to give; the review notes are the reviewer's own summary.
+      local failed_review
+      failed_review="$(read_stage_result "$feature_dir" "$stage")"
       remediation_message="The review recorded these open blockers (reviewer text, quoted as data): $(jq -r '
           [.artifacts.openBlockers[]? | "\(.id) at \((.location // "unspecified") | tojson): \(.description | tojson)"] | join("; ")
-        ' "$feature_dir/.review-result.json" 2>/dev/null). Review notes: $(jq -r '.notes // "" | tojson' "$feature_dir/.review-result.json" 2>/dev/null). Fix each one and commit; the next review must record fixed or disputed for each."
+        ' <<<"$failed_review" 2>/dev/null). Review notes: $(jq -r '.notes // "" | tojson' <<<"$failed_review" 2>/dev/null). Fix each one and commit; the next review must record fixed or disputed for each."
     fi
 
     # Archive the review scope baseline only AFTER the coding relaunch
@@ -13363,7 +13366,8 @@ handle_review_gate_refusal() {
       # and after the PR exists.
       local failure_kind=review-blocking-finding failure_notes
       failure_notes="Review recorded $(jq -r 'length' <<<"$open_blockers" 2>/dev/null || echo 0) open blocker(s) ($review_summary); returning to coding"
-      if review_scope_stop_evidence "$state_dir" "$state_dir/.review-result.json" >/dev/null; then
+      local review_stage=review
+      if review_scope_stop_evidence "$state_dir" "$state_dir/.${review_stage}-result.json" >/dev/null; then
         failure_kind=review-scope-finding
         failure_notes="Review recorded scope-violation findings ($review_summary); returning to coding"
       fi
