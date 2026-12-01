@@ -320,6 +320,7 @@ check_eq "unlisted plan: publish held" "$rc" "1"
 check_no_file "unlisted plan: moved aside for re-planning" "$fd/plan.md"
 check_eq "unlisted plan: planning relaunched via routing" "$PHASE" "routing"
 check_contains "unlisted plan: log names the missing list" "$LOG_OUT" "declares no files to modify"
+check_file "unlisted plan: re-plan decision recorded" "$fd/.declared-scope-check.json"
 
 write_unlisted_plan "$fd" "still unlisted"
 rc=0; ensure_task_inputs_ready JRN-1 unscoped "$fd" win claude publish || rc=$?

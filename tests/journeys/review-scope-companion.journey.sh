@@ -48,7 +48,7 @@ echo ""
 echo "assertions:"
 journey_assert "the unlisted plan was re-planned, then the listed plan was offered" \
   bash -c 'grep -q "plan=unlisted" "$1" && grep -q "plan=listed" "$1"' _ "$FAKE_AGENT_LOG"
-journey_assert "the agent CLI got exactly two planning launches" test "$(journey_agent_launch_count "$ISSUE" planning)" = "2"
+journey_assert "the agent CLI got exactly two planning launches (re-plan triggered)" test "$(journey_agent_launch_count "$ISSUE" planning)" = "2"
 journey_assert "exactly one plan approval was requested" test "$(journey_approval_count)" = "1"
 journey_assert "the review guard passed with the companion edit staged" \
   grep -q "review-guard issue=$ISSUE rc=[03]$" "$FAKE_AGENT_LOG"
