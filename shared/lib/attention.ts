@@ -856,12 +856,12 @@ function readBackstageHealthFreeItem(stateDir: string): AttentionFreeItemInput |
   }>(path);
   if (!health || typeof health !== 'object') return null;
   const lines: string[] = [];
-  for (const service of ['tend', 'observer'] as const) {
+  for (const service of ['tend', 'observer', 'monitor'] as const) {
     const entry = health.services?.[service];
     const status = typeof entry?.status === 'string' ? entry.status : '';
     const progressState = typeof entry?.progressState === 'string' ? entry.progressState : null;
     if (backstageServiceUnhealthy(status, progressState)) {
-      lines.push(`${service}: ${status === 'healthy' && progressState === 'stalled' ? 'alive-not-progressing' : status}`);
+      lines.push(`${service}: ${status === 'stale-monitor' ? 'monitor not running' : status === 'healthy' && progressState === 'stalled' ? 'alive-not-progressing' : status}`);
     }
   }
   if (lines.length === 0) return null;

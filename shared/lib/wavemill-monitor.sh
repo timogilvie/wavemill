@@ -24021,6 +24021,10 @@ check_backstage_health() {
 }
 
 while :; do
+  if declare -F wavemill_write_backstage_service_health >/dev/null 2>&1; then
+    wavemill_write_backstage_service_health "${STATE_DIR}/backstage-health.json" \
+      monitor healthy "monitor poll is active" 0 "" "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" 1 || true
+  fi
   monitor_iteration_start_ms="$(wavemill_monitor_now_ms 2>/dev/null || printf '0')"
   monitor_wake_episode="$(monitor_detect_host_wake)"
   cleanup_skipped_count=0

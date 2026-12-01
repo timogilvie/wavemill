@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+session="${1:?session required}"
+monitor_script="${2:?monitor script required}"
+monitor_env="${3:?monitor env required}"
+lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+source "$monitor_env"
+source "$lib_dir/bounded-retry.sh"
+source "$lib_dir/transient-marker.sh"
+source "$lib_dir/operator-escalation.sh"
+source "$lib_dir/wavemill-common.sh"
+
+bucket="monitor-process-restart"
+identity="${session}:${WAVEMILL_RUN_EPOCH:-unknown}"
+retry_limit="${WAVEMILL_MONITOR_RESTART_LIMIT:-3}"
+[[ "$retry_limit" =~ ^[0-9]+$ ]] || retry_limit=3
+health_file="${STATE_DIR}/backstage-health.json"
+monitor_pid=""
+
+stop_monitor_child() {
+  [[ -n "$monitor_pid" ]] || return 0
+  kill -TERM "$monitor_pid" >/dev/null 2>&1 || true
+  wait "$monitor_pid" 2>/dev/null || true
+}
+trap stop_monitor_child EXIT INT TERM
+
+publish_health() {
+  local status="$1" detail="$2" count="${3:-0}"
+  wavemill_write_backstage_service_health "$health_file" monitor "$status" "$detail" "$count" "" "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" 1 || true
+}
+
+while :; do
+  publish_health healthy "monitor loop is running" "$(bounded_retry_count "$STATE_DIR" "$bucket")"
+  set +e
+  "$monitor_script" "$monitor_env" </dev/null &
+  monitor_pid=$!
+  wait "$monitor_pid"
+  monitor_rc=$?
+  monitor_pid=""
+  set -e
+
+  # A clean exit is the monitor's intentional quit path (or completed session).
+  if (( monitor_rc == 0 )); then
+    bounded_retry_clear "$STATE_DIR" "$bucket"
+    publish_health healthy "monitor exited cleanly" 0
+    exit 0
+  fi
+
+  detail="monitor exited unexpectedly with status ${monitor_rc}; supervising restart"
+  publish_health stale-monitor "$detail" "$(bounded_retry_count "$STATE_DIR" "$bucket")"
+  gate="$(bounded_retry_gate "$STATE_DIR" "$bucket" "$identity" "$retry_limit")"
+  case "$gate" in
+    proceed)
+      attempt="$(bounded_retry_increment "$STATE_DIR" "$bucket" "$identity")"
+      printf 'Monitor supervisor: %s (attempt %s/%s)\n' "$detail" "$attempt" "$retry_limit" >&2
+      continue
+      ;;
+    backoff)
+      delay="$(bounded_retry_backoff_seconds "$(bounded_retry_count "$STATE_DIR" "$bucket")")"
+      sleep "$delay"
+      continue
+      ;;
+    exhausted|exhausted-quiet)
+      if [[ "$gate" == "exhausted" ]]; then
+        bounded_retry_mark_exhausted "$STATE_DIR" "$bucket" "$detail" || true
+        escalate_operator_attention "$STATE_DIR" exhausted "$bucket" \
+          "Monitor restart attempts exhausted for ${session}: ${detail}" || true
+      fi
+      publish_health needs-user "monitor is not running; bounded restart attempts exhausted" "$retry_limit"
+      exit "$monitor_rc"
+      ;;
+  esac
+done

@@ -258,4 +258,18 @@ assert_eq "omitted instance count is null" "null" "$(jq -r '.services.tend.insta
 wavemill_write_backstage_service_health "$HEALTH_FILE" "tend" "healthy" "ok" 0 "" "%9" "$(old_iso 1)" 1
 assert_eq "explicit instance count is written" "1" "$(jq -r '.services.tend.instanceCount' "$HEALTH_FILE")"
 
+# Best-effort telemetry must consume lock release failures without changing
+# state_mutate's strict contract for durable state.
+state_mutate() {
+  local path="$1"
+  printf '{"pid":123,"purpose":"health-test"}\n' > "${path}.lock/owner.json"
+  printf 'state_mutate: failed to release lock: %s.lock\n' "$path" >&2
+  return 1
+}
+mkdir -p "$HEALTH_FILE.lock"
+health_error="$(wavemill_write_backstage_service_health "$HEALTH_FILE" monitor healthy "poll" 0 "" "123" "$(old_iso 1)" 1 2>&1)"
+assert_contains "health write consumes the failed release" "$health_error" "non-critical"
+assert_contains "health write logs the lock path" "$health_error" "$HEALTH_FILE.lock"
+assert_contains "health write logs available owner metadata" "$health_error" '"purpose":"health-test"'
+
 echo "backstage tend watchdog tests passed"

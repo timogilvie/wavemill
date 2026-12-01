@@ -200,6 +200,7 @@ assert_eq "classifies empty probe as unknown" "unknown" \
 startup_cmd="$(wavemill_build_control_pane_command startup "$SESSION" "$MONITOR_SCRIPT" "$MONITOR_ENV" "$LIB_DIR")"
 recovery_cmd="$(wavemill_build_control_pane_command recovery "$SESSION" "$MONITOR_SCRIPT" "$MONITOR_ENV" "$LIB_DIR")"
 assert_contains "startup wrapper resets the command file" "$startup_cmd" ":\\ \\>\\ /tmp/wavemill-${SESSION}-commands"
+assert_contains "startup wrapper launches the monitor supervisor" "$startup_cmd" "wavemill-monitor-supervisor.sh"
 assert_contains "startup wrapper resets the offset file" "$startup_cmd" "commands.offset"
 assert_not_contains "recovery wrapper preserves the command file" "$recovery_cmd" ":\\ \\>\\ /tmp/wavemill-${SESSION}-commands"
 assert_not_contains "recovery wrapper preserves the offset file" "$recovery_cmd" "printf\\ \'0"
