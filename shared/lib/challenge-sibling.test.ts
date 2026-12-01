@@ -30,6 +30,7 @@ describe('lookupChallengeSiblingPr (HOK-3537)', () => {
 
   it('finds a reaped sibling through terminal task history and the legacy `pr` field', () => {
     const state = buildWorkflowState({ 'JRN-6_c': challengerRow }, {
+      // allow-task-literal: terminalTaskHistory.tasks is the terminal history archive, not the workflow-state task map
       topLevel: { terminalTaskHistory: { tasks: { 'JRN-6': { issue: 'JRN-6', pr: '3' } } } },
     });
     assert.equal(lookupChallengeSiblingPr(state, 'JRN-6_c').pr, '3');

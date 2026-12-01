@@ -18,15 +18,12 @@ import {
   parseTaskId,
   resolveLinearIssueId,
 } from './task-identity.ts';
+import type { WorkflowState } from './workflow-state.ts';
 
 type JsonRecord = Record<string, unknown>;
 
 /** The subset of workflow state the lookup reads. */
-export interface SiblingLookupState {
-  tasks?: Record<string, unknown>;
-  terminalTaskHistory?: unknown;
-  terminalTaskTombstones?: unknown;
-}
+export type SiblingLookupState = Pick<WorkflowState, 'tasks' | 'terminalTaskHistory' | 'terminalTaskTombstones'>;
 
 export type SiblingPairEvidence = 'task-metadata' | 'inferred-from-task-id' | 'none';
 export type SiblingRole = 'primary' | 'challenger' | '';
