@@ -6,8 +6,9 @@
  *
  * Prints the disposition class on stdout: `terminal`, `code-failure`, or `retryable`.
  *
- * When `.review-result.json` carries typed `findings[]` (the post-D7a shape),
- * disposition is the categorical switch in decideReviewGateRemediation.
+ * When `.review-result.json` carries typed `findings[]` (top level or in the
+ * review artifacts, HOK-3545), disposition is the categorical switch in
+ * decideReviewGateRemediation.
  *
  * Otherwise (today's production shape), disposition preserves the
  * pre-HOK-2890 pre-Ready branch: a review artifact whose `failureCategory`
@@ -24,6 +25,7 @@ import process from 'node:process';
 import {
   decideReviewGateRemediation,
   dispositionFromReviewArtifactSignals,
+  reviewResultFindings,
   type ReviewArtifactSignals,
   type ReviewGateEvidence,
   type ReviewGateFinding,
@@ -59,11 +61,6 @@ function parseArgs(): CliOptions {
 interface ReviewResult extends ReviewArtifactSignals {
   reviewerModel?: string;
   exitCode?: number;
-  findings?: Array<{
-    category: string;
-    offendingPath?: string;
-    message: string;
-  }>;
   artifact?: { kind?: string; identity?: string };
 }
 
@@ -116,7 +113,7 @@ async function main() {
     }
 
     const typedFindings: ReviewGateFinding[] = [
-      ...((reviewResult.findings as ReviewGateFinding[] | undefined) || []),
+      ...reviewResultFindings(reviewResult),
       ...(scopeStop.findings || []),
     ].filter((f) => f && f.category && f.message);
 

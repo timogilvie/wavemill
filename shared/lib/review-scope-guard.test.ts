@@ -1296,3 +1296,35 @@ test('an untracked companion is admitted by a trigger in an untracked file (HOK-
     cleanup();
   }
 });
+
+test('check-review-scope CLI prints restore commands and a findings snippet that clear the refusal (HOK-3545)', () => {
+  const { repoDir, cleanup } = makeGitOnlyRepo();
+  try {
+    git(repoDir, 'checkout -b task/cli-remedy');
+    commitFile(repoDir, 'tools/observer.ts', 'export const a = 1;\n', 'task work');
+    stageFile(repoDir, 'tools/unrelated.ts', 'export const b = 2;\n');
+    stageFile(repoDir, 'README.md', 'reviewer edit\n');
+    writeFileSync(join(repoDir, 'tools/scratch.ts'), 'scratch\n');
+
+    const refused = runCli(repoDir);
+    assert.equal(refused.status, 1, refused.stdout);
+    const restore = refused.stdout.split('\n').filter((line) => /^ {2}(git rm|git restore|rm) /.test(line));
+    assert.deepEqual(restore.map((line) => line.trim()).sort(), [
+      "git restore --source=HEAD --staged --worktree -- 'README.md'",
+      "git rm -f --quiet -- 'tools/unrelated.ts'",
+      "rm -f -- 'tools/scratch.ts'",
+    ]);
+    const snippet = refused.stdout.split('\n').find((line) => line.trim().startsWith('[{"category":"scope-violation"'));
+    assert.ok(snippet, refused.stdout);
+    assert.deepEqual(
+      (JSON.parse(snippet.trim()) as Array<{ offendingPath: string }>).map((finding) => finding.offendingPath).sort(),
+      ['README.md', 'tools/scratch.ts', 'tools/unrelated.ts'],
+    );
+
+    for (const command of restore) execSync(command.trim(), { cwd: repoDir });
+    const cleared = runCli(repoDir);
+    assert.notEqual(cleared.status, 1, cleared.stdout);
+  } finally {
+    cleanup();
+  }
+});

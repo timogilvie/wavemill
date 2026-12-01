@@ -7904,6 +7904,39 @@ task_spend_remaining_usd() {
   jq -r '.remainingUsd // empty' <<<"$(printf '%s\n' "$out" | grep '^{' | tail -1)" 2>/dev/null || true
 }
 
+# review_scope_stop_evidence <feature_dir> <review_result_file>
+# Typed scope-violation evidence for a review that refused the current head,
+# printed as {source, headSha, reason, findings, offendingPaths}; 1 when none.
+# Sources, in order: the reviewer's own review-result findings (HOK-3545 — the
+# reviewer restores refused paths, records the finding and finishes with a
+# verdict), then the guard's current .review-scope-stop.json marker (HOK-3457
+# fallback for a reviewer that died before writing its result).
+review_scope_stop_evidence() {
+  local feature_dir="$1" result_file="$2" findings current_head marker_json
+  local scope_stop_file="$feature_dir/.review-scope-stop.json"
+
+  findings="$(jq -c '
+    (.artifacts // {}) as $a
+    | (if ($a.type // "") == "review" then $a else ($a.review // {}) end)
+    | [((.findings // []) + ($a.findings // []))[]? | select(type == "object" and .category == "scope-violation")]
+    | unique
+  ' "$result_file" 2>/dev/null || echo "[]")"
+  if [[ -n "$findings" && "$findings" != "[]" ]]; then
+    jq -nc --argjson findings "$findings" --arg head "$(git rev-parse HEAD 2>/dev/null || true)" \
+      '{source:"review-result",headSha:$head,reason:"reviewer recorded scope-violation findings",findings:$findings,offendingPaths:([$findings[].offendingPath // empty] | unique)}'
+    return 0
+  fi
+
+  [[ -f "$scope_stop_file" ]] || return 1
+  # An empty current head would pass "" to marker_is_stale; treat as no evidence.
+  current_head="$(git rev-parse HEAD 2>/dev/null || true)"
+  [[ -n "$current_head" ]] || return 1
+  marker_json="$(marker_read "$scope_stop_file" 2>/dev/null)" && [[ -n "$marker_json" ]] || return 1
+  ! marker_is_stale "$scope_stop_file" "$current_head" || return 1
+  jq -c '{source:"scope-stop-marker",headSha:(.headSha // ""),reason:(.detail.reason // .reason // "review scope violation"),findings:(.detail.findings // []),offendingPaths:(.detail.offendingPaths // [])}' \
+    <<<"$marker_json" 2>/dev/null
+}
+
 # Resolve and classify a native stage failure once (HOK-3176). Evidence
 # precedence: the agent's terminal hook detail, else the stage notes; a typed
 # stage-failure envelope (HOK-3064) supplies the kind and canonical model; the
@@ -7956,33 +7989,20 @@ stage_failure_decision() {
     "$evidence_source" "$evidence_model" | cksum | awk '{print $1}')"
 
   # Review-specific early branch for scope stop classification
-  if [[ "$stage" == "review" ]]; then
-    local scope_stop_file="$feature_dir/.review-scope-stop.json"
-    if [[ -f "$scope_stop_file" ]]; then
-      # Read the marker and check if it's valid. An empty current head would
-      # pass "" to marker_is_stale; fall through to generic classification in
-      # that case rather than compare against a blank.
-      local marker_json head_sha findings offending_paths code_failure_excerpt marker_detail scope_fp current_head
-      current_head="$(git rev-parse HEAD 2>/dev/null || true)"
-      if [[ -n "$current_head" ]] && marker_json="$(marker_read "$scope_stop_file" 2>/dev/null)" && [[ -n "$marker_json" ]]; then
-        if ! marker_is_stale "$scope_stop_file" "$current_head"; then
-          # Valid scope stop marker found, synthesize code-failure decision.
-          head_sha="$(jq -r '.headSha // empty' <<<"$marker_json" 2>/dev/null || echo "")"
-          findings="$(jq -c '.detail.findings // []' <<<"$marker_json" 2>/dev/null || echo "[]")"
-          offending_paths="$(jq -c '.detail.offendingPaths // []' <<<"$marker_json" 2>/dev/null || echo "[]")"
-          code_failure_excerpt="$(jq -r '[.detail.findings[]? | [(.offendingPath // empty), (.message // empty)] | map(select(length>0)) | join(": ") | select(length>0)] | join("; ")' <<<"$marker_json" 2>/dev/null || echo "")"
-          [[ -n "$code_failure_excerpt" ]] || code_failure_excerpt="review scope violation"
-          marker_detail="$(jq -r '.detail.reason // .reason // "review scope violation"' <<<"$marker_json" 2>/dev/null || echo "review scope violation")"
-          scope_fp="$(printf '%s|%s|%s' "$head_sha" "$findings" "$offending_paths" | cksum | awk '{print $1}')"
-          jq -nc \
-            --arg excerpt "$code_failure_excerpt" \
-            --arg detail "$marker_detail" \
-            --arg fingerprint "$scope_fp" \
-            '{class:"code-failure",failureKind:"review-scope-stop",codeFailureExcerpt:$excerpt,rationale:"review scope guard refused staged/committed paths",nextAction:"coding stage must either narrow the diff to the declared scope or widen the plan Scope In",attribution:"unattributed",detail:$detail,handoffReason:"",envelopeCause:"",envelopeModel:"",fingerprint:$fingerprint}'
-          return 0
-        fi
-      fi
-    fi
+  local scope_evidence
+  if [[ "$stage" == "review" ]] && scope_evidence="$(review_scope_stop_evidence "$feature_dir" "$stage_result_file")" \
+    && [[ -n "$scope_evidence" ]]; then
+    jq -c '
+      ([.findings[]? | [(.offendingPath // empty), (.message // empty)] | map(select(length>0)) | join(": ") | select(length>0)] | join("; ")) as $excerpt
+      | {class:"code-failure",
+         failureKind:(if .source == "review-result" then "review-scope-finding" else "review-scope-stop" end),
+         codeFailureExcerpt:(if $excerpt == "" then "review scope violation" else $excerpt end),
+         rationale:"review scope guard refused staged/committed paths",
+         nextAction:"coding stage must either narrow the diff to the declared scope or add the path to the plan Files to Modify list",
+         attribution:"unattributed",detail:.reason,handoffReason:"",envelopeCause:"",envelopeModel:"",
+         fingerprint:("\(.headSha)|\(.findings | tostring)|\(.offendingPaths | tostring)")}
+    ' <<<"$scope_evidence"
+    return 0
   fi
   if cached="$(jq -ce --arg f "$fingerprint" 'select(.fingerprint == $f)' "$cache" 2>/dev/null)"; then
     printf '%s\n' "$cached"
@@ -8290,33 +8310,20 @@ _dispatch_failed_stage_recovery() {
   [[ "$action" == "remediate" || "$stage" == "coding" || "$stage" == "ready" ]] || clear_stage_result "$feature_dir" "$stage"
 
   if [[ "$action" == "remediate" && "$stage" != "ready" ]]; then
-    # Check for review scope stop marker and customize remediation message
-    local remediation_message="$detail"
-    if [[ "$stage" == "review" ]]; then
-      local scope_stop_file="$feature_dir/.review-scope-stop.json"
-      if [[ -f "$scope_stop_file" ]]; then
-        local marker_json
-        if marker_json="$(marker_read "$scope_stop_file" 2>/dev/null)" && [[ -n "$marker_json" ]]; then
-          if ! marker_is_stale "$scope_stop_file" "$(git rev-parse HEAD 2>/dev/null || echo "")"; then
-            # Valid scope stop marker found, use custom message
-            local offending_paths reason
-            offending_paths="$(jq -r '.detail.offendingPaths | join(", ") // "unknown paths"' <<<"$marker_json" 2>/dev/null || echo "unknown paths")"
-            reason="$(jq -r '.reason // "review scope violation"' <<<"$marker_json" 2>/dev/null || echo "review scope violation")"
-            remediation_message="The reviewer refused the current head on scope: $offending_paths. Either narrow coding's diff to the declared scope, or extend the plan's Scope In / Files to Modify. Reason: $reason"
-          fi
-        fi
-      fi
+    # Scope refusals name the refused paths in the next coding prompt.
+    local remediation_message="$detail" scope_evidence=""
+    if [[ "$stage" == "review" ]] \
+      && scope_evidence="$(review_scope_stop_evidence "$feature_dir" "$feature_dir/.${stage}-result.json")" \
+      && [[ -n "$scope_evidence" ]]; then
+      remediation_message="The reviewer refused the current head on scope: $(jq -r '(.offendingPaths | join(", ")) as $p | if $p == "" then "unknown paths" else $p end' <<<"$scope_evidence"). Either narrow coding's diff to the declared scope, or add the path to the plan's Files to Modify list. Reason: $(jq -r '.reason' <<<"$scope_evidence"). Findings: $(jq -r '[.findings[]? | (.message // empty)] | join("; ")' <<<"$scope_evidence")"
     fi
-    
+
     # Archive the review scope baseline only AFTER the coding relaunch
     # succeeds — a transient launch failure must not discard the previously
     # approved baseline.
     if _stage_failure_coding_relaunch "$issue" "$feature_dir" "$win" "$failure_kind" "$failure_class" "$attempts" "$limit" " (code remediation)"; then
-      if [[ "$stage" == "review" && "$action" == "remediate" ]]; then
-        local scope_stop_file="$feature_dir/.review-scope-stop.json"
-        if [[ -f "$scope_stop_file" ]]; then
-          archive_review_scope_baseline "$feature_dir" "scope stop remediation"
-        fi
+      if [[ "$stage" == "review" && -n "$scope_evidence" ]]; then
+        archive_review_scope_baseline "$feature_dir" "scope stop remediation"
       fi
       agent_remediation_deliver "$feature_dir" "$issue" "$feature_dir/.${stage}-result.json" \
         "Repair the recorded ${stage} code failure: $remediation_message" "${stage}:${head}:${attempts}" --expires-on head,operator-event || true
@@ -13297,6 +13304,21 @@ handle_review_gate_refusal() {
 
   case "$disposition" in
     code-failure)
+      # HOK-3545: before publication the reviewer has finished, so there is no
+      # live agent to message. A recorded scope finding fails the review stage
+      # instead; the bounded stage-failure recovery returns the task to coding
+      # with the refused paths in its prompt (the HOK-3457 route).
+      local review_stage=review
+      if [[ -z "$pr_number" ]] \
+        && review_scope_stop_evidence "$state_dir" "$state_dir/.${review_stage}-result.json" >/dev/null; then
+        write_stage_result "$state_dir" review failed \
+          "$(stage_result_field "$state_dir" review agent)" \
+          "$(stage_result_field "$state_dir" review model)" \
+          "Review recorded scope-violation findings ($review_summary); returning to coding" \
+          "$(stage_result_field "$state_dir" review artifacts | jq -c '. + {failureKind:"review-scope-finding"}' 2>/dev/null || echo '{"type":"review","failureKind":"review-scope-finding"}')"
+        log_warn "  $issue: review recorded scope-violation findings; review stage failed for coding remediation"
+        return 1
+      fi
       [[ -z "$pr_number" ]] || strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
       agent_remediation_deliver "$state_dir" "$issue" \
         "$state_dir/.review-gate-remediation.json" \

@@ -1947,6 +1947,47 @@ function runGitChecked(
   }
 }
 
+/** The command that undoes one refused staged/working-tree change in place. */
+export function scopeRefusalRestoreCommand(finding: ReviewScopeGuardFinding): string | null {
+  if (!finding.path || (finding.observedIn !== 'staged' && finding.observedIn !== 'working-tree')) {
+    return null;
+  }
+  const path = escapeShellArg(finding.path);
+  if (finding.status === 'A') {
+    // A new file: staged → drop it from the index and disk; untracked → delete it.
+    return finding.observedIn === 'staged' ? `git rm -f --quiet -- ${path}` : `rm -f -- ${path}`;
+  }
+  return `git restore --source=HEAD --staged --worktree -- ${path}`;
+}
+
+/**
+ * What a reviewer does with a refusal (HOK-3545): restore the refused
+ * staged/working-tree paths, then record every refused path as a
+ * `scope-violation` finding in the review result and finish with a verdict.
+ */
+function formatScopeRefusalRemedy(result: ReviewScopeGuardResult): string[] {
+  const refused = result.findings.filter(
+    (finding) => finding.severity === 'blocker' && finding.category === 'review-scope' && finding.path,
+  );
+  if (refused.length === 0) return [];
+  const restore = refused
+    .map((finding) => scopeRefusalRestoreCommand(finding))
+    .filter((command): command is string => command !== null);
+  const findings = refused.map((finding) => ({
+    category: 'scope-violation',
+    offendingPath: finding.path,
+    message: '<why the change needs this path>',
+  }));
+  return [
+    '',
+    ...(restore.length > 0
+      ? ['Restore the refused uncommitted paths, then re-run the guard:', ...restore.map((command) => `  ${command}`)]
+      : []),
+    'Record each refused path in the review result findings and finish the review with verdict not_ready:',
+    `  ${JSON.stringify(findings)}`,
+  ];
+}
+
 export function formatReviewScopeGuardResult(result: ReviewScopeGuardResult): string {
   if (result.status === 'pass') {
     return [
@@ -1970,6 +2011,7 @@ export function formatReviewScopeGuardResult(result: ReviewScopeGuardResult): st
       }),
       '',
       result.message,
+      ...formatScopeRefusalRemedy(result),
     ].join('\n');
   }
 

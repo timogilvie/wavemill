@@ -125,17 +125,51 @@ export interface ReviewArtifactSignals {
   verdict?: string;
   reviewToolError?: string;
   failureCategory?: string;
+  findings?: unknown;
   artifacts?: {
     type?: string;
     failureCategory?: string;
     verdict?: string;
     reviewToolError?: string;
+    findings?: unknown;
     review?: {
       failureCategory?: string;
       verdict?: string;
       reviewToolError?: string;
+      findings?: unknown;
     };
   };
+}
+
+function isReviewGateFinding(value: unknown): value is ReviewGateFinding {
+  if (!value || typeof value !== 'object') return false;
+  const finding = value as Record<string, unknown>;
+  return typeof finding.category === 'string' && finding.category !== ''
+    && typeof finding.message === 'string' && finding.message !== '';
+}
+
+/**
+ * Typed findings recorded in a review result, wherever the writer put them:
+ * top level, the review artifacts (the reviewer records them through
+ * `stage-result-cli.ts update --artifacts`, HOK-3545), or a nested
+ * `artifacts.review`. Entries without a category and message are dropped.
+ */
+export function reviewResultFindings(review: ReviewArtifactSignals): ReviewGateFinding[] {
+  const artifacts = review.artifacts ?? {};
+  const sources = [review.findings, artifacts.findings, artifacts.review?.findings];
+  const seen = new Set<string>();
+  const findings: ReviewGateFinding[] = [];
+  for (const source of sources) {
+    if (!Array.isArray(source)) continue;
+    for (const entry of source) {
+      if (!isReviewGateFinding(entry)) continue;
+      const key = JSON.stringify([entry.category, entry.offendingPath ?? '', entry.message]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      findings.push(entry);
+    }
+  }
+  return findings;
 }
 
 /**

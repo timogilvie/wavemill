@@ -42,7 +42,7 @@ The implementation is complete. Your job is to review it and write the PR descri
    - Make targeted fixes only — do not refactor unrelated code
    - Run the review scope guard immediately before committing:
      `npx tsx {{TOOLS_DIR}}/check-review-scope.ts --repo-dir .`
-   - If the guard exits 1, preserve the index, report the violation, and stop — the tool has already recorded a typed scope-stop finding at `.review-scope-stop.json` in the feature directory. Do NOT commit, do NOT wait, and do NOT retry — exit 1 immediately. No review commit may be created until the guard passes. The mill reads the stop and returns the task to coding with the offending paths in the next coding prompt.
+   - If the guard exits 1, do not commit a refused path. Restore each refused staged or working-tree path (`git restore --staged --worktree -- <path>`, or delete it when it is a new untracked file; the guard prints the exact commands) and re-run the guard; once it passes, commit the remaining in-scope fixes. Record every refused path as a finding in the review result, `{"category":"scope-violation","offendingPath":"<path>","message":"<why the change needs it>"}`, with verdict `not_ready`, and finish the review normally — the mill returns the task to coding with those paths. A refused path that is already in committed history cannot be restored in place: record the same finding and finish with verdict `not_ready`. No review commit may be created while the guard refuses it, and never end the review without writing its result.
    - If the guard exits 2, scope could not be verified (tool/git failure — infrastructure, not a violation): capture the guard's stderr, note "review scope unverified (infrastructure)" in the commit message body and PR body, and proceed with the commit. Do not treat exit 2 as a scope violation.
    - If the guard exits 3, scope passed but no PR exists yet for this branch (the normal pre-PR state, not a violation): proceed exactly as for exit 0.
    - Commit fixes: git commit -m "fix: Address self-review findings (iteration N)"
@@ -93,6 +93,7 @@ The implementation is complete. Your job is to review it and write the PR descri
    Use `tools/stage-result-cli.ts` to update the review stage with explicit final self-review outcome fields. `status: "completed"` only means the review phase finished and recorded its PR description; it does not mean the review passed. Always record `prTitle` and `prBody` (steps 3) in the artifacts; the mill opens the PR from them.
    - If the final run exited 0 with verdict `ready` and zero blockers, record `exitCode: 0`, `verdict: "ready"`, `iterations: <total invocation count, including verification-only>`, `blockerCount: 0`, and `warningCount`.
    - If the final run exited 1, record `exitCode: 1`, `verdict: "not_ready"`, `iterations: <total invocation count, including verification-only>`, `blockerCount`, and `warningCount`. Report the verdict and counts truthfully — never report zero blockers to force readiness.
+   - If the review scope guard refused a path (step 2), record `findings`: one `{"category":"scope-violation","offendingPath":"<path>","message":"<why the change needs it>"}` entry per refused path, with `verdict: "not_ready"` and the refused paths counted in `blockerCount`.
    - If you disproved blockers (step 2), additionally record `dismissedBlockers`: an array with one entry per dismissed blocker, each `{location, category, description, justification, evidence}`. `justification` is REQUIRED and must be non-empty; `evidence` should cite the verification command you ran. Keep `blockerCount` as the raw count — the orchestrator's ready gate derives the effective (undismissed) count from these entries and passes when every raw blocker is validly dismissed.
    - If the final run exited 2, record `exitCode: 2`, `verdict: "error"`, `iterations`, `blockerCount: 0`, `warningCount: 0`, `reviewToolError`, and `diagnostics`.
    - PR title/body are supporting artifact data only; their presence or a completed review status never authorizes publication. The mill admits publication only when its structured readiness predicate passes.
@@ -108,9 +109,11 @@ The implementation is complete. Your job is to review it and write the PR descri
      --argjson blockers "$FINAL_BLOCKER_COUNT" \
      --argjson warnings "$FINAL_WARNING_COUNT" \
      --argjson dismissed "${DISMISSED_BLOCKERS_JSON:-[]}" \
+     --argjson findings "${SCOPE_FINDINGS_JSON:-[]}" \
      --arg failureCategory "${FINAL_FAILURE_CATEGORY:-}" \
      '{type:"review",prTitle:$prTitle,prBody:$prBody,exitCode:$exitCode,verdict:$verdict,iterations:$iterations,blockerCount:$blockers,warningCount:$warnings}
       + (if ($dismissed | length) > 0 then {dismissedBlockers:$dismissed} else {} end)
+      + (if ($findings | length) > 0 then {findings:$findings} else {} end)
       + (if $failureCategory != "" then {failureCategory:$failureCategory} else {} end)')
    npx tsx {{TOOLS_DIR}}/stage-result-cli.ts update "{{FEATURE_DIR}}" review \
      --status completed \
