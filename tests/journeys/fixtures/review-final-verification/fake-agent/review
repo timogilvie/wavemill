@@ -8,7 +8,8 @@ run=$((run + 1))
 printf '%s\n' "$run" > "$run_file"
 
 # JRN-1 verifies the repaired head. JRN-2 keeps the final finding unresolved
-# so the real monitor must withhold its PR and escalate exactly once.
+# so the real monitor must withhold its PR and send the blocker back to coding
+# (HOK-3547).
 if [[ "$WAVEMILL_ISSUE" == "JRN-2" ]]; then
   printf 'three ordinary review iterations completed; verification still found blocker\n' >> "$FEATURE_DIR/.journey-review-events"
   artifacts="$(jq -cn --arg head "$(git rev-parse HEAD)" \
