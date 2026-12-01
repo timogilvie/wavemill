@@ -385,6 +385,27 @@ condition_reconcile_task() {
     fi
   fi
 
+  # A launch writes this request before attempting acceptance so a classifier
+  # job cannot finish in the gap. Once the decision ledger shows a resolution,
+  # the request's condition no longer holds and only the reconciler clears it.
+  if [[ -f "$state_dir/.workflow-decision-accept-pending" ]]; then
+    local decisions_file latest_resolution
+    decisions_file="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME}/.wavemill/workflow-decisions/decisions.jsonl}"
+    latest_resolution=$(jq -sr --arg issue "${issue^^}" \
+      'map(select((.issueId // "" | ascii_upcase) == $issue)) | last | .resolution // empty' \
+      "$decisions_file" 2>/dev/null || true)
+    if [[ -n "$latest_resolution" && "$latest_resolution" != "null" ]]; then
+      _log_clear ".workflow-decision-accept-pending" "workflow-decision" "resolution recorded"
+      marker_clear "$state_dir/.workflow-decision-accept-pending"
+    else
+      local reason
+      if reason=$(_should_expire "$state_dir/.workflow-decision-accept-pending"); then
+        _log_clear ".workflow-decision-accept-pending" "${reason%%:*}" "${reason#*:}"
+        marker_clear "$state_dir/.workflow-decision-accept-pending"
+      fi
+    fi
+  fi
+
   # Reconcile async check results (HOK-3206), the in-flight conflict
   # resolver record (HOK-3273), tend's merge-attempt fact (HOK-3316) and the
   # eval-failure decision (HOK-3452) and held cleanup verdicts.
