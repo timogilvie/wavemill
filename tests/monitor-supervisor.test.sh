@@ -47,4 +47,39 @@ bash "$REPO_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
   echo "FAIL: clean monitor exit did not leave healthy service status" >&2
   exit 1
 }
+
+# A TERM sent while the supervisor waits for its monitor is an operator
+# shutdown, not a monitor failure.  It must stop both processes rather than
+# re-entering the restart loop with wait's interrupted status.
+cat > "$TMP_DIR/waiting-monitor.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+count_file="$(dirname "$0")/waiting-monitor-count"
+printf 'started\n' >> "$count_file"
+while :; do sleep 1; done
+EOF
+chmod +x "$TMP_DIR/waiting-monitor.sh"
+
+WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_BASE_SECONDS=0 \
+WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_CAP_SECONDS=0 \
+bash "$REPO_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
+  supervisor-test "$TMP_DIR/waiting-monitor.sh" "$TMP_DIR/monitor.env" >/dev/null 2>&1 &
+shutdown_supervisor_pid=$!
+for _ in {1..50}; do
+  [[ -s "$TMP_DIR/waiting-monitor-count" ]] && break
+  sleep 0.02
+done
+[[ -s "$TMP_DIR/waiting-monitor-count" ]] || {
+  echo "FAIL: shutdown monitor did not start" >&2
+  exit 1
+}
+kill -TERM "$shutdown_supervisor_pid"
+wait "$shutdown_supervisor_pid" || {
+  echo "FAIL: supervisor did not exit cleanly after TERM" >&2
+  exit 1
+}
+[[ "$(wc -l < "$TMP_DIR/waiting-monitor-count" | tr -d ' ')" == "1" ]] || {
+  echo "FAIL: supervisor restarted monitor after requested shutdown" >&2
+  exit 1
+}
 echo "monitor supervisor recovery test passed"

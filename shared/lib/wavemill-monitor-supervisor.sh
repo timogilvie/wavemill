@@ -24,7 +24,18 @@ stop_monitor_child() {
   kill -TERM "$monitor_pid" >/dev/null 2>&1 || true
   wait "$monitor_pid" 2>/dev/null || true
 }
-trap stop_monitor_child EXIT INT TERM
+
+# A requested control-pane shutdown must not be interpreted as the child
+# exiting unexpectedly.  In particular, `wait` is interrupted by TERM/INT;
+# without exiting from that trap the loop below observes 143 and restarts the
+# monitor after its operator asked it to stop.
+handle_shutdown() {
+  stop_monitor_child
+  trap - EXIT INT TERM
+  exit 0
+}
+trap stop_monitor_child EXIT
+trap handle_shutdown INT TERM
 
 publish_health() {
   local status="$1" detail="$2" count="${3:-0}"

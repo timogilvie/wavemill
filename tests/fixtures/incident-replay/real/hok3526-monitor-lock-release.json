@@ -1,0 +1,80 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "unclassified_local_failure",
+  "incidents": [
+    "sanitized-hok3526-monitor-lock-release"
+  ],
+  "initialState": {
+    "task": {
+      "issue": "HOK-FIXTURE-3526",
+      "slug": "monitor-lock-release",
+      "phase": "ready",
+      "status": "working"
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "product_defect",
+    "rootCauseClass": "unclassified_local_failure",
+    "severity": "high",
+    "confidence": "high",
+    "summary": "The monitor exited after a failed release of the backstage health state lock and left task progression stale until an operator restarted it.",
+    "operatorAction": "The monitor supervisor restarts an unexpected monitor exit and publishes stale-monitor health while it recovers.",
+    "metadata": {
+      "lockPath": "~/.wavemill/backstage-health.json.lock",
+      "monitorExitStatus": 1,
+      "staleDurationMinutes": 98
+    }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "monitor_log",
+          "source": "sanitized mill session log",
+          "timestamp": "2026-11-28T17:27:37.981Z",
+          "redactedData": "state_mutate failed to release lock ~/.wavemill/backstage-health.json.lock; monitor command exited 1; workflow state stopped updating",
+          "key": "monitor:HOK-FIXTURE-3526:backstage-health-lock-release"
+        }
+      ]
+    }
+  ],
+  "trailingAbsentCycles": 6,
+  "failure": {
+    "stage": "ready",
+    "failureKind": "state-lock-release",
+    "detail": "failed to release backstage-health.json.lock terminated the monitor loop",
+    "survivesRelaunches": 0
+  },
+  "convergence": {
+    "mustMerge": true,
+    "maxTickCount": 15,
+    "tickIntervalSeconds": 30
+  },
+  "journey": null,
+  "journeyNullReason": "The supervisor restart is exercised directly by tests/monitor-supervisor.test.sh.",
+  "expected": {
+    "category": "product_defect",
+    "rootCauseClass": "unclassified_local_failure",
+    "occurrenceCount": 1,
+    "lifecycleWhilePresent": "observed",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "not re-observed",
+    "recurrences": 0
+  },
+  "source": {
+    "category": "product_defect",
+    "rootCauseClass": "unclassified_local_failure",
+    "severity": "high",
+    "confidence": "high",
+    "recordedLifecycle": "resolved",
+    "recordedResolution": "operator_restart_then_supervisor_fix",
+    "occurrenceCount": 1,
+    "firstObservedAt": "2026-11-28T17:27:37.981Z",
+    "lastObservedAt": "2026-11-28T17:27:37.981Z",
+    "stateSnapshot": "~/.wavemill/workflow-state.json",
+    "convertedBy": "HOK-3526 sanitised mill crash evidence",
+    "observationsTruncated": false
+  }
+}
