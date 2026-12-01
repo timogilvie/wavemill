@@ -29,6 +29,36 @@
 
 WAVEMILL_MONITOR_ASYNC_JOBS_LOADED=1
 
+# Shared by the monitor and startup runner; keep job identity and run
+# attribution consistent across both launch paths.
+sanitize_job_token() {
+  printf '%s' "${1:-unknown}" | sed 's/[^A-Za-z0-9._-]/-/g'
+}
+
+launch_tracked_job() {
+  local kind="$1" job_id="$2" issue_id="$3" side="$4" pair_id="$5" pr_numbers="$6" pid="$7" timeout_seconds="$8" log_path="$9" result_path="${10}"
+  local args=(
+    launch
+    --state-file "$STATE_FILE" \
+    --kind "$kind" \
+    --job-id "$job_id" \
+    --pr-numbers "$pr_numbers" \
+    --pid "$pid" \
+    --timeout-seconds "$timeout_seconds" \
+    --log-path "$log_path" \
+    --result-path "$result_path"
+  )
+  [[ -n "$issue_id" ]] && args+=(--issue-id "$issue_id")
+  [[ -n "$side" ]] && args+=(--side "$side")
+  [[ -n "$pair_id" ]] && args+=(--pair-id "$pair_id")
+  [[ -n "${SESSION:-}" ]] && args+=(--session "$SESSION")
+  # HOK-3373: the job settles for the run it was launched for.
+  local run_id="${11:-}"
+  if [[ -z "$run_id" && -n "$issue_id" ]]; then run_id="$(task_run_id "$issue_id" 2>/dev/null || true)"; fi
+  [[ -n "$run_id" ]] && args+=(--run-id "$run_id")
+  wavemill_run_tool "job-tracker.ts" "${args[@]}" >/dev/null
+}
+
 ASYNC_CHECK_JOB_RETRY_LIMIT="${WAVEMILL_ASYNC_CHECK_JOB_RETRY_LIMIT:-3}"
 # Re-read CI for a PR at most this often while a result for its head exists.
 PR_CI_STATUS_REFRESH_SECONDS="${WAVEMILL_PR_CI_STATUS_REFRESH_SECONDS:-30}"

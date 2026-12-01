@@ -67,18 +67,6 @@ fi
 # The startup picker prepares advisory workflow proposals through the same
 # tracked-job contract used by the monitor. These two monitor primitives are
 # needed before sourcing its async-job helpers.
-sanitize_job_token() {
-  printf '%s' "${1:-unknown}" | sed 's/[^A-Za-z0-9._-]/-/g'
-}
-launch_tracked_job() {
-  local kind="$1" job_id="$2" issue_id="$3" side="$4" pair_id="$5" pr_numbers="$6" pid="$7" timeout_seconds="$8" log_path="$9" result_path="${10}"
-  local args=(launch --state-file "$STATE_FILE" --kind "$kind" --job-id "$job_id" --pr-numbers "$pr_numbers" --pid "$pid" --timeout-seconds "$timeout_seconds" --log-path "$log_path" --result-path "$result_path")
-  [[ -n "$issue_id" ]] && args+=(--issue-id "$issue_id")
-  [[ -n "$side" ]] && args+=(--side "$side")
-  [[ -n "$pair_id" ]] && args+=(--pair-id "$pair_id")
-  [[ -n "${SESSION:-}" ]] && args+=(--session "$SESSION")
-  wavemill_run_tool "job-tracker.ts" "${args[@]}" >/dev/null
-}
 if [[ -f "$SCRIPT_DIR/monitor-async-jobs.sh" ]]; then
 source "$SCRIPT_DIR/monitor-async-jobs.sh"
 fi
