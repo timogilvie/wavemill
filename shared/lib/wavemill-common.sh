@@ -3017,12 +3017,18 @@ wavemill_write_backstage_health() {
 
 wavemill_write_backstage_service_health() {
   local path="${1:?path required}" service="${2:?service required}" status="${3:?status required}" detail="${4:-}" attempt_count="${5:-0}" last_attempt_at="${6:-}" pane_id="${7:-}" heartbeat_at="${8:-}" instance_count="${9:-}"
-  local instance_count_json="null"
+  local instance_count_json="null" lock_path owner error_file error_detail
   if [[ "$instance_count" =~ ^[0-9]+$ ]]; then
     instance_count_json="$instance_count"
   fi
-  wavemill_init_backstage_health_file "$path"
-  state_mutate "$path" '
+  lock_path="${path}.lock"
+  if ! wavemill_init_backstage_health_file "$path"; then
+    printf 'Backstage %s health write failed (non-critical): lock=%s owner=unavailable error=health initialization failed\n' \
+      "$service" "$lock_path" >&2
+    return 0
+  fi
+  error_file="$(mktemp "${TMPDIR:-/tmp}/wavemill-health-write.XXXXXX")" || error_file="/dev/null"
+  if state_mutate "$path" '
     .updatedAt = $updatedAt
     | .services = (.services // {})
     | .services[$service] = ((.services[$service] // {}) + {
@@ -3052,7 +3058,22 @@ wavemill_write_backstage_service_health() {
     --arg lastAttemptAt "$last_attempt_at" \
     --arg paneId "$pane_id" \
     --arg heartbeatAt "$heartbeat_at" \
-    --argjson instanceCount "$instance_count_json"
+    --argjson instanceCount "$instance_count_json" 2>"$error_file"
+  then
+    [[ "$error_file" == "/dev/null" ]] || rm -f "$error_file"
+    return 0
+  fi
+
+  owner="$(cat "$lock_path/owner.json" 2>/dev/null || true)"
+  error_detail="$(cat "$error_file" 2>/dev/null || true)"
+  [[ "$error_file" == "/dev/null" ]] || rm -f "$error_file"
+  printf 'Backstage %s health write failed (non-critical): lock=%s owner=%s error=%s\n' \
+    "$service" "$lock_path" "${owner:-unavailable}" "${error_detail:-unknown}" >&2
+  # A release that failed leaves the lock owned by this still-running process,
+  # which no later writer can reclaim. Ask the lock module to release it again:
+  # it removes only a lock this process owns, so another writer's is untouched.
+  state_lock_release "$lock_path" 2>/dev/null || true
+  return 0
 }
 
 wavemill_iso8601_to_epoch() {
@@ -6463,7 +6484,7 @@ wavemill_build_control_pane_command() {
   esac
 
   printf -v command_string '%q -lc %q' "$shell_bin" \
-    "clear; ${setup_cmd}$(printf '%q %q' "$monitor_script" "$monitor_env") </dev/null & monitor_pid=\$!; trap 'kill \"\$monitor_pid\" >/dev/null 2>&1 || true' EXIT INT TERM; exec env WAVEMILL_SESSION=$(printf '%q' "$session") $(printf '%q %q' "$input_reader_script" "$session")"
+    "clear; ${setup_cmd}$(printf '%q %q %q %q' "$lib_dir/wavemill-monitor-supervisor.sh" "$session" "$monitor_script" "$monitor_env") </dev/null & supervisor_pid=\$!; trap 'kill \"\$supervisor_pid\" >/dev/null 2>&1 || true' EXIT INT TERM; exec env WAVEMILL_SESSION=$(printf '%q' "$session") $(printf '%q %q' "$input_reader_script" "$session")"
   printf '%s\n' "$command_string"
 }
 
