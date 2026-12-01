@@ -359,7 +359,7 @@ publish_stage_head() {
   local out rc=0 extra_args=()
   PUBLISH_STAGE_HEAD_OUTCOME="" PUBLISH_STAGE_HEAD_REASON="" PUBLISH_STAGE_HEAD_DETAIL=""
   [[ -n "$expected_sha" ]] && extra_args+=(--expected-sha "$expected_sha")
-  out=$(wavemill_run_tool "publish-stage-head.ts" --worktree "$wt_dir" --branch "$branch" \
+  out=$(wavemill_run_tool "publish-stage-head.ts" --worktree="$wt_dir" --branch="$branch" \
     --state-dir "$state_dir" --issue "$issue" --stage "$stage" --kind "$kind" \
     "${extra_args[@]}" 2>/dev/null) || rc=$?
   if [[ -n "$out" ]]; then
@@ -392,7 +392,7 @@ open_task_pr() {
   local out rc=0 extra_args=()
   OPEN_TASK_PR_NUMBER="" OPEN_TASK_PR_OUTCOME="" OPEN_TASK_PR_REASON="" OPEN_TASK_PR_DETAIL=""
   [[ -n "$fallback_title" ]] && extra_args+=(--fallback-title "$fallback_title")
-  out=$(wavemill_run_tool "open-task-pr.ts" --worktree "$wt_dir" --branch "$branch" \
+  out=$(wavemill_run_tool "open-task-pr.ts" --worktree="$wt_dir" --branch="$branch" \
     --base "$base_branch" --state-dir "$state_dir" --issue "$issue" \
     "${extra_args[@]}" 2>/dev/null) || rc=$?
   if [[ -n "$out" ]]; then
@@ -439,7 +439,7 @@ change_identity_fresh() {
   fi
   local out rc=0 extra_args=()
   [[ -n "$evidence_change_id" ]] && extra_args+=(--evidence-change-id "$evidence_change_id")
-  out=$(wavemill_run_tool "change-identity.ts" --worktree "$wt_dir" --base-ref "$base_ref" \
+  out=$(wavemill_run_tool "change-identity.ts" --worktree="$wt_dir" --base-ref "$base_ref" \
     --evidence-head "$evidence_head" --current-head "$current_head" "${extra_args[@]}" 2>/dev/null) || rc=$?
   CHANGE_IDENTITY_REASON=$(printf '%s\n' "$out" | tail -n 1 | jq -r '.reason // empty' 2>/dev/null || true)
   if (( rc == 0 )); then
@@ -733,8 +733,8 @@ archive_stage_artifacts() {
   local issue="$1" slug="$2"
   local wt_dir="${WORKTREE_ROOT}/${slug}"
   [[ -d "$wt_dir" ]] || return 0
-  if ! wavemill_run_tool archive-task-evidence.ts --issue "$issue" --slug="$slug" \
-    --repo-dir "$REPO_DIR" --worktree "$wt_dir" >/dev/null; then
+  if ! wavemill_run_tool archive-task-evidence.ts --issue="$issue" --slug="$slug" \
+    --repo-dir="$REPO_DIR" --worktree="$wt_dir" >/dev/null; then
     log_warn "  $issue cleanup could not archive task evidence; keeping resources"
     return 1
   fi
@@ -2436,8 +2436,8 @@ safe_remove_task_worktree_and_branch() {
       if [[ -n "$untracked_evidence" ]]; then
         evidence_release_list="$(mktemp "${TMPDIR:-/tmp}/wavemill-evidence-release.XXXXXX")" \
           && [[ -n "$issue" ]] \
-          && wavemill_run_tool archive-task-evidence.ts --issue "$issue" --slug="$(basename "$wt_dir")" \
-            --repo-dir "$REPO_DIR" --worktree "$wt_dir" --release-list "$evidence_release_list" >/dev/null \
+          && wavemill_run_tool archive-task-evidence.ts --issue="$issue" --slug="$(basename "$wt_dir")" \
+            --repo-dir="$REPO_DIR" --worktree="$wt_dir" --release-list="$evidence_release_list" >/dev/null \
           || {
             [[ -n "$evidence_release_list" ]] && rm -f "$evidence_release_list"
             log_warn "  Could not archive task evidence before discard: $wt_dir; retained"
@@ -2541,8 +2541,8 @@ cleanup_archive_residue_step() {
     log_warn "  $issue archive-residue skipped: wavemill_run_tool unavailable"
     return 1
   fi
-  local -a cmd=(archive-task-residue.ts --issue "$issue" --worktree "$worktree" --repo-dir "$REPO_DIR")
-  [[ -n "$branch" ]] && cmd+=(--branch "$branch")
+  local -a cmd=(archive-task-residue.ts --issue="$issue" --worktree="$worktree" --repo-dir="$REPO_DIR")
+  [[ -n "$branch" ]] && cmd+=(--branch="$branch")
   [[ -n "$base_branch" ]] && cmd+=(--base-branch "$base_branch")
   [[ -n "$pr_number" ]] && cmd+=(--pr-number "$pr_number")
   output="$(wavemill_run_tool "${cmd[@]}" 2>/dev/null)" || rc=$?
@@ -5617,7 +5617,7 @@ phase_config_write_stages() {
   local feature_dir="${1:?phase_config_write_stages requires a feature dir}"
   shift
   wavemill_run_tool "recovery-contract.ts" write \
-    --feature-dir "$feature_dir" --repo "${REPO_DIR:-$PWD}" --json "$@"
+    --feature-dir="$feature_dir" --repo="${REPO_DIR:-$PWD}" --json "$@"
 }
 
 # HOK-3156 fail-closed check: after a challenge arm's route is written, assert

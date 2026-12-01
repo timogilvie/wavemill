@@ -1310,8 +1310,8 @@ run_pr_closed_eval() {
       printf 'Launching pr-closed eval in background\n'
       local rc=0 persisted="false"
       if _with_timeout 120 wavemill_run_tool "run-eval-hook.ts" \
-        --issue "${linear_issue:-$issue}" --pr "$pr" --branch "$branch" \
-        --worktree "${WORKTREE_ROOT}/${slug}" \
+        --issue="${linear_issue:-$issue}" --pr="$pr" --branch="$branch" \
+        --worktree="${WORKTREE_ROOT}/${slug}" \
         --workflow-type mill --repo-dir "$REPO_DIR" \
         --agent "$AGENT_CMD" \
         --result-file "$result_path" \
@@ -2365,7 +2365,7 @@ for t in "${TASKS[@]}"; do
     (( _rs < 2 )) && _rs=2
     challenge_args=(--issue "$ISSUE" --slug="$SLUG" --title "$TITLE" --repo-dir "$REPO_DIR" --remaining-slots "$_rs")
     if [[ -d "${WORKTREE_ROOT}/${SLUG}/features/${SLUG}" ]]; then
-      challenge_args+=(--feature-dir "${WORKTREE_ROOT}/${SLUG}/features/${SLUG}")
+      challenge_args+=(--feature-dir="${WORKTREE_ROOT}/${SLUG}/features/${SLUG}")
     fi
     [[ -f "/tmp/${SESSION}-${ISSUE}-taskpacket.md" ]] && challenge_args+=(--file "/tmp/${SESSION}-${ISSUE}-taskpacket.md")
     [[ -n "$rec_model" ]] && challenge_args+=(--primary-model "$rec_model")

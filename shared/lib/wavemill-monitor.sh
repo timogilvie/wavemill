@@ -860,7 +860,7 @@ challenge_selection_health_record_review_timeout() {
       --model "$model" \
       --failure-kind native-stage-timeout \
       ${budget_json:+--budget-exhausted-json "$budget_json"} \
-      ${feature_dir:+--feature-dir "$feature_dir"}
+      ${feature_dir:+--feature-dir="$feature_dir"}
   ) >/dev/null 2>&1 || true
 }
 
@@ -951,7 +951,7 @@ arm_termination_record() {
       --model "${model:-unknown}" \
       --detail "$detail" \
       --next-action "$next_action" \
-      --feature-dir "$feature_dir" \
+      --feature-dir="$feature_dir" \
       ${STATE_FILE:+--state-file "$STATE_FILE"} \
       "$@"
   ) >/dev/null 2> >(while IFS= read -r line; do log_warn "$line"; done) || true
@@ -1247,7 +1247,7 @@ finalize_challenge_execution_intent_before_coding() {
   fi
 
   local resolution status
-  resolution=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "resolve-challenge-task.ts"     --resolve-sealed     --sealed-intent "$existing_intent"     --feature-dir "$feature_dir"     --repo-dir "$REPO_DIR" 2>/dev/null || echo "")
+  resolution=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "resolve-challenge-task.ts"     --resolve-sealed     --sealed-intent="$existing_intent"     --feature-dir="$feature_dir"     --repo-dir="$REPO_DIR" 2>/dev/null || echo "")
   status="$(echo "$resolution" | jq -r '.status // "collapse"' 2>/dev/null || echo "collapse")"
 
   case "$status" in
@@ -2809,7 +2809,7 @@ challenge_materialize_expanded_route_arm() {
   # HOK-3065: --resolve-sealed must share the resolve-challenge-task.ts line so the guard sees it.
   resolution=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "resolve-challenge-task.ts" --resolve-sealed --sealed-intent "$sealed_intent" \
     --executed-stages "$executed_stages" \
-    --feature-dir "$primary_feature_dir" --repo-dir "$REPO_DIR" 2>/dev/null || echo "")
+    --feature-dir="$primary_feature_dir" --repo-dir="$REPO_DIR" 2>/dev/null || echo "")
   status="$(echo "$resolution" | jq -r '.status // "collapse"' 2>/dev/null || echo "collapse")"
   if [[ "$status" != "materialize" ]]; then
     CHALLENGE_EXPANDED_ROUTE_COLLAPSE_REASON="$(echo "$resolution" | jq -r '.reason // "sealed_challenger_ineligible"' 2>/dev/null || echo "sealed_challenger_ineligible")"
@@ -4150,7 +4150,7 @@ stage_agent_disposition() {
   slug="$(basename "$state_dir")"
   pane_target="$(_tmux_task_window_target "${SESSION:-}" "$issue" "$slug" "${STATE_FILE:-}" "$wt_dir" 2>/dev/null || true)"
   local -a disposition_args=(
-    --issue "$issue" --state-dir "$state_dir" --worktree "$wt_dir" --stage "$stage"
+    --issue="$issue" --state-dir="$state_dir" --worktree="$wt_dir" --stage="$stage"
     --session "${SESSION:-${WAVEMILL_SESSION:-wavemill}}"
   )
   [[ -n "$current_head" ]] && disposition_args+=(--current-head "$current_head")
@@ -4216,7 +4216,7 @@ _stage_stamp_settled_without_result() {
         && ! -f "$feature_dir/.coding-blocked-completion.json" ]]; then
     stopped_incomplete=true
     local resolver_out=""
-    if resolver_out="$(wavemill_run_tool stage-executed-model.ts --feature-dir "$feature_dir" --stage "$result_stage" 2>/dev/null)" \
+    if resolver_out="$(wavemill_run_tool stage-executed-model.ts --feature-dir="$feature_dir" --stage="$result_stage" 2>/dev/null)" \
         && [[ -n "$resolver_out" ]]; then
       local resolver_source
       resolver_source="$(jq -r '.source // empty' <<<"$resolver_out" 2>/dev/null || true)"
@@ -5104,7 +5104,7 @@ pane_release_preflight() {
     return 1
   fi
 
-  if ! validate_out=$(wavemill_run_tool "reconciliation-capsule.ts" validate --feature-dir "$state_dir" 2>/dev/null); then
+  if ! validate_out=$(wavemill_run_tool "reconciliation-capsule.ts" validate --feature-dir="$state_dir" 2>/dev/null); then
     validate_reason="$(jq -r '.reason // "capsule_malformed"' <<< "$validate_out" 2>/dev/null || echo "capsule_malformed")"
     printf 'capsule-invalid:%s\n' "$validate_reason"
     return 1
@@ -5193,7 +5193,7 @@ prepare_released_task_for_reconciliation() {
   if [[ "$(get_task_execution_owner "$issue")" != "queue" || "$(get_task_pane_state "$issue")" != "released" ]]; then
     return 0
   fi
-  if ! validate_out=$(wavemill_run_tool "reconciliation-capsule.ts" validate --feature-dir "$state_dir" 2>/dev/null); then
+  if ! validate_out=$(wavemill_run_tool "reconciliation-capsule.ts" validate --feature-dir="$state_dir" 2>/dev/null); then
     validate_reason="$(jq -r '.reason // "capsule_malformed"' <<< "$validate_out" 2>/dev/null || echo "capsule_malformed")"
     # HOK-3360: retryable by default; record a failed ready result (with the
     # task agent so stage-failure-ready owns retries) and return. No page here.
@@ -5269,11 +5269,11 @@ reconciliation_capsule_refresh() {
   task_packet="$(reconciliation_feature_task_packet "$state_dir")"
 
   if ! build_out=$(wavemill_run_tool "reconciliation-capsule.ts" build \
-      --feature-dir "$state_dir" \
+      --feature-dir="$state_dir" \
       --task-id "$issue" \
       --title "$title" \
       --slug="$slug" \
-      --branch "$branch" \
+      --branch="$branch" \
       --base-branch "$base_branch" \
       --pr "$pr_number" \
       ${review_head:+--review-head "$review_head"} \
@@ -5293,7 +5293,7 @@ reconciliation_capsule_refresh() {
 reconciliation_project_prompt() {
   local state_dir="$1" pr_number="$2" prompt_file="$3"
   local validate_out reason
-  if ! validate_out=$(wavemill_run_tool "reconciliation-capsule.ts" validate --feature-dir "$state_dir" 2>/dev/null); then
+  if ! validate_out=$(wavemill_run_tool "reconciliation-capsule.ts" validate --feature-dir="$state_dir" 2>/dev/null); then
     reason=$(jq -r '.reason // "capsule_malformed"' <<< "$validate_out" 2>/dev/null || echo "capsule_malformed")
     # HOK-3360: a projection helper does not page; its callers record a failed
     # stage result (bounded by stage-failure-ready / ready-remediation) and the
@@ -5301,7 +5301,7 @@ reconciliation_project_prompt() {
     log_warn "reconciliation capsule invalid ($reason) for PR #$pr_number - refusing autonomous recovery launch"
     return 1
   fi
-  if ! wavemill_run_tool "reconciliation-capsule.ts" project --feature-dir "$state_dir" > "$prompt_file" 2>/dev/null; then
+  if ! wavemill_run_tool "reconciliation-capsule.ts" project --feature-dir="$state_dir" > "$prompt_file" 2>/dev/null; then
     log_warn "reconciliation capsule projection failed for PR #$pr_number - refusing autonomous recovery launch"
     return 1
   fi
@@ -5331,7 +5331,7 @@ reconciliation_record_attempt() {
   local provider
   provider=$(jq -r '.coding.provider // empty' "$state_dir/.phase-config.json" 2>/dev/null || echo "")
   wavemill_run_tool "reconciliation-capsule.ts" record-attempt \
-    --feature-dir "$state_dir" \
+    --feature-dir="$state_dir" \
     ${agent:+--agent "$agent"} \
     ${model:+--model "$model"} \
     ${provider:+--provider "$provider"} \
@@ -5377,7 +5377,7 @@ reconciliation_mark_review_stale() {
       --arg old_head "$old_head" || return 1
   fi
   wavemill_run_tool "reconciliation-capsule.ts" finalize-attempt \
-    --feature-dir "$state_dir" --outcome commit_pushed --result-commit "$new_head" >/dev/null 2>&1 || true
+    --feature-dir="$state_dir" --outcome=commit_pushed --result-commit="$new_head" >/dev/null 2>&1 || true
   return 0
 }
 
@@ -5505,7 +5505,7 @@ maybe_auto_approve_plan() {
 
   tool="$(wavemill_tool_path plan-auto-approval.ts)"
   out="$(_with_timeout "$PLAN_AUTO_APPROVAL_TIMEOUT_SECONDS" wavemill_run_tsx_tool "$tool" \
-    --feature-dir "$feature_dir" --repo-dir "${REPO_DIR:-$wt_dir}" 2>/dev/null | tail -n 1)" || rc=$?
+    --feature-dir="$feature_dir" --repo-dir="${REPO_DIR:-$wt_dir}" 2>/dev/null | tail -n 1)" || rc=$?
   decision_approve="$(jq -r 'if .approve == true then "true" elif .approve == false then "false" else "" end' <<<"$out" 2>/dev/null || echo "")"
   if (( rc != 0 )) || [[ -z "$decision_approve" ]]; then
     _plan_auto_approval_remember "$feature_dir" "$identity" "error" "decision_error rc=$rc"
@@ -5817,7 +5817,7 @@ task_inputs_declared_scope_ready() {
   fi
 
   tool="$(wavemill_tool_path check-declared-scope.ts)"
-  out="$(wavemill_run_tsx_tool "$tool" --feature-dir "$feature_dir" --json 2>/dev/null)" || rc=$?
+  out="$(wavemill_run_tsx_tool "$tool" --feature-dir="$feature_dir" --json 2>/dev/null)" || rc=$?
   if (( rc != 0 && rc != 1 )) || ! jq -e 'has("ok")' >/dev/null 2>&1 <<<"$out"; then
     log_warn "  $issue: [task-inputs] declared-scope check unavailable (rc=$rc); not gating on it"
     return 0
@@ -6736,7 +6736,7 @@ coding_dirty_handoff_write_recovery_instruction() {
 recovery_contract_json() {
   local issue="$1" feature_dir="$2" stage="$3" side output
   side="$(_challenge_side_for_issue "$issue" 2>/dev/null || true)"
-  local -a args=(read-and-validate --feature-dir "$feature_dir" --stage "$stage" --repo "$REPO_DIR" --json)
+  local -a args=(read-and-validate --feature-dir="$feature_dir" --stage="$stage" --repo="$REPO_DIR" --json)
   [[ -n "$side" ]] && args+=(--challenge-side "$side")
   if ! output="$(wavemill_run_tool recovery-contract.ts "${args[@]}" 2>/dev/null)"; then
     jq -cn '{ok:false,reason:"contract_read_failed",detail:"recovery-contract CLI exited non-zero"}'
@@ -7895,8 +7895,8 @@ task_spend_remaining_usd() {
   wt_dir="$(cd "$feature_dir/../.." 2>/dev/null && pwd)" || return 0
   slug="$(basename "$feature_dir")"
   out="$(cd "$repo_dir" && wavemill_run_tool task-spend-cli.ts \
-    --repo-dir "$repo_dir" --worktree "$wt_dir" --feature-dir "$feature_dir" \
-    --issue "$issue" --slug="$slug" 2>/dev/null)" || return 0
+    --repo-dir="$repo_dir" --worktree="$wt_dir" --feature-dir="$feature_dir" \
+    --issue="$issue" --slug="$slug" 2>/dev/null)" || return 0
   # The CLI keeps its JSON on stdout; take the last JSON line defensively.
   jq -r '.remainingUsd // empty' <<<"$(printf '%s\n' "$out" | grep '^{' | tail -1)" 2>/dev/null || true
 }
@@ -9034,7 +9034,7 @@ handle_coding_launch_refusal() {
 
   reroute_stderr="$(mktemp "${TMPDIR:-/tmp}/coder-reroute-stderr.XXXXXX" 2>/dev/null || echo /dev/null)"
   local -a reroute_args=(
-    --issue "$issue" --feature-dir "$feature_dir" --repo-dir "$REPO_DIR"
+    --issue="$issue" --feature-dir="$feature_dir" --repo-dir="$REPO_DIR"
     --model "$route_model" --reason "${reason:-unknown}" --json
   )
   [[ -n "$launch_model" && "$launch_model" != "$route_model" ]] && reroute_args+=(--launch-model "$launch_model")
@@ -9158,7 +9158,7 @@ handle_review_capacity_stop() {
 
   reroute_stderr="$(mktemp "${TMPDIR:-/tmp}/reviewer-reroute-stderr.XXXXXX" 2>/dev/null || echo /dev/null)"
   local -a reroute_args=(
-    --issue "$issue" --feature-dir "$feature_dir" --repo-dir "$REPO_DIR"
+    --issue="$issue" --feature-dir="$feature_dir" --repo-dir="$REPO_DIR"
     --model "${reviewer_model:-unknown}" --reason "model_at_capacity" --json
   )
   reroute_json="$(cd "$REPO_DIR" 2>/dev/null && wavemill_run_tool "reroute-refused-reviewer.ts" "${reroute_args[@]}" 2>"$reroute_stderr")" || reroute_json=""
@@ -10256,7 +10256,7 @@ ensure_review_scope_baseline() {
     extra_args+=(--integration-ref "origin/$launch_base_branch")
   fi
   out="$(wavemill_run_tsx_tool "$TOOLS_DIR/write-review-scope-baseline.ts" \
-    --repo-dir "$worktree" --feature-dir "$feature_dir" "${extra_args[@]}" 2>&1)" || rc=$?
+    --repo-dir="$worktree" --feature-dir="$feature_dir" "${extra_args[@]}" 2>&1)" || rc=$?
   if (( rc != 0 )); then
     log_warn "$issue → review-scope baseline not materialized (guard falls back to merge-base scope): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"
     return 1
@@ -12361,8 +12361,8 @@ try_update_branch_from_base() {
   local update_state_dir
   update_state_dir="$(ready_state_dir "$worktree" "$(basename "$worktree")" 2>/dev/null || true)"
   cli_output="$(wavemill_run_tool "update-branch-with-base.ts" \
-    --worktree "$worktree" \
-    --branch "$branch" \
+    --worktree="$worktree" \
+    --branch="$branch" \
     --base "$base" \
     ${update_state_dir:+--state-dir "$update_state_dir"} \
     ${update_state_dir:+--issue "$issue"} \
@@ -13430,7 +13430,7 @@ set_ready_pass_labels() {
     fi
     local stamp_stderr_file stamp_stderr
     stamp_stderr_file=$(mktemp)
-    if ! (cd "$wt_dir" && wavemill_run_tool "stamp-pr-route.ts" "$pr_number" --issue "$issue" --feature-dir "$feature_dir" "${stamp_args[@]}") 2>"$stamp_stderr_file"; then
+    if ! (cd "$wt_dir" && wavemill_run_tool "stamp-pr-route.ts" "$pr_number" --issue="$issue" --feature-dir="$feature_dir" "${stamp_args[@]}") 2>"$stamp_stderr_file"; then
       # HOK-3371: the tool's own stderr is the classification evidence. Attach
       # it (redacted, bounded) to the typed sentinel instead of dropping it
       # beside the JSON line, so failure_policy_decide sees the real cause.
@@ -13488,7 +13488,7 @@ set_ready_pass_labels() {
   fi
 
   tool_stderr_file=$(mktemp)
-  if ! (cd "$wt_dir" && wavemill_run_tool "ready-tend-handoff.ts" checked "$pr_number" --feature-dir "$feature_dir" --head "$head_sha") 2>"$tool_stderr_file"; then
+  if ! (cd "$wt_dir" && wavemill_run_tool "ready-tend-handoff.ts" checked "$pr_number" --feature-dir="$feature_dir" --head="$head_sha") 2>"$tool_stderr_file"; then
     # HOK-3371: attach the refusal text to the typed sentinel.
     tool_stderr=$(head -c 2000 "$tool_stderr_file" 2>/dev/null || true)
     rm -f "$tool_stderr_file"
@@ -13501,7 +13501,7 @@ set_ready_pass_labels() {
   # Publish handoff. HOK-3181: The label reconciler sets wm:ready on the next
   # tend tick once it sees the handoff at this head.
   tool_stderr_file=$(mktemp)
-  if ! (cd "$wt_dir" && wavemill_run_tool "ready-tend-handoff.ts" publish "$pr_number" --feature-dir "$feature_dir" --head "$head_sha") 2>"$tool_stderr_file"; then
+  if ! (cd "$wt_dir" && wavemill_run_tool "ready-tend-handoff.ts" publish "$pr_number" --feature-dir="$feature_dir" --head="$head_sha") 2>"$tool_stderr_file"; then
     # HOK-3371: attach the publish refusal text to the typed sentinel.
     tool_stderr=$(head -c 2000 "$tool_stderr_file" 2>/dev/null || true)
     rm -f "$tool_stderr_file"
@@ -13740,7 +13740,7 @@ _launch_ready_remediation_attempt() {
 
     recon_checks_json=$(jq -c 'map({name: .})' <<< "$failed_check_names_json" 2>/dev/null || echo '[]')
     recon_incident_out=$(wavemill_run_tool "reconciliation-capsule.ts" update-incident \
-      --feature-dir "$state_dir" \
+      --feature-dir="$state_dir" \
       --classification "$recon_classification" \
       ${current_head:+--head "$current_head"} \
       --detail "Ready-check failure on PR #$pr_number: $failed_check_summary" \
@@ -14271,7 +14271,7 @@ launch_ready_phase() {
       recon_base_sha=$(git -C "$wt_dir" rev-parse "origin/$base_branch" 2>/dev/null || echo "")
       recon_classification=$(classify_for_reconciliation "$merge_status" "" "0" "0")
       recon_incident_out=$(wavemill_run_tool "reconciliation-capsule.ts" update-incident \
-        --feature-dir "$state_dir" \
+        --feature-dir="$state_dir" \
         --classification "$recon_classification" \
         ${recon_head:+--head "$recon_head"} \
         ${recon_base_sha:+--base "$recon_base_sha"} \
@@ -15680,8 +15680,8 @@ maybe_run_challenge_eval() {
   fi
 
   wavemill_run_tool "run-eval-hook.ts" \
-    --issue "$linear_issue" --pr "$pr" --branch "$branch" \
-    --worktree "${WORKTREE_ROOT}/${slug}" \
+    --issue="$linear_issue" --pr="$pr" --branch="$branch" \
+    --worktree="${WORKTREE_ROOT}/${slug}" \
     --workflow-type mill --repo-dir "$REPO_DIR" \
     --agent "$eval_agent" \
     --solution-model "$solution_model" \
@@ -15742,8 +15742,8 @@ launch_background_post_merge_eval() {
       printf 'Launching %s eval in background\n' "$reason"
       if [[ -n "$pr" ]]; then
         if _with_timeout "$eval_timeout" wavemill_run_tool "run-eval-hook.ts" \
-          --issue "$issue_ref" --pr "$pr" --branch "$branch" \
-          --worktree "${WORKTREE_ROOT}/${slug}" \
+          --issue="$issue_ref" --pr="$pr" --branch="$branch" \
+          --worktree="${WORKTREE_ROOT}/${slug}" \
           --workflow-type mill --repo-dir "$REPO_DIR" \
           --agent "$eval_agent" \
           --result-file "$result_path" \
@@ -15754,8 +15754,8 @@ launch_background_post_merge_eval() {
         fi
       else
         if _with_timeout "$eval_timeout" wavemill_run_tool "run-eval-hook.ts" \
-          --issue "$issue_ref" --branch "$branch" \
-          --worktree "${WORKTREE_ROOT}/${slug}" \
+          --issue="$issue_ref" --branch="$branch" \
+          --worktree="${WORKTREE_ROOT}/${slug}" \
           --workflow-type mill --repo-dir "$REPO_DIR" \
           --agent "$eval_agent" \
           --result-file "$result_path" \
@@ -16318,9 +16318,14 @@ cleanup_aborted_challenge_arm() {
   fi
 
   if ! archive_stage_artifacts "$issue" "$slug"; then
-    set_window_attention_state "$win" "needs-user"
+    if [[ -n "$cleanup_candidate_json" ]]; then
+      cleanup_episode_record_outcome "$issue" "transient" "operational" "archive-stage-artifacts-failed" "$cleanup_candidate_json" "" 2>/dev/null || true
+    fi
+    set_task_lifecycle_disposition "$issue" "" "verification-required" "archive-stage-artifacts-failed" "cleanup_aborted_challenge_arm" 2>/dev/null || true
     log_warn "  $issue aborted cleanup could not archive stage artifacts; keeping task state"
-    return 1
+    # A retained archive refusal is tracked by the cleanup episode and must
+    # not escape into the monitor ERR trap on every scheduled pass.
+    return 0
   fi
 
   # The decision marker is untracked task residue and may be released below.
@@ -17443,7 +17448,7 @@ record_cached_route_decision() {
   local feature_dir="$1" route_file="$2"
   local record_tool="$TOOLS_DIR/record-route-decision.ts"
   [[ -n "$feature_dir" && -d "$feature_dir" && -s "$route_file" && -f "$record_tool" ]] || return 0
-  _with_timeout "$API_TIMEOUT" wavemill_run_tool "$record_tool" --feature-dir "$feature_dir" --route-file "$route_file" >/dev/null 2>&1 || true
+  _with_timeout "$API_TIMEOUT" wavemill_run_tool "$record_tool" --feature-dir="$feature_dir" --route-file="$route_file" >/dev/null 2>&1 || true
   return 0
 }
 
@@ -18674,13 +18679,13 @@ launch_task() {
           printf '\n[attempt %d] live route\n' "$route_attempt" >> "$routing_log_file"
           rm -f "$route_stderr_file"
           if [[ "$route_debug_enabled" == "true" ]]; then
-            if route_json=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "$route_tool" --json --file "$route_input_file" --repo-dir "$REPO_DIR" --feature-dir "$feature_dir" --issue-id "$issue" --source live --input-kind task-packet "${route_max_cost_args[@]}" "${route_mode_args[@]}" 2>"$route_stderr_file"); then
+            if route_json=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "$route_tool" --json --file="$route_input_file" --repo-dir="$REPO_DIR" --feature-dir="$feature_dir" --issue-id="$issue" --source live --input-kind task-packet "${route_max_cost_args[@]}" "${route_mode_args[@]}" 2>"$route_stderr_file"); then
               route_rc=0
             else
               route_rc=$?
             fi
           else
-            if route_json=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "$route_tool" --json --file "$route_input_file" --repo-dir "$REPO_DIR" --feature-dir "$feature_dir" --issue-id "$issue" --source live --input-kind task-packet "${route_max_cost_args[@]}" "${route_mode_args[@]}" 2>"$route_stderr_file"); then
+            if route_json=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "$route_tool" --json --file="$route_input_file" --repo-dir="$REPO_DIR" --feature-dir="$feature_dir" --issue-id="$issue" --source live --input-kind task-packet "${route_max_cost_args[@]}" "${route_mode_args[@]}" 2>"$route_stderr_file"); then
               route_rc=0
             else
               route_rc=$?
@@ -18733,13 +18738,13 @@ launch_task() {
         printf '\n[heuristic fallback]\n' >> "$routing_log_file"
         rm -f "$route_stderr_file"
         if [[ "$route_debug_enabled" == "true" ]]; then
-          if route_json=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "$route_tool" --json --mode heuristic --file "$route_input_file" --repo-dir "$REPO_DIR" --feature-dir "$feature_dir" --issue-id "$issue" --source heuristic-fallback --input-kind heuristic "${route_max_cost_args[@]}" 2>"$route_stderr_file"); then
+          if route_json=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "$route_tool" --json --mode heuristic --file="$route_input_file" --repo-dir="$REPO_DIR" --feature-dir="$feature_dir" --issue-id="$issue" --source heuristic-fallback --input-kind heuristic "${route_max_cost_args[@]}" 2>"$route_stderr_file"); then
             route_rc=0
           else
             route_rc=$?
           fi
         else
-          if route_json=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "$route_tool" --json --mode heuristic --file "$route_input_file" --repo-dir "$REPO_DIR" --feature-dir "$feature_dir" --issue-id "$issue" --source heuristic-fallback --input-kind heuristic "${route_max_cost_args[@]}" 2>"$route_stderr_file"); then
+          if route_json=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "$route_tool" --json --mode heuristic --file="$route_input_file" --repo-dir="$REPO_DIR" --feature-dir="$feature_dir" --issue-id="$issue" --source heuristic-fallback --input-kind heuristic "${route_max_cost_args[@]}" 2>"$route_stderr_file"); then
             route_rc=0
           else
             route_rc=$?
@@ -18885,7 +18890,7 @@ EOF
       [[ -n "$task_model" ]] && challenge_args+=(--primary-model "$task_model")
       [[ -n "$packet_file" ]] && challenge_args+=(--file "$packet_file")
       if [[ -d "${WORKTREE_ROOT}/${slug}/features/${slug}" ]]; then
-        challenge_args+=(--feature-dir "${WORKTREE_ROOT}/${slug}/features/${slug}")
+        challenge_args+=(--feature-dir="${WORKTREE_ROOT}/${slug}/features/${slug}")
       fi
       # allow-challenge-selection-site: launch lottery decides challenge-vs-single
       challenge_plan=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "resolve-challenge-task.ts" "${challenge_args[@]}" 2>/dev/null || echo "")
