@@ -502,7 +502,11 @@ describe('deriveAttentionItems — non-task signals are free items (HOK-3424)', 
         },
       });
       write(stateDir, 'backstage-health.json', {
-        services: { tend: { status: 'degraded' }, observer: { status: 'healthy', progressState: 'stalled' } },
+        services: {
+          tend: { status: 'degraded' },
+          observer: { status: 'healthy', progressState: 'stalled' },
+          monitor: { status: 'stale-monitor' },
+        },
       });
       writeFileSync(warnPath,
         '\nOpenRouter credits exhausted - challenge coverage disabled, top up at https://openrouter.ai/credits\n');
@@ -516,7 +520,7 @@ describe('deriveAttentionItems — non-task signals are free items (HOK-3424)', 
       ]);
       assert.equal(inputs[0].summary, 'Queue inference failing: 3 consecutive attempts');
       assert.equal(inputs[0].sinceMs, Date.parse('2026-11-05T10:00:00Z'));
-      assert.equal(inputs[1].summary, 'backstage unhealthy — tend: degraded │ observer: alive-not-progressing');
+      assert.equal(inputs[1].summary, 'backstage unhealthy — tend: degraded │ observer: alive-not-progressing │ monitor: monitor not running');
       assert.equal(inputs[2].summary,
         'OpenRouter credits exhausted - challenge coverage disabled, top up at https://openrouter.ai/credits');
       assert.equal(inputs[3].summary,
@@ -533,7 +537,7 @@ describe('deriveAttentionItems — non-task signals are free items (HOK-3424)', 
       });
       assert.deepEqual(projection.items.map((item) => item.id), [
         'queue-health:degraded-inference',
-        'backstage-health:tend,observer',
+        'backstage-health:tend,observer,monitor',
         `openrouter:${createHash('sha256').update(inputs[2].summary).digest('hex').slice(0, 12)}`,
         'malformed-challenge:HOK-80_c',
       ]);
