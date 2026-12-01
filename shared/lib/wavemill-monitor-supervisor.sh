@@ -45,7 +45,9 @@ publish_health() {
 while :; do
   publish_health healthy "monitor loop is running" "$(bounded_retry_count "$STATE_DIR" "$bucket")"
   set +e
-  "$monitor_script" "$monitor_env" </dev/null &
+  # The production bundle is launched through bash and the checked-in script
+  # is intentionally not executable, so preserve that launch contract here.
+  bash "$monitor_script" "$monitor_env" </dev/null &
   monitor_pid=$!
   wait "$monitor_pid"
   monitor_rc=$?
@@ -61,31 +63,35 @@ while :; do
 
   detail="monitor exited unexpectedly with status ${monitor_rc}; supervising restart"
   publish_health stale-monitor "$detail" "$(bounded_retry_count "$STATE_DIR" "$bucket")"
-  gate="$(bounded_retry_gate "$STATE_DIR" "$bucket" "$identity" "$retry_limit")"
-  case "$gate" in
-    proceed)
-      attempt="$(bounded_retry_increment "$STATE_DIR" "$bucket" "$identity")"
-      printf 'Monitor supervisor: %s (attempt %s/%s)\n' "$detail" "$attempt" "$retry_limit" >&2
-      continue
-      ;;
-    backoff)
-      # Keep the sleep calculation aligned with bounded_retry_gate's
-      # bucket-specific configuration.  Calling the calculator without these
-      # resolved values would silently fall back to the global defaults.
-      base="$(_bounded_retry_resolve_base "$bucket")"
-      cap="$(_bounded_retry_resolve_cap "$bucket")"
-      delay="$(bounded_retry_backoff_seconds "$(bounded_retry_count "$STATE_DIR" "$bucket")" "$base" "$cap")"
-      sleep "$delay"
-      continue
-      ;;
-    exhausted|exhausted-quiet)
-      if [[ "$gate" == "exhausted" ]]; then
-        bounded_retry_mark_exhausted "$STATE_DIR" "$bucket" "$detail" || true
-        escalate_operator_attention "$STATE_DIR" exhausted "$bucket" \
-          "Monitor restart attempts exhausted for ${session}: ${detail}" || true
-      fi
-      publish_health needs-user "monitor is not running; bounded restart attempts exhausted" "$retry_limit"
-      exit "$monitor_rc"
-      ;;
-  esac
+  # Admission belongs immediately before every relaunch.  In particular, a
+  # backoff must re-check the shared gate after sleeping; otherwise the next
+  # loop pass would launch an uncounted monitor process.
+  while :; do
+    gate="$(bounded_retry_gate "$STATE_DIR" "$bucket" "$identity" "$retry_limit")"
+    case "$gate" in
+      proceed)
+        attempt="$(bounded_retry_increment "$STATE_DIR" "$bucket" "$identity")"
+        printf 'Monitor supervisor: %s (attempt %s/%s)\n' "$detail" "$attempt" "$retry_limit" >&2
+        break
+        ;;
+      backoff)
+        # Keep the sleep calculation aligned with bounded_retry_gate's
+        # bucket-specific configuration.  Calling the calculator without these
+        # resolved values would silently fall back to the global defaults.
+        base="$(_bounded_retry_resolve_base "$bucket")"
+        cap="$(_bounded_retry_resolve_cap "$bucket")"
+        delay="$(bounded_retry_backoff_seconds "$(bounded_retry_count "$STATE_DIR" "$bucket")" "$base" "$cap")"
+        sleep "$delay"
+        ;;
+      exhausted|exhausted-quiet)
+        if [[ "$gate" == "exhausted" ]]; then
+          bounded_retry_mark_exhausted "$STATE_DIR" "$bucket" "$detail" || true
+          escalate_operator_attention "$STATE_DIR" exhausted "$bucket" \
+            "Monitor restart attempts exhausted for ${session}: ${detail}" || true
+        fi
+        publish_health needs-user "monitor is not running; bounded restart attempts exhausted" "$retry_limit"
+        exit "$monitor_rc"
+        ;;
+    esac
+  done
 done

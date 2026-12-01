@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Golden-journey harness (HOK-3227).
 #
-# Runs the REAL mill: the unmodified wavemill-monitor.sh main loop (no
-# WAVEMILL_MONITOR_SOURCE_ONLY, no function extraction, no stubbed
-# persistence) plus real `tools/tend.ts --once` ticks, against a temp repo and
-# the shared fakes in tests/fakes/ (gh, Linear, tmux, agent). A journey then
+# Runs the REAL mill: the production monitor supervisor and the unmodified
+# wavemill-monitor.sh main loop (no WAVEMILL_MONITOR_SOURCE_ONLY, no function
+# extraction, no stubbed persistence) plus real `tools/tend.ts --once` ticks,
+# against a temp repo and the shared fakes in tests/fakes/ (gh, Linear, tmux,
+# agent). A journey then
 # asserts the end state the way an operator would see it: PR merged on the
 # fake GitHub, Linear issue Done, task reaped from workflow-state, worktree
 # gone.
@@ -238,9 +239,11 @@ journey_command() {
 }
 
 journey_start_monitor() {
+  # Exercise the same monitor ownership seam launched by the control pane.
   # Own process group, registered in the world record, so teardown takes down
-  # the monitor and every async job it spawned in one signal (HOK-3329).
-  fakes_spawn bash "$MONITOR_SCRIPT" "$MONITOR_ENV" </dev/null > "$JOURNEY_TMP/logs/monitor.out" 2>&1
+  # the supervisor, monitor, and every async job they spawned in one signal.
+  fakes_spawn bash "$JOURNEY_INSTALL_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
+    "$SESSION" "$MONITOR_SCRIPT" "$MONITOR_ENV" </dev/null > "$JOURNEY_TMP/logs/monitor.out" 2>&1
   JOURNEY_MONITOR_PID="$FAKES_LAST_SPAWN_PID"
   journey_log "monitor started (pid $JOURNEY_MONITOR_PID)"
 }

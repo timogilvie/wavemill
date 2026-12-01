@@ -96,19 +96,27 @@ bash "$REPO_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
 # forever.  This uses the real escalation seam and asserts its durable marker.
 cat > "$TMP_DIR/always-fail-monitor.sh" <<'EOF'
 #!/usr/bin/env bash
+count_file="$(dirname "$0")/always-fail-monitor-count"
+count=0
+[[ ! -f "$count_file" ]] || count="$(cat "$count_file")"
+printf '%s\n' "$((count + 1))" > "$count_file"
 exit 23
 EOF
 chmod +x "$TMP_DIR/always-fail-monitor.sh"
 set +e
 exhaustion_output="$(WAVEMILL_MONITOR_RESTART_LIMIT=2 \
-WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_BASE_SECONDS=0 \
-WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_CAP_SECONDS=0 \
+WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_BASE_SECONDS=1 \
+WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_CAP_SECONDS=1 \
 bash "$REPO_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
   supervisor-test "$TMP_DIR/always-fail-monitor.sh" "$TMP_DIR/monitor.env" 2>&1)"
 exhaustion_rc=$?
 set -e
 [[ "$exhaustion_rc" == "23" ]] || {
   echo "FAIL: exhausted supervisor returned $exhaustion_rc, expected 23" >&2
+  exit 1
+}
+[[ "$(cat "$TMP_DIR/always-fail-monitor-count")" == "3" ]] || {
+  echo "FAIL: retry limit 2 launched more than two supervised restarts" >&2
   exit 1
 }
 [[ -f "$STATE_DIR/.retry-monitor-process-restart-exhausted" ]] || {
