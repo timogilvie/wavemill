@@ -14,8 +14,7 @@ source "$lib_dir/wavemill-common.sh"
 
 bucket="monitor-process-restart"
 identity="${session}:${WAVEMILL_RUN_EPOCH:-unknown}"
-retry_limit="${WAVEMILL_MONITOR_RESTART_LIMIT:-3}"
-[[ "$retry_limit" =~ ^[0-9]+$ ]] || retry_limit=3
+retry_limit=3
 health_file="${STATE_DIR}/backstage-health.json"
 monitor_pid=""
 
@@ -60,6 +59,9 @@ while :; do
 
   # A clean exit is the monitor's intentional quit path (or completed session).
   if (( monitor_rc == 0 )); then
+    # A monitor that survived a supervised relaunch has recovered, so make a
+    # later, independent monitor failure eligible for the full retry budget.
+    bounded_retry_clear "$STATE_DIR" "$bucket"
     publish_health healthy "monitor exited cleanly" 0
     exit 0
   fi

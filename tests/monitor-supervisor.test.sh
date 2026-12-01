@@ -46,10 +46,10 @@ bash "$REPO_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
   echo "FAIL: supervisor did not restart once after an abnormal exit" >&2
   exit 1
 }
-# The restart stays counted against this run after the monitor recovers: the
-# budget bounds restarts per mill run, and only a new run replenishes it.
-[[ "$(cat "$STATE_DIR/.retry-monitor-process-restart-count" 2>/dev/null)" == "1" ]] || {
-  echo "FAIL: the supervised restart was not counted against its run" >&2
+# A clean monitor exit verifies recovery, replenishing the shared retry budget
+# for any later independent monitor failure in the same mill run.
+[[ ! -e "$STATE_DIR/.retry-monitor-process-restart-count" ]] || {
+  echo "FAIL: the supervised restart budget was not cleared after recovery" >&2
   exit 1
 }
 [[ "$(jq -r '.services.monitor.status' "$STATE_DIR/backstage-health.json")" == "healthy" ]] || {
@@ -104,8 +104,8 @@ bash "$REPO_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
 
 # Bounded recovery must become visible to an operator rather than respawning
 # forever.  This uses the real escalation seam and asserts its durable marker.
-# It is a new mill run (new run epoch), so the restart counted above must not
-# be charged to it: the full budget of two restarts is available.
+# It is a new mill run (new run epoch), so it has the full default budget of
+# three supervised restarts available.
 sed 's/^WAVEMILL_RUN_EPOCH=.*/WAVEMILL_RUN_EPOCH=20261202T080000Z/' "$TMP_DIR/monitor.env" > "$TMP_DIR/next-run.env"
 cat > "$TMP_DIR/always-fail-monitor.sh" <<'EOF'
 #!/usr/bin/env bash
@@ -117,8 +117,7 @@ exit 23
 EOF
 chmod +x "$TMP_DIR/always-fail-monitor.sh"
 set +e
-exhaustion_output="$(WAVEMILL_MONITOR_RESTART_LIMIT=2 \
-WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_BASE_SECONDS=1 \
+exhaustion_output="$(WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_BASE_SECONDS=1 \
 WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_CAP_SECONDS=1 \
 bash "$REPO_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
   supervisor-test "$TMP_DIR/always-fail-monitor.sh" "$TMP_DIR/next-run.env" 2>&1)"
@@ -128,8 +127,8 @@ set -e
   echo "FAIL: exhausted supervisor returned $exhaustion_rc, expected 23" >&2
   exit 1
 }
-[[ "$(cat "$TMP_DIR/always-fail-monitor-count")" == "3" ]] || {
-  echo "FAIL: a new run did not get exactly its own two supervised restarts" >&2
+[[ "$(cat "$TMP_DIR/always-fail-monitor-count")" == "4" ]] || {
+  echo "FAIL: a new run did not get exactly its own three supervised restarts" >&2
   exit 1
 }
 [[ -f "$STATE_DIR/.retry-monitor-process-restart-exhausted" ]] || {
