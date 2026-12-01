@@ -5897,6 +5897,7 @@ ensure_task_inputs_ready() {
   fi
 
   if [[ "$mode" == "publish" || "$mode" == "accept" ]] \
+    && declare -F task_inputs_declared_scope_gate >/dev/null 2>&1 \
     && ! task_inputs_declared_scope_gate "$issue" "$feature_dir" "$win" "$current_agent"; then
     return 1
   fi
