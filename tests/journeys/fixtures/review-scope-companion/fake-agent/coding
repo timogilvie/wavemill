@@ -1,0 +1,8 @@
+# shellcheck shell=bash
+# Fake coder for the review-scope-companion journey (HOK-3545).
+printf 'implemented %s\n' "$WAVEMILL_ISSUE" >> journey-output.txt
+mkdir -p shared/lib
+printf 'held_marker_path() { printf "%%s\\n" "$1/.held.json"; }\n' > shared/lib/held-marker.sh
+git add journey-output.txt shared/lib/held-marker.sh
+git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q -m "$WAVEMILL_ISSUE: implement"
+jq -n --arg commit "$(git rev-parse HEAD)" '{stage:"coding",confidence:"high",commit:$commit}' > "$FEATURE_DIR/.coding-complete"

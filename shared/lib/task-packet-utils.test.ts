@@ -497,6 +497,25 @@ describe('extractPredictedFiles (HOK-3471)', () => {
     ]);
   });
 
+  test('reads every Files to Modify heading form (HOK-3545)', () => {
+    expect(extractPredictedFiles('# Plan\n\n## Files to Modify\n\n- `a/b.ts` (new)\n- `c/d.sh`\n\n## Next\n- `e/f.ts`\n'))
+      .toEqual(['a/b.ts', 'c/d.sh']);
+    expect(extractPredictedFiles('## 3. Scope\n### Key Files to Modify\n- `tools/x.ts`\n### Other\n- `y/z.ts`\n'))
+      .toEqual(['tools/x.ts']);
+    expect(extractPredictedFiles('## 2. Files to modify\n1. `shared/lib/one.ts`\n2. shared/lib/two.ts: why\n'))
+      .toEqual(['shared/lib/one.ts', 'shared/lib/two.ts']);
+  });
+
+  test('a Files to Modify heading keeps its own subsections', () => {
+    const plan = '## Files to Modify\n### Backend\n- `shared/lib/a.ts`\n### Docs\n- `docs/a.md`\n## Risks\n- `not/a-file.ts`\n';
+    expect(extractPredictedFiles(plan)).toEqual(['shared/lib/a.ts', 'docs/a.md']);
+  });
+
+  test('dedupes a path listed under Key Files, a heading and a bold label', () => {
+    const packet = '### Key Files\n- `a/b.ts`\n## Files to Modify\n- `a/b.ts`\n- `c.json`\n**Files to Modify**\n- `c.json`\n';
+    expect(extractPredictedFiles(packet)).toEqual(['a/b.ts', 'c.json']);
+  });
+
   test('returns an empty list when the packet predicts no files', () => {
     expect(extractPredictedFiles('# Task\n\n### Key Files\n- none yet\n')).toEqual([]);
     expect(extractPredictedFiles('# Task\n')).toEqual([]);

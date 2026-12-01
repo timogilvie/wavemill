@@ -16,6 +16,12 @@ import {
   loadWavemillConfig,
 } from './config.ts';
 import { resolveDefaultBaseRef } from './git-base-resolver.ts';
+import {
+  admitCompanionPaths,
+  mergeAddedLines,
+  parseAddedLines,
+  type RuleAdmittedPath,
+} from './scope-companion-rules.ts';
 
 type ShellRunner = (cmd: string, opts?: { encoding?: string; cwd?: string }) => string;
 
@@ -155,6 +161,12 @@ export interface ReviewScopeGuardResult {
   stagedPaths: string[];
   /** Staged/working-tree companions admitted by the companion allowlist. */
   allowedCompanionPaths: string[];
+  /**
+   * Paths admitted by an invariant companion rule (HOK-3545,
+   * `scope-companion-rules.ts`) because the change that requires them is in
+   * the diff.
+   */
+  ruleAdmittedPaths: RuleAdmittedPath[];
   /** Paths that produced review-scope blocker findings. */
   outOfScopePaths: string[];
   findings: ReviewScopeGuardFinding[];
@@ -528,9 +540,33 @@ export function validateReviewScope(options: ReviewScopeGuardOptions): ReviewSco
       ? collectUncommittedEntries(repoDir, stagedPaths, shellRunner)
       : collectStagedEntries(repoDir, stagedPaths, shellRunner);
 
+    const ruleAdmittedPaths = admitCompanionPaths(
+      [...new Set([
+        ...committedEntries.map((entry) => entry.path),
+        ...uncommittedEntries.map((entry) => entry.path),
+      ])],
+      {
+        changedPaths: [...new Set([
+          ...taskPaths,
+          ...committedEntries.map((entry) => entry.path),
+          ...uncommittedEntries.map((entry) => entry.path),
+        ])],
+        addedLines: collectAddedLines({
+          repoDir,
+          baseRef,
+          headRef,
+          includeWorkingTree,
+          uncommittedEntries,
+          shellRunner,
+        }),
+      },
+    );
+    const ruleAdmittedSet = new Set(ruleAdmittedPaths.map((entry) => entry.path));
+
     const isInScope = (path: string): boolean =>
       taskPathSet.has(path)
       || baselineSet.has(path)
+      || ruleAdmittedSet.has(path)
       || scopeMatchers.some((matcher) => matcher(path));
     const companionCandidates = [
       ...new Set([...stagedPaths, ...uncommittedEntries.map((entry) => entry.path)]),
@@ -568,6 +604,7 @@ export function validateReviewScope(options: ReviewScopeGuardOptions): ReviewSco
       requiredPathMatches(path)
       || (declaredGovernsCommitted ? false : committedScopeSet.has(path))
       || scopeMatchers.some((matcher) => matcher(path))
+      || ruleAdmittedSet.has(path)
       || companionSet.has(path)
       || isTaskContextPath(path)
       || isSupportFile(path, committedScopeSet);
@@ -707,6 +744,7 @@ export function validateReviewScope(options: ReviewScopeGuardOptions): ReviewSco
       taskPaths,
       stagedPaths,
       allowedCompanionPaths,
+      ruleAdmittedPaths,
       outOfScopePaths,
       findings,
       crossPrReverts,
@@ -737,6 +775,7 @@ export function validateReviewScope(options: ReviewScopeGuardOptions): ReviewSco
       taskPaths: [],
       stagedPaths: [],
       allowedCompanionPaths: [],
+      ruleAdmittedPaths: [],
       outOfScopePaths: [],
       findings: [],
       crossPrReverts: [],
@@ -1544,6 +1583,48 @@ function collectUncommittedEntries(
   return [...entries.values()].sort((a, b) => a.path.localeCompare(b.path));
 }
 
+/**
+ * Added lines for the companion rules: the committed range, the index and,
+ * when the working tree is evaluated, unstaged edits and untracked files.
+ * Best-effort — a failed read only means no rule fires, never a pass.
+ */
+function collectAddedLines(input: {
+  repoDir: string;
+  baseRef: string | null;
+  headRef: string;
+  includeWorkingTree: boolean;
+  uncommittedEntries: NameStatusEntry[];
+  shellRunner: ShellRunner;
+}): Map<string, string[]> {
+  const { repoDir, baseRef, headRef, shellRunner } = input;
+  const diff = (command: string): Map<string, string[]> => {
+    try {
+      return parseAddedLines(runGit(shellRunner, repoDir, command));
+    } catch {
+      return new Map();
+    }
+  };
+  const maps: Map<string, string[]>[] = [diff('git diff -U0 --no-color --no-ext-diff --cached')];
+  if (baseRef) {
+    maps.push(diff(`git diff -U0 --no-color --no-ext-diff ${escapeShellArg(baseRef)} ${escapeShellArg(headRef)}`));
+  }
+  if (input.includeWorkingTree) {
+    maps.push(diff('git diff -U0 --no-color --no-ext-diff'));
+    const untracked = new Map<string, string[]>();
+    for (const entry of input.uncommittedEntries) {
+      const absolute = join(repoDir, entry.path);
+      if (entry.status !== 'A' || maps.some((map) => map.has(entry.path)) || !existsSync(absolute)) continue;
+      try {
+        untracked.set(entry.path, readFileSync(absolute, 'utf-8').split('\n'));
+      } catch {
+        // unreadable (directory, permissions): no trigger from this file
+      }
+    }
+    maps.push(untracked);
+  }
+  return mergeAddedLines(...maps);
+}
+
 function collectDeletionBudgetFindings(
   repoDir: string,
   baseRef: string,
@@ -1866,11 +1947,53 @@ function runGitChecked(
   }
 }
 
+/** The command that undoes one refused staged/working-tree change in place. */
+export function scopeRefusalRestoreCommand(finding: ReviewScopeGuardFinding): string | null {
+  if (!finding.path || (finding.observedIn !== 'staged' && finding.observedIn !== 'working-tree')) {
+    return null;
+  }
+  const path = escapeShellArg(finding.path);
+  if (finding.status === 'A') {
+    // A new file: staged → drop it from the index and disk; untracked → delete it.
+    return finding.observedIn === 'staged' ? `git rm -f --quiet -- ${path}` : `rm -f -- ${path}`;
+  }
+  return `git restore --source=HEAD --staged --worktree -- ${path}`;
+}
+
+/**
+ * What a reviewer does with a refusal (HOK-3545): restore the refused
+ * staged/working-tree paths, then record every refused path as a
+ * `scope-violation` finding in the review result and finish with a verdict.
+ */
+function formatScopeRefusalRemedy(result: ReviewScopeGuardResult): string[] {
+  const refused = result.findings.filter(
+    (finding) => finding.severity === 'blocker' && finding.category === 'review-scope' && finding.path,
+  );
+  if (refused.length === 0) return [];
+  const restore = refused
+    .map((finding) => scopeRefusalRestoreCommand(finding))
+    .filter((command): command is string => command !== null);
+  const findings = refused.map((finding) => ({
+    category: 'scope-violation',
+    offendingPath: finding.path,
+    message: '<why the change needs this path>',
+  }));
+  return [
+    '',
+    ...(restore.length > 0
+      ? ['Restore the refused uncommitted paths, then re-run the guard:', ...restore.map((command) => `  ${command}`)]
+      : []),
+    'Record each refused path in the review result findings and finish the review with verdict not_ready:',
+    `  ${JSON.stringify(findings)}`,
+  ];
+}
+
 export function formatReviewScopeGuardResult(result: ReviewScopeGuardResult): string {
   if (result.status === 'pass') {
     return [
       'Review scope guard passed.',
       `Integration ref: ${result.integrationRef}`,
+      ...result.ruleAdmittedPaths.map((entry) => `Admitted by rule ${entry.ruleId}: ${entry.path}`),
       result.mergeBase ? `Merge base: ${result.mergeBase}` : undefined,
       `Baseline source: ${result.baselineSource}`,
       `Staged paths checked: ${result.stagedPaths.length}`,
@@ -1888,6 +2011,7 @@ export function formatReviewScopeGuardResult(result: ReviewScopeGuardResult): st
       }),
       '',
       result.message,
+      ...formatScopeRefusalRemedy(result),
     ].join('\n');
   }
 

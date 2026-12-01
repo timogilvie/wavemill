@@ -326,6 +326,7 @@ describe('review-runner', () => {
         taskPaths: [],
         stagedPaths: [],
         allowedCompanionPaths: [],
+        ruleAdmittedPaths: [],
         outOfScopePaths: [],
         findings: [],
         crossPrReverts: [],

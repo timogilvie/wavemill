@@ -113,7 +113,9 @@ new_feature() {
   jq -n --arg t "Fixture $name" --arg d "$description" '{taskId: "JRN-1", title: $t, description: $d}' > "$fd/selected-task.json"
   printf '%s\n' "$fd"
 }
-write_plan() { printf '# Plan\n\n%s\n' "${2:-steps}" > "$1/plan.md"; }
+# Plans declare their files (HOK-3545); write_unlisted_plan drops the list.
+write_plan() { printf '# Plan\n\n%s\n\n## Files to Modify\n- `journey-output.txt`\n' "${2:-steps}" > "$1/plan.md"; }
+write_unlisted_plan() { printf '# Plan\n\n%s\n' "${2:-steps}" > "$1/plan.md"; }
 # What recover_missing_expansion_artifact leaves behind on success.
 simulate_recovery_success() {
   local fd="$1"
@@ -307,6 +309,34 @@ check_eq "handoff, detailed issue: materialised and proceeds" "$rc" "0"
 check_eq "handoff, detailed issue: binds the materialised packet" "$(bound_hash "$fd")" "$(current_hash "$fd")"
 rc=0; enforce_plan_packet_binding JRN-1 "$fd" win claude || rc=$?
 check_eq "handoff, detailed issue: guard matches (no needless re-plan)" "$rc" "0"
+
+# ── HOK-3545: a plan without a file list is re-planned before approval ──────
+echo "--- plan without a Files to Modify list ---"
+fd="$(new_feature unscoped "$DETAILED_DESC")"
+write_unlisted_plan "$fd"
+PHASE=""
+rc=0; ensure_task_inputs_ready JRN-1 unscoped "$fd" win claude publish || rc=$?
+check_eq "unlisted plan: publish held" "$rc" "1"
+check_no_file "unlisted plan: moved aside for re-planning" "$fd/plan.md"
+check_eq "unlisted plan: planning relaunched via routing" "$PHASE" "routing"
+check_contains "unlisted plan: log names the missing list" "$LOG_OUT" "declares no files to modify"
+check_file "unlisted plan: re-plan decision recorded" "$fd/.declared-scope-check.json"
+
+write_unlisted_plan "$fd" "still unlisted"
+rc=0; ensure_task_inputs_ready JRN-1 unscoped "$fd" win claude publish || rc=$?
+check_eq "unlisted re-plan: held again" "$rc" "1"
+check_file "unlisted re-plan: budget spent, plan kept for the operator" "$fd/plan.md"
+check_eq "unlisted re-plan: operator asked" "$(jq -r '.status' "$fd/.planning-result.json")" "awaiting_user"
+check_contains "unlisted re-plan: request names the missing list" "$(jq -r '.notes' "$fd/.planning-result.json")" "Files to Modify"
+check_eq "unlisted re-plan: decision recorded as escalated" "$(jq -r '.escalated' "$fd/.declared-scope-check.json")" "true"
+LOG_OUT=""
+rc=0; ensure_task_inputs_ready JRN-1 unscoped "$fd" win claude accept || rc=$?
+check_eq "unlisted re-plan: later passes hold" "$rc" "1"
+check_eq "unlisted re-plan: later passes are silent" "$LOG_OUT" ""
+
+write_plan "$fd" "listed"
+rc=0; ensure_task_inputs_ready JRN-1 unscoped "$fd" win claude accept || rc=$?
+check_eq "listed plan: proceeds once the plan declares its files" "$rc" "0"
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
