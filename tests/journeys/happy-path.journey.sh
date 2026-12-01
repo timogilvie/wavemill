@@ -137,6 +137,9 @@ journey_assert "the happy path creates no retired duplicate audit" \
   test ! -e "$REPO_DIR/.wavemill/side-effect-duplicates.jsonl"
 journey_assert "post-merge eval completed without operator attention" \
   test "$JOURNEY_SAW_ATTENTION" = "0"
+journey_assert "monitor liveness is published while the workflow completes" \
+  jq -e '.services.monitor.status == "healthy" and (.services.monitor.heartbeatAt | type == "string" and length > 0)' \
+    "$STATE_DIR/backstage-health.json"
 # HOK-3516: no reclaim or release interleaving stranded an ownerless directory
 # at the workflow-state lock path while the writers raced.
 journey_assert "no writer stranded an ownerless workflow-state lock" \
