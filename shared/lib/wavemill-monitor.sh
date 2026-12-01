@@ -5844,10 +5844,6 @@ task_inputs_declared_scope_gate() {
     return 1
   fi
   log_warn "$issue → plan declares no files to modify (${DECLARED_SCOPE_DETAIL:-no file list}); re-planning before approval"
-  if declare -F plan_packet_set_reapproval_reason >/dev/null 2>&1; then
-    plan_packet_set_reapproval_reason "$feature_dir" \
-      "the previous plan had no \"## Files to Modify\" list; the review scope guard needs every path, including invariant companions (validators, flag baseline, reconciler, job registry)"
-  fi
   plan_packet_replan_gate "$issue" "$feature_dir" "$win" "$current_agent" "declared_scope_missing" \
     "$(plan_packet_recorded_packet_hash "$feature_dir")" \
     "$(plan_packet_current_hash "$feature_dir" 2>/dev/null | awk '{print $1}')" || true

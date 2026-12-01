@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "kind": "review-scope-stop",
+  "headSha": "db83e4641293ee90a1bd57cafe34d3c260033f5f",
+  "writtenAt": "2026-12-01T00:03:02.256Z",
+  "reason": "review scope guard refused staged/committed paths",
+  "detail": {
+    "findings": [
+      {
+        "category": "scope-violation",
+        "offendingPath": "shared/lib/condition-reconciler.sh",
+        "message": "Unexpected review change outside task scope: shared/lib/condition-reconciler.sh (M, working-tree). Baseline source: git diff --name-only 727df4385b8bbf017ca10f5932eed837da2f0f9d HEAD."
+      }
+    ],
+    "offendingPaths": [
+      "shared/lib/condition-reconciler.sh"
+    ]
+  },
+  "condition": {
+    "head": "db83e4641293ee90a1bd57cafe34d3c260033f5f",
+    "expiresOn": [
+      "head",
+      "operator-event"
+    ]
+  }
+}
