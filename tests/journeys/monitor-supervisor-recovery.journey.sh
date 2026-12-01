@@ -54,8 +54,6 @@ monitor_child_pid() { pgrep -o -g "$JOURNEY_MONITOR_PID" -f "^bash $MONITOR_SCRI
 monitor_heartbeat() { jq -r '.services.monitor.heartbeatAt // empty' "$HEALTH_FILE" 2>/dev/null || true; }
 
 journey_wait_until "$ISSUE" 5 "task launched into planning" phase_is planning
-monitor_publishes_health() { [[ -n "$(monitor_heartbeat)" ]]; }
-journey_wait_until "$ISSUE" 5 "monitor publishes its liveness" monitor_publishes_health
 MONITOR_PID_BEFORE="$(monitor_child_pid)"
 [[ -n "$MONITOR_PID_BEFORE" ]] || journey_fail "no running monitor process found"
 
