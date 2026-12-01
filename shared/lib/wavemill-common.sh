@@ -6484,7 +6484,7 @@ wavemill_build_control_pane_command() {
   esac
 
   printf -v command_string '%q -lc %q' "$shell_bin" \
-    "clear; ${setup_cmd}$(printf '%q %q %q %q' "$lib_dir/wavemill-monitor-supervisor.sh" "$session" "$monitor_script" "$monitor_env") & supervisor_pid=\$!; trap 'kill \"\$supervisor_pid\" >/dev/null 2>&1 || true' EXIT INT TERM; exec env WAVEMILL_SESSION=$(printf '%q' "$session") $(printf '%q %q' "$input_reader_script" "$session")"
+    "clear; ${setup_cmd}$(printf '%q %q %q %q' "$lib_dir/wavemill-monitor-supervisor.sh" "$session" "$monitor_script" "$monitor_env") </dev/null & supervisor_pid=\$!; trap 'kill \"\$supervisor_pid\" >/dev/null 2>&1 || true' EXIT INT TERM; exec env WAVEMILL_SESSION=$(printf '%q' "$session") $(printf '%q %q' "$input_reader_script" "$session")"
   printf '%s\n' "$command_string"
 }
 
