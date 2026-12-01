@@ -93,10 +93,16 @@ mapfile -t ROW8 < <(arm_row JRN-8_c JRN-8 jrn-8-challenger)
 # The primaries' rows are gone: reaped after their PRs settled. Their PRs
 # survive only in terminal history, in the shapes the reap writers leave.
 fixture_workflow_state "$STATE_FILE" "${ROW6[@]}" -- "${ROW7[@]}" -- "${ROW8[@]}"
-jq --arg merged "$MERGED_PR" --arg closed "$CLOSED_PR" '
-  .terminalTaskHistory.challengePairs["JRN-6"].primary = {issue: "JRN-6", prNumber: $merged, challengePairId: "JRN-6", challengeRole: "primary"}
-  | .terminalTaskTombstones["JRN-7:\($closed)"] = {issue: "JRN-7", prNumber: $closed, challengePairId: "JRN-7", challengeRole: "primary"}
-' "$STATE_FILE" > "$STATE_FILE.tmp" && mv "$STATE_FILE.tmp" "$STATE_FILE"
+node --import tsx --input-type=module - "$STATE_FILE" "$MERGED_PR" "$CLOSED_PR" <<'NODE'
+import { readFileSync, writeFileSync } from 'node:fs';
+import { buildWorkflowState } from './tests/lib/task-builder.ts';
+const [path, merged, closed] = process.argv.slice(2);
+const state = JSON.parse(readFileSync(path, 'utf8'));
+const { tasks, ...topLevel } = state;
+topLevel.terminalTaskHistory = { challengePairs: { 'JRN-6': { primary: { issue: 'JRN-6', prNumber: merged, challengePairId: 'JRN-6', challengeRole: 'primary' } } } };
+topLevel.terminalTaskTombstones = { [`JRN-7:${closed}`]: { issue: 'JRN-7', prNumber: closed, challengePairId: 'JRN-7', challengeRole: 'primary' } };
+writeFileSync(path, JSON.stringify(buildWorkflowState(tasks, { bare: true, topLevel })));
+NODE
 check_eq "fixture: no primary row survives" "0" \
   "$(jq '[.tasks | keys[] | select(. == "JRN-6" or . == "JRN-7" or . == "JRN-8")] | length' "$STATE_FILE")"
 

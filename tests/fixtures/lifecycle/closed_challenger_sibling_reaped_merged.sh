@@ -24,10 +24,15 @@ setup_closed_challenger_sibling_reaped_merged() {
   CHALLENGE_SIBLING_STATE="MERGED"
   LINEAR_UPDATES="true"
   validate_pr_merge() { [[ "${1:-}" == "$CHALLENGE_SIBLING_PR" ]]; }
-  jq --arg issue "$ISSUE" --arg pair "$CHALLENGE_PAIR_ID" --arg sibPr "$CHALLENGE_SIBLING_PR" '
-    .tasks[$issue] += {challenge: true, challengeRole: "challenger", challengePairId: $pair}
-    | .terminalTaskHistory.challengePairs[$pair].primary = {issue: $pair, prNumber: $sibPr, challengePairId: $pair, challengeRole: "primary"}
-  ' "$STATE_FILE" > "$STATE_FILE.tmp" && mv "$STATE_FILE.tmp" "$STATE_FILE"
+  node --import tsx --input-type=module - "$STATE_FILE" "$ISSUE" "$CHALLENGE_PAIR_ID" "$CHALLENGE_SIBLING_PR" <<'NODE'
+import { readFileSync, writeFileSync } from 'node:fs';
+import { buildWorkflowState } from './tests/lib/task-builder.ts';
+const [path, issue, pair, pr] = process.argv.slice(2);
+const { tasks, ...topLevel } = JSON.parse(readFileSync(path, 'utf8'));
+tasks[issue] = { ...tasks[issue], challenge: true, challengeRole: 'challenger', challengePairId: pair };
+topLevel.terminalTaskHistory = { challengePairs: { [pair]: { primary: { issue: pair, prNumber: pr, challengePairId: pair, challengeRole: 'primary' } } } };
+writeFileSync(path, JSON.stringify(buildWorkflowState(tasks, { bare: true, topLevel })));
+NODE
   write_stage_result "$FEATURE_DIR" "review" "completed" "$CURRENT_AGENT"
 }
 
