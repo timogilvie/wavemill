@@ -24211,6 +24211,24 @@ check_backstage_health() {
   LAST_BACKSTAGE_TEND_ALIVE_IDENTITY=""
 }
 
+# HOK-3533: the picker consults the in-flight touch-set gate only when it
+# re-renders, and the gate's cache is keyed on each task's phase and head. Fold
+# both into the display fingerprint so a planning→coding move or a new commit
+# re-renders (and re-asks the gate); IN_FLIGHT_TOUCH_SET_PENDING keeps the
+# picker re-rendering until a pending job's verdict is consumed.
+IN_FLIGHT_TOUCH_SET_PENDING=0
+in_flight_touch_fingerprint() {
+  local _id _wt _fp=""
+  for _id in "${!BRANCH_BY_ISSUE[@]}"; do
+    monitor_task_registered "$_id" || continue
+    _wt="$(pass_task_field "$_id" worktree 2>/dev/null || true)"
+    _fp+="${_id}:$(pass_task_field "$_id" phase 2>/dev/null || true):"
+    [[ -n "$_wt" ]] && _fp+="$(git -C "$_wt" rev-parse -q --verify HEAD 2>/dev/null || true)"
+    _fp+=";"
+  done
+  printf '%s' "$_fp" | LC_ALL=C tr ';' '\n' | LC_ALL=C sort | tr '\n' ';'
+}
+
 while :; do
   if declare -F wavemill_write_backstage_service_health >/dev/null 2>&1; then
     wavemill_write_backstage_service_health "${STATE_DIR}/backstage-health.json" \
@@ -24479,7 +24497,9 @@ while :; do
 
         # Only re-render the prompt when the display would actually change
         queue_fp="${QUEUE_PLAN_CACHE:0:50}"
-        display_fingerprint="${free_slots}|${avail_unblocked}|${avail_blocked_count}|${queue_fp}|${_backlog_budget:-}|${_backlog_expanded:-}|${_deps_expanded:-}|${_qh_status}"
+        _in_flight_fp="$(in_flight_touch_fingerprint)"
+        display_fingerprint="${free_slots}|${avail_unblocked}|${avail_blocked_count}|${queue_fp}|${_backlog_budget:-}|${_backlog_expanded:-}|${_deps_expanded:-}|${_qh_status}|${_in_flight_fp}"
+        (( IN_FLIGHT_TOUCH_SET_PENDING == 1 )) && LAST_DISPLAY=""
         if [[ "$display_fingerprint" != "$LAST_DISPLAY" || "${_qh_status:-healthy}" != healthy ]] || (( active_count != LAST_ACTIVE_COUNT || $(date +%s) - LAST_QUEUE_PLAN_FETCH >= BACKLOG_CACHE_TTL )); then
           SELECT_SHOW_ALL=false
 
@@ -24510,6 +24530,7 @@ while :; do
           # picker), and an active task whose worktree the resolver cannot
           # confirm is an UNKNOWN touch set, never "touches nothing" and
           # never the main checkout's files (the HOK-2595 fall-through).
+          IN_FLIGHT_TOUCH_SET_PENDING=0
           declare -A _ai_settled=()
           while IFS= read -r _ai; do
             [[ -n "$_ai" ]] && _ai_settled["$_ai"]=1
@@ -24535,14 +24556,23 @@ while :; do
               # comparable to a file stat; the slow operation (`git diff`
               # against merge-base, prediction) lives inside the tracked
               # async job (`in_flight_touch_set_gate`). The gate echoes the
-              # cached files for this head when available, or `[]` while a
-              # relaunch runs.
+              # cached files for this head and base tip when available.
+              # HOK-3533: pending, failed or unavailable is an UNKNOWN touch
+              # set (the gate's non-zero status), never a known empty one; a
+              # computed empty set stays known.
               if [[ -n "$_ai_head" && -d "$_ai_sd" ]]; then
-                # Pending already prints []; preserve it despite status 1.
-                # Appending another fallback makes --argjson reject the row.
-                _ai_files="$(in_flight_touch_set_gate "$_ai" "$_ai_sd" "$_ai_wt" "$_ai_head" "$_ai_base" "$_ai_phase" "$_ai_sd" 2>/dev/null || true)"
-                [[ -n "$_ai_files" ]] || _ai_files="[]"
+                _ai_gate_rc=0
+                _ai_files="$(in_flight_touch_set_gate "$_ai" "$_ai_sd" "$_ai_wt" "$_ai_head" "$_ai_base" "$_ai_phase" "$_ai_sd" 2>/dev/null)" || _ai_gate_rc=$?
+                (( _ai_gate_rc == 1 )) && IN_FLIGHT_TOUCH_SET_PENDING=1
+                if (( _ai_gate_rc != 0 )) || [[ -z "$_ai_files" ]]; then
+                  _ai_touch="unknown"
+                  _ai_files="[]"
+                fi
+              else
+                _ai_touch="unknown"
               fi
+            else
+              _ai_touch="unknown"
             fi
             if [[ -n "$_ai_pr" && "$_ai_pr" != "null" ]]; then
               _in_flight_rows+="$(jq -cn --arg id "$_ai" --argjson pr "$_ai_pr" --argjson files "$_ai_files" --arg touch "$_ai_touch" \
@@ -24616,7 +24646,7 @@ while :; do
             fi
           fi
           queue_fp="${queue_plan_json:0:50}"
-          display_fingerprint="${free_slots}|${avail_unblocked}|${avail_blocked_count}|${queue_fp}|${_backlog_budget}|${_backlog_expanded}|${_deps_expanded}|${_qh_status}"
+          display_fingerprint="${free_slots}|${avail_unblocked}|${avail_blocked_count}|${queue_fp}|${_backlog_budget}|${_backlog_expanded}|${_deps_expanded}|${_qh_status}|${_in_flight_fp}"
           rm -f "$queue_plan_diag_file"
           FETCH_QUEUE_PLAN_DIAGNOSTICS_FILE="$queue_plan_diag_previous"
           # HOK-3306: in-flight temp file lives only as long as this pass.

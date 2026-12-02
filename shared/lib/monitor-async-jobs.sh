@@ -236,9 +236,11 @@ _async_check_retry_gate() {
 CROSS_PR_GUARD_RESULT_MARKER=".cross-pr-guard-result.json"
 CROSS_PR_GUARD_JOB_BUCKET="cross-pr-guard-job"
 
-# Tip of the compare base the guard diffs against; part of the result's key
-# (a base that moved can merge a PR the head now reverts).
-_cross_pr_guard_base_sha() {
+# Tip of the origin-first compare base a check diffs against, or empty when it
+# does not resolve; part of the result's key for the cross-PR guard (a base
+# that moved can merge a PR the head now reverts) and the in-flight touch set
+# (a base that moved changes the merge base, HOK-3533).
+_async_check_base_sha() {
   local wt_dir="$1" base_branch="${2-}" ref
   [[ -n "$base_branch" ]] || { printf '\n'; return 0; }
   ref="$(wavemill_base_compare_ref "$base_branch")"
@@ -301,7 +303,7 @@ ready_cross_pr_revert_gate() {
     cross_pr_revert_gate_allows_merge "$issue" "$state_dir" "$wt_dir" "$pr_number" "$base_branch"
     return $?
   fi
-  base_sha="$(_cross_pr_guard_base_sha "$wt_dir" "$base_branch")"
+  base_sha="$(_async_check_base_sha "$wt_dir" "$base_branch")"
   marker="$state_dir/$CROSS_PR_GUARD_RESULT_MARKER"
 
   # Consume a verdict only for this exact head and base tip.
@@ -948,19 +950,32 @@ cleanup_decision_launch_job() {
 # The picker needs each in-flight task's actual-diff touch set so it can hold
 # a backlog candidate whose predicted touch set overlaps. `git diff` on the
 # monitor hot pass would violate HOK-3206, so we compute it inside a tracked
-# async job keyed on the worktree HEAD. The result lives in a condition-keyed
-# marker (`--expires-on head,operator-event`): a new head reads as pending
-# and relaunches; the monitor hot pass reads only the cached marker.
+# async job. The result lives in a condition-keyed marker
+# (`--expires-on head,operator-event`); the monitor hot pass reads only the
+# cached marker.
+#
+# HOK-3533: an actual diff is the branch's own changes since its merge base
+# with the origin-first integration ref, so the cache key is the head *and*
+# the base tip it was computed against (`detail.cacheKey`). A base that moved
+# (or a marker written before the key existed) reads as pending and
+# relaunches; the retry budget is keyed the same way, so a moved base gets a
+# fresh budget after an exhausted one. Planning predictions do not depend on
+# the base and carry their own key, so a planning result is never reused as
+# an actual diff at the same head.
 
 IN_FLIGHT_TOUCH_SET_RESULT_MARKER=".in-flight-touch-set-result.json"
 IN_FLIGHT_TOUCH_SET_JOB_BUCKET="in-flight-touch-set-job"
+IN_FLIGHT_TOUCH_SET_PREDICTED_KEY="predicted-v1"
+IN_FLIGHT_TOUCH_SET_ACTUAL_KEY_PREFIX="branch-own-v2"
 
 in_flight_touch_set_job_run() {
   local issue="$1" wt_dir="$2" state_dir="$3" head_sha="$4" base_branch="$5" phase="${6:-}" feature_dir="${7:-}"
-  local files_json head_after rc=0
+  local base_sha="${8:-}" cache_key="${9:-}"
+  local files_json head_after base_after rc=0
   local -a tool_args=(--worktree-dir "$wt_dir" --base-branch "$base_branch" --head-sha "$head_sha" --task-id "$issue" --repo-dir "${REPO_DIR:-$PWD}")
   [[ -n "$phase" ]] && tool_args+=(--phase "$phase")
   [[ -n "$feature_dir" ]] && tool_args+=(--feature-dir="$feature_dir")
+  [[ -n "$base_sha" ]] && tool_args+=(--base-sha "$base_sha")
 
   files_json=$(wavemill_run_tsx_tool "$TOOLS_DIR/compute-in-flight-touch-set.ts" "${tool_args[@]}") || rc=$?
 
@@ -968,6 +983,13 @@ in_flight_touch_set_job_run() {
   if [[ -n "$head_after" && "$head_after" != "$head_sha" ]]; then
     echo "in-flight-touch-set: head moved ${head_sha:0:7} -> ${head_after:0:7} during run; discarding verdict"
     return 0
+  fi
+  if [[ -n "$base_sha" ]]; then
+    base_after="$(_async_check_base_sha "$wt_dir" "$base_branch")"
+    if [[ "$base_after" != "$base_sha" ]]; then
+      echo "in-flight-touch-set: base moved ${base_sha:0:7} -> ${base_after:0:7} during run; discarding verdict"
+      return 0
+    fi
   fi
 
   if (( rc != 0 )); then
@@ -980,27 +1002,43 @@ in_flight_touch_set_job_run() {
   fi
 
   local detail
-  detail="$(jq -cn --argjson files "$files_json" --arg phase "$phase" \
-    '{files: $files, phase: $phase}')"
+  detail="$(jq -cn --argjson files "$files_json" --arg phase "$phase" --arg key "$cache_key" \
+    --arg baseRef "$base_branch" --arg baseSha "$base_sha" \
+    '{files: $files, phase: $phase, cacheKey: $key, baseRef: $baseRef, baseSha: $baseSha}')"
   marker_write "$state_dir/$IN_FLIGHT_TOUCH_SET_RESULT_MARKER" \
     --kind in-flight-touch-set \
     --head "$head_sha" \
     --expires-on "head,operator-event" \
-    --reason "touch set at ${head_sha:0:12}" \
+    --reason "touch set at ${head_sha:0:12}${base_sha:+ vs base ${base_sha:0:12}}" \
     --detail-json "$detail"
 }
 
 # in_flight_touch_set_gate <issue> <state_dir> <wt_dir> <head_sha> <base_branch> [<phase>] [<feature_dir>]
 # Prints a JSON array of in-flight files to stdout and returns 0 when a
-# verdict for the current head is cached; otherwise prints `[]`, launches the
-# job (bounded) and returns 1 so the caller can proceed without files.
+# verdict for the current head and base tip is cached. Otherwise prints `[]`
+# and returns non-zero: the touch set is unknown, never "touches nothing".
+#   1 = pending (job launched, running or backing off)
+#   2 = unavailable (base ref does not resolve, or the retry budget is spent)
 in_flight_touch_set_gate() {
   local issue="$1" state_dir="$2" wt_dir="$3" head_sha="$4" base_branch="${5-}" phase="${6-}" feature_dir="${7-}"
   local marker="$state_dir/$IN_FLIGHT_TOUCH_SET_RESULT_MARKER"
   local job_id="in-flight-touch-set-$(sanitize_job_token "$issue")"
-  local decision meta
+  local decision meta base_sha="" cache_key
 
-  if [[ -f "$marker" ]] && ! marker_is_stale "$marker" "$head_sha"; then
+  if [[ "$phase" == "planning" ]]; then
+    cache_key="$IN_FLIGHT_TOUCH_SET_PREDICTED_KEY"
+  else
+    base_sha="$(_async_check_base_sha "$wt_dir" "$base_branch")"
+    if [[ -z "$base_sha" ]]; then
+      monitor_async_job_stat in-flight-touch-set unavailable
+      echo '[]'
+      return 2
+    fi
+    cache_key="${IN_FLIGHT_TOUCH_SET_ACTUAL_KEY_PREFIX}:${base_sha}"
+  fi
+
+  if [[ -f "$marker" ]] && ! marker_is_stale "$marker" "$head_sha" \
+    && [[ "$(jq -r '.detail.cacheKey // ""' "$marker" 2>/dev/null)" == "$cache_key" ]]; then
     monitor_async_job_stat in-flight-touch-set consumed
     jq -c '.detail.files // []' "$marker" 2>/dev/null || echo '[]'
     return 0
@@ -1012,15 +1050,15 @@ in_flight_touch_set_gate() {
     return 1
   fi
 
-  decision="$(_async_check_retry_gate "$state_dir" "$IN_FLIGHT_TOUCH_SET_JOB_BUCKET" "$head_sha")"
+  decision="$(_async_check_retry_gate "$state_dir" "$IN_FLIGHT_TOUCH_SET_JOB_BUCKET" "${head_sha}:${cache_key}")"
   case "$decision" in
     exhausted|exhausted-quiet)
-      # No touch set for this head within the budget. The picker continues
-      # without an in-flight overlap for this task; the next head resets.
+      # No touch set for this head and base within the budget: unknown until
+      # the head or base moves (a new key resets the budget).
       [[ "$decision" == "exhausted" ]] && bounded_retry_mark_exhausted "$state_dir" "$IN_FLIGHT_TOUCH_SET_JOB_BUCKET" \
-        "In-flight touch-set job failed ${ASYNC_CHECK_JOB_RETRY_LIMIT} time(s) at ${head_sha:0:12}" || true
+        "In-flight touch-set job failed ${ASYNC_CHECK_JOB_RETRY_LIMIT} time(s) at ${head_sha:0:12}${base_sha:+ vs base ${base_sha:0:12}}" || true
       echo '[]'
-      return 1
+      return 2
       ;;
     backoff)
       echo '[]'
@@ -1028,11 +1066,11 @@ in_flight_touch_set_gate() {
       ;;
   esac
 
-  meta="$(jq -cn --arg s "$state_dir" --arg b "$IN_FLIGHT_TOUCH_SET_JOB_BUCKET" --arg k "$head_sha" \
+  meta="$(jq -cn --arg s "$state_dir" --arg b "$IN_FLIGHT_TOUCH_SET_JOB_BUCKET" --arg k "${head_sha}:${cache_key}" \
     '{stateDir: $s, bucket: $b, key: $k}')"
   monitor_async_job_launch in-flight-touch-set "$job_id" "$issue" "" \
     "${WAVEMILL_IN_FLIGHT_TOUCH_SET_TIMEOUT_SECONDS:-30}" "$meta" \
-    in_flight_touch_set_job_run "$issue" "$wt_dir" "$state_dir" "$head_sha" "$base_branch" "$phase" "$feature_dir"
+    in_flight_touch_set_job_run "$issue" "$wt_dir" "$state_dir" "$head_sha" "$base_branch" "$phase" "$feature_dir" "$base_sha" "$cache_key"
   echo '[]'
   return 1
 }
