@@ -1,0 +1,122 @@
+Stall Risk — first feasibility pass, 2026-11-12
+
+CORRECTION: the subsequent ten-run audit in readiness/report.txt recovered
+provider-specific Claude transcripts missed by this first extractor. The
+64-candidate count below is not a census or proof the historical corpus is
+inadequate. Use the readiness audit's revised conclusion and next steps.
+
+Result: INCONCLUSIVE. The preregistered data gate has not passed. No model has
+been fitted, no held-out scoring has run, and no lift or savings result exists.
+Stop before training under the current protocol. This is not evidence that
+the free default suffices and does not disprove the model idea.
+
+What was executed
+
+1. Froze the I-33/HOK-3474 protocol before fitting/scoring. SHA-256:
+   4a3e09ab13134fb1c5cb459e2429b7681f5fec00dcbcfca12e2de6fdec20e982
+2. Snapshotted 3,334 source files (about 1.32 GB) across the configured repos
+   and retained coding transcript locations. Raw logs remain local under
+   /private/tmp/hok3474-stall-risk-20261112. No production state was changed.
+3. Verified every captured source hash. Reused Wavemill's eval deduplicator,
+   task identity parser, ownership reader and operator-touch classifier.
+4. Built a conservative task-level evidence index and a deterministic,
+   stratified 40-item label-review packet. No independent review has occurred;
+   candidate labels are explicitly not gold labels.
+
+Observed counts
+
+Eight configured repositories have an eval file; hokusai-docs does not.
+Combined: 3,819 eval rows, 1,258 numeric workflow-cost rows (1,211 positive).
+The canonical issue+PR deduplicator retains 1,185 records, 1,172 with numeric
+workflow cost. These are not independent autonomous episodes. The original
+864 priced runs and 404 retry steps remain unreconciled: no original extract
+definition/cutoff has been established.
+
+The evidence index contains 1,224 candidate task/arm keys, including all 98
+incomplete-arm reliability rows across the repos (97 in Wavemill). Those rows
+preserve their original fault classes, including 54 unknown-fault records; they
+are evidence candidates, not automatically 98 stall labels. There are retained
+coding streams for 168 task/arm keys.
+136 have at least 20 timestamped tool calls somewhere in a stream; these
+represent 126 canonical Linear task groups, keeping challenge siblings together.
+418 task/arm keys have recorded coding-launch and Ready-completion evidence.
+65 have both that evidence and a retained 20-call stream. For 64, a recorded
+call-20 timestamp falls inside the first observed launch-to-Ready window
+(62 Linear task groups). Even these are candidates: rescue timing, planned
+handoffs, restarts and coverage need adjudication before assigning labels.
+
+Those counts do not establish the required 200 independent labeled episodes,
+40 positives or held-out class counts. Multiple session starts are attempts,
+not automatically new autonomous episodes. The scripts do not split retries
+into additional labeled runs or turn absent interventions into successes.
+This is a limitation of the recovered joins, not a proof that no additional
+recoverable episodes exist elsewhere on disk.
+
+Retry reconstruction is also unresolved. The native event streams contain
+59 retry events across 20 session IDs, all recording provider-error retries.
+They are not the desired stage-retry decision cohort. The Wavemill ledger's
+step counters sum to 92 attempts; its evidence table contains one pair-intent
+event and 1,519 side-effect-duplicate events, not a timestamped retry history.
+The site ledger adds 23 counter attempts, likewise without retry events.
+Repeated coding phase starts are not a substitute: one challenger, HOK-2362_c,
+accounts for 773 such starts. Automatic/manual origin and preceding failure
+cannot be inferred safely from launch counts alone.
+
+Limits and unfinished gates
+
+- Label-review packet: 10 explicit-recovery candidates, 10 approval candidates,
+  10 candidate autonomous successes, 10 ambiguous/unknown cases. Review and
+  the required >=90% agreement check are pending, not failed or passed.
+- No valid complete training/validation/test cohort has been established.
+- No historical bounded-retry replay or stronger-free-baseline comparison has
+  been run; cost coverage has not been promoted into a savings estimate.
+- Three legacy repository configs fail today's canonical config validation
+  (token, infrastructure, blue-horseshoe). Inventory used the resolver's explicit
+  eval-directory override and preserved those errors; no config was migrated.
+- Exact external transcript discovery found 73 of 388 coding references;
+  72 distinct files were captured. Two ambiguous joins are excluded.
+- The source capture is sequential per-file, not one atomic cross-repo snapshot.
+- Native transcript copies and canonical streams can describe the same attempt;
+  task-level coverage counts avoid treating those copies as independent runs.
+- A check of live worktree native-stream locations found only two additional
+  tiny files (6,687 bytes total), outside this snapshot. No usable run count is
+  claimed for them. This check is exploratory, not a census of every possible
+  unreferenced transcript on the machine.
+
+Decision and next evidence
+
+Do not spend the model-fitting/retry allocations yet. The current offline
+attempt stops at the data gate. To reopen it, supply the original 864/404
+extract or another source with joinable launch/retry/outcome evidence, establish
+the preregistered episode minimum and complete independent label review. Do
+not relax the margins, substitute eval score for stall outcome, or count stage
+relaunches as independent runs to make the cohort pass.
+
+Keep the December 2 decision deadline. The original 'Dismiss if still unrun'
+rule still applies; no business-level initiative status was changed today.
+The unused allocation is not consumed merely to fill the timebox.
+
+Reproduction
+
+The frozen manifest lists original paths, snapshot paths, byte counts and SHA-256
+hashes. The raw snapshot is temporary local storage; retain it before OS cleanup
+if this analysis will be resumed. The derived repository artifacts contain no
+raw transcript bodies.
+
+Replay against the existing snapshot:
+  python3 research/stall-risk/analyze.py
+  npx tsx research/stall-risk/canonical-audit.ts
+  python3 research/stall-risk/cohort.py
+
+Fresh capture order (inventory refuses to overwrite an existing snapshot):
+  python3 research/stall-risk/inventory.py
+  npx tsx research/stall-risk/canonical-audit.ts
+  python3 research/stall-risk/discover-sessions.py
+  python3 research/stall-risk/capture-sessions.py
+  npx tsx research/stall-risk/canonical-audit.ts
+  python3 research/stall-risk/analyze.py
+  python3 research/stall-risk/cohort.py
+
+Validation: all 3,334 source hashes verified; canonical adapters ran successfully;
+external session discovery reproduced the frozen matches; Python syntax checks
+passed. These checks validate the evidence pipeline, not predictive performance.

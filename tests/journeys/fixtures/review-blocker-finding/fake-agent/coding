@@ -1,8 +1,3 @@
 # shellcheck shell=bash
-# Fake coder for the review-blocker-finding journey (HOK-3547): the default
-# coder, recording whether the launch is a remediation relaunch and which
-# blocker obligations were open when it started.
-printf '%s phase=coding issue=%s relaunch=%s obligations=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" \
-  "$([[ -f "$FEATURE_DIR/.journey-review-count" ]] && echo yes || echo no)" \
-  "$(jq -c '[.obligations[]?.id]' "$FEATURE_DIR/.review-blocker-obligations.json" 2>/dev/null || echo '[]')" >> "$FAKE_AGENT_LOG"
+# Perform the usual coding contract after recording launch evidence.
 default_coding

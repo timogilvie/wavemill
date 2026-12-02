@@ -1,0 +1,103 @@
+HOK-3477 — Historical recovery results, 2026-11-12
+
+Finding: substantial old data is recoverable. The prior extractor skipped
+compressed Codex rollouts AND rotated eval backups. This improves the evidence
+base, but does not yet establish a labeled cohort for the preregistered test.
+No model fit, held-out score, lift result or savings claim.
+
+PRIMARY COHORT (unchanged frozen population)
+1,224 task/arm keys; original evidence cutoff 2026-11-12T16:45:57.724639+00:00.
+Later captures are versioned in manifests; metrics exclude later tool/Ready
+timestamps. Task/arm keys, transcript files and eval rows are NOT episodes.
+
+Coding evidence, compared with extraction-v2:
+  Retained exact-reference/previous coding-stream keys: 177 -> 197.
+  Launch-anchored call-20 keys, same conservative rule: 124 -> 144.
+  Explicit Ready + launch-anchored call-20 candidates: 39 -> 54.
+  Additional cwd/time coding-window candidates: 60.
+    Of these, 37 also have the exact matching task launch prompt.
+  Do not confuse the launch-anchored count with v2's 145 keys having 20 calls
+  anywhere; the latter is a weaker metric. Retries/siblings stay grouped.
+
+Compressed recovery searched 6357 .jsonl.zst headers without errors;
+recovered 393 matching compressed/decoded file pairs, associated with 124
+primary task candidates and 57 older backup task candidates. Those counts overlap
+within each population; they are not distinct coding runs. Both compressed and
+decoded bytes are preserved with SHA-256 hashes. Provider/CLI/native ownership
+is not inferred from cwd alone, and weak joins are not used to recompute costs.
+Resolved recorded reference pairs: 121/388 (106 CLI + 15 native).
+Earlier v2's 83 count was CLI discovery; the native count is a distinct category.
+
+ROTATED BACKUPS (separate expansion candidate population)
+Inspected/preserved 10 backup or aggregate files across configured repositories.
+Recovered 642 eval IDs absent from the primary source files, spanning
+513 issue IDs; 591 IDs have numeric workflow cost in at least one version.
+There are 204 IDs with differing historical record versions. Preserve all
+versions: do not silently choose old outcome labels or sum duplicate aggregates.
+New IDs span February 16–June 8, 2026. Backup/cached aggregates are not 642
+independent tasks or certified successes/failures.
+Explicit relative artifact paths map to 75 recorded worktree paths. Compressed
+rollouts match 57 older task candidates by those paths; 57 have 20 tools
+somewhere. No trustworthy coding-launch/Ready/rescue/attempt boundaries have
+been established for these old keys, so they remain outside the primary test.
+This is evidence that older data is not all lost, not proof of usable labels.
+
+LABEL REVIEW
+Canonical classifyOperatorTouch retained for operator facts. Fifteen primary
+task/arm keys have explicit recovery artifacts after coding launch and before
+explicit Ready where available; missing endpoints/lineage still need review.
+First agent evidence review of the SAME frozen 40 cases: 10 provisional
+positives, 30 unknowns, zero certified negatives. See first-review.json and
+label-review.csv; full narratives remain in the private review-dossiers.json.
+There is no independent second review/adjudication: gold labels remain ZERO.
+The >=90% agreement gate is unmet. Missing rescue data is never a negative.
+Head publication and merged PR are not Ready labels. HOK-3451 publication
+2026-11-11T21:32:22Z precedes true Ready 2026-11-12T00:14:37Z.
+Four fixture-cwd ownership rows in HOK-3454 remain excluded; their originating
+invocation is unproven. No model/harness/provider fault class was rewritten.
+
+SOURCE RECONCILIATION
+Original raw files: 3,819 eval rows; 1,258 numeric workflow costs (1,211 positive).
+Canonical issue+PR dedup: 1,185 rows / 1,172 numeric costs, not episode counts.
+New backups are a separate provenance-preserving expansion, not an undocumented
+change to the frozen population. Repository/cutoff counts and backup versions
+are in reconciliation-counts.json and backup-inventory.json.
+No original extract/filter manifest establishing 864 runs or 404 eligible retry
+decisions was found. Do not select filters to force those counts. Previously
+observed 59 transport retries/20 sessions do not establish a stage-retry arm.
+Counter snapshots cannot reconstruct pre-decision action/context/policy facts.
+
+FEASIBILITY / NEXT STEP
+INCONCLUSIVE: zero certified independent labels; the 200 episodes/40 positives/
+15-per-class held-out screens and independent agreement are not established.
+The retry 100-decisions/30-tasks screen is also unestablished. Do not train yet.
+Review exact/retrospective launch joins and obtain an independent review of the
+40-case labels. The recovered backups can be evaluated as a separately frozen
+cohort extension; first prove their launch, outcome and human-rescue coverage.
+This run does not prove that more new runs are necessary or that historical
+data is exhausted. Capture fixes HOK-3475/3476 and existing decision owners
+HOK-3277/3342 still matter. Before forecasting collection time, verify ten
+consecutive instrumented runs and measure labelable episodes/positives per week.
+The stratified sample cannot estimate natural prevalence. Original protocol,
+research cap and Dec 2 unrun -> Dismiss rule remain unchanged.
+
+PRESERVATION / LIMITS
+Verified private non-synced durable evidence: /Users/timothyogilvie/.local/share/wavemill/research/hok3477-historical-recovery
+All 3,344 frozen v2 sources preserved; 8356 primary source references and
+4890 unique primary blobs; supplements are separately manifested.
+Owner-only directory access; raw transcripts not put in Dropbox research output
+or published. Temporary originals retained, not modified or deleted.
+41 initial search roots plus compressed rollouts. Nine absent-directory notices,
+no denied evidence roots. No Time Machine/remote backup/deleted-file forensics.
+Zero cases are proven permanently lost. Partial records are kept as partial.
+No running monitor, production eval, model routing or retry policy was changed.
+No paid inference, external dataset import or customer trace upload occurred.
+
+REPRODUCE
+Captures: historical-recovery.py; historical-backups.py; historical-compressed.py.
+Replay: npx tsx research/stall-risk/historical-touches.ts
+        python3 research/stall-risk/historical-review.py
+        python3 research/stall-risk/historical-first-review.py
+Read-only source replay writes only this task's analysis/evidence files; access
+to the private durable output needs the normal filesystem permission.
+Do not overwrite frozen snapshots or equate first review with independent gold.

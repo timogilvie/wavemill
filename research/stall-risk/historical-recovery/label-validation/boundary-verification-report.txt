@@ -1,0 +1,35 @@
+HOK-3477 label validation — 2026-11-13
+
+The same-agent boundary verification is complete for the original 40 cases.
+12 positive candidates, 28 unknown. No gold/adjudicated labels and no independent
+agreement percentage. A second pass by the same agent is not independent review.
+
+The original 10 provisional-positive cases remain candidates. New candidates:
+HOK-3339_c — explicit failed coding result plus terminal retry exhaustion.
+HOK-3454 — dirty-handoff recovery after automatic relaunch exhaustion.
+
+Separate outcome labelability from tool-20 scoring eligibility. Missing tool
+history does not itself make an outcome unknown. A rescue is an endpoint; a
+later Ready result is unnecessary for a rescue-positive outcome. Negative
+labels still require sufficient covered automation and actor evidence.
+
+Direct terminal-history ready_complete facts can support endpoint timestamps;
+head publication and merged PR alone cannot. Some challenger archive traces
+name primary-shaped slugs: do not borrow the primary's endpoint for that arm.
+HOK-3093_c is flagged for identity/rubric adjudication. Nested native-sessions
+copies and records before the relevant coding launch are not task authority.
+
+A randomized, hashed private reviewer packet contains all 40 original cases,
+163 direct artifact variants and 420 transcript variants, not 420 episodes.
+Prior label/stratum keys are omitted, along with structured eval/model scores.
+Full raw content can quote evaluation context; the reviewer must ignore such
+quoted judgments and assess source facts. No Stall Risk model scores exist.
+Packet: /private/tmp/hok3477-blind-review-20261113
+Recreate: python3 research/stall-risk/prepare-label-review.py
+Verify: python3 research/stall-risk/verify-label-boundaries.py
+
+Independent review is pending. A fresh reviewer needs explicit delegation
+authorization under current agent instructions, or the packet can be reviewed
+by a human. Tim adjudicates disputes under the frozen protocol. The independent
+90% agreement requirement, gold labels and predictive-test gates remain unmet.
+No production behavior, historical eval, cohort membership or rubric changed.

@@ -1,0 +1,14 @@
+{
+  "protocolHashUnchanged": true,
+  "primarySourceReferences": 8356,
+  "primaryBlobsVerified": 4890,
+  "backupBlobsVerified": 10,
+  "compressedBlobsVerified": 786,
+  "rawDirectoryMode": "0o700",
+  "resolvedReferencePairs": {
+    "all": 121,
+    "native": 15,
+    "cli": 106
+  },
+  "goldLabels": 0
+}
