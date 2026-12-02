@@ -479,7 +479,7 @@ export function deriveQueueAlertProjection(input: {
       schemaVersion: QUEUE_ALERT_PROJECTION_SCHEMA_VERSION,
       status: 'degraded-inference',
       episode,
-      summary: formatInferenceSummary(episode, inferredEdgeCount),
+      summary: formatInferenceSummary(episode, inferredEdgeCount, input.nowMs),
       nextAction: inferredEdgeCount > 0 ? 'use_cached_and_explicit_edges' : 'use_explicit_edges_only',
       evidenceWarnings: warnings,
     };
@@ -505,7 +505,7 @@ export function deriveQueueAlertProjection(input: {
       schemaVersion: QUEUE_ALERT_PROJECTION_SCHEMA_VERSION,
       status: 'degraded-planner',
       episode,
-      summary: formatPlannerSummary(episode, reason),
+      summary: formatPlannerSummary(episode, reason, input.nowMs),
       nextAction: 'retry_after_backoff',
       evidenceWarnings: warnings,
     };
@@ -553,7 +553,12 @@ function carriedEpisodeStart(input: {
   return 'unknown';
 }
 
-function formatInferenceSummary(episode: QueueAlertEpisode, inferredEdgeCount: number): string {
+function formatEpisodeAge(episode: QueueAlertEpisode, nowMs: number): string {
+  const started = Date.parse(episode.startedAt);
+  return Number.isFinite(started) ? ` · degraded for ${Math.max(0, Math.floor((nowMs - started) / 60000))}m` : '';
+}
+
+function formatInferenceSummary(episode: QueueAlertEpisode, inferredEdgeCount: number, nowMs: number): string {
   const attempts = episode.consecutiveFailedAttempts;
   const noun = attempts === 1 ? 'failed attempt' : 'failed attempts';
   const edges = inferredEdgeCount > 0
@@ -561,14 +566,14 @@ function formatInferenceSummary(episode: QueueAlertEpisode, inferredEdgeCount: n
     : ` · explicit relations only`;
   const success = episode.latestSuccessAt ? ` · last success ${episode.latestSuccessAt}` : '';
   const failure = episode.latestFailureAt ? ` · last failure ${episode.latestFailureAt}` : '';
-  return `Queue inference unavailable · ${attempts} consecutive ${noun}${success}${failure}${edges}`;
+  return `Queue inference unavailable · ${attempts} consecutive ${noun}${success}${failure}${edges}${formatEpisodeAge(episode, nowMs)}`;
 }
 
-function formatPlannerSummary(episode: QueueAlertEpisode, reason: string): string {
+function formatPlannerSummary(episode: QueueAlertEpisode, reason: string, nowMs: number): string {
   const attempts = episode.consecutiveFailedAttempts;
   const noun = attempts === 1 ? 'failure' : 'failures';
   const failure = episode.latestFailureAt ? ` · last ${episode.latestFailureAt}` : '';
-  return `Queue planner degraded (${reason}) · ${attempts} consecutive ${noun}${failure}`;
+  return `Queue planner degraded (${reason}) · ${attempts} consecutive ${noun}${failure}${formatEpisodeAge(episode, nowMs)}`;
 }
 
 /**
