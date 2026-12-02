@@ -1,0 +1,2078 @@
+[
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2080_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2080_c",
+      "linearId": "HOK-2080",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2791_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2791_c",
+      "linearId": "HOK-2791",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2793_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2793_c",
+      "linearId": "HOK-2793",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2798_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2798_c",
+      "linearId": "HOK-2798",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2837_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2837_c",
+      "linearId": "HOK-2837",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2838_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2838_c",
+      "linearId": "HOK-2838",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2840_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2840_c",
+      "linearId": "HOK-2840",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2841_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2841_c",
+      "linearId": "HOK-2841",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2843_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2843_c",
+      "linearId": "HOK-2843",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2844_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2844_c",
+      "linearId": "HOK-2844",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2846_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2846_c",
+      "linearId": "HOK-2846",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2850_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2850_c",
+      "linearId": "HOK-2850",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2853_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2853_c",
+      "linearId": "HOK-2853",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2855_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2855_c",
+      "linearId": "HOK-2855",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2857_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2857_c",
+      "linearId": "HOK-2857",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2860_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2860_c",
+      "linearId": "HOK-2860",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2862_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2862_c",
+      "linearId": "HOK-2862",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2863_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2863_c",
+      "linearId": "HOK-2863",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2864_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2864_c",
+      "linearId": "HOK-2864",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2865_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2865_c",
+      "linearId": "HOK-2865",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2867_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2867_c",
+      "linearId": "HOK-2867",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2868_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2868_c",
+      "linearId": "HOK-2868",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2875_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2875_c",
+      "linearId": "HOK-2875",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2882_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2882_c",
+      "linearId": "HOK-2882",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2885_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2885_c",
+      "linearId": "HOK-2885",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2887_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2887_c",
+      "linearId": "HOK-2887",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2888_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2888_c",
+      "linearId": "HOK-2888",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2889_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2889_c",
+      "linearId": "HOK-2889",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2894.jsonl",
+    "identity": {
+      "taskId": "HOK-2894",
+      "linearId": "HOK-2894",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2896_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2896_c",
+      "linearId": "HOK-2896",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2900_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2900_c",
+      "linearId": "HOK-2900",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2902_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2902_c",
+      "linearId": "HOK-2902",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2905_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2905_c",
+      "linearId": "HOK-2905",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2915_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2915_c",
+      "linearId": "HOK-2915",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2918_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2918_c",
+      "linearId": "HOK-2918",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2920_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2920_c",
+      "linearId": "HOK-2920",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2929_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2929_c",
+      "linearId": "HOK-2929",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2931_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2931_c",
+      "linearId": "HOK-2931",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2932_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2932_c",
+      "linearId": "HOK-2932",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2933_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2933_c",
+      "linearId": "HOK-2933",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2936_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2936_c",
+      "linearId": "HOK-2936",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2937_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2937_c",
+      "linearId": "HOK-2937",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2938_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2938_c",
+      "linearId": "HOK-2938",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2941_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2941_c",
+      "linearId": "HOK-2941",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2942_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2942_c",
+      "linearId": "HOK-2942",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-2947_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2947_c",
+      "linearId": "HOK-2947",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3057_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3057_c",
+      "linearId": "HOK-3057",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3081_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3081_c",
+      "linearId": "HOK-3081",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3087_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3087_c",
+      "linearId": "HOK-3087",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3089_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3089_c",
+      "linearId": "HOK-3089",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3096_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3096_c",
+      "linearId": "HOK-3096",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3099_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3099_c",
+      "linearId": "HOK-3099",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3100_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3100_c",
+      "linearId": "HOK-3100",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3101_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3101_c",
+      "linearId": "HOK-3101",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3106_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3106_c",
+      "linearId": "HOK-3106",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3108_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3108_c",
+      "linearId": "HOK-3108",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3110_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3110_c",
+      "linearId": "HOK-3110",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3111_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3111_c",
+      "linearId": "HOK-3111",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3112_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3112_c",
+      "linearId": "HOK-3112",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3114_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3114_c",
+      "linearId": "HOK-3114",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3121_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3121_c",
+      "linearId": "HOK-3121",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3128_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3128_c",
+      "linearId": "HOK-3128",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3138.jsonl",
+    "identity": {
+      "taskId": "HOK-3138",
+      "linearId": "HOK-3138",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3142_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3142_c",
+      "linearId": "HOK-3142",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3143_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3143_c",
+      "linearId": "HOK-3143",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3147_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3147_c",
+      "linearId": "HOK-3147",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3150_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3150_c",
+      "linearId": "HOK-3150",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3156_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3156_c",
+      "linearId": "HOK-3156",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3166_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3166_c",
+      "linearId": "HOK-3166",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3221_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3221_c",
+      "linearId": "HOK-3221",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3227_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3227_c",
+      "linearId": "HOK-3227",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3241_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3241_c",
+      "linearId": "HOK-3241",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3255.jsonl",
+    "identity": {
+      "taskId": "HOK-3255",
+      "linearId": "HOK-3255",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3255_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3255_c",
+      "linearId": "HOK-3255",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3278.jsonl",
+    "identity": {
+      "taskId": "HOK-3278",
+      "linearId": "HOK-3278",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3304.jsonl",
+    "identity": {
+      "taskId": "HOK-3304",
+      "linearId": "HOK-3304",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3315_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3315_c",
+      "linearId": "HOK-3315",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3321.jsonl",
+    "identity": {
+      "taskId": "HOK-3321",
+      "linearId": "HOK-3321",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3325.jsonl",
+    "identity": {
+      "taskId": "HOK-3325",
+      "linearId": "HOK-3325",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3329.jsonl",
+    "identity": {
+      "taskId": "HOK-3329",
+      "linearId": "HOK-3329",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3339_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3339_c",
+      "linearId": "HOK-3339",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3358_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3358_c",
+      "linearId": "HOK-3358",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3360_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3360_c",
+      "linearId": "HOK-3360",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3361.jsonl",
+    "identity": {
+      "taskId": "HOK-3361",
+      "linearId": "HOK-3361",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3361_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3361_c",
+      "linearId": "HOK-3361",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3369_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3369_c",
+      "linearId": "HOK-3369",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3371.jsonl",
+    "identity": {
+      "taskId": "HOK-3371",
+      "linearId": "HOK-3371",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3374.jsonl",
+    "identity": {
+      "taskId": "HOK-3374",
+      "linearId": "HOK-3374",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3448.jsonl",
+    "identity": {
+      "taskId": "HOK-3448",
+      "linearId": "HOK-3448",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3448_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3448_c",
+      "linearId": "HOK-3448",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3451.jsonl",
+    "identity": {
+      "taskId": "HOK-3451",
+      "linearId": "HOK-3451",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3454.jsonl",
+    "identity": {
+      "taskId": "HOK-3454",
+      "linearId": "HOK-3454",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3455.jsonl",
+    "identity": {
+      "taskId": "HOK-3455",
+      "linearId": "HOK-3455",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-coding-HOK-3456.jsonl",
+    "identity": {
+      "taskId": "HOK-3456",
+      "linearId": "HOK-3456",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-2815_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2815_c",
+      "linearId": "HOK-2815",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-3004_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3004_c",
+      "linearId": "HOK-3004",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-3056_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3056_c",
+      "linearId": "HOK-3056",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-3074_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3074_c",
+      "linearId": "HOK-3074",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-3088_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3088_c",
+      "linearId": "HOK-3088",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-3102_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3102_c",
+      "linearId": "HOK-3102",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-3125_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3125_c",
+      "linearId": "HOK-3125",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-3157_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3157_c",
+      "linearId": "HOK-3157",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-3228_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3228_c",
+      "linearId": "HOK-3228",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-3255_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3255_c",
+      "linearId": "HOK-3255",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-3313_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3313_c",
+      "linearId": "HOK-3313",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-3322_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3322_c",
+      "linearId": "HOK-3322",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-3362_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3362_c",
+      "linearId": "HOK-3362",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-3380_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3380_c",
+      "linearId": "HOK-3380",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-3424_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3424_c",
+      "linearId": "HOK-3424",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-3447.jsonl",
+    "identity": {
+      "taskId": "HOK-3447",
+      "linearId": "HOK-3447",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-3447_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3447_c",
+      "linearId": "HOK-3447",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/session-events/wavemill-planning-HOK-3470.jsonl",
+    "identity": {
+      "taskId": "HOK-3470",
+      "linearId": "HOK-3470",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "hokusai-site/session-events/wavemill-coding-HOK-3079_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3079_c",
+      "linearId": "HOK-3079",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "hokusai-site/session-events/wavemill-planning-HOK-2830_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2830_c",
+      "linearId": "HOK-2830",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2798_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2798_c",
+      "linearId": "HOK-2798",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2844_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2844_c",
+      "linearId": "HOK-2844",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3057_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3057_c",
+      "linearId": "HOK-3057",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3100_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3100_c",
+      "linearId": "HOK-3100",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3110_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3110_c",
+      "linearId": "HOK-3110",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3448.jsonl",
+    "identity": {
+      "taskId": "HOK-3448",
+      "linearId": "HOK-3448",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2896_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2896_c",
+      "linearId": "HOK-2896",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2947_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2947_c",
+      "linearId": "HOK-2947",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3278.jsonl",
+    "identity": {
+      "taskId": "HOK-3278",
+      "linearId": "HOK-3278",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2791_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2791_c",
+      "linearId": "HOK-2791",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3451.jsonl",
+    "identity": {
+      "taskId": "HOK-3451",
+      "linearId": "HOK-3451",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2775_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2775_c",
+      "linearId": "HOK-2775",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2765_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2765_c",
+      "linearId": "HOK-2765",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3448_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3448_c",
+      "linearId": "HOK-3448",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3304.jsonl",
+    "identity": {
+      "taskId": "HOK-3304",
+      "linearId": "HOK-3304",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2862_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2862_c",
+      "linearId": "HOK-2862",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3455.jsonl",
+    "identity": {
+      "taskId": "HOK-3455",
+      "linearId": "HOK-3455",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3241_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3241_c",
+      "linearId": "HOK-3241",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3339_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3339_c",
+      "linearId": "HOK-3339",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2887_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2887_c",
+      "linearId": "HOK-2887",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2780_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2780_c",
+      "linearId": "HOK-2780",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3108_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3108_c",
+      "linearId": "HOK-3108",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2764_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2764_c",
+      "linearId": "HOK-2764",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2774_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2774_c",
+      "linearId": "HOK-2774",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3138.jsonl",
+    "identity": {
+      "taskId": "HOK-3138",
+      "linearId": "HOK-3138",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3361.jsonl",
+    "identity": {
+      "taskId": "HOK-3361",
+      "linearId": "HOK-3361",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2863_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2863_c",
+      "linearId": "HOK-2863",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2855_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2855_c",
+      "linearId": "HOK-2855",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2837_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2837_c",
+      "linearId": "HOK-2837",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2902_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2902_c",
+      "linearId": "HOK-2902",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3111_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3111_c",
+      "linearId": "HOK-3111",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3101_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3101_c",
+      "linearId": "HOK-3101",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3221_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3221_c",
+      "linearId": "HOK-3221",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3147_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3147_c",
+      "linearId": "HOK-3147",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3096_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3096_c",
+      "linearId": "HOK-3096",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2782_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2782_c",
+      "linearId": "HOK-2782",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2936_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2936_c",
+      "linearId": "HOK-2936",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3321.jsonl",
+    "identity": {
+      "taskId": "HOK-3321",
+      "linearId": "HOK-3321",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2885_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2885_c",
+      "linearId": "HOK-2885",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2080_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2080_c",
+      "linearId": "HOK-2080",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2766_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2766_c",
+      "linearId": "HOK-2766",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2857_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2857_c",
+      "linearId": "HOK-2857",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2900_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2900_c",
+      "linearId": "HOK-2900",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2868_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2868_c",
+      "linearId": "HOK-2868",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2846_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2846_c",
+      "linearId": "HOK-2846",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3456.jsonl",
+    "identity": {
+      "taskId": "HOK-3456",
+      "linearId": "HOK-3456",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3112_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3112_c",
+      "linearId": "HOK-3112",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3087_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3087_c",
+      "linearId": "HOK-3087",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2937_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2937_c",
+      "linearId": "HOK-2937",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2783_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2783_c",
+      "linearId": "HOK-2783",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2793_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2793_c",
+      "linearId": "HOK-2793",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3358_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3358_c",
+      "linearId": "HOK-3358",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3156_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3156_c",
+      "linearId": "HOK-3156",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3454.jsonl",
+    "identity": {
+      "taskId": "HOK-3454",
+      "linearId": "HOK-3454",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2918_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2918_c",
+      "linearId": "HOK-2918",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2860_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2860_c",
+      "linearId": "HOK-2860",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3325.jsonl",
+    "identity": {
+      "taskId": "HOK-3325",
+      "linearId": "HOK-3325",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3315_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3315_c",
+      "linearId": "HOK-3315",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2767_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2767_c",
+      "linearId": "HOK-2767",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2777_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2777_c",
+      "linearId": "HOK-2777",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3329.jsonl",
+    "identity": {
+      "taskId": "HOK-3329",
+      "linearId": "HOK-3329",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2865_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2865_c",
+      "linearId": "HOK-2865",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2875_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2875_c",
+      "linearId": "HOK-2875",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2772_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2772_c",
+      "linearId": "HOK-2772",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2932_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2932_c",
+      "linearId": "HOK-2932",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3143_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3143_c",
+      "linearId": "HOK-3143",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3121_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3121_c",
+      "linearId": "HOK-3121",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2838_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2838_c",
+      "linearId": "HOK-2838",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3255.jsonl",
+    "identity": {
+      "taskId": "HOK-3255",
+      "linearId": "HOK-3255",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2888_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2888_c",
+      "linearId": "HOK-2888",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3128_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3128_c",
+      "linearId": "HOK-3128",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2843_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2843_c",
+      "linearId": "HOK-2843",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2894.jsonl",
+    "identity": {
+      "taskId": "HOK-2894",
+      "linearId": "HOK-2894",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2853_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2853_c",
+      "linearId": "HOK-2853",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3106_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3106_c",
+      "linearId": "HOK-3106",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2915_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2915_c",
+      "linearId": "HOK-2915",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2905_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2905_c",
+      "linearId": "HOK-2905",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2889_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2889_c",
+      "linearId": "HOK-2889",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3371.jsonl",
+    "identity": {
+      "taskId": "HOK-3371",
+      "linearId": "HOK-3371",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2864_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2864_c",
+      "linearId": "HOK-2864",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2763_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2763_c",
+      "linearId": "HOK-2763",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2773_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2773_c",
+      "linearId": "HOK-2773",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3142_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3142_c",
+      "linearId": "HOK-3142",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2933_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2933_c",
+      "linearId": "HOK-2933",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2941_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2941_c",
+      "linearId": "HOK-2941",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3166_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3166_c",
+      "linearId": "HOK-3166",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2778_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2778_c",
+      "linearId": "HOK-2778",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3114_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3114_c",
+      "linearId": "HOK-3114",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2840_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2840_c",
+      "linearId": "HOK-2840",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2938_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2938_c",
+      "linearId": "HOK-2938",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2850_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2850_c",
+      "linearId": "HOK-2850",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2771_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2771_c",
+      "linearId": "HOK-2771",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3361_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3361_c",
+      "linearId": "HOK-3361",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2882_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2882_c",
+      "linearId": "HOK-2882",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3150_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3150_c",
+      "linearId": "HOK-3150",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3374.jsonl",
+    "identity": {
+      "taskId": "HOK-3374",
+      "linearId": "HOK-3374",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3081_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3081_c",
+      "linearId": "HOK-3081",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2931_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2931_c",
+      "linearId": "HOK-2931",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3360_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3360_c",
+      "linearId": "HOK-3360",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2867_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2867_c",
+      "linearId": "HOK-2867",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3255_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3255_c",
+      "linearId": "HOK-3255",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2942_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2942_c",
+      "linearId": "HOK-2942",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2920_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2920_c",
+      "linearId": "HOK-2920",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3227_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3227_c",
+      "linearId": "HOK-3227",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3369_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3369_c",
+      "linearId": "HOK-3369",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3089_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3089_c",
+      "linearId": "HOK-3089",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-3099_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3099_c",
+      "linearId": "HOK-3099",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2929_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2929_c",
+      "linearId": "HOK-2929",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/native-transcripts/wavemill/coding-HOK-2841_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2841_c",
+      "linearId": "HOK-2841",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3099_c/coding-HOK-3099_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3099_c",
+      "linearId": "HOK-3099",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3278/coding-HOK-3278.jsonl",
+    "identity": {
+      "taskId": "HOK-3278",
+      "linearId": "HOK-3278",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3111_c/coding-HOK-3111_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3111_c",
+      "linearId": "HOK-3111",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3087_c/coding-HOK-3087_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3087_c",
+      "linearId": "HOK-3087",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-2931_c/coding-HOK-2931_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2931_c",
+      "linearId": "HOK-2931",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3360_c/coding-HOK-3360_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3360_c",
+      "linearId": "HOK-3360",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3329/coding-HOK-3329.jsonl",
+    "identity": {
+      "taskId": "HOK-3329",
+      "linearId": "HOK-3329",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3339_c/coding-HOK-3339_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3339_c",
+      "linearId": "HOK-3339",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-2947_c/coding-HOK-2947_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2947_c",
+      "linearId": "HOK-2947",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3112_c/coding-HOK-3112_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3112_c",
+      "linearId": "HOK-3112",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3456/coding-HOK-3456.jsonl",
+    "identity": {
+      "taskId": "HOK-3456",
+      "linearId": "HOK-3456",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3451/coding-HOK-3451.jsonl",
+    "identity": {
+      "taskId": "HOK-3451",
+      "linearId": "HOK-3451",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-2857_c/coding-HOK-2857_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2857_c",
+      "linearId": "HOK-2857",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3108_c/coding-HOK-3108_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3108_c",
+      "linearId": "HOK-3108",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3106_c/coding-HOK-3106_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3106_c",
+      "linearId": "HOK-3106",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-2853_c/coding-HOK-2853_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2853_c",
+      "linearId": "HOK-2853",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-2938_c/coding-HOK-2938_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2938_c",
+      "linearId": "HOK-2938",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3142_c/coding-HOK-3142_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3142_c",
+      "linearId": "HOK-3142",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3255/coding-HOK-3255.jsonl",
+    "identity": {
+      "taskId": "HOK-3255",
+      "linearId": "HOK-3255",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-2942_c/coding-HOK-2942_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2942_c",
+      "linearId": "HOK-2942",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-2929_c/coding-HOK-2929_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2929_c",
+      "linearId": "HOK-2929",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3448/coding-HOK-3448.jsonl",
+    "identity": {
+      "taskId": "HOK-3448",
+      "linearId": "HOK-3448",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-2937_c/coding-HOK-2937_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2937_c",
+      "linearId": "HOK-2937",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3381_c/wavemill-review-task-native-time-budget-2-3-native-coding-stops-on-lack-of-progress-from-the-shared-task-progress-primitive-not-elapsed-time-delete-the-private-stagnation-tracker-challenger.jsonl",
+    "identity": null
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-2933_c/coding-HOK-2933_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2933_c",
+      "linearId": "HOK-2933",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3143_c/coding-HOK-3143_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3143_c",
+      "linearId": "HOK-3143",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-2894/coding-HOK-2894.jsonl",
+    "identity": {
+      "taskId": "HOK-2894",
+      "linearId": "HOK-2894",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3114_c/coding-HOK-3114_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3114_c",
+      "linearId": "HOK-3114",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-2798_c/coding-HOK-2798_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2798_c",
+      "linearId": "HOK-2798",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3096_c/coding-HOK-3096_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3096_c",
+      "linearId": "HOK-3096",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3325/coding-HOK-3325.jsonl",
+    "identity": {
+      "taskId": "HOK-3325",
+      "linearId": "HOK-3325",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3455/coding-HOK-3455.jsonl",
+    "identity": {
+      "taskId": "HOK-3455",
+      "linearId": "HOK-3455",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-3454/coding-HOK-3454.jsonl",
+    "identity": {
+      "taskId": "HOK-3454",
+      "linearId": "HOK-3454",
+      "role": "primary"
+    }
+  },
+  {
+    "snapshot": "wavemill/archived-native-transcripts/HOK-2915_c/coding-HOK-2915_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2915_c",
+      "linearId": "HOK-2915",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "hokusai-site/native-transcripts/wavemill/coding-HOK-3079_c.jsonl",
+    "identity": {
+      "taskId": "HOK-3079_c",
+      "linearId": "HOK-3079",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "gtm-backend/native-transcripts/gtm-backend/coding-HOK-2728_c.jsonl",
+    "identity": {
+      "taskId": "HOK-2728_c",
+      "linearId": "HOK-2728",
+      "role": "challenger"
+    }
+  },
+  {
+    "snapshot": "gtm-backend/native-transcripts/gtm-backend/coding-HOK-537_c.jsonl",
+    "identity": {
+      "taskId": "HOK-537_c",
+      "linearId": "HOK-537",
+      "role": "challenger"
+    }
+  }
+]

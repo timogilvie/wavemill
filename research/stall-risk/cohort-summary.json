@@ -1,0 +1,30 @@
+{
+  "taskCandidates": 1224,
+  "tasksWithRetainedCodingStreams": 168,
+  "tasksWithCall20Somewhere": 136,
+  "tasksWithLaunchAndReady": 418,
+  "tasksWithCall20AndLaunchAndReady": 65,
+  "strata": {
+    "unknown-or-ambiguous": 870,
+    "planned-approval": 13,
+    "candidate-autonomous-success": 325,
+    "explicit-recovery": 16
+  },
+  "auditSample": 40,
+  "goldLabels": 0,
+  "joinErrors": [
+    {
+      "source": "wavemill/archived-native-transcripts/HOK-3381_c/wavemill-review-task-native-time-budget-2-3-native-coding-stops-on-lack-of-progress-from-the-shared-task-progress-primitive-not-elapsed-time-delete-the-private-stagnation-tracker-challenger.jsonl",
+      "reason": "no canonical task identity"
+    },
+    {
+      "source": "external-transcripts/72ac799a-16a9-4cce-a68e-9daac384239c/72ac799a-16a9-4cce-a68e-9daac384239c.jsonl",
+      "reason": "ambiguous external task",
+      "candidates": [
+        "HOK-3322",
+        "HOK-3322_c"
+      ]
+    }
+  ],
+  "verdict": "Feasibility not established; no fitting or scoring. Candidate tasks are not independent labeled episodes."
+}

@@ -1,0 +1,14 @@
+{
+  "sameFrozenSample": 40,
+  "packetHashesUnchanged": true,
+  "reviewEvidenceHashesKnown": true,
+  "cutoffChecks": "pass",
+  "eligibleCheckpointsBeforeKnownEndpoints": "pass",
+  "frozenReviewPreserved": true,
+  "workingCounts": {
+    "unknown": 25,
+    "positive": 12,
+    "negative": 3
+  },
+  "goldLabels": 0
+}

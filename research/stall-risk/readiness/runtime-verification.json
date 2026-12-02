@@ -1,0 +1,65 @@
+{
+  "verifiedAt": "2026-11-12T18:18:05.072530+00:00",
+  "head": "3be1df1544c809cbac075e33dbd174d1d23b6ef4",
+  "monitorPidObserved": 4344,
+  "monitorStartedLocal": "2026-11-12 10:15:51 America/New_York",
+  "monitorCommandObserved": "bash /tmp/wavemill-monitor.sh /tmp/wavemill-monitor.env",
+  "repoDirFromMonitorEnv": "/Users/timothyogilvie/Dropbox/wavemill",
+  "sources": [
+    {
+      "path": "shared/lib/wavemill-monitor.sh",
+      "sha256": "0dc7a7c2779f269d5f80af1945582a8bd68a9556d2e0b09f74e937f7d6f20917",
+      "matchesHead": true,
+      "modifiedAt": "2026-11-12T15:11:52.398713+00:00"
+    },
+    {
+      "path": "shared/lib/wavemill-common.sh",
+      "sha256": "8be6793104b20b622b0b584636bbb2c5f25da8a6aa978af5a1c439587442842f",
+      "matchesHead": true,
+      "modifiedAt": "2026-11-12T15:11:52.396274+00:00"
+    },
+    {
+      "path": "shared/lib/bounded-retry.sh",
+      "sha256": "964450082d5db07817c2803129fe1cabd5f0e3b2469c4f2c6b243abafcd3501f",
+      "matchesHead": true,
+      "modifiedAt": "2026-10-30T14:11:20.246963+00:00"
+    },
+    {
+      "path": "shared/lib/session-ownership.sh",
+      "sha256": "b5afe2478599fbf93a4852424007eb04fe12a136364c3c53eb8a47142f71568e",
+      "matchesHead": true,
+      "modifiedAt": "2026-11-05T18:20:41.599231+00:00"
+    },
+    {
+      "path": "shared/lib/session-ownership.ts",
+      "sha256": "c4451b4d7fa7792538d1aa9551027be8ce372e684a090be00d29ec5d62f7f84f",
+      "matchesHead": true,
+      "modifiedAt": "2026-11-10T12:42:07.695186+00:00"
+    },
+    {
+      "path": "shared/lib/wavemill-session-paths.ts",
+      "sha256": "8e0de704a5208af0266a3ef9676b6f0c8dd109f8923d832f1457d841a0717a21",
+      "matchesHead": true,
+      "modifiedAt": "2026-10-27T01:53:43.630324+00:00"
+    },
+    {
+      "path": "shared/lib/intervention-detector.ts",
+      "sha256": "2ae9174981789007756886572695b138f31b158b7c1a38a2f86d25e9a54f05e2",
+      "matchesHead": true,
+      "modifiedAt": "2026-11-11T17:15:27.506132+00:00"
+    },
+    {
+      "path": "shared/lib/attempt-identity.ts",
+      "sha256": "c836524c571c85ca12e7bd21387061e773801dd67e97550371b2e283ca5de3ad",
+      "matchesHead": true,
+      "modifiedAt": "2026-11-02T13:15:07.458586+00:00"
+    },
+    {
+      "path": "shared/lib/sdk-task-cost/meter.ts",
+      "sha256": "2949d2ef81f38322dc48003f9a7b123d8765f3d390e82909c6a98c7ffcf0bac5",
+      "matchesHead": true,
+      "modifiedAt": "2026-11-05T18:20:41.598563+00:00"
+    }
+  ],
+  "monitorBundleMatchesCheckout": true
+}

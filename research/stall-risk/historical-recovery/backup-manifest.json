@@ -1,0 +1,119 @@
+{
+  "rawRoot": "/Users/timothyogilvie/.local/share/wavemill/research/hok3477-historical-recovery/backups",
+  "sources": [
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/aggregated-evals.jsonl",
+      "sha256": "65c69629e34d66db2e1f8dcfed8a0b35465ba0ab23eee3bd0a26a3d269122cf3",
+      "rows": 349,
+      "numericCost": 296,
+      "rowsWithIdsOutsideFrozen": 278,
+      "distinctIssueIdsOutsideFrozen": 268,
+      "firstAt": "2026-02-16T17:12:46.002Z",
+      "lastAt": "2026-04-04T14:02:51.010Z",
+      "blob": "blobs/65c69629e34d66db2e1f8dcfed8a0b35465ba0ab23eee3bd0a26a3d269122cf3"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/evals.jsonl.bak",
+      "sha256": "457f4bf2801b520458e9a031de42017032a4af44e517c1639227fc44fe38027e",
+      "rows": 508,
+      "numericCost": 466,
+      "rowsWithIdsOutsideFrozen": 508,
+      "distinctIssueIdsOutsideFrozen": 382,
+      "firstAt": "2026-02-16T17:12:46.002Z",
+      "lastAt": "2026-06-08T14:18:48.549Z",
+      "blob": "blobs/457f4bf2801b520458e9a031de42017032a4af44e517c1639227fc44fe38027e"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/evals.jsonl.pre-success-fix-2026-06-03T16-15-38-527Z.bak",
+      "sha256": "44eb1ff48bd7d778bbcd3e229b021365e3b7614b994b819d216d010757914ded",
+      "rows": 503,
+      "numericCost": 461,
+      "rowsWithIdsOutsideFrozen": 503,
+      "distinctIssueIdsOutsideFrozen": 379,
+      "firstAt": "2026-02-16T17:12:46.002Z",
+      "lastAt": "2026-06-01T13:19:36.787Z",
+      "blob": "blobs/44eb1ff48bd7d778bbcd3e229b021365e3b7614b994b819d216d010757914ded"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/Hokusai/hokusai-auth-service/.wavemill/evals/evals.jsonl.pre-success-fix-2026-06-03T16-15-38-655Z.bak",
+      "sha256": "9c042d37384710fc891a56b1a87640eb83cf4ce209fa24d6589691e8778e5c5f",
+      "rows": 43,
+      "numericCost": 43,
+      "rowsWithIdsOutsideFrozen": 0,
+      "distinctIssueIdsOutsideFrozen": 0,
+      "firstAt": "2026-02-18T22:02:51.663Z",
+      "lastAt": "2026-06-03T14:07:57.160Z",
+      "blob": "blobs/9c042d37384710fc891a56b1a87640eb83cf4ce209fa24d6589691e8778e5c5f"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/Hokusai/hokusai-data-pipeline/.wavemill/evals/evals.jsonl.pre-success-fix-2026-06-03T16-15-38-638Z.bak",
+      "sha256": "a909329dd27b3657c921daef6d9ace3ab48ee7a3611c747e561433bfd157127a",
+      "rows": 30,
+      "numericCost": 30,
+      "rowsWithIdsOutsideFrozen": 0,
+      "distinctIssueIdsOutsideFrozen": 0,
+      "firstAt": "2026-05-15T15:26:56.169Z",
+      "lastAt": "2026-06-02T22:03:58.974Z",
+      "blob": "blobs/a909329dd27b3657c921daef6d9ace3ab48ee7a3611c747e561433bfd157127a"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/Hokusai/hokusai-site/.wavemill/evals/evals.jsonl.pre-success-fix-2026-06-03T15-55-40-183Z.bak",
+      "sha256": "4456e40923143fe74c8ba8ed040e25b139f1830242b78886c9c60b9d8e92aaab",
+      "rows": 109,
+      "numericCost": 109,
+      "rowsWithIdsOutsideFrozen": 0,
+      "distinctIssueIdsOutsideFrozen": 0,
+      "firstAt": "2026-05-11T19:11:07.184Z",
+      "lastAt": "2026-06-03T15:22:43.719Z",
+      "blob": "blobs/4456e40923143fe74c8ba8ed040e25b139f1830242b78886c9c60b9d8e92aaab"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/Hokusai/hokusai-site/.wavemill/evals/evals.jsonl.bak-pairfix-2026-06-16",
+      "sha256": "b0d34593ed4dc3d8d07bb5d284f678aee5c0aaeb03a2c7604e1a09f97414118e",
+      "rows": 138,
+      "numericCost": 138,
+      "rowsWithIdsOutsideFrozen": 0,
+      "distinctIssueIdsOutsideFrozen": 0,
+      "firstAt": "2026-05-11T19:11:07.184Z",
+      "lastAt": "2026-06-16T19:55:18.309Z",
+      "blob": "blobs/b0d34593ed4dc3d8d07bb5d284f678aee5c0aaeb03a2c7604e1a09f97414118e"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/Hokusai/hokusai-token/.wavemill/evals/evals.jsonl.pre-success-fix-2026-06-03T16-15-38-589Z.bak",
+      "sha256": "0b51e0d95cfbb2dd16b8b5d55609270f298a4ab184fffc726a23b2711180b7ff",
+      "rows": 78,
+      "numericCost": 74,
+      "rowsWithIdsOutsideFrozen": 0,
+      "distinctIssueIdsOutsideFrozen": 0,
+      "firstAt": "2026-02-17T15:17:49.760Z",
+      "lastAt": "2026-05-23T22:17:17.558Z",
+      "blob": "blobs/0b51e0d95cfbb2dd16b8b5d55609270f298a4ab184fffc726a23b2711180b7ff"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/Hokusai/gtm-backend/.wavemill/evals/aggregated-evals.jsonl",
+      "sha256": "b06dcd28921cb9a602d07b6f9fc24362df3b75dd47ed5754f140f83f08fafd23",
+      "rows": 447,
+      "numericCost": 418,
+      "rowsWithIdsOutsideFrozen": 0,
+      "distinctIssueIdsOutsideFrozen": 0,
+      "firstAt": "2026-02-17T15:17:49.760Z",
+      "lastAt": "2026-07-09T22:43:19.533Z",
+      "blob": "blobs/b06dcd28921cb9a602d07b6f9fc24362df3b75dd47ed5754f140f83f08fafd23"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/Hokusai/hokusai-infrastructure/.wavemill/evals/evals.jsonl.pre-success-fix-2026-06-03T16-15-38-662Z.bak",
+      "sha256": "b17b06b7786554d6c2c9261a2dd51cdcd47d0ab9ac4517abe4df69c507dc844f",
+      "rows": 6,
+      "numericCost": 6,
+      "rowsWithIdsOutsideFrozen": 0,
+      "distinctIssueIdsOutsideFrozen": 0,
+      "firstAt": "2026-06-02T19:08:50.950Z",
+      "lastAt": "2026-06-02T20:23:44.918Z",
+      "blob": "blobs/b17b06b7786554d6c2c9261a2dd51cdcd47d0ab9ac4517abe4df69c507dc844f"
+    }
+  ],
+  "matchedTranscripts": [],
+  "note": "Separate recovery population from rotated backups; all row versions retained. No eval flags promoted to gold labels.",
+  "originalTemporaryRawRoot": "/private/tmp/hok3477-backup-supplement",
+  "verifiedUniqueBlobs": 10
+}
