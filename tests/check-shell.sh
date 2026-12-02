@@ -1329,18 +1329,18 @@ else
 fi
 
 if [[ -f "$LIB_DIR/wavemill-startup-runner.sh" ]] \
-  && grep -q 'set-window-option -u -t "\$SESSION:\$win" window-status-style' "$LIB_DIR/wavemill-startup-runner.sh" \
-  && grep -q 'set-window-option -u -t "\$SESSION:\$win" window-status-current-style' "$LIB_DIR/wavemill-startup-runner.sh"; then
+  && grep -q 'set-window-option -u -t "=\$SESSION:\$win" window-status-style' "$LIB_DIR/wavemill-startup-runner.sh" \
+  && grep -q 'set-window-option -u -t "=\$SESSION:\$win" window-status-current-style' "$LIB_DIR/wavemill-startup-runner.sh"; then
   pass "startup runner clears per-window attention styling at launch"
 else
   fail "startup runner is missing launch-time attention-style reset"
 fi
 
 if [[ -f "$LIB_DIR/wavemill-startup-runner.sh" ]] \
-  && grep -q 'split-window -t "\$SESSION:\$WAVEMILL_WINDOW_MILL.0" -h -f -p 50' "$LIB_DIR/wavemill-startup-runner.sh" \
-  && grep -q 'split-window -t "\$SESSION:\$WAVEMILL_WINDOW_MILL.0" -v -p 65' "$LIB_DIR/wavemill-startup-runner.sh" \
-  && grep -q 'respawn-pane -k -t "\$SESSION:\$WAVEMILL_WINDOW_MILL.1" .*\$status_script' "$LIB_DIR/wavemill-startup-runner.sh" \
-  && grep -q 'respawn-pane -k -t "\$SESSION:\$WAVEMILL_WINDOW_MILL.2" .*tail -n 200 -f' "$LIB_DIR/wavemill-startup-runner.sh"; then
+  && grep -q 'split-window -t "=\$SESSION:\$WAVEMILL_WINDOW_MILL.0" -h -f -p 50' "$LIB_DIR/wavemill-startup-runner.sh" \
+  && grep -q 'split-window -t "=\$SESSION:\$WAVEMILL_WINDOW_MILL.0" -v -p 65' "$LIB_DIR/wavemill-startup-runner.sh" \
+  && grep -q 'respawn-pane -k -t "=\$SESSION:\$WAVEMILL_WINDOW_MILL.1" .*\$status_script' "$LIB_DIR/wavemill-startup-runner.sh" \
+  && grep -q 'respawn-pane -k -t "=\$SESSION:\$WAVEMILL_WINDOW_MILL.2" .*tail -n 200 -f' "$LIB_DIR/wavemill-startup-runner.sh"; then
   pass "startup runner builds task, dashboard, and log mill panes"
 else
   fail "startup runner is missing the 3-pane mill layout wiring"
@@ -3245,7 +3245,7 @@ else
 fi
 
 if grep -q 'windowId' "$REPO_DIR/shared/lib/wavemill-startup-runner.sh" \
-  && grep -q "display-message -p -t \"\\\$SESSION:\\\$win\" '#{window_id}'" "$REPO_DIR/shared/lib/wavemill-startup-runner.sh"; then
+  && grep -q "display-message -p -t \"=\\\$SESSION:\\\$win\" '#{window_id}'" "$REPO_DIR/shared/lib/wavemill-startup-runner.sh"; then
   pass "startup persists stable tmux windowId"
 else
   fail "startup stable windowId persistence is missing"
