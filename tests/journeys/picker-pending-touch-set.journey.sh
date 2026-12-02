@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Protects against pending async output being appended twice by the picker,
 # and a new job kind bypassing the real job tracker (2026-10-28 incident).
+# HOK-3533: once the task produces code, the cached touch set is the branch's
+# own diff keyed on the base tip it was computed against.
 set -euo pipefail
 source "$(dirname "$0")/harness.sh"
 reason="$(journey_skip_reason)"
@@ -72,6 +74,12 @@ journey_assert "launch acceptance preserves Tim's workflow override" workflow_ov
 # pending result while this task is active, rather than use slots-full UI.
 journey_wait_until "$ISSUE" 8 "touch set job registered" touch_set_tracked
 journey_wait_until "$ISSUE" 8 "touch set result cached" touch_set_cached
+touch_set_branch_own() {
+  local fd
+  fd="$(journey_feature_dir "$ISSUE")"
+  jq -e '.detail.cacheKey | startswith("branch-own-v2:")' "$fd/.in-flight-touch-set-result.json" >/dev/null 2>&1
+}
+journey_wait_until "$ISSUE" 15 "branch-own touch set keyed on the base" touch_set_branch_own
 journey_wait_until "$ISSUE" 15 "PR merged by tend" journey_pr_merged
 journey_wait_until "$ISSUE" 8 "task reaped" journey_task_reaped "$ISSUE"
 journey_assert_landed "$ISSUE"

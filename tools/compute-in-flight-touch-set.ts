@@ -7,8 +7,10 @@
  *
  * Modes:
  *   coding | review | ready | merge-queued (default)  → actual diff
- *     Union of (merge-base..HEAD), unstaged, staged, and untracked tracked
- *     files; filtered through DEFAULT_IGNORE_PATTERNS for a sanity pass.
+ *     The branch's own changes (`computeBranchOwnTouchSet`, HOK-3533):
+ *     merge-base..head against the origin-first base (pinned by --base-sha
+ *     when the runner supplies it), plus staged, unstaged and untracked
+ *     files. Any git failure exits non-zero: no partial set is printed.
  *
  *   planning  → predicted touch set
  *     Reads task-packet*.md if present and runs
@@ -27,9 +29,9 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { runTool } from '../shared/lib/tool-runner.ts';
-import { execArgvCommand } from '../shared/lib/shell-utils.ts';
 import { taskWorktreePathStatus } from '../shared/lib/task-worktree-resolver.ts';
 import {
+  computeBranchOwnTouchSet,
   filterIgnoredFiles,
   DEFAULT_IGNORE_PATTERNS,
 } from '../shared/lib/in-flight-touch-sets.ts';
@@ -40,44 +42,6 @@ import {
 
 /** Exit status for "worktree is not a registered task worktree". */
 const UNRESOLVED_WORKTREE_EXIT_CODE = 3;
-
-const CODE_PRODUCING_PHASES = new Set(['coding', 'review', 'ready', 'merge-queued', '']);
-
-// Both git helpers below run only after run() resolved the path as a
-// registered worktree (HOK-3373).
-function runGit(worktree: string, args: string[]): string[] {
-  // allow-settled-attempt: worktree resolved `registered` by taskWorktreePathStatus in run()
-  const result = execArgvCommand('git', ['-C', worktree, ...args]);
-  if (result.exitCode !== 0) return [];
-  return result.stdout
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-}
-
-function computeMergeBase(worktree: string, base: string): string | null {
-  // allow-settled-attempt: worktree resolved `registered` by taskWorktreePathStatus in run()
-  const result = execArgvCommand('git', ['-C', worktree, 'merge-base', base, 'HEAD']);
-  if (result.exitCode !== 0) return null;
-  const sha = result.stdout.trim();
-  return sha.length > 0 ? sha : null;
-}
-
-function actualTouchSet(worktree: string, base: string): string[] {
-  const mergeBase = computeMergeBase(worktree, base);
-  const files = new Set<string>();
-  if (mergeBase) {
-    for (const path of runGit(worktree, ['diff', '--name-only', `${mergeBase}..HEAD`])) {
-      files.add(path);
-    }
-  }
-  for (const path of runGit(worktree, ['diff', '--name-only', 'HEAD'])) files.add(path);
-  for (const path of runGit(worktree, ['diff', '--name-only', '--cached'])) files.add(path);
-  for (const path of runGit(worktree, ['ls-files', '--others', '--exclude-standard'])) {
-    files.add(path);
-  }
-  return filterIgnoredFiles([...files].sort(), DEFAULT_IGNORE_PATTERNS);
-}
 
 function readTaskPacket(featureDir: string): string | null {
   const packet = join(featureDir, 'task-packet.md');
@@ -118,7 +82,8 @@ runTool({
   options: {
     'worktree-dir': { type: 'string', description: 'The task worktree' },
     'base-branch': { type: 'string', description: 'Integration base to diff against' },
-    'head-sha': { type: 'string', description: 'Expected HEAD sha (defensive; the runner re-checks)' },
+    'head-sha': { type: 'string', description: 'Head commit to diff (default HEAD; the runner re-checks)' },
+    'base-sha': { type: 'string', description: 'Pin the base to this commit (the runner keys its cache on it)' },
     'feature-dir': { type: 'string', description: 'Task feature dir (for planning-phase packets)' },
     phase: { type: 'string', description: 'Workflow phase (coding | review | ready | merge-queued | planning)' },
     'task-id': { type: 'string', description: 'Task id (for predicted touch sets)' },
@@ -154,11 +119,14 @@ runTool({
       const featureDir = typeof args['feature-dir'] === 'string' ? args['feature-dir'] : '';
       const taskId = typeof args['task-id'] === 'string' ? args['task-id'] : 'in-flight-task';
       if (featureDir) files = predictedTouchSet(worktree, featureDir, taskId);
-    } else if (CODE_PRODUCING_PHASES.has(phase)) {
-      files = actualTouchSet(worktree, base);
     } else {
-      // Unknown phase: fall back to actual-diff mode.
-      files = actualTouchSet(worktree, base);
+      // Code-producing (or unknown) phase: the branch's own actual diff.
+      files = computeBranchOwnTouchSet({
+        worktree,
+        baseRef: base,
+        baseSha: typeof args['base-sha'] === 'string' ? args['base-sha'] : undefined,
+        headSha: typeof args['head-sha'] === 'string' ? args['head-sha'] : undefined,
+      }).files;
     }
     process.stdout.write(`${JSON.stringify(files)}\n`);
   },
