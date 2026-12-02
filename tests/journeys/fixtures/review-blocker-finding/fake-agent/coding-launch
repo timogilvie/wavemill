@@ -1,4 +1,11 @@
 # shellcheck shell=bash
-printf '%s phase=coding issue=%s relaunch=%s obligations=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" \
+# Launch evidence for the review-blocker-finding journey (HOK-3547, HOK-3558),
+# sourced by the fake CLI before it records the session or sleeps, so a coder
+# torn down right after launch still leaves it. `prompt=` lists the blocker
+# ids in the launch prompt itself (the CLI's last argument); `obligations=`
+# lists the ids on the ledger at launch.
+launch_prompt="${!#}"
+printf '%s phase=coding issue=%s relaunch=%s obligations=%s prompt=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" \
   "$([[ -f "$FEATURE_DIR/.journey-review-count" ]] && echo yes || echo no)" \
-  "$(jq -c '[.obligations[]?.id]' "$FEATURE_DIR/.review-blocker-obligations.json" 2>/dev/null || echo '[]')" >> "$FAKE_AGENT_LOG"
+  "$(jq -c '[.obligations[]?.id] | sort' "$FEATURE_DIR/.review-blocker-obligations.json" 2>/dev/null || echo '[]')" \
+  "$({ grep -oE 'rb-[0-9a-f]{12}' <<<"$launch_prompt" || true; } | jq -Rsc 'split("\n") | map(select(length > 0)) | unique')" >> "$FAKE_AGENT_LOG"

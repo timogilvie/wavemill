@@ -8349,12 +8349,14 @@ _dispatch_failed_stage_recovery() {
     # Archive the review scope baseline only AFTER the coding relaunch
     # succeeds — a transient launch failure must not discard the previously
     # approved baseline.
-    if _stage_failure_coding_relaunch "$issue" "$feature_dir" "$win" "$failure_kind" "$failure_class" "$attempts" "$limit" " (code remediation)"; then
+    # HOK-3558: the remediation travels in the relaunched coder's launch
+    # prompt. A pane message after launch never reached it (the monitor has
+    # no WAVEMILL_WINDOW, so agent_remediation_deliver returned before sending).
+    if _stage_failure_coding_relaunch "$issue" "$feature_dir" "$win" "$failure_kind" "$failure_class" "$attempts" "$limit" " (code remediation)" \
+      "Repair the recorded ${stage} code failure: $remediation_message"; then
       if [[ "$stage" == "review" && -n "$scope_evidence" ]]; then
         archive_review_scope_baseline "$feature_dir" "scope stop remediation"
       fi
-      agent_remediation_deliver "$feature_dir" "$issue" "$feature_dir/.${stage}-result.json" \
-        "Repair the recorded ${stage} code failure: $remediation_message" "${stage}:${head}:${attempts}" --expires-on head,operator-event || true
       return 0
     fi
     return 2
@@ -8535,7 +8537,7 @@ _monitor_recover_failed_stage() {
 # otherwise (caller falls back to generic retry_phase handling).
 _stage_failure_coding_relaunch() {
   local issue="$1" feature_dir="$2" win="$3" failure_kind="$4" failure_class="$5"
-  local attempts="$6" limit="$7" fresh="$8"
+  local attempts="$6" limit="$7" fresh="$8" remediation="${9:-}"
   local slug worktree branch title issue_json role is_challenge
   local launch_identity agent="" model="" depth contract_payload rc=0
 
@@ -8573,7 +8575,7 @@ _stage_failure_coding_relaunch() {
   fi
   [[ -z "${recovery_claim_id:-}" ]] || _recovery_continuation_current --bind-result --stage coding || return 2
   launch_coding_phase "$issue" "$slug" "$title" "$worktree" "$branch" "$BASE_BRANCH" \
-    "$model" "$agent" "$depth" || rc=$?
+    "$model" "$agent" "$depth" "$remediation" || rc=$?
   [[ "$rc" != "2" ]] || return 2
   [[ -z "${recovery_claim_id:-}" ]] || _recovery_continuation_current || return 2
   if [[ "$rc" -ne 0 ]]; then
@@ -10225,7 +10227,7 @@ $issue_desc
 # Launch the coding phase in an existing tmux window
 launch_coding_phase() {
   local issue="$1" slug="$2" title="$3" wt_dir="$4" branch="$5" base_branch="$6"
-  local coder_model="$7" coder_agent="$8" code_depth="$9"
+  local coder_model="$7" coder_agent="$8" code_depth="$9" remediation="${10:-}"
   local operating_mode="normal"
   local win
   local status_file="/tmp/${SESSION}-${issue}-status.txt"
@@ -10247,6 +10249,13 @@ $issue_desc
   if [[ -s "$recovery_instruction_file" ]]; then
     issue_context="## Recovery instruction
 $(cat "$recovery_instruction_file" 2>/dev/null)
+
+$issue_context"
+  fi
+  # HOK-3558: a code-remediation relaunch (review refusal) names what to fix.
+  if [[ -n "$remediation" ]]; then
+    issue_context="## Remediation
+$remediation
 
 $issue_context"
   fi
