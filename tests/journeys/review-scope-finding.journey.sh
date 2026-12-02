@@ -36,7 +36,10 @@ journey_start_monitor
 journey_set_tick_budget 40
 
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
-coding_relaunched() { grep -q "phase=coding issue=$ISSUE relaunch=yes" "$FAKE_AGENT_LOG"; }
+# Detect the relaunch from the agent CLI's own launch line: the fixture's
+# relaunch line is written after the fake's startup sleep, and a relaunched
+# coder can be torn down before then on a slow runner.
+coding_relaunched() { test "$(grep -c "phase=coding issue=$ISSUE wt=" "$FAKE_AGENT_LOG" 2>/dev/null)" -ge 2; }
 
 journey_wait_until "$ISSUE" 5  "backlog offers $ISSUE" journey_backlog_offers "$ISSUE"
 journey_command "select 1"
