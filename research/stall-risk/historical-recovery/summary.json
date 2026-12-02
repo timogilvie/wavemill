@@ -1,0 +1,35 @@
+{
+  "cutoff": "2026-11-12T16:45:57.724639+00:00",
+  "frozenTaskArmKeys": 1224,
+  "statusCounts": {
+    "eval-or-reliability-only": 485,
+    "partial": 685,
+    "transcript-and-ready-candidate": 54
+  },
+  "tasksWithPreviousOrExactCodingStreams": 197,
+  "tasksWithPreviousOrExactCall20": 144,
+  "explicitReadyAndPreviousOrExactCall20": 54,
+  "additionalCwdCandidateCodingWindows": 60,
+  "additionalTriangulatedCodingWindows": 37,
+  "compressedHeadersSearched": 6357,
+  "compressedFilesRecovered": 393,
+  "tasksWithRecoveryArtifactsBeforeEndpoint": 15,
+  "sampleCases": 40,
+  "independentReviewers": 0,
+  "goldLabels": 0,
+  "invalidEvidenceSources": [],
+  "traceEventCounts": {
+    "task_launched": 431,
+    "route_assigned": 431,
+    "phase_started": 3393,
+    "phase_completed": 1790,
+    "cleanup_archived": 18898,
+    "check_failed": 687,
+    "check_passed": 320,
+    "remediation_started": 6,
+    "recovery_contract_replay": 12,
+    "remediation_completed": 8
+  },
+  "provenUnavailable": 0,
+  "predictiveEvaluation": "not run; label and independent-episode gates not met"
+}

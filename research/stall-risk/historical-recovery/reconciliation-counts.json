@@ -1,0 +1,58 @@
+[
+  {
+    "repo": "wavemill",
+    "rows": 3239,
+    "numericCost": 787,
+    "positiveCost": 740,
+    "throughNov10Numeric": 779
+  },
+  {
+    "repo": "hokusai-auth-service",
+    "rows": 71,
+    "numericCost": 59,
+    "positiveCost": 59,
+    "throughNov10Numeric": 59
+  },
+  {
+    "repo": "hokusai-data-pipeline",
+    "rows": 53,
+    "numericCost": 53,
+    "positiveCost": 53,
+    "throughNov10Numeric": 53
+  },
+  {
+    "repo": "hokusai-site",
+    "rows": 195,
+    "numericCost": 177,
+    "positiveCost": 177,
+    "throughNov10Numeric": 177
+  },
+  {
+    "repo": "hokusai-token",
+    "rows": 96,
+    "numericCost": 92,
+    "positiveCost": 92,
+    "throughNov10Numeric": 92
+  },
+  {
+    "repo": "gtm-backend",
+    "rows": 100,
+    "numericCost": 25,
+    "positiveCost": 25,
+    "throughNov10Numeric": 25
+  },
+  {
+    "repo": "hokusai-infrastructure",
+    "rows": 10,
+    "numericCost": 10,
+    "positiveCost": 10,
+    "throughNov10Numeric": 10
+  },
+  {
+    "repo": "blue-horseshoe",
+    "rows": 55,
+    "numericCost": 55,
+    "positiveCost": 55,
+    "throughNov10Numeric": 55
+  }
+]

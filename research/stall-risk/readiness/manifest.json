@@ -1,0 +1,1776 @@
+{
+  "snapshot": "/private/tmp/hok3474-readiness-20261112",
+  "sources": [
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/workflow-state.json",
+      "snapshot": "state.json",
+      "bytes": 317841,
+      "sha256": "a63212ab363b44e1cc6c770e4a1049b2aab93d2da8e0a94c764dc823cd874fdd"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/state-archive/tombstones.jsonl",
+      "snapshot": "state-archive-tombstones.jsonl",
+      "bytes": 11775979,
+      "sha256": "53968502d6f8c706444f97d71b864507a7d8a0d48a50b84b845898d4a0aa2fa1"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.challenge-intent.json",
+      "snapshot": "runs/HOK-3452/live/.challenge-intent.json",
+      "bytes": 21818,
+      "sha256": "7637e436938b6a13f67a3c1aee3b734c6b1c4d8dce8e43d2439ec7c1afea2ace"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.coding-complete",
+      "snapshot": "runs/HOK-3452/live/.coding-complete",
+      "bytes": 1472,
+      "sha256": "9329b2fb4c9188e93c3ab460ca2b500c476cccd2c6e77d3c46a8ec249dd682fd"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.coding-result.json",
+      "snapshot": "runs/HOK-3452/live/.coding-result.json",
+      "bytes": 495,
+      "sha256": "da765de18528ffe9451fbb384189b8fae3d84249d23e69d3c3359dfc027cdd72"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.expanded-reroute-result.json",
+      "snapshot": "runs/HOK-3452/live/.expanded-reroute-result.json",
+      "bytes": 438,
+      "sha256": "435a35fce556230fff932c0a8a741bf76b60db6616aaf7986b0f5dfd10f5c44c"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.head-moves.jsonl",
+      "snapshot": "runs/HOK-3452/live/.head-moves.jsonl",
+      "bytes": 234,
+      "sha256": "e23e2a68ce71e67f5b83f1df0a94488889382c4ed4d6bd36d089142a8e4f37bb"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.in-flight-touch-set-result.json",
+      "snapshot": "runs/HOK-3452/live/.in-flight-touch-set-result.json",
+      "bytes": 1328,
+      "sha256": "a1521027e3fddd134b325f6a63746411e9a30183a01bde00e6e6529aac0d1ef5"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.initial-route.json",
+      "snapshot": "runs/HOK-3452/live/.initial-route.json",
+      "bytes": 25330,
+      "sha256": "81163bd927a9fefb630fe4569b3e267befef05cd84cdd57419d114153a7838e2"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.phase-config.json",
+      "snapshot": "runs/HOK-3452/live/.phase-config.json",
+      "bytes": 361,
+      "sha256": "f953fc20815f100ce467a16ba58f3b0286000fb82402e4f65f176faf5f5bd17d"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.plan-packet-hash",
+      "snapshot": "runs/HOK-3452/live/.plan-packet-hash",
+      "bytes": 276,
+      "sha256": "6cdadc1c6abb4c7462afe82fa13fcbc7e2fda4e2f745ad1dfa1c8fb77f4d74d4"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.planning-result.json",
+      "snapshot": "runs/HOK-3452/live/.planning-result.json",
+      "bytes": 601,
+      "sha256": "214f0d171cc3a374eb658154e065ce946d89f97dcc2f46bd0b13400bd55461ce"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.post-expansion-route.json",
+      "snapshot": "runs/HOK-3452/live/.post-expansion-route.json",
+      "bytes": 25613,
+      "sha256": "364b443181577dd626813f572efe5c3d8ab969e373403835e3e8985c43b755fe"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.retry-review-infra-recovery-count",
+      "snapshot": "runs/HOK-3452/live/.retry-review-infra-recovery-count",
+      "bytes": 2,
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.retry-review-infra-recovery-head",
+      "snapshot": "runs/HOK-3452/live/.retry-review-infra-recovery-head",
+      "bytes": 59,
+      "sha256": "2a353c6ee7a5d0636d6089cefb66ba703b2cdcae82d26f3a983dd36c6d1835c1"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.retry-review-infra-recovery-last-at",
+      "snapshot": "runs/HOK-3452/live/.retry-review-infra-recovery-last-at",
+      "bytes": 11,
+      "sha256": "d8b91159200bd4ba0c8917826be3c43610ea0ff063e036c31674db1d03e37c8f"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.retry-review-infra-recovery-step-id",
+      "snapshot": "runs/HOK-3452/live/.retry-review-infra-recovery-step-id",
+      "bytes": 37,
+      "sha256": "f45ba61d2bef603a902056ca4e4feb8b4505b50b088bf168b168ac4fc8dcf1ac"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.review-analysis-identity.json",
+      "snapshot": "runs/HOK-3452/live/.review-analysis-identity.json",
+      "bytes": 345,
+      "sha256": "8b7f98749266d75135dc9a14b749bed1f60aba88dce5fb30f493cbc8b5006dbd"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.review-recovery-claim.json",
+      "snapshot": "runs/HOK-3452/live/.review-recovery-claim.json",
+      "bytes": 399,
+      "sha256": "a6190c3240e5570c1507f0d46e3e2e31fec9b69dd53408ba6cc78fb08a534562"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.review-rerun-request.json",
+      "snapshot": "runs/HOK-3452/live/.review-rerun-request.json",
+      "bytes": 8483,
+      "sha256": "8d3a26c022b41fb4ab77c119276c61e9c3c66e2da74d5984eab670023491c08f"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.review-result.json",
+      "snapshot": "runs/HOK-3452/live/.review-result.json",
+      "bytes": 8403,
+      "sha256": "cbe03afd696d21e16641cd50af4d73b0853a81f1ce55a17c6377fd8f2013481e"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.review-scope-baseline.json",
+      "snapshot": "runs/HOK-3452/live/.review-scope-baseline.json",
+      "bytes": 1150,
+      "sha256": "75e22518253c98b626893087a91971e89606d906598ad27a109e37629e9ec0e8"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.session-ownership.jsonl",
+      "snapshot": "runs/HOK-3452/live/.session-ownership.jsonl",
+      "bytes": 4178,
+      "sha256": "f90875e06711dbda6f0a5165b753299294b17980cef8d1c6b99a46bf83276826"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.task-scorer-result.json",
+      "snapshot": "runs/HOK-3452/live/.task-scorer-result.json",
+      "bytes": 269,
+      "sha256": "7ad9af64c4ca6cd2603612caa9e21017399b4788981352628aa198dcdfe1edf4"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.terminal-history.jsonl",
+      "snapshot": "runs/HOK-3452/live/.terminal-history.jsonl",
+      "bytes": 2907,
+      "sha256": "b00125ad1cf62e1c9ae8dfa20cefaf6a9692a6a76098dc496b3074399efe67af"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/challenge-intent.json",
+      "snapshot": "runs/HOK-3452/live/challenge-intent.json",
+      "bytes": 21818,
+      "sha256": "7637e436938b6a13f67a3c1aee3b734c6b1c4d8dce8e43d2439ec7c1afea2ace"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/routing.jsonl",
+      "snapshot": "runs/HOK-3452/live/routing.jsonl",
+      "bytes": 596,
+      "sha256": "6da3e95677e03743a1d116b3d9624f364161e044a3afbc444669d8ae452dddc8"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/selected-task.json",
+      "snapshot": "runs/HOK-3452/live/selected-task.json",
+      "bytes": 5487,
+      "sha256": "962cc7b6df0da482380d1bc825e80d3f33c1ab4ea01e45dd92a75a72fbb306ed"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/task-packet.native.json",
+      "snapshot": "runs/HOK-3452/live/task-packet.native.json",
+      "bytes": 502,
+      "sha256": "6b00481c67f07e91ae9307744ed6f16c81e5ef128126f556ba4115b42c3c9da3"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.challenge-intent.json",
+      "snapshot": "runs/HOK-3274/live/.challenge-intent.json",
+      "bytes": 21911,
+      "sha256": "31203af4a40349884e31ce6915ab247e9da5e7e9250f52cf328c43c989441821"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.coding-complete",
+      "snapshot": "runs/HOK-3274/live/.coding-complete",
+      "bytes": 743,
+      "sha256": "4e4a10a4eaf7c71193f7ef73e9717a8ae8634c45e05243f249ce06ac7d5426ee"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.coding-result.json",
+      "snapshot": "runs/HOK-3274/live/.coding-result.json",
+      "bytes": 508,
+      "sha256": "f0c045d83bcf56d5ea3bfd1b6626fbc1c65c21363c3471bd4150a38e730b7793"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.expanded-reroute-result.json",
+      "snapshot": "runs/HOK-3274/live/.expanded-reroute-result.json",
+      "bytes": 438,
+      "sha256": "0f798ec07876bc060a70b17440f9b0fac2f1a2a883b4ff0cff7693f960f03ce9"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.head-moves.jsonl",
+      "snapshot": "runs/HOK-3274/live/.head-moves.jsonl",
+      "bytes": 234,
+      "sha256": "aab0c27991435b14dbcf86a5edbb1228774cf32f3dea883fbff5f5ee016abf9e"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.in-flight-touch-set-result.json",
+      "snapshot": "runs/HOK-3274/live/.in-flight-touch-set-result.json",
+      "bytes": 422,
+      "sha256": "d63c0189172471e09e339a7476439e4f0e4d28a83d97433a5d2d0e6bea339908"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.initial-route.json",
+      "snapshot": "runs/HOK-3274/live/.initial-route.json",
+      "bytes": 25156,
+      "sha256": "1913117708e0517b10e5e3c14ae187d912eca50b74d634318ac0172042b368a8"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.phase-config.json",
+      "snapshot": "runs/HOK-3274/live/.phase-config.json",
+      "bytes": 5854,
+      "sha256": "ab3d149eb9a007ce35352d3eaa21ec522cdc437865bcd7e8a295d3b388422e30"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.plan-packet-hash",
+      "snapshot": "runs/HOK-3274/live/.plan-packet-hash",
+      "bytes": 276,
+      "sha256": "0e52434a3df6dbaed5155af968fe6f17eb08e5d0ecc7a077f45ed9e097982b94"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.planning-failure-decision.json",
+      "snapshot": "runs/HOK-3274/live/.planning-failure-decision.json",
+      "bytes": 540,
+      "sha256": "282560fd8956fd876cfb77d73a61004ccb649b7e86757084e173eddd18d76460"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.planning-result.json",
+      "snapshot": "runs/HOK-3274/live/.planning-result.json",
+      "bytes": 605,
+      "sha256": "e711e7556c8f4642341b1b3bfbd577819ffd97ea7f1bf8aabfc36c43bc705d22"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.post-expansion-route.json",
+      "snapshot": "runs/HOK-3274/live/.post-expansion-route.json",
+      "bytes": 25732,
+      "sha256": "00dc592ee8d91dcb57080382985109b99f5c8c49b5c5ee4e1b9c15f74293e831"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.retry-review-infra-recovery-step-id",
+      "snapshot": "runs/HOK-3274/live/.retry-review-infra-recovery-step-id",
+      "bytes": 37,
+      "sha256": "1d1320d64bf4245ebe76b87fe8c019b4c59f8c86b99ee58d8c86c748b189cc8d"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.retry-stage-failure-planning-count",
+      "snapshot": "runs/HOK-3274/live/.retry-stage-failure-planning-count",
+      "bytes": 2,
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.retry-stage-failure-planning-head",
+      "snapshot": "runs/HOK-3274/live/.retry-stage-failure-planning-head",
+      "bytes": 82,
+      "sha256": "f0d0c047ad8dc5362195102fe9ba7edcb96d237457a589dbcad33eea0354a095"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.retry-stage-failure-planning-last-at",
+      "snapshot": "runs/HOK-3274/live/.retry-stage-failure-planning-last-at",
+      "bytes": 11,
+      "sha256": "2ea134bccb3381afc97c805011458986e006d72602c4c8471eb665b7f44b5be2"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.review-analysis-identity.json",
+      "snapshot": "runs/HOK-3274/live/.review-analysis-identity.json",
+      "bytes": 342,
+      "sha256": "308d91d4ddf1f03a4c991007893cbc2285a1932527e42f0ba07455135653e640"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.review-result.json",
+      "snapshot": "runs/HOK-3274/live/.review-result.json",
+      "bytes": 476,
+      "sha256": "f73f2e735e824599b5e53d8b519cd6dcddd27b266e9b8c42e6f064e49361c9da"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.review-scope-baseline.json",
+      "snapshot": "runs/HOK-3274/live/.review-scope-baseline.json",
+      "bytes": 3238,
+      "sha256": "3f2dee6378915c3562b693334fbc1ac90ff5fd9e8efe552d0d99923c7a9faaf6"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.session-ownership.jsonl",
+      "snapshot": "runs/HOK-3274/live/.session-ownership.jsonl",
+      "bytes": 2994,
+      "sha256": "4e3d79ef98b93f8a9a334c888089d765e1a08d7eeabcbfa8b66353f507ae22df"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.task-scorer-result.json",
+      "snapshot": "runs/HOK-3274/live/.task-scorer-result.json",
+      "bytes": 269,
+      "sha256": "7ad9af64c4ca6cd2603612caa9e21017399b4788981352628aa198dcdfe1edf4"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.terminal-history.jsonl",
+      "snapshot": "runs/HOK-3274/live/.terminal-history.jsonl",
+      "bytes": 2894,
+      "sha256": "44cf542b89ed54b6b0f9f1b376a188c83a18d0439381d965ae2e35a5e5f5efe8"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/challenge-intent.json",
+      "snapshot": "runs/HOK-3274/live/challenge-intent.json",
+      "bytes": 21911,
+      "sha256": "31203af4a40349884e31ce6915ab247e9da5e7e9250f52cf328c43c989441821"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/routing.jsonl",
+      "snapshot": "runs/HOK-3274/live/routing.jsonl",
+      "bytes": 601,
+      "sha256": "d460a843324dad1bfb1e5e20802c1a4d02c5eb756026e2853bb277bd54ad6792"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/selected-task.json",
+      "snapshot": "runs/HOK-3274/live/selected-task.json",
+      "bytes": 8377,
+      "sha256": "9f35f4e0f7faf26f6eb3b339bc8459c78bf04c24a503b60a50a2e5ee5cad8282"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/task-packet.native.json",
+      "snapshot": "runs/HOK-3274/live/task-packet.native.json",
+      "bytes": 525,
+      "sha256": "69f4567187f8e0a24951b1a523b93d09ba11c5cdd8ff4258ab2623225cce2768"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3460/.coding-result.json",
+      "snapshot": "runs/HOK-3460/archive/.coding-result.json",
+      "bytes": 495,
+      "sha256": "fed41a0e72bd4be81b0833cde3ed8202c21270f3152f6288c666ddbcbf4c0306"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3460/.head-moves.jsonl",
+      "snapshot": "runs/HOK-3460/archive/.head-moves.jsonl",
+      "bytes": 810,
+      "sha256": "422cca11907e5fe3d933e9cc19fd786b2ee1b94af6f6b9e771fbf20bdf7c0638"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3460/.initial-route.json",
+      "snapshot": "runs/HOK-3460/archive/.initial-route.json",
+      "bytes": 25185,
+      "sha256": "a735a0b43a4b1853a9ad1ffc0f2a1bc52f128bb8c5f9d8b4a16864e91294ee0d"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3460/.planning-result.json",
+      "snapshot": "runs/HOK-3460/archive/.planning-result.json",
+      "bytes": 605,
+      "sha256": "12fb1d963677823d846a0cb56f4be4be55f9c48f2501610a1b386d4d938ac42c"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3460/.post-expansion-route.json",
+      "snapshot": "runs/HOK-3460/archive/.post-expansion-route.json",
+      "bytes": 25537,
+      "sha256": "5f53f8fff2d1a4401e1b61f05e0535909518c74ef1548d9ee3b91782b678c981"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3460/.review-result.json",
+      "snapshot": "runs/HOK-3460/archive/.review-result.json",
+      "bytes": 11367,
+      "sha256": "341e3529ecb4aa5fd7a8a4518c28d03b8e4760e1a910ba1dd5bd832281ea6a13"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3460/.session-ownership.jsonl",
+      "snapshot": "runs/HOK-3460/archive/.session-ownership.jsonl",
+      "bytes": 3206,
+      "sha256": "78cc22b93645c76bbe04b90e1da1b1d186e085b6f0062985fc07b7973a7a8844"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3460/.terminal-history.jsonl",
+      "snapshot": "runs/HOK-3460/archive/.terminal-history.jsonl",
+      "bytes": 5321,
+      "sha256": "5fc9cf3d31db0c9400f8c09deaf5b3ec8539e9dd9b55483ff82c83d0a61754c6"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3460/routing.jsonl",
+      "snapshot": "runs/HOK-3460/archive/routing.jsonl",
+      "bytes": 265,
+      "sha256": "00a980ce17dec98fedd873b014d75fd579671266853a5a72386e3baaec6adcdd"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3460/terminal-history.jsonl",
+      "snapshot": "runs/HOK-3460/archive/terminal-history.jsonl",
+      "bytes": 5073,
+      "sha256": "19185d3b71edcccf529e7e22cceca5ed68e6add3aa190f6a279ae8ecaff2953a"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3460/terminal-record.json",
+      "snapshot": "runs/HOK-3460/archive/terminal-record.json",
+      "bytes": 1127,
+      "sha256": "82fb3d4c716bc9556be6aae68ea19635a244a5739c803646c9d684dabb1db291"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3460/trace.jsonl",
+      "snapshot": "runs/HOK-3460/archive/trace.jsonl",
+      "bytes": 3526,
+      "sha256": "9f51ec599d9f5a34c206a43a8721f8cc7394fb1f6171bdf6945d7271bbd30f13"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/logs/expansion-recovery-HOK-3460.log",
+      "snapshot": "runs/HOK-3460/logs/expansion-recovery-HOK-3460.log",
+      "bytes": 4586,
+      "sha256": "9b433a2f6184faca6fdc40385d07c5198c4f99c54ceed29dfd6bbb169950036c"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3454/.coding-result.json",
+      "snapshot": "runs/HOK-3454/archive/.coding-result.json",
+      "bytes": 2723,
+      "sha256": "fb93e437069b920b70ef14e3f8f30d28e1d89fddef396386c560fa7ba72b2cc6"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3454/.coding-uncommitted-output.resolved.jsonl",
+      "snapshot": "runs/HOK-3454/archive/.coding-uncommitted-output.resolved.jsonl",
+      "bytes": 755,
+      "sha256": "e786478633f7db21b39fd53d7e8ebd7661c12de1527cc92b2400f58672a57e6d"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3454/.head-moves.jsonl",
+      "snapshot": "runs/HOK-3454/archive/.head-moves.jsonl",
+      "bytes": 1385,
+      "sha256": "86448225a90cf7c066ec1a2c1c1c411e71044901e69d2d58d477c89ec82d7e3f"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3454/.initial-route.json",
+      "snapshot": "runs/HOK-3454/archive/.initial-route.json",
+      "bytes": 24674,
+      "sha256": "56a064e67bcb7eb5646bc83cde6202cc7c97dad6209d117d41ee6ce010019d95"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3454/.planning-result.json",
+      "snapshot": "runs/HOK-3454/archive/.planning-result.json",
+      "bytes": 612,
+      "sha256": "e0b560f019575f1d6b8b5356834e2198995600c985b2292cbd724c1e3b2eaf72"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3454/.post-expansion-route.json",
+      "snapshot": "runs/HOK-3454/archive/.post-expansion-route.json",
+      "bytes": 25042,
+      "sha256": "e4342781ba7ce7a2919f0c41cae983e306d8537d1c3e003fa4f92e77fa53172f"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3454/.review-result.json",
+      "snapshot": "runs/HOK-3454/archive/.review-result.json",
+      "bytes": 16295,
+      "sha256": "d4b3f5ee34ca61b6a447e600e47d86ffe1893d4a23d9ae0017b417ad4ddaf053"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3454/.session-ownership.jsonl",
+      "snapshot": "runs/HOK-3454/archive/.session-ownership.jsonl",
+      "bytes": 20892,
+      "sha256": "a044f900d4d6cbdaf3bc232f09fcfe67d9fe83964a435f69faf351afe844139a"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3454/.terminal-history.jsonl",
+      "snapshot": "runs/HOK-3454/archive/.terminal-history.jsonl",
+      "bytes": 9434,
+      "sha256": "16b04390a2e57acd935300446b5c0582a122c78b2e71b7a3a95731b2cb0c323c"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3454/routing.jsonl",
+      "snapshot": "runs/HOK-3454/archive/routing.jsonl",
+      "bytes": 606,
+      "sha256": "63f78622c837479f24bcad436f53b6f2c4a6c1ebad8ebd863ae28e9abb056f70"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3454/terminal-history.jsonl",
+      "snapshot": "runs/HOK-3454/archive/terminal-history.jsonl",
+      "bytes": 9186,
+      "sha256": "f98f11a3b51fcc6ebe42c60aa702827041c19578e805278de74f62b4064bfe5c"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3454/terminal-record.json",
+      "snapshot": "runs/HOK-3454/archive/terminal-record.json",
+      "bytes": 1260,
+      "sha256": "6001a2cfdd2010c7f9b5d8109c4b5745df782f22bf2e4e86d9577fa61b09d649"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/runs/wavemill/native-sessions/coding-HOK-3454.jsonl",
+      "snapshot": "runs/HOK-3454/native-transcripts/coding-HOK-3454.jsonl",
+      "bytes": 13046942,
+      "sha256": "f9306717508c6f3374c57a5d0b72172bffe1e53f01e75234b68820917f24dd61"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/session-events/wavemill-coding-HOK-3454.jsonl",
+      "snapshot": "runs/HOK-3454/session-events/wavemill-coding-HOK-3454.jsonl",
+      "bytes": 1088283,
+      "sha256": "bbab96c135ba560a12059f6a1c4a81ff5e76b5367cb50209944294fbf91a40e4"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3451/.coding-result.json",
+      "snapshot": "runs/HOK-3451/archive/.coding-result.json",
+      "bytes": 3704,
+      "sha256": "992998e66ff348d6aa4f3e4583b44bfb70cd57ae1ba7a59b0e79c2b351a089d0"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3451/.coding-uncommitted-output.resolved.jsonl",
+      "snapshot": "runs/HOK-3451/archive/.coding-uncommitted-output.resolved.jsonl",
+      "bytes": 711,
+      "sha256": "64fd78f3d34c0eb9012e25e2c531fb084766ba571044076739c0999b22caca8f"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3451/.head-moves.jsonl",
+      "snapshot": "runs/HOK-3451/archive/.head-moves.jsonl",
+      "bytes": 1383,
+      "sha256": "354bfc8e23d80e4f2322be94386c7d10b23a1feec9f21253f8f6579be46e0572"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3451/.initial-route.json",
+      "snapshot": "runs/HOK-3451/archive/.initial-route.json",
+      "bytes": 23990,
+      "sha256": "f1d5b9ea6134e81a3d742eac0d20cf7019d48c5a01014940717858cd6cd67646"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3451/.planning-result.json",
+      "snapshot": "runs/HOK-3451/archive/.planning-result.json",
+      "bytes": 612,
+      "sha256": "7ebc29464571b071b6f13c7d0ae1a93d6112489a4699aeb720c3e4525747f406"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3451/.post-expansion-route.json",
+      "snapshot": "runs/HOK-3451/archive/.post-expansion-route.json",
+      "bytes": 25158,
+      "sha256": "f5715f959a59ffd96671eb6d079c53c2c85fa7bee6a3b82e9aae9d41b3250bd6"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3451/.review-result.json",
+      "snapshot": "runs/HOK-3451/archive/.review-result.json",
+      "bytes": 5468,
+      "sha256": "d024121d031f1c46e7df92097c699399edec7078b69d5136e7b2ef667cd09754"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3451/.session-ownership.jsonl",
+      "snapshot": "runs/HOK-3451/archive/.session-ownership.jsonl",
+      "bytes": 4810,
+      "sha256": "2b8503509c62d6e5ffd59a021dad660df97e7e66c08b1e843b44a8d149f39e98"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3451/.terminal-history.jsonl",
+      "snapshot": "runs/HOK-3451/archive/.terminal-history.jsonl",
+      "bytes": 5719,
+      "sha256": "5b06f56386272550fe4602a25e38467e1c0db899c70e50401ffd2c79454c0070"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3451/routing.jsonl",
+      "snapshot": "runs/HOK-3451/archive/routing.jsonl",
+      "bytes": 626,
+      "sha256": "b5d89031d354303fcaf0f00fe52d6a78df5b154dc823d3e3d2321ec873d790ac"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3451/terminal-history.jsonl",
+      "snapshot": "runs/HOK-3451/archive/terminal-history.jsonl",
+      "bytes": 5719,
+      "sha256": "5b06f56386272550fe4602a25e38467e1c0db899c70e50401ffd2c79454c0070"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3451/terminal-record.json",
+      "snapshot": "runs/HOK-3451/archive/terminal-record.json",
+      "bytes": 1232,
+      "sha256": "f596c3410380f509713fb0b5a071524397bffb823227b3bfa5c731ce70b1b24e"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.challenge-intent.json",
+      "snapshot": "runs/HOK-3451/live/.challenge-intent.json",
+      "bytes": 21292,
+      "sha256": "2ee190805fe97a17c74dc6e9baa5d6151b3c8ce22471736ee2203704ace8f5b2"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.cleanup-decision.json",
+      "snapshot": "runs/HOK-3451/live/.cleanup-decision.json",
+      "bytes": 2475,
+      "sha256": "0a24178927b47d80a0e8c21d29309f2ca8df196da7632b1e8826e74cd6d17751"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.coding-failure-decision.json",
+      "snapshot": "runs/HOK-3451/live/.coding-failure-decision.json",
+      "bytes": 1397,
+      "sha256": "f91d4e567669ec0aff0bdca7b61984d07d5ffc1c51a3211dc0f3fc1854427c3a"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.coding-result.json",
+      "snapshot": "runs/HOK-3451/live/.coding-result.json",
+      "bytes": 3704,
+      "sha256": "992998e66ff348d6aa4f3e4583b44bfb70cd57ae1ba7a59b0e79c2b351a089d0"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.coding-uncommitted-output.resolved.jsonl",
+      "snapshot": "runs/HOK-3451/live/.coding-uncommitted-output.resolved.jsonl",
+      "bytes": 711,
+      "sha256": "64fd78f3d34c0eb9012e25e2c531fb084766ba571044076739c0999b22caca8f"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.condition-reconcile.jsonl",
+      "snapshot": "runs/HOK-3451/live/.condition-reconcile.jsonl",
+      "bytes": 2470,
+      "sha256": "75deb6c866742988e3e3082f73471fe3c22d35b5b24539ab638d2057db7ca964"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.cross-pr-guard-result.json",
+      "snapshot": "runs/HOK-3451/live/.cross-pr-guard-result.json",
+      "bytes": 873,
+      "sha256": "9950cc64dc0768ceddd83ec80849a6e227d46b4f195ddd4df6208f04fecbab82"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.expanded-reroute-result.json",
+      "snapshot": "runs/HOK-3451/live/.expanded-reroute-result.json",
+      "bytes": 438,
+      "sha256": "cdc2b7ba229aa5cbbc005ef7b6dd138dd1900184b094ed8ba6adbade21b9acbf"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.head-moves.jsonl",
+      "snapshot": "runs/HOK-3451/live/.head-moves.jsonl",
+      "bytes": 1383,
+      "sha256": "354bfc8e23d80e4f2322be94386c7d10b23a1feec9f21253f8f6579be46e0572"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.in-flight-touch-set-result.json",
+      "snapshot": "runs/HOK-3451/live/.in-flight-touch-set-result.json",
+      "bytes": 2702,
+      "sha256": "a42c95ad3dc2c9b53d4d5b54c5142e774caa39686514a37db5ddc8b79087352a"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.initial-route.json",
+      "snapshot": "runs/HOK-3451/live/.initial-route.json",
+      "bytes": 23990,
+      "sha256": "f1d5b9ea6134e81a3d742eac0d20cf7019d48c5a01014940717858cd6cd67646"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.native-intended-files.json",
+      "snapshot": "runs/HOK-3451/live/.native-intended-files.json",
+      "bytes": 623,
+      "sha256": "b99151df2abba478819e584cc6fb220b76cd2a31ccef1d8f9c225fc4b827d016"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.phase-config.json",
+      "snapshot": "runs/HOK-3451/live/.phase-config.json",
+      "bytes": 388,
+      "sha256": "24c77d9a28c6662a3ab3b21fe8ff9c3951d9f0803030e59c62da9cc0104a0481"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.plan-packet-hash",
+      "snapshot": "runs/HOK-3451/live/.plan-packet-hash",
+      "bytes": 276,
+      "sha256": "2a5c13e49eb4d699c676fc57ecfeacec140b8cebf8fbe68e1d55714b050db907"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.planning-result.json",
+      "snapshot": "runs/HOK-3451/live/.planning-result.json",
+      "bytes": 612,
+      "sha256": "7ebc29464571b071b6f13c7d0ae1a93d6112489a4699aeb720c3e4525747f406"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.post-expansion-route.json",
+      "snapshot": "runs/HOK-3451/live/.post-expansion-route.json",
+      "bytes": 25158,
+      "sha256": "f5715f959a59ffd96671eb6d079c53c2c85fa7bee6a3b82e9aae9d41b3250bd6"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.pr-ci-status-result.json",
+      "snapshot": "runs/HOK-3451/live/.pr-ci-status-result.json",
+      "bytes": 52115,
+      "sha256": "7a84b90ef91f35425f8b0df7a6e1e53153a90ea4827146b3475b5cde07e73eed"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.ready-result.json",
+      "snapshot": "runs/HOK-3451/live/.ready-result.json",
+      "bytes": 1628,
+      "sha256": "9266c2d1ce871fa5f75bb47321d6890becacfbc0239abb34fcce6ecaccd64912"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.ready-tend-handoff.json",
+      "snapshot": "runs/HOK-3451/live/.ready-tend-handoff.json",
+      "bytes": 328,
+      "sha256": "b18ccdf90d950f21cb0fc3b6e6744445852ba0b7b3decfeff6c4a29e3179ffee"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.retry-ready-pr-head-lag-count",
+      "snapshot": "runs/HOK-3451/live/.retry-ready-pr-head-lag-count",
+      "bytes": 2,
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.retry-ready-pr-head-lag-head",
+      "snapshot": "runs/HOK-3451/live/.retry-ready-pr-head-lag-head",
+      "bytes": 41,
+      "sha256": "9d4699d891ee6c4d67055590e3cd475e32cba6a2d984804ac89acc16db21f900"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.retry-ready-pr-head-lag-last-at",
+      "snapshot": "runs/HOK-3451/live/.retry-ready-pr-head-lag-last-at",
+      "bytes": 11,
+      "sha256": "4589565b3379b95bd5929ea54b2c5afb31a6d431c686e4bb1b7f007ed8b85baf"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.retry-stage-failure-coding-count",
+      "snapshot": "runs/HOK-3451/live/.retry-stage-failure-coding-count",
+      "bytes": 2,
+      "sha256": "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.retry-stage-failure-coding-head",
+      "snapshot": "runs/HOK-3451/live/.retry-stage-failure-coding-head",
+      "bytes": 82,
+      "sha256": "0d61799cf7ae787c0b984d398c937729be6979552490502c87eb32a9532b7b87"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.retry-stage-failure-coding-last-at",
+      "snapshot": "runs/HOK-3451/live/.retry-stage-failure-coding-last-at",
+      "bytes": 11,
+      "sha256": "951250fb7ea050aed0146c90e81e820401059e05d1f8f72839edd8ffd120371a"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.review-analysis-identity.json",
+      "snapshot": "runs/HOK-3451/live/.review-analysis-identity.json",
+      "bytes": 367,
+      "sha256": "b145e0734ae2a975a0802eb519bb02da908f0a36ffd865da03a3448b2cd82e45"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.review-result.json",
+      "snapshot": "runs/HOK-3451/live/.review-result.json",
+      "bytes": 5468,
+      "sha256": "d024121d031f1c46e7df92097c699399edec7078b69d5136e7b2ef667cd09754"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.review-scope-baseline.json",
+      "snapshot": "runs/HOK-3451/live/.review-scope-baseline.json",
+      "bytes": 1302,
+      "sha256": "723373b6ae129bba4c8bcbe0f8141aba283f6cb0aa6f8e2be012af8f2427c78c"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.session-ownership.jsonl",
+      "snapshot": "runs/HOK-3451/live/.session-ownership.jsonl",
+      "bytes": 4810,
+      "sha256": "2b8503509c62d6e5ffd59a021dad660df97e7e66c08b1e843b44a8d149f39e98"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.task-scorer-result.json",
+      "snapshot": "runs/HOK-3451/live/.task-scorer-result.json",
+      "bytes": 269,
+      "sha256": "7ad9af64c4ca6cd2603612caa9e21017399b4788981352628aa198dcdfe1edf4"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.terminal-history.jsonl",
+      "snapshot": "runs/HOK-3451/live/.terminal-history.jsonl",
+      "bytes": 5719,
+      "sha256": "5b06f56386272550fe4602a25e38467e1c0db899c70e50401ffd2c79454c0070"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/challenge-intent.json",
+      "snapshot": "runs/HOK-3451/live/challenge-intent.json",
+      "bytes": 21292,
+      "sha256": "2ee190805fe97a17c74dc6e9baa5d6151b3c8ce22471736ee2203704ace8f5b2"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/routing.jsonl",
+      "snapshot": "runs/HOK-3451/live/routing.jsonl",
+      "bytes": 626,
+      "sha256": "b5d89031d354303fcaf0f00fe52d6a78df5b154dc823d3e3d2321ec873d790ac"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/selected-task.json",
+      "snapshot": "runs/HOK-3451/live/selected-task.json",
+      "bytes": 4661,
+      "sha256": "3425fe18ee86951fab3bbec65389b3ce61836c994e21453c5797fe7ddc970515"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/task-packet.native.json",
+      "snapshot": "runs/HOK-3451/live/task-packet.native.json",
+      "bytes": 502,
+      "sha256": "11353cb14c45d5658c4b20d75345a1c2de6810198a2508a509707cf9933f3dd0"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/runs/wavemill/native-sessions/coding-HOK-3451.jsonl",
+      "snapshot": "runs/HOK-3451/native-transcripts/coding-HOK-3451.jsonl",
+      "bytes": 18213419,
+      "sha256": "81bbf3795d45136d30acd43fd2e04dfe20573109ab0aadc1925a54a1a77e204f"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/session-events/wavemill-coding-HOK-3451.jsonl",
+      "snapshot": "runs/HOK-3451/session-events/wavemill-coding-HOK-3451.jsonl",
+      "bytes": 2267503,
+      "sha256": "99b51d45c890b143cd003d39e8e0fdd0572179b420733f94a66c2521583f4999"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3449/.coding-result.json",
+      "snapshot": "runs/HOK-3449/archive/.coding-result.json",
+      "bytes": 495,
+      "sha256": "dc929abe80ff997c775135f925f284b64daa1daddf8fb66a678cf9f74c2e6169"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3449/.head-moves.jsonl",
+      "snapshot": "runs/HOK-3449/archive/.head-moves.jsonl",
+      "bytes": 1072,
+      "sha256": "7c5ae260aa89e08a8deca7edc75c2df1c8f24c1a2dafc0809c85104db863d82a"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3449/.initial-route.json",
+      "snapshot": "runs/HOK-3449/archive/.initial-route.json",
+      "bytes": 25178,
+      "sha256": "aadaca9aebce7f037aac2ce2a27dea4dd23942d7bdfb13e6d497f8c8eff675ce"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3449/.planning-result.json",
+      "snapshot": "runs/HOK-3449/archive/.planning-result.json",
+      "bytes": 605,
+      "sha256": "9b84aa69e4eeadfc55d6b6eb8000607e98c3c42b1b70b4f972bc7133b5a2af55"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3449/.post-expansion-route.json",
+      "snapshot": "runs/HOK-3449/archive/.post-expansion-route.json",
+      "bytes": 25667,
+      "sha256": "cf97a0a13de962d44ad91ce5fcb28c228fb955623a7ea7ad401464c090280d77"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3449/.review-result.json",
+      "snapshot": "runs/HOK-3449/archive/.review-result.json",
+      "bytes": 7388,
+      "sha256": "7c97e9c565621e2c358373c8b1e67385ad7e2a0e43511c51f68cad687ac90d4d"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3449/.session-ownership.jsonl",
+      "snapshot": "runs/HOK-3449/archive/.session-ownership.jsonl",
+      "bytes": 3561,
+      "sha256": "3c970e8669b229e1118d22e9e33887aad2d7b67f42ccd488e0e7e8bbbeacd7a6"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3449/.terminal-history.jsonl",
+      "snapshot": "runs/HOK-3449/archive/.terminal-history.jsonl",
+      "bytes": 6515,
+      "sha256": "afc0a582112869ffa383a2a2f2bfe73e7ff99c3b64eee7efc14435cf68d6dda5"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3449/routing.jsonl",
+      "snapshot": "runs/HOK-3449/archive/routing.jsonl",
+      "bytes": 596,
+      "sha256": "09e4c4aa565978ab13dd745eb5f90f6c4246ac2b90873e04737a46a684a02a45"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3449/terminal-history.jsonl",
+      "snapshot": "runs/HOK-3449/archive/terminal-history.jsonl",
+      "bytes": 6267,
+      "sha256": "5c7336f9dfc41b732c6b40f1148bc368e5d22d564ff47a85e36ad0c9175e57f3"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3449/terminal-record.json",
+      "snapshot": "runs/HOK-3449/archive/terminal-record.json",
+      "bytes": 1120,
+      "sha256": "75e7b6c859ef70a3c38550f6b747d10dde98684d20498870284a12e021758923"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/logs/expansion-recovery-HOK-3449.log",
+      "snapshot": "runs/HOK-3449/logs/expansion-recovery-HOK-3449.log",
+      "bytes": 8288,
+      "sha256": "e99c4d3a7c2137edcab10c569889429b9fd248acd3eb50201b7b360c858af99c"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3470/.coding-result.json",
+      "snapshot": "runs/HOK-3470/archive/.coding-result.json",
+      "bytes": 2330,
+      "sha256": "c19cbdb2703c39090dac55ba0e48241d95bf2ee5ab9de6dbdb55f7d5496fcc95"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3470/.head-moves.jsonl",
+      "snapshot": "runs/HOK-3470/archive/.head-moves.jsonl",
+      "bytes": 784,
+      "sha256": "1d82900d8dfbe28f495d6504cdc1a668edaab287c7fa1be86ad1d4a741fe2185"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3470/.initial-route.json",
+      "snapshot": "runs/HOK-3470/archive/.initial-route.json",
+      "bytes": 25137,
+      "sha256": "651dd393c315555c661ab2a2c6846df9170ec0e8c798e2f6e1a7451d5a68c780"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3470/.planning-result.json",
+      "snapshot": "runs/HOK-3470/archive/.planning-result.json",
+      "bytes": 954,
+      "sha256": "608ef522e3727d65e44d31bb36ab89e0fa23d466d3bb23b1da04529f33479203"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3470/.post-expansion-route.json",
+      "snapshot": "runs/HOK-3470/archive/.post-expansion-route.json",
+      "bytes": 25866,
+      "sha256": "686d40372411f7edc78212b9c10ac07190869f0f06ee52336b34051933daee30"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3470/.review-result.json",
+      "snapshot": "runs/HOK-3470/archive/.review-result.json",
+      "bytes": 9840,
+      "sha256": "a30f6d47f0dddbe7111354fa9b33f7471fff157aea2b5e0321e2d49c764033d4"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3470/.session-ownership.jsonl",
+      "snapshot": "runs/HOK-3470/archive/.session-ownership.jsonl",
+      "bytes": 4572,
+      "sha256": "02b91144ff042911f47196cf42a14284de867e9ea393b2612951a08ab9cd2841"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3470/.terminal-history.jsonl",
+      "snapshot": "runs/HOK-3470/archive/.terminal-history.jsonl",
+      "bytes": 4964,
+      "sha256": "81820728c6d544e474140e2217ed93abeb05db9710c573cb6b2b8a235399c880"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3470/routing.jsonl",
+      "snapshot": "runs/HOK-3470/archive/routing.jsonl",
+      "bytes": 1244,
+      "sha256": "954d94318903abe34097b8aa0da4161c51e89082c334a105f5b946c7dbecc648"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3470/terminal-history.jsonl",
+      "snapshot": "runs/HOK-3470/archive/terminal-history.jsonl",
+      "bytes": 4727,
+      "sha256": "c706ba5888e3eb045facf6282e735dc19a1c16f2ca8edc63f545ea50e0c57863"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3470/terminal-record.json",
+      "snapshot": "runs/HOK-3470/archive/terminal-record.json",
+      "bytes": 1057,
+      "sha256": "97f8390461bbf1bf02bbfc334a1cafc250596ea6f49b2bd86afaf808808a4f19"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/runs/wavemill/native-sessions/planning-HOK-3470.jsonl",
+      "snapshot": "runs/HOK-3470/native-transcripts/planning-HOK-3470.jsonl",
+      "bytes": 1753397,
+      "sha256": "f9f9076ae7989c03f8bf620a13d928c037bf78864a79b9ecca09fb4709d9344a"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/session-events/wavemill-planning-HOK-3470.jsonl",
+      "snapshot": "runs/HOK-3470/session-events/wavemill-planning-HOK-3470.jsonl",
+      "bytes": 368321,
+      "sha256": "71209d165f996fe862b95b0c5d8c036d6b113e858f6e5bbcfd088bac072cda8a"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3469/.coding-result.json",
+      "snapshot": "runs/HOK-3469/archive/.coding-result.json",
+      "bytes": 1876,
+      "sha256": "c1b368d41c9edf9ba59db178ab9168a1cceb2e9e5d0106370fd0ba41bbc339b7"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3469/.head-moves.jsonl",
+      "snapshot": "runs/HOK-3469/archive/.head-moves.jsonl",
+      "bytes": 810,
+      "sha256": "f63a02ed8f2b9fc3eae0a56900b8f7e6d38e84cf497930072a5be1fff87fc0fc"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3469/.initial-route.json",
+      "snapshot": "runs/HOK-3469/archive/.initial-route.json",
+      "bytes": 25383,
+      "sha256": "3bac6dbd7c451445610370c04604db14e5e42a5091905741f4335f8250105f06"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3469/.planning-result.json",
+      "snapshot": "runs/HOK-3469/archive/.planning-result.json",
+      "bytes": 605,
+      "sha256": "9a91c4bef287bfec91d5f55b20a1b7b653de5f7474f036b092b651f7cc1be415"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3469/.post-expansion-route.json",
+      "snapshot": "runs/HOK-3469/archive/.post-expansion-route.json",
+      "bytes": 25645,
+      "sha256": "b6b5c6016f9f0308072f286488932114955ec3a90ac78be05aa5dabab3fc543a"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3469/.review-result.json",
+      "snapshot": "runs/HOK-3469/archive/.review-result.json",
+      "bytes": 6766,
+      "sha256": "3ae1416ec8cc14217595df00c725c8aec1c4e030723343b577086ceca85ec4be"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3469/.session-ownership.jsonl",
+      "snapshot": "runs/HOK-3469/archive/.session-ownership.jsonl",
+      "bytes": 5986,
+      "sha256": "7cee43681072c6b4826890886b74b1e80fb9b4c6c919283ccbeb3baf94ab2fff"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3469/.terminal-history.jsonl",
+      "snapshot": "runs/HOK-3469/archive/.terminal-history.jsonl",
+      "bytes": 8843,
+      "sha256": "81352c69e8ee2c1c134d3c64c9a460f8d94de1db0c8676cbc5f881e788378f17"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3469/routing.jsonl",
+      "snapshot": "runs/HOK-3469/archive/routing.jsonl",
+      "bytes": 596,
+      "sha256": "e3c9b74090628533ba7547b8bfd638403081de51715e581324eef45ff46b0282"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3469/terminal-history.jsonl",
+      "snapshot": "runs/HOK-3469/archive/terminal-history.jsonl",
+      "bytes": 8595,
+      "sha256": "3417004b419409bfca6ca717878f8ea2ab33c6c9f401a10a73dbc9351ea1724a"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3469/terminal-record.json",
+      "snapshot": "runs/HOK-3469/archive/terminal-record.json",
+      "bytes": 980,
+      "sha256": "0393019552bcebdb684fdac583916c132d54f01a39e76ebc3b13ac9d08fcb345"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/logs/expansion-recovery-HOK-3469.log",
+      "snapshot": "runs/HOK-3469/logs/expansion-recovery-HOK-3469.log",
+      "bytes": 4666,
+      "sha256": "ec4b77fcebf22d68f3556e00c267b2fa0c75a0edd4d77a13c7b94edda671ee5d"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3447_c/.challenge-aborted.json",
+      "snapshot": "runs/HOK-3447_c/archive/.challenge-aborted.json",
+      "bytes": 489,
+      "sha256": "8170619744b60da36ffc79fcc0e2b34e1e1ee37c89b62807ddee34990bd05e30"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3447_c/.coding-result.json",
+      "snapshot": "runs/HOK-3447_c/archive/.coding-result.json",
+      "bytes": 1932,
+      "sha256": "5aa1984b6d33642032190e4855d82e7e3e4a1f85448e3032fdccf955caee1925"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3447_c/.initial-route.json",
+      "snapshot": "runs/HOK-3447_c/archive/.initial-route.json",
+      "bytes": 601,
+      "sha256": "ba8b5d10b4e19510ff629d16eed8aaa6de23cefbea601a695e9949b5f99409df"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3447_c/.planning-result.json",
+      "snapshot": "runs/HOK-3447_c/archive/.planning-result.json",
+      "bytes": 997,
+      "sha256": "a954b643a37b730b6c1aebf463822a09f2b8839be8c13323c6bfcf5de316d610"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3447_c/.post-expansion-route.json",
+      "snapshot": "runs/HOK-3447_c/archive/.post-expansion-route.json",
+      "bytes": 25633,
+      "sha256": "e1f9d127ca0842dd6c70550c778b39ce317b4811c9a654970b75166615c80048"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3447_c/.session-ownership.jsonl",
+      "snapshot": "runs/HOK-3447_c/archive/.session-ownership.jsonl",
+      "bytes": 1994,
+      "sha256": "36b7308482973e263c1c75871f8668d06e7b12cfc2773f2b67c9edbc05cee766"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3447_c/.terminal-history.jsonl",
+      "snapshot": "runs/HOK-3447_c/archive/.terminal-history.jsonl",
+      "bytes": 971,
+      "sha256": "3f18f5173184fb8a85cf35b449a95d65e63fbbc119478b975893a8b43ed983bd"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3447_c/routing.jsonl",
+      "snapshot": "runs/HOK-3447_c/archive/routing.jsonl",
+      "bytes": 596,
+      "sha256": "1f77b9a02bb90eeeb7281741b4220d80d7a6441a9f7f88c3849f96e0238cc209"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3447_c/terminal-history.jsonl",
+      "snapshot": "runs/HOK-3447_c/archive/terminal-history.jsonl",
+      "bytes": 971,
+      "sha256": "3f18f5173184fb8a85cf35b449a95d65e63fbbc119478b975893a8b43ed983bd"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3447_c/terminal-record.json",
+      "snapshot": "runs/HOK-3447_c/archive/terminal-record.json",
+      "bytes": 1240,
+      "sha256": "ecd2b05199a432a85914f77256187bf2bf612fc5d4b2fd8611c1865373084866"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/runs/wavemill/native-sessions/planning-HOK-3447_c.jsonl",
+      "snapshot": "runs/HOK-3447_c/native-transcripts/planning-HOK-3447_c.jsonl",
+      "bytes": 322349,
+      "sha256": "c954c254d68478a756a5596ed187d35ef7bef072c0b42756eee855bb2c2568b6"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/session-events/wavemill-planning-HOK-3447_c.jsonl",
+      "snapshot": "runs/HOK-3447_c/session-events/wavemill-planning-HOK-3447_c.jsonl",
+      "bytes": 82441,
+      "sha256": "e49cac1ef68a1fa6eb6dae85d070fef8380a37ce964271ab305d1de5944f358f"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3468/.coding-result.json",
+      "snapshot": "runs/HOK-3468/archive/.coding-result.json",
+      "bytes": 495,
+      "sha256": "cc85737a4d6612b194eb454ac36b9ed00abc7719543ac1dc23a7550d03c9ba5a"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3468/.head-moves.jsonl",
+      "snapshot": "runs/HOK-3468/archive/.head-moves.jsonl",
+      "bytes": 809,
+      "sha256": "38bad4be2f0d168be7bce46bceeea3985a89d2a3c50ce89346c9e004ec74bb3e"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3468/.initial-route.json",
+      "snapshot": "runs/HOK-3468/archive/.initial-route.json",
+      "bytes": 25257,
+      "sha256": "9451d14d43b03c30d161c8fbf60abd051613b2a23c66ca09a8feff8f440e389a"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3468/.planning-result.json",
+      "snapshot": "runs/HOK-3468/archive/.planning-result.json",
+      "bytes": 601,
+      "sha256": "863d392e5e61868b572bbf61f63254ecbdaad8d694c233e365fc3df8a7a7f409"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3468/.post-expansion-route.json",
+      "snapshot": "runs/HOK-3468/archive/.post-expansion-route.json",
+      "bytes": 25338,
+      "sha256": "d0c0a5f0f9bae6ceb9317e5bb6fd18804a1017e52bde49b5e0180ce7fc1e9810"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3468/.review-result.json",
+      "snapshot": "runs/HOK-3468/archive/.review-result.json",
+      "bytes": 8872,
+      "sha256": "7c14053409e3fa681ab5b0b517e012f8c7c912490ee58b3372f26508cc1d977f"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3468/.session-ownership.jsonl",
+      "snapshot": "runs/HOK-3468/archive/.session-ownership.jsonl",
+      "bytes": 1886,
+      "sha256": "94ce174f348f22e679e1ebe1fe9687b1020fdb88224fff6432c814c7f950e29b"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3468/.terminal-history.jsonl",
+      "snapshot": "runs/HOK-3468/archive/.terminal-history.jsonl",
+      "bytes": 4917,
+      "sha256": "5ca9f51daae038e1c2c9712b22eae42934ea843ad7a7f86ff177e310f68c31ec"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3468/routing.jsonl",
+      "snapshot": "runs/HOK-3468/archive/routing.jsonl",
+      "bytes": 600,
+      "sha256": "1a02c136d3ccade64808dcf63d5c51cab752872fd112f9cbe0d6a9a12447ea1e"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3468/terminal-history.jsonl",
+      "snapshot": "runs/HOK-3468/archive/terminal-history.jsonl",
+      "bytes": 4669,
+      "sha256": "3e813b843476b5abdbab148cda393c390faf856f03e7bd177ea1da754215784e"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3468/terminal-record.json",
+      "snapshot": "runs/HOK-3468/archive/terminal-record.json",
+      "bytes": 1022,
+      "sha256": "24bc9381fa2162bf905d18043226023d3d85ab5501ccb818190ce053ac5c3c2e"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/evals.jsonl",
+      "snapshot": "evals.jsonl",
+      "bytes": 91791634,
+      "sha256": "49749f6a426bf04d85e7287432007feeb8d46890fc8c5f3af42545370271240f"
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/reliability-records.jsonl",
+      "snapshot": "reliability-records.jsonl",
+      "bytes": 78522,
+      "sha256": "eece72d7ea79719b3cb0436b0daa6b6c66b6f8cb1e09da6aaf4472cbdcdefe3e"
+    },
+    {
+      "source": "/tmp/wavemill-monitor.sh",
+      "snapshot": "runtime/wavemill-monitor.sh",
+      "bytes": 1170627,
+      "sha256": "0dc7a7c2779f269d5f80af1945582a8bd68a9556d2e0b09f74e937f7d6f20917"
+    },
+    {
+      "source": "/tmp/wavemill-mill-status.log",
+      "snapshot": "runtime/wavemill-mill-status.log",
+      "bytes": 84095,
+      "sha256": "9e8ff5a38a53329f8bbf22d615acbf592b8ccdad75cb8e7801464dfb17150019"
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/da061914-95f5-424c-972a-df66aec8b560.jsonl",
+      "snapshot": "transcripts/92f3777547dfc82550403fbc2bd48c4e4f4dc528d1c4d15766552290993ad7c8/da061914-95f5-424c-972a-df66aec8b560.jsonl",
+      "sha256": "92f3777547dfc82550403fbc2bd48c4e4f4dc528d1c4d15766552290993ad7c8",
+      "bytes": 1408379
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/runs/HOK-3452/providers/deepseek/home/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/16ed2f8b-216f-43a5-80ae-e1dbd8bb9700.jsonl",
+      "snapshot": "transcripts/4834ab86b48074f19e878eb348a7d3f8341c5654b2f6410b78adc090468f8f04/16ed2f8b-216f-43a5-80ae-e1dbd8bb9700.jsonl",
+      "sha256": "4834ab86b48074f19e878eb348a7d3f8341c5654b2f6410b78adc090468f8f04",
+      "bytes": 6492151
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/a912b9f5-434c-438f-ad8c-c7ca1a3140e4.jsonl",
+      "snapshot": "transcripts/bc4820ca39abba4aae8cc7a7063c0844683146a6cb50d6e42f0aeeb21e912579/a912b9f5-434c-438f-ad8c-c7ca1a3140e4.jsonl",
+      "sha256": "bc4820ca39abba4aae8cc7a7063c0844683146a6cb50d6e42f0aeeb21e912579",
+      "bytes": 1017059
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/376df2e1-b8e9-40d2-9bd1-db4f56adacd2.jsonl",
+      "snapshot": "transcripts/642753e1fbdc35c35a3f6f000ec9d47a71575b43c0995ead1e7b2f3f109be512/376df2e1-b8e9-40d2-9bd1-db4f56adacd2.jsonl",
+      "sha256": "642753e1fbdc35c35a3f6f000ec9d47a71575b43c0995ead1e7b2f3f109be512",
+      "bytes": 974755
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/2fc4d07d-c033-4246-9abd-1b20420fcee1.jsonl",
+      "snapshot": "transcripts/c9d9c2bb962f3125c54c0273dbac211477e52d54d2eea84f158501718fc08ea5/2fc4d07d-c033-4246-9abd-1b20420fcee1.jsonl",
+      "sha256": "c9d9c2bb962f3125c54c0273dbac211477e52d54d2eea84f158501718fc08ea5",
+      "bytes": 1300736
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/274efcc0-91f3-4164-86cf-015ef389003d.jsonl",
+      "snapshot": "transcripts/e58603b745e809a3bb6530756d3241239ca113cb3fe22b4ca99b23cfebd63445/274efcc0-91f3-4164-86cf-015ef389003d.jsonl",
+      "sha256": "e58603b745e809a3bb6530756d3241239ca113cb3fe22b4ca99b23cfebd63445",
+      "bytes": 1041219
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/fe9b0492-7c43-431f-bb08-f73245aefa22.jsonl",
+      "snapshot": "transcripts/676e76253b92db6ea7220c24fe86cf44acbeeee6374ec846b740f2d9abbf8ef0/fe9b0492-7c43-431f-bb08-f73245aefa22.jsonl",
+      "sha256": "676e76253b92db6ea7220c24fe86cf44acbeeee6374ec846b740f2d9abbf8ef0",
+      "bytes": 1048128
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/501d52b5-c7ee-47e9-8038-938ecc29dbfc.jsonl",
+      "snapshot": "transcripts/450f0eff9f5c99a16487b243300c6c0f956745afeb5fc73c019a901d79459d97/501d52b5-c7ee-47e9-8038-938ecc29dbfc.jsonl",
+      "sha256": "450f0eff9f5c99a16487b243300c6c0f956745afeb5fc73c019a901d79459d97",
+      "bytes": 955010
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/1bf716dd-e2f1-4294-800c-8229215c306d.jsonl",
+      "snapshot": "transcripts/e875a056813e1b7ef82026cfe50ccc4d89e9e56ffd84a1d80dd4ef61242b65e1/1bf716dd-e2f1-4294-800c-8229215c306d.jsonl",
+      "sha256": "e875a056813e1b7ef82026cfe50ccc4d89e9e56ffd84a1d80dd4ef61242b65e1",
+      "bytes": 1029188
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/09913ae4-30f1-4f6d-bd17-495e06ae971b.jsonl",
+      "snapshot": "transcripts/e18b7bb95493fa4b9fe2e71d50c444f2a5606b48ba0f151a3c0408a15c18c433/09913ae4-30f1-4f6d-bd17-495e06ae971b.jsonl",
+      "sha256": "e18b7bb95493fa4b9fe2e71d50c444f2a5606b48ba0f151a3c0408a15c18c433",
+      "bytes": 1107400
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/e87e53e3-b3f3-4e3f-956e-9680c5096287.jsonl",
+      "snapshot": "transcripts/27556bae470916c2b9263841dd4880c22df558ba186e4ff7aa2a6ac526b9dafc/e87e53e3-b3f3-4e3f-956e-9680c5096287.jsonl",
+      "sha256": "27556bae470916c2b9263841dd4880c22df558ba186e4ff7aa2a6ac526b9dafc",
+      "bytes": 1216334
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/c4012d77-ce35-421d-a9f7-0b11500f37f8.jsonl",
+      "snapshot": "transcripts/12de816db294798f9f10c0d38503da5db99f569f5e0b5745410cfd1c5f3e4033/c4012d77-ce35-421d-a9f7-0b11500f37f8.jsonl",
+      "sha256": "12de816db294798f9f10c0d38503da5db99f569f5e0b5745410cfd1c5f3e4033",
+      "bytes": 1715406
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/4e10786c-c2fe-4e89-8b72-952f8a5b0950.jsonl",
+      "snapshot": "transcripts/25a9402fe3b196cde87ce49276cc3f1f64c7f30a6b5e9b5a6f1a5c16e364f640/4e10786c-c2fe-4e89-8b72-952f8a5b0950.jsonl",
+      "sha256": "25a9402fe3b196cde87ce49276cc3f1f64c7f30a6b5e9b5a6f1a5c16e364f640",
+      "bytes": 5361222
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-model-transport-llm-cli-calls-the-model-adapters-delete-its-own-copies/65ac7954-c826-4323-953a-74c4a922f75c.jsonl",
+      "snapshot": "transcripts/f69564c6bcac3c5c4d3666a441e777bc81442e5391b32095005c13d5fd93cd66/65ac7954-c826-4323-953a-74c4a922f75c.jsonl",
+      "sha256": "f69564c6bcac3c5c4d3666a441e777bc81442e5391b32095005c13d5fd93cd66",
+      "bytes": 1377898
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/runs/HOK-3460/providers/deepseek/home/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-model-transport-llm-cli-calls-the-model-adapters-delete-its-own-copies/ddc9421b-d549-4484-b8dc-3f32dceb8a17.jsonl",
+      "snapshot": "transcripts/12b63b368071e906e75894a53411acf1b788dcf8d0600d7039cf0549041bb070/ddc9421b-d549-4484-b8dc-3f32dceb8a17.jsonl",
+      "sha256": "12b63b368071e906e75894a53411acf1b788dcf8d0600d7039cf0549041bb070",
+      "bytes": 10058721
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-model-transport-llm-cli-calls-the-model-adapters-delete-its-own-copies/d44b8b21-be64-40ee-83f9-b117855db608.jsonl",
+      "snapshot": "transcripts/4a82e08beb865ba4a7d49067ce14d122df542bc983db224bf16b2ec56348d89d/d44b8b21-be64-40ee-83f9-b117855db608.jsonl",
+      "sha256": "4a82e08beb865ba4a7d49067ce14d122df542bc983db224bf16b2ec56348d89d",
+      "bytes": 1130439
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-model-transport-llm-cli-calls-the-model-adapters-delete-its-own-copies/d6e55c2d-85ac-4615-bc0c-262c4db62cd3.jsonl",
+      "snapshot": "transcripts/f400c96bbd6bf467c8700bdc03e1ccbb9278b9a7c7575463cf38f30aefa79835/d6e55c2d-85ac-4615-bc0c-262c4db62cd3.jsonl",
+      "sha256": "f400c96bbd6bf467c8700bdc03e1ccbb9278b9a7c7575463cf38f30aefa79835",
+      "bytes": 1129083
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-model-transport-llm-cli-calls-the-model-adapters-delete-its-own-copies/07aeb99f-8031-4a87-8ab0-8dbdd553cc4c.jsonl",
+      "snapshot": "transcripts/c76203669e8dd58846795a1ac5c3c8249d53d41ad15798a72ccb6518a72ba81c/07aeb99f-8031-4a87-8ab0-8dbdd553cc4c.jsonl",
+      "sha256": "c76203669e8dd58846795a1ac5c3c8249d53d41ad15798a72ccb6518a72ba81c",
+      "bytes": 1230347
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-model-transport-llm-cli-calls-the-model-adapters-delete-its-own-copies/904dbe97-c6f3-43ed-9aee-cd2ae01db39d.jsonl",
+      "snapshot": "transcripts/64cdb98b7e6f8fbd1a4ce64360fb238df25a368f5a43fc72ffe95f5117447e07/904dbe97-c6f3-43ed-9aee-cd2ae01db39d.jsonl",
+      "sha256": "64cdb98b7e6f8fbd1a4ce64360fb238df25a368f5a43fc72ffe95f5117447e07",
+      "bytes": 1386495
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-model-transport-llm-cli-calls-the-model-adapters-delete-its-own-copies/94cb2367-dbbe-4ee7-bf8c-a99fdb95ef02.jsonl",
+      "snapshot": "transcripts/4eca6dad26e0417b7808b545d6c2dcd12fdb6479220f36c5d64f27079ce83567/94cb2367-dbbe-4ee7-bf8c-a99fdb95ef02.jsonl",
+      "sha256": "4eca6dad26e0417b7808b545d6c2dcd12fdb6479220f36c5d64f27079ce83567",
+      "bytes": 1202354
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/runs/HOK-3460/providers/deepseek/home/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-model-transport-llm-cli-calls-the-model-adapters-delete-its-own-copies/eaab6f06-a3e6-4ee7-b278-2382600e39b0.jsonl",
+      "snapshot": "transcripts/ef8c9ab1927246c56c2564ec8929bf2afbbca68af2311c6e31b38672e9e952b2/eaab6f06-a3e6-4ee7-b278-2382600e39b0.jsonl",
+      "sha256": "ef8c9ab1927246c56c2564ec8929bf2afbbca68af2311c6e31b38672e9e952b2",
+      "bytes": 500721
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/3636da1a-c430-490b-89ff-c72806cd6bf5.jsonl",
+      "snapshot": "transcripts/484881569c320dde12ffdb291f54525ecdbb05eebd03555b30b7dcbf752547ab/3636da1a-c430-490b-89ff-c72806cd6bf5.jsonl",
+      "sha256": "484881569c320dde12ffdb291f54525ecdbb05eebd03555b30b7dcbf752547ab",
+      "bytes": 2016425
+    },
+    {
+      "source": "/private/tmp/hok3474-readiness-20261112/runs/HOK-3454/native-transcripts/coding-HOK-3454.jsonl",
+      "snapshot": "transcripts/f9306717508c6f3374c57a5d0b72172bffe1e53f01e75234b68820917f24dd61/coding-HOK-3454.jsonl",
+      "sha256": "f9306717508c6f3374c57a5d0b72172bffe1e53f01e75234b68820917f24dd61",
+      "bytes": 13046942
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/9a775f1b-54be-4ea8-bc5b-e17172041733.jsonl",
+      "snapshot": "transcripts/009ca91eef56251e52ce5704da183dff8d9d2f6ddb92d53509cb2d32eb4fa824/9a775f1b-54be-4ea8-bc5b-e17172041733.jsonl",
+      "sha256": "009ca91eef56251e52ce5704da183dff8d9d2f6ddb92d53509cb2d32eb4fa824",
+      "bytes": 2598490
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/3c8fce5e-170b-48ef-a316-6b2a2c9f5df8.jsonl",
+      "snapshot": "transcripts/d71424be17a3c42209ec050c2b19714e3f60948e0da793928110b734262f029d/3c8fce5e-170b-48ef-a316-6b2a2c9f5df8.jsonl",
+      "sha256": "d71424be17a3c42209ec050c2b19714e3f60948e0da793928110b734262f029d",
+      "bytes": 1262282
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/acc172fa-d93b-4d67-9791-007063270b80.jsonl",
+      "snapshot": "transcripts/03f1866115cd9141c514b6e169fd69b69c2e1c140683fb1ff57c3b000f276a02/acc172fa-d93b-4d67-9791-007063270b80.jsonl",
+      "sha256": "03f1866115cd9141c514b6e169fd69b69c2e1c140683fb1ff57c3b000f276a02",
+      "bytes": 1326117
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/72b17a38-c9c8-41a1-a83a-da43ceaef156.jsonl",
+      "snapshot": "transcripts/4d4904b36048675edec65cb6363084175a69ffa98064bd6a2bbfa82394aa214a/72b17a38-c9c8-41a1-a83a-da43ceaef156.jsonl",
+      "sha256": "4d4904b36048675edec65cb6363084175a69ffa98064bd6a2bbfa82394aa214a",
+      "bytes": 1103334
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/4c915db2-d330-4264-bcca-459a3bae1061.jsonl",
+      "snapshot": "transcripts/e7377615ee0810e625a6e45b9352176b463b0f8aa33f5623682ed18c46f55f53/4c915db2-d330-4264-bcca-459a3bae1061.jsonl",
+      "sha256": "e7377615ee0810e625a6e45b9352176b463b0f8aa33f5623682ed18c46f55f53",
+      "bytes": 1237730
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/2f5826e5-ee86-422e-b6b8-91c72844c771.jsonl",
+      "snapshot": "transcripts/bcb8c55f0e1cdf0ab11bc37f4d79624f97d45405bb0d218f135084c7d4f7ecb7/2f5826e5-ee86-422e-b6b8-91c72844c771.jsonl",
+      "sha256": "bcb8c55f0e1cdf0ab11bc37f4d79624f97d45405bb0d218f135084c7d4f7ecb7",
+      "bytes": 1095217
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/c64081d2-7da7-4417-8055-fa9c54687fcd.jsonl",
+      "snapshot": "transcripts/0d925c1aa0de0f34d8661f4907ae54adf26d8463344a22ed4423844f6938c100/c64081d2-7da7-4417-8055-fa9c54687fcd.jsonl",
+      "sha256": "0d925c1aa0de0f34d8661f4907ae54adf26d8463344a22ed4423844f6938c100",
+      "bytes": 975453
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/092b424b-26fb-4830-98ed-c84bab7e003e.jsonl",
+      "snapshot": "transcripts/f46512bd36e933e43cccc3bf992437e210158d36c287bc5875e651cac799b049/092b424b-26fb-4830-98ed-c84bab7e003e.jsonl",
+      "sha256": "f46512bd36e933e43cccc3bf992437e210158d36c287bc5875e651cac799b049",
+      "bytes": 1156540
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/47e559fc-c744-4465-b69b-0e24b6c7c7aa.jsonl",
+      "snapshot": "transcripts/251363dc11d63323ce45110ed00524867502ba46035de4a0fc4140bdfaa08c70/47e559fc-c744-4465-b69b-0e24b6c7c7aa.jsonl",
+      "sha256": "251363dc11d63323ce45110ed00524867502ba46035de4a0fc4140bdfaa08c70",
+      "bytes": 844997
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/a2a52342-89ce-41cf-afff-227d55e8a63c.jsonl",
+      "snapshot": "transcripts/3f6970e7a0a681c856f43d2007a316c6337e5286da267b6502786b3af74a9ec5/a2a52342-89ce-41cf-afff-227d55e8a63c.jsonl",
+      "sha256": "3f6970e7a0a681c856f43d2007a316c6337e5286da267b6502786b3af74a9ec5",
+      "bytes": 1144199
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/8d5840cc-5392-4fc6-938f-9e94f53c47d4.jsonl",
+      "snapshot": "transcripts/1a0e677716ec375657095dd453d0bd56b0aafaf578704f0db8fabb92d08b083b/8d5840cc-5392-4fc6-938f-9e94f53c47d4.jsonl",
+      "sha256": "1a0e677716ec375657095dd453d0bd56b0aafaf578704f0db8fabb92d08b083b",
+      "bytes": 1020944
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/cd7a02aa-c56f-4b7d-bc5e-c2460610cb4a.jsonl",
+      "snapshot": "transcripts/718b6faf29fcc764154668315f892f255702cae7e5368599af4822b03c635a01/cd7a02aa-c56f-4b7d-bc5e-c2460610cb4a.jsonl",
+      "sha256": "718b6faf29fcc764154668315f892f255702cae7e5368599af4822b03c635a01",
+      "bytes": 1169893
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/c0b471fa-2c6c-429a-9c21-a28873ed1a6d.jsonl",
+      "snapshot": "transcripts/93719231f83a6c3405ac24306ee75ccc4cf961465a0dac98668d16d43d5ffcd9/c0b471fa-2c6c-429a-9c21-a28873ed1a6d.jsonl",
+      "sha256": "93719231f83a6c3405ac24306ee75ccc4cf961465a0dac98668d16d43d5ffcd9",
+      "bytes": 1311271
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/9767aa13-c820-4672-87e1-1bc34a9eca0b.jsonl",
+      "snapshot": "transcripts/aa2366ab89f986f74b9b29da084bcd7cd11589beebaea3572f4c997952186225/9767aa13-c820-4672-87e1-1bc34a9eca0b.jsonl",
+      "sha256": "aa2366ab89f986f74b9b29da084bcd7cd11589beebaea3572f4c997952186225",
+      "bytes": 1266273
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/73986c98-b537-4a5b-85c0-ac15acb6a5fd.jsonl",
+      "snapshot": "transcripts/1f7b6245865389d182eb447b4a258c22531410123c8f38ca2475cdabaee54a92/73986c98-b537-4a5b-85c0-ac15acb6a5fd.jsonl",
+      "sha256": "1f7b6245865389d182eb447b4a258c22531410123c8f38ca2475cdabaee54a92",
+      "bytes": 1298871
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/ee2452c0-db7b-4b92-8d94-182f5f780183.jsonl",
+      "snapshot": "transcripts/b827d76ca8bce0171d5bf912bbf5ff3c87f00e9cff580d2c392b33a7de91fbd1/ee2452c0-db7b-4b92-8d94-182f5f780183.jsonl",
+      "sha256": "b827d76ca8bce0171d5bf912bbf5ff3c87f00e9cff580d2c392b33a7de91fbd1",
+      "bytes": 2811021
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/40055d73-537a-42ec-8329-e08e14e3cc44.jsonl",
+      "snapshot": "transcripts/f645c74d6ec48aa6eac244cfb917af9124408818d6302c327be4beaf00cb6b31/40055d73-537a-42ec-8329-e08e14e3cc44.jsonl",
+      "sha256": "f645c74d6ec48aa6eac244cfb917af9124408818d6302c327be4beaf00cb6b31",
+      "bytes": 1192311
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/9f73bc95-e88d-472e-a4ff-f3124aab2d1e.jsonl",
+      "snapshot": "transcripts/78f3b2812926db66f8d80d442a1c8eac35043352941f653165e9e207fddcdb77/9f73bc95-e88d-472e-a4ff-f3124aab2d1e.jsonl",
+      "sha256": "78f3b2812926db66f8d80d442a1c8eac35043352941f653165e9e207fddcdb77",
+      "bytes": 1363984
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/4bc842df-7054-47fa-9674-1b1f72525f33.jsonl",
+      "snapshot": "transcripts/3be69b39f0f3d4cc3f1e1b290408c71de3ff0348ff7122f406831d43812b0232/4bc842df-7054-47fa-9674-1b1f72525f33.jsonl",
+      "sha256": "3be69b39f0f3d4cc3f1e1b290408c71de3ff0348ff7122f406831d43812b0232",
+      "bytes": 1401190
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/a07c24fc-034e-4854-b168-fb3c6a66fe58.jsonl",
+      "snapshot": "transcripts/a8c010afb3da41ba7cbafe5e11d51f104e364967c718b36390b40a0e120b24d0/a07c24fc-034e-4854-b168-fb3c6a66fe58.jsonl",
+      "sha256": "a8c010afb3da41ba7cbafe5e11d51f104e364967c718b36390b40a0e120b24d0",
+      "bytes": 1089442
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/8109b7ca-139d-4e77-a22b-04a850d338a5.jsonl",
+      "snapshot": "transcripts/99b1b1390d4294aaa9524bac11e1264ad5b68b3d414503d9ad8986048278097e/8109b7ca-139d-4e77-a22b-04a850d338a5.jsonl",
+      "sha256": "99b1b1390d4294aaa9524bac11e1264ad5b68b3d414503d9ad8986048278097e",
+      "bytes": 1025336
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/34740e76-6d6d-46f2-928b-cdeb0dbef762.jsonl",
+      "snapshot": "transcripts/6cbb5d856dacd5c2929e1694a1a9ff1492102ea66193feef9764699947054fea/34740e76-6d6d-46f2-928b-cdeb0dbef762.jsonl",
+      "sha256": "6cbb5d856dacd5c2929e1694a1a9ff1492102ea66193feef9764699947054fea",
+      "bytes": 1079985
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/b7c148ed-23f3-4c58-90a3-307bc552f1ea.jsonl",
+      "snapshot": "transcripts/5f4799d2dc4e6563104a87f0b63349c23c75690a1cbf604671743180630730ff/b7c148ed-23f3-4c58-90a3-307bc552f1ea.jsonl",
+      "sha256": "5f4799d2dc4e6563104a87f0b63349c23c75690a1cbf604671743180630730ff",
+      "bytes": 1267794
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/d23f1414-e56a-4028-8e25-38d469e94fe7.jsonl",
+      "snapshot": "transcripts/d75a0f3cba83a6ce046ed5a579fef302e19d0b2be75e35d74e31e671b027d2bb/d23f1414-e56a-4028-8e25-38d469e94fe7.jsonl",
+      "sha256": "d75a0f3cba83a6ce046ed5a579fef302e19d0b2be75e35d74e31e671b027d2bb",
+      "bytes": 1402304
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/7d07f9b7-6e9a-4151-b2d7-83b6c36d9e56.jsonl",
+      "snapshot": "transcripts/4f69cac6899e16bd06dfe633bd4a9144ce19c8e2b9b5ff427794c02dab1ca6a3/7d07f9b7-6e9a-4151-b2d7-83b6c36d9e56.jsonl",
+      "sha256": "4f69cac6899e16bd06dfe633bd4a9144ce19c8e2b9b5ff427794c02dab1ca6a3",
+      "bytes": 1062341
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/d4046a16-79d7-4e02-a1e4-af531f9760ee.jsonl",
+      "snapshot": "transcripts/2b0c9391cc6f358f8c5f3803efdfa649772939a35e70a4a87975fb6fc30aa5b0/d4046a16-79d7-4e02-a1e4-af531f9760ee.jsonl",
+      "sha256": "2b0c9391cc6f358f8c5f3803efdfa649772939a35e70a4a87975fb6fc30aa5b0",
+      "bytes": 1306791
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/6b131d54-722c-48b5-999c-8287fb8c8ccd.jsonl",
+      "snapshot": "transcripts/a2dca96e4fa0e26088b86363be8be2629cb215841eb91f6a6291753fcd5db9cf/6b131d54-722c-48b5-999c-8287fb8c8ccd.jsonl",
+      "sha256": "a2dca96e4fa0e26088b86363be8be2629cb215841eb91f6a6291753fcd5db9cf",
+      "bytes": 1347588
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/89d57363-8f0a-4a34-92a1-3e15be230446.jsonl",
+      "snapshot": "transcripts/f442942487141d8914993e1af6d64eea88857087333b6cbf51c816be6caaebd3/89d57363-8f0a-4a34-92a1-3e15be230446.jsonl",
+      "sha256": "f442942487141d8914993e1af6d64eea88857087333b6cbf51c816be6caaebd3",
+      "bytes": 1097710
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/f0f8bb08-b951-4ed2-90a1-313f8c4f5cf1.jsonl",
+      "snapshot": "transcripts/c3da0651e68d14efa865ac6edbc8f93bcb6b8e31ee45db870e522bf00bf52732/f0f8bb08-b951-4ed2-90a1-313f8c4f5cf1.jsonl",
+      "sha256": "c3da0651e68d14efa865ac6edbc8f93bcb6b8e31ee45db870e522bf00bf52732",
+      "bytes": 1185869
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/e21e2e16-a6b7-4155-9043-814b339f5e3c.jsonl",
+      "snapshot": "transcripts/bfc9cca61211cb6fd046090aa4520f1bcca14b69584404839b5da1a20e1506b4/e21e2e16-a6b7-4155-9043-814b339f5e3c.jsonl",
+      "sha256": "bfc9cca61211cb6fd046090aa4520f1bcca14b69584404839b5da1a20e1506b4",
+      "bytes": 1217492
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/8243a58b-a2d8-4330-8e85-d179c749b1d8.jsonl",
+      "snapshot": "transcripts/72f67ea6fb7ba63fbecfa30c97eb87b6b359b9461d411146712f30af61389a9a/8243a58b-a2d8-4330-8e85-d179c749b1d8.jsonl",
+      "sha256": "72f67ea6fb7ba63fbecfa30c97eb87b6b359b9461d411146712f30af61389a9a",
+      "bytes": 1898067
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/8dc6e8e0-3f4a-4895-8889-403ce4274824.jsonl",
+      "snapshot": "transcripts/047c0c728c1c8c6c2c720f1eb6c40efea3e173de6f03ef9987281dea2a7d5cc1/8dc6e8e0-3f4a-4895-8889-403ce4274824.jsonl",
+      "sha256": "047c0c728c1c8c6c2c720f1eb6c40efea3e173de6f03ef9987281dea2a7d5cc1",
+      "bytes": 1194217
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/b04e231e-9b96-49ad-b5b9-934cf8b409fd.jsonl",
+      "snapshot": "transcripts/90605eee2abf670d0ad0e654bfcf11b628ccf7044a48550f8cef4cd114311dd1/b04e231e-9b96-49ad-b5b9-934cf8b409fd.jsonl",
+      "sha256": "90605eee2abf670d0ad0e654bfcf11b628ccf7044a48550f8cef4cd114311dd1",
+      "bytes": 1392487
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/d59e7fb1-7708-4f8a-a4b7-7a2b7c6b0236.jsonl",
+      "snapshot": "transcripts/8c0da700d21ac18431c3409613b4c98b6103ea455980bb2fe9a5347cedeee43f/d59e7fb1-7708-4f8a-a4b7-7a2b7c6b0236.jsonl",
+      "sha256": "8c0da700d21ac18431c3409613b4c98b6103ea455980bb2fe9a5347cedeee43f",
+      "bytes": 1109007
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/a26df106-f716-4aab-8e10-5455f5560fbe.jsonl",
+      "snapshot": "transcripts/4392d9c7463eb7327d273c92489d6487bfa6253a30e250a28b6c101452564c6f/a26df106-f716-4aab-8e10-5455f5560fbe.jsonl",
+      "sha256": "4392d9c7463eb7327d273c92489d6487bfa6253a30e250a28b6c101452564c6f",
+      "bytes": 1106819
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/93f12a9e-4b3b-488a-b32f-45185a40bf15.jsonl",
+      "snapshot": "transcripts/036d3a8e286c395edc25d0d454c1ee8cd39cc5abfbdb99f7c5288854cd0e4a41/93f12a9e-4b3b-488a-b32f-45185a40bf15.jsonl",
+      "sha256": "036d3a8e286c395edc25d0d454c1ee8cd39cc5abfbdb99f7c5288854cd0e4a41",
+      "bytes": 1643293
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/f3da76ef-ce52-453b-8548-6acce9b0cd6b.jsonl",
+      "snapshot": "transcripts/386be05f096eebb84bb0ba35fca3a090dd7fa9a2dab15229ee01f8ab6b13874e/f3da76ef-ce52-453b-8548-6acce9b0cd6b.jsonl",
+      "sha256": "386be05f096eebb84bb0ba35fca3a090dd7fa9a2dab15229ee01f8ab6b13874e",
+      "bytes": 1122178
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag/7dc781b5-efdb-454e-910a-0bbaabb8b272.jsonl",
+      "snapshot": "transcripts/d3c9d0b841fabde33a0d7e5316519b8f06349d5529a8feb4e20e68cc804f909c/7dc781b5-efdb-454e-910a-0bbaabb8b272.jsonl",
+      "sha256": "d3c9d0b841fabde33a0d7e5316519b8f06349d5529a8feb4e20e68cc804f909c",
+      "bytes": 3354077
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/de62c995-b873-48f4-9fef-c4513cb54d05.jsonl",
+      "snapshot": "transcripts/d087f64a47d78ade10b3f3c0864940e27fa8592610781d9d889eff541634bccd/de62c995-b873-48f4-9fef-c4513cb54d05.jsonl",
+      "sha256": "d087f64a47d78ade10b3f3c0864940e27fa8592610781d9d889eff541634bccd",
+      "bytes": 1505867
+    },
+    {
+      "source": "/private/tmp/hok3474-readiness-20261112/runs/HOK-3451/native-transcripts/coding-HOK-3451.jsonl",
+      "snapshot": "transcripts/81bbf3795d45136d30acd43fd2e04dfe20573109ab0aadc1925a54a1a77e204f/coding-HOK-3451.jsonl",
+      "sha256": "81bbf3795d45136d30acd43fd2e04dfe20573109ab0aadc1925a54a1a77e204f",
+      "bytes": 18213419
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/34bfd0fe-0ce5-4a2e-869f-0dd48b117498.jsonl",
+      "snapshot": "transcripts/c2603da65b98643a633b352b33fbabdda4a398e2d174dca6868b86d8fe7d398c/34bfd0fe-0ce5-4a2e-869f-0dd48b117498.jsonl",
+      "sha256": "c2603da65b98643a633b352b33fbabdda4a398e2d174dca6868b86d8fe7d398c",
+      "bytes": 822202
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/aefd0459-be59-4880-ac1b-439d5ed6d60f.jsonl",
+      "snapshot": "transcripts/64645c0ed62d9fb1f8d960fd784fc2909d8e41489ca1be819ef5dd645d1c6b5d/aefd0459-be59-4880-ac1b-439d5ed6d60f.jsonl",
+      "sha256": "64645c0ed62d9fb1f8d960fd784fc2909d8e41489ca1be819ef5dd645d1c6b5d",
+      "bytes": 856720
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-merge-label-write-the-reconciler-changes-only-wm-ready-and-wm-blocked/37785b71-f515-4035-ac8f-a7d387c9ffa6.jsonl",
+      "snapshot": "transcripts/c3393998666c51511e420c925632486a9cede6634e119eeeade39266c4d599d7/37785b71-f515-4035-ac8f-a7d387c9ffa6.jsonl",
+      "sha256": "c3393998666c51511e420c925632486a9cede6634e119eeeade39266c4d599d7",
+      "bytes": 1414258
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-merge-label-write-the-reconciler-changes-only-wm-ready-and-wm-blocked/0999cc3d-0d39-42e4-9e4b-535a08572463.jsonl",
+      "snapshot": "transcripts/10a65f33b05175b01f484840ba89247b45bd9257795fbdaaec9ffac5f0429d25/0999cc3d-0d39-42e4-9e4b-535a08572463.jsonl",
+      "sha256": "10a65f33b05175b01f484840ba89247b45bd9257795fbdaaec9ffac5f0429d25",
+      "bytes": 728743
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/runs/HOK-3449/providers/deepseek/home/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-merge-label-write-the-reconciler-changes-only-wm-ready-and-wm-blocked/20253379-c367-439c-bffb-7c259885a463.jsonl",
+      "snapshot": "transcripts/a0ae8ce8d61d5dae431ca800e896a075c115666536c2fd3556a5544fca53436c/20253379-c367-439c-bffb-7c259885a463.jsonl",
+      "sha256": "a0ae8ce8d61d5dae431ca800e896a075c115666536c2fd3556a5544fca53436c",
+      "bytes": 4270629
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-merge-label-write-the-reconciler-changes-only-wm-ready-and-wm-blocked/55af46d8-73bc-403c-89ee-b77513f831e1.jsonl",
+      "snapshot": "transcripts/3ca4bfd27b5eab1e3d14b2bbfaa36a0916003ca503a1b0b3ae5a59a103acddc4/55af46d8-73bc-403c-89ee-b77513f831e1.jsonl",
+      "sha256": "3ca4bfd27b5eab1e3d14b2bbfaa36a0916003ca503a1b0b3ae5a59a103acddc4",
+      "bytes": 979955
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-merge-label-write-the-reconciler-changes-only-wm-ready-and-wm-blocked/df99aac2-2f65-4754-bedb-2aebf493a1a4.jsonl",
+      "snapshot": "transcripts/4a598907682a5303fd251817a3270262792b35bcea8197cb3df9dbde47274cd5/df99aac2-2f65-4754-bedb-2aebf493a1a4.jsonl",
+      "sha256": "4a598907682a5303fd251817a3270262792b35bcea8197cb3df9dbde47274cd5",
+      "bytes": 1138975
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-merge-label-write-the-reconciler-changes-only-wm-ready-and-wm-blocked/58991883-dc74-4fbc-a525-dfb0eb557c45.jsonl",
+      "snapshot": "transcripts/9024da0b885f77cbe01ff7f91d97a710b89e3ee96fbfab3efb12578631bf710d/58991883-dc74-4fbc-a525-dfb0eb557c45.jsonl",
+      "sha256": "9024da0b885f77cbe01ff7f91d97a710b89e3ee96fbfab3efb12578631bf710d",
+      "bytes": 1306344
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-merge-label-write-the-reconciler-changes-only-wm-ready-and-wm-blocked/5903e951-4a89-4ff8-9c7e-15d4c78a4708.jsonl",
+      "snapshot": "transcripts/80cd4f7ad0fa9ffa5a030a010163a194933c19091d471a8b17fc6427427240c3/5903e951-4a89-4ff8-9c7e-15d4c78a4708.jsonl",
+      "sha256": "80cd4f7ad0fa9ffa5a030a010163a194933c19091d471a8b17fc6427427240c3",
+      "bytes": 1112133
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/runs/HOK-3449/providers/deepseek/home/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-merge-label-write-the-reconciler-changes-only-wm-ready-and-wm-blocked/57b24bfd-9ff0-48de-bc59-705a423aac64.jsonl",
+      "snapshot": "transcripts/fbc433dddde5808a1d11a8d988488059c4e28ee908c98e0e1005575c65fb7777/57b24bfd-9ff0-48de-bc59-705a423aac64.jsonl",
+      "sha256": "fbc433dddde5808a1d11a8d988488059c4e28ee908c98e0e1005575c65fb7777",
+      "bytes": 570853
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/runs/HOK-3449/providers/deepseek/home/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-one-merge-label-write-the-reconciler-changes-only-wm-ready-and-wm-blocked/7a0cc1f4-ebd0-4e69-9f3c-5851034bcd25.jsonl",
+      "snapshot": "transcripts/b9c6548a7205a0324e7e2d0b542090bf596800a40b7bef94ea525fb4a04f76b0/7a0cc1f4-ebd0-4e69-9f3c-5851034bcd25.jsonl",
+      "sha256": "b9c6548a7205a0324e7e2d0b542090bf596800a40b7bef94ea525fb4a04f76b0",
+      "bytes": 889319
+    },
+    {
+      "source": "/private/tmp/hok3474-readiness-20261112/runs/HOK-3470/native-transcripts/planning-HOK-3470.jsonl",
+      "snapshot": "transcripts/f9f9076ae7989c03f8bf620a13d928c037bf78864a79b9ecca09fb4709d9344a/planning-HOK-3470.jsonl",
+      "sha256": "f9f9076ae7989c03f8bf620a13d928c037bf78864a79b9ecca09fb4709d9344a",
+      "bytes": 1753397
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/runs/HOK-3470/providers/deepseek/home/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-consolidation-prs-must-remove-more-production-code-than-they-add/c1b0b6c3-85c7-49bb-9c55-cc1fa25b40bf.jsonl",
+      "snapshot": "transcripts/e40bf6640a883949ab5957571f3bf12c9173b57af30cfd786b3c0217adc0d432/c1b0b6c3-85c7-49bb-9c55-cc1fa25b40bf.jsonl",
+      "sha256": "e40bf6640a883949ab5957571f3bf12c9173b57af30cfd786b3c0217adc0d432",
+      "bytes": 1737834
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/runs/HOK-3470/providers/deepseek/home/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-consolidation-prs-must-remove-more-production-code-than-they-add/424d6ee6-bdbe-4141-8d03-3c0c9691ca5e.jsonl",
+      "snapshot": "transcripts/b03a6d76491c23b9011dbbd09f1205a34172004b754de4d6436f012df0fddbed/424d6ee6-bdbe-4141-8d03-3c0c9691ca5e.jsonl",
+      "sha256": "b03a6d76491c23b9011dbbd09f1205a34172004b754de4d6436f012df0fddbed",
+      "bytes": 1408836
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-consolidation-prs-must-remove-more-production-code-than-they-add/7eb8f156-16e0-4a2f-b744-d56159fe34b2.jsonl",
+      "snapshot": "transcripts/de6b019b376bb8d413966388aa90e507b38607abe62621bf88be357564411c6b/7eb8f156-16e0-4a2f-b744-d56159fe34b2.jsonl",
+      "sha256": "de6b019b376bb8d413966388aa90e507b38607abe62621bf88be357564411c6b",
+      "bytes": 1403052
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-consolidation-prs-must-remove-more-production-code-than-they-add/06b8a44c-a0cc-4481-bd45-b4fe449ede63.jsonl",
+      "snapshot": "transcripts/6fd8020b47aac724005fae1b46a44db5d5c6900d77c374b46e6da5d4a05f39cd/06b8a44c-a0cc-4481-bd45-b4fe449ede63.jsonl",
+      "sha256": "6fd8020b47aac724005fae1b46a44db5d5c6900d77c374b46e6da5d4a05f39cd",
+      "bytes": 902305
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-consolidation-prs-must-remove-more-production-code-than-they-add/b0f89b71-2ed6-4130-8e8e-9937bd5e917f.jsonl",
+      "snapshot": "transcripts/0f60c0b05f8cd520d26c823a4544a87587c8fe83eb4c59ec91bacd04a291c100/b0f89b71-2ed6-4130-8e8e-9937bd5e917f.jsonl",
+      "sha256": "0f60c0b05f8cd520d26c823a4544a87587c8fe83eb4c59ec91bacd04a291c100",
+      "bytes": 972088
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-consolidation-prs-must-remove-more-production-code-than-they-add/3eca7337-d80c-48b6-ad12-c2b8cc74103a.jsonl",
+      "snapshot": "transcripts/0f1f2f522a245b82e3a6339bca5a394818ed59ebc6174c16b4b6914d1df47181/3eca7337-d80c-48b6-ad12-c2b8cc74103a.jsonl",
+      "sha256": "0f1f2f522a245b82e3a6339bca5a394818ed59ebc6174c16b4b6914d1df47181",
+      "bytes": 974147
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-split-oversized-tasks-at-expansion-before-they-launch/a06fccc1-9f7c-4a27-b52c-93cea497edf8.jsonl",
+      "snapshot": "transcripts/5cd7081bc687a1a0897b58b5bb5a61dade02fb784614e553e5874879ce3853a6/a06fccc1-9f7c-4a27-b52c-93cea497edf8.jsonl",
+      "sha256": "5cd7081bc687a1a0897b58b5bb5a61dade02fb784614e553e5874879ce3853a6",
+      "bytes": 1466773
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-split-oversized-tasks-at-expansion-before-they-launch/093de663-e2cf-4d8b-a5ce-a406b0bafb6c.jsonl",
+      "snapshot": "transcripts/3d3b65f523bbca9fda0f40b3124c43149cf039779ef11d7d17ee8575f53d9b73/093de663-e2cf-4d8b-a5ce-a406b0bafb6c.jsonl",
+      "sha256": "3d3b65f523bbca9fda0f40b3124c43149cf039779ef11d7d17ee8575f53d9b73",
+      "bytes": 1267392
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/runs/HOK-3469/providers/deepseek/home/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-split-oversized-tasks-at-expansion-before-they-launch/89684d6d-d3b3-43ee-9a4c-20a58ea76957.jsonl",
+      "snapshot": "transcripts/92b6af9f36b45269b5fc6f58b546ec1ff7a9b543696779dc33ef48da7950795e/89684d6d-d3b3-43ee-9a4c-20a58ea76957.jsonl",
+      "sha256": "92b6af9f36b45269b5fc6f58b546ec1ff7a9b543696779dc33ef48da7950795e",
+      "bytes": 15027406
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-split-oversized-tasks-at-expansion-before-they-launch/a9edcde2-1898-4655-a9da-46add53a342a.jsonl",
+      "snapshot": "transcripts/eb4cc82871a7dd705827a20c37aa126e88c1c18a9ac7ebed2190b45457910819/a9edcde2-1898-4655-a9da-46add53a342a.jsonl",
+      "sha256": "eb4cc82871a7dd705827a20c37aa126e88c1c18a9ac7ebed2190b45457910819",
+      "bytes": 1514705
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-split-oversized-tasks-at-expansion-before-they-launch/391f7b99-2d67-4001-8e2a-9928070588a5.jsonl",
+      "snapshot": "transcripts/ae6c0d7e6a2103ef9874a9c8f7497cc58b0403b590f6561dbbe1e2af23dd86b9/391f7b99-2d67-4001-8e2a-9928070588a5.jsonl",
+      "sha256": "ae6c0d7e6a2103ef9874a9c8f7497cc58b0403b590f6561dbbe1e2af23dd86b9",
+      "bytes": 1601977
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-split-oversized-tasks-at-expansion-before-they-launch/5ae5a1d0-1cdc-4370-a9cb-b39870a497ae.jsonl",
+      "snapshot": "transcripts/540581fe5f491de5b79546884d500a942e3acf93a767c9e2f960d839c7ebd3eb/5ae5a1d0-1cdc-4370-a9cb-b39870a497ae.jsonl",
+      "sha256": "540581fe5f491de5b79546884d500a942e3acf93a767c9e2f960d839c7ebd3eb",
+      "bytes": 1559127
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-split-oversized-tasks-at-expansion-before-they-launch/7759af5c-a7c2-4972-b801-def3e797d7fe.jsonl",
+      "snapshot": "transcripts/21bde41ed4bcf35371270ad16650e5c1c6d936e17f4870a9c5e82715968907e6/7759af5c-a7c2-4972-b801-def3e797d7fe.jsonl",
+      "sha256": "21bde41ed4bcf35371270ad16650e5c1c6d936e17f4870a9c5e82715968907e6",
+      "bytes": 1586531
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-split-oversized-tasks-at-expansion-before-they-launch/b48976f4-e81b-4e42-b4b8-c0bcdeec3a3a.jsonl",
+      "snapshot": "transcripts/3b3c96418b381c1773133aaf8dcb4a2106acf9c5adcf841dad70ed3c5965cded/b48976f4-e81b-4e42-b4b8-c0bcdeec3a3a.jsonl",
+      "sha256": "3b3c96418b381c1773133aaf8dcb4a2106acf9c5adcf841dad70ed3c5965cded",
+      "bytes": 1575783
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-split-oversized-tasks-at-expansion-before-they-launch/b5428fec-14f4-4a80-a319-28d385a1f9d5.jsonl",
+      "snapshot": "transcripts/cd17b89683d9ec72a72d0e6e4218c7ab45e499badd4564595c158786b79e6a49/b5428fec-14f4-4a80-a319-28d385a1f9d5.jsonl",
+      "sha256": "cd17b89683d9ec72a72d0e6e4218c7ab45e499badd4564595c158786b79e6a49",
+      "bytes": 992317
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-split-oversized-tasks-at-expansion-before-they-launch/06177b63-0050-41a4-b631-d1786018320a.jsonl",
+      "snapshot": "transcripts/b9307fad34dd402141283c8eac6fc46dbf43d9c07296ffcd0f54cfc9d1ac4088/06177b63-0050-41a4-b631-d1786018320a.jsonl",
+      "sha256": "b9307fad34dd402141283c8eac6fc46dbf43d9c07296ffcd0f54cfc9d1ac4088",
+      "bytes": 1464153
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-split-oversized-tasks-at-expansion-before-they-launch/069f6819-00da-46bb-ad0d-953b020d59fd.jsonl",
+      "snapshot": "transcripts/a63c9ea976746ccef0f231e1d0f22e3c112b381aa821863f64e6e462315481d5/069f6819-00da-46bb-ad0d-953b020d59fd.jsonl",
+      "sha256": "a63c9ea976746ccef0f231e1d0f22e3c112b381aa821863f64e6e462315481d5",
+      "bytes": 698786
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-split-oversized-tasks-at-expansion-before-they-launch/1701e70b-2056-473b-bfcd-7b69befa92d5.jsonl",
+      "snapshot": "transcripts/4a3d13da1d694cebe1224f7c5311a8ee3f75dee7f06a4089c0711bc886603e3e/1701e70b-2056-473b-bfcd-7b69befa92d5.jsonl",
+      "sha256": "4a3d13da1d694cebe1224f7c5311a8ee3f75dee7f06a4089c0711bc886603e3e",
+      "bytes": 762155
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-split-oversized-tasks-at-expansion-before-they-launch/c799b0ae-131c-4e00-aaf0-ec1e5cbaeccb.jsonl",
+      "snapshot": "transcripts/14378b93d955ae14063a7ddec784b6521348d5cb008b11ccbe51552723fe99fd/c799b0ae-131c-4e00-aaf0-ec1e5cbaeccb.jsonl",
+      "sha256": "14378b93d955ae14063a7ddec784b6521348d5cb008b11ccbe51552723fe99fd",
+      "bytes": 1315090
+    },
+    {
+      "source": "/private/tmp/hok3474-readiness-20261112/runs/HOK-3447_c/native-transcripts/planning-HOK-3447_c.jsonl",
+      "snapshot": "transcripts/c954c254d68478a756a5596ed187d35ef7bef072c0b42756eee855bb2c2568b6/planning-HOK-3447_c.jsonl",
+      "sha256": "c954c254d68478a756a5596ed187d35ef7bef072c0b42756eee855bb2c2568b6",
+      "bytes": 322349
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-reliability-report-names-the-gate-that-held-each-stuck-task/2d575314-9a02-4073-9d66-1cce3e881374.jsonl",
+      "snapshot": "transcripts/c46337b7c9448ceb44154354fd0caafeabf4b96f86b030374905660a003f28d3/2d575314-9a02-4073-9d66-1cce3e881374.jsonl",
+      "sha256": "c46337b7c9448ceb44154354fd0caafeabf4b96f86b030374905660a003f28d3",
+      "bytes": 1669454
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/runs/HOK-3468/providers/deepseek/home/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-reliability-report-names-the-gate-that-held-each-stuck-task/8589c48e-305d-4a08-be64-8d7ea3670e89.jsonl",
+      "snapshot": "transcripts/e50481a01c9a3ea8432b189bf6cc4689ddf0939a20af8b86a6675acfec106fc7/8589c48e-305d-4a08-be64-8d7ea3670e89.jsonl",
+      "sha256": "e50481a01c9a3ea8432b189bf6cc4689ddf0939a20af8b86a6675acfec106fc7",
+      "bytes": 7500211
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-reliability-report-names-the-gate-that-held-each-stuck-task/cb1c42ed-a760-41d6-b3e7-1a1bc1e95276.jsonl",
+      "snapshot": "transcripts/be208c9354328b18fb97169818446f2b0016af8173a29c20bbbf2091bcf62a99/cb1c42ed-a760-41d6-b3e7-1a1bc1e95276.jsonl",
+      "sha256": "be208c9354328b18fb97169818446f2b0016af8173a29c20bbbf2091bcf62a99",
+      "bytes": 1030492
+    },
+    {
+      "source": "/Users/timothyogilvie/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-reliability-report-names-the-gate-that-held-each-stuck-task/cf26bf7a-67eb-4b3c-93eb-081eeeee8036.jsonl",
+      "snapshot": "transcripts/f1aae06e386e333b1a850cf3baf89094dca38543fac59f2d9f679d7725f4f89b/cf26bf7a-67eb-4b3c-93eb-081eeeee8036.jsonl",
+      "sha256": "f1aae06e386e333b1a850cf3baf89094dca38543fac59f2d9f679d7725f4f89b",
+      "bytes": 1608472
+    },
+    {
+      "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/runs/HOK-3468/providers/deepseek/home/.claude/projects/-Users-timothyogilvie-Dropbox-wavemill-worktrees-reliability-report-names-the-gate-that-held-each-stuck-task/5b058b76-2eed-46c7-afdf-6c5058c4ee60.jsonl",
+      "snapshot": "transcripts/870f2995d0583b3bd63e2ab27b8655bcf06d0edfcd94f2b38c6766d711bf6389/5b058b76-2eed-46c7-afdf-6c5058c4ee60.jsonl",
+      "sha256": "870f2995d0583b3bd63e2ab27b8655bcf06d0edfcd94f2b38c6766d711bf6389",
+      "bytes": 1110457
+    }
+  ],
+  "transcriptsCapturedAt": "2026-11-12T18:15:50.993473+00:00"
+}

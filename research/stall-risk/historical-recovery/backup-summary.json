@@ -1,0 +1,20 @@
+{
+  "backupFiles": 10,
+  "newUniqueEvalIds": 642,
+  "newDistinctIssueIds": 513,
+  "idsWithNumericCostInAnyVersion": 591,
+  "idsWithDifferentRecordVersions": 204,
+  "explicitRecordedWorktreePaths": 75,
+  "transcriptHeadersSearched": 1916,
+  "matchedTranscriptFiles": 0,
+  "tasksWithCwdCandidateTranscript": 0,
+  "sourceDateRange": [
+    "2026-02-16",
+    "2026-06-08"
+  ],
+  "goldLabels": 0,
+  "primaryCohortUnchanged": true,
+  "compressedCwdTranscriptTaskCandidates": 57,
+  "backupTaskCandidatesWith20CallsSomewhere": 57,
+  "noLaunchOrOutcomeCertification": true
+}
