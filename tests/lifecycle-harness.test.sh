@@ -349,7 +349,8 @@ harness_extract_real_functions() {
     task_inputs_prepare \
     task_inputs_demote_planning \
     ensure_task_inputs_ready \
-    planning_late_coding_complete_reconcile
+    planning_late_coding_complete_reconcile \
+    settle_already_quarantined_coding_pane
   do
     local extracted source_file
     # trim_outer_whitespace is defined only in the parent mill script;
@@ -2112,7 +2113,7 @@ printf "%s\n" "$review_win" > "$REPO_UNDER_TEST/review-window-target"
 '
   tick_review="$(harness_run_tick "$repo" "$slug" "$issue" "$review_setup")"
   check_eq "auto blocked completion review: fresh window target returned" "@8" "$(cat "$repo/review-window-target")"
-  check_contains "auto blocked completion review: replacement window created" "$(cat "$repo/tmux-review.log")" "new-window -d -t lifecycle-harness -n $issue-$slug -c $repo"
+  check_contains "auto blocked completion review: replacement window created" "$(cat "$repo/tmux-review.log")" "new-window -d -t =lifecycle-harness -n $issue-$slug -c $repo"
   check_contains "auto blocked completion review: informational lifecycle log emitted" "$(cat "$repo/review-log-output")" "intentionally quarantined after coding"
   check_not_contains "auto blocked completion review: no missing-window warning" "$(cat "$repo/review-warn-output" 2>/dev/null || true)" "missing, recreating"
   check_file_absent "auto blocked completion review: expected replacement consumed" "$repo/features/$slug/.coding-pane-expected-replacement.json"
@@ -2859,7 +2860,7 @@ printf "%s\n" "$review_win" > "$REPO_UNDER_TEST/review-window-target"
 '
   tick_review="$(harness_run_tick "$repo" "$slug" "$issue" "$review_setup")"
   check_eq "pane quarantine review: fresh window target returned" "@8" "$(cat "$repo/review-window-target")"
-  check_contains "pane quarantine review: replacement window created" "$(cat "$repo/tmux-review.log")" "new-window -d -t lifecycle-harness -n $issue-$slug -c $repo"
+  check_contains "pane quarantine review: replacement window created" "$(cat "$repo/tmux-review.log")" "new-window -d -t =lifecycle-harness -n $issue-$slug -c $repo"
   check_contains "pane quarantine review: informational lifecycle log emitted" "$(cat "$repo/review-log-output")" "intentionally quarantined after coding"
   check_not_contains "pane quarantine review: no missing-window warning" "$(cat "$repo/review-warn-output" 2>/dev/null || true)" "missing, recreating"
   check_file_absent "pane quarantine review: expected replacement consumed" "$repo/features/$slug/.coding-pane-expected-replacement.json"

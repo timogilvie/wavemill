@@ -1,0 +1,10 @@
+# shellcheck shell=bash
+# First coder stays in-flight until its tmux server is restarted. The resumed
+# launch uses the shared fake's normal completion contract.
+if [[ ! -f "$FEATURE_DIR/restart-first-coder" ]]; then
+  touch "$FEATURE_DIR/restart-first-coder"
+  echo 'coder running across planned restart'
+  sleep 300
+  return
+fi
+default_coding

@@ -342,7 +342,7 @@ else
   fail "intentional coding-pane quarantine is not distinguished from missing-window recovery"
 fi
 
-if [[ "$ENSURE_WINDOW_BLOCK" == *'tmux new-window -d -t "$session" -n "$canonical" -c "$wt_dir"'* ]] \
+if [[ "$ENSURE_WINDOW_BLOCK" == *'tmux new-window -d -t "=$session" -n "$canonical" -c "$wt_dir"'* ]] \
   && [[ "$ENSURE_WINDOW_BLOCK" == *'tmux set-option -t "$(_tmux_target_join "$session" "$target")" remain-on-exit on'* ]] \
   && [[ "$ENSURE_WINDOW_BLOCK" == *'printf '\''%s\n'\'' "$target"'* ]]; then
   pass "missing-window recovery still recreates a usable task window"
@@ -682,7 +682,7 @@ else
   fail "startup runner did not write the monitor env"
 fi
 
-if grep -q "respawn-pane -k -t startup-success:mill.0" "$MOCK_TMUX_LOG"; then
+if grep -q "respawn-pane -k -t =startup-success:mill.0" "$MOCK_TMUX_LOG"; then
   pass "startup runner hands control-pane startup off to the monitor"
 else
   fail "startup runner did not launch the monitor in the mill pane"
@@ -737,7 +737,7 @@ else
   fail "startup runner did not report resume-only startup"
 fi
 
-if grep -q "respawn-pane -k -t startup-empty:mill.0" "$MOCK_TMUX_LOG"; then
+if grep -q "respawn-pane -k -t =startup-empty:mill.0" "$MOCK_TMUX_LOG"; then
   pass "startup runner still launches the monitor for resume-only startup"
 else
   fail "startup runner did not launch the monitor for resume-only startup"
@@ -779,7 +779,7 @@ else
   fail "startup failure logging is missing from the control-pane output"
 fi
 
-if grep -q "respawn-pane -k -t startup-failure:mill.0" "$MOCK_TMUX_LOG"; then
+if grep -q "respawn-pane -k -t =startup-failure:mill.0" "$MOCK_TMUX_LOG"; then
   pass "startup runner still launches the monitor after partial startup failure"
 else
   fail "startup runner did not hand off to the monitor after partial startup failure"
