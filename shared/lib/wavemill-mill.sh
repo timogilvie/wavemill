@@ -447,7 +447,7 @@ hydrate_provider_env_from_dotenv() {
       [[ -n "$value" ]] && export "$key=$value"
     fi
     if [[ -n "$session" && -n "${!key:-}" ]]; then
-      tmux set-environment -t "$session" "$key" "${!key}" 2>/dev/null || true
+      tmux set-environment -t "$(term_session_target "$session")" "$key" "${!key}" 2>/dev/null || true
     fi
   done
 }
@@ -487,7 +487,7 @@ hold_session_sleep_assertion() {
   command -v caffeinate >/dev/null 2>&1 || return 0
 
   local server_pid
-  server_pid="$(tmux display-message -p -t "$SESSION" '#{pid}' 2>/dev/null || true)"
+  server_pid="$(tmux display-message -p -t "$(term_session_target "$SESSION")" '#{pid}' 2>/dev/null || true)"
   if [[ ! "$server_pid" =~ ^[0-9]+$ ]]; then
     log_warn "Could not resolve the tmux server pid; no sleep assertion held for '$SESSION'"
     return 0
@@ -505,9 +505,9 @@ create_tmux_session() {
   tmux_conf="$(cd "$SCRIPT_DIR/../.." && pwd)/.tmux.conf"
   next_done_script="$SCRIPT_DIR/wavemill-next-done.sh"
 
-  if tmux has-session -t "$SESSION" 2>/dev/null; then
+  if tmux has-session -t "$(term_session_target "$SESSION")" 2>/dev/null; then
     local existing_dir
-    existing_dir=$(tmux show-environment -t "$SESSION" REPO_DIR 2>/dev/null | sed 's/^REPO_DIR=//') || true
+    existing_dir=$(tmux show-environment -t "$(term_session_target "$SESSION")" REPO_DIR 2>/dev/null | sed 's/^REPO_DIR=//') || true
     if [[ -z "$existing_dir" ]]; then
       existing_dir="unknown"
     fi
@@ -520,22 +520,22 @@ create_tmux_session() {
       echo "  Override:       SESSION=${SESSION}-alt wavemill mill" >&2
       return 1
     fi
-    tmux kill-session -t "$SESSION" 2>/dev/null || true
+    tmux kill-session -t "$(term_session_target "$SESSION")" 2>/dev/null || true
   fi
 
   tmux -f "$tmux_conf" new-session -d -s "$SESSION" -c "$REPO_DIR" -n "$WAVEMILL_WINDOW_MILL"
   # Prevent mill panes from being destroyed if their process crashes.
   # Without this, a dashboard crash collapses the entire control layout.
-  tmux set-option -t "$SESSION:$WAVEMILL_WINDOW_MILL" remain-on-exit on 2>/dev/null || true
+  tmux set-option -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL" remain-on-exit on 2>/dev/null || true
   hold_session_sleep_assertion
-  tmux set-environment -t "$SESSION" REPO_DIR "$REPO_DIR"
-  tmux set-environment -t "$SESSION" WAVEMILL_MILL_ACTIVE "$REPO_DIR"
+  tmux set-environment -t "$(term_session_target "$SESSION")" REPO_DIR "$REPO_DIR"
+  tmux set-environment -t "$(term_session_target "$SESSION")" WAVEMILL_MILL_ACTIVE "$REPO_DIR"
   hydrate_provider_env_from_dotenv "$REPO_DIR" "$SESSION"
-  [[ -n "${WAVEMILL_NO_PROGRESS:-}" ]] && tmux set-environment -t "$SESSION" WAVEMILL_NO_PROGRESS "$WAVEMILL_NO_PROGRESS"
+  [[ -n "${WAVEMILL_NO_PROGRESS:-}" ]] && tmux set-environment -t "$(term_session_target "$SESSION")" WAVEMILL_NO_PROGRESS "$WAVEMILL_NO_PROGRESS"
   if [[ -x "$next_done_script" ]]; then
     tmux bind-key -T prefix N run-shell "WAVEMILL_SESSION='#{session_name}' '$next_done_script'"
   fi
-  tmux send-keys -t "$SESSION:$WAVEMILL_WINDOW_MILL" "echo 'Mill window for $SESSION'" C-m
+  tmux send-keys -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL" "echo 'Mill window for $SESSION'" C-m
 }
 
 # Write the launch plan JSON for startup runner consumption.
@@ -2751,7 +2751,7 @@ create_tmux_session
 
 printf -v STARTUP_CMD '%q %q' "$STARTUP_RUNNER" "$LAUNCH_PLAN_FILE"
 STARTUP_CMD="/opt/homebrew/bin/bash $STARTUP_CMD"
-tmux respawn-pane -k -t "$SESSION:$WAVEMILL_WINDOW_MILL.0" "$STARTUP_CMD"
+tmux respawn-pane -k -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL.0" "$STARTUP_CMD"
 
 
 # Now attach to the session
@@ -2763,7 +2763,7 @@ log "info" "  Or: touch $STATE_DIR/.stop-loop"
 echo ""
 sleep 1
 set +e
-tmux attach -t "$SESSION"
+tmux attach -t "$(term_session_target "$SESSION")"
 attach_rc=$?
 set -e
 

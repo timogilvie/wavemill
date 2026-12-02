@@ -519,8 +519,8 @@ cleanup_dashboard_pane() {
   _AUX_PANES_CLEANED=1
 
   for pane in 1 2; do
-    tmux list-panes -t "$SESSION:$WAVEMILL_WINDOW_MILL.$pane" >/dev/null 2>&1 || continue
-    tmux kill-pane -t "$SESSION:$WAVEMILL_WINDOW_MILL.$pane" >/dev/null 2>&1 || true
+    tmux list-panes -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL.$pane" >/dev/null 2>&1 || continue
+    tmux kill-pane -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL.$pane" >/dev/null 2>&1 || true
   done
 }
 trap cleanup_dashboard_pane EXIT INT TERM
@@ -534,7 +534,7 @@ quit_and_kill_session() {
   if [[ -n "${TMUX:-}" ]]; then
     # Use exec to replace current process with tmux kill-session
     # This prevents "session destroyed" message and provides clean exit
-    exec tmux kill-session -t "$SESSION"
+    exec tmux kill-session -t "$(term_session_target "$SESSION")"
   else
     # Not in tmux (e.g., testing or direct execution) - exit normally
     exit 0
@@ -9380,10 +9380,10 @@ resolve_phase_model() {
 # Ensure a tmux window exists, creating it if missing (e.g. after monitor restart).
 _ensure_window_exists() {
   local session="$1" win="$2" wt_dir="$3"
-  if ! tmux list-windows -t "$session" -F '#{window_name}' 2>/dev/null | grep -qxF "$win"; then
+  if ! tmux list-windows -t "$(term_session_target "$session")" -F '#{window_name}' 2>/dev/null | grep -qxF "$win"; then
     log_warn "  Window $win missing, recreating..."
-    tmux new-window -d -t "$session" -n "$win" -c "$wt_dir" 2>/dev/null || true
-    tmux set-option -t "$session:$win" remain-on-exit on 2>/dev/null || true
+    tmux new-window -d -t "$(term_session_target "$session")" -n "$win" -c "$wt_dir" 2>/dev/null || true
+    tmux set-option -t "$(term_session_target "$session"):$win" remain-on-exit on 2>/dev/null || true
     sleep 1
   fi
 }
@@ -9622,8 +9622,8 @@ _ensure_task_window_exists() {
   else
     log_warn "  Window $canonical missing, recreating..." >&2
   fi
-  tmux new-window -d -t "$session" -n "$canonical" -c "$wt_dir" 2>/dev/null || new_window_rc=$?
-  target="$(tmux display-message -p -t "$session:$canonical" '#{window_id}' 2>/dev/null || true)"
+  tmux new-window -d -t "$(term_session_target "$session")" -n "$canonical" -c "$wt_dir" 2>/dev/null || new_window_rc=$?
+  target="$(tmux display-message -p -t "$(term_session_target "$session"):$canonical" '#{window_id}' 2>/dev/null || true)"
   [[ -n "$target" ]] || target="$canonical"
   tmux set-option -t "$(_tmux_target_join "$session" "$target")" remain-on-exit on 2>/dev/null || true
   if [[ "$expected_replacement" == "true" && "$new_window_rc" -eq 0 ]]; then
@@ -9762,8 +9762,8 @@ monitor_recreate_missing_task_window() {
   bounded_retry_increment "$feature_dir" "window-recreate" "$wrec_head" >/dev/null
 
   log "status" "⚠ $issue → Window disappeared during $phase phase, recreating..."
-  tmux new-window -d -t "$SESSION" -n "$win" -c "$wt_dir" 2>/dev/null || true
-  win_target="$(tmux display-message -p -t "$SESSION:$win" '#{window_id}' 2>/dev/null || true)"
+  tmux new-window -d -t "$(term_session_target "$SESSION")" -n "$win" -c "$wt_dir" 2>/dev/null || true
+  win_target="$(tmux display-message -p -t "$(term_session_target "$SESSION"):$win" '#{window_id}' 2>/dev/null || true)"
   [[ -n "$win_target" ]] || win_target="$win"
   persist_task_window_id "$issue" "$win_target"
   win_target="$(_tmux_target_join "$SESSION" "$win_target" 2>/dev/null || printf '%s:%s\n' "$SESSION" "$win_target")"
@@ -10436,8 +10436,8 @@ EOF
   target="$(_tmux_task_window_target "$SESSION" "$issue" "$slug" "${STATE_FILE:-}" "$wt_dir" 2>/dev/null || true)"
   if [[ -z "$target" ]]; then
     log "status" "⚡ $issue → Restoring review window (PR #$pr)"
-    tmux new-window -d -t "$SESSION" -n "$win" -c "$wt_dir" 2>/dev/null || return 1
-    target="$(tmux display-message -p -t "$SESSION:$win" '#{window_id}' 2>/dev/null || true)"
+    tmux new-window -d -t "$(term_session_target "$SESSION")" -n "$win" -c "$wt_dir" 2>/dev/null || return 1
+    target="$(tmux display-message -p -t "$(term_session_target "$SESSION"):$win" '#{window_id}' 2>/dev/null || true)"
     [[ -n "$target" ]] || target="$win"
     tmux set-option -t "$(_tmux_target_join "$SESSION" "$target")" remain-on-exit on 2>/dev/null || true
     restored_window="true"
@@ -14039,7 +14039,7 @@ trap 'WAVEMILL_WAKE_PENDING=1' USR2
 # no-op in the writer.
 if [[ -n "${SESSION:-}" ]] && command -v tmux >/dev/null 2>&1; then
   WAVEMILL_MONITOR_PID=$$
-  tmux set-environment -t "$SESSION" WAVEMILL_MONITOR_PID "$WAVEMILL_MONITOR_PID" 2>/dev/null || true
+  tmux set-environment -t "$(term_session_target "$SESSION")" WAVEMILL_MONITOR_PID "$WAVEMILL_MONITOR_PID" 2>/dev/null || true
   export WAVEMILL_MONITOR_PID
 fi
 
@@ -19349,8 +19349,8 @@ EOF
   # Create tmux window
   local win="$issue-$slug"
   local win_target
-  tmux new-window -d -t "$SESSION" -n "$win" -c "$wt_dir"
-  win_target="$(tmux display-message -p -t "$SESSION:$win" '#{window_id}' 2>/dev/null || true)"
+  tmux new-window -d -t "$(term_session_target "$SESSION")" -n "$win" -c "$wt_dir"
+  win_target="$(tmux display-message -p -t "$(term_session_target "$SESSION"):$win" '#{window_id}' 2>/dev/null || true)"
   [[ -n "$win_target" ]] || win_target="$win"
   persist_task_window_id "$issue" "$win_target"
   # Prevent window destruction if the pane shell exits (e.g. from a stray Ctrl-D).
@@ -23313,7 +23313,7 @@ classify_control_pane_input_path() {
 }
 
 probe_control_pane_input_path() {
-  tmux display-message -p -t "$SESSION:$WAVEMILL_WINDOW_MILL.0" \
+  tmux display-message -p -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL.0" \
     '#{pane_id} #{pane_pid} #{pane_current_command} #{pane_start_command}'
 }
 
@@ -23325,7 +23325,7 @@ recover_control_pane_input_path() {
     return 1
   }
 
-  tmux respawn-pane -k -t "$SESSION:$WAVEMILL_WINDOW_MILL.0" "$monitor_cmd" 2>/dev/null || {
+  tmux respawn-pane -k -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL.0" "$monitor_cmd" 2>/dev/null || {
     log_warn "Control pane recovery failed. Append 'quit' to $cmd_file to exit safely."
     return 1
   }
@@ -23340,7 +23340,7 @@ check_mill_pane_health() {
   LAST_DASHBOARD_HEALTH_CHECK=$now
 
   local pane_count
-  pane_count=$(tmux list-panes -t "$SESSION:$WAVEMILL_WINDOW_MILL" -F '#{pane_index}' 2>/dev/null | wc -l | tr -d ' ')
+  pane_count=$(tmux list-panes -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL" -F '#{pane_index}' 2>/dev/null | wc -l | tr -d ' ')
 
   # If panes were destroyed (layout collapsed), rebuild from scratch.
   if (( pane_count < 3 )); then
@@ -23354,24 +23354,24 @@ check_mill_pane_health() {
       # horizontal split at 50%. Do NOT use -b: it would insert the new pane
       # before the target and renumber the live monitor, causing the later
       # respawn-pane on .1 and .2 to replace the monitor itself.
-      tmux split-window -t "$SESSION:$WAVEMILL_WINDOW_MILL.0" -v -p 65 "exec bash" 2>/dev/null || true
-      tmux split-window -t "$SESSION:$WAVEMILL_WINDOW_MILL.0" -h -f -p 50 "exec bash" 2>/dev/null || true
+      tmux split-window -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL.0" -v -p 65 "exec bash" 2>/dev/null || true
+      tmux split-window -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL.0" -h -f -p 50 "exec bash" 2>/dev/null || true
     elif (( pane_count == 2 )); then
       # Two panes — add the missing one
-      tmux split-window -t "$SESSION:$WAVEMILL_WINDOW_MILL.0" -v -p 65 "exec bash" 2>/dev/null || true
+      tmux split-window -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL.0" -v -p 65 "exec bash" 2>/dev/null || true
     fi
 
     # Re-count after splits
-    pane_count=$(tmux list-panes -t "$SESSION:$WAVEMILL_WINDOW_MILL" -F '#{pane_index}' 2>/dev/null | wc -l | tr -d ' ')
+    pane_count=$(tmux list-panes -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL" -F '#{pane_index}' 2>/dev/null | wc -l | tr -d ' ')
     if (( pane_count >= 3 )); then
       # Respawn dashboard (pane 1) and log (pane 2)
-      tmux respawn-pane -k -t "$SESSION:$WAVEMILL_WINDOW_MILL.1" "'$status_script' '$SESSION' '$WORKTREE_ROOT' '$STATE_FILE'" 2>/dev/null || true
-      tmux respawn-pane -k -t "$SESSION:$WAVEMILL_WINDOW_MILL.2" "bash -c \"clear && printf 'Wavemill Status Log\\n\\n' && tail -n 200 -f '$STATUS_LOG_FILE'\"" 2>/dev/null || true
+      tmux respawn-pane -k -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL.1" "'$status_script' '$SESSION' '$WORKTREE_ROOT' '$STATE_FILE'" 2>/dev/null || true
+      tmux respawn-pane -k -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL.2" "bash -c \"clear && printf 'Wavemill Status Log\\n\\n' && tail -n 200 -f '$STATUS_LOG_FILE'\"" 2>/dev/null || true
       # Update dashboard PID
       sleep 0.3
       local new_pid
-      new_pid=$(tmux list-panes -t "$SESSION:$WAVEMILL_WINDOW_MILL.1" -F '#{pane_pid}' 2>/dev/null || true)
-      [[ -n "$new_pid" ]] && tmux set-environment -t "$SESSION" WAVEMILL_DASHBOARD_PID "$new_pid" 2>/dev/null || true
+      new_pid=$(tmux list-panes -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL.1" -F '#{pane_pid}' 2>/dev/null || true)
+      [[ -n "$new_pid" ]] && tmux set-environment -t "$(term_session_target "$SESSION")" WAVEMILL_DASHBOARD_PID "$new_pid" 2>/dev/null || true
       log "status" "Control panes rebuilt successfully"
     else
       log_warn "Failed to rebuild mill panes (got $pane_count)"
@@ -23381,7 +23381,7 @@ check_mill_pane_health() {
 
   # All 3 panes exist — check for dead ones and respawn in place.
   local dead_panes
-  dead_panes=$(tmux list-panes -t "$SESSION:$WAVEMILL_WINDOW_MILL" -F '#{pane_index} #{pane_dead}' 2>/dev/null || true)
+  dead_panes=$(tmux list-panes -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL" -F '#{pane_index} #{pane_dead}' 2>/dev/null || true)
 
   while IFS=' ' read -r idx is_dead; do
     [[ "$is_dead" == "1" ]] || continue
@@ -23389,16 +23389,16 @@ check_mill_pane_health() {
       1)
         log_warn "Dashboard pane (control.1) is dead. Respawning..."
         local status_script="$LIB_DIR/wavemill-status.sh"
-        tmux respawn-pane -t "$SESSION:$WAVEMILL_WINDOW_MILL.1" "'$status_script' '$SESSION' '$WORKTREE_ROOT' '$STATE_FILE'" 2>/dev/null || true
+        tmux respawn-pane -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL.1" "'$status_script' '$SESSION' '$WORKTREE_ROOT' '$STATE_FILE'" 2>/dev/null || true
         sleep 0.3
         local new_pid
-        new_pid=$(tmux list-panes -t "$SESSION:$WAVEMILL_WINDOW_MILL.1" -F '#{pane_pid}' 2>/dev/null || true)
-        [[ -n "$new_pid" ]] && tmux set-environment -t "$SESSION" WAVEMILL_DASHBOARD_PID "$new_pid" 2>/dev/null || true
+        new_pid=$(tmux list-panes -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL.1" -F '#{pane_pid}' 2>/dev/null || true)
+        [[ -n "$new_pid" ]] && tmux set-environment -t "$(term_session_target "$SESSION")" WAVEMILL_DASHBOARD_PID "$new_pid" 2>/dev/null || true
         log "status" "Dashboard pane respawned"
         ;;
       2)
         log_warn "Log pane (control.2) is dead. Respawning..."
-        tmux respawn-pane -t "$SESSION:$WAVEMILL_WINDOW_MILL.2" "bash -c \"clear && printf 'Wavemill Status Log\\n\\n' && tail -n 200 -f '$STATUS_LOG_FILE'\"" 2>/dev/null || true
+        tmux respawn-pane -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_MILL.2" "bash -c \"clear && printf 'Wavemill Status Log\\n\\n' && tail -n 200 -f '$STATUS_LOG_FILE'\"" 2>/dev/null || true
         log "status" "Log pane respawned"
         ;;
     esac
@@ -23506,7 +23506,7 @@ backstage_restart_backoff_seconds() {
 }
 
 probe_backstage_panes() {
-  tmux list-panes -t "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE" \
+  tmux list-panes -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_BACKSTAGE" \
     -F '#{pane_id}	#{pane_title}	#{pane_dead}	#{pane_current_command}	#{pane_start_command}'
 }
 
@@ -23681,7 +23681,7 @@ restart_backstage_tend_loop() {
   IFS=$'\t' read -r new_pane action _killed <<< "$result"
   [[ -n "$new_pane" ]] || return 1
   wavemill_capture_tend_pane_output "$new_pane" "$SESSION" "$REPO_DIR"
-  tmux select-layout -t "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE" main-vertical >/dev/null 2>&1 || true
+  tmux select-layout -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_BACKSTAGE" main-vertical >/dev/null 2>&1 || true
   printf '%s\n' "$new_pane"
 }
 
@@ -23774,9 +23774,9 @@ restart_backstage_observer_loop() {
   observer_cmd="$(wavemill_build_observer_loop_command "$SESSION" "$REPO_DIR" "$TOOLS_DIR" "$observer_interval" "$observer_max_log_lines" "$observer_service_mode")"
   # HOK-3094: in an observer-only session (tend off) nothing else keeps the
   # backstage window alive, so recreate it with the observer as its first pane.
-  if ! tmux list-panes -t "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE" -F '#{pane_id}' >/dev/null 2>&1; then
-    tmux new-window -d -t "$SESSION" -n "$WAVEMILL_WINDOW_BACKSTAGE" -c "$REPO_DIR" "$observer_cmd" >/dev/null 2>&1 || return 1
-    new_pane="$(tmux display-message -p -t "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE.0" '#{pane_id}' 2>/dev/null || true)"
+  if ! tmux list-panes -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_BACKSTAGE" -F '#{pane_id}' >/dev/null 2>&1; then
+    tmux new-window -d -t "$(term_session_target "$SESSION")" -n "$WAVEMILL_WINDOW_BACKSTAGE" -c "$REPO_DIR" "$observer_cmd" >/dev/null 2>&1 || return 1
+    new_pane="$(tmux display-message -p -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_BACKSTAGE.0" '#{pane_id}' 2>/dev/null || true)"
     [[ -n "$new_pane" ]] || return 1
     wavemill_set_tmux_pane_title "$new_pane" "$WAVEMILL_BACKSTAGE_OBSERVER_PANE_TITLE"
     printf '%s\n' "$new_pane"
@@ -23786,7 +23786,7 @@ restart_backstage_observer_loop() {
   IFS=$'\t' read -r new_pane action _killed <<< "$result"
   [[ -n "$new_pane" ]] || return 1
   if [[ "$action" == "created" ]]; then
-    tmux select-layout -t "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE" tiled >/dev/null 2>&1 || true
+    tmux select-layout -t "$(term_session_target "$SESSION"):$WAVEMILL_WINDOW_BACKSTAGE" tiled >/dev/null 2>&1 || true
   fi
   printf '%s\n' "$new_pane"
 }

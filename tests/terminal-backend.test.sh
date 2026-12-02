@@ -78,22 +78,22 @@ if term_has rex-only; then fail "term_has rejects unknown capability" "returned 
 
 assert_argv "new_session" "[new-session][-d][-s][wm][-n][control][-c][/repo][bash][-l]" -- \
   term_new_session wm --window control --cwd /repo -- bash -l
-assert_argv "new_window" "[new-window][-d][-t][wm][-n][HOK-1-x][-c][/wt][-P][-F][#{window_id}][claude]" -- \
+assert_argv "new_window" "[new-window][-d][-t][=wm][-n][HOK-1-x][-c][/wt][-P][-F][#{window_id}][claude]" -- \
   term_new_window wm HOK-1-x --cwd /wt --print-handle -- claude
 assert_argv "split" "[split-window][-t][wm:0][-h][-f][-p][30][-c][/wt][-P][-F][#{pane_id}][bash]" -- \
   term_split wm:0 --horizontal --full --percent 30 --cwd /wt --print-handle -- bash
 assert_argv "list_sessions" "[list-sessions][-F][#{session_name}]" -- term_list_sessions
-assert_argv "list_windows" "[list-windows][-t][wm][-F][#{window_id}|#{window_name}]" -- term_list_windows wm
+assert_argv "list_windows" "[list-windows][-t][=wm][-F][#{window_id}|#{window_name}]" -- term_list_windows wm
 assert_argv "list_panes all" "[list-panes][-a][-F][#{pane_id}]" -- term_list_panes --all
 assert_argv "list_panes target" "[list-panes][-t][@3][-F][#{pane_id}]" -- term_list_panes @3
-assert_argv "kill_session" "[kill-session][-t][wm]" -- term_kill_session wm
+assert_argv "kill_session" "[kill-session][-t][=wm]" -- term_kill_session wm
 assert_argv "kill_window" "[kill-window][-t][@3]" -- term_kill_window @3
 assert_argv "kill_pane" "[kill-pane][-t][%7]" -- term_kill_pane %7
 assert_argv "respawn" "[respawn-pane][-k][-t][@3][-c][/wt][claude]" -- term_respawn @3 --kill --cwd /wt -- claude
 
-[[ "$(term_window_handle wm 1)" == "wm:1" ]] && pass "window_handle joins a bare window name" || fail "window_handle joins a bare window name" "$(term_window_handle wm 1)"
+[[ "$(term_window_handle wm 1)" == "=wm:1" ]] && pass "window_handle joins a bare window name" || fail "window_handle joins a bare window name" "$(term_window_handle wm 1)"
 [[ "$(term_window_handle wm @42)" == "@42" ]] && pass "window_handle passes a window id through" || fail "window_handle passes a window id through" "$(term_window_handle wm @42)"
-[[ "$(term_window_handle wm other:2)" == "other:2" ]] && pass "window_handle passes a qualified handle through" || fail "window_handle passes a qualified handle through" "$(term_window_handle wm other:2)"
+[[ "$(term_window_handle wm other:2)" == "=other:2" ]] && pass "window_handle passes a qualified handle through" || fail "window_handle passes a qualified handle through" "$(term_window_handle wm other:2)"
 if term_window_handle wm "" >/dev/null; then fail "window_handle rejects an empty window" "returned 0"; else pass "window_handle rejects an empty window"; fi
 
 assert_argv "window_exists" "[display-message][-p][-t][@3][#{session_name}]" -- term_window_exists wm @3
@@ -143,16 +143,16 @@ assert_argv "send_key requires a key" "" -- term_send_key @3
 
 # ── attach ───────────────────────────────────────────────────────────────────
 
-assert_argv "attach" "[attach][-t][wm]" -- term_attach wm
+assert_argv "attach" "[attach][-t][=wm]" -- term_attach wm
 assert_argv "refresh_client" "[refresh-client][-S]" -- term_refresh_client
 assert_argv "set_title" "[select-pane][-t][@3][-T][HOK-1 coding]" -- term_set_title @3 "HOK-1 coding"
 
 # ── session-env ──────────────────────────────────────────────────────────────
 
-assert_argv "session_env_get name" "[show-environment][-t][wm][WAVEMILL_DASHBOARD_PID]" -- \
+assert_argv "session_env_get name" "[show-environment][-t][=wm][WAVEMILL_DASHBOARD_PID]" -- \
   term_session_env_get wm WAVEMILL_DASHBOARD_PID
-assert_argv "session_env_get all" "[show-environment][-t][wm]" -- term_session_env_get wm
-assert_argv "session_env_set" "[set-environment][-t][wm][WAVEMILL_DASHBOARD_PID][123]" -- \
+assert_argv "session_env_get all" "[show-environment][-t][=wm]" -- term_session_env_get wm
+assert_argv "session_env_set" "[set-environment][-t][=wm][WAVEMILL_DASHBOARD_PID][123]" -- \
   term_session_env_set wm WAVEMILL_DASHBOARD_PID 123
 reset_stub; TMUX_STDOUT="WAVEMILL_DASHBOARD_PID=123"
 [[ "$(term_session_env_get wm WAVEMILL_DASHBOARD_PID)" == "123" ]] && pass "session_env_get prints the value" || fail "session_env_get prints the value" "$(term_session_env_get wm WAVEMILL_DASHBOARD_PID)"
@@ -183,7 +183,7 @@ assert_argv "tmux_socket_path" "[display-message][-p][-t][@3][#{socket_path}]" -
 
 assert_argv "legacy _tmux_window_target_exists" "[display-message][-p][-t][@3][#{session_name}]" -- \
   _tmux_window_target_exists wm @3
-[[ "$(_tmux_target_join wm 1)" == "wm:1" ]] && pass "legacy _tmux_target_join" || fail "legacy _tmux_target_join" "$(_tmux_target_join wm 1)"
+[[ "$(_tmux_target_join wm 1)" == "=wm:1" ]] && pass "legacy _tmux_target_join" || fail "legacy _tmux_target_join" "$(_tmux_target_join wm 1)"
 assert_argv "legacy wavemill_set_tmux_pane_title" "[select-pane][-t][@3][-T][t]" -- wavemill_set_tmux_pane_title @3 t
 
 # Task window resolution: the recorded windowId wins when it is live.

@@ -875,7 +875,7 @@ test('gather: a launcher agent-exit record is agentExited, phase- and attempt-sc
 // protects: the launched slot itself reports dead (term_is_dead on the
 // recorded window handle) becoming the exit fact — never a pane descendant
 // count — while the probe stays bounded to a disposition gather that knows a
-// launch time, and a missing/replaced handle never reads as an exit.
+// launch time; only a confirmed missing window, not a failed probe, is an exit.
 test("gather: term_is_dead on the task row's recorded windowId is agentExited", () => {
   const tmp = mkdtempSync(join(tmpdir(), 'task-progress-exit-'));
   const calls: string[][] = [];
@@ -963,7 +963,32 @@ test("gather: term_is_dead on the task row's recorded windowId is agentExited", 
       task: { windowId: '@gone' } as never,
       agentExitSince: '2026-11-05T12:03:00Z',
     });
-    assert.equal(missing.agentExited, null, 'a missing window is not an exit');
+    assert.equal(missing.agentExited, null, 'an unreadable session is not an exit');
+
+    setTerminalExecForTest({
+      sync(args) {
+        if (args[0] === 'list-windows') return { ok: true, stdout: '@0|mill\n' };
+        return { ok: false, stdout: '' };
+      },
+      async async(args) { return this.sync(args); },
+    });
+    const absent = gatherTaskProgressInputs({
+      issue: 'TEST-3426', session: 'sess', featureDir,
+      task: { windowId: '@gone' } as never,
+      agentExitSince: '2026-11-05T12:03:00Z',
+    });
+    assert.equal(absent.agentExited?.source, 'terminal-backend', 'a confirmed absent launched window is an exit');
+    const unlaunched = gatherTaskProgressInputs({
+      issue: 'TEST-3426', session: 'sess', featureDir,
+      task: { windowId: '@gone' } as never, agentExitSince: null,
+    });
+    assert.equal(unlaunched.agentExited, null);
+    const replacement = gatherTaskProgressInputs({
+      issue: 'TEST-3426', session: 'sess', featureDir,
+      task: { windowId: '@gone' } as never, panePid: process.pid,
+      agentExitSince: '2026-11-05T12:03:00Z',
+    });
+    assert.equal(replacement.agentExited, null, 'a resolved replacement pane prevents a false exit');
   } finally {
     setTerminalExecForTest(null);
     rmSync(tmp, { recursive: true, force: true });

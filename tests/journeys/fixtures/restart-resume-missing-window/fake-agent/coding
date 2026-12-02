@@ -1,0 +1,8 @@
+# shellcheck shell=bash
+if [[ -f "$FEATURE_DIR/restart-coder-started" ]]; then
+  default_coding
+  return
+fi
+touch "$FEATURE_DIR/restart-coder-started"
+# Remain in flight until the old tmux server is stopped.
+exec sleep 300

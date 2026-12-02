@@ -24,7 +24,7 @@
  * derived from a RECORDED exit: a HOK-3359 controller-termination record, the
  * launcher's `agent-exit` record (the launcher is the agent process's parent
  * and the only surface that sees a hard-killed agent's exit), or the task
- * row's recorded `windowId` slot reporting dead (`term_is_dead`) — never from
+ * row's recorded `windowId` slot reporting dead or confirmed absent — never from
  * `agentProcessLive`. Stage dispositions settle on it; the descendant count
  * remains only the HOK-3374 background-work input and a diagnostic.
  * `terminalIdle` keeps its existing pane-count fast path and is not an exit
@@ -83,7 +83,7 @@ import {
 } from './session-ownership.ts';
 import { codexSessionsRoot, resolveCodexLaunchNonces } from './codex-rollout-resolver.ts';
 import { resolveProjectsDirs } from './wavemill-session-paths.ts';
-import { termIsDead } from './terminal-backend.ts';
+import { termIsDead, termWindowMissing } from './terminal-backend.ts';
 import type { TaskRecord } from './workflow-state.ts';
 
 // ── Hook contract ────────────────────────────────────────────────────────────
@@ -207,8 +207,8 @@ export interface BlockingPrompt {
  * - `launcher` — the launcher's `agent-exit` record (the agent process's
  *   parent observed its exit status: the only surface that sees a hard-killed
  *   agent, whose harness never writes an idle hook).
- * - `terminal-backend` — `term_is_dead` on the task row's recorded
- *   `windowId` slot (the task window's pane has no running process).
+ * - `terminal-backend` — the recorded window is dead or confirmed absent
+ *   from its readable session after a known launch.
  */
 export type AgentExitedSource = 'terminal-backend' | 'controller-termination' | 'launcher';
 
@@ -1835,13 +1835,15 @@ export function gatherTaskProgressInputs(opts: TaskProgressGatherOptions): TaskP
   // (up to 3s): only the stage-disposition gather, which already talks to the
   // terminal backend, passes `agentExitSince`, so the HOK-3206 hot-pass paths
   // (dashboard, monitor tick) never pay for it. `since === null` means no agent
-  // of this stage was launched, so a dead slot is not an exit of one. A stale
-  // handle (a reaped or recreated window id) is unreadable, and
-  // `termIsDead` reports `null` for an unreadable target — never `true` — so a
-  // replaced window cannot fake an exit.
+  // of this stage was launched, so a dead or absent slot is not its exit.
+  // A failed pane probe is unknown unless a readable session listing confirms
+  // the recorded window is absent. A resolved pane suppresses absence so a
+  // stale window ID cannot override a live replacement.
   const slotDead = typeof opts.agentExitSince === 'string' && opts.agentExitSince.length > 0
     && !controllerTerminationAt && !launcherExitAt
-    && !!windowId && termIsDead(windowId, { timeoutMs: 3000 }) === true;
+    && !!windowId && (termIsDead(windowId, { timeoutMs: 3000 }) === true
+      || (opts.panePid == null && windowId.startsWith('@')
+        && termWindowMissing(session, windowId, { timeoutMs: 3000 }) === true));
   const agentExited: AgentExitedFact | null = controllerTerminationAt
     ? { at: controllerTerminationAt, source: 'controller-termination' }
     : launcherExitAt

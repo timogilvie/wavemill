@@ -60,6 +60,7 @@ extract_function "$MILL_SCRIPT" hydrate_provider_env_from_dotenv >> "$FUNCS_FILE
 extract_function "$MILL_SCRIPT" create_tmux_session >> "$FUNCS_FILE"
 extract_function "$MILL_SCRIPT" hold_session_sleep_assertion >> "$FUNCS_FILE"
 extract_function "$MILL_SCRIPT" mill_sleep_preflight_warning >> "$FUNCS_FILE"
+source "$REPO_DIR/shared/lib/terminal-backend.sh"
 source "$FUNCS_FILE"
 
 # Host platform stubs (HOK-3174). Default to a non-macOS host so the
@@ -101,7 +102,11 @@ tmux() {
   fi
   case "${1:-}" in
     has-session)
-      [[ "$TMUX_HAS_SESSION" == "1" ]]
+      if [[ "${TMUX_PREFIX_ONLY:-0}" == 1 ]]; then
+        [[ "${3:-}" == collide ]]
+      else
+        [[ "$TMUX_HAS_SESSION" == "1" ]]
+      fi
       ;;
     show-environment)
       if [[ -n "${TMUX_EXISTING_REPO:-}" ]]; then
@@ -144,6 +149,14 @@ assert_contains "mismatch includes kill command" "$output" "tmux kill-session -t
 assert_contains "mismatch includes override command" "$output" "SESSION=collide-alt wavemill mill"
 assert_not_contains "mismatch does not kill foreign session" "$(cat "$TMUX_LOG")" "kill-session"
 
+# A foreign prefix match is not the session requested by the mill.
+: > "$TMUX_LOG"
+TMUX_PREFIX_ONLY=1
+create_tmux_session >/dev/null 2>&1 || { echo "FAIL: prefix session blocked startup"; exit 1; }
+assert_contains "startup probes exact session" "$(cat "$TMUX_LOG")" "has-session -t =collide"
+assert_not_contains "prefix session is not killed" "$(cat "$TMUX_LOG")" "kill-session"
+TMUX_PREFIX_ONLY=0
+
 : > "$TMUX_LOG"
 TMUX_EXISTING_REPO=""
 
@@ -175,7 +188,7 @@ create_tmux_session >/dev/null
 assert_contains \
   "new session exports OPENROUTER_API_KEY from root .env" \
   "$(cat "$TMUX_LOG")" \
-  "set-environment -t collide OPENROUTER_API_KEY sk-openrouter-from-dotenv"
+  "set-environment -t =collide OPENROUTER_API_KEY sk-openrouter-from-dotenv"
 
 echo "PASS: create_tmux_session rejects foreign sessions and hydrates provider env"
 
@@ -188,7 +201,7 @@ UNAME_S="Darwin"
 create_tmux_session >/dev/null
 wait 2>/dev/null || true
 assert_contains "macOS binds caffeinate to the tmux server pid" "$(cat "$CAFFEINATE_LOG")" "caffeinate -i -s -w 4242"
-assert_contains "server pid resolved from the session" "$(cat "$TMUX_LOG")" "display-message -p -t collide #{pid}"
+assert_contains "server pid resolved from the session" "$(cat "$TMUX_LOG")" "display-message -p -t =collide #{pid}"
 held_lines="$(grep -c 'Holding sleep assertion' "$MILL_LOG" || true)"
 if [[ "$held_lines" != "1" ]]; then
   echo "FAIL: expected exactly one held-assertion log line, got $held_lines"
