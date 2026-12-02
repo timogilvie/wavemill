@@ -130,7 +130,7 @@ ATTACH_BLOCK=$(awk '
   /Session ended\. Run/ { in_block=0 }
 ' "$LIB_DIR/wavemill-mill.sh")
 if grep -q 'set +e' <<< "$ATTACH_BLOCK" \
-  && grep -q 'tmux attach -t "$SESSION"' <<< "$ATTACH_BLOCK" \
+  && grep -q 'tmux attach -t "=$SESSION"' <<< "$ATTACH_BLOCK" \
   && grep -q 'attach_rc=$?' <<< "$ATTACH_BLOCK" \
   && grep -q 'set -e' <<< "$ATTACH_BLOCK"; then
   pass "launcher handles non-zero tmux attach during normal shutdown"
