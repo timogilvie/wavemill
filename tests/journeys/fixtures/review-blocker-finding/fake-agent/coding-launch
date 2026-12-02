@@ -1,0 +1,4 @@
+# shellcheck shell=bash
+printf '%s phase=coding issue=%s relaunch=%s obligations=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" \
+  "$([[ -f "$FEATURE_DIR/.journey-review-count" ]] && echo yes || echo no)" \
+  "$(jq -c '[.obligations[]?.id]' "$FEATURE_DIR/.review-blocker-obligations.json" 2>/dev/null || echo '[]')" >> "$FAKE_AGENT_LOG"
