@@ -246,12 +246,20 @@ queue_health_record_failure() {
   local exit_code="$6" signal="${7:-}" cancellation_owner="$8"
   local stdout_excerpt="${9:-}" stderr_excerpt="${10:-}" input_snapshot="${11:-}"
 
+  local started_ms="${12:-}" ended_ms="${13:-}" duration_ms="${14:-0}"
   local health_file
   health_file="$(queue_health_file_path)" || return 1
   queue_health_init || return 1
 
   local now timestamp
   timestamp="$(date -u +'%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || echo '')"
+
+  local started_iso="$timestamp" ended_iso="$timestamp"
+  if [[ "$started_ms" =~ ^[0-9]+$ && "$ended_ms" =~ ^[0-9]+$ ]]; then
+    started_iso="$(date -u -d "@$((started_ms / 1000))" +'%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || date -u -r "$((started_ms / 1000))" +'%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || echo "$timestamp")"
+    ended_iso="$(date -u -d "@$((ended_ms / 1000))" +'%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || date -u -r "$((ended_ms / 1000))" +'%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || echo "$timestamp")"
+  fi
+  [[ "$duration_ms" =~ ^[0-9]+$ ]] || duration_ms=0
 
   # Read current state to compute backoff and episode
   local current_health episode_started_at failure_count backoff_secs next_retry_at
@@ -312,9 +320,9 @@ queue_health_record_failure() {
       pid: (if $pid == "unknown" then null else ($pid | tonumber) end),
       pgid: (if $pgid == "unknown" then null else ($pgid | tonumber) end),
       timeoutSeconds: (if $timeout_secs == "unknown" then null else ($timeout_secs | tonumber) end),
-      startedAt: $now,
-      endedAt: $now,
-      durationMs: 0,
+      startedAt: $started_iso,
+      endedAt: $ended_iso,
+      durationMs: $duration_ms,
       exitCode: ($exit_code | tonumber),
       signal: (if $signal == "" or $signal == "null" then null else ($signal | tonumber) end),
       cancellationOwner: (if $cancellation_owner == "unknown" then null else $cancellation_owner end)
@@ -340,6 +348,7 @@ queue_health_record_failure() {
   if declare -f state_mutate &>/dev/null; then
     state_mutate "$health_file" "$filter" \
       --arg now "$timestamp" \
+      --arg started_iso "$started_iso" --arg ended_iso "$ended_iso" --argjson duration_ms "$duration_ms" \
       --arg reason "$reason" \
       --arg step "$step" \
       --arg pid "$pid" \
@@ -361,6 +370,7 @@ queue_health_record_failure() {
     # Fallback: direct jq update
     jq "$filter" \
       --arg now "$timestamp" \
+      --arg started_iso "$started_iso" --arg ended_iso "$ended_iso" --argjson duration_ms "$duration_ms" \
       --arg reason "$reason" \
       --arg step "$step" \
       --arg pid "$pid" \
@@ -471,12 +481,23 @@ queue_alert_projection_read() {
 # fallback banner is the `queue-health` free attention item in the inbox
 # (HOK-3423, shared/lib/attention.ts) instead.
 queue_inference_degraded_banner() {
-  local projection status summary
+  local projection status summary started epoch now age
   projection="$(queue_alert_projection_read 2>/dev/null || echo 'null')"
   [[ "$projection" != "null" && -n "$projection" ]] || return 0
   status="$(printf '%s' "$projection" | jq -r '.status // "unknown"' 2>/dev/null || echo 'unknown')"
-  [[ "$status" == "degraded-inference" ]] || return 0
+  [[ "$status" == "degraded-inference" || "$status" == "degraded-planner" ]] || return 0
   summary="$(printf '%s' "$projection" | jq -r '.summary // ""' 2>/dev/null || echo '')"
   [[ -n "$summary" ]] || return 0
+  # Stamped projections are snapshots; refresh the age as the pane repaints.
+  started="$(printf '%s' "$projection" | jq -r '.episode.startedAt // empty')"
+  local started_bsd="${started%Z}"
+  started_bsd="${started_bsd%%.*}Z"
+  epoch="$(date -u -d "$started" +%s 2>/dev/null || date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$started_bsd" +%s 2>/dev/null || true)"
+  now="$(date +%s)"
+  if [[ "$epoch" =~ ^[0-9]+$ && "$now" =~ ^[0-9]+$ ]]; then
+    age=$(( (now - epoch) / 60 )); (( age < 0 )) && age=0
+    summary="${summary% · degraded for *}"
+    summary+=" · degraded for ${age}m"
+  fi
   printf '%s' "$summary"
 }

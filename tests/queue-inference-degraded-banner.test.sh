@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # HOK-3179: smoke test for queue_inference_degraded_banner.
-# When queue-health.json reports degraded / inference_unavailable, the picker
-# banner is a one-line string; otherwise it is empty.
+# The picker shows a one-line banner for planner and inference outages.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -58,12 +57,13 @@ JSON
 banner="$(queue_inference_degraded_banner)"
 check_equals "healthy status → empty banner" "" "$banner"
 
-# Degraded with another reason: banner is empty.
+# A planner timeout shows the reason and elapsed outage time.
 cat > "$STATE_DIR/queue-health.json" <<'JSON'
-{"schemaVersion":1,"status":"degraded","degradationReason":"timeout"}
+{"schemaVersion":1,"status":"degraded","degradationReason":"timeout","episodeStartedAt":"2026-10-08T12:43:00Z"}
 JSON
 banner="$(queue_inference_degraded_banner)"
-check_equals "non-inference degradation → empty banner" "" "$banner"
+check_matches "planner timeout → degradation and age banner" \
+  'Queue planner degraded \(timeout\).*degraded for [0-9]+m' "$banner"
 
 # HOK-3314: the banner now reads from the stamped `.currentAlertProjection`
 # summary. A fresh queue-health.json without a projection block falls back
