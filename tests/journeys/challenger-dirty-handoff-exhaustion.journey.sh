@@ -123,7 +123,7 @@ challenger_worktree_exists() {
 # lines after `remove_task_state`; polling the state file alone can observe
 # the row gone before that log has reached STATUS_LOG_FILE, which turns the
 # subsequent cleanup-path assertion into a flake. Gating on both pins the
-# wait to the end of the function.
+# wait to the end of the function. (HOK-3543)
 challenger_reaped() {
   ! jq -e --arg c "$CHALLENGER" '.tasks[$c] != null' "$STATE_FILE" >/dev/null 2>&1 \
     && [[ "$(mill_log_count "$CHALLENGER: Complete (aborted challenge cleanup)")" -ge 1 ]]

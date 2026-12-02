@@ -67,7 +67,9 @@ gh state file (`$FAKE_GH_STATE`):
 
 Agent: put a bash snippet at `$FAKE_AGENT_SCRIPT_DIR/<phase>` (planning, coding,
 review) to replace that phase's default behaviour — e.g. exit with a dirty
-tree, never write `.coding-complete`, report review blockers.
+tree, never write `.coding-complete`, report review blockers. An optional
+`<phase>-launch` snippet captures launch-time evidence before the fake agent
+records its session and waits for launch verification.
 
 Helper-call env vars for `bin/claude`:
 
