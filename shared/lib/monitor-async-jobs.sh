@@ -236,9 +236,11 @@ _async_check_retry_gate() {
 CROSS_PR_GUARD_RESULT_MARKER=".cross-pr-guard-result.json"
 CROSS_PR_GUARD_JOB_BUCKET="cross-pr-guard-job"
 
-# Tip of the compare base the guard diffs against; part of the result's key
-# (a base that moved can merge a PR the head now reverts).
-_cross_pr_guard_base_sha() {
+# Tip of the origin-first compare base a check diffs against, or empty when it
+# does not resolve; part of the result's key for the cross-PR guard (a base
+# that moved can merge a PR the head now reverts) and the in-flight touch set
+# (a base that moved changes the merge base, HOK-3533).
+_async_check_base_sha() {
   local wt_dir="$1" base_branch="${2-}" ref
   [[ -n "$base_branch" ]] || { printf '\n'; return 0; }
   ref="$(wavemill_base_compare_ref "$base_branch")"
@@ -301,7 +303,7 @@ ready_cross_pr_revert_gate() {
     cross_pr_revert_gate_allows_merge "$issue" "$state_dir" "$wt_dir" "$pr_number" "$base_branch"
     return $?
   fi
-  base_sha="$(_cross_pr_guard_base_sha "$wt_dir" "$base_branch")"
+  base_sha="$(_async_check_base_sha "$wt_dir" "$base_branch")"
   marker="$state_dir/$CROSS_PR_GUARD_RESULT_MARKER"
 
   # Consume a verdict only for this exact head and base tip.
@@ -966,15 +968,6 @@ IN_FLIGHT_TOUCH_SET_JOB_BUCKET="in-flight-touch-set-job"
 IN_FLIGHT_TOUCH_SET_PREDICTED_KEY="predicted-v1"
 IN_FLIGHT_TOUCH_SET_ACTUAL_KEY_PREFIX="branch-own-v2"
 
-# _in_flight_touch_set_base_sha <wt_dir> <base_branch>
-# Tip of the origin-first compare ref, or empty when it does not resolve.
-_in_flight_touch_set_base_sha() {
-  local wt_dir="$1" base_branch="${2-}" ref
-  [[ -n "$base_branch" ]] || { printf '\n'; return 0; }
-  ref="$(wavemill_base_compare_ref "$base_branch")"
-  git -C "$wt_dir" rev-parse --verify -q "${ref}^{commit}" 2>/dev/null || printf '\n'
-}
-
 in_flight_touch_set_job_run() {
   local issue="$1" wt_dir="$2" state_dir="$3" head_sha="$4" base_branch="$5" phase="${6:-}" feature_dir="${7:-}"
   local base_sha="${8:-}" cache_key="${9:-}"
@@ -992,7 +985,7 @@ in_flight_touch_set_job_run() {
     return 0
   fi
   if [[ -n "$base_sha" ]]; then
-    base_after="$(_in_flight_touch_set_base_sha "$wt_dir" "$base_branch")"
+    base_after="$(_async_check_base_sha "$wt_dir" "$base_branch")"
     if [[ "$base_after" != "$base_sha" ]]; then
       echo "in-flight-touch-set: base moved ${base_sha:0:7} -> ${base_after:0:7} during run; discarding verdict"
       return 0
@@ -1035,7 +1028,7 @@ in_flight_touch_set_gate() {
   if [[ "$phase" == "planning" ]]; then
     cache_key="$IN_FLIGHT_TOUCH_SET_PREDICTED_KEY"
   else
-    base_sha="$(_in_flight_touch_set_base_sha "$wt_dir" "$base_branch")"
+    base_sha="$(_async_check_base_sha "$wt_dir" "$base_branch")"
     if [[ -z "$base_sha" ]]; then
       monitor_async_job_stat in-flight-touch-set unavailable
       echo '[]'
