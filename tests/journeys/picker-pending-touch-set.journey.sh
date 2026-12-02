@@ -12,6 +12,9 @@ fi
 ISSUE="JRN-1"
 JOURNEY_MAX_PARALLEL=2
 journey_init picker-pending-touch-set
+# A failed background refresh must not prevent the independent picker plan.
+source "$JOURNEY_INSTALL_DIR/shared/lib/queue-health.sh"
+queue_health_record_failure timeout plan_queue_failed 100 100 5 143 "" queue_plan_timeout "" "timeout" ""
 fakes_linear_add_issue "$ISSUE" "Add journey output file" Todo
 fakes_linear_add_issue JRN-2 "Leave a second task in the backlog" Todo
 journey_write_monitor_env
@@ -45,6 +48,8 @@ printf 'WAVEMILL_WORKFLOW_DECISIONS_FILE=%q\n' "$workflow_decisions" >> "$MONITO
 journey_start_monitor
 journey_set_tick_budget 60
 journey_wait_until "$ISSUE" 5 "backlog offers task" journey_backlog_offers "$ISSUE"
+queue_outage_visible() { grep -q 'Queue planner degraded' "$JOURNEY_TMP/logs/monitor.out" 2>/dev/null; }
+journey_wait_until "$ISSUE" 5 "planner outage is visible on picker" queue_outage_visible
 workflow_visible() { grep -q 'workflow: direct (90%)' "$JOURNEY_TMP/logs/monitor.out" 2>/dev/null; }
 journey_wait_until "$ISSUE" 5 "workflow proposal appears in picker" workflow_visible
 journey_command "w"

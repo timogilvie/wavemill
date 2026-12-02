@@ -396,6 +396,7 @@ describe('deriveQueueAlertProjection (HOK-3314)', () => {
     assert.equal(projection.episode?.consecutiveFailedAttempts, 3);
     assert.equal(projection.episode?.severity, 'medium');
     assert.equal(projection.episode?.startedAt, '2026-10-22T13:00:00.000Z');
+    assert.match(projection.summary, /degraded for 63m/);
   });
 });
 
