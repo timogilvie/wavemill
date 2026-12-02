@@ -85,6 +85,7 @@ FUNCTIONS_FILE="$TEST_TMP/queue-planner-policy-funcs.sh"
   extract_function "$MONITOR_BODY" "run_queue_planner_with_policy"
   echo
   extract_function "$MONITOR_BODY" "build_queue_plan_once"
+  extract_function "$MONITOR_BODY" "maybe_launch_queue_inference_refresh"
 } > "$FUNCTIONS_FILE"
 
 # shellcheck source=../shared/lib/wavemill-common.sh
@@ -224,10 +225,33 @@ export -f npx 2>/dev/null || true
 printf '{}\n' > "$STATE_DIR/queue-health.json"
 backlog_json='[{"identifier":"HOK-1","title":"Ready task","labels":{"nodes":[]},"state":{"name":"Todo"}}]'
 built_plan="$(PROJECT_NAME="stdin-policy-test" TOOLS_DIR="$TEST_TMP/tools" build_queue_plan_once "$backlog_json")"
+npx() { sleep 2; }
+export -f npx 2>/dev/null || true
+before_health="$(cat "$STATE_DIR/queue-health.json")"
+PROJECT_NAME="stdin-policy-test" TOOLS_DIR="$TEST_TMP/tools" QUEUE_PICKER_TIMEOUT_SECS=1 build_queue_plan_once "$backlog_json" >/dev/null || true
+check_eq "picker timeout leaves queue health untouched" "$before_health" "$(cat "$STATE_DIR/queue-health.json")"
 unset -f npx
 check_eq "build_queue_plan_once returns the plan" "HOK-1" "$(printf '%s' "$built_plan" | jq -r '.availableNow[0]')"
 check_eq "build_queue_plan_once does not degrade queue-health from inference" "null" "$(jq -r '.degradationReason' "$STATE_DIR/queue-health.json")"
 check_eq "no stray wavemill-queue-inference tmpfiles after picker call" "" "$(find "$TMPDIR" -maxdepth 1 -name 'wavemill-queue-inference.*' -print 2>/dev/null)"
+
+# The expensive background refresh honors queue-health backoff.
+queue_health_should_skip_attempt() { return 0; }
+QUEUE_INFERENCE_REFRESH_PID=""
+LAST_QUEUE_INFERENCE_REFRESH=0
+QUEUE_INFERENCE_REFRESH_TTL=180
+PROJECT_NAME=stdin-policy-test TOOLS_DIR="$REPO_DIR/tools" maybe_launch_queue_inference_refresh "$backlog_json"
+check_eq "background refresh is skipped during backoff" "" "$QUEUE_INFERENCE_REFRESH_PID"
+unset -f queue_health_should_skip_attempt
+
+# Exercise the real no-inference planner with the incident-sized backlog.
+# The production budget is 20 seconds; reserve five seconds of margin.
+node -e 'console.log(JSON.stringify(Array.from({length:20},(_,i)=>({id:`HOK-${i+1}`,title:`Task ${i+1}`,description:"",labels:[],priority:2,blocks:i<3?[`HOK-${i+2}`]:[],dependsOn:i>0&&i<4?[`HOK-${i}`]:[]}))))' > "$TEST_TMP/timing-input.json"
+if run_queue_planner_with_policy "node --import tsx '$REPO_DIR/tools/plan-queue.ts' --stdin --json --no-infer" 15 "" "" false < "$TEST_TMP/timing-input.json" > "$TEST_TMP/timing-output.json"; then
+  check_eq "20-task planner returns a plan within margin" "array" "$(jq -r '.availableNow | type' "$TEST_TMP/timing-output.json")"
+else
+  fail "20-task planner completes within 15 seconds"
+fi
 
 echo ""
 echo "--- Results: $PASS passed, $FAIL failed ---"
