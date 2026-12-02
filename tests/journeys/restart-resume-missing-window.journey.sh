@@ -26,8 +26,9 @@ monitor_pgid="$(ps -o pgid= -p "$JOURNEY_MONITOR_PID" | tr -d ' ')"
 kill -KILL -- "-$monitor_pgid" 2>/dev/null || true
 wait "$JOURNEY_MONITOR_PID" 2>/dev/null || true
 JOURNEY_MONITOR_PID=""
-tmux kill-server
-fakes_start_world_host "$SESSION" "$REPO_DIR" mill
+feature_dir="$(journey_feature_dir "$ISSUE")"
+target="$(term_task_window_target "$SESSION" "$ISSUE" "$(basename "$feature_dir")" "$STATE_FILE" "$(dirname "$(dirname "$feature_dir")")")"
+tmux kill-window -t "$target"
 journey_start_monitor
 restart_tick="$(journey_tick)"
 recovery_launch_requested() { [[ "$(grep -c "Launching coding phase for $ISSUE" "$JOURNEY_TMP/logs/status.log" 2>/dev/null || true)" -ge 2 ]]; }
