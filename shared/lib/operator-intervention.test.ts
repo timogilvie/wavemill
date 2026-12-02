@@ -168,6 +168,13 @@ describe('classifyOperatorTouch (HOK-3455)', () => {
     assert.equal(classifyOperatorTouch({ kind: 'state-edit' }).class, 'R');
   });
 
+  it('classifies an automatic plan approval as automation and any other as an approval', () => {
+    // protects: HOK-3471 — the mill approving its own plan is not a person acting.
+    assert.deepEqual(classifyOperatorTouch({ kind: 'plan-approval', approver: 'automatic' }), { attribution: 'automation', class: 'L' });
+    assert.deepEqual(classifyOperatorTouch({ kind: 'plan-approval', approver: 'human' }), { attribution: 'approval', class: 'L' });
+    assert.deepEqual(classifyOperatorTouch({ kind: 'plan-approval' }), { attribution: 'approval', class: 'L' });
+  });
+
   it('extracts the eval detector name', () => {
     assert.equal(evalDetectorName('[manual_edit] abc: x'), 'manual_edit');
     assert.equal(evalDetectorName('review_comment'), 'review_comment');

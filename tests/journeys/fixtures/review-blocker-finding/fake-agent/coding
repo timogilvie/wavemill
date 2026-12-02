@@ -1,0 +1,3 @@
+# shellcheck shell=bash
+# Perform the usual coding contract after recording launch evidence.
+default_coding

@@ -328,6 +328,32 @@ describe('deriveAttentionItems — conditions expire items without a clear call'
     assert.deepEqual(byTask((await project()).items, 'HOK-1'), []);
   });
 
+  it('holds no approve-plan item for a plan the mill approved automatically, and keeps one for a stale binding', async () => {
+    // protects: HOK-3471 — an auto-approved plan must not page a person, while
+    // an automatic record bound to an older packet suppresses nothing.
+    seedWorld();
+    const fd = join(worktrees, 'plan-awaiting', 'features', 'plan-awaiting');
+    const packet = '# Task packet\nDo the thing.\n';
+    const automatic = {
+      packetHash: sha256(packet), packetKind: 'single', source: 'preparation',
+      approvedAt: '2026-11-05T11:00:00Z', approver: 'automatic', packetDigest: sha256(packet), rule: { id: 'low-risk-v1' },
+    };
+    write(fd, '.plan-packet-hash', automatic);
+    assert.deepEqual(byTask((await project()).items, 'HOK-1'), []);
+
+    // A human-approved record of a plan still awaiting_user keeps today's item.
+    write(fd, '.plan-packet-hash', { ...automatic, approver: 'human' });
+    assert.equal(byTask((await project()).items, 'HOK-1').length, 1);
+
+    // An automatic record for an older packet: the regenerated packet has no
+    // current binding, so the existing gate rules (no item) still apply and
+    // a re-bound request is not suppressed.
+    write(fd, '.plan-packet-hash', { ...automatic, packetHash: sha256('older'), packetDigest: sha256('older') });
+    assert.deepEqual(byTask((await project()).items, 'HOK-1'), []);
+    write(fd, '.plan-packet-hash', { packetHash: sha256(packet), packetKind: 'single', source: 'preparation' });
+    assert.equal(byTask((await project()).items, 'HOK-1').length, 1);
+  });
+
   it('drops an escalation item once the reconciler has expired its marker (new head)', async () => {
     // protects: the inbox holding an escalation after HOK-3172 expired it —
     // the next projection simply finds no marker.
@@ -476,7 +502,11 @@ describe('deriveAttentionItems — non-task signals are free items (HOK-3424)', 
         },
       });
       write(stateDir, 'backstage-health.json', {
-        services: { tend: { status: 'degraded' }, observer: { status: 'healthy', progressState: 'stalled' } },
+        services: {
+          tend: { status: 'degraded' },
+          observer: { status: 'healthy', progressState: 'stalled' },
+          monitor: { status: 'stale-monitor' },
+        },
       });
       writeFileSync(warnPath,
         '\nOpenRouter credits exhausted - challenge coverage disabled, top up at https://openrouter.ai/credits\n');
@@ -490,7 +520,7 @@ describe('deriveAttentionItems — non-task signals are free items (HOK-3424)', 
       ]);
       assert.equal(inputs[0].summary, 'Queue inference failing: 3 consecutive attempts');
       assert.equal(inputs[0].sinceMs, Date.parse('2026-11-05T10:00:00Z'));
-      assert.equal(inputs[1].summary, 'backstage unhealthy — tend: degraded │ observer: alive-not-progressing');
+      assert.equal(inputs[1].summary, 'backstage unhealthy — tend: degraded │ observer: alive-not-progressing │ monitor: monitor not running');
       assert.equal(inputs[2].summary,
         'OpenRouter credits exhausted - challenge coverage disabled, top up at https://openrouter.ai/credits');
       assert.equal(inputs[3].summary,
@@ -507,7 +537,7 @@ describe('deriveAttentionItems — non-task signals are free items (HOK-3424)', 
       });
       assert.deepEqual(projection.items.map((item) => item.id), [
         'queue-health:degraded-inference',
-        'backstage-health:tend,observer',
+        'backstage-health:tend,observer,monitor',
         `openrouter:${createHash('sha256').update(inputs[2].summary).digest('hex').slice(0, 12)}`,
         'malformed-challenge:HOK-80_c',
       ]);

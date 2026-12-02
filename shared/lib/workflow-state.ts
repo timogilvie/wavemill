@@ -174,8 +174,6 @@ export type TaskRecord = {
 
   // failures / stops
   launchFailure?: JsonObject | null;
-  retryFailure?: string;
-  retryFailureDetail?: string;
   statusClearedBy?: JsonObject;
 
   // terminal

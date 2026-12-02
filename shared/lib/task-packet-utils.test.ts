@@ -15,6 +15,8 @@ import {
   isTaskPacketFile,
   writeTaskPacketArtifacts,
   extractReleaseReadiness,
+  extractRiskLevel,
+  extractPredictedFiles,
 } from './task-packet-utils.ts';
 
 describe('splitTaskPacket', () => {
@@ -445,5 +447,77 @@ The expected shape is:
 
     expect(result!.databaseChangeRisk).toBe('possible');
     expect(result!.missingFields).toEqual([]);
+  });
+});
+
+describe('extractRiskLevel (HOK-3471)', () => {
+  const labels = (body: string) => `# Task\n\n## 11. Proposed Labels\n\n${body}\n\n## 12. Next\n`;
+
+  test('reads the Selected risk and the Label Summary line', () => {
+    expect(extractRiskLevel(labels('**Risk Level**\n\n**Selected**: `Risk: Medium`'))).toBe('Medium');
+    expect(extractRiskLevel(labels('### Label Summary\n\n```\n- Risk: High\n- Layer: Service\n```'))).toBe('High');
+    expect(extractRiskLevel(labels('**Selected**: `Risk: low`\n\n```\n- Risk: Low\n```'))).toBe('Low');
+  });
+
+  test('reports a missing, unknown or conflicting selection as undefined', () => {
+    expect(extractRiskLevel('# Task\n\nRisk: Low somewhere in prose\n')).toBe(undefined);
+    expect(extractRiskLevel(labels('**Selected**: `Risk: [Low/Medium/High]`'))).toBe(undefined);
+    expect(extractRiskLevel(labels('**Selected**: `Risk: Low`\n\n```\n- Risk: Medium\n```'))).toBe(undefined);
+    // Definitions copied from the prompt are not selections.
+    expect(extractRiskLevel(labels('- `Risk: Low` — Simple\n- `Risk: High` — Breaking\n\n**Selected**: `Risk: Low`'))).toBe('Low');
+    // A risk line outside the Proposed Labels section is ignored.
+    expect(extractRiskLevel(`${labels('**Selected**: `Risk: Low`')}\n**Selected**: \`Risk: High\`\n`)).toBe('Low');
+  });
+});
+
+describe('extractPredictedFiles (HOK-3471)', () => {
+  test('unions Key Files and Files to Modify, deduped, without prose or markers', () => {
+    const packet = [
+      '## 2. Technical Context',
+      '### Key Files',
+      '- `shared/lib/plan-auto-approval.ts` (new): pure decision',
+      '  - calls `decidePlanAutoApproval(input)` and `ensure_task_inputs_ready`',
+      '- `shared/validators/*`: regenerated',
+      '- docs/invariants/inputs-before-approval.md (planned)',
+      '### Relevant Subsystem Specs',
+      '- `.wavemill/context/manager.md`',
+      '## 11. Proposed Labels',
+      '**Files to Modify** (Auto-detected):',
+      '*List the key files:*',
+      '- `shared/lib/plan-auto-approval.ts`',
+      '- `wavemill-config.schema.json`',
+      '',
+      '**Label**: `Files: a.ts`',
+    ].join('\n');
+    expect(extractPredictedFiles(packet)).toEqual([
+      'shared/lib/plan-auto-approval.ts',
+      'shared/validators/*',
+      'docs/invariants/inputs-before-approval.md',
+      'wavemill-config.schema.json',
+    ]);
+  });
+
+  test('reads every Files to Modify heading form (HOK-3545)', () => {
+    expect(extractPredictedFiles('# Plan\n\n## Files to Modify\n\n- `a/b.ts` (new)\n- `c/d.sh`\n\n## Next\n- `e/f.ts`\n'))
+      .toEqual(['a/b.ts', 'c/d.sh']);
+    expect(extractPredictedFiles('## 3. Scope\n### Key Files to Modify\n- `tools/x.ts`\n### Other\n- `y/z.ts`\n'))
+      .toEqual(['tools/x.ts']);
+    expect(extractPredictedFiles('## 2. Files to modify\n1. `shared/lib/one.ts`\n2. shared/lib/two.ts: why\n'))
+      .toEqual(['shared/lib/one.ts', 'shared/lib/two.ts']);
+  });
+
+  test('a Files to Modify heading keeps its own subsections', () => {
+    const plan = '## Files to Modify\n### Backend\n- `shared/lib/a.ts`\n### Docs\n- `docs/a.md`\n## Risks\n- `not/a-file.ts`\n';
+    expect(extractPredictedFiles(plan)).toEqual(['shared/lib/a.ts', 'docs/a.md']);
+  });
+
+  test('dedupes a path listed under Key Files, a heading and a bold label', () => {
+    const packet = '### Key Files\n- `a/b.ts`\n## Files to Modify\n- `a/b.ts`\n- `c.json`\n**Files to Modify**\n- `c.json`\n';
+    expect(extractPredictedFiles(packet)).toEqual(['a/b.ts', 'c.json']);
+  });
+
+  test('returns an empty list when the packet predicts no files', () => {
+    expect(extractPredictedFiles('# Task\n\n### Key Files\n- none yet\n')).toEqual([]);
+    expect(extractPredictedFiles('# Task\n')).toEqual([]);
   });
 });

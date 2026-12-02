@@ -84,7 +84,7 @@ wavemill_tool_path() {
 
 # The single failure policy (HOK-3176), via shared/lib/failure-policy.ts.
 #
-# Usage: failure_policy_decide <stage> <failure_kind> <detail> [handoff_reason] [challenge_arm] [budget_kind]
+# Usage: failure_policy_decide <stage> <failure_kind> <detail> [handoff_reason] [challenge_arm] [budget_kind] [execution_evidence_source] [execution_evidence_model]
 # Prints one JSON line: {class, failureKind, terminalCode, retryBucket,
 # nextAction, rationale}. class is terminal | code-failure | retryable. Always
 # returns 0: when the bridge cannot run, the decision is the policy default
@@ -94,13 +94,23 @@ wavemill_tool_path() {
 # `budget_kind` (HOK-3492) is the recorded `budgetExhausted.kind` from the
 # stage envelope. `cost` is the task's one spend limit exhausted, which the
 # policy treats as terminal; every other kind keeps its existing retry.
+#
+# HOK-3531: `execution_evidence_source` / `execution_evidence_model` carry
+# the attribution evidence a failing stage may have recorded. When both are
+# present the policy attributes the failure to the named model (so a
+# `coding-stopped-incomplete` with the voluntary-stop model becomes model-
+# attributed reliability signal); absent evidence stays `unattributed` by
+# the one HOK-3255 rule.
 failure_policy_decide() {
   local stage="$1" failure_kind="${2:-}" detail="${3:-}" handoff_reason="${4:-}" challenge_arm="${5:-false}" budget_kind="${6:-}"
+  local evidence_source="${7:-}" evidence_model="${8:-}"
   local -a args=(--stage "$stage" "--detail=$detail")
   [[ -z "$failure_kind" ]] || args+=("--failure-kind=$failure_kind")
   [[ -z "$handoff_reason" ]] || args+=("--handoff-reason=$handoff_reason")
   [[ -z "$budget_kind" ]] || args+=("--budget-kind=$budget_kind")
   [[ "$challenge_arm" != "true" ]] || args+=(--challenge-arm)
+  [[ -z "$evidence_source" ]] || args+=("--execution-evidence-source=$evidence_source")
+  [[ -z "$evidence_model" ]] || args+=("--execution-evidence-model=$evidence_model")
   local out=""
   out="$(_failure_policy_cli "${args[@]}")" || out=""
   if [[ -n "$out" ]] && jq -e '.class' <<<"$out" >/dev/null 2>&1; then
@@ -349,7 +359,7 @@ publish_stage_head() {
   local out rc=0 extra_args=()
   PUBLISH_STAGE_HEAD_OUTCOME="" PUBLISH_STAGE_HEAD_REASON="" PUBLISH_STAGE_HEAD_DETAIL=""
   [[ -n "$expected_sha" ]] && extra_args+=(--expected-sha "$expected_sha")
-  out=$(wavemill_run_tool "publish-stage-head.ts" --worktree "$wt_dir" --branch "$branch" \
+  out=$(wavemill_run_tool "publish-stage-head.ts" --worktree="$wt_dir" --branch="$branch" \
     --state-dir "$state_dir" --issue "$issue" --stage "$stage" --kind "$kind" \
     "${extra_args[@]}" 2>/dev/null) || rc=$?
   if [[ -n "$out" ]]; then
@@ -382,7 +392,7 @@ open_task_pr() {
   local out rc=0 extra_args=()
   OPEN_TASK_PR_NUMBER="" OPEN_TASK_PR_OUTCOME="" OPEN_TASK_PR_REASON="" OPEN_TASK_PR_DETAIL=""
   [[ -n "$fallback_title" ]] && extra_args+=(--fallback-title "$fallback_title")
-  out=$(wavemill_run_tool "open-task-pr.ts" --worktree "$wt_dir" --branch "$branch" \
+  out=$(wavemill_run_tool "open-task-pr.ts" --worktree="$wt_dir" --branch="$branch" \
     --base "$base_branch" --state-dir "$state_dir" --issue "$issue" \
     "${extra_args[@]}" 2>/dev/null) || rc=$?
   if [[ -n "$out" ]]; then
@@ -429,7 +439,7 @@ change_identity_fresh() {
   fi
   local out rc=0 extra_args=()
   [[ -n "$evidence_change_id" ]] && extra_args+=(--evidence-change-id "$evidence_change_id")
-  out=$(wavemill_run_tool "change-identity.ts" --worktree "$wt_dir" --base-ref "$base_ref" \
+  out=$(wavemill_run_tool "change-identity.ts" --worktree="$wt_dir" --base-ref "$base_ref" \
     --evidence-head "$evidence_head" --current-head "$current_head" "${extra_args[@]}" 2>/dev/null) || rc=$?
   CHANGE_IDENTITY_REASON=$(printf '%s\n' "$out" | tail -n 1 | jq -r '.reason // empty' 2>/dev/null || true)
   if (( rc == 0 )); then
@@ -665,18 +675,6 @@ wavemill_pane_area() {
   printf '%s\n' "$(( width * height ))"
 }
 
-retry_state_file() {
-  local session="$1"
-  local issue="$2"
-  printf '/tmp/wavemill-%s-%s.retry\n' "$session" "$issue"
-}
-
-reset_retry_count() {
-  local retry_file
-  retry_file="$(retry_state_file "$1" "$2")"
-  rm -f "$retry_file" 2>/dev/null || true
-}
-
 wavemill_cleanup_run() {
   if command -v execute >/dev/null 2>&1; then
     execute "$@"
@@ -735,8 +733,8 @@ archive_stage_artifacts() {
   local issue="$1" slug="$2"
   local wt_dir="${WORKTREE_ROOT}/${slug}"
   [[ -d "$wt_dir" ]] || return 0
-  if ! wavemill_run_tool archive-task-evidence.ts --issue "$issue" --slug "$slug" \
-    --repo-dir "$REPO_DIR" --worktree "$wt_dir" >/dev/null; then
+  if ! wavemill_run_tool archive-task-evidence.ts --issue="$issue" --slug="$slug" \
+    --repo-dir="$REPO_DIR" --worktree="$wt_dir" >/dev/null; then
     log_warn "  $issue cleanup could not archive task evidence; keeping resources"
     return 1
   fi
@@ -975,15 +973,6 @@ cleanup_episode_get() {
   jq -c --arg issue "$issue" '.tasks[$issue].lifecycle.cleanupEpisode // empty' "$STATE_FILE" 2>/dev/null
 }
 
-cleanup_episode_ack_present() {
-  local issue="$1"
-  [[ -n "${STATE_FILE:-}" && -f "$STATE_FILE" ]] || return 1
-  # allow-task-field: legacy cleanupRecoveryAcknowledged fallback for pre-cleanupEpisode state files
-  jq -e --arg issue "$issue" '
-    (.tasks[$issue].lifecycle.cleanupEpisode.operatorAcknowledgedAt // "") != ""
-  ' "$STATE_FILE" >/dev/null 2>&1
-}
-
 cleanup_episode_required_action() {
   local failure_class="$1" outcome="$2" branch="$3"
   case "$failure_class:$outcome" in
@@ -1131,17 +1120,66 @@ cleanup_episode_record_outcome() {
     --arg nowIso "$now_iso" \
     --arg nextRetryAt "$next_retry_at" \
     --argjson maxAttempts "$max_attempts" \
-    --argjson candidate "$candidate_json"
+    --argjson candidate "$candidate_json" || return 1
+  # Preserved work is re-decided at the recheck deadline; a spent budget only on new input.
+  [[ "$disposition" == "retained" || "$disposition" == "needs-user" ]] || return 0
+  local wt_dir expires_on="head,operator-event"
+  wt_dir="$(printf '%s' "$candidate_json" | jq -r '.fingerprintInputs.worktree // empty' 2>/dev/null || true)"
+  [[ "$disposition" == "retained" ]] && expires_on+=",deadline"
+  cleanup_hold_record "$(cleanup_hold_dir "$issue" "$wt_dir")" "$issue" "$(cleanup_hold_head "$wt_dir")" "${disposition}:${last_outcome}" "$expires_on" || true
+}
+
+# Held cleanup verdicts (decider `retain`, preserved local work, a spent retry
+# budget) are recorded once in the cleanup-decision marker. Only
+# condition-reconciler.sh expires it; while current, nothing re-decides or logs.
+# cleanup_hold_dir <issue> <wt_dir>: the directory holding that marker.
+cleanup_hold_dir() {
+  [[ -n "$2" && -d "$2" ]] && { printf '%s/features/%s\n' "$2" "$(basename "$2")"; return 0; }
+  printf '%s/terminal-cleanup/%s\n' "$(dirname "${STATE_FILE:-${REPO_DIR:-.}/.wavemill/workflow-state.json}")" "$1"
+}
+
+# cleanup_hold_head <wt_dir>: its head key (the repo's once the worktree is gone).
+cleanup_hold_head() {
+  local head=""
+  [[ -n "$1" && -d "$1" ]] && head="$(git -C "$1" rev-parse HEAD 2>/dev/null || true)"
+  [[ -n "$head" ]] || head="$(git -C "${REPO_DIR:-.}" rev-parse HEAD 2>/dev/null || true)"
+  printf '%s\n' "${head:-no-head}"
+}
+
+# cleanup_hold_current <state_dir> <head>: exit 0 while a held verdict stands.
+cleanup_hold_current() {
+  local marker="$1/${CLEANUP_DECISION_RESULT_MARKER:-.cleanup-decision.json}"
+  declare -F marker_is_stale >/dev/null 2>&1 && [[ -f "$marker" ]] || return 1
+  marker_is_stale "$marker" "$2" && return 1
+  jq -e '.detail.held == true' "$marker" >/dev/null 2>&1
+}
+
+# cleanup_hold_record <state_dir> <issue> <head> <reason> <expires_on> [decision_json]
+# The one writer and the one log line of a held verdict.
+cleanup_hold_record() {
+  local state_dir="$1" issue="$2" head="$3" reason="$4" expires_on="$5" detail="${6:-}"
+  local interval="${WAVEMILL_RETAINED_CHECK_INTERVAL_SECONDS:-600}"
+  local -a recheck=()
+  declare -F marker_write >/dev/null 2>&1 || return 1
+  cleanup_hold_current "$state_dir" "$head" && return 0
+  [[ "$interval" =~ ^[1-9][0-9]*$ ]] || interval=600
+  [[ "$expires_on" == *deadline* ]] && recheck=(--recheck-after-seconds "$interval")
+  detail="$(jq -cn --arg reason "$reason" --argjson decision "${detail:-null}" '($decision // {action: "held", reason: $reason}) + {held: true}')"
+  marker_write "$state_dir/${CLEANUP_DECISION_RESULT_MARKER:-.cleanup-decision.json}" --kind cleanup-decision \
+    --head "$head" --expires-on "$expires_on" "${recheck[@]}" --reason "cleanup held: $reason" --detail-json "$detail" || return 1
+  log_warn "  $issue cleanup held (${reason}); keeping task state"
 }
 
 cleanup_episode_should_attempt() {
-  local issue="$1" slug="$2" reason="${3:-}" pr="${4:-}" candidate_json stored_json disposition fingerprint stored_fingerprint next_retry_at next_retry_epoch now_epoch
+  local issue="$1" slug="$2" reason="${3:-}" pr="${4:-}" candidate_json stored_json disposition fingerprint stored_fingerprint next_retry_at next_retry_epoch now_epoch wt_dir
   [[ "${WAVEMILL_TERMINAL_INBOX_CLEANUP:-0}" == "1" ]] && { printf 'attempt\n'; return 0; }
-  cleanup_episode_enabled || { printf 'attempt\n'; return 0; }
   [[ -n "${STATE_FILE:-}" && -f "$STATE_FILE" ]] || { printf 'attempt\n'; return 0; }
+  wt_dir="$(jq -r --arg issue "$issue" '.tasks[$issue].worktree // empty' "$STATE_FILE" 2>/dev/null || true)"
+  [[ -n "$wt_dir" ]] || wt_dir="${WORKTREE_ROOT:-}/${slug}"
+  cleanup_hold_current "$(cleanup_hold_dir "$issue" "$wt_dir")" "$(cleanup_hold_head "$wt_dir")" && { printf 'skip\n'; return 0; }
+  cleanup_episode_enabled || { printf 'attempt\n'; return 0; }
   stored_json="$(cleanup_episode_get "$issue" || true)"
   [[ -n "$stored_json" ]] || { printf 'attempt\n'; return 0; }
-  cleanup_episode_ack_present "$issue" && { printf 'attempt\n'; return 0; }
 
   candidate_json="$(cleanup_episode_candidate_json "$issue" "$slug" "$reason" "$pr")"
   fingerprint="$(printf '%s' "$candidate_json" | jq -r '.fingerprint')"
@@ -1151,28 +1189,16 @@ cleanup_episode_should_attempt() {
     printf 'attempt\n'
     return 0
   fi
-  case "$disposition" in
-    retained|needs-user)
-      printf 'skip\n'
-      return 0
-      ;;
-    transient)
-      next_retry_at="$(printf '%s' "$stored_json" | jq -r '.nextRetryAt // empty' 2>/dev/null || true)"
-      [[ -z "$next_retry_at" ]] && { printf 'attempt\n'; return 0; }
-      next_retry_epoch="$(jq -nr --arg t "$next_retry_at" '$t | fromdateiso8601? // 0' 2>/dev/null || echo 0)"
-      now_epoch="$(cleanup_episode_now_epoch)"
-      if [[ "$next_retry_epoch" =~ ^[0-9]+$ ]] && (( now_epoch < next_retry_epoch )); then
-        printf 'skip\n'
-      else
-        printf 'attempt\n'
-      fi
-      return 0
-      ;;
-    *)
-      printf 'attempt\n'
-      return 0
-      ;;
-  esac
+  # Only a transient episode waits here (retry backoff); held verdicts are the marker above.
+  next_retry_at="$(printf '%s' "$stored_json" | jq -r '.nextRetryAt // empty' 2>/dev/null || true)"
+  [[ "$disposition" == "transient" && -n "$next_retry_at" ]] || { printf 'attempt\n'; return 0; }
+  next_retry_epoch="$(jq -nr --arg t "$next_retry_at" '$t | fromdateiso8601? // 0' 2>/dev/null || echo 0)"
+  now_epoch="$(cleanup_episode_now_epoch)"
+  if [[ "$next_retry_epoch" =~ ^[0-9]+$ ]] && (( now_epoch < next_retry_epoch )); then
+    printf 'skip\n'
+  else
+    printf 'attempt\n'
+  fi
 }
 
 # Bounded incident-record basename for a task branch (HOK-3208).
@@ -1800,6 +1826,10 @@ wavemill_classify_task_cleanup() {
 # Optional issue/pr args unlock the terminal-PR deletion authority; when
 # absent they are derived best-effort from durable task state, and derivation
 # is never itself deletion proof - only exact PR headRefOid equality is.
+# Optional expected-head arg (HOK-3528): a caller that archived the branch
+# passes the head its archive recorded. A branch that is no longer at that
+# head is retained (local_head_changed) under every authority, abandon
+# included, so the head check spans archive -> removal, not only this call.
 safe_remove_task_worktree_and_branch() {
   local wt_dir="${1:-}"
   local task_branch="${2:-}"
@@ -1807,6 +1837,7 @@ safe_remove_task_worktree_and_branch() {
   local caller="${4:-cleanup}"
   local issue="${5:-}"
   local pr="${6:-}"
+  local expected_head_sha="${7:-}"
   local branch_is_deletable="false"
   local dirty_status=""
   local local_branch_exists="false"
@@ -1968,6 +1999,9 @@ safe_remove_task_worktree_and_branch() {
       verification_reason="local_head_unresolvable"
     else
       local_head_sha="$initial_head_sha"
+      if [[ -n "$expected_head_sha" && "$initial_head_sha" != "$expected_head_sha" ]]; then
+        verification_reason="local_head_changed"
+      fi
     fi
 
     remote_timeout="$(wavemill_git_remote_timeout_seconds)"
@@ -2395,18 +2429,20 @@ safe_remove_task_worktree_and_branch() {
       if ! untracked_evidence="$(wavemill_discard_mill_owned_untracked "$wt_dir" --list-evidence)"; then
         log_warn "  Could not read task evidence in worktree: $wt_dir; retained"
         WAVEMILL_CLEANUP_OUTCOME="operation_failed"
+        SAFE_CLEANUP_VERIFICATION_REASON="evidence_archive_failed"
         _wavemill_record_cleanup_decision "operation_failed" "operation_failed" "evidence_archive_failed" "false" "cleanup-decisions" 2>/dev/null || true
         return 20
       fi
       if [[ -n "$untracked_evidence" ]]; then
         evidence_release_list="$(mktemp "${TMPDIR:-/tmp}/wavemill-evidence-release.XXXXXX")" \
           && [[ -n "$issue" ]] \
-          && wavemill_run_tool archive-task-evidence.ts --issue "$issue" --slug "$(basename "$wt_dir")" \
-            --repo-dir "$REPO_DIR" --worktree "$wt_dir" --release-list "$evidence_release_list" >/dev/null \
+          && wavemill_run_tool archive-task-evidence.ts --issue="$issue" --slug="$(basename "$wt_dir")" \
+            --repo-dir="$REPO_DIR" --worktree="$wt_dir" --release-list="$evidence_release_list" >/dev/null \
           || {
             [[ -n "$evidence_release_list" ]] && rm -f "$evidence_release_list"
             log_warn "  Could not archive task evidence before discard: $wt_dir; retained"
             WAVEMILL_CLEANUP_OUTCOME="operation_failed"
+            SAFE_CLEANUP_VERIFICATION_REASON="evidence_archive_failed"
             _wavemill_record_cleanup_decision "operation_failed" "operation_failed" "evidence_archive_failed" "false" "cleanup-decisions" 2>/dev/null || true
             return 20
           }
@@ -2497,6 +2533,7 @@ monitor_task_registered() {
 cleanup_archive_residue_step() {
   local issue="$1" worktree="$2" branch="${3:-}" pr_number="${4:-}"
   local base_branch rc=0 output
+  CLEANUP_RESIDUE_ARCHIVE_PATH=""
   base_branch="$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")"
   if ! declare -F wavemill_run_tool >/dev/null 2>&1; then
     # Standalone/legacy context: cannot run the TS tool; retain and let the
@@ -2504,8 +2541,8 @@ cleanup_archive_residue_step() {
     log_warn "  $issue archive-residue skipped: wavemill_run_tool unavailable"
     return 1
   fi
-  local -a cmd=(archive-task-residue.ts --issue "$issue" --worktree "$worktree" --repo-dir "$REPO_DIR")
-  [[ -n "$branch" ]] && cmd+=(--branch "$branch")
+  local -a cmd=(archive-task-residue.ts --issue="$issue" --worktree="$worktree" --repo-dir="$REPO_DIR")
+  [[ -n "$branch" ]] && cmd+=(--branch="$branch")
   [[ -n "$base_branch" ]] && cmd+=(--base-branch "$base_branch")
   [[ -n "$pr_number" ]] && cmd+=(--pr-number "$pr_number")
   output="$(wavemill_run_tool "${cmd[@]}" 2>/dev/null)" || rc=$?
@@ -2513,6 +2550,86 @@ cleanup_archive_residue_step() {
     log_warn "  $issue archive-residue failed: $(printf '%s' "$output" | jq -r '.failureReason // "unknown"' 2>/dev/null || echo "unknown")"
     return 1
   fi
+  local archive_path
+  archive_path="$(printf '%s' "$output" | jq -r '.archivePath // empty' 2>/dev/null || true)"
+  [[ -z "$archive_path" ]] || log "info" "  $issue task residue archived at ${archive_path}"
+  CLEANUP_RESIDUE_ARCHIVE_PATH="$archive_path"
+  return 0
+}
+
+# HOK-3528: take out of a task worktree exactly the residue a completed
+# archive holds, and nothing else. This replaces a blind reset + clean between
+# the archive and the removal, which destroyed anything written after the
+# archive snapshot.
+#
+#   - tracked edits: the archived diff.patch is reverse-applied. `git apply`
+#     is all-or-nothing and refuses unless the files still carry the archived
+#     content, so a file edited after the archive is left as it is.
+#   - untracked files: removed only while byte-identical to the archived
+#     copy. Declared mill output is skipped; it keeps its own verified discard
+#     in safe_remove_task_worktree_and_branch (mill-owned-paths).
+#   - the worktree must still be at the head the archive recorded.
+#
+# This classifies nothing. Whatever it leaves behind is still seen by
+# safe_remove_task_worktree_and_branch, which stays the final guard: a
+# non-zero return here, or any dirt that guard finds afterwards, retains the
+# worktree. On success CLEANUP_RESIDUE_ARCHIVED_HEAD carries the archived
+# head for that guard's expected-head check.
+cleanup_release_archived_residue() {
+  local issue="$1" worktree="$2" archive="${3:-}"
+  local archived_head="" current_head="" tree_status="" rel=""
+  CLEANUP_RESIDUE_ARCHIVED_HEAD=""
+  if [[ -z "$archive" || ! -f "$archive/index.json" || ! -f "$archive/diff.patch" ]]; then
+    log_warn "  $issue archived residue not released: no completed archive to verify against"
+    return 1
+  fi
+  # Only a registered worktree is handed to git: from a plain directory git
+  # would walk up and edit the enclosing checkout instead (HOK-2595).
+  if ! task_worktree_path_status "$worktree" >/dev/null 2>&1; then
+    log_warn "  $issue archived residue not released: ${worktree} is not a registered task worktree"
+    return 1
+  fi
+  archived_head="$(jq -r '.localHead // empty' "$archive/index.json" 2>/dev/null || true)"
+  # allow-settled-attempt: read-only rev-parse behind the resolver gate (HOK-3528)
+  current_head="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)"
+  if [[ -z "$archived_head" || "$archived_head" != "$current_head" ]]; then
+    log_warn "  $issue archived residue not released: head moved after the archive (${archived_head:-unknown} -> ${current_head:-unknown})"
+    return 1
+  fi
+  if [[ -s "$archive/diff.patch" ]]; then
+    # allow-settled-attempt: read-only status behind the resolver gate (HOK-3528)
+    tree_status="$(git -C "$worktree" status --porcelain --untracked-files=no 2>/dev/null)" || return 1
+    # The archive holds worktree-vs-HEAD. A path staged and then edited again
+    # (both status columns set) has a staged version the archive does not
+    # hold, so the index is left alone and the worktree retained.
+    if grep -qE '^[^ ?!][^ ?!]' <<<"$tree_status"; then
+      log_warn "  $issue archived residue not released: a staged path was edited again and the archive holds only its worktree version"
+      return 1
+    fi
+    if grep -qE '^[^ ?!]' <<<"$tree_status"; then
+      # Index only; working files are not touched.
+      # allow-settled-attempt: index-only reset behind the resolver gate (HOK-3528)
+      git -C "$worktree" reset -q >/dev/null 2>&1 || return 1
+    fi
+    # allow-settled-attempt: verified reverse-apply of the archived patch behind the resolver gate (HOK-3528)
+    if ! git -C "$worktree" apply -R --whitespace=nowarn "$archive/diff.patch" >/dev/null 2>&1; then
+      log_warn "  $issue archived residue not released: tracked files changed after the archive"
+      return 1
+    fi
+  fi
+  while IFS= read -r -d '' rel; do
+    [[ -n "$rel" && "$rel" != /* && "$rel" != *../* ]] || return 1
+    wavemill_mill_owned_path "$rel" && continue
+    [[ -e "$worktree/$rel" || -L "$worktree/$rel" ]] || continue
+    if [[ -f "$worktree/$rel" && ! -L "$worktree/$rel" && -f "$archive/untracked/$rel" ]] \
+      && cmp -s "$worktree/$rel" "$archive/untracked/$rel"; then
+      rm -f -- "${worktree:?}/${rel:?}" || return 1
+    else
+      log_warn "  $issue archived residue not released: ${rel} changed after the archive"
+      return 1
+    fi
+  done < <(jq -j '.untrackedFiles[]? | (., "\u0000")' "$archive/index.json" 2>/dev/null)
+  CLEANUP_RESIDUE_ARCHIVED_HEAD="$archived_head"
   return 0
 }
 
@@ -2523,6 +2640,7 @@ cleanup_archive_residue_step() {
 cleanup_completed_task() {
   local issue="$1"
   local slug="$2"
+  local session="${SESSION:-${WAVEMILL_SESSION:-wavemill}}"
   local completion_reason="${3:-}"
   local win="$issue-$slug"
   local release_rc=0
@@ -2544,11 +2662,10 @@ cleanup_completed_task() {
   # worktree is already gone they live under the repo's .wavemill, so the
   # decision can still run (and reap via safe_resources_absent) without any
   # writer recreating the dead worktree path (the HOK-2595 orphan).
-  local decision_dir="$feature_dir"
-  if [[ ! -d "$wt_dir" ]]; then
-    decision_dir="$(dirname "${STATE_FILE:-${REPO_DIR:-.}/.wavemill/workflow-state.json}")/terminal-cleanup/${issue}"
-    mkdir -p "$decision_dir" 2>/dev/null || true
-  fi
+  local decision_dir decision_head
+  decision_dir="$(cleanup_hold_dir "$issue" "$wt_dir")"
+  decision_head="$(cleanup_hold_head "$wt_dir")"
+  [[ -d "$wt_dir" ]] || mkdir -p "$decision_dir" 2>/dev/null || true
 
   # HOK-3312: the TS decider owns the reap / archive-and-reap / retain / kept
   # decision. The monitor runs it as a tracked async job (HOK-3206) and
@@ -2568,8 +2685,7 @@ cleanup_completed_task() {
         ;;
       *)
         set_task_lifecycle_disposition "$issue" "" "verification-required" "cleanup-decision-exhausted" "cleanup_completed_task" 2>/dev/null || true
-        log_warn "  $issue cleanup decision retries exhausted; keeping task state"
-        return 1
+        return 0
         ;;
     esac
   else
@@ -2578,20 +2694,20 @@ cleanup_completed_task() {
   fi
 
   case "$cleanup_decision_action" in
-    kept|not-terminal|'')
+    kept|not-terminal|held|'')
       log "debug" "$issue cleanup verdict '${cleanup_decision_action:-none}'; skipping reap"
       return 0
       ;;
     retain)
-      local retention_reason=""
-      if declare -F cleanup_decision_marker_retention_reason >/dev/null 2>&1; then
-        retention_reason="$(cleanup_decision_marker_retention_reason "$decision_dir/$CLEANUP_DECISION_RESULT_MARKER" 2>/dev/null || true)"
-      fi
+      local retention_reason
+      retention_reason="$(cleanup_decision_marker_retention_reason "$decision_dir/$CLEANUP_DECISION_RESULT_MARKER" 2>/dev/null || true)"
       [[ -n "$retention_reason" ]] || retention_reason="cleanup-decision-retain"
       set_task_lifecycle_disposition "$issue" "" "retained" "$retention_reason" "cleanup_completed_task" 2>/dev/null || true
       declare -F set_window_attention_state >/dev/null 2>&1 && set_window_attention_state "$win" "needs-user"
-      log_warn "  $issue cleanup verdict 'retain' (${retention_reason}); keeping task state"
-      return 1
+      cleanup_hold_record "$decision_dir" "$issue" "$decision_head" "$retention_reason" "head,operator-event,deadline" \
+        "$(jq -c '.detail' "$decision_dir/$CLEANUP_DECISION_RESULT_MARKER" 2>/dev/null)" \
+        || log_warn "  $issue cleanup verdict 'retain' (${retention_reason}); keeping task state"
+      return 0
       ;;
     archive-and-reap|reap) : ;;
     *)
@@ -2638,7 +2754,9 @@ cleanup_completed_task() {
     fi
     set_task_lifecycle_disposition "$issue" "" "verification-required" "archive-stage-artifacts-failed" "cleanup_completed_task" 2>/dev/null || true
     log_warn "  $issue cleanup could not archive stage artifacts; keeping task state"
-    return 1
+    # This expected refusal has been recorded in the cleanup episode. Return
+    # handled success so the monitor does not raise its ERR trap each pass.
+    return 0
   fi
 
   # HOK-3312: pane release is unconditional for terminal tasks. The TS
@@ -2646,7 +2764,7 @@ cleanup_completed_task() {
   # is finished by lifecycle. The shared primitive still returns non-zero on
   # genuine tmux failures (not live-process signals); we log and defer.
   if declare -F wavemill_release_terminal_pane >/dev/null 2>&1; then
-    wavemill_release_terminal_pane "$SESSION" "$issue" "$slug" "${completion_reason:-completed}" "$pr" || release_rc=$?
+    wavemill_release_terminal_pane "$session" "$issue" "$slug" "${completion_reason:-completed}" "$pr" || release_rc=$?
   else
     # Legacy fallback for contexts that source wavemill-common.sh without
     # terminal-reconciler.sh (no archive/record support). HOK-3359: still
@@ -2656,7 +2774,7 @@ cleanup_completed_task() {
     wavemill_cleanup_run stage_agent_teardown "$issue" "$feature_dir" "terminal-cleanup" \
       --worktree "${WORKTREE_ROOT}/${slug}" --no-settle || release_rc=$?
     if [[ "$release_rc" -eq 0 ]]; then
-      rm -f "/tmp/wavemill-${SESSION}-${issue}.hook" 2>/dev/null || true
+      rm -f "/tmp/wavemill-${session}-${issue}.hook" 2>/dev/null || true
     fi
   fi
 
@@ -2689,10 +2807,18 @@ cleanup_completed_task() {
   # (git corruption, tmux crash, remote failure), not a cleanup decision.
   # The task is preserved so the next monitor tick retries.
   if [[ "$cleanup_rc" -eq 20 ]] || cleanup_outcome_is_failed "$cleanup_outcome"; then
+    local cleanup_failure_reason="worktree-or-local-branch-cleanup-failed"
+    [[ "$SAFE_CLEANUP_VERIFICATION_REASON" == "evidence_archive_failed" ]] \
+      && cleanup_failure_reason="archive-stage-artifacts-failed"
     if [[ -n "$cleanup_candidate_json" ]]; then
-      cleanup_episode_record_outcome "$issue" "transient" "operational" "worktree-or-local-branch-cleanup-failed" "$cleanup_candidate_json" "" 2>/dev/null || true
+      cleanup_episode_record_outcome "$issue" "transient" "operational" "$cleanup_failure_reason" "$cleanup_candidate_json" "" 2>/dev/null || true
     fi
-    set_task_lifecycle_disposition "$issue" "" "verification-required" "worktree-or-local-branch-cleanup-failed" "cleanup_completed_task" 2>/dev/null || true
+    set_task_lifecycle_disposition "$issue" "" "verification-required" "$cleanup_failure_reason" "cleanup_completed_task" 2>/dev/null || true
+    if [[ "$SAFE_CLEANUP_VERIFICATION_REASON" == "evidence_archive_failed" ]]; then
+      # Retain and retry through the cleanup episode; this is a handled
+      # evidence refusal, not an unexpected monitor command failure.
+      return 0
+    fi
     return 1
   elif [[ "$cleanup_rc" -ne 0 ]] || cleanup_outcome_is_retain "$cleanup_outcome"; then
     local verification_reason="${SAFE_CLEANUP_VERIFICATION_REASON:-}"
@@ -2740,6 +2866,8 @@ cleanup_completed_task() {
     fi
     set_task_lifecycle_disposition "$issue" "" "$lifecycle_resource_disposition" "$episode_outcome" "cleanup_completed_task" 2>/dev/null || true
     declare -F set_window_attention_state >/dev/null 2>&1 && set_window_attention_state "$win" "needs-user"
+    # Preserved work is a held verdict once recorded; a failed lookup is not.
+    [[ "$episode_disposition" == "retained" ]] && cleanup_hold_current "$decision_dir" "$(cleanup_hold_head "$wt_dir")" && return 0
     log_warn "  $issue cleanup deferred by physical step (${log_detail}); will retry"
     return 1
   fi
@@ -2764,8 +2892,7 @@ cleanup_completed_task() {
   wavemill_cleanup_run git -C "$REPO_DIR" worktree prune >>"${MILL_LOG_FILE:-/dev/null}" 2>/dev/null || true
   reconciliation_lease_release "${WORKTREE_ROOT}/${slug}/features/${slug}" 2>/dev/null || true
   rm -f "${WORKTREE_ROOT}/${slug}/features/${slug}/.pane-release-blocked.json" 2>/dev/null || true
-  rm -f "/tmp/wavemill-${SESSION}-${issue}.hook" 2>/dev/null || true
-  reset_retry_count "$SESSION" "$issue" 2>/dev/null || true
+  rm -f "/tmp/wavemill-${session}-${issue}.hook" 2>/dev/null || true
   if [[ -n "$cleanup_candidate_json" ]]; then
     cleanup_episode_record_outcome "$issue" "reaped" "none" "cleanup-complete" "$cleanup_candidate_json" "" 2>/dev/null || true
   fi
@@ -2903,12 +3030,18 @@ wavemill_write_backstage_health() {
 
 wavemill_write_backstage_service_health() {
   local path="${1:?path required}" service="${2:?service required}" status="${3:?status required}" detail="${4:-}" attempt_count="${5:-0}" last_attempt_at="${6:-}" pane_id="${7:-}" heartbeat_at="${8:-}" instance_count="${9:-}"
-  local instance_count_json="null"
+  local instance_count_json="null" lock_path owner error_file error_detail
   if [[ "$instance_count" =~ ^[0-9]+$ ]]; then
     instance_count_json="$instance_count"
   fi
-  wavemill_init_backstage_health_file "$path"
-  state_mutate "$path" '
+  lock_path="${path}.lock"
+  if ! wavemill_init_backstage_health_file "$path"; then
+    printf 'Backstage %s health write failed (non-critical): lock=%s owner=unavailable error=health initialization failed\n' \
+      "$service" "$lock_path" >&2
+    return 0
+  fi
+  error_file="$(mktemp "${TMPDIR:-/tmp}/wavemill-health-write.XXXXXX")" || error_file="/dev/null"
+  if state_mutate "$path" '
     .updatedAt = $updatedAt
     | .services = (.services // {})
     | .services[$service] = ((.services[$service] // {}) + {
@@ -2938,7 +3071,22 @@ wavemill_write_backstage_service_health() {
     --arg lastAttemptAt "$last_attempt_at" \
     --arg paneId "$pane_id" \
     --arg heartbeatAt "$heartbeat_at" \
-    --argjson instanceCount "$instance_count_json"
+    --argjson instanceCount "$instance_count_json" 2>"$error_file"
+  then
+    [[ "$error_file" == "/dev/null" ]] || rm -f "$error_file"
+    return 0
+  fi
+
+  owner="$(cat "$lock_path/owner.json" 2>/dev/null || true)"
+  error_detail="$(cat "$error_file" 2>/dev/null || true)"
+  [[ "$error_file" == "/dev/null" ]] || rm -f "$error_file"
+  printf 'Backstage %s health write failed (non-critical): lock=%s owner=%s error=%s\n' \
+    "$service" "$lock_path" "${owner:-unavailable}" "${error_detail:-unknown}" >&2
+  # A release that failed leaves the lock owned by this still-running process,
+  # which no later writer can reclaim. Ask the lock module to release it again:
+  # it removes only a lock this process owns, so another writer's is untouched.
+  state_lock_release "$lock_path" 2>/dev/null || true
+  return 0
 }
 
 wavemill_iso8601_to_epoch() {
@@ -3279,7 +3427,7 @@ load_config() {
   SETUP_CMD="${SETUP_CMD:-$_CFG_SETUP_CMD}"
   DEFAULT_MAX_COST_USD="${DEFAULT_MAX_COST_USD:-$_CFG_DEFAULT_MAX_COST_USD}"
 
-  if [[ "$PLANNING_MODE" != "interactive" ]]; then
+  if [[ "$PLANNING_MODE" != "interactive" && "$PLANNING_MODE" != "auto-low-risk" ]]; then
     echo "Warning: planningMode='$PLANNING_MODE' is no longer supported; forcing interactive planning." >&2
     PLANNING_MODE="interactive"
   fi
@@ -5470,7 +5618,7 @@ phase_config_write_stages() {
   local feature_dir="${1:?phase_config_write_stages requires a feature dir}"
   shift
   wavemill_run_tool "recovery-contract.ts" write \
-    --feature-dir "$feature_dir" --repo "${REPO_DIR:-$PWD}" --json "$@"
+    --feature-dir="$feature_dir" --repo="${REPO_DIR:-$PWD}" --json "$@"
 }
 
 # HOK-3156 fail-closed check: after a challenge arm's route is written, assert
@@ -6349,7 +6497,7 @@ wavemill_build_control_pane_command() {
   esac
 
   printf -v command_string '%q -lc %q' "$shell_bin" \
-    "clear; ${setup_cmd}$(printf '%q %q' "$monitor_script" "$monitor_env") </dev/null & monitor_pid=\$!; trap 'kill \"\$monitor_pid\" >/dev/null 2>&1 || true' EXIT INT TERM; exec env WAVEMILL_SESSION=$(printf '%q' "$session") $(printf '%q %q' "$input_reader_script" "$session")"
+    "clear; ${setup_cmd}$(printf '%q %q %q %q' "$lib_dir/wavemill-monitor-supervisor.sh" "$session" "$monitor_script" "$monitor_env") </dev/null & supervisor_pid=\$!; trap 'kill \"\$supervisor_pid\" >/dev/null 2>&1 || true' EXIT INT TERM; exec env WAVEMILL_SESSION=$(printf '%q' "$session") $(printf '%q %q' "$input_reader_script" "$session")"
   printf '%s\n' "$command_string"
 }
 
@@ -7692,40 +7840,17 @@ is_challenge_task() {
   [[ "$(get_task_meta "$issue" "challenge")" == "true" ]]
 }
 
+# HOK-3537: the sibling's PR, from the one lookup in
+# shared/lib/challenge-sibling.ts (live row, terminal history, tombstones,
+# pair history). A merged sibling is usually reaped before the surviving arm
+# asks, so the answer must not depend on the sibling's row still existing.
+# Prints the PR number, or nothing when none is known (status 0 either way, so
+# `set -e` callers keep the old contract); returns 1 only without state.
 get_challenge_sibling_pr() {
   local issue="$1"
-  local pair_id role sibling_key
-
-  pair_id=$(get_task_meta "$issue" "challengePairId")
-  role=$(get_task_meta "$issue" "challengeRole")
-
-  [[ -z "$pair_id" || -z "$role" ]] && return 1
-
-  if [[ "$role" == "primary" ]]; then
-    sibling_key="$(task_identity_challenger_key "$pair_id")"
-  elif [[ "$role" == "challenger" ]]; then
-    sibling_key="$pair_id"
-  else
-    return 1
-  fi
-
-  jq -r --arg issue "$sibling_key" --arg pair "$pair_id" --arg role "$role" '
-    (.tasks[$issue].pr // empty) as $activePr
-    | if $activePr != "" then
-        $activePr
-      elif $role == "primary" then
-        .terminalTaskHistory.challengePairs[$pair].challenger.prNumber
-          // .terminalTaskHistory.challengePairs[$pair].challenger.pr
-          // .terminalTaskHistory.tasks[$issue].prNumber
-          // .terminalTaskHistory.tasks[$issue].pr
-          // empty
-      else
-        .terminalTaskHistory.challengePairs[$pair].primary.prNumber
-          // .terminalTaskHistory.challengePairs[$pair].primary.pr
-          // .terminalTaskHistory.tasks[$issue].prNumber
-          // .terminalTaskHistory.tasks[$issue].pr
-          // empty
-      end' "$STATE_FILE" 2>/dev/null || true
+  [[ -n "$issue" && -n "${STATE_FILE:-}" && -f "$STATE_FILE" ]] || return 1
+  wavemill_run_tool challenge-sibling-pr.ts --issue "$issue" --state-file "$STATE_FILE" \
+    --repo-dir "${REPO_DIR:-$PWD}" 2>/dev/null || true
 }
 
 # Check if a challenge task's sibling PR was merged.

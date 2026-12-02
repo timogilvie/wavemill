@@ -17,6 +17,8 @@ import type {
 import {
   decideReviewGateRemediation,
   dispositionFromReviewArtifactSignals,
+  reviewHasActionableBlockers,
+  reviewResultFindings,
 } from './review-gate-remediation.ts';
 
 // protects: a caller invoking the categorical switch without typed findings
@@ -35,7 +37,8 @@ test('review-gate remediation: empty findings throws (callers must use artifact-
 });
 
 // protects: a pre-HOK-2890 review artifact with no typed findings[] and a
-// failing verdict (not_ready) with no infra category is a terminal disposition
+// failing verdict (not_ready) with no infra category and no recorded blockers
+// (HOK-3547 routes recorded blockers to code-failure) is a terminal disposition
 // that the HOK-3360 escalation step pages (policy-terminal basis). The
 // empty-findings fallback must preserve that — classifying as retryable would
 // burn the stage-failure-review budget on a genuine agent fault.
@@ -196,3 +199,131 @@ test('review-gate remediation: config error → terminal', () => {
   assert.strictEqual(decision.deliverTo, 'operator');
 });
 
+
+// protects (HOK-3545): a reviewer records its scope refusal as a typed finding
+// inside the review artifacts; the disposition must see it and route the task
+// to coding instead of parking it as an untyped failing verdict.
+test('review-gate findings: artifact-recorded scope-violation routes to code-failure', () => {
+  const review: ReviewArtifactSignals = {
+    artifacts: {
+      type: 'review',
+      verdict: 'not_ready',
+      findings: [
+        { category: 'scope-violation', offendingPath: 'docs/workflow-definitions.md', message: 'the new workflow needs a row' },
+        { category: 'scope-violation', offendingPath: 'docs/workflow-definitions.md', message: 'the new workflow needs a row' },
+        { message: 'no category' },
+      ],
+    },
+  };
+  const findings = reviewResultFindings(review);
+  assert.deepStrictEqual(findings, [
+    { category: 'scope-violation', offendingPath: 'docs/workflow-definitions.md', message: 'the new workflow needs a row' },
+  ]);
+  const decision = decideReviewGateRemediation({
+    stage: 'review',
+    stateDir: '/tmp/x',
+    headSha: 'abc',
+    verdict: 'not_ready',
+    findings,
+    artifact: { kind: 'review-result', identity: 'x' },
+  });
+  assert.strictEqual(decision.disposition, 'code-failure');
+});
+
+test('review-gate findings: top-level and nested artifacts.review findings are read too', () => {
+  const finding = { category: 'verification-failed' as const, message: 'tests fail' };
+  assert.deepStrictEqual(reviewResultFindings({ findings: [finding] }), [finding]);
+  assert.deepStrictEqual(reviewResultFindings({ artifacts: { review: { findings: [finding] } } }), [finding]);
+  assert.deepStrictEqual(reviewResultFindings({ artifacts: { findings: 'not-a-list' } }), []);
+});
+
+// ── HOK-3547: fixable blockers go back to coding, not to the operator ──
+
+// protects: the HOK-3537/HOK-3526 incident shape — not_ready with one blocker
+// and no typed findings[] was parked as terminal ("Configuration or policy
+// review required") instead of going back for a fix.
+test('HOK-3547: not_ready with a counted blocker and no typed findings → code-failure', () => {
+  const artifact: ReviewArtifactSignals = {
+    artifacts: { type: 'review', verdict: 'not_ready', exitCode: 1, iterations: 2, blockerCount: 1 } as ReviewArtifactSignals['artifacts'],
+  };
+  assert.strictEqual(reviewHasActionableBlockers(artifact), true);
+  assert.strictEqual(dispositionFromReviewArtifactSignals(artifact), 'code-failure');
+});
+
+test('HOK-3547: nested artifacts.review shape with blockingCount → code-failure', () => {
+  const artifact = {
+    artifacts: { review: { verdict: 'not_ready', blockingCount: 2 } },
+  } as ReviewArtifactSignals;
+  assert.strictEqual(dispositionFromReviewArtifactSignals(artifact), 'code-failure');
+});
+
+// protects: explicit infra/policy categories keep their precedence over blockers.
+test('HOK-3547: infra and policy categories keep precedence over counted blockers', () => {
+  const infra = {
+    artifacts: { type: 'review', verdict: 'not_ready', blockerCount: 1, failureCategory: 'native-review-timeout' },
+  } as ReviewArtifactSignals;
+  assert.strictEqual(dispositionFromReviewArtifactSignals(infra), 'retryable');
+  const pinned = {
+    artifacts: { type: 'review', verdict: 'not_ready', blockerCount: 1, failureCategory: 'review-model-unlaunchable' },
+  } as ReviewArtifactSignals;
+  assert.strictEqual(dispositionFromReviewArtifactSignals(pinned), 'terminal');
+});
+
+// protects: a blocker the reviewer validly dismissed is not actionable; an
+// invalid (blank) dismissal leaves it actionable.
+test('HOK-3547: dismissals are honoured only with a justification', () => {
+  const dismissed = {
+    artifacts: {
+      type: 'review', verdict: 'not_ready', blockerCount: 1,
+      dismissedBlockers: [{ description: 'stale base', justification: 'diff base was stale; PR diff is clean' }],
+    },
+  } as ReviewArtifactSignals;
+  assert.strictEqual(reviewHasActionableBlockers(dismissed), false);
+  const blank = {
+    artifacts: {
+      type: 'review', verdict: 'not_ready', blockerCount: 1,
+      dismissedBlockers: [{ description: 'stale base', justification: '  ' }],
+    },
+  } as ReviewArtifactSignals;
+  assert.strictEqual(dispositionFromReviewArtifactSignals(blank), 'code-failure');
+});
+
+// protects: a re-review that returns ready without accounting for the prior
+// verdict's blocker goes back for a fix rather than parking or passing.
+test('HOK-3547: ready verdict with unaccounted prior blockers → code-failure', () => {
+  const priorBlockers = [{ id: 'rb-aaaaaaaaaaaa', description: 'journey never reaps the primary row' }];
+  const unaccounted = {
+    artifacts: { type: 'review', verdict: 'ready', blockerCount: 0, priorBlockers },
+  } as ReviewArtifactSignals;
+  assert.strictEqual(dispositionFromReviewArtifactSignals(unaccounted), 'code-failure');
+  const accounted = {
+    artifacts: {
+      type: 'review', verdict: 'ready', blockerCount: 0, priorBlockers,
+      blockerResolutions: [{ id: 'rb-aaaaaaaaaaaa', status: 'fixed', evidence: 'journey now reaps the row at line 175' }],
+    },
+  } as ReviewArtifactSignals;
+  assert.strictEqual(reviewHasActionableBlockers(accounted), false);
+});
+
+test('HOK-3547: typed review-blocking finding → code-failure; config-error still wins', () => {
+  const base = {
+    stage: 'review' as const,
+    stateDir: '/tmp/state',
+    headSha: 'abc1234',
+    artifact: { kind: 'review-result' as const, identity: 'review-1' },
+  };
+  const blocking = decideReviewGateRemediation({
+    ...base,
+    findings: [{ category: 'review-blocking', message: 'missing test for the reap path' }],
+  });
+  assert.strictEqual(blocking.disposition, 'code-failure');
+  assert.strictEqual(blocking.deliverTo, 'agent');
+  const config = decideReviewGateRemediation({
+    ...base,
+    findings: [
+      { category: 'review-blocking', message: 'missing test' },
+      { category: 'config-error', message: 'reviewer route invalid' },
+    ],
+  });
+  assert.strictEqual(config.disposition, 'terminal');
+});

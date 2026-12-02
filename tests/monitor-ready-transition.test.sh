@@ -68,7 +68,6 @@ extract_function "$MONITOR_SCRIPT_FILE" "stage_agent_disposition" >> "$MONITOR_F
 extract_function "$MONITOR_SCRIPT_FILE" "conflict_remediation_marker_path" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "conflict_remediation_awaiting_ready" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "conflict_remediation_exhausted_hold" >> "$MONITOR_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "clear_transient_mergeability_state" >> "$MONITOR_FUNC_FILE"
 # HOK-3371: the failed-ready-recheck wrappers are retired; the failed-status
 # block dispatches through ready_failure_classify_and_act →
 # _maybe_retry_failed_stage_now (shared stage-failure-ready bucket).
@@ -96,6 +95,8 @@ extract_function "$MONITOR_SCRIPT_FILE" "_execute_recovery_escalation" >> "$MONI
 extract_function "$MONITOR_SCRIPT_FILE" "_ready_failure_update_base" >> "$MONITOR_FUNC_FILE"
 
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_passes_ready_gate" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_result_summary" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "handle_review_gate_refusal" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_has_final_evidence" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_missing_final_evidence" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_infra_failure" >> "$MONITOR_FUNC_FILE"
@@ -148,6 +149,7 @@ run_monitor_case() {
     QUIT_REQUESTED="false"
     active_count=0
     CURRENT_PHASE="review"
+    CURRENT_TITLE="Monitor ready transition"
     CURRENT_AGENT="codex"
     RESOLVED_PHASE="review"
     REVIEW_STATUS="running"
@@ -174,6 +176,8 @@ run_monitor_case() {
     CHALLENGE_TASK="false"
     HANDLER_RC=0
     HANDLER_CALLS=0
+    ESCALATION_COUNT=0
+    REFUSAL_CALLS=0
 
     mkdir -p "$WORKTREE_ROOT/$SLUG/features/$SLUG" "$REPO_DIR"
     FEATURE_DIR="$WORKTREE_ROOT/$SLUG/features/$SLUG"
@@ -475,7 +479,6 @@ JSON
         VALIDATE_MERGED="true"
         printf "%s\n" "{\"status\":\"completed\",\"artifacts\":{\"verdict\":\"pass\"}}" > "$READY_DIR/.ready-result.json"
         printf "%s\n" "stale transient attention" > "$READY_DIR/.needs-attention"
-        printf "%s\n" "4" > "$READY_DIR/.transient-mergeability-count"
         ;;
       discovered_pr_from_coding)
         unset "PR_BY_ISSUE[$ISSUE]"
@@ -610,6 +613,18 @@ JSON
         CURRENT_PHASE="review"
         VALIDATE_MERGED="true"
         ;;
+      completed_not_ready_review)
+        CURRENT_PHASE="review"
+        REVIEW_STATUS="completed"
+        CURRENT_TITLE="Task with unresolved review blocker"
+        PR=""
+        unset "PR_BY_ISSUE[$ISSUE]"
+        FOUND_PR=""
+        REVIEW_DISPOSITION="terminal"
+        cat > "$FEATURE_DIR/.review-result.json" <<JSON
+{"stage":"review","status":"completed","artifacts":{"type":"review","exitCode":1,"verdict":"not_ready","iterations":3,"blockerCount":1,"findings":[{"category":"review-blocking","message":"default namespace remains user scoped"}]}}
+JSON
+        ;;
       *)
         echo "unknown case: $CASE_NAME" >&2
         exit 1
@@ -628,10 +643,15 @@ JSON
     monitor_task_reap_reason() { return 1; }
     codex_capacity_idle_confirmed() { return 1; }
     review_gate_refusal_is_terminal() { return 1; }
+    review_gate_decide_disposition() { printf '%s\n' "${REVIEW_DISPOSITION:-terminal}"; }
+    review_gate_record_obligations() { printf '[]\n'; }
+    agent_remediation_deliver() { :; }
+    strip_ready_label_if_review_not_passed() { :; }
+    relaunch_review_after_infra_recovery() { REVIEW_LAUNCH_COUNT=$((REVIEW_LAUNCH_COUNT + 1)); return 0; }
     effective_task_base_branch() { printf "%s\n" "$BASE_BRANCH"; }
     read_state_value() { printf "%s\n" "${1-}"; }
+    inject_depends_on_pr_block() { :; }
     set_window_attention_state() { ATTENTION_STATE="$2"; }
-    handle_agent_error_recovery() { :; }
     cleanup_completed_task() { CLEANUP_COUNT=$((CLEANUP_COUNT + 1)); }
     execute() { :; }
     tmux() { return 1; }
@@ -713,6 +733,7 @@ JSON
     validate_pr_merge() { [[ "$VALIDATE_MERGED" == "true" ]]; }
     # HOK-3360: the one escalation step; capture the full call (basis + message).
     escalate_operator_attention() {
+      ESCALATION_COUNT=$((ESCALATION_COUNT + 1))
       printf -v WRITE_READY_ATTENTION_CALLS '%s%s\n' "$WRITE_READY_ATTENTION_CALLS" "$*"
       return 0
     }
@@ -754,7 +775,6 @@ JSON
     wavemill_release_terminal_pane() { return 0; }
     get_challenge_sibling_pr() { :; }
     check_challenge_sibling_merged() { return 1; }
-    transient_error_recovery_pending() { return 1; }
     phase_should_remain_active_without_pr() { return 1; }
     codex_has_pending_approval() { return 1; }
 
@@ -770,10 +790,10 @@ JSON
     fi
     needs_attention="absent"
     [[ -f "$READY_DIR/.needs-attention" ]] && needs_attention="present"
+    [[ -f "$FEATURE_DIR/.needs-attention" ]] && needs_attention="present"
     transient_attention="absent"
     [[ -f "$READY_DIR/.needs-attention-transient" ]] && transient_attention="present"
-    transient_count="$(cat "$READY_DIR/.transient-mergeability-count" 2>/dev/null || echo "")"
-    printf "phase=%s\nattention=%s\nready_launches=%s\nreview_launches=%s\nrestore_calls=%s\ncleanup_count=%s\nactive_count=%s\nwrite_stage=%s\nready_args=%s\nreview_args=%s\nattention_calls=%s\nbypass_warn_count=%s\nsave_task_state_status=%s\nneeds_attention=%s\ntransient_attention=%s\ntransient_count=%s\nlogs=%s\n" \
+    printf "phase=%s\nattention=%s\nready_launches=%s\nreview_launches=%s\nrestore_calls=%s\ncleanup_count=%s\nactive_count=%s\nwrite_stage=%s\nready_args=%s\nreview_args=%s\nattention_calls=%s\nbypass_warn_count=%s\nsave_task_state_status=%s\nneeds_attention=%s\ntransient_attention=%s\nlogs=%s\n" \
       "$CURRENT_PHASE" \
       "$ATTENTION_STATE" \
       "$READY_LAUNCH_COUNT" \
@@ -789,7 +809,6 @@ JSON
       "$save_task_state_status" \
       "$needs_attention" \
       "$transient_attention" \
-      "$transient_count" \
       "$LOG_OUTPUT"
     recheck_count="$(cat "$READY_DIR/.retry-stage-failure-ready-count" 2>/dev/null || echo "")"
     recheck_sentinel="absent"
@@ -803,7 +822,8 @@ JSON
     pending_exhausted_log_count="$(printf "%s" "$LOG_OUTPUT" | grep -o "Pending-ready re-checks exhausted" | grep -c . || true)"
     printf "pending_count=%s\npending_sentinel=%s\npending_exhausted_log_count=%s\n" \
       "$pending_count" "$pending_sentinel" "$pending_exhausted_log_count"
-    printf "handler_calls=%s\n" "$HANDLER_CALLS"
+    printf "handler_calls=%s\nescalation_count=%s\nrefusal_calls=%s\n" "$HANDLER_CALLS" "$ESCALATION_COUNT" "$REFUSAL_CALLS"
+    printf "attention_evidence=%s\n" "$WRITE_READY_ATTENTION_CALLS"
   '
 }
 
@@ -980,7 +1000,6 @@ merged_after_ready_output="$(run_monitor_case merged_after_ready)"
 check_contains "merged PR after ready pass can clean up" "$merged_after_ready_output" "cleanup_count=1"
 check_contains "merged PR after ready pass clears stale attention" "$merged_after_ready_output" "needs_attention=absent"
 check_contains "merged PR after ready pass clears transient marker" "$merged_after_ready_output" "transient_attention=absent"
-check_contains "merged PR after ready pass clears transient counter" "$merged_after_ready_output" "transient_count="
 
 discovered_pr_from_coding_output="$(run_monitor_case discovered_pr_from_coding)"
 check_contains "newly discovered PR moves stale coding phase to ready" "$discovered_pr_from_coding_output" "phase=ready"
@@ -1053,6 +1072,12 @@ check_contains "merge-needed tend arrival (queue off) keeps the arm active" "$re
 
 echo ""
 echo "=== HOK-3110 merged-PR lineage discovery ==="
+
+completed_not_ready_review_output="$(run_monitor_case completed_not_ready_review)"
+check_contains "completed not-ready review stays in Review" "$completed_not_ready_review_output" "phase=review"
+check_contains "completed not-ready review never launches Ready" "$completed_not_ready_review_output" "ready_launches=0"
+check_not_contains "completed not-ready review does not spend PR-open retries" "$completed_not_ready_review_output" "review-pr-open"
+check_contains "completed not-ready review attention includes its blocker count" "$completed_not_ready_review_output" "blockers=1"
 
 # HOK-3110: when tend merged a PR before monitor first observed it, the
 # primary must bind the merged PR via launch lineage and take the merged

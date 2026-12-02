@@ -37,12 +37,25 @@ export interface MillConfig {
   worktreeRoot?: string;
   agentCmd?: string;
   requireConfirm?: boolean;
-  planningMode?: 'interactive';
+  planningMode?: PlanningMode;
+  /** Rule inputs for `planningMode: auto-low-risk` (HOK-3471). */
+  planAutoApproval?: PlanAutoApprovalConfig;
   maxRetries?: number;
   retryDelay?: number;
   setupCommand?: string;
   defaultMaxCostUsd?: number;
   expansionHandshake?: ExpansionHandshakeConfig;
+}
+
+/**
+ * `interactive`: every plan waits for a person. `auto-low-risk` (HOK-3471):
+ * the mill approves a plan whose packet passes `decidePlanAutoApproval`.
+ */
+export type PlanningMode = 'interactive' | 'auto-low-risk';
+
+export interface PlanAutoApprovalConfig {
+  /** Path suffixes a low-risk task's predicted files must not touch. */
+  corePaths?: string[];
 }
 
 export interface ExpansionHandshakeConfig {
@@ -87,6 +100,14 @@ export interface TaskSelectionConfig {
   enterAction?: 'none' | 'wave' | 'top-scored';
   /** @deprecated Use enterAction. true maps to 'wave', false to 'top-scored'. */
   enterLaunchesWave?: boolean;
+}
+
+/** Local related-test execution limits (HOK-3525). */
+export interface RelatedTestsConfig {
+  maxLocalTests?: number;
+  heavyTestThreshold?: number;
+  maxHeavyRuns?: number;
+  lockWaitSeconds?: number;
 }
 
 /**
@@ -1194,6 +1215,7 @@ export interface WavemillConfig {
   agents?: AgentsConfig;
   dashboard?: DashboardConfig;
   taskSelection?: TaskSelectionConfig;
+  relatedTests?: RelatedTestsConfig;
   taskSize?: TaskSizeConfig;
   projectContext?: ProjectContextConfig;
   eval?: EvalConfig;
@@ -1715,7 +1737,7 @@ function normalizeLegacyPlanningMode(config: unknown, repoDir?: string): Wavemil
     typeof (config as { mill?: { planningMode?: string } }).mill === 'object' &&
     (config as { mill?: { planningMode?: string } }).mill?.planningMode === 'skip'
   ) {
-    (config as { mill: { planningMode: 'interactive' } }).mill.planningMode = 'interactive';
+    (config as { mill: { planningMode: PlanningMode } }).mill.planningMode = 'interactive';
   }
 
   validateConfig(config, repoDir);
@@ -2883,6 +2905,16 @@ export function getTaskSelectionConfig(repoDir?: string): TaskSelectionConfig {
   return loadWavemillConfig(repoDir).taskSelection || {};
 }
 
+export function getRelatedTestsConfig(repoDir?: string): Required<RelatedTestsConfig> {
+  const config = loadWavemillConfig(repoDir).relatedTests ?? {};
+  return {
+    maxLocalTests: config.maxLocalTests ?? 40,
+    heavyTestThreshold: config.heavyTestThreshold ?? 10,
+    maxHeavyRuns: config.maxHeavyRuns ?? 2,
+    lockWaitSeconds: config.lockWaitSeconds ?? 1800,
+  };
+}
+
 /** Default core files for the task-size core-file rule (HOK-3469). */
 export const DEFAULT_TASK_SIZE_CORE_FILES = [
   'shared/lib/wavemill-monitor.sh',
@@ -2894,6 +2926,23 @@ export const DEFAULT_TASK_SIZE_CORE_FILES = [
 
 /** The anchor core file; touching it with enough companions is oversized. */
 export const DEFAULT_TASK_SIZE_ANCHOR = 'shared/lib/wavemill-monitor.sh';
+
+/** Core paths a plan auto-approval refuses by default (HOK-3471). */
+export const DEFAULT_PLAN_AUTO_APPROVAL_CORE_PATHS: readonly string[] = [
+  'wavemill-monitor.sh',
+  'wavemill-common.sh',
+  'tend-controller.ts',
+];
+
+/** The planning mode and the auto-approval core paths, with defaults applied. */
+export function getPlanAutoApprovalConfig(repoDir?: string): { mode: PlanningMode; corePaths: string[] } {
+  const mill = loadWavemillConfig(repoDir).mill ?? {};
+  const corePaths = mill.planAutoApproval?.corePaths;
+  return {
+    mode: mill.planningMode === 'auto-low-risk' ? 'auto-low-risk' : 'interactive',
+    corePaths: corePaths && corePaths.length > 0 ? [...corePaths] : [...DEFAULT_PLAN_AUTO_APPROVAL_CORE_PATHS],
+  };
+}
 
 export function getTaskSizeConfig(repoDir?: string): Required<TaskSizeConfig> {
   const config = loadWavemillConfig(repoDir).taskSize ?? {};

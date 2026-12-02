@@ -20,17 +20,49 @@ export FAKE_AGENT_SCRIPT_DIR
 FAKE_AGENT_SCRIPT_DIR="$(cd "$(dirname "$0")/fixtures/happy-path/fake-agent" && pwd)"
 journey_init happy-path
 fakes_linear_add_issue "$ISSUE" "Add journey output file" Todo
+journey_write_monitor_env
+workflow_decisions="$JOURNEY_TMP/workflow-decisions.jsonl"
+# Fixture provenance: hand-authored HOK-3480 workflow-decision sidecar for
+# this golden journey; it exercises picker rendering without a model call.
+node --import tsx --input-type=module - "$ISSUE" > "$workflow_decisions" <<'NODE'
+import { WORKFLOW_CLASSIFIER_VERSION, workflowInputsHash } from './shared/lib/workflow-classifier.ts';
+const issueId = process.argv[2];
+const inputs = {
+  issueId,
+  title: 'Add journey output file',
+  description: `Journey fixture issue ${issueId}`,
+  project: '',
+  parent: null,
+  isEpic: false,
+  openChildCount: 0,
+  predictedTouchSet: null,
+};
+console.log(JSON.stringify({
+  schemaVersion: 1,
+  issueId,
+  classifierVersion: WORKFLOW_CLASSIFIER_VERSION,
+  inputsHash: workflowInputsHash(inputs),
+  inputs,
+  proposal: { workflow: 'direct', confidence: 0.9, reason: 'Known small change.' },
+  provenance: { kind: 'model' },
+}));
+NODE
+printf 'WAVEMILL_WORKFLOW_DECISIONS_FILE=%q\n' "$workflow_decisions" >> "$MONITOR_ENV"
 
 journey_start_monitor
 journey_set_tick_budget 60
 # The operator picks the first backlog task, as from the mill prompt.
 journey_wait_until "$ISSUE" 5  "backlog offers $ISSUE" journey_backlog_offers "$ISSUE"
+workflow_visible() { grep -q 'workflow: direct (90%)' "$JOURNEY_TMP/logs/monitor.out" 2>/dev/null; }
+journey_wait_until "$ISSUE" 5 "workflow proposal appears in the picker" workflow_visible
 journey_command "select 1"
 
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
+workflow_acceptance_recorded() { jq -e --arg issue "$ISSUE" 'select(.issueId == $issue) | .resolution.choice == "direct" and .resolution.source == "accepted"' "$workflow_decisions" >/dev/null 2>&1; }
 
 # Budgets are monitor ticks (passes), not seconds.
 journey_wait_until "$ISSUE" 5  "task launched into planning" phase_is planning
+journey_wait_until "$ISSUE" 5 "unchanged workflow accepted at launch" workflow_acceptance_recorded
 TASK_RUN_ID="$(journey_task_field "$ISSUE" runId)"
 TASK_SDK_RUN_ID="$(journey_task_field "$ISSUE" sdkRunId)"
 # HOK-3403: a workflow-state writer dies while its owner-stamped lock is held.
@@ -105,6 +137,9 @@ journey_assert "the happy path creates no retired duplicate audit" \
   test ! -e "$REPO_DIR/.wavemill/side-effect-duplicates.jsonl"
 journey_assert "post-merge eval completed without operator attention" \
   test "$JOURNEY_SAW_ATTENTION" = "0"
+journey_assert "monitor liveness is published while the workflow completes" \
+  jq -e '.services.monitor.status == "healthy" and (.services.monitor.heartbeatAt | type == "string" and length > 0)' \
+    "$STATE_DIR/backstage-health.json"
 # HOK-3516: no reclaim or release interleaving stranded an ownerless directory
 # at the workflow-state lock path while the writers raced.
 journey_assert "no writer stranded an ownerless workflow-state lock" \

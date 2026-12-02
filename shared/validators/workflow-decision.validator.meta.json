@@ -1,0 +1,11 @@
+{
+  "name": "workflow-decision",
+  "schemaPath": "shared/schemas/workflow-decision.schema.json",
+  "schemaSha256": "757f13bc002f104be0a23f1a9d3b7181384d57cce1f08c4532d41154e08d5a17",
+  "codeSha256": "a0eaa1b389f8e7f958c991a8ad7e7cd1299b60e5e2ce6dafc07995642335d433",
+  "ajvOptions": {
+    "allErrors": true,
+    "strict": false
+  },
+  "ajvModule": "ajv/dist/2020"
+}

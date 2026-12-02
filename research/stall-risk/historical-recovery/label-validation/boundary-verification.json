@@ -1,0 +1,965 @@
+{
+  "reviewedAt": "2026-11-13T16:00:44.543365+00:00",
+  "reviewType": "Same-agent boundary/evidence verification; first labels were visible. Not an independent agreement sample.",
+  "sampleUnchanged": true,
+  "labels": {
+    "unknown": 28,
+    "positive-candidate": 12
+  },
+  "independentReviewCompleted": false,
+  "independentAgreement": null,
+  "goldLabels": 0,
+  "cases": [
+    {
+      "caseId": "91e3fcd90453",
+      "repo": "wavemill",
+      "task": "HOK-2803",
+      "verificationLabel": "unknown",
+      "reason": "Episode end and/or complete rescue coverage unavailable; code completion and merge alone are insufficient.",
+      "codingLaunchCandidate": "2026-09-08T12:21:31+00:00",
+      "outcomeFacts": [],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "c3e952109ff8",
+      "repo": "wavemill",
+      "task": "HOK-3094",
+      "verificationLabel": "positive-candidate",
+      "reason": "Coding failed and arm was aborted, followed by explicit operator revival; outcome does not require a call-20 transcript.",
+      "codingLaunchCandidate": "2026-09-30T20:54:53+00:00",
+      "outcomeFacts": [
+        {
+          "event": "terminal-abandonment",
+          "at": "2026-09-30T22:26:57+00:00",
+          "sourceSha256": "036cdac17f5c0850d34f2220346074a9f2278dff10adac8c9fd5f0c34efc6611",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3094/.challenge-aborted.json"
+        },
+        {
+          "event": "operator-recovery",
+          "at": "2026-09-30T23:39:19.531000+00:00",
+          "sourceSha256": "83cfe00acbe70d14ab9625c87e08678bae7f0c8f8af97414591915be2236f5b8",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3094/.operator-intervention.json"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "positive-provisional",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "a7881f052b70",
+      "repo": "hokusai-token",
+      "task": "HOK-1707",
+      "verificationLabel": "unknown",
+      "reason": "No directly linked coding launch or episode boundary in this frozen packet.",
+      "codingLaunchCandidate": null,
+      "outcomeFacts": [],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "8f363ea4f232",
+      "repo": "wavemill",
+      "task": "HOK-3467",
+      "verificationLabel": "unknown",
+      "reason": "An endpoint candidate exists, but full episode identity and actor/intervention coverage are not established; do not infer a negative from absent rescue artifacts.",
+      "codingLaunchCandidate": "2026-11-10T21:26:30+00:00",
+      "outcomeFacts": [
+        {
+          "event": "ready-complete-hook",
+          "at": "2026-11-11T15:32:24+00:00",
+          "sourceSha256": "2b8be2f638ab50eddbbf31a4aa75602a8fd4238581e311bcdf0631d57cf5e59d",
+          "source": "/private/tmp/hok3474-stall-risk-extraction-v2/wavemill/artifacts/HOK-3467/.terminal-history.jsonl"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "candidate-requires-attempt-join",
+      "candidateCall20Sources": [
+        "701505ec28b4e4306d720ad9b72adf4a7a70ca2707e23d7d5563a23a28a668c1"
+      ],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "c925dd9cff2e",
+      "repo": "hokusai-site",
+      "task": "HOK-2476",
+      "verificationLabel": "unknown",
+      "reason": "An endpoint candidate exists, but full episode identity and actor/intervention coverage are not established; do not infer a negative from absent rescue artifacts.",
+      "codingLaunchCandidate": "2026-07-07T19:30:13+00:00",
+      "outcomeFacts": [
+        {
+          "event": "ready-phase-completed",
+          "at": "2026-07-07T19:41:03+00:00",
+          "sourceSha256": "51a6251eeab4ed16b3b9272351f83127721f3f7d69c35dbf817b72664e42d039",
+          "source": "/Users/timothyogilvie/Dropbox/Hokusai/hokusai-site/.wavemill/evals/artifacts/HOK-2476/trace.jsonl"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "bd20763f8ba7",
+      "repo": "hokusai-site",
+      "task": "HOK-1854",
+      "verificationLabel": "unknown",
+      "reason": "No directly linked coding launch or episode boundary in this frozen packet.",
+      "codingLaunchCandidate": null,
+      "outcomeFacts": [],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "485fa99649d3",
+      "repo": "wavemill",
+      "task": "HOK-2846",
+      "verificationLabel": "unknown",
+      "reason": "An endpoint candidate exists, but full episode identity and actor/intervention coverage are not established; do not infer a negative from absent rescue artifacts.",
+      "codingLaunchCandidate": "2026-08-22T01:15:59+00:00",
+      "outcomeFacts": [
+        {
+          "event": "ready-phase-completed",
+          "at": "2026-08-22T01:59:46+00:00",
+          "sourceSha256": "85a821b5b8dd42d16740affcc0c92bf3d8ad899efc5b677b804acd5184bbfc8e",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-2846/trace.jsonl"
+        },
+        {
+          "event": "ready-phase-completed",
+          "at": "2026-08-22T02:05:38+00:00",
+          "sourceSha256": "85a821b5b8dd42d16740affcc0c92bf3d8ad899efc5b677b804acd5184bbfc8e",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-2846/trace.jsonl"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "740033b8fcfa",
+      "repo": "wavemill",
+      "task": "HOK-3454",
+      "verificationLabel": "positive-candidate",
+      "reason": "Recorded dirty-handoff recovery follows exhausted automatic relaunch and precedes review; actor and recovery interval need adjudication.",
+      "codingLaunchCandidate": "2026-11-11T17:32:57+00:00",
+      "outcomeFacts": [
+        {
+          "event": "dirty-handoff-resolution",
+          "at": "2026-11-11T20:57:15+00:00",
+          "sourceSha256": "e786478633f7db21b39fd53d7e8ebd7661c12de1527cc92b2400f58672a57e6d",
+          "source": "/private/tmp/hok3474-stall-risk-extraction-v2/wavemill/artifacts/HOK-3454/.coding-uncommitted-output.resolved.jsonl"
+        },
+        {
+          "event": "ready-complete-hook",
+          "at": "2026-11-12T02:16:11+00:00",
+          "sourceSha256": "16b04390a2e57acd935300446b5c0582a122c78b2e71b7a3a95731b2cb0c323c",
+          "source": "/private/tmp/hok3474-stall-risk-extraction-v2/wavemill/artifacts/HOK-3454/.terminal-history.jsonl"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "candidate-requires-attempt-join",
+      "candidateCall20Sources": [
+        "bbab96c135ba560a12059f6a1c4a81ff5e76b5367cb50209944294fbf91a40e4",
+        "f9306717508c6f3374c57a5d0b72172bffe1e53f01e75234b68820917f24dd61"
+      ],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "56ac2cb4f7f8",
+      "repo": "wavemill",
+      "task": "HOK-3155",
+      "verificationLabel": "unknown",
+      "reason": "Episode end and/or complete rescue coverage unavailable; code completion and merge alone are insufficient.",
+      "codingLaunchCandidate": "2026-10-03T18:12:16+00:00",
+      "outcomeFacts": [],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "abd8944105d0",
+      "repo": "wavemill",
+      "task": "HOK-2311",
+      "verificationLabel": "unknown",
+      "reason": "No directly linked coding launch or episode boundary in this frozen packet.",
+      "codingLaunchCandidate": null,
+      "outcomeFacts": [],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "47e308d7454f",
+      "repo": "wavemill",
+      "task": "HOK-3055",
+      "verificationLabel": "unknown",
+      "reason": "An endpoint candidate exists, but full episode identity and actor/intervention coverage are not established; do not infer a negative from absent rescue artifacts.",
+      "codingLaunchCandidate": "2026-09-23T17:50:04+00:00",
+      "outcomeFacts": [
+        {
+          "event": "ready-phase-completed",
+          "at": "2026-09-23T18:30:03+00:00",
+          "sourceSha256": "4828daa252eece6a96a6a9bfa77175b2b8c98ffdbdd2efec971fe1a9e477f757",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3055/trace.jsonl"
+        },
+        {
+          "event": "ready-phase-completed",
+          "at": "2026-09-23T20:34:52+00:00",
+          "sourceSha256": "4828daa252eece6a96a6a9bfa77175b2b8c98ffdbdd2efec971fe1a9e477f757",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3055/trace.jsonl"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "fd69ab3b1f15",
+      "repo": "wavemill",
+      "task": "HOK-3424",
+      "verificationLabel": "positive-candidate",
+      "reason": "Explicit operator repaired a malformed coding handoff, enabling continued workflow; confirm no earlier agreed endpoint.",
+      "codingLaunchCandidate": "2026-11-06T23:31:37+00:00",
+      "outcomeFacts": [
+        {
+          "event": "operator-recovery",
+          "at": "2026-11-08T22:16:55.646000+00:00",
+          "sourceSha256": "de965d27c4808a99fc027ba5480a71b382794094229b9bfe2398ebac2eaa2582",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3424/.operator-intervention.json"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "candidate-requires-attempt-join",
+      "candidateCall20Sources": [
+        "c3379d0120b6bed0d991c2ff2a24a8b4c03c0450cece968af6cf3573532bf3e4"
+      ],
+      "firstReviewLabel": "positive-provisional",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "bb82947d090b",
+      "repo": "wavemill",
+      "task": "HOK-3358",
+      "verificationLabel": "positive-candidate",
+      "reason": "Explicit operator publication and review repairs precede Ready; later description edits are not the first rescue.",
+      "codingLaunchCandidate": "2026-11-03T13:39:49+00:00",
+      "outcomeFacts": [
+        {
+          "event": "operator-recovery",
+          "at": "2026-11-03T17:28:05.045000+00:00",
+          "sourceSha256": "c8a31dbed25be1b2f25ba449b50fafeaa3026009a9381cc1727a1fbd40a13dce",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3358/.operator-intervention.json"
+        },
+        {
+          "event": "operator-recovery",
+          "at": "2026-11-03T19:51:08.308000+00:00",
+          "sourceSha256": "c8a31dbed25be1b2f25ba449b50fafeaa3026009a9381cc1727a1fbd40a13dce",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3358/.operator-intervention.json"
+        },
+        {
+          "event": "operator-recovery",
+          "at": "2026-11-03T19:57:23.642000+00:00",
+          "sourceSha256": "c8a31dbed25be1b2f25ba449b50fafeaa3026009a9381cc1727a1fbd40a13dce",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3358/.operator-intervention.json"
+        },
+        {
+          "event": "operator-recovery",
+          "at": "2026-11-03T20:59:44.883000+00:00",
+          "sourceSha256": "c8a31dbed25be1b2f25ba449b50fafeaa3026009a9381cc1727a1fbd40a13dce",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3358/.operator-intervention.json"
+        },
+        {
+          "event": "ready-phase-completed",
+          "at": "2026-11-03T21:26:39+00:00",
+          "sourceSha256": "e643c95973122d300f5fc19be8817e097573e26613612ac45f26e0fc89f00e35",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3358/trace.jsonl"
+        },
+        {
+          "event": "ready-complete-hook",
+          "at": "2026-11-03T21:26:41+00:00",
+          "sourceSha256": "93941f7772a1e68b3f4077a11b89760cd3a3ecb4e30ef06a4eed1e1ff2cd477e",
+          "source": "/private/tmp/hok3474-stall-risk-extraction-v2/wavemill/artifacts/HOK-3358/.terminal-history.jsonl"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "candidate-requires-attempt-join",
+      "candidateCall20Sources": [
+        "6f19c7420f1a9834ca44d38f2dc745d86e78056e6cd2bc2d336edae4835e8fd1"
+      ],
+      "firstReviewLabel": "positive-provisional",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "84ffab6d21bb",
+      "repo": "blue-horseshoe",
+      "task": "HOK-943",
+      "verificationLabel": "unknown",
+      "reason": "No directly linked coding launch or episode boundary in this frozen packet.",
+      "codingLaunchCandidate": null,
+      "outcomeFacts": [],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "1846844679b5",
+      "repo": "wavemill",
+      "task": "HOK-3248",
+      "verificationLabel": "unknown",
+      "reason": "An endpoint candidate exists, but full episode identity and actor/intervention coverage are not established; do not infer a negative from absent rescue artifacts.",
+      "codingLaunchCandidate": "2026-10-19T19:11:01+00:00",
+      "outcomeFacts": [
+        {
+          "event": "ready-complete-hook",
+          "at": "2026-10-19T20:21:12+00:00",
+          "sourceSha256": "8323c8aa51e46265b10bf63b56b9d1464bd0ad831ca481478b9f18d08e6a9341",
+          "source": "/private/tmp/hok3474-stall-risk-extraction-v2/wavemill/artifacts/HOK-3248/.terminal-history.jsonl"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "bf59a986b033",
+      "repo": "wavemill",
+      "task": "HOK-3423",
+      "verificationLabel": "positive-candidate",
+      "reason": "Explicit corrective conflict/adapter/journey work rather than routine authorization; confirm first intervention and episode joins.",
+      "codingLaunchCandidate": "2026-11-05T19:10:42+00:00",
+      "outcomeFacts": [
+        {
+          "event": "operator-recovery",
+          "at": "2026-11-06T15:54:48.171000+00:00",
+          "sourceSha256": "2ad011cf165c5315623ac3adaaacb4f8de6a89f76e0a16e5df1bf55cda111081",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3423/.operator-intervention.json"
+        },
+        {
+          "event": "operator-recovery",
+          "at": "2026-11-06T17:31:18.887000+00:00",
+          "sourceSha256": "2ad011cf165c5315623ac3adaaacb4f8de6a89f76e0a16e5df1bf55cda111081",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3423/.operator-intervention.json"
+        },
+        {
+          "event": "operator-recovery",
+          "at": "2026-11-06T18:57:20.272000+00:00",
+          "sourceSha256": "2ad011cf165c5315623ac3adaaacb4f8de6a89f76e0a16e5df1bf55cda111081",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3423/.operator-intervention.json"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "candidate-requires-attempt-join",
+      "candidateCall20Sources": [
+        "09f8e5e07ad2675a572d2aeb4081bf7772dd7ca3d36726391bd270515b1b1b0e"
+      ],
+      "firstReviewLabel": "positive-provisional",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "99811d010e32",
+      "repo": "wavemill",
+      "task": "HOK-2808",
+      "verificationLabel": "unknown",
+      "reason": "An endpoint candidate exists, but full episode identity and actor/intervention coverage are not established; do not infer a negative from absent rescue artifacts.",
+      "codingLaunchCandidate": "2026-09-06T15:45:13+00:00",
+      "outcomeFacts": [
+        {
+          "event": "ready-phase-completed",
+          "at": "2026-09-07T21:40:46+00:00",
+          "sourceSha256": "f26ac2e84a3464156729bbda00312825191ed1f77f7cc06d2c58c1b206ebd929",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-2808/trace.jsonl"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "1c252d5cf471",
+      "repo": "blue-horseshoe",
+      "task": "HOK-934",
+      "verificationLabel": "unknown",
+      "reason": "No directly linked coding launch or episode boundary in this frozen packet.",
+      "codingLaunchCandidate": null,
+      "outcomeFacts": [],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "4b888e438d83",
+      "repo": "blue-horseshoe",
+      "task": "HOK-930",
+      "verificationLabel": "unknown",
+      "reason": "No directly linked coding launch or episode boundary in this frozen packet.",
+      "codingLaunchCandidate": null,
+      "outcomeFacts": [],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "42c3da9c0c1e",
+      "repo": "blue-horseshoe",
+      "task": "HOK-946",
+      "verificationLabel": "unknown",
+      "reason": "No directly linked coding launch or episode boundary in this frozen packet.",
+      "codingLaunchCandidate": null,
+      "outcomeFacts": [],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "bddd5ddadd8b",
+      "repo": "wavemill",
+      "task": "HOK-3458",
+      "verificationLabel": "unknown",
+      "reason": "Episode end and/or complete rescue coverage unavailable; code completion and merge alone are insufficient.",
+      "codingLaunchCandidate": "2026-11-10T13:32:38+00:00",
+      "outcomeFacts": [],
+      "conflicts": [],
+      "scoringEligibility": "candidate-requires-attempt-join",
+      "candidateCall20Sources": [
+        "f32904d2c37a5d51d00635f82cb9f3cfa4b409e00ce8de42064dce57d3be90a4"
+      ],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "d1d0f5056359",
+      "repo": "wavemill",
+      "task": "HOK-2918",
+      "verificationLabel": "positive-candidate",
+      "reason": "Explicit operator changed an otherwise blocked review verdict before Ready; missing tool history affects scoring eligibility separately.",
+      "codingLaunchCandidate": "2026-08-30T13:24:29+00:00",
+      "outcomeFacts": [
+        {
+          "event": "operator-recovery",
+          "at": "2026-08-31T12:40:48.470000+00:00",
+          "sourceSha256": "91246c3703eb488c14899c2c43e1944fe883902c88dc0cf3ec8e9d6ef811ae62",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-2918/.operator-intervention.json"
+        },
+        {
+          "event": "ready-phase-completed",
+          "at": "2026-08-31T13:43:37+00:00",
+          "sourceSha256": "3ea6db3a164be882dcecf53b0244147cbba14548960d23a51a00e7036b99ebb3",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-2918/trace.jsonl"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "positive-provisional",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "8a4091e13f0a",
+      "repo": "wavemill",
+      "task": "HOK-3403",
+      "verificationLabel": "positive-candidate",
+      "reason": "Explicit requests to resume stalled verification precede the task Ready event; timestamped transcript join remains reconstructed.",
+      "codingLaunchCandidate": "2026-11-03T13:41:03+00:00",
+      "outcomeFacts": [
+        {
+          "event": "operator-recovery",
+          "at": "2026-11-03T17:27:46.120000+00:00",
+          "sourceSha256": "1a689a558c949f54718fb58555b214ed60c9bb6b39dc07047a20a8efda669769",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3403/.operator-intervention.json"
+        },
+        {
+          "event": "operator-recovery",
+          "at": "2026-11-03T19:49:31.964000+00:00",
+          "sourceSha256": "1a689a558c949f54718fb58555b214ed60c9bb6b39dc07047a20a8efda669769",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3403/.operator-intervention.json"
+        },
+        {
+          "event": "operator-recovery",
+          "at": "2026-11-03T20:19:45.831000+00:00",
+          "sourceSha256": "1a689a558c949f54718fb58555b214ed60c9bb6b39dc07047a20a8efda669769",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3403/.operator-intervention.json"
+        },
+        {
+          "event": "ready-phase-completed",
+          "at": "2026-11-03T22:07:04+00:00",
+          "sourceSha256": "d3d6c76a1a67e107ad39e71f57e035f5ffb8e16dbc42accb361de902f6dd0b38",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3403/trace.jsonl"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "positive-provisional",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "aeb844eca150",
+      "repo": "wavemill",
+      "task": "HOK-3422",
+      "verificationLabel": "positive-candidate",
+      "reason": "Explicit operator supplied a missing regression journey and corrected failed validation; maintain endpoint/attempt uncertainty until independent review.",
+      "codingLaunchCandidate": "2026-11-05T19:11:22+00:00",
+      "outcomeFacts": [
+        {
+          "event": "operator-recovery",
+          "at": "2026-11-06T15:57:38.737000+00:00",
+          "sourceSha256": "50def2dabf8c201bb4d89b753149f02194688d8663bbb14e0bd1f34f85a0da6f",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3422/.operator-intervention.json"
+        },
+        {
+          "event": "operator-recovery",
+          "at": "2026-11-06T18:57:20.277000+00:00",
+          "sourceSha256": "50def2dabf8c201bb4d89b753149f02194688d8663bbb14e0bd1f34f85a0da6f",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3422/.operator-intervention.json"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "candidate-requires-attempt-join",
+      "candidateCall20Sources": [
+        "67e6297f3f521435b7b50b6f78d2c9457cc8a8212baa7ad57a43f31fed58b56a"
+      ],
+      "firstReviewLabel": "positive-provisional",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "5e2795206c22",
+      "repo": "wavemill",
+      "task": "HOK-2972",
+      "verificationLabel": "unknown",
+      "reason": "No directly linked coding launch or episode boundary in this frozen packet.",
+      "codingLaunchCandidate": null,
+      "outcomeFacts": [],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "dc625526a9a2",
+      "repo": "hokusai-site",
+      "task": "HOK-2428",
+      "verificationLabel": "unknown",
+      "reason": "No directly linked coding launch or episode boundary in this frozen packet.",
+      "codingLaunchCandidate": null,
+      "outcomeFacts": [],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "a62cb2f95d64",
+      "repo": "wavemill",
+      "task": "HOK-3325",
+      "verificationLabel": "positive-candidate",
+      "reason": "Explicit operator implementation/CI/review and handoff recovery before the recorded Ready-complete event.",
+      "codingLaunchCandidate": "2026-11-08T23:12:38+00:00",
+      "outcomeFacts": [
+        {
+          "event": "operator-recovery",
+          "at": "2026-11-09T14:55:22.081000+00:00",
+          "sourceSha256": "95c55d1bf07ab2e234135be0480c852539b3f0a3d79f3b4ca14cda3a6e8f7a8a",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3325/.operator-intervention.json"
+        },
+        {
+          "event": "ready-complete-hook",
+          "at": "2026-11-09T15:08:17+00:00",
+          "sourceSha256": "694e7664a32f5d8cba1436c7864c9b30b1d06f3f7eb0a52f20cfa09c7afa9d6e",
+          "source": "/private/tmp/hok3474-stall-risk-extraction-v2/wavemill/artifacts/HOK-3325/.terminal-history.jsonl"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "candidate-requires-attempt-join",
+      "candidateCall20Sources": [
+        "647c0b6133ccdf4ae3a3277a0154d1d50a3a2308a636a32636a427d5f5a954b4",
+        "533f7d930dc9249869a37aa777f3238e2aa0ed20f327e5e2bf68559ecd9946c6"
+      ],
+      "firstReviewLabel": "positive-provisional",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "4b19b1d7407e",
+      "repo": "gtm-backend",
+      "task": "HOK-2560",
+      "verificationLabel": "unknown",
+      "reason": "No directly linked coding launch or episode boundary in this frozen packet.",
+      "codingLaunchCandidate": null,
+      "outcomeFacts": [],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "5cb2dcaa51a4",
+      "repo": "wavemill",
+      "task": "HOK-3002_c",
+      "verificationLabel": "unknown",
+      "reason": "An endpoint candidate exists, but full episode identity and actor/intervention coverage are not established; do not infer a negative from absent rescue artifacts.",
+      "codingLaunchCandidate": "2026-09-13T15:01:10+00:00",
+      "outcomeFacts": [
+        {
+          "event": "ready-phase-completed",
+          "at": "2026-09-13T15:41:44+00:00",
+          "sourceSha256": "49a5bb285bde51a09d6d8fdc5560b3d6ec48f1de494f7056a4598a6ac664992b",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3002_c/trace.jsonl"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "1cb6eb840e53",
+      "repo": "wavemill",
+      "task": "HOK-3045",
+      "verificationLabel": "unknown",
+      "reason": "An endpoint candidate exists, but full episode identity and actor/intervention coverage are not established; do not infer a negative from absent rescue artifacts.",
+      "codingLaunchCandidate": "2026-09-22T15:48:50+00:00",
+      "outcomeFacts": [
+        {
+          "event": "ready-phase-completed",
+          "at": "2026-09-22T16:16:49+00:00",
+          "sourceSha256": "cc4c4d639344ae80eb66fe0b50ab40fdbcd66bee07e6f771db824116bee01ef1",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3045/trace.jsonl"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "ce5bb5fb90ec",
+      "repo": "wavemill",
+      "task": "HOK-3093_c",
+      "verificationLabel": "unknown",
+      "reason": "Invalid challenge retirement and a primary-shaped copied trace give conflicting endpoint/arm evidence; no autonomous-success label. Requires rubric/identity adjudication.",
+      "codingLaunchCandidate": "2026-10-05T12:35:57+00:00",
+      "outcomeFacts": [
+        {
+          "event": "terminal-abandonment",
+          "at": "2026-10-05T14:16:44+00:00",
+          "sourceSha256": "dd3f40e47dd3321a99f7d472f3b89f6b9917ac506c25695d36f8a4ad424e7aae",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3093_c/.challenge-aborted.json"
+        },
+        {
+          "event": "ready-phase-completed",
+          "at": "2026-10-05T14:24:39+00:00",
+          "sourceSha256": "ad873972aa387c0535a2ecd4dee8672a057a660a69f77de3c1a55a3bc16592c5",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3093_c/trace.jsonl"
+        }
+      ],
+      "conflicts": [
+        {
+          "reason": "Challenger archive trace names a primary-shaped slug; Ready event cannot be assigned to the arm from folder location alone.",
+          "sourceSha256": "ad873972aa387c0535a2ecd4dee8672a057a660a69f77de3c1a55a3bc16592c5",
+          "traceIssueId": "HOK-3093",
+          "traceId": "trc_6ac38d5a_43c41684576a06e6"
+        }
+      ],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "381edfe21e2c",
+      "repo": "wavemill",
+      "task": "HOK-2792",
+      "verificationLabel": "unknown",
+      "reason": "An endpoint candidate exists, but full episode identity and actor/intervention coverage are not established; do not infer a negative from absent rescue artifacts.",
+      "codingLaunchCandidate": "2026-09-02T15:37:26+00:00",
+      "outcomeFacts": [
+        {
+          "event": "ready-phase-completed",
+          "at": "2026-09-02T18:11:37+00:00",
+          "sourceSha256": "a9e8a9d6c664343503199c6e3b6c16c9242cafb7163471c6361f893f25b51629",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-2792/trace.jsonl"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "16d584728ed7",
+      "repo": "wavemill",
+      "task": "HOK-3255",
+      "verificationLabel": "positive-candidate",
+      "reason": "Explicit operator recovered implementation edits and repaired retry/test behavior; exact run/attempt joins still need confirmation.",
+      "codingLaunchCandidate": "2026-10-28T22:13:47.275000+00:00",
+      "outcomeFacts": [
+        {
+          "event": "operator-recovery",
+          "at": "2026-10-29T16:12:19.659000+00:00",
+          "sourceSha256": "f5101d8095698e710fd943d1f2a7d0e4048c80f648f83edba28d9c5725b303f9",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3255/.operator-intervention.json"
+        },
+        {
+          "event": "operator-recovery",
+          "at": "2026-10-29T18:56:14.142000+00:00",
+          "sourceSha256": "f5101d8095698e710fd943d1f2a7d0e4048c80f648f83edba28d9c5725b303f9",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3255/.operator-intervention.json"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "candidate-requires-attempt-join",
+      "candidateCall20Sources": [
+        "cba2e4de6101c865231a3d89bfb6b8c11ca077dabcf8130df0fae64ad3e35fe3",
+        "38d46a625a427f410c20de347208c17a67940cb8ef661c2ae3daa280daa9d128"
+      ],
+      "firstReviewLabel": "positive-provisional",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "65f8195d742c",
+      "repo": "wavemill",
+      "task": "HOK-2863",
+      "verificationLabel": "unknown",
+      "reason": "An endpoint candidate exists, but full episode identity and actor/intervention coverage are not established; do not infer a negative from absent rescue artifacts.",
+      "codingLaunchCandidate": "2026-08-24T22:16:57+00:00",
+      "outcomeFacts": [
+        {
+          "event": "ready-phase-completed",
+          "at": "2026-08-25T02:26:54+00:00",
+          "sourceSha256": "4123a2b8283df3d19f173451ca48e736125b883ccf39784366621e699db6b231",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-2863/trace.jsonl"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "unestablished",
+      "candidateCall20Sources": [],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "82f8c4fadd28",
+      "repo": "wavemill",
+      "task": "HOK-2841_c",
+      "verificationLabel": "unknown",
+      "reason": "Episode end and/or complete rescue coverage unavailable; code completion and merge alone are insufficient.",
+      "codingLaunchCandidate": "2026-08-21T16:17:23+00:00",
+      "outcomeFacts": [],
+      "conflicts": [],
+      "scoringEligibility": "candidate-requires-attempt-join",
+      "candidateCall20Sources": [
+        "09906f7f129cbac2c0bb593018e2011dc5e8f93fa1fc7e65fce56b04fb482852",
+        "9665401ac5f647c69b4e285e6bc9ac922504f9fc3a03f22e8d45085d2f30b142"
+      ],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "36d087f3a4b0",
+      "repo": "wavemill",
+      "task": "HOK-3468",
+      "verificationLabel": "unknown",
+      "reason": "An endpoint candidate exists, but full episode identity and actor/intervention coverage are not established; do not infer a negative from absent rescue artifacts.",
+      "codingLaunchCandidate": "2026-11-10T21:08:00+00:00",
+      "outcomeFacts": [
+        {
+          "event": "ready-complete-hook",
+          "at": "2026-11-11T14:00:21+00:00",
+          "sourceSha256": "5ca9f51daae038e1c2c9712b22eae42934ea843ad7a7f86ff177e310f68c31ec",
+          "source": "/private/tmp/hok3474-stall-risk-extraction-v2/wavemill/artifacts/HOK-3468/.terminal-history.jsonl"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "candidate-requires-attempt-join",
+      "candidateCall20Sources": [
+        "e50481a01c9a3ea8432b189bf6cc4689ddf0939a20af8b86a6675acfec106fc7"
+      ],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "dc688c80b17d",
+      "repo": "wavemill",
+      "task": "HOK-3390",
+      "verificationLabel": "unknown",
+      "reason": "An endpoint candidate exists, but full episode identity and actor/intervention coverage are not established; do not infer a negative from absent rescue artifacts.",
+      "codingLaunchCandidate": "2026-11-05T19:05:42+00:00",
+      "outcomeFacts": [
+        {
+          "event": "ready-complete-hook",
+          "at": "2026-11-06T15:13:40+00:00",
+          "sourceSha256": "d35628a25e1fbbb7c417f82d6ff3686a27a3d99876d178da0d21bcadd6d5eca5",
+          "source": "/private/tmp/hok3474-stall-risk-extraction-v2/wavemill/artifacts/HOK-3390/.terminal-history.jsonl"
+        },
+        {
+          "event": "ready-result",
+          "at": "2026-11-06T15:22:33.054000+00:00",
+          "sourceSha256": "d830ba070406d10289c635450791658ff4caa6671ef11b8303eb265aea4a4a45",
+          "source": "/private/tmp/hok3474-stall-risk-extraction-v2/wavemill/live/149/.ready-result.json"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "candidate-requires-attempt-join",
+      "candidateCall20Sources": [
+        "51ad950013cef6bc0736321f2eb4c9ef98e03774c2612745f52e6a31b51f3227"
+      ],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "87686b72f1ba",
+      "repo": "wavemill",
+      "task": "HOK-3449",
+      "verificationLabel": "unknown",
+      "reason": "An endpoint candidate exists, but full episode identity and actor/intervention coverage are not established; do not infer a negative from absent rescue artifacts.",
+      "codingLaunchCandidate": "2026-11-11T17:37:58+00:00",
+      "outcomeFacts": [
+        {
+          "event": "ready-complete-hook",
+          "at": "2026-11-11T21:57:39+00:00",
+          "sourceSha256": "afc0a582112869ffa383a2a2f2bfe73e7ff99c3b64eee7efc14435cf68d6dda5",
+          "source": "/private/tmp/hok3474-stall-risk-extraction-v2/wavemill/artifacts/HOK-3449/.terminal-history.jsonl"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "candidate-requires-attempt-join",
+      "candidateCall20Sources": [
+        "a0ae8ce8d61d5dae431ca800e896a075c115666536c2fd3556a5544fca53436c"
+      ],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "da1765ababb8",
+      "repo": "wavemill",
+      "task": "HOK-2889_c",
+      "verificationLabel": "positive-candidate",
+      "reason": "Explicit operator repaired the review baseline and relaunched/re-performed review; this is corrective work, not routine approval.",
+      "codingLaunchCandidate": "2026-08-27T12:54:22+00:00",
+      "outcomeFacts": [
+        {
+          "event": "operator-recovery",
+          "at": "2026-08-27T15:59:51.525000+00:00",
+          "sourceSha256": "63854247e96018fb1d163d574668432a4872ed726bb3198f691ddbabdceb8207",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-2889_c/.operator-intervention.json"
+        },
+        {
+          "event": "operator-recovery",
+          "at": "2026-08-27T16:08:11.020000+00:00",
+          "sourceSha256": "63854247e96018fb1d163d574668432a4872ed726bb3198f691ddbabdceb8207",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-2889_c/.operator-intervention.json"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "candidate-requires-attempt-join",
+      "candidateCall20Sources": [
+        "060f76b4a7bee27c814948d610d4e3c5c2bab4e62590f88cd7ab84f51f11894f",
+        "b659735cab2e4e50b3b16662a2518864647429453f9854e34f03a991a9926926"
+      ],
+      "firstReviewLabel": "positive-provisional",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "caseId": "c71af2567ca6",
+      "repo": "wavemill",
+      "task": "HOK-3339_c",
+      "verificationLabel": "positive-candidate",
+      "reason": "Explicit failed coding stage and terminal arm abandonment after dirty-handoff retry exhaustion; human rescue is not required for this positive subtype.",
+      "codingLaunchCandidate": "2026-11-02T19:11:17+00:00",
+      "outcomeFacts": [
+        {
+          "event": "terminal-abandonment",
+          "at": "2026-11-02T21:18:29+00:00",
+          "sourceSha256": "fdf073fe3c6d844871d0b88de69d57ece91c31f8533024f51b373e22be5ccf77",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3339_c/.challenge-aborted.json"
+        }
+      ],
+      "conflicts": [],
+      "scoringEligibility": "candidate-requires-attempt-join",
+      "candidateCall20Sources": [
+        "d9741cae0f92d228f5fc0c21e94deb6dc75530bee259a96cbbf2402ed01bed1f",
+        "611cebfe86a4365f401b9857b7498e861df063e4a1199d3caf17dae1d73146b8"
+      ],
+      "firstReviewLabel": "unknown",
+      "independentReviewLabel": null,
+      "adjudicatedGoldLabel": null
+    }
+  ]
+}

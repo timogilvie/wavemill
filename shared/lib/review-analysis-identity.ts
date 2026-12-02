@@ -26,15 +26,21 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import { dirname, join } from 'node:path';
 import { isEvidenceFresh } from './change-identity.ts';
 import { getIntegrationConfig } from './config.ts';
+import { isDismissedFinding, type ReviewResult } from './review-engine.ts';
 import {
   buildExecutedIdentity,
   type ExecutedIdentity,
   type ReviewExecutedIdentitySet,
 } from './challenge-execution-contract.ts';
 import {
+  appendReviewIteration,
+  existingReviewIterations,
+  nextReviewIterationNumber,
   readStageResult,
   writeStageResult,
   type ReviewArtifacts,
+  type ReviewFindingRecord,
+  type ReviewOutcomeVerdict,
   type StageExecutionUsage,
   type StageResult,
 } from './stage-result.ts';
@@ -225,21 +231,157 @@ export async function applyReviewAnalysisIdentity(featureDir: string): Promise<b
     result,
     record,
     reviewAnalysisIdentityDeps.gitHeadSha(featureDir),
-    // HOK-3370: the one freshness primitive — a base merge keeps the record.
-    (evidenceHeadSha, currentHeadSha) => {
-      try {
-        const base = getIntegrationConfig(dirname(dirname(featureDir))).integrationBranch;
-        if (!base) return false;
-        return isEvidenceFresh({
-          gitDir: featureDir,
-          evidenceHeadSha,
-          currentHeadSha,
-          baseRef: `origin/${base}`,
-        }).fresh;
-      } catch {
-        return false;
+    evidenceFreshFor(featureDir),
+  );
+  if (merged === result) return false;
+  await writeStageResult(featureDir, merged);
+  return true;
+}
+
+/** HOK-3370: the one freshness primitive — a base merge keeps the record. */
+function evidenceFreshFor(featureDir: string): (evidenceHeadSha: string, currentHeadSha: string) => boolean {
+  return (evidenceHeadSha, currentHeadSha) => {
+    try {
+      const base = getIntegrationConfig(dirname(dirname(featureDir))).integrationBranch;
+      if (!base) return false;
+      return isEvidenceFresh({
+        gitDir: featureDir,
+        evidenceHeadSha,
+        currentHeadSha,
+        baseRef: `origin/${base}`,
+      }).fresh;
+    } catch {
+      return false;
+    }
+  };
+}
+
+// ────────────────────────────────────────────────────────────────
+// Review findings hand-off (HOK-3547)
+// ────────────────────────────────────────────────────────────────
+
+/**
+ * The structured findings of `review-changes`' last run, recorded by the tool
+ * so the review result's blocker evidence never depends on the pane agent
+ * copying findings into its stage-result update. Same head-keyed staleness
+ * rule as the identity record.
+ */
+export const REVIEW_ANALYSIS_FINDINGS_FILE = '.review-analysis-findings.json';
+export const REVIEW_ANALYSIS_FINDINGS_SCHEMA_VERSION = 1;
+
+export interface ReviewAnalysisFindingsRecord {
+  schemaVersion: number;
+  headSha: string;
+  recordedAt: string;
+  verdict?: ReviewOutcomeVerdict;
+  findings: ReviewFindingRecord[];
+}
+
+export function reviewAnalysisFindingsPath(featureDir: string): string {
+  return join(featureDir, REVIEW_ANALYSIS_FINDINGS_FILE);
+}
+
+export function clearReviewAnalysisFindings(featureDir: string): void {
+  rmSync(reviewAnalysisFindingsPath(featureDir), { force: true });
+}
+
+/** Code and UI findings of one review run as local iteration records. */
+export function reviewFindingRecords(review: Pick<ReviewResult, 'codeReviewFindings' | 'uiFindings'>): ReviewFindingRecord[] {
+  return [...(review.codeReviewFindings ?? []), ...(review.uiFindings ?? [])].map((finding) => ({
+    location: finding.location,
+    category: finding.category,
+    severity: finding.severity,
+    description: finding.description,
+    ...(finding.evidence ? { evidence: finding.evidence } : {}),
+    ...(finding.proposedFix ? { proposedFix: finding.proposedFix } : {}),
+    ...(isDismissedFinding(finding)
+      ? {
+        disposition: 'dismissed' as const,
+        dismissalJustification: finding.dismissalJustification,
+        ...(finding.dismissalEvidence ? { dismissalEvidence: finding.dismissalEvidence } : {}),
       }
-    },
+      : { disposition: 'open' as const }),
+  }));
+}
+
+export function writeReviewAnalysisFindings(
+  featureDir: string,
+  input: { headSha: string; verdict?: ReviewOutcomeVerdict; findings: ReviewFindingRecord[]; now?: Date },
+): ReviewAnalysisFindingsRecord {
+  const record: ReviewAnalysisFindingsRecord = {
+    schemaVersion: REVIEW_ANALYSIS_FINDINGS_SCHEMA_VERSION,
+    headSha: input.headSha,
+    recordedAt: (input.now ?? new Date()).toISOString(),
+    ...(input.verdict ? { verdict: input.verdict } : {}),
+    findings: input.findings,
+  };
+  const path = reviewAnalysisFindingsPath(featureDir);
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(record, null, 2)}\n`, 'utf-8');
+  renameSync(tmp, path);
+  return record;
+}
+
+export function readReviewAnalysisFindings(featureDir: string): ReviewAnalysisFindingsRecord | null {
+  const path = reviewAnalysisFindingsPath(featureDir);
+  if (!existsSync(path)) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf-8')) as Partial<ReviewAnalysisFindingsRecord>;
+    if (
+      parsed?.schemaVersion !== REVIEW_ANALYSIS_FINDINGS_SCHEMA_VERSION
+      || typeof parsed.headSha !== 'string'
+      || !parsed.headSha.trim()
+      || typeof parsed.recordedAt !== 'string'
+      || !Array.isArray(parsed.findings)
+    ) {
+      return null;
+    }
+    return parsed as ReviewAnalysisFindingsRecord;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Pure merge: append the tool's last-run findings as a review iteration once
+ * (keyed by `recordedAt`), while the worktree is still at the reviewed head.
+ * A launch-time `running` write and a stale record are left alone.
+ */
+export function mergeReviewAnalysisFindings(
+  result: StageResult,
+  record: ReviewAnalysisFindingsRecord | null,
+  currentHeadSha: string | null,
+  evidenceFresh?: (evidenceHeadSha: string, currentHeadSha: string) => boolean,
+): StageResult {
+  if (result.stage !== 'review' || !record || result.status === 'running') return result;
+  const artifacts = reviewArtifactsOf(result);
+  if (!artifacts) return result;
+  const fresh = Boolean(currentHeadSha)
+    && (record.headSha === currentHeadSha
+      || (evidenceFresh ? evidenceFresh(record.headSha, currentHeadSha as string) : false));
+  if (!fresh) return result;
+  if (existingReviewIterations(artifacts).some((entry) => entry.recordedAt === record.recordedAt)) return result;
+  const reviewIterations = appendReviewIteration(artifacts, {
+    iteration: nextReviewIterationNumber(artifacts),
+    recordedAt: record.recordedAt,
+    ...(record.verdict ? { verdict: record.verdict } : {}),
+    headSha: record.headSha,
+    findings: record.findings,
+  });
+  return { ...result, artifacts: { ...artifacts, reviewIterations } };
+}
+
+/** Merge the side-file findings into `<featureDir>/.review-result.json`. Best-effort. */
+export async function applyReviewAnalysisFindings(featureDir: string): Promise<boolean> {
+  const record = readReviewAnalysisFindings(featureDir);
+  if (!record) return false;
+  const result = await readStageResult({ featureDir, stage: 'review' });
+  if (!result) return false;
+  const merged = mergeReviewAnalysisFindings(
+    result,
+    record,
+    reviewAnalysisIdentityDeps.gitHeadSha(featureDir),
+    evidenceFreshFor(featureDir),
   );
   if (merged === result) return false;
   await writeStageResult(featureDir, merged);

@@ -119,6 +119,7 @@ invoke_first_wave_helper() { return 1; }
 POLL_SECONDS=10
 COMMAND_QUEUE=()
 COMMAND_QUEUE_OFFSETS=()
+COMMAND_QUEUE_FRAMES=()
 COMMAND_OFFSET_WARNED=false
 REPLY=""
 REPLY_OFFSET=""
@@ -150,11 +151,12 @@ comparison_done_at="$(cat "$compare_done_file")"
 
 assert_true "drain/handle happens before comparison completes" "[[ $handled_at -lt $comparison_done_at ]]"
 assert_eq "durable offset advances after deferred command" "1" "$(jq -r '.monitorCommandOffset' "$STATE_FILE")"
-assert_eq "selection is explicitly deferred while slots are full" "select 1 2|no_slots_available" \
-  "$(jq -r '.monitorDeferredCommands[0] | "\(.event)|\(.reason)"' "$STATE_FILE")"
+assert_eq "selection without a visible frame is refused" "0" \
+  "$(jq -r '(.monitorDeferredCommands // []) | length' "$STATE_FILE")"
 
 COMMAND_QUEUE=()
 COMMAND_QUEUE_OFFSETS=()
+COMMAND_QUEUE_FRAMES=()
 drain_command_events
 if consume_next_command; then
   echo "FAIL: consumed commands replayed after restart simulation"
@@ -168,6 +170,7 @@ assert_eq "offset stays on last acknowledged line before processing" "1" "$(jq -
 
 COMMAND_QUEUE=()
 COMMAND_QUEUE_OFFSETS=()
+COMMAND_QUEUE_FRAMES=()
 drain_command_events
 assert_eq "unacknowledged command is drained again after restart simulation" "1" "${#COMMAND_QUEUE[@]}"
 process_new_monitor_commands 0 "" "" "" ""
@@ -176,18 +179,28 @@ assert_eq "offset advances once re-drained command is handled" "2" "$(jq -r '.mo
 printf 'select 3\n' >> "$COMMAND_FILE"
 COMMAND_QUEUE=()
 COMMAND_QUEUE_OFFSETS=()
+COMMAND_QUEUE_FRAMES=()
 drain_command_events
 process_new_monitor_commands 0 "" "" "" ""
 assert_eq "later commands after the durable offset are not skipped" "3" "$(jq -r '.monitorCommandOffset' "$STATE_FILE")"
-assert_eq "deferred command list keeps distinct queued selections" "3" "$(jq -r '(.monitorDeferredCommands // []) | length' "$STATE_FILE")"
+assert_eq "invisible selections are not deferred" "0" "$(jq -r '(.monitorDeferredCommands // []) | length' "$STATE_FILE")"
 
 COMMAND_QUEUE=("select 4")
 COMMAND_QUEUE_OFFSETS=()
+COMMAND_QUEUE_FRAMES=()
 if consume_next_command; then
   echo "FAIL: consumed malformed command queue without an offset"
   exit 1
 fi
 assert_eq "malformed command queue is cleared without set -u crash" "0" "${#COMMAND_QUEUE[@]}"
+
+# A queued selection belongs to the frame visible when it was received.
+RENDERED_SELECT_FROM="HOK-1|one|First|core|90|0"
+queue_command_event 4 "select 1"
+RENDERED_SELECT_FROM="HOK-2|two|Second|core|90|0"
+consume_next_command
+execute_or_defer_monitor_command new "$REPLY" "$REPLY_OFFSET" 1 "" "" "" "$RENDERED_SELECT_FROM"
+assert_eq "selection from a replaced frame is refused" "invalid" "$MONITOR_COMMAND_STATUS"
 
 # A bare Enter must never launch work unless taskSelection.enterAction=wave,
 # and must not be deferred to fire later when slots free up.

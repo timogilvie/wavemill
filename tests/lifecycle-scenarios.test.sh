@@ -102,6 +102,11 @@ cat "$REPO_DIR/shared/lib/monitor-async-jobs.sh" >> "$MONITOR_FUNC_FILE"
 cat "$REPO_DIR/tests/lib/inline-ready-checks.sh" >> "$MONITOR_FUNC_FILE"
 for fn in \
   approve_plan \
+  accept_plan_approval \
+  maybe_auto_approve_plan \
+  _plan_auto_approval_cache \
+  _plan_auto_approval_identity \
+  _plan_auto_approval_remember \
   capture_planning_baseline \
   validate_planning_phase_output \
   planning_rejection_files_summary \
@@ -145,13 +150,13 @@ for fn in \
   ready_remediation_disposition \
   inject_depends_on_pr_block \
   dispatch_queued_children_for_parent \
+  review_result_passes_ready_gate \
   review_result_has_final_evidence \
   review_result_missing_final_evidence \
   review_artifacts_with_pr_number \
   record_review_pr_reconciliation \
   clear_review_gate_attention \
   launch_review_for_missing_evidence \
-  clear_transient_mergeability_state \
   reroute_expanded_packets_for_coding_handoff \
   handle_expanded_reroute_handoff_failure \
   recover_missing_expansion_artifact \
@@ -295,6 +300,13 @@ run_lifecycle_scenario() {
       }
     }
 
+    # HOK-3537: scenarios that need the real sibling-PR lookup (the
+    # TypeScript bridge reading $STATE_FILE) restore the production
+    # definitions over the harness stubs from their setup_<scenario>.
+    load_real_challenge_sibling_lookup_for_scenario() {
+      eval "$(sed -n "/^get_challenge_sibling_pr() {/,/^}/p; /^check_challenge_sibling_merged() {/,/^}/p" "$COMMON_LIB")"
+    }
+
     lifecycle_default_state() {
       declare -gAg BRANCH_BY_ISSUE=()
       declare -gAg SLUG_BY_ISSUE=()
@@ -427,7 +439,6 @@ run_lifecycle_scenario() {
     }
 
     set_window_attention_state() { ATTENTION_STATE="$2"; }
-    handle_agent_error_recovery() { :; }
     execute() { "$@" >/dev/null 2>&1 || true; }
     tmux() {
       if [[ "${1:-}" == "list-panes" && "$PANE_ALIVE" == "true" ]]; then
@@ -587,7 +598,6 @@ JSON
     get_challenge_sibling_pr() { printf "%s\n" "$CHALLENGE_SIBLING_PR"; }
     check_challenge_sibling_merged() { [[ "$CHALLENGE_SIBLING_MERGED" == "true" ]]; }
     get_main_head_sha() { printf "%s\n" "$MAIN_SHA_RETURN"; }
-    transient_error_recovery_pending() { return 1; }
     phase_should_remain_active_without_pr() { return 1; }
     codex_has_pending_approval() { return 1; }
     check_pr_exists() { return 1; }

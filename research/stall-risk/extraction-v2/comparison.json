@@ -1,0 +1,29 @@
+{
+  "codingSessionReferences": {
+    "before": 73,
+    "after": 83,
+    "total": 388
+  },
+  "taskArmKeysWithCodingStream": {
+    "before": 168,
+    "after": 177
+  },
+  "taskArmKeysWith20CallsSomewhere": {
+    "before": 136,
+    "after": 145
+  },
+  "explicitReadyWindowAndCall20": {
+    "before": 38,
+    "after": 39,
+    "note": "Task-level evidence windows, not independently audited autonomous episodes. Excludes head-publication-only proxies."
+  },
+  "goldLabels": 0,
+  "affectedTenRunProviderCasesRecovered": 6,
+  "codeFiles": {
+    "shared/lib/wavemill-session-paths.ts": "472fe761126cba9d70906cf821b2808d25a5d11df45087f4300a3c5fe3edfd4c",
+    "shared/lib/session-adapters.ts": "864e8f7fa64fd129d6626509e96080213715d48dee1b70ab13729e2234729924",
+    "shared/lib/sdk-task-cost/meter.ts": "32e29850ec1481ae208344efba4fc42147d2ee8a35d74b9919cb1a4421ea2fc9",
+    "shared/lib/executed-model-resolver.ts": "5ea53f415be965e381e0516f85883583e15f118bdaeffd60bf8c050708dcc2d0",
+    "shared/lib/intervention-detector.ts": "e85e6bcd9cbe9bdc33c2d8fdd20981c3f3bbd62e96411bd2dc0122a168fc34ab"
+  }
+}

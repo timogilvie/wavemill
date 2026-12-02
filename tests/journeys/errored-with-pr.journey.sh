@@ -50,8 +50,11 @@ journey_wait_until "$ISSUE" 150 "PR merged by tend after recovery" pr_merged
 journey_wait_until "$ISSUE" 90  "task reaped after merge"          task_reaped
 
 recovery_lines() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "Found PR #1 for errored task" || true
+  # Count from the authoritative status log. The harness disables
+  # DASHBOARD_LOG_TO_FILE, so log "status" writes once here; monitor.out
+  # is the raw dashboard frame and would mirror each event.
+  grep -c "Found PR #1 for errored task (updating state)" \
+    "$JOURNEY_TMP/logs/status.log" 2>/dev/null || true
 }
 
 echo ""

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Shared rename-fault fake: the real perl, except that an armed directory
+# rename fails the way rename(2) does (non-zero exit, source left in place).
+#
+# shared/lib/state-lock.sh releases a lock with
+#   perl -e 'rename $ARGV[0], $ARGV[1] or exit 1' <lock> <detached>/lock
+# so arming a fault on <lock> makes the production release itself fail in the
+# process that holds the lock. Opt in with fakes_enable_rename_faults (this
+# directory is not on PATH otherwise) and arm with fakes_fail_rename_of.
+#
+# One token file per armed failure; claiming a token is an atomic rename, so
+# concurrent callers consume exactly the armed count.
+self_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PATH=":$PATH:"
+PATH="${PATH//:$self_dir:/:}"
+PATH="${PATH#:}"
+PATH="${PATH%:}"
+export PATH
+
+fault_dir="${FAKE_RENAME_FAULT_DIR:-}"
+if [[ -n "$fault_dir" && "${1:-}" == "-e" && "${2:-}" == rename\ * && -n "${3:-}" ]]; then
+  for token in "$fault_dir"/*.token; do
+    [[ -f "$token" ]] || continue
+    [[ "$(cat "$token" 2>/dev/null)" == "$3" ]] || continue
+    if mv "$token" "$token.hit.$$" 2>/dev/null; then
+      printf '%s\t%s\t%s\n' "$3" "${4:-}" "$PPID" >> "$fault_dir/hits.log"
+      exit 1
+    fi
+  done
+fi
+exec perl "$@"

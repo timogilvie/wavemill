@@ -23,7 +23,10 @@ import {
 } from '../shared/lib/review-formatter.ts';
 import { getCurrentOperatingMode, type OperatingMode } from '../shared/lib/operating-mode.ts';
 import {
+  clearReviewAnalysisFindings,
   clearReviewAnalysisIdentity,
+  reviewFindingRecords,
+  writeReviewAnalysisFindings,
   writeReviewAnalysisIdentity,
 } from '../shared/lib/review-analysis-identity.ts';
 
@@ -181,6 +184,7 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
       if (featureDir) {
         // A crashed run must not leave the previous run's identity behind.
         clearReviewAnalysisIdentity(featureDir);
+        clearReviewAnalysisFindings(featureDir);
       }
       let operatingMode = forcedOperatingMode;
       if (!operatingMode) {
@@ -241,6 +245,16 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
           headSha: identityHead,
           substantiveAnalysis: result.substantiveAnalysisIdentity,
           ...(result.usage ? { usage: result.usage } : {}),
+        });
+      }
+
+      // HOK-3547: record this run's findings for the stage-result writer, so
+      // a not_ready verdict carries its blockers whatever the agent copies.
+      if (featureDir && identityHead && (result.verdict === 'ready' || result.verdict === 'not_ready')) {
+        writeReviewAnalysisFindings(featureDir, {
+          headSha: identityHead,
+          verdict: result.verdict,
+          findings: reviewFindingRecords(result),
         });
       }
 

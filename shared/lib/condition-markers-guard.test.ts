@@ -33,6 +33,56 @@ describe('condition-markers guard — forbidden shapes', () => {
   });
 });
 
+describe('condition-markers guard — held cleanup verdicts', () => {
+  it('flags a private last-checked epoch for a retained task', () => {
+    assert.deepEqual(
+      patternsOf('shared/lib/scratch.sh', 'printf \'%s\\n\' "$now" > "$STATE_DIR/.retained-check-last-at"\n'),
+      ['private-retained-check-epoch'],
+    );
+    assert.deepEqual(
+      patternsOf('shared/lib/scratch.sh', 'monitor_retained_check_throttled "$issue" && return 0\n'),
+      ['private-retained-check-epoch'],
+    );
+  });
+
+  it('flags a local skip branch keyed on the held dispositions', () => {
+    assert.deepEqual(
+      patternsOf('shared/lib/scratch.sh', 'case "$disposition" in\n  retained|needs-user)\n    printf skip\n    ;;\nesac\n'),
+      ['held-disposition-skip-branch'],
+    );
+  });
+
+  it('flags a retain arm that warns and returns non-zero', () => {
+    const source = [
+      'case "$action" in',
+      '  retain)',
+      '    log_warn "$issue cleanup verdict retain; keeping task state"',
+      '    return 1',
+      '    ;;',
+      'esac',
+      '',
+    ].join('\n');
+    assert.deepEqual(patternsOf('shared/lib/scratch.sh', source), ['held-verdict-warn-return-one']);
+  });
+
+  it('allows a retain arm that returns success and a failure arm that returns non-zero', () => {
+    const source = [
+      'case "$action" in',
+      '  retain)',
+      '    set_window_attention_state "$win" "needs-user"',
+      '    return 0',
+      '    ;;',
+      '  *)',
+      '    log_warn "$issue cleanup failed; keeping task state"',
+      '    return 1',
+      '    ;;',
+      'esac',
+      '',
+    ].join('\n');
+    assert.deepEqual(patternsOf('shared/lib/scratch.sh', source), []);
+  });
+});
+
 describe('condition-markers guard — clean shapes', () => {
   it('allows a marker_write call that uses the shared filename constant', () => {
     assert.deepEqual(

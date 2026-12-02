@@ -242,6 +242,7 @@ test('next actions: known kinds keep their hint, unknown kinds get the default',
   assert.match(nextActionFor('empty-model-turn'), /bounded continuation/);
   assert.match(nextActionFor('planning-artifact-invalid:missing_plan'), /structural validation/);
   assert.match(nextActionFor('native-unclassified'), /retries it with backoff/);
+  assert.doesNotMatch(nextActionFor('coding-exited-without-result'), /durable commits preserved/);
   assert.equal(nextActionFor('never-seen'), 'inspect the native provider error, then relaunch the phase');
 });
 

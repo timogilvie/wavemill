@@ -88,6 +88,64 @@ assert_eq "re-review: audit entry written once" "1" "$(grep -c 'status=error' "$
 reconcile
 assert_eq "second tick: no repeat audit entry" "1" "$(grep -c 'status=error' "$STATE_DIR/.condition-reconcile.jsonl")"
 
+echo "=== held cleanup verdict: one record, expired only by its condition ==="
+# The real writer and reader. `held` answers "does the verdict still stand?"
+# the way the monitor asks before it decides or logs again.
+held() { cleanup_hold_current "$STATE_DIR" "$(git -C "$WT" rev-parse HEAD)" && echo yes || echo no; }
+record_retain() { cleanup_hold_record "$STATE_DIR" "$ISSUE" "$(git -C "$WT" rev-parse HEAD)" "retain_dirty" "head,operator-event,deadline" 2>>"$TMP_DIR/hold.log"; }
+warnings() { grep -c "cleanup held" "$TMP_DIR/hold.log" 2>/dev/null || true; }
+log_warn() { echo "WARN: $*" >&2; }
+export WAVEMILL_RETAINED_CHECK_INTERVAL_SECONDS=600
+
+new_fixture; : > "$TMP_DIR/hold.log"
+record_retain
+record_retain
+assert_eq "retain: announced once while it stands" "1" "$(warnings)"
+for _ in 1 2 3 4 5; do reconcile; done
+assert_eq "retain: unchanged condition keeps the verdict" "yes" "$(held)"
+operator_event_record "$STATE_DIR" "re-review" "$ISSUE"
+reconcile
+assert_eq "retain: operator event expires the verdict" "no" "$(held)"
+record_retain
+assert_eq "retain: the re-decision is announced" "2" "$(warnings)"
+reconcile
+assert_eq "retain: the consumed operator event does not expire the new verdict" "yes" "$(held)"
+
+new_fixture
+# A frozen clock: the deadline is exact, however slow the host is.
+CLOCK=1800000000
+mill_clock_now() { echo "$CLOCK"; }
+record_retain
+CLOCK=$(( CLOCK + 599 ))
+reconcile
+assert_eq "retain: before the recheck deadline the verdict stands" "yes" "$(held)"
+CLOCK=$(( CLOCK + 1 ))
+reconcile
+assert_eq "retain: the recheck deadline expires the verdict" "no" "$(held)"
+mill_clock_now() { date +%s; }
+
+new_fixture
+record_retain
+git -C "$WT" -c user.email=t@t -c user.name=t commit -q --allow-empty -m changed-head
+assert_eq "retain: a new head no longer matches the verdict" "no" "$(held)"
+reconcile
+assert_eq "retain: head change removes the marker" "no" "$(exists "$STATE_DIR/.cleanup-decision.json")"
+
+new_fixture
+cleanup_hold_record "$STATE_DIR" "$ISSUE" "$HEAD_SHA" "cleanup-decision-exhausted" "head,operator-event" 2>/dev/null
+mill_clock_now() { echo $(( $(date +%s) + 86400 )); }
+reconcile
+assert_eq "exhausted: no deadline, time alone never re-arms it" "yes" "$(held)"
+mill_clock_now() { date +%s; }
+operator_event_record "$STATE_DIR" "re-review" "$ISSUE"
+reconcile
+assert_eq "exhausted: operator event expires the verdict" "no" "$(held)"
+
+new_fixture
+marker_write "$STATE_DIR/.cleanup-decision.json" --kind cleanup-decision --head "$HEAD_SHA" \
+  --expires-on "head,operator-event,remote" --reason "cleanup decision role=primary" --detail-json '{"action":"reap"}'
+assert_eq "a reap verdict is not a hold" "no" "$(held)"
+
 echo "=== HOK-3168: substantive verdict supersedes same-head infra marker ==="
 new_fixture
 write_review completed "2026-10-06T21:10:00Z"

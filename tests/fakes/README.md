@@ -67,7 +67,9 @@ gh state file (`$FAKE_GH_STATE`):
 
 Agent: put a bash snippet at `$FAKE_AGENT_SCRIPT_DIR/<phase>` (planning, coding,
 review) to replace that phase's default behaviour — e.g. exit with a dirty
-tree, never write `.coding-complete`, report review blockers.
+tree, never write `.coding-complete`, report review blockers. An optional
+`<phase>-launch` snippet captures launch-time evidence before the fake agent
+records its session and waits for launch verification.
 
 Helper-call env vars for `bin/claude`:
 
@@ -75,6 +77,15 @@ Helper-call env vars for `bin/claude`:
 |-----|--------|
 | `FAKE_JUDGE_VERDICT_FILE` | When `claude -p` is invoked, emit the file contents as the CLI's `result` (object envelope by default; array envelope when `--verbose` is present). |
 | `FAKE_JUDGE_TOOL_REPORT_FILE` | When `claude -p --verbose` is invoked, emit a verbose JSON array containing a `ReportFindings` tool_use (input from the file), its matching tool_result, and a prose result element. Used by the review-tool-report golden journey (HOK-3448). |
+
+Rename faults (`fault-bin/perl`, opt-in): `fakes_enable_rename_faults` before
+spawning the process under test puts a perl on PATH that is the real perl
+except for armed renames; `fakes_fail_rename_of <path> [count]` makes the next
+`count` renames whose source is `<path>` fail (exit 1, source left in place),
+and `fakes_rename_fault_hits <path>` counts them. `shared/lib/state-lock.sh`
+releases a lock by renaming it, so arming a lock path makes the production
+release fail inside the process that holds the lock
+(`monitor-supervisor-recovery` journey).
 
 ## Unmodelled calls are failures, not silence
 

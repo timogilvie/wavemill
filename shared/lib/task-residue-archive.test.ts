@@ -128,6 +128,28 @@ test('archiveTaskResidue reports failure for an absent worktree', () => {
   }
 });
 
+test('archiveTaskResidue fails closed when an untracked file exceeds the capture limit', () => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-residue-oversized-'));
+  try {
+    initRepo(root);
+    writeFileSync(join(root, 'oversized.bin'), Buffer.alloc(10 * 1024 * 1024 + 1));
+    const result = archiveTaskResidue({
+      issue: 'HOK-3528_c',
+      worktree: root,
+      repoDir: root,
+      branch: 'task/demo',
+      baseBranch: 'auto/integration',
+      prNumber: '101',
+      now: () => '2026-11-29T12:00:00Z',
+    });
+    assert.equal(result.success, false);
+    assert.equal(result.failureReason, 'archive_untracked_copy_incomplete:oversized.bin');
+    assert.ok(existsSync(join(root, 'oversized.bin')), 'the caller must retain the uncaptured file');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('archiveTaskResidue retains fail-closed when the archive directory cannot be written', () => {
   const root = mkdtempSync(join(tmpdir(), 'archive-residue-rdonly-'));
   try {
@@ -176,5 +198,61 @@ test('findLatestResidueArchive returns the newest timestamped directory', () => 
     assert.equal(latest, r2.archivePath);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('archiveTaskResidue fails closed when the tracked diff or untracked list cannot be read', () => {
+  for (const [failing, reason] of [['diff', /^archive_diff_read_failed:/], ['ls-files', /^archive_untracked_list_failed:/]] as const) {
+    const root = mkdtempSync(join(tmpdir(), 'archive-residue-read-failure-'));
+    try {
+      initRepo(root);
+      writeFileSync(join(root, 'README.md'), 'seed\nedited\n');
+      writeFileSync(join(root, 'notes.txt'), 'untracked\n');
+      const result = archiveTaskResidue({
+        issue: 'HOK-3528_read_failure',
+        worktree: root,
+        repoDir: root,
+        prNumber: '101',
+        now: () => '2026-11-29T13:00:00Z',
+        git(args, cwd) {
+          if (args.includes(failing)) throw new Error(`simulated ${failing} failure`);
+          return execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+        },
+      });
+      assert.equal(result.success, false, `${failing} failure must not report a complete archive`);
+      assert.match(result.failureReason ?? '', reason);
+      assert.equal(readFileSync(join(root, 'README.md'), 'utf-8'), 'seed\nedited\n');
+      assert.ok(existsSync(join(root, 'notes.txt')));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test('archiveTaskResidue keeps a binary tracked edit restorable from diff.patch', () => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-residue-binary-'));
+  const restored = mkdtempSync(join(tmpdir(), 'archive-residue-binary-restore-'));
+  try {
+    initRepo(root);
+    writeFileSync(join(root, 'blob.bin'), Buffer.from([0, 1, 2, 3, 0, 255]));
+    execFileSync('git', ['-C', root, 'add', 'blob.bin'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'blob'], { stdio: 'ignore' });
+    execFileSync('git', ['clone', '-q', root, restored], { stdio: 'ignore' });
+    const edited = Buffer.from([0, 9, 9, 9, 0, 254, 7]);
+    writeFileSync(join(root, 'blob.bin'), edited);
+
+    const result = archiveTaskResidue({
+      issue: 'HOK-3528_binary',
+      worktree: root,
+      repoDir: root,
+      prNumber: '101',
+      now: () => '2026-11-29T13:05:00Z',
+    });
+    assert.equal(result.success, true);
+    execFileSync('git', ['-C', restored, 'apply', result.diffPath], { stdio: 'ignore' });
+    assert.deepEqual(readFileSync(join(restored, 'blob.bin')), edited, 'the archived patch must carry the binary bytes');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(restored, { recursive: true, force: true });
   }
 });
