@@ -24508,14 +24508,22 @@ while :; do
               # comparable to a file stat; the slow operation (`git diff`
               # against merge-base, prediction) lives inside the tracked
               # async job (`in_flight_touch_set_gate`). The gate echoes the
-              # cached files for this head when available, or `[]` while a
-              # relaunch runs.
+              # cached files for this head and base tip when available.
+              # HOK-3533: pending, failed or unavailable is an UNKNOWN touch
+              # set (the gate's non-zero status), never a known empty one; a
+              # computed empty set stays known.
               if [[ -n "$_ai_head" && -d "$_ai_sd" ]]; then
-                # Pending already prints []; preserve it despite status 1.
-                # Appending another fallback makes --argjson reject the row.
-                _ai_files="$(in_flight_touch_set_gate "$_ai" "$_ai_sd" "$_ai_wt" "$_ai_head" "$_ai_base" "$_ai_phase" "$_ai_sd" 2>/dev/null || true)"
-                [[ -n "$_ai_files" ]] || _ai_files="[]"
+                _ai_gate_rc=0
+                _ai_files="$(in_flight_touch_set_gate "$_ai" "$_ai_sd" "$_ai_wt" "$_ai_head" "$_ai_base" "$_ai_phase" "$_ai_sd" 2>/dev/null)" || _ai_gate_rc=$?
+                if (( _ai_gate_rc != 0 )) || [[ -z "$_ai_files" ]]; then
+                  _ai_touch="unknown"
+                  _ai_files="[]"
+                fi
+              else
+                _ai_touch="unknown"
               fi
+            else
+              _ai_touch="unknown"
             fi
             if [[ -n "$_ai_pr" && "$_ai_pr" != "null" ]]; then
               _in_flight_rows+="$(jq -cn --arg id "$_ai" --argjson pr "$_ai_pr" --argjson files "$_ai_files" --arg touch "$_ai_touch" \
