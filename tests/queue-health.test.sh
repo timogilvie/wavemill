@@ -222,6 +222,17 @@ check_equals "authoritative ok clears inferenceStatus" "ok" "$(health_field '.in
 check_equals "authoritative ok clears degradation reason" "null" "$(health_field '.degradationReason')"
 
 echo ""
+queue_health_record_failure timeout plan_queue_failed 123 123 5 143 '' queue_plan_timeout '' '' '{}' 1700000000000 1700000005000 5000
+check_equals "failure records attempt start" "2023-11-14T22:13:20Z" "$(health_field '.planner.startedAt')"
+check_equals "failure records attempt end" "2023-11-14T22:13:25Z" "$(health_field '.planner.endedAt')"
+check_equals "failure records duration" "5000" "$(health_field '.planner.durationMs')"
+case "$(queue_inference_degraded_banner)" in
+  *"Queue planner degraded"*) pass "planner degradation has a picker banner" ;;
+  *) fail "planner degradation has a picker banner" ;;
+esac
+queue_health_record_failure timeout plan_queue_failed 123 123 5 143 '' queue_plan_timeout '' '' '{}'
+check_equals "setup failure defaults duration to zero" "0" "$(health_field '.planner.durationMs')"
+
 echo "--- Results: $PASS passed, $FAIL failed ---"
 if (( FAIL > 0 )); then
   exit 1

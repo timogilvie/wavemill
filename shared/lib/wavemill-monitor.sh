@@ -17834,7 +17834,7 @@ LAST_QUEUE_INFERENCE_REFRESH=0
 QUEUE_INFERENCE_REFRESH_PID=""
 QUEUE_INFERENCE_REFRESH_TTL=180  # seconds between background refresh launches
 # Picker-synchronous timeout: never block the picker on an LLM call (HOK-3179).
-QUEUE_PICKER_TIMEOUT_SECS=5
+QUEUE_PICKER_TIMEOUT_SECS=${QUEUE_PICKER_TIMEOUT_SECS:-20}
 
 refresh_backlog_cache() {
   local now
@@ -17903,35 +17903,35 @@ fetch_candidates() {
 # Output: queue plan JSON on success, nothing on failure
 # Exit: 0 = success, 1 = failure
 run_queue_planner_with_policy() {
-  local planner_cmd="$1" timeout_secs="$2" input_snapshot="${3:-}" inference_report_file="${4:-}"
+  local planner_cmd="$1" timeout_secs="$2" input_snapshot="${3:-}" inference_report_file="${4:-}" track_health="${5:-true}"
   local tmp_stderr tmp_stdout tmp_stdin exit_code signal_num pid pgid
   # step stays set: the timeout path never assigns it, and the monitor runs
   # under `set -u`, where reading it unset would abort the diagnostics write.
   local started_at ended_at duration_ms cancellation_owner reason step=""
 
   tmp_stderr="$(mktemp -t wavemill-planner-stderr.XXXXXX)" || {
-    queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
+    [[ "$track_health" == "true" ]] && queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
       "unknown" "unknown" "unknown" 1 "" "unknown" "" "stderr setup failed" "" 2>/dev/null || true
     return 1
   }
 
   tmp_stdout="$(mktemp -t wavemill-planner-stdout.XXXXXX)" || {
     rm -f "$tmp_stderr"
-    queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
+    [[ "$track_health" == "true" ]] && queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
       "unknown" "unknown" "unknown" 1 "" "unknown" "" "stdout setup failed" "" 2>/dev/null || true
     return 1
   }
 
   tmp_stdin="$(mktemp -t wavemill-planner-stdin.XXXXXX)" || {
     rm -f "$tmp_stderr" "$tmp_stdout"
-    queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
+    [[ "$track_health" == "true" ]] && queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
       "unknown" "unknown" "unknown" 1 "" "unknown" "" "stdin setup failed" "" 2>/dev/null || true
     return 1
   }
 
   if ! cat > "$tmp_stdin"; then
     record_fetch_queue_plan_failure "planner_input_missing" "failed to capture planner stdin" 1
-    queue_health_record_failure "planner_input_missing" "planner_input_missing" \
+    [[ "$track_health" == "true" ]] && queue_health_record_failure "planner_input_missing" "planner_input_missing" \
       "unknown" "unknown" "$timeout_secs" 1 "" "unknown" \
       "" "failed to capture planner stdin" "$input_snapshot" 2>/dev/null || true
     rm -f "$tmp_stderr" "$tmp_stdout" "$tmp_stdin"
@@ -17963,7 +17963,7 @@ run_queue_planner_with_policy() {
   watchdog_pipe=$(mktemp -t wavemill-watchdog-XXXXXX) || {
     kill $pid 2>/dev/null || true
     rm -f "$tmp_stderr" "$tmp_stdout" "$tmp_stdin"
-    queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
+    [[ "$track_health" == "true" ]] && queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
       "$pid" "$pgid" "$timeout_secs" 1 "" "unknown" "" "watchdog setup failed" "" 2>/dev/null || true
     return 1
   }
@@ -18045,7 +18045,7 @@ run_queue_planner_with_policy() {
     # into validation_failed.
     if [[ -z "${stdout_text//[[:space:]]/}" ]]; then
       record_fetch_queue_plan_failure "empty_queue" "" 0
-      queue_health_record_failure "malformed_graph" "empty_queue" \
+      [[ "$track_health" == "true" ]] && queue_health_record_failure "malformed_graph" "empty_queue" \
         "$pid" "$pgid" "$timeout_secs" 0 "" "unknown" \
         "" "empty queue plan" "$input_snapshot" 2>/dev/null || true
       rm -f "$tmp_stderr" "$tmp_stdout" "$tmp_stdin" "$watchdog_pipe"
@@ -18055,7 +18055,7 @@ run_queue_planner_with_policy() {
     if ! jq -e 'has("availableNow")' >/dev/null 2>&1 <<<"$stdout_text"; then
       record_fetch_queue_plan_failure "validation_failed" \
         "$(cat "$tmp_stderr" 2>/dev/null | tr '\n' ' ' | head -c 512 || true)" 1
-      queue_health_record_failure "malformed_graph" "validation_failed" \
+      [[ "$track_health" == "true" ]] && queue_health_record_failure "malformed_graph" "validation_failed" \
         "$pid" "$pgid" "$timeout_secs" 0 "" "unknown" \
         "" "invalid queue plan JSON" "$input_snapshot" 2>/dev/null || true
       rm -f "$tmp_stderr" "$tmp_stdout" "$tmp_stdin" "$watchdog_pipe"
@@ -18066,8 +18066,8 @@ run_queue_planner_with_policy() {
     if [[ -n "$inference_report_file" && -s "$inference_report_file" ]]; then
       inference_report="$(jq -c '.' "$inference_report_file" 2>/dev/null || true)"
     fi
-    queue_health_record_success "$pid" "$pgid" "$duration_ms" "$planner_cmd" "$inference_report" 2>/dev/null || true
-    queue_health_warn_inference_transition 2>/dev/null || true
+    [[ "$track_health" == "true" ]] && queue_health_record_success "$pid" "$pgid" "$duration_ms" "$planner_cmd" "$inference_report" 2>/dev/null || true
+    [[ "$track_health" == "true" ]] && queue_health_warn_inference_transition 2>/dev/null || true
     cat "$tmp_stdout"
     rm -f "$tmp_stderr" "$tmp_stdout" "$tmp_stdin" "$watchdog_pipe"
     return 0
@@ -18087,9 +18087,9 @@ run_queue_planner_with_policy() {
   # generic dependency_planning_failed.
   record_fetch_queue_plan_failure "$step" "$stderr_excerpt" "$exit_code" "$cancellation_owner"
 
-  queue_health_record_failure "$reason" "$step" \
+  [[ "$track_health" == "true" ]] && queue_health_record_failure "$reason" "$step" \
     "$pid" "$pgid" "$timeout_secs" "$exit_code" "" "$cancellation_owner" \
-    "$stdout_excerpt" "$stderr_excerpt" "$input_snapshot" 2>/dev/null || true
+    "$stdout_excerpt" "$stderr_excerpt" "$input_snapshot" "$started_at" "$ended_at" "$duration_ms" 2>/dev/null || true
 
   rm -f "$tmp_stderr" "$tmp_stdout" "$tmp_stdin" "$watchdog_pipe"
   return 1
@@ -18209,9 +18209,6 @@ build_queue_plan_once() {
   # Massage backlog into plan input format
   tmp_stderr="$(mktemp -t wavemill-fqp-stderr.XXXXXX)" || {
     record_fetch_queue_plan_failure "diagnostics_setup_failed" "mktemp failed"
-    queue_health_init 2>/dev/null || true
-    queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
-      "unknown" "unknown" "unknown" 1 "" "unknown" "" "mktemp failed" "" 2>/dev/null || true
     return 1
   }
 
@@ -18237,9 +18234,6 @@ build_queue_plan_once() {
     stderr_text="$(cat "$tmp_stderr" 2>/dev/null || true)"
     rm -f "$tmp_stderr"
     record_fetch_queue_plan_failure "jq_massage_failed" "$stderr_text"
-    queue_health_init 2>/dev/null || true
-    queue_health_record_failure "invalid_input" "jq_massage_failed" \
-      "unknown" "unknown" "unknown" 1 "" "unknown" "" "$stderr_text" "" 2>/dev/null || true
     return 1
   }
 
@@ -18260,10 +18254,10 @@ build_queue_plan_once() {
   # separate cadence by maybe_launch_queue_inference_refresh) owns the
   # inference call and the cache + queue-health writes.
   if [[ -n "${PROJECT_NAME:-}" ]]; then
-    timeout_secs="${QUEUE_PICKER_TIMEOUT_SECS:-5}"
+    timeout_secs="${QUEUE_PICKER_TIMEOUT_SECS:-20}"
     planner_cmd="$(_wavemill_tsx_invoker) \"$TOOLS_DIR/plan-queue.ts\" --stdin --json --cache-key \"$cache_key\" --no-infer"
   else
-    timeout_secs="${QUEUE_PICKER_TIMEOUT_SECS:-5}"
+    timeout_secs="${QUEUE_PICKER_TIMEOUT_SECS:-20}"
     planner_cmd="$(_wavemill_tsx_invoker) \"$TOOLS_DIR/plan-queue.ts\" --stdin --json"
   fi
   # HOK-3306: the monitor builds an in-flight touch-set file before fetch; the
@@ -18274,14 +18268,11 @@ build_queue_plan_once() {
     planner_cmd="${planner_cmd} --in-flight-file \"${WAVEMILL_IN_FLIGHT_FILE}\""
   fi
 
-  # Initialize queue-health file only for background refresh (when inference is enabled).
-  # Picker-synchronous --no-infer runs never touch queue-health.
-  [[ -n "$inference_report_file" ]] && queue_health_init 2>/dev/null || true
 
   # Run planner with policy wrapper (handles timeout, process group, diagnostics)
   rm -f "$tmp_stderr"
   local planner_status=0
-  queue_plan=$(printf '%s' "$plan_input" | run_queue_planner_with_policy "$planner_cmd" "$timeout_secs" "$input_snapshot" "$inference_report_file") || planner_status=$?
+  queue_plan=$(printf '%s' "$plan_input" | run_queue_planner_with_policy "$planner_cmd" "$timeout_secs" "$input_snapshot" "$inference_report_file" false) || planner_status=$?
   (( planner_status == 0 )) || {
     # The planner records the specific step/stderr/exit itself. Only fill in a
     # generic record when it left nothing behind, so we never overwrite the
@@ -18296,8 +18287,6 @@ build_queue_plan_once() {
   # Validate output shape
   if [[ -z "${queue_plan//[[:space:]]/}" ]] || ! jq -e 'has("availableNow")' >/dev/null 2>&1 <<<"$queue_plan"; then
     record_fetch_queue_plan_failure "validation_failed" "" 1
-    queue_health_record_failure "malformed_graph" "validation_failed" \
-      "unknown" "unknown" "unknown" 1 "" "unknown" "" "invalid output shape" "$input_snapshot" 2>/dev/null || true
     return 1
   fi
 
@@ -18318,6 +18307,7 @@ maybe_launch_queue_inference_refresh() {
   [[ -n "${TOOLS_DIR:-}" ]] || return 0
   command -v npx >/dev/null 2>&1 || return 0
 
+  queue_health_should_skip_attempt 2>/dev/null && return 0
   local now
   now=$(date +%s)
 
@@ -19741,14 +19731,19 @@ TASK_LIST_RENDERED=0              # track task list cursor region in control pan
 WAVEMILL_PANE_REPAINT_LAST_LINES=0  # line-count state for repaint helper
 SELECT_SHOW_ALL=false
 USING_GROUPED_VIEW=false
+RENDERED_SELECT_FROM=""
+RENDERED_USING_GROUPED_VIEW=false
 GROUPED_SELECT_FROM=""
 GROUPED_DISPLAY=""
 declare -a COMMAND_QUEUE=()
 declare -a COMMAND_QUEUE_OFFSETS=()
+declare -a COMMAND_QUEUE_FRAMES=()
 COMMAND_FILE="$(wavemill_command_file_path "$SESSION")"
 COMMAND_OFFSET_WARNED=false
 
 clear_task_list_display() {
+  RENDERED_SELECT_FROM=""
+  RENDERED_USING_GROUPED_VIEW=false
   if (( TASK_LIST_RENDERED == 1 )); then
     printf '\033[H'  # return to the pane-absolute frame anchor (0,0)
     printf '\033[J'  # clear from anchor to end of screen
@@ -19862,12 +19857,14 @@ queue_command_event() {
   local offset="$1" event="$2"
   COMMAND_QUEUE+=("$event")
   COMMAND_QUEUE_OFFSETS+=("$offset")
+  COMMAND_QUEUE_FRAMES+=("${RENDERED_SELECT_FROM:-}")
 }
 
 requeue_consumed_command_front() {
   if [[ -n "${REPLY:-}" && -n "${REPLY_OFFSET:-}" ]]; then
     COMMAND_QUEUE=("$REPLY" "${COMMAND_QUEUE[@]}")
     COMMAND_QUEUE_OFFSETS=("$REPLY_OFFSET" "${COMMAND_QUEUE_OFFSETS[@]}")
+    COMMAND_QUEUE_FRAMES=("${REPLY_FRAME:-}" "${COMMAND_QUEUE_FRAMES[@]}")
   fi
 }
 
@@ -19976,16 +19973,20 @@ consume_next_command() {
   fi
   if (( ${#COMMAND_QUEUE_OFFSETS[@]} == 0 )); then
     COMMAND_QUEUE=()
+    COMMAND_QUEUE_FRAMES=()
     return 1
   fi
   REPLY="${COMMAND_QUEUE[0]}"
   REPLY_OFFSET="${COMMAND_QUEUE_OFFSETS[0]}"
+  REPLY_FRAME="${COMMAND_QUEUE_FRAMES[0]:-}"
   if (( ${#COMMAND_QUEUE[@]} == 1 )); then
     COMMAND_QUEUE=()
     COMMAND_QUEUE_OFFSETS=()
+    COMMAND_QUEUE_FRAMES=()
   else
     COMMAND_QUEUE=("${COMMAND_QUEUE[@]:1}")
     COMMAND_QUEUE_OFFSETS=("${COMMAND_QUEUE_OFFSETS[@]:1}")
+    COMMAND_QUEUE_FRAMES=("${COMMAND_QUEUE_FRAMES[@]:1}")
   fi
   return 0
 }
@@ -19996,6 +19997,8 @@ invalidate_backlog_prompt_state() {
   LAST_WAITING_MSG=""
   SELECT_SHOW_ALL=false
   USING_GROUPED_VIEW=false
+  RENDERED_SELECT_FROM=""
+  RENDERED_USING_GROUPED_VIEW=false
   clear_task_list_display
 }
 
@@ -20557,7 +20560,12 @@ execute_or_defer_monitor_command() {
       fi
       ;;
     select\ *)
-      handle_select_command "$event" "$free_slots" "$select_from"
+      if [[ "$source" == deferred || -z "${REPLY_FRAME:-}" || "$REPLY_FRAME" != "${RENDERED_SELECT_FROM:-}" ]]; then
+        log_warn "Selection is no longer visible. Choose again from the current list"
+        MONITOR_COMMAND_STATUS="invalid"
+      else
+        handle_select_command "$event" "$free_slots" "$RENDERED_SELECT_FROM"
+      fi
       ;;
     *)
       MONITOR_COMMAND_STATUS="invalid"
@@ -24412,8 +24420,9 @@ while :; do
     available=""
     [[ -n "$candidates" ]] && available=$(filter_active_issues "$candidates")
 
-    display_fingerprint="slots-full|${active_count}|${available}"
-    if [[ "$display_fingerprint" != "$LAST_DISPLAY" ]] || (( active_count != LAST_ACTIVE_COUNT )); then
+    _qh_status="$(queue_health_read 2>/dev/null | jq -r ' .status // "healthy"' 2>/dev/null || echo healthy)"
+    display_fingerprint="slots-full|${active_count}|${available}|${_qh_status}"
+    if [[ "$display_fingerprint" != "$LAST_DISPLAY" || "${_qh_status:-healthy}" != healthy ]] || (( active_count != LAST_ACTIVE_COUNT )); then
       # HOK-3305: build the slots-full picker view through the shared renderer
       # with free_slots=0 so the header reads "Next tasks (slots full):" and
       # the body collapses to the backlog list without a Launch next section.
@@ -24444,6 +24453,13 @@ while :; do
       fi
       _task_frame+=$'\n'"0 slots available; waiting for active tasks to finish. Press 'q' to quit or wait ${POLL_SECONDS}s to refresh."$'\n'
 
+      drain_command_events
+      RENDERED_SELECT_FROM=""
+      RENDERED_USING_GROUPED_VIEW=false
+      if [[ -z "$GROUPED_DISPLAY" ]]; then
+        _queue_banner="$(queue_inference_degraded_banner 2>/dev/null || true)"
+        [[ -n "$_queue_banner" ]] && _task_frame="${_queue_banner}"$'\n'"${_task_frame}"
+      fi
       paint_task_list_frame "$_task_frame"
       LAST_DISPLAY="$display_fingerprint"
       LAST_ACTIVE_COUNT=$active_count
@@ -24455,6 +24471,7 @@ while :; do
   fi
 
   if (( free_slots > 0 )); then
+    _qh_status="$(queue_health_read 2>/dev/null | jq -r '.status // "healthy"' 2>/dev/null || echo healthy)"
     refresh_backlog_cache
     candidates=$(print_cached_candidates)
 
@@ -24472,9 +24489,9 @@ while :; do
         # Only re-render the prompt when the display would actually change
         queue_fp="${QUEUE_PLAN_CACHE:0:50}"
         _in_flight_fp="$(in_flight_touch_fingerprint)"
-        display_fingerprint="${free_slots}|${avail_unblocked}|${avail_blocked_count}|${queue_fp}|${_backlog_budget:-}|${_backlog_expanded:-}|${_deps_expanded:-}|${_in_flight_fp}"
+        display_fingerprint="${free_slots}|${avail_unblocked}|${avail_blocked_count}|${queue_fp}|${_backlog_budget:-}|${_backlog_expanded:-}|${_deps_expanded:-}|${_qh_status}|${_in_flight_fp}"
         (( IN_FLIGHT_TOUCH_SET_PENDING == 1 )) && LAST_DISPLAY=""
-        if [[ "$display_fingerprint" != "$LAST_DISPLAY" ]] || (( active_count != LAST_ACTIVE_COUNT )); then
+        if [[ "$display_fingerprint" != "$LAST_DISPLAY" || "${_qh_status:-healthy}" != healthy ]] || (( active_count != LAST_ACTIVE_COUNT || $(date +%s) - LAST_QUEUE_PLAN_FETCH >= BACKLOG_CACHE_TTL )); then
           SELECT_SHOW_ALL=false
 
           # Gather data first so old content stays visible during queue analysis.
@@ -24485,6 +24502,7 @@ while :; do
           FETCH_QUEUE_PLAN_DIAGNOSTICS_FILE="$queue_plan_diag_file"
           GROUPED_DISPLAY=""
           GROUPED_SELECT_FROM=""
+          select_from="$(printf '%s\n' "$avail_unblocked" | head -9)"
           _backlog_default_expanded="$(wavemill_load_config "$REPO_DIR" | jq -r '.backlog.defaultExpanded // false' 2>/dev/null || echo "false")"
           _backlog_expanded="$(jq -r --arg def "$_backlog_default_expanded" '.backlogExpanded // $def' "$STATE_FILE" 2>/dev/null || echo "$_backlog_default_expanded")"
           _deps_expanded="$(jq -r --arg def "false" '.depsExpanded // $def' "$STATE_FILE" 2>/dev/null || echo "false")"
@@ -24576,15 +24594,18 @@ while :; do
             workflow_classifier_prepare "$_wf_issue" "$_wf_title" "$_wf_project" "$_wf_slug" 2>/dev/null || true
           done < <(printf '%s\n' "$available" | head -12)
 
-          # Check queue-health backoff before attempting planner
-          queue_health_init 2>/dev/null || true
-          if queue_health_should_skip_attempt 2>/dev/null; then
-            # In backoff; skip planner attempt
-            record_fetch_queue_plan_failure "backoff_active" ""
-          elif queue_plan_json=$(fetch_queue_plan 2>/dev/null); then
+          queue_plan_json=""
+          _queue_plan_now=$(date +%s)
+          _queue_plan_cached=false
+          if [[ -n "$QUEUE_PLAN_CACHE" ]] && (( _queue_plan_now - LAST_QUEUE_PLAN_FETCH < BACKLOG_CACHE_TTL )); then
+            _queue_plan_cached=true
+          fi
+          if queue_plan_json=$(fetch_queue_plan 2>/dev/null); then
             if [[ -n "$queue_plan_json" ]]; then
               QUEUE_PLAN_CACHE="$queue_plan_json"
-              LAST_QUEUE_PLAN_FETCH=$(date +%s)
+              if [[ "$_queue_plan_cached" != true ]]; then
+                LAST_QUEUE_PLAN_FETCH=$(date +%s)
+              fi
             fi
             # HOK-3305: pass free_slots so the picker can show "Launch next
             # (safe together, N slots free)" and apply conflict-aware holds.
@@ -24593,6 +24614,10 @@ while :; do
               select_from="$GROUPED_SELECT_FROM"
               USING_GROUPED_VIEW=true
             fi
+          else
+            # Keep the independent background health signal alive even when
+            # the synchronous picker planner itself cannot complete.
+            maybe_launch_queue_inference_refresh "$BACKLOG_JSON_CACHE" || true
           fi
           if [[ -z "$GROUPED_DISPLAY" ]]; then
             USING_GROUPED_VIEW=false
@@ -24612,7 +24637,7 @@ while :; do
             fi
           fi
           queue_fp="${queue_plan_json:0:50}"
-          display_fingerprint="${free_slots}|${avail_unblocked}|${avail_blocked_count}|${queue_fp}|${_backlog_budget}|${_backlog_expanded}|${_deps_expanded}|${_in_flight_fp}"
+          display_fingerprint="${free_slots}|${avail_unblocked}|${avail_blocked_count}|${queue_fp}|${_backlog_budget}|${_backlog_expanded}|${_deps_expanded}|${_qh_status}|${_in_flight_fp}"
           rm -f "$queue_plan_diag_file"
           FETCH_QUEUE_PLAN_DIAGNOSTICS_FILE="$queue_plan_diag_previous"
           # HOK-3306: in-flight temp file lives only as long as this pass.
@@ -24623,9 +24648,14 @@ while :; do
           # "Next tasks:" header; otherwise fall back to the flat list with a
           # local header. Keeps the header to a single emission site.
           if [[ -n "$GROUPED_DISPLAY" ]]; then
-            _task_frame="${GROUPED_DISPLAY}"$'\n'
+            _queue_plan_age=$(( $(date +%s) - LAST_QUEUE_PLAN_FETCH ))
+            (( _queue_plan_age < 0 )) && _queue_plan_age=0
+            _task_frame="Queue plan age: ${_queue_plan_age}s"$'\n'"${GROUPED_DISPLAY}"$'\n'
           else
             _task_frame="Next tasks:"$'\n'
+            if [[ -z "$queue_plan_json" ]]; then
+              _task_frame="Queue analysis unavailable. Showing ranked tasks."$'\n'"${_task_frame}"
+            fi
             if [[ -n "$avail_unblocked" ]]; then
               _task_frame+="$(echo "$avail_unblocked" | head -9 | awk -F'|' '{printf "  %s. %s - %s (score: %.0f)\n", NR, $1, $3, $5}')"
             else
@@ -24647,25 +24677,31 @@ while :; do
             _task_frame+="Enter number(s) to start (e.g. 1 3), ${_enter_hint}${_workflow_hint}'q' to quit, or wait ${POLL_SECONDS}s to refresh:"$'\n'
           fi
 
+          # Associate commands received during planning with the old frame.
+          drain_command_events
+          RENDERED_SELECT_FROM="$select_from"
+          RENDERED_USING_GROUPED_VIEW="$USING_GROUPED_VIEW"
+          if [[ "$USING_GROUPED_VIEW" != true ]]; then
+            _queue_banner="$(queue_inference_degraded_banner 2>/dev/null || true)"
+            [[ -n "$_queue_banner" ]] && _task_frame="${_queue_banner}"$'\n'"${_task_frame}"
+          fi
           paint_task_list_frame "$_task_frame"
           LAST_DISPLAY="$display_fingerprint"
           LAST_ACTIVE_COUNT=$active_count
           LAST_WAITING_MSG=""  # Clear waiting state when tasks are available
         fi
 
-        # Default: selection against unblocked list only
-        select_from="$avail_unblocked"
-        if [[ "$USING_GROUPED_VIEW" == "true" ]]; then
-          select_from="$GROUPED_SELECT_FROM"
-        elif [[ "$SELECT_SHOW_ALL" == "true" ]]; then
-          select_from=$(printf '%s\n%s' "$avail_unblocked" "$avail_blocked" | grep .)
-        fi
+        select_from="${RENDERED_SELECT_FROM:-}"
 
         REPLY=""
         MONITOR_PHASE_C_REPLY_OFFSET=""
         if consume_next_command; then
           MONITOR_PHASE_C_REPLY_OFFSET="${REPLY_OFFSET:-}"
           REPLY="$(normalize_prompt_command_reply "$REPLY")"
+          if [[ "$REPLY" =~ ^[0-9\ ]+$ && ( -z "${REPLY_FRAME:-}" || "$REPLY_FRAME" != "${RENDERED_SELECT_FROM:-}" ) ]]; then
+            log_warn "Selection is no longer visible. Choose again from the current list"
+            REPLY=""
+          fi
         fi
 
         if [[ "$REPLY" =~ ^[Qq]$ ]]; then
@@ -24693,6 +24729,8 @@ while :; do
             echo ""
             echo "Enter number(s) to start (e.g. 1 3), 'q' to quit, or wait ${POLL_SECONDS}s to refresh:"
             SELECT_SHOW_ALL=true
+            RENDERED_SELECT_FROM="$all_avail"
+            RENDERED_USING_GROUPED_VIEW=false
           fi
         elif [[ "$REPLY" =~ ^[dD]$ ]]; then
           if [[ "$USING_GROUPED_VIEW" == "true" ]]; then
@@ -24743,11 +24781,7 @@ while :; do
             fi
           fi
         elif [[ -n "$REPLY" ]]; then
-          if [[ "$USING_GROUPED_VIEW" == "true" ]]; then
-            select_from="$GROUPED_SELECT_FROM"
-          elif [[ "$SELECT_SHOW_ALL" == "true" ]]; then
-            select_from=$(printf '%s\n%s' "$avail_unblocked" "$avail_blocked" | grep .)
-          fi
+          select_from="${RENDERED_SELECT_FROM:-}"
           # Parse user selection and launch tasks (up to free_slots)
           launched=0
           selected_lines=""
@@ -24764,6 +24798,11 @@ while :; do
             local_line=$(echo "$select_from" | sed -n "${n}p")
             if [[ -z "$local_line" ]]; then
               log_warn "Invalid selection: $n"
+              continue
+            fi
+            IFS='|' read -r _sel_id _sel_slug _sel_title _sel_area _sel_score _sel_blocked <<<"$local_line"
+            if [[ "${_sel_blocked:-0}" =~ ^[0-9]+$ ]] && (( _sel_blocked > 0 )); then
+              log_warn "Selection $n is blocked"
               continue
             fi
             selected_lines+="${local_line}"$'\n'
