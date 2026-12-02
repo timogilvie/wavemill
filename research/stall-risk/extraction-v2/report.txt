@@ -1,0 +1,65 @@
+Shared transcript discovery fix and extraction rerun — 2026-11-12
+
+Code: commit 29773827 on bugfix/shared-transcript-discovery, isolated worktree
+/private/tmp/hok3474-transcript-fix. The fix is not yet merged or deployed to
+the running monitor checkout. This extraction imported the patched checkout
+explicitly; a monitor restart would not by itself install this code.
+
+Fixed the shared resolver to accept the repository storage root separately
+from the session cwd. It searches repo-scoped and legacy worktree-scoped
+provider homes using the cwd's exact project encoding, including hashed long
+paths and reaped worktrees. SDK cost, executed-model and intervention readers
+receive the repo context. Two redundant discovery wrappers were removed;
+production code decreases by 19 lines. The cost-ownership allowlist shrinks.
+No model routing, retry policy, outcome schema or pricing calculation changed.
+
+Same frozen eval/ownership corpus, before -> after:
+- Resolved coding-session references: 73 -> 83, out of 388 references.
+- Task/arm keys with retained coding streams: 168 -> 177.
+- Task/arm keys with >=20 timestamped calls somewhere: 136 -> 145.
+- Candidate windows with call 20 inside launch -> explicit Ready completion:
+  38 -> 39. These exclude publication-only proxies and are not gold labels.
+- Independently reviewed gold stall labels: still 0.
+
+The additional ten transcript files were captured after the original record
+snapshot. The source manifest records that distinction and hashes all 3,344
+frozen input files. Original source bytes and eval records were not overwritten.
+This is an extraction coverage comparison, not a predictive lift result.
+
+Ten-run read-only verification: all six cases with provider-directory discovery
+mismatches now resolve their missed files, prove deepseek-v4-flash execution,
+expose intervention transcripts, and meter coding usage through @hokusai/costs.
+The SDK replay uses loadPricingTable (registry defaults plus configured overrides)
+and disables external exact-generation lookups. HOK-3470 remains partial because
+some original attempts are missing. Full totals are not asserted comparable to
+historical totals: sources, attribution windows and pricing capture differ.
+Other retention/identity contamination discovered in the audit is unchanged.
+No raw transcripts were uploaded and no production evals were backfilled.
+
+Validation:
+- 107 targeted tests passed, 0 failures/skips.
+- Full preflight passed. After staging the new journey fixture, cost ownership,
+  session ownership, human-touch, test-write and test-world guards also passed.
+- Extended happy-path golden journey passed: backlog -> planning -> coding ->
+  review -> Ready -> tend merge -> reap, then move an owned coding transcript to
+  a repo provider home and verify identical SDK cost, direct executed identity
+  and readable intervention evidence. 12 ticks, no operator recovery.
+
+Reproduction:
+1. Discovery capture: node --import tsx research/stall-risk/rerun-discovery.ts
+   /private/tmp/hok3474-transcript-fix (refuses to overwrite its snapshot).
+2. Frozen replay: python3 research/stall-risk/rerun-frozen-analysis.py
+3. Ten-run readers: node --import tsx research/stall-risk/verify-discovery-fix.ts
+   /private/tmp/hok3474-transcript-fix
+
+comparison.json provides the compact before/after counts. manifest.json lists
+source hashes; ten-run-verification.json contains SDK/model replay outputs.
+cohort-summary.json retains the legacy publication-inclusive comparison metric;
+use comparison.json's explicit-Ready metric for the stricter diagnostic above.
+Raw data stays local at /private/tmp/hok3474-stall-risk-extraction-v2 and can
+be removed by OS temporary-directory cleanup; preserve it before resuming later.
+
+The corpus is still not ready for the preregistered lift test: attempt/retry
+decision links, complete outcome retention, and independent label review remain
+unresolved. The 864/404 source claim is still unreconciled. This fix recovers
+useful existing evidence; it does not establish model value or absence of value.

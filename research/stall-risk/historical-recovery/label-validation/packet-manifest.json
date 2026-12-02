@@ -1,0 +1,368 @@
+{
+  "createdAt": "2026-11-13T15:58:26.019084+00:00",
+  "privatePacket": "/private/tmp/hok3477-blind-review-20261113",
+  "priorLabelsAndStrataOmitted": true,
+  "modelScoresOmitted": true,
+  "cases": [
+    {
+      "caseId": "91e3fcd90453",
+      "repo": "wavemill",
+      "task": "HOK-2803",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/91e3fcd90453.json",
+      "sha256": "b82ebd994ebdd29acccdae04ead1c4c7f012d94c154c2ce7a63ff04f34109d01",
+      "artifacts": 4,
+      "streams": 1
+    },
+    {
+      "caseId": "c3e952109ff8",
+      "repo": "wavemill",
+      "task": "HOK-3094",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/c3e952109ff8.json",
+      "sha256": "c5201b90842d8b81353b4339420a16929446b50f6e7e7288dc7d68026799b99c",
+      "artifacts": 4,
+      "streams": 0
+    },
+    {
+      "caseId": "a7881f052b70",
+      "repo": "hokusai-token",
+      "task": "HOK-1707",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/a7881f052b70.json",
+      "sha256": "80559ece88acacd8e255be1a6e75d5c147eb0fdcd2f6d7e3b44eeea8113054cb",
+      "artifacts": 0,
+      "streams": 0
+    },
+    {
+      "caseId": "8f363ea4f232",
+      "repo": "wavemill",
+      "task": "HOK-3467",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/8f363ea4f232.json",
+      "sha256": "9b66c14de54dbf6ee691fe6b69d39e1cfbf4f18c9d790103477ff6e2f2b66e86",
+      "artifacts": 6,
+      "streams": 22
+    },
+    {
+      "caseId": "c925dd9cff2e",
+      "repo": "hokusai-site",
+      "task": "HOK-2476",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/c925dd9cff2e.json",
+      "sha256": "6153dc7023b83c9408fbeef6799e203714f433c5397df0ccc70363e41f737a3c",
+      "artifacts": 1,
+      "streams": 0
+    },
+    {
+      "caseId": "bd20763f8ba7",
+      "repo": "hokusai-site",
+      "task": "HOK-1854",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/bd20763f8ba7.json",
+      "sha256": "dbb64a89e5bdfc47ddae9ae722bdc40cbd54702af1337910eb25c8384dbff249",
+      "artifacts": 0,
+      "streams": 0
+    },
+    {
+      "caseId": "485fa99649d3",
+      "repo": "wavemill",
+      "task": "HOK-2846",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/485fa99649d3.json",
+      "sha256": "951680982e9e867b92d29b7dba7f288e61276209c02aec39cf00c8f9c59bb8b5",
+      "artifacts": 4,
+      "streams": 0
+    },
+    {
+      "caseId": "740033b8fcfa",
+      "repo": "wavemill",
+      "task": "HOK-3454",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/740033b8fcfa.json",
+      "sha256": "f4c8caf3ef8ba8f1da4a18552eda14f54bcd043b97db3540803e2cc8c5c1ed30",
+      "artifacts": 7,
+      "streams": 60
+    },
+    {
+      "caseId": "56ac2cb4f7f8",
+      "repo": "wavemill",
+      "task": "HOK-3155",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/56ac2cb4f7f8.json",
+      "sha256": "f26208fdc7072f7a49e33c149335855e3c0cf577a136d858b66f255ef0b92bd8",
+      "artifacts": 4,
+      "streams": 1
+    },
+    {
+      "caseId": "abd8944105d0",
+      "repo": "wavemill",
+      "task": "HOK-2311",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/abd8944105d0.json",
+      "sha256": "27622bccd559730c7146eaf9623d55a753511a85604afd9881e77abd7e6ba51b",
+      "artifacts": 0,
+      "streams": 0
+    },
+    {
+      "caseId": "47e308d7454f",
+      "repo": "wavemill",
+      "task": "HOK-3055",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/47e308d7454f.json",
+      "sha256": "fae1924bd1f0edf6423d0f1fedc6dfd807480f0dc8e81bbd5c8856dc97c0194a",
+      "artifacts": 5,
+      "streams": 2
+    },
+    {
+      "caseId": "fd69ab3b1f15",
+      "repo": "wavemill",
+      "task": "HOK-3424",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/fd69ab3b1f15.json",
+      "sha256": "2225ca5bb487feea1cb584b4316ab0e6aef0e93dc214c1693cb79c760a156c2a",
+      "artifacts": 7,
+      "streams": 31
+    },
+    {
+      "caseId": "bb82947d090b",
+      "repo": "wavemill",
+      "task": "HOK-3358",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/bb82947d090b.json",
+      "sha256": "9d8088f9f1d536812c6fbac9cc7f9ee9ff11285dcbc0162c587731618991331e",
+      "artifacts": 8,
+      "streams": 74
+    },
+    {
+      "caseId": "84ffab6d21bb",
+      "repo": "blue-horseshoe",
+      "task": "HOK-943",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/84ffab6d21bb.json",
+      "sha256": "5ae943d1d7520597f336a28d2d8e84c31a715cdfc0caad68a31939abb21f9dda",
+      "artifacts": 0,
+      "streams": 0
+    },
+    {
+      "caseId": "1846844679b5",
+      "repo": "wavemill",
+      "task": "HOK-3248",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/1846844679b5.json",
+      "sha256": "35bd39184405ba3672ec06390d678936b7a0bfadbacc073bf473cedbd78591da",
+      "artifacts": 5,
+      "streams": 17
+    },
+    {
+      "caseId": "bf59a986b033",
+      "repo": "wavemill",
+      "task": "HOK-3423",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/bf59a986b033.json",
+      "sha256": "5e668f7848cf4a83105e104b40a6495730ab3130c037e9f7ca34a5a3a6ca4bd9",
+      "artifacts": 8,
+      "streams": 56
+    },
+    {
+      "caseId": "99811d010e32",
+      "repo": "wavemill",
+      "task": "HOK-2808",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/99811d010e32.json",
+      "sha256": "51eaa41cc1cdfdcb62401c9e6d01be4ecefb15192addcd3f75179c51f25aa999",
+      "artifacts": 4,
+      "streams": 0
+    },
+    {
+      "caseId": "1c252d5cf471",
+      "repo": "blue-horseshoe",
+      "task": "HOK-934",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/1c252d5cf471.json",
+      "sha256": "835ba2a6e60c74cb1a375c54cf78c9fd2cf9758d8bcf2d14145b397d871977f8",
+      "artifacts": 0,
+      "streams": 0
+    },
+    {
+      "caseId": "4b888e438d83",
+      "repo": "blue-horseshoe",
+      "task": "HOK-930",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/4b888e438d83.json",
+      "sha256": "a6e58f1ce02abade329ab06ad402df202da6d02d95f0fe177b0ee772908dc02c",
+      "artifacts": 0,
+      "streams": 0
+    },
+    {
+      "caseId": "42c3da9c0c1e",
+      "repo": "blue-horseshoe",
+      "task": "HOK-946",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/42c3da9c0c1e.json",
+      "sha256": "f4d1c9d07bfa1caaa8eb67215e49e8586903149a7bcca0515542df938fe03942",
+      "artifacts": 0,
+      "streams": 0
+    },
+    {
+      "caseId": "bddd5ddadd8b",
+      "repo": "wavemill",
+      "task": "HOK-3458",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/bddd5ddadd8b.json",
+      "sha256": "592a44dd79e9b4c9858eeea6ae7b8afefe164140ab72e6451d8c604125ef27ef",
+      "artifacts": 6,
+      "streams": 8
+    },
+    {
+      "caseId": "d1d0f5056359",
+      "repo": "wavemill",
+      "task": "HOK-2918",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/d1d0f5056359.json",
+      "sha256": "e047e7d16983493a3cf9d2159c55d134c1289bbcb221db13d7b704cce5d1ba79",
+      "artifacts": 5,
+      "streams": 0
+    },
+    {
+      "caseId": "8a4091e13f0a",
+      "repo": "wavemill",
+      "task": "HOK-3403",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/8a4091e13f0a.json",
+      "sha256": "c9969bed4ff473525522b3e056cc4b2a9040314285c372b3e5b72890ecbb98e6",
+      "artifacts": 8,
+      "streams": 11
+    },
+    {
+      "caseId": "aeb844eca150",
+      "repo": "wavemill",
+      "task": "HOK-3422",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/aeb844eca150.json",
+      "sha256": "f72c7f9c83c011948645411644f0d9c5705e3109ffa015371807673dfc1ec89d",
+      "artifacts": 8,
+      "streams": 52
+    },
+    {
+      "caseId": "5e2795206c22",
+      "repo": "wavemill",
+      "task": "HOK-2972",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/5e2795206c22.json",
+      "sha256": "e70d177a464a32e2c813e844f01dbe2d926933c737433b05d7d2aeac1a54e2c9",
+      "artifacts": 0,
+      "streams": 0
+    },
+    {
+      "caseId": "dc625526a9a2",
+      "repo": "hokusai-site",
+      "task": "HOK-2428",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/dc625526a9a2.json",
+      "sha256": "efeac133dce6f87bd71307fd5727facfacbd59b61c1fe153d38e355da6af2270",
+      "artifacts": 0,
+      "streams": 0
+    },
+    {
+      "caseId": "a62cb2f95d64",
+      "repo": "wavemill",
+      "task": "HOK-3325",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/a62cb2f95d64.json",
+      "sha256": "21c24d716d5803ea8683a30ac5956a7983738d339d7b825376dae0614f3ab9af",
+      "artifacts": 7,
+      "streams": 23
+    },
+    {
+      "caseId": "4b19b1d7407e",
+      "repo": "gtm-backend",
+      "task": "HOK-2560",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/4b19b1d7407e.json",
+      "sha256": "133520f99e3e687114031c5494f5d15529ca1a1a19243eace5b2416fa45a6abb",
+      "artifacts": 0,
+      "streams": 0
+    },
+    {
+      "caseId": "5cb2dcaa51a4",
+      "repo": "wavemill",
+      "task": "HOK-3002_c",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/5cb2dcaa51a4.json",
+      "sha256": "3fb392b752bf428853a5431e1177afed67625e3c1aecf6798a84a6f838622d25",
+      "artifacts": 4,
+      "streams": 0
+    },
+    {
+      "caseId": "1cb6eb840e53",
+      "repo": "wavemill",
+      "task": "HOK-3045",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/1cb6eb840e53.json",
+      "sha256": "8e59f858fcecdc01aed75b3f38202dc37b6a0bfdad9f7d9618f15334aff12546",
+      "artifacts": 5,
+      "streams": 1
+    },
+    {
+      "caseId": "ce5bb5fb90ec",
+      "repo": "wavemill",
+      "task": "HOK-3093_c",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/ce5bb5fb90ec.json",
+      "sha256": "e1f675f59d9d696070a43d4f5d1941be6aa45f61875765422c9de3069c733209",
+      "artifacts": 6,
+      "streams": 1
+    },
+    {
+      "caseId": "381edfe21e2c",
+      "repo": "wavemill",
+      "task": "HOK-2792",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/381edfe21e2c.json",
+      "sha256": "324db902d7c940686119b5881fea9fb49368cd1f5f4bdc45953582a90434997d",
+      "artifacts": 4,
+      "streams": 0
+    },
+    {
+      "caseId": "16d584728ed7",
+      "repo": "wavemill",
+      "task": "HOK-3255",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/16d584728ed7.json",
+      "sha256": "4f3bc382644d2ea7f4d1b6201e501943eacf25ef094482bfd1302c573e83cb40",
+      "artifacts": 6,
+      "streams": 20
+    },
+    {
+      "caseId": "65f8195d742c",
+      "repo": "wavemill",
+      "task": "HOK-2863",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/65f8195d742c.json",
+      "sha256": "a74f483a592a1674c49caff4e352517f7942aef96e650df7afbd05674540c5f9",
+      "artifacts": 4,
+      "streams": 0
+    },
+    {
+      "caseId": "82f8c4fadd28",
+      "repo": "wavemill",
+      "task": "HOK-2841_c",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/82f8c4fadd28.json",
+      "sha256": "3a000abd21060230ef6ff337bf274e9e0aa42f0e78eaa6b3cec3ac3cd0fd63ba",
+      "artifacts": 3,
+      "streams": 2
+    },
+    {
+      "caseId": "36d087f3a4b0",
+      "repo": "wavemill",
+      "task": "HOK-3468",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/36d087f3a4b0.json",
+      "sha256": "06ea9d58cc5bd2eefdb5931d0af530b3f5393f7684bb6a69bd9f3793b12c7c4d",
+      "artifacts": 6,
+      "streams": 9
+    },
+    {
+      "caseId": "dc688c80b17d",
+      "repo": "wavemill",
+      "task": "HOK-3390",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/dc688c80b17d.json",
+      "sha256": "a81318f4cd64598e4534f2429047069d73e84d71bfa6b0904cb0a7073999f625",
+      "artifacts": 8,
+      "streams": 11
+    },
+    {
+      "caseId": "87686b72f1ba",
+      "repo": "wavemill",
+      "task": "HOK-3449",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/87686b72f1ba.json",
+      "sha256": "b7427712e203dd9429e184a04aaa426e2fde6195037b0aaa5c8c52f9a9f6bce0",
+      "artifacts": 6,
+      "streams": 13
+    },
+    {
+      "caseId": "da1765ababb8",
+      "repo": "wavemill",
+      "task": "HOK-2889_c",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/da1765ababb8.json",
+      "sha256": "3e6c2855cd8658fda964e19e753cab24a1bdf8c82a563c9f5b4079cac26a387a",
+      "artifacts": 4,
+      "streams": 2
+    },
+    {
+      "caseId": "c71af2567ca6",
+      "repo": "wavemill",
+      "task": "HOK-3339_c",
+      "packet": "/private/tmp/hok3477-blind-review-20261113/c71af2567ca6.json",
+      "sha256": "1eaffd759bafcb04baeeff507e468f3be024992034c092b18d35de5b60536daf",
+      "artifacts": 6,
+      "streams": 3
+    }
+  ]
+}

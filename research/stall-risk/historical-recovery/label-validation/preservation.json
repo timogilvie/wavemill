@@ -1,0 +1,7 @@
+{
+  "privateArchive": "/Users/timothyogilvie/.local/share/wavemill/research/hok3477-historical-recovery/label-validation-20261113",
+  "reviewSha256": "fc52997b3edf127500b368ee3a2609a19f8b286ee261f0ebf133ae3e76c70616",
+  "packetCases": 40,
+  "mode": "0700",
+  "independentGoldLabelsNotInvented": true
+}

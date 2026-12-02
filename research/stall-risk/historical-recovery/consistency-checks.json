@@ -1,0 +1,8 @@
+{
+  "uniqueCohortKeys": 1224,
+  "unchangedSampleKeys": 40,
+  "endpointAndCallTimeChecks": "pass",
+  "goldLabelsNotFabricated": true,
+  "privateDurableStore": "pass",
+  "protocolUnchanged": true
+}

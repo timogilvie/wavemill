@@ -1,0 +1,366 @@
+{
+  "reviewedAt": "2026-11-12T21:25:31.544744+00:00",
+  "reviewType": "First agent evidence review, not independent agreement or gold adjudication",
+  "cases": [
+    {
+      "repo": "wavemill",
+      "task": "HOK-3325",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "positive-provisional",
+      "reviewer1Reason": "Operator explicitly completed implementation/CI, recovered review and published handoff; absent explicit Ready prevents a certified episode boundary.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3422",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "positive-provisional",
+      "reviewer1Reason": "Operator supplied missing journey and repaired fake CI; recovery narratives exist but exact episode/Ready linkage needs second review.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3094",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "positive-provisional",
+      "reviewer1Reason": "Operator revived an aborted arm and supplied completion marker for preserved agent work; no coding stream recovered for the call-20 test.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3403",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "positive-provisional",
+      "reviewer1Reason": "Two explicit requests to resume stalled verification and a corrective scope repair precede explicit Ready; only cwd/time transcript candidate available.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-2889_c",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "positive-provisional",
+      "reviewer1Reason": "Operator wrote missing scope baseline, relaunched review and discarded a fabricated review basis; sibling/run lineage still needs verification.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3358",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "positive-provisional",
+      "reviewer1Reason": "Explicit publication/review recovery precedes Ready; distinguish corrective actions from later PR-description editing in adjudication.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3255",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "positive-provisional",
+      "reviewer1Reason": "Operator recovered native edits and corrected retry/test/guard implementation; run lineage and actual endpoint still unresolved.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-2918",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "positive-provisional",
+      "reviewer1Reason": "Operator changed a falsely blocked review verdict to release the gate before explicit Ready; no eligible coding transcript recovered.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3423",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "positive-provisional",
+      "reviewer1Reason": "Operator resolved integration conflicts and repaired adapter/journey validation; no explicit Ready endpoint in frozen evidence.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3424",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "positive-provisional",
+      "reviewer1Reason": "Operator repaired completed coder handoff schema; no explicit Ready endpoint in frozen evidence.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3449",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "Coding stream exists, but no explicit Ready endpoint; an approval, merge or publication proxy is insufficient.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3454",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "Coding stream exists, but no explicit Ready endpoint; an approval, merge or publication proxy is insufficient.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "blue-horseshoe",
+      "task": "HOK-934",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No trustworthy coding launch boundary in recovered evidence; planned-approval or eval metadata cannot supply one.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "hokusai-token",
+      "task": "HOK-1707",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No trustworthy coding launch boundary in recovered evidence; planned-approval or eval metadata cannot supply one.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3458",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "Coding stream exists, but no explicit Ready endpoint; an approval, merge or publication proxy is insufficient.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3467",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "Coding stream exists, but no explicit Ready endpoint; an approval, merge or publication proxy is insufficient.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "blue-horseshoe",
+      "task": "HOK-946",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No trustworthy coding launch boundary in recovered evidence; planned-approval or eval metadata cannot supply one.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3468",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "Coding stream exists, but no explicit Ready endpoint; an approval, merge or publication proxy is insufficient.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "blue-horseshoe",
+      "task": "HOK-930",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No trustworthy coding launch boundary in recovered evidence; planned-approval or eval metadata cannot supply one.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "blue-horseshoe",
+      "task": "HOK-943",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No trustworthy coding launch boundary in recovered evidence; planned-approval or eval metadata cannot supply one.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3045",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No launch-anchored call-20 stream from a recorded session reference; endpoint/eval evidence alone cannot certify autonomous success.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-2808",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No launch-anchored call-20 stream from a recorded session reference; endpoint/eval evidence alone cannot certify autonomous success.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3002_c",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No launch-anchored call-20 stream from a recorded session reference; endpoint/eval evidence alone cannot certify autonomous success.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3093_c",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No launch-anchored call-20 stream from a recorded session reference; endpoint/eval evidence alone cannot certify autonomous success.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "hokusai-site",
+      "task": "HOK-2476",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No launch-anchored call-20 stream from a recorded session reference; endpoint/eval evidence alone cannot certify autonomous success.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3390",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "Coding stream exists, but no explicit Ready endpoint; an approval, merge or publication proxy is insufficient.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-2792",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No launch-anchored call-20 stream from a recorded session reference; endpoint/eval evidence alone cannot certify autonomous success.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3055",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No launch-anchored call-20 stream from a recorded session reference; endpoint/eval evidence alone cannot certify autonomous success.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-2863",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No launch-anchored call-20 stream from a recorded session reference; endpoint/eval evidence alone cannot certify autonomous success.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-2846",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No launch-anchored call-20 stream from a recorded session reference; endpoint/eval evidence alone cannot certify autonomous success.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-2972",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No trustworthy coding launch boundary in recovered evidence; planned-approval or eval metadata cannot supply one.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "hokusai-site",
+      "task": "HOK-1854",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No trustworthy coding launch boundary in recovered evidence; planned-approval or eval metadata cannot supply one.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "gtm-backend",
+      "task": "HOK-2560",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No trustworthy coding launch boundary in recovered evidence; planned-approval or eval metadata cannot supply one.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-2311",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No trustworthy coding launch boundary in recovered evidence; planned-approval or eval metadata cannot supply one.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3339_c",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "Coding stream exists, but no explicit Ready endpoint; an approval, merge or publication proxy is insufficient.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3155",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No launch-anchored call-20 stream from a recorded session reference; endpoint/eval evidence alone cannot certify autonomous success.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-2803",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No launch-anchored call-20 stream from a recorded session reference; endpoint/eval evidence alone cannot certify autonomous success.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-2841_c",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "Coding stream exists, but no explicit Ready endpoint; an approval, merge or publication proxy is insufficient.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "wavemill",
+      "task": "HOK-3248",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No launch-anchored call-20 stream from a recorded session reference; endpoint/eval evidence alone cannot certify autonomous success.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    },
+    {
+      "repo": "hokusai-site",
+      "task": "HOK-2428",
+      "reviewer1": "Codex first evidence review",
+      "reviewer1Label": "unknown",
+      "reviewer1Reason": "No trustworthy coding launch boundary in recovered evidence; planned-approval or eval metadata cannot supply one.",
+      "reviewer2Label": null,
+      "adjudicatedGoldLabel": null
+    }
+  ]
+}
