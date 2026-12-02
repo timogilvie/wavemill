@@ -51,8 +51,9 @@ journey_assert_landed "$ISSUE"
 attention_before_unresolved="$JOURNEY_SAW_ATTENTION"
 
 # Pair the successful automatic verification with an unresolved verification:
-# it must remain in Review, publish no second task PR, and surface one
-# evidence-bearing escalation for the operator.
+# it must publish no second task PR. Since HOK-3547 a fixable not_ready blocker
+# is not parked for the operator: the review stage fails with the blocker
+# recorded as an open obligation and coding is relaunched to fix it.
 UNRESOLVED_ISSUE="JRN-2"
 phase_is_unresolved() { [[ "$(journey_task_field "$UNRESOLVED_ISSUE" phase)" == "$1" ]]; }
 fakes_linear_add_issue "$UNRESOLVED_ISSUE" "Leave final review blocker unresolved" Todo
@@ -62,14 +63,16 @@ journey_wait_until "$UNRESOLVED_ISSUE" 8 "unresolved task launched into planning
 journey_wait_until "$UNRESOLVED_ISSUE" 12 "unresolved task launched into coding" phase_is_unresolved coding
 journey_wait_until "$UNRESOLVED_ISSUE" 12 "unresolved task launched into review" phase_is_unresolved review
 unresolved_feature="$(journey_feature_dir "$UNRESOLVED_ISSUE")"
-unresolved_attention() {
-  [[ -f "$unresolved_feature/.needs-attention" ]] \
-    && jq -e 'tostring | contains("blockers=1") and contains("default namespace remains user scoped")' \
-      "$unresolved_feature/.needs-attention" >/dev/null 2>&1
+unresolved_refused() {
+  jq -e '.status == "failed"
+      and .artifacts.failureKind == "review-blocking-finding"
+      and (tostring | contains("blockers=1") and contains("default namespace remains user scoped"))' \
+    "$unresolved_feature/.review-result.json" >/dev/null 2>&1 \
+    && cp "$unresolved_feature/.review-result.json" "$JOURNEY_TMP/unresolved-review.json"
 }
-journey_wait_until "$UNRESOLVED_ISSUE" 20 "unresolved verification escalates with blocker evidence" unresolved_attention
-cp "$unresolved_feature/.needs-attention" "$JOURNEY_TMP/unresolved-attention.json"
-journey_wait_until "$UNRESOLVED_ISSUE" 4 "unresolved review remains parked without another escalation" unresolved_attention
+journey_wait_until "$UNRESOLVED_ISSUE" 12 "unresolved verification fails review with blocker evidence" unresolved_refused
+unresolved_recoded() { grep -q "$UNRESOLVED_ISSUE → coding failed (review-blocking-finding, code-failure)" "$JOURNEY_TMP/logs/status.log"; }
+journey_wait_until "$UNRESOLVED_ISSUE" 12 "unresolved blocker relaunches coding" unresolved_recoded
 
 echo ""
 echo "assertions:"
@@ -82,10 +85,11 @@ journey_assert "PR carries the verified head" \
 journey_assert "successful verification needed no operator attention" test "$attention_before_unresolved" = 0
 journey_assert "unresolved verification created no task PR" \
   test "$(jq -r '.prs | length' "$FAKE_GH_STATE")" = 1
-journey_assert "unresolved verification remains in Review" \
-  test "$(journey_task_field "$UNRESOLVED_ISSUE" phase)" = review
-journey_assert "unresolved verification recorded one evidence-bearing escalation" \
-  bash -c 'jq -e "tostring | contains(\"blockers=1\") and contains(\"default namespace remains user scoped\")" "$1" >/dev/null' _ "$JOURNEY_TMP/unresolved-attention.json"
+journey_assert "unresolved blocker was recorded as an open obligation" \
+  jq -e '[.artifacts.openBlockers[]? | select(.description == "default namespace remains user scoped")] | length == 1' \
+    "$JOURNEY_TMP/unresolved-review.json"
+journey_assert "unresolved verification was not parked as a policy verdict" \
+  bash -c '! grep -q "Configuration or policy review required" "$1"' _ "$JOURNEY_TMP/logs/status.log"
 
 JOURNEY_EXPECT_ATTENTION=any
 journey_finish

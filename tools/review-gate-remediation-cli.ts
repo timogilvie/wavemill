@@ -3,20 +3,22 @@
  * Called from shell monitor paths to decide how to handle review refusals.
  *
  * Usage: npx tsx tools/review-gate-remediation-cli.ts decide --state-dir /path/to/state [--review-model MODEL]
+ *        npx tsx tools/review-gate-remediation-cli.ts record-obligations --state-dir /path/to/state
  *
- * Prints the disposition class on stdout: `terminal`, `code-failure`, or `retryable`.
+ * `decide` prints the disposition class on stdout: `terminal`, `code-failure`, or `retryable`.
+ * `record-obligations` records the blockers the refused review leaves open
+ * (HOK-3547, shared/lib/review-blocker-obligations.ts) and prints them as JSON.
  *
  * When `.review-result.json` carries typed `findings[]` (top level or in the
  * review artifacts, HOK-3545), disposition is the categorical switch in
  * decideReviewGateRemediation.
  *
- * Otherwise (today's production shape), disposition preserves the
- * pre-HOK-2890 pre-Ready branch: a review artifact whose `failureCategory`
- * is in the shared infra-failure taxonomy maps to `retryable`; any other
- * refusing verdict maps to `terminal` (operator attention / park). This is
- * the same split `review_result_infra_failure` + `review_gate_refusal_is_terminal`
- * used before this change — kept here so the CLI never collapses an
- * un-typed failing verdict to `retryable`.
+ * Otherwise, disposition comes from the artifact signals: an infra
+ * `failureCategory` maps to `retryable`; undismissed blockers on a `not_ready`
+ * verdict (or unaccounted prior blockers) map to `code-failure` whether or not
+ * the reviewer typed them (HOK-3547); any other refusing verdict maps to
+ * `terminal`. A typed decision that would park is upgraded the same way unless
+ * a typed `config-error` says otherwise.
  */
 
 import { readFileSync } from 'node:fs';
@@ -25,11 +27,14 @@ import process from 'node:process';
 import {
   decideReviewGateRemediation,
   dispositionFromReviewArtifactSignals,
+  reviewHasActionableBlockers,
   reviewResultFindings,
+  unwrapArtifactField,
   type ReviewArtifactSignals,
   type ReviewGateEvidence,
   type ReviewGateFinding,
 } from '../shared/lib/review-gate-remediation.ts';
+import { recordReviewBlockerObligations } from '../shared/lib/review-blocker-obligations.ts';
 
 interface CliOptions {
   stateDir?: string;
@@ -64,20 +69,10 @@ interface ReviewResult extends ReviewArtifactSignals {
   artifact?: { kind?: string; identity?: string };
 }
 
-function readUnwrapped(review: ReviewResult, key: 'failureCategory' | 'verdict'): string {
-  const artifacts = review.artifacts ?? {};
-  if (artifacts.type === 'review') {
-    return (artifacts[key] ?? review[key] ?? '') as string;
-  }
-  return (
-    (artifacts.review?.[key] ?? artifacts[key] ?? review[key] ?? '') as string
-  );
-}
-
 async function main() {
   const command = process.argv[2];
 
-  if (command !== 'decide') {
+  if (command !== 'decide' && command !== 'record-obligations') {
     console.error(`Unknown command: ${command}`);
     process.exit(1);
   }
@@ -87,6 +82,11 @@ async function main() {
   if (!options.stateDir) {
     console.error('--state-dir is required');
     process.exit(1);
+  }
+
+  if (command === 'record-obligations') {
+    console.log(JSON.stringify(await recordReviewBlockerObligations(options.stateDir)));
+    process.exit(0);
   }
 
   try {
@@ -118,8 +118,8 @@ async function main() {
     ].filter((f) => f && f.category && f.message);
 
     if (typedFindings.length > 0) {
-      const verdict = readUnwrapped(reviewResult, 'verdict');
-      const failureCategory = readUnwrapped(reviewResult, 'failureCategory');
+      const verdict = unwrapArtifactField(reviewResult, 'verdict');
+      const failureCategory = unwrapArtifactField(reviewResult, 'failureCategory');
       const evidence: ReviewGateEvidence = {
         stage: 'review',
         stateDir: options.stateDir,
@@ -136,7 +136,11 @@ async function main() {
       };
 
       const decision = decideReviewGateRemediation(evidence);
-      console.log(decision.disposition);
+      const parkedOverFixableBlockers = decision.disposition === 'terminal'
+        && !typedFindings.some((f) => f.category === 'config-error')
+        && failureCategory === ''
+        && reviewHasActionableBlockers(reviewResult);
+      console.log(parkedOverFixableBlockers ? 'code-failure' : decision.disposition);
       process.exit(0);
     }
 

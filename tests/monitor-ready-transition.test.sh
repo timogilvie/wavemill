@@ -644,7 +644,7 @@ JSON
     codex_capacity_idle_confirmed() { return 1; }
     review_gate_refusal_is_terminal() { return 1; }
     review_gate_decide_disposition() { printf '%s\n' "${REVIEW_DISPOSITION:-terminal}"; }
-    review_gate_dedup_key() { printf 'review-key\n'; }
+    review_gate_record_obligations() { printf '[]\n'; }
     agent_remediation_deliver() { :; }
     strip_ready_label_if_review_not_passed() { :; }
     relaunch_review_after_infra_recovery() { REVIEW_LAUNCH_COUNT=$((REVIEW_LAUNCH_COUNT + 1)); return 0; }

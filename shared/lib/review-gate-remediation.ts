@@ -9,8 +9,9 @@
  * — it only decides which existing branch of the shared policy a typed
  * review-gate finding belongs to.
  *
- * Remediable scope violations and verification failures → code-failure → agent
- * correction delivery via agent-remediation-delivery.sh.
+ * Remediable scope violations, verification failures and undismissed review
+ * blockers (HOK-3547) → code-failure → the bounded stage-failure route back to
+ * coding.
  * Transient infra / malformed-response failures → retryable → bounded-retry
  * recovery (shared `stage-failure-review` bucket).
  * Terminal configuration errors → terminal → operator attention.
@@ -22,6 +23,12 @@
  */
 
 import type { FailureClass } from './failure-policy.ts';
+import {
+  reconcileReviewBlockers,
+  reviewEffectiveBlockerCount,
+  type ReviewBlockerObligation,
+  type DismissedReviewBlocker,
+} from './stage-result.ts';
 
 export type ReviewGateFindingCategory =
   | 'scope-violation'
@@ -107,9 +114,17 @@ export function decideReviewGateRemediation(
     };
   }
 
-  // Review-blocking (undismissed blockers) with no infra/config/scope evidence
-  // is a genuine refusal that must reach the operator — the pre-HOK-2890
-  // park-via-attention-file branch.
+  // HOK-3547: undismissed review blockers are code or test findings the coder
+  // can fix — never a configuration verdict for the operator.
+  const blockingFinding = evidence.findings.find((f) => f.category === 'review-blocking');
+  if (blockingFinding) {
+    return {
+      disposition: 'code-failure',
+      deliverTo: 'agent',
+      deliveryPayload: { finding: blockingFinding },
+    };
+  }
+
   return {
     disposition: 'terminal',
     deliverTo: 'operator',
@@ -121,23 +136,23 @@ export function decideReviewGateRemediation(
  * reads. The review artifact may unwrap one level — see
  * review_result_failure_category in wavemill-monitor.sh for the same shape.
  */
-export interface ReviewArtifactSignals {
+interface ReviewSignalFields {
+  failureCategory?: string;
   verdict?: string;
   reviewToolError?: string;
-  failureCategory?: string;
   findings?: unknown;
-  artifacts?: {
+  blockerCount?: number;
+  blockingIssues?: number;
+  blockingCount?: number;
+  dismissedBlockers?: DismissedReviewBlocker[];
+}
+
+export interface ReviewArtifactSignals extends ReviewSignalFields {
+  artifacts?: ReviewSignalFields & {
     type?: string;
-    failureCategory?: string;
-    verdict?: string;
-    reviewToolError?: string;
-    findings?: unknown;
-    review?: {
-      failureCategory?: string;
-      verdict?: string;
-      reviewToolError?: string;
-      findings?: unknown;
-    };
+    priorBlockers?: ReviewBlockerObligation[];
+    blockerResolutions?: unknown[];
+    review?: ReviewSignalFields;
   };
 }
 
@@ -189,30 +204,52 @@ export const INFRA_REVIEW_FAILURE_CATEGORIES: ReadonlySet<string> = new Set([
   'native-review-malformed-response',
 ]);
 
-function unwrapArtifactField(
+/** The review fields of either artifact shape (top-level or nested `review`). */
+function reviewSignalFields(review: ReviewArtifactSignals): ReviewSignalFields {
+  const artifacts = review.artifacts ?? {};
+  if (artifacts.type === 'review') return { ...review, ...artifacts };
+  return { ...review, ...artifacts, ...(artifacts.review ?? {}) };
+}
+
+export function unwrapArtifactField(
   review: ReviewArtifactSignals,
   key: 'failureCategory' | 'verdict' | 'reviewToolError',
 ): string {
-  const artifacts = review.artifacts ?? {};
-  if (artifacts.type === 'review') {
-    return (artifacts[key] ?? review[key] ?? '') as string;
-  }
-  return (
-    (artifacts.review?.[key] ?? artifacts[key] ?? review[key] ?? '') as string
-  );
+  return (reviewSignalFields(review)[key] ?? '') as string;
 }
 
 /**
- * The pre-HOK-2890 pre-Ready split, preserved for review artifacts that do
- * not yet carry typed findings. Infra failures → `retryable`; any other
- * refusing verdict → `terminal`.
- *
- * This mirrors `review_result_infra_failure` in shared/lib/wavemill-monitor.sh.
- * The CLI uses it when `.review-result.json` has no typed `findings[]`.
+ * HOK-3547: the review is refused for something the coder can fix — an
+ * undismissed blocker on a `not_ready` verdict, or a blocker an earlier
+ * verdict listed that this one did not account for. Whether the reviewer
+ * wrote typed findings does not matter.
+ */
+export function reviewHasActionableBlockers(review: ReviewArtifactSignals): boolean {
+  const fields = reviewSignalFields(review);
+  const artifacts = review.artifacts ?? {};
+  const prior = artifacts.priorBlockers;
+  if (Array.isArray(prior) && prior.length > 0
+    && !reconcileReviewBlockers(prior, artifacts.blockerResolutions).ok) {
+    return true;
+  }
+  if (fields.verdict !== 'not_ready') return false;
+  const effective = reviewEffectiveBlockerCount({
+    blockerCount: fields.blockerCount ?? fields.blockingIssues ?? fields.blockingCount,
+    dismissedBlockers: fields.dismissedBlockers,
+  });
+  return typeof effective === 'number' && effective > 0;
+}
+
+/**
+ * Disposition for review artifacts without typed findings. Infra failures →
+ * `retryable` (mirrors `review_result_infra_failure` in wavemill-monitor.sh);
+ * a refusal over code/test blockers with no failure category → `code-failure`
+ * (HOK-3547); any other refusing verdict (a policy or configuration category,
+ * or no blockers at all) → `terminal`.
  */
 export function dispositionFromReviewArtifactSignals(
   review: ReviewArtifactSignals,
-): 'terminal' | 'retryable' {
+): 'terminal' | 'retryable' | 'code-failure' {
   const failureCategory = unwrapArtifactField(review, 'failureCategory');
   const verdict = unwrapArtifactField(review, 'verdict');
   const reviewToolError = unwrapArtifactField(review, 'reviewToolError');
@@ -227,6 +264,9 @@ export function dispositionFromReviewArtifactSignals(
   }
   if (verdict === 'error' && reviewToolError.length > 0) {
     return 'retryable';
+  }
+  if (failureCategory === '' && reviewHasActionableBlockers(review)) {
+    return 'code-failure';
   }
   return 'terminal';
 }

@@ -318,6 +318,85 @@ export interface ReviewFindingRecord {
   dismissalEvidence?: string;
 }
 
+/**
+ * A blocker an earlier review verdict listed that a later review must account
+ * for (HOK-3547). Recorded by the mill when it acts on a refused verdict (never
+ * by the reviewer), so a fresh reviewer cannot drop it by not mentioning it.
+ * Text fields are reviewer output: untrusted data, never instructions.
+ */
+export interface ReviewBlockerObligation {
+  /** Stable identity derived from location, category and description. */
+  id: string;
+  location?: string;
+  category?: string;
+  description: string;
+  /** Head the refused review ran at, when recorded. */
+  reviewedHeadSha?: string;
+  /** True for a placeholder standing in for a count-only blocker with no details. */
+  detailsMissing?: boolean;
+}
+
+/** What a later review says happened to one {@link ReviewBlockerObligation}. */
+export interface ReviewBlockerResolution {
+  id: string;
+  status: 'fixed' | 'disputed';
+  /** How the fix was verified, or why the blocker is invalid. Required and substantive. */
+  evidence: string;
+}
+
+/** Minimum non-blank evidence length for a blocker resolution to count. */
+export const REVIEW_BLOCKER_RESOLUTION_MIN_EVIDENCE = 12;
+
+export interface ReviewBlockerReconciliation {
+  ok: boolean;
+  /** Obligation ids with no resolution. */
+  missing: string[];
+  /** Resolutions with an unknown status or too little evidence. */
+  invalid: string[];
+  /** Obligation ids resolved more than once. */
+  duplicate: string[];
+  /** Resolution ids that match no obligation. */
+  unknown: string[];
+}
+
+/**
+ * Match each prior blocker to exactly one valid resolution (HOK-3547). Absent,
+ * partial, duplicate, unknown or unsupported resolutions fail; no obligations
+ * means nothing to reconcile.
+ */
+export function reconcileReviewBlockers(
+  obligations: readonly ReviewBlockerObligation[] | null | undefined,
+  resolutions: readonly unknown[] | null | undefined,
+): ReviewBlockerReconciliation {
+  const ids = new Set((obligations ?? []).map((entry) => entry.id));
+  const seen = new Map<string, number>();
+  const invalid: string[] = [];
+  const unknown: string[] = [];
+  for (const raw of resolutions ?? []) {
+    const entry = objectRecord(raw);
+    const id = typeof entry?.id === 'string' ? entry.id : '';
+    if (!ids.has(id)) {
+      unknown.push(id || '<missing id>');
+      continue;
+    }
+    seen.set(id, (seen.get(id) ?? 0) + 1);
+    const status = entry?.status;
+    const evidence = typeof entry?.evidence === 'string' ? entry.evidence.trim() : '';
+    if ((status !== 'fixed' && status !== 'disputed') || evidence.length < REVIEW_BLOCKER_RESOLUTION_MIN_EVIDENCE) {
+      invalid.push(id);
+    }
+  }
+  const missing = [...ids].filter((id) => !seen.has(id));
+  const duplicate = [...seen.entries()].filter(([, count]) => count > 1).map(([id]) => id);
+  return {
+    ok: missing.length === 0 && invalid.length === 0 && duplicate.length === 0 && unknown.length === 0,
+    missing,
+    invalid,
+    duplicate,
+    unknown,
+  };
+}
+
 /** A reproduction/test command the reviewer ran and its observed result. */
 export interface ReviewCommandRecord {
   command: string;
@@ -398,6 +477,10 @@ export interface ReviewArtifacts {
   reviewExecutedIdentity?: ReviewExecutedIdentitySet;
   /** Native substantive-analysis loop usage, when a native reviewer ran (HOK-3260). */
   usage?: StageExecutionUsage;
+  /** Blockers an earlier refused verdict listed; attached by the mill (HOK-3547). */
+  priorBlockers?: ReviewBlockerObligation[];
+  /** This review's per-blocker account of {@link priorBlockers}. */
+  blockerResolutions?: ReviewBlockerResolution[];
 }
 
 export interface ReviewOutcome {
@@ -410,6 +493,8 @@ export interface ReviewOutcome {
   reviewToolError?: string;
   failureCategory?: string;
   diagnostics?: Record<string, unknown>;
+  priorBlockers?: ReviewBlockerObligation[];
+  blockerResolutions?: unknown[];
 }
 
 /** Artifacts produced during the ready stage. */
@@ -1022,6 +1107,7 @@ export function extractReviewOutcome(result: StageResult | null | undefined): Re
       reviewToolError: typeof artifacts.reviewToolError === 'string' ? artifacts.reviewToolError : undefined,
       failureCategory: typeof artifacts.failureCategory === 'string' ? artifacts.failureCategory : undefined,
       diagnostics: objectRecord(artifacts.diagnostics),
+      ...blockerObligationFields(artifacts),
     };
   }
 
@@ -1039,10 +1125,40 @@ export function extractReviewOutcome(result: StageResult | null | undefined): Re
       reviewToolError: typeof nested.reviewToolError === 'string' ? nested.reviewToolError : undefined,
       failureCategory: typeof nested.failureCategory === 'string' ? nested.failureCategory : undefined,
       diagnostics: objectRecord(nested.diagnostics),
+      // The mill attaches obligations at the top level of either shape.
+      ...blockerObligationFields(artifacts),
     };
   }
 
   return null;
+}
+
+/**
+ * Prior-blocker obligations and resolutions off review artifacts. A malformed
+ * (non-array) obligation list is kept as a single placeholder so the gate
+ * fails closed instead of treating it as "no obligations".
+ */
+function blockerObligationFields(
+  artifacts: Record<string, unknown>,
+): Pick<ReviewOutcome, 'priorBlockers' | 'blockerResolutions'> {
+  const prior = artifacts.priorBlockers;
+  const resolutions = artifacts.blockerResolutions;
+  const fields: Pick<ReviewOutcome, 'priorBlockers' | 'blockerResolutions'> = {};
+  if (prior !== undefined) {
+    fields.priorBlockers = Array.isArray(prior)
+      ? prior.map((entry, index) => {
+        const record = objectRecord(entry);
+        return {
+          id: typeof record?.id === 'string' && record.id ? record.id : `malformed-${index}`,
+          description: optionalString(record?.description) ?? '',
+        };
+      })
+      : [{ id: 'malformed-prior-blockers', description: '' }];
+  }
+  if (resolutions !== undefined) {
+    fields.blockerResolutions = Array.isArray(resolutions) ? resolutions : [resolutions];
+  }
+  return fields;
 }
 
 export function isInfrastructureReviewFailure(
@@ -1108,10 +1224,17 @@ export function reviewEffectiveBlockerCount(
  * - Dismissed not_ready: exit 1, verdict `not_ready`, at least one raw blocker,
  *   and every one of them validly dismissed with a justification.
  * Anything else — malformed dismissal, count mismatch, remaining blocker — fails.
+ * Every outcome must also account for each prior blocker (HOK-3547).
  */
 export function reviewOutcomePassesReadyGate(outcome: ReviewOutcome | null | undefined): boolean {
   if (!outcome) return false;
   if (typeof outcome.iterations !== 'number' || outcome.iterations < 1) return false;
+  // HOK-3547: a fresh verdict alone never clears blockers an earlier refused
+  // verdict listed; each one needs its own fixed/disputed account.
+  if ((outcome.priorBlockers?.length ?? 0) > 0
+    && !reconcileReviewBlockers(outcome.priorBlockers, outcome.blockerResolutions).ok) {
+    return false;
+  }
   const raw = outcome.blockerCount;
   if (typeof raw !== 'number') return false;
   const effective = reviewEffectiveBlockerCount(outcome);
