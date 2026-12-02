@@ -1,0 +1,281 @@
+{
+  "protocolSha256": "4a3e09ab13134fb1c5cb459e2429b7681f5fec00dcbcfca12e2de6fdec20e982",
+  "sourceHashesVerified": 3334,
+  "repositories": [
+    {
+      "repo": "wavemill",
+      "rows": 3239,
+      "pricedRows": 787,
+      "positiveCostRows": 740,
+      "pricedRowsBeforeInitiativeCreation": 778,
+      "distinctEvalIds": 3239,
+      "fieldCoverage": {
+        "executionEconomics": 314,
+        "taskCostSummary": 96,
+        "stageExecution": 89,
+        "interventions": 498,
+        "budgetExhaustions": 5
+      },
+      "traceEvents": {
+        "task_launched": 405,
+        "route_assigned": 405,
+        "phase_started": 3257,
+        "phase_completed": 1653,
+        "cleanup_archived": 18683,
+        "check_passed": 315,
+        "check_failed": 671,
+        "remediation_completed": 8,
+        "recovery_contract_replay": 9,
+        "remediation_started": 6
+      },
+      "retryDiscoveryEvents": 9,
+      "artifactCoverage": {
+        ".coding-result.json": 549,
+        ".planning-result.json": 566,
+        "terminal-record.json": 339,
+        ".review-result.json": 494,
+        "trace.jsonl": 408,
+        ".head-moves.jsonl": 32,
+        ".session-ownership.jsonl": 71,
+        ".terminal-history.jsonl": 132,
+        ".challenge-aborted.json": 82,
+        ".coding-failure-handoff.json": 34,
+        ".ready-result.json": 1,
+        ".operator-intervention.json": 16,
+        ".coding-uncommitted-output.resolved.jsonl": 11,
+        ".operator-events.jsonl": 10
+      },
+      "nativeRetryEvents": 59,
+      "nativeRetrySessionIds": 20,
+      "nativeRetryReasonLabels": {
+        "provider-transient-error": 31,
+        "provider-unknown-error": 28
+      },
+      "ledger": {
+        "tasksByKind": [
+          [
+            "arm",
+            2,
+            0
+          ],
+          [
+            "issue",
+            125,
+            0
+          ],
+          [
+            "pair",
+            1,
+            0
+          ],
+          [
+            "step",
+            437,
+            92
+          ]
+        ],
+        "evidenceEvents": [
+          [
+            "controller",
+            "pair-intent-recorded",
+            1
+          ],
+          [
+            "controller",
+            "side-effect-duplicate-attempt",
+            1519
+          ]
+        ]
+      }
+    },
+    {
+      "repo": "hokusai-auth-service",
+      "rows": 71,
+      "pricedRows": 59,
+      "positiveCostRows": 59,
+      "pricedRowsBeforeInitiativeCreation": 59,
+      "distinctEvalIds": 71,
+      "fieldCoverage": {
+        "executionEconomics": 0,
+        "taskCostSummary": 0,
+        "stageExecution": 0,
+        "interventions": 22,
+        "budgetExhaustions": 0
+      },
+      "traceEvents": {},
+      "retryDiscoveryEvents": 0,
+      "artifactCoverage": {},
+      "nativeRetryEvents": 0,
+      "nativeRetrySessionIds": 0,
+      "nativeRetryReasonLabels": {}
+    },
+    {
+      "repo": "hokusai-data-pipeline",
+      "rows": 53,
+      "pricedRows": 53,
+      "positiveCostRows": 53,
+      "pricedRowsBeforeInitiativeCreation": 53,
+      "distinctEvalIds": 53,
+      "fieldCoverage": {
+        "executionEconomics": 0,
+        "taskCostSummary": 0,
+        "stageExecution": 0,
+        "interventions": 12,
+        "budgetExhaustions": 0
+      },
+      "traceEvents": {},
+      "retryDiscoveryEvents": 0,
+      "artifactCoverage": {},
+      "nativeRetryEvents": 0,
+      "nativeRetrySessionIds": 0,
+      "nativeRetryReasonLabels": {}
+    },
+    {
+      "repo": "hokusai-site",
+      "rows": 195,
+      "pricedRows": 177,
+      "positiveCostRows": 177,
+      "pricedRowsBeforeInitiativeCreation": 177,
+      "distinctEvalIds": 195,
+      "fieldCoverage": {
+        "executionEconomics": 26,
+        "taskCostSummary": 0,
+        "stageExecution": 17,
+        "interventions": 60,
+        "budgetExhaustions": 0
+      },
+      "traceEvents": {
+        "task_launched": 21,
+        "route_assigned": 21,
+        "phase_started": 102,
+        "phase_completed": 104,
+        "cleanup_archived": 208,
+        "check_passed": 5
+      },
+      "retryDiscoveryEvents": 0,
+      "artifactCoverage": {
+        "trace.jsonl": 23,
+        "terminal-record.json": 26,
+        ".challenge-aborted.json": 1
+      },
+      "nativeRetryEvents": 0,
+      "nativeRetrySessionIds": 0,
+      "nativeRetryReasonLabels": {},
+      "ledger": {
+        "tasksByKind": [
+          [
+            "issue",
+            19,
+            0
+          ],
+          [
+            "step",
+            58,
+            23
+          ]
+        ],
+        "evidenceEvents": []
+      }
+    },
+    {
+      "repo": "hokusai-token",
+      "rows": 96,
+      "pricedRows": 92,
+      "positiveCostRows": 92,
+      "pricedRowsBeforeInitiativeCreation": 92,
+      "distinctEvalIds": 96,
+      "fieldCoverage": {
+        "executionEconomics": 0,
+        "taskCostSummary": 0,
+        "stageExecution": 0,
+        "interventions": 47,
+        "budgetExhaustions": 0
+      },
+      "traceEvents": {},
+      "retryDiscoveryEvents": 0,
+      "artifactCoverage": {},
+      "nativeRetryEvents": 0,
+      "nativeRetrySessionIds": 0,
+      "nativeRetryReasonLabels": {}
+    },
+    {
+      "repo": "gtm-backend",
+      "rows": 100,
+      "pricedRows": 25,
+      "positiveCostRows": 25,
+      "pricedRowsBeforeInitiativeCreation": 25,
+      "distinctEvalIds": 100,
+      "fieldCoverage": {
+        "executionEconomics": 0,
+        "taskCostSummary": 0,
+        "stageExecution": 0,
+        "interventions": 15,
+        "budgetExhaustions": 0
+      },
+      "traceEvents": {
+        "task_launched": 4,
+        "route_assigned": 4,
+        "phase_started": 25,
+        "phase_completed": 28,
+        "recovery_contract_replay": 2,
+        "cleanup_archived": 6,
+        "check_failed": 16
+      },
+      "retryDiscoveryEvents": 2,
+      "artifactCoverage": {
+        "trace.jsonl": 6
+      },
+      "nativeRetryEvents": 0,
+      "nativeRetrySessionIds": 0,
+      "nativeRetryReasonLabels": {}
+    },
+    {
+      "repo": "hokusai-infrastructure",
+      "rows": 10,
+      "pricedRows": 10,
+      "positiveCostRows": 10,
+      "pricedRowsBeforeInitiativeCreation": 10,
+      "distinctEvalIds": 10,
+      "fieldCoverage": {
+        "executionEconomics": 0,
+        "taskCostSummary": 0,
+        "stageExecution": 0,
+        "interventions": 0,
+        "budgetExhaustions": 0
+      },
+      "traceEvents": {},
+      "retryDiscoveryEvents": 0,
+      "artifactCoverage": {},
+      "nativeRetryEvents": 0,
+      "nativeRetrySessionIds": 0,
+      "nativeRetryReasonLabels": {}
+    },
+    {
+      "repo": "blue-horseshoe",
+      "rows": 55,
+      "pricedRows": 55,
+      "positiveCostRows": 55,
+      "pricedRowsBeforeInitiativeCreation": 55,
+      "distinctEvalIds": 55,
+      "fieldCoverage": {
+        "executionEconomics": 0,
+        "taskCostSummary": 0,
+        "stageExecution": 0,
+        "interventions": 51,
+        "budgetExhaustions": 0
+      },
+      "traceEvents": {},
+      "retryDiscoveryEvents": 0,
+      "artifactCoverage": {},
+      "nativeRetryEvents": 0,
+      "nativeRetrySessionIds": 0,
+      "nativeRetryReasonLabels": {}
+    }
+  ],
+  "totals": {
+    "rows": 3819,
+    "pricedRows": 1258,
+    "positiveCostRows": 1211,
+    "retryDiscoveryEvents": 11
+  }
+}

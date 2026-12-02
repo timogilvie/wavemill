@@ -1,0 +1,4747 @@
+[
+  {
+    "repo": "wavemill",
+    "task": "HOK-3325",
+    "launches": [
+      1794179558000.0,
+      1794179566460.0
+    ],
+    "readyCompletions": [
+      1794231204574.0,
+      1794231453180.0,
+      1794232249385.0,
+      1794236897000
+    ],
+    "terminal": [
+      {
+        "reason": "pr_merged",
+        "releasedAt": "2026-11-09T15:15:35Z",
+        "source": "wavemill/artifacts/HOK-3325/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-3325",
+        "evalId": "397fc6aa-4f36-4fc9-a36b-13badec994af",
+        "timestamp": "2026-11-09T02:32:27Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3325",
+        "evalId": "397fc6aa-4f36-4fc9-a36b-13badec994af",
+        "timestamp": "2026-11-09T13:31:52Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3325",
+        "evalId": "397fc6aa-4f36-4fc9-a36b-13badec994af",
+        "timestamp": "2026-11-09T13:37:14Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3325",
+        "evalId": "397fc6aa-4f36-4fc9-a36b-13badec994af",
+        "timestamp": "2026-11-09T13:50:11Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3325",
+        "evalId": "397fc6aa-4f36-4fc9-a36b-13badec994af",
+        "timestamp": "2026-11-09T14:55:22.081Z",
+        "detector": "operator_recovery",
+        "attribution": "human",
+        "class": "R"
+      },
+      {
+        "issueId": "HOK-3325",
+        "evalId": "397fc6aa-4f36-4fc9-a36b-13badec994af",
+        "timestamp": "2026-11-08T23:59:26.364Z",
+        "detector": "prior_failed_attempt",
+        "attribution": "automation",
+        "class": "R"
+      }
+    ],
+    "streams": [
+      {
+        "source": "wavemill/session-events/wavemill-coding-HOK-3325.jsonl",
+        "sha256": "647c0b6133ccdf4ae3a3277a0154d1d50a3a2308a636a32636a427d5f5a954b4",
+        "kind": "canonical-events",
+        "toolCalls": 555,
+        "call20At": "2026-11-08T23:13:16.289000+00:00",
+        "firstToolAt": "2026-11-08T23:12:54.966000+00:00",
+        "lastToolAt": "2026-11-09T02:32:45.782000+00:00",
+        "sessionStarts": [
+          "2026-11-08T23:12:46.460000+00:00",
+          "2026-11-08T23:59:50.912000+00:00",
+          "2026-11-09T01:48:43.771000+00:00",
+          "2026-11-09T02:00:10.208000+00:00",
+          "2026-11-09T02:12:02.765000+00:00"
+        ],
+        "invalidLines": 0
+      },
+      {
+        "source": "wavemill/native-transcripts/wavemill/coding-HOK-3325.jsonl",
+        "sha256": "533f7d930dc9249869a37aa777f3238e2aa0ed20f327e5e2bf68559ecd9946c6",
+        "kind": "native",
+        "toolCalls": 555,
+        "call20At": "2026-11-08T23:13:16.289000+00:00",
+        "firstToolAt": "2026-11-08T23:12:54.966000+00:00",
+        "lastToolAt": "2026-11-09T02:32:45.775000+00:00",
+        "sessionStarts": [
+          "2026-11-08T23:12:46.851000+00:00",
+          "2026-11-08T23:59:51.329000+00:00",
+          "2026-11-09T01:48:44.048000+00:00",
+          "2026-11-09T02:00:10.489000+00:00",
+          "2026-11-09T02:12:03.130000+00:00"
+        ],
+        "invalidLines": 0
+      },
+      {
+        "source": "wavemill/archived-native-transcripts/HOK-3325/coding-HOK-3325.jsonl",
+        "sha256": "533f7d930dc9249869a37aa777f3238e2aa0ed20f327e5e2bf68559ecd9946c6",
+        "kind": "native",
+        "toolCalls": 555,
+        "call20At": "2026-11-08T23:13:16.289000+00:00",
+        "firstToolAt": "2026-11-08T23:12:54.966000+00:00",
+        "lastToolAt": "2026-11-09T02:32:45.775000+00:00",
+        "sessionStarts": [
+          "2026-11-08T23:12:46.851000+00:00",
+          "2026-11-08T23:59:51.329000+00:00",
+          "2026-11-09T01:48:44.048000+00:00",
+          "2026-11-09T02:00:10.489000+00:00",
+          "2026-11-09T02:12:03.130000+00:00"
+        ],
+        "invalidLines": 0
+      }
+    ],
+    "evalIds": [
+      "397fc6aa-4f36-4fc9-a36b-13badec994af"
+    ],
+    "pricedEvalIds": [
+      "397fc6aa-4f36-4fc9-a36b-13badec994af"
+    ],
+    "explicitRecoveryFiles": [
+      "wavemill/artifacts/HOK-3325/.operator-intervention.json"
+    ],
+    "ownershipRows": 13,
+    "reliability": [],
+    "linearId": "HOK-3325",
+    "role": "primary",
+    "firstCodingLaunch": "2026-11-08T23:12:38+00:00",
+    "firstReadyCompletion": "2026-11-09T13:33:24.574000+00:00",
+    "hasRecordedCall20": true,
+    "hasLaunchAndReady": true,
+    "auditStratum": "explicit-recovery",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3422",
+    "launches": [
+      1793905882000.0,
+      1793905892000.0
+    ],
+    "readyCompletions": [
+      1793917780761.0,
+      1793991733461.0
+    ],
+    "terminal": [
+      {
+        "reason": "pr_merged",
+        "releasedAt": "2026-11-06T19:19:20Z",
+        "source": "wavemill/artifacts/HOK-3422/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T22:29:31Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-06T15:56:02Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-06T16:31:55Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-06T17:27:32Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-06T18:36:06Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-06T18:56:02Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T20:14:35.650Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T20:15:51.976Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T20:17:03.391Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T20:23:03.390Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T20:28:00.598Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T20:28:00.640Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T20:32:00.947Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T20:32:01.476Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T20:39:54.833Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-06T17:36:52.001Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T21:06:49.010Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T20:09:41.993Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-06T17:56:27.791Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-06T17:31:54.198Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-06T18:59:32.280Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-06T19:13:05.480Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T20:03:13.298Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-06T18:19:12.592Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T21:02:53.470Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T21:04:17.260Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T21:05:39.082Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T23:14:52.021Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-06T16:36:42.840Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-06T17:52:52.559Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T21:09:52.605Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-06T18:01:31.773Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-06T18:02:49.846Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T20:46:24.311Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T20:47:41.368Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-05T20:33:07.868Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-06T15:57:38.737Z",
+        "detector": "operator_recovery",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3422",
+        "evalId": "e82a553e-0b39-4964-9a59-b8d8e99f32ed",
+        "timestamp": "2026-11-06T18:57:20.277Z",
+        "detector": "operator_recovery",
+        "attribution": "human",
+        "class": "O"
+      }
+    ],
+    "streams": [
+      {
+        "source": "external-transcripts/aad753cb-a808-482f-b04e-3f34bee37007/aad753cb-a808-482f-b04e-3f34bee37007.jsonl",
+        "sha256": "67e6297f3f521435b7b50b6f78d2c9457cc8a8212baa7ad57a43f31fed58b56a",
+        "kind": "external",
+        "toolCalls": 188,
+        "call20At": "2026-11-05T19:12:55.002000+00:00",
+        "firstToolAt": "2026-11-05T19:11:40.475000+00:00",
+        "lastToolAt": "2026-11-05T20:03:29.230000+00:00",
+        "sessionStarts": [],
+        "invalidLines": 0
+      }
+    ],
+    "evalIds": [
+      "e82a553e-0b39-4964-9a59-b8d8e99f32ed"
+    ],
+    "pricedEvalIds": [
+      "e82a553e-0b39-4964-9a59-b8d8e99f32ed"
+    ],
+    "explicitRecoveryFiles": [
+      "wavemill/artifacts/HOK-3422/.operator-intervention.json"
+    ],
+    "ownershipRows": 31,
+    "reliability": [],
+    "linearId": "HOK-3422",
+    "role": "primary",
+    "firstCodingLaunch": "2026-11-05T19:11:22+00:00",
+    "firstReadyCompletion": "2026-11-05T22:29:40.761000+00:00",
+    "hasRecordedCall20": true,
+    "hasLaunchAndReady": true,
+    "auditStratum": "explicit-recovery",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3094",
+    "launches": [
+      1790801693000.0
+    ],
+    "readyCompletions": [],
+    "terminal": [],
+    "candidateTouches": [],
+    "streams": [],
+    "evalIds": [],
+    "pricedEvalIds": [],
+    "explicitRecoveryFiles": [
+      "wavemill/artifacts/HOK-3094/.operator-intervention.json"
+    ],
+    "ownershipRows": 0,
+    "reliability": [
+      {
+        "schemaVersion": "1.0.0",
+        "id": "85e21be3-87db-4f6a-984c-38b5a166d2ae",
+        "timestamp": "2026-09-30T22:27:05.977Z",
+        "issueId": "HOK-3094",
+        "challengePairId": "HOK-3094",
+        "challengeRole": "primary",
+        "stage": "implementation",
+        "model": "claude-opus-5-5",
+        "completed": false,
+        "abortReason": "terminal_stage_failure:native-unclassified",
+        "failureKind": "native-unclassified",
+        "faultClass": "unknown-fault",
+        "qualitySignalEligible": false,
+        "detail": "Interrupted: coding agent exited without recording a result - durable commits preserved at 17a5f98",
+        "nextAction": "inspect the terminal failure detail and classify it manually - unrecognized failure signature, extend the classifier when this shape recurs",
+        "source": "challenge_abort_pair",
+        "identity": {
+          "taskId": "HOK-3094",
+          "linearId": "HOK-3094",
+          "role": "primary"
+        }
+      }
+    ],
+    "linearId": "HOK-3094",
+    "role": "primary",
+    "firstCodingLaunch": "2026-09-30T20:54:53+00:00",
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": false,
+    "auditStratum": "explicit-recovery",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3403",
+    "launches": [
+      1793713263000.0,
+      1793713270000.0
+    ],
+    "readyCompletions": [
+      1793743624000.0
+    ],
+    "terminal": [
+      {
+        "reason": "pr_merged",
+        "releasedAt": "2026-11-03T22:07:05Z",
+        "source": "wavemill/artifacts/HOK-3403/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [],
+    "streams": [],
+    "evalIds": [],
+    "pricedEvalIds": [],
+    "explicitRecoveryFiles": [
+      "wavemill/artifacts/HOK-3403/.operator-intervention.json"
+    ],
+    "ownershipRows": 7,
+    "reliability": [],
+    "linearId": "HOK-3403",
+    "role": "primary",
+    "firstCodingLaunch": "2026-11-03T13:41:03+00:00",
+    "firstReadyCompletion": "2026-11-03T22:07:04+00:00",
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": true,
+    "auditStratum": "explicit-recovery",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-2889_c",
+    "launches": [
+      1787835262000.0
+    ],
+    "readyCompletions": [],
+    "terminal": [],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-2889_c",
+        "evalId": "5919fe7b-e6f9-4280-baf8-29b6d577e6cc",
+        "timestamp": "2026-08-27T15:59:51.525Z",
+        "detector": "operator_recovery",
+        "attribution": "human",
+        "class": "R"
+      },
+      {
+        "issueId": "HOK-2889_c",
+        "evalId": "5919fe7b-e6f9-4280-baf8-29b6d577e6cc",
+        "timestamp": "2026-08-27T16:08:11.020Z",
+        "detector": "operator_recovery",
+        "attribution": "human",
+        "class": "R"
+      }
+    ],
+    "streams": [
+      {
+        "source": "wavemill/session-events/wavemill-coding-HOK-2889_c.jsonl",
+        "sha256": "060f76b4a7bee27c814948d610d4e3c5c2bab4e62590f88cd7ab84f51f11894f",
+        "kind": "canonical-events",
+        "toolCalls": 67,
+        "call20At": "2026-08-27T12:56:10.164000+00:00",
+        "firstToolAt": "2026-08-27T12:54:48.494000+00:00",
+        "lastToolAt": "2026-08-27T13:08:12.775000+00:00",
+        "sessionStarts": [
+          "2026-08-27T12:54:45.652000+00:00"
+        ],
+        "invalidLines": 0
+      },
+      {
+        "source": "wavemill/native-transcripts/wavemill/coding-HOK-2889_c.jsonl",
+        "sha256": "b659735cab2e4e50b3b16662a2518864647429453f9854e34f03a991a9926926",
+        "kind": "native",
+        "toolCalls": 67,
+        "call20At": "2026-08-27T12:56:10.164000+00:00",
+        "firstToolAt": "2026-08-27T12:54:48.494000+00:00",
+        "lastToolAt": "2026-08-27T13:08:12.775000+00:00",
+        "sessionStarts": [
+          "2026-08-27T12:54:46.310000+00:00"
+        ],
+        "invalidLines": 0
+      }
+    ],
+    "evalIds": [
+      "5919fe7b-e6f9-4280-baf8-29b6d577e6cc"
+    ],
+    "pricedEvalIds": [
+      "5919fe7b-e6f9-4280-baf8-29b6d577e6cc"
+    ],
+    "explicitRecoveryFiles": [
+      "wavemill/artifacts/HOK-2889_c/.operator-intervention.json"
+    ],
+    "ownershipRows": 0,
+    "reliability": [],
+    "linearId": "HOK-2889",
+    "role": "challenger",
+    "firstCodingLaunch": "2026-08-27T12:54:22+00:00",
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": true,
+    "hasLaunchAndReady": false,
+    "auditStratum": "explicit-recovery",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3358",
+    "launches": [
+      1793713189000.0,
+      1793713190000.0,
+      1793713196000.0
+    ],
+    "readyCompletions": [
+      1793741199000.0,
+      1793741201000
+    ],
+    "terminal": [
+      {
+        "reason": "pr_merged",
+        "releasedAt": "2026-11-03T21:57:00Z",
+        "source": "wavemill/artifacts/HOK-3358/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T20:52:20Z",
+        "detector": "manual_edit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:32:36.345Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:34:17.678Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:35:56.924Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T20:23:23.603Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T18:05:17.721Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T18:07:11.661Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T18:10:55.606Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T17:51:16.004Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T17:52:59.353Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T14:41:50.625Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T14:43:38.638Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:20:03.756Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:21:54.022Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T14:46:51.274Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T14:48:30.082Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T17:39:03.136Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T17:40:46.725Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T17:56:15.420Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T17:57:56.894Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T18:42:30.915Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T18:44:13.199Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T17:28:58.190Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:24:59.314Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:26:46.718Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T14:06:41.961Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:13:35.139Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:15:18.637Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T17:44:09.899Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T17:45:57.189Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T18:38:57.492Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:46:14.069Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:47:57.772Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T18:35:21.922Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T18:37:02.851Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T18:47:36.312Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T18:49:17.664Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:37:42.939Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:39:27.946Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T18:30:24.075Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T18:32:07.153Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:53:23.505Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:50:50.508Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T14:54:29.137Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T14:56:12.352Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:08:24.859Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:10:10.194Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T14:59:36.815Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T15:01:24.167Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T17:28:05.045Z",
+        "detector": "operator_recovery",
+        "attribution": "human",
+        "class": "R"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:51:08.308Z",
+        "detector": "operator_recovery",
+        "attribution": "human",
+        "class": "R"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T19:57:23.642Z",
+        "detector": "operator_recovery",
+        "attribution": "human",
+        "class": "R"
+      },
+      {
+        "issueId": "HOK-3358",
+        "evalId": "952932c2-d431-4924-b2dd-8134c5e86333",
+        "timestamp": "2026-11-03T20:59:44.883Z",
+        "detector": "operator_recovery",
+        "attribution": "human",
+        "class": "R"
+      }
+    ],
+    "streams": [
+      {
+        "source": "external-transcripts/559a4534-4137-4c1e-a5d4-e08c465b4a17/559a4534-4137-4c1e-a5d4-e08c465b4a17.jsonl",
+        "sha256": "6f19c7420f1a9834ca44d38f2dc745d86e78056e6cd2bc2d336edae4835e8fd1",
+        "kind": "external",
+        "toolCalls": 333,
+        "call20At": "2026-11-03T13:41:18.640000+00:00",
+        "firstToolAt": "2026-11-03T13:40:00.623000+00:00",
+        "lastToolAt": "2026-11-03T14:26:32.619000+00:00",
+        "sessionStarts": [],
+        "invalidLines": 0
+      }
+    ],
+    "evalIds": [
+      "952932c2-d431-4924-b2dd-8134c5e86333"
+    ],
+    "pricedEvalIds": [
+      "952932c2-d431-4924-b2dd-8134c5e86333"
+    ],
+    "explicitRecoveryFiles": [
+      "wavemill/artifacts/HOK-3358/.operator-intervention.json"
+    ],
+    "ownershipRows": 42,
+    "reliability": [],
+    "linearId": "HOK-3358",
+    "role": "primary",
+    "firstCodingLaunch": "2026-11-03T13:39:49+00:00",
+    "firstReadyCompletion": "2026-11-03T21:26:39+00:00",
+    "hasRecordedCall20": true,
+    "hasLaunchAndReady": true,
+    "auditStratum": "explicit-recovery",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3255",
+    "launches": [
+      1793225627275.0
+    ],
+    "readyCompletions": [],
+    "terminal": [
+      {
+        "reason": "pr_merged",
+        "releasedAt": "2026-10-30T12:39:24Z",
+        "source": "wavemill/artifacts/HOK-3255/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [],
+    "streams": [
+      {
+        "source": "wavemill/session-events/wavemill-coding-HOK-3255.jsonl",
+        "sha256": "cba2e4de6101c865231a3d89bfb6b8c11ca077dabcf8130df0fae64ad3e35fe3",
+        "kind": "canonical-events",
+        "toolCalls": 706,
+        "call20At": "2026-10-28T18:42:22.715000+00:00",
+        "firstToolAt": "2026-10-28T18:41:46.661000+00:00",
+        "lastToolAt": "2026-10-29T21:16:41.470000+00:00",
+        "sessionStarts": [
+          "2026-10-28T18:41:42.480000+00:00",
+          "2026-10-28T18:52:00.885000+00:00",
+          "2026-10-28T20:38:36.644000+00:00",
+          "2026-10-28T21:13:35.475000+00:00",
+          "2026-10-28T22:13:56.374000+00:00",
+          "2026-10-29T20:30:48.410000+00:00"
+        ],
+        "invalidLines": 0
+      },
+      {
+        "source": "wavemill/native-transcripts/wavemill/coding-HOK-3255.jsonl",
+        "sha256": "38d46a625a427f410c20de347208c17a67940cb8ef661c2ae3daa280daa9d128",
+        "kind": "native",
+        "toolCalls": 706,
+        "call20At": "2026-10-28T18:42:22.715000+00:00",
+        "firstToolAt": "2026-10-28T18:41:46.661000+00:00",
+        "lastToolAt": "2026-10-29T21:16:41.469000+00:00",
+        "sessionStarts": [
+          "2026-10-28T18:41:42.850000+00:00",
+          "2026-10-28T18:52:01.326000+00:00",
+          "2026-10-28T20:38:37.210000+00:00",
+          "2026-10-28T21:13:35.770000+00:00",
+          "2026-10-28T22:13:56.782000+00:00",
+          "2026-10-28T22:14:34.862000+00:00",
+          "2026-10-29T20:30:48.655000+00:00"
+        ],
+        "invalidLines": 0
+      },
+      {
+        "source": "wavemill/archived-native-transcripts/HOK-3255/coding-HOK-3255.jsonl",
+        "sha256": "38d46a625a427f410c20de347208c17a67940cb8ef661c2ae3daa280daa9d128",
+        "kind": "native",
+        "toolCalls": 706,
+        "call20At": "2026-10-28T18:42:22.715000+00:00",
+        "firstToolAt": "2026-10-28T18:41:46.661000+00:00",
+        "lastToolAt": "2026-10-29T21:16:41.469000+00:00",
+        "sessionStarts": [
+          "2026-10-28T18:41:42.850000+00:00",
+          "2026-10-28T18:52:01.326000+00:00",
+          "2026-10-28T20:38:37.210000+00:00",
+          "2026-10-28T21:13:35.770000+00:00",
+          "2026-10-28T22:13:56.782000+00:00",
+          "2026-10-28T22:14:34.862000+00:00",
+          "2026-10-29T20:30:48.655000+00:00"
+        ],
+        "invalidLines": 0
+      }
+    ],
+    "evalIds": [],
+    "pricedEvalIds": [],
+    "explicitRecoveryFiles": [
+      "wavemill/artifacts/HOK-3255/.operator-intervention.json"
+    ],
+    "ownershipRows": 0,
+    "reliability": [],
+    "linearId": "HOK-3255",
+    "role": "primary",
+    "firstCodingLaunch": "2026-10-28T22:13:47.275000+00:00",
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": true,
+    "hasLaunchAndReady": false,
+    "auditStratum": "explicit-recovery",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-2918",
+    "launches": [
+      1788096269000.0
+    ],
+    "readyCompletions": [
+      1788183817000.0
+    ],
+    "terminal": [],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-2918",
+        "evalId": "130fb85c-275d-4bdb-b466-54abbfaecad9",
+        "timestamp": "2026-08-30T16:40:15Z",
+        "detector": "manual_edit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-2918",
+        "evalId": "130fb85c-275d-4bdb-b466-54abbfaecad9",
+        "timestamp": "2026-08-30T16:05:53.097Z",
+        "detector": "operator_recovery",
+        "attribution": "human",
+        "class": "O"
+      },
+      {
+        "issueId": "HOK-2918",
+        "evalId": "7fbdacfe-6e15-4d22-8ab3-a2a4021de83a",
+        "timestamp": "2026-08-31T13:28:38Z",
+        "detector": "manual_edit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-2918",
+        "evalId": "7fbdacfe-6e15-4d22-8ab3-a2a4021de83a",
+        "timestamp": "2026-08-30T13:38:45.038Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-2918",
+        "evalId": "7fbdacfe-6e15-4d22-8ab3-a2a4021de83a",
+        "timestamp": "2026-08-30T13:39:09.059Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-2918",
+        "evalId": "7fbdacfe-6e15-4d22-8ab3-a2a4021de83a",
+        "timestamp": "2026-08-31T12:40:48.470Z",
+        "detector": "operator_recovery",
+        "attribution": "human",
+        "class": "R"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "130fb85c-275d-4bdb-b466-54abbfaecad9",
+      "7fbdacfe-6e15-4d22-8ab3-a2a4021de83a"
+    ],
+    "pricedEvalIds": [
+      "130fb85c-275d-4bdb-b466-54abbfaecad9",
+      "7fbdacfe-6e15-4d22-8ab3-a2a4021de83a"
+    ],
+    "explicitRecoveryFiles": [
+      "wavemill/artifacts/HOK-2918/.operator-intervention.json"
+    ],
+    "ownershipRows": 0,
+    "reliability": [],
+    "linearId": "HOK-2918",
+    "role": "primary",
+    "firstCodingLaunch": "2026-08-30T13:24:29+00:00",
+    "firstReadyCompletion": "2026-08-31T13:43:37+00:00",
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": true,
+    "auditStratum": "explicit-recovery",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3423",
+    "launches": [
+      1793905842000.0,
+      1793905857000.0
+    ],
+    "readyCompletions": [
+      1793980550213.0,
+      1793991730486.0
+    ],
+    "terminal": [
+      {
+        "reason": "pr_merged",
+        "releasedAt": "2026-11-06T19:37:35Z",
+        "source": "wavemill/artifacts/HOK-3423/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T15:55:28Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T18:36:38Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T16:40:09.654Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T16:41:25.789Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T16:42:43.156Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:45:51.114Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:47:08.867Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:48:21.852Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T18:01:29.404Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T18:03:30.715Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T18:38:39.003Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:26:53.639Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:28:08.903Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:29:18.968Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T18:58:58.667Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T19:00:20.170Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:32:59.569Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:34:24.697Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:35:44.759Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T18:45:34.818Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T16:35:07.457Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T16:36:26.222Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T16:37:49.295Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T20:52:07.173Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T16:19:23.852Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T16:20:36.892Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:38:03.638Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:39:23.292Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:40:39.251Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T19:01:13.347Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T22:02:38.584Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T22:03:54.462Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T22:05:13.555Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:06:47.179Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:08:01.880Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:09:21.679Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T18:53:59.723Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:57:28.458Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:58:48.065Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T22:00:02.771Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T16:01:50.957Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T16:03:11.128Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T16:04:39.273Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:50:41.918Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:52:02.751Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-05T21:53:24.837Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T16:07:05.894Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T16:08:37.070Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T16:09:57.720Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T16:24:28.824Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T16:25:35.207Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T16:26:48.056Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T15:54:48.171Z",
+        "detector": "operator_recovery",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T17:31:18.887Z",
+        "detector": "operator_recovery",
+        "attribution": "human",
+        "class": "R"
+      },
+      {
+        "issueId": "HOK-3423",
+        "evalId": "23f63e20-9a14-4c25-8911-67ca52edc03a",
+        "timestamp": "2026-11-06T18:57:20.272Z",
+        "detector": "operator_recovery",
+        "attribution": "human",
+        "class": "R"
+      }
+    ],
+    "streams": [
+      {
+        "source": "external-transcripts/689900f7-bf8f-48ed-a1e5-aea7ac979a96/689900f7-bf8f-48ed-a1e5-aea7ac979a96.jsonl",
+        "sha256": "09f8e5e07ad2675a572d2aeb4081bf7772dd7ca3d36726391bd270515b1b1b0e",
+        "kind": "external",
+        "toolCalls": 175,
+        "call20At": "2026-11-05T19:12:57.576000+00:00",
+        "firstToolAt": "2026-11-05T19:11:07.391000+00:00",
+        "lastToolAt": "2026-11-05T21:02:51.210000+00:00",
+        "sessionStarts": [],
+        "invalidLines": 0
+      }
+    ],
+    "evalIds": [
+      "23f63e20-9a14-4c25-8911-67ca52edc03a"
+    ],
+    "pricedEvalIds": [
+      "23f63e20-9a14-4c25-8911-67ca52edc03a"
+    ],
+    "explicitRecoveryFiles": [
+      "wavemill/artifacts/HOK-3423/.operator-intervention.json"
+    ],
+    "ownershipRows": 34,
+    "reliability": [],
+    "linearId": "HOK-3423",
+    "role": "primary",
+    "firstCodingLaunch": "2026-11-05T19:10:42+00:00",
+    "firstReadyCompletion": "2026-11-06T15:55:50.213000+00:00",
+    "hasRecordedCall20": true,
+    "hasLaunchAndReady": true,
+    "auditStratum": "explicit-recovery",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3424",
+    "launches": [
+      1794007897000.0,
+      1794007904000.0
+    ],
+    "readyCompletions": [],
+    "terminal": [
+      {
+        "reason": "pr_merged",
+        "releasedAt": "2026-11-09T20:36:09Z",
+        "source": "wavemill/artifacts/HOK-3424/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-3424",
+        "evalId": "08bbb67d-3c43-4213-8d21-9416d926590a",
+        "timestamp": "2026-11-09T19:57:00Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3424",
+        "evalId": "08bbb67d-3c43-4213-8d21-9416d926590a",
+        "timestamp": "2026-11-08T22:16:55.646Z",
+        "detector": "operator_recovery",
+        "attribution": "human",
+        "class": "O"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "08bbb67d-3c43-4213-8d21-9416d926590a"
+    ],
+    "pricedEvalIds": [],
+    "explicitRecoveryFiles": [
+      "wavemill/artifacts/HOK-3424/.operator-intervention.json"
+    ],
+    "ownershipRows": 17,
+    "reliability": [],
+    "linearId": "HOK-3424",
+    "role": "primary",
+    "firstCodingLaunch": "2026-11-06T23:31:37+00:00",
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": false,
+    "auditStratum": "explicit-recovery",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3449",
+    "launches": [
+      1794418678000.0,
+      1794418691000.0
+    ],
+    "readyCompletions": [
+      1794432134187.0,
+      1794433809032.0,
+      1794434259000
+    ],
+    "terminal": [
+      {
+        "reason": "pr_merged",
+        "releasedAt": "2026-11-11T22:08:19Z",
+        "source": "wavemill/artifacts/HOK-3449/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T21:21:17Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T21:49:20Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T17:36:03.489Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T17:36:03.488Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T17:36:03.488Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T17:22:10.928Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T17:27:00.275Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T17:32:10.780Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T17:33:47.686Z",
+        "detector": "session_redirect",
+        "attribution": "approval",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T17:33:51.874Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T17:33:51.873Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T17:33:51.873Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T21:10:17.520Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T21:16:47.466Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T21:19:53.237Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T21:19:53.236Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T21:19:53.236Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T21:16:20.377Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T21:12:13.725Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3449",
+        "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+        "timestamp": "2026-11-11T21:00:10.587Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "3571ad91-0c9c-4362-af2b-f32961e081b3"
+    ],
+    "pricedEvalIds": [
+      "3571ad91-0c9c-4362-af2b-f32961e081b3"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 9,
+    "reliability": [],
+    "linearId": "HOK-3449",
+    "role": "primary",
+    "firstCodingLaunch": "2026-11-11T17:37:58+00:00",
+    "firstReadyCompletion": "2026-11-11T21:22:14.187000+00:00",
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": true,
+    "auditStratum": "planned-approval",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3454",
+    "launches": [
+      1794418377000.0,
+      1794418392630.0,
+      1794448587000.0,
+      1794448612000.0,
+      1794448922000.0,
+      1794448946000.0
+    ],
+    "readyCompletions": [
+      1794444128722.0,
+      1794449358747.0,
+      1794449771000
+    ],
+    "terminal": [
+      {
+        "reason": "pr_merged",
+        "releasedAt": "2026-11-12T13:51:07Z",
+        "source": "wavemill/artifacts/HOK-3454/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T00:41:59Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T20:56:58Z",
+        "detector": "manual_edit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T22:40:22.815Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T21:49:30.821Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T00:04:46.759Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T22:01:04.274Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T23:49:03.019Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T17:31:04.594Z",
+        "detector": "session_redirect",
+        "attribution": "approval",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T17:31:23.283Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T17:31:23.282Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T17:31:23.282Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T00:44:56.783Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T00:56:38.188Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T21:14:31.774Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T00:14:54.285Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T00:16:46.020Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T00:16:46.020Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T00:16:46.020Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T01:44:00.159Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T01:50:00.771Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T01:51:34.381Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T02:00:25.260Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T02:05:21.932Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T02:09:00.721Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T03:05:38.378Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T13:51:09.190Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T13:51:09.189Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T13:51:09.189Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T00:55:03.736Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T01:05:21.634Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T01:06:45.232Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T01:16:04.188Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T01:16:04.188Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T01:16:04.188Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T22:13:27.363Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T00:28:53.262Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T00:42:17.235Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T00:42:17.235Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T00:42:17.235Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T01:22:47.296Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T01:27:13.419Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T01:27:13.419Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T01:27:13.419Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T21:02:14.623Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T21:12:21.898Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T21:23:10.164Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T21:28:45.166Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T21:33:47.820Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T21:46:45.706Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T21:53:13.410Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T21:59:08.610Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T22:11:12.364Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T22:23:34.001Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T22:35:14.178Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T22:37:52.190Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T22:37:52.190Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T22:37:52.190Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T22:25:05.723Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T21:36:37.896Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T23:27:31.188Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T23:15:48.136Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T21:24:53.933Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T23:25:55.062Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T23:41:24.948Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T23:59:11.488Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T00:01:53.317Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T00:01:53.316Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T00:01:53.316Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T01:18:22.656Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-12T00:18:45.069Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3454",
+        "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+        "timestamp": "2026-11-11T18:31:59.834Z",
+        "detector": "prior_failed_attempt",
+        "attribution": "automation",
+        "class": "R"
+      }
+    ],
+    "streams": [
+      {
+        "source": "wavemill/session-events/wavemill-coding-HOK-3454.jsonl",
+        "sha256": "bbab96c135ba560a12059f6a1c4a81ff5e76b5367cb50209944294fbf91a40e4",
+        "kind": "canonical-events",
+        "toolCalls": 402,
+        "call20At": "2026-11-11T17:33:55.797000+00:00",
+        "firstToolAt": "2026-11-11T17:33:23.892000+00:00",
+        "lastToolAt": "2026-11-11T19:07:21.057000+00:00",
+        "sessionStarts": [
+          "2026-11-11T17:33:12.637000+00:00",
+          "2026-11-11T18:33:04.292000+00:00",
+          "2026-11-11T18:52:39.651000+00:00",
+          "2026-11-11T19:04:06.347000+00:00"
+        ],
+        "invalidLines": 0
+      },
+      {
+        "source": "wavemill/native-transcripts/wavemill/coding-HOK-3454.jsonl",
+        "sha256": "f9306717508c6f3374c57a5d0b72172bffe1e53f01e75234b68820917f24dd61",
+        "kind": "native",
+        "toolCalls": 402,
+        "call20At": "2026-11-11T17:33:55.797000+00:00",
+        "firstToolAt": "2026-11-11T17:33:23.892000+00:00",
+        "lastToolAt": "2026-11-11T19:07:21.056000+00:00",
+        "sessionStarts": [
+          "2026-11-11T17:33:13.247000+00:00",
+          "2026-11-11T18:33:05.138000+00:00",
+          "2026-11-11T18:52:41.092000+00:00",
+          "2026-11-11T19:04:07.162000+00:00"
+        ],
+        "invalidLines": 0
+      },
+      {
+        "source": "wavemill/archived-native-transcripts/HOK-3454/coding-HOK-3454.jsonl",
+        "sha256": "f9306717508c6f3374c57a5d0b72172bffe1e53f01e75234b68820917f24dd61",
+        "kind": "native",
+        "toolCalls": 402,
+        "call20At": "2026-11-11T17:33:55.797000+00:00",
+        "firstToolAt": "2026-11-11T17:33:23.892000+00:00",
+        "lastToolAt": "2026-11-11T19:07:21.056000+00:00",
+        "sessionStarts": [
+          "2026-11-11T17:33:13.247000+00:00",
+          "2026-11-11T18:33:05.138000+00:00",
+          "2026-11-11T18:52:41.092000+00:00",
+          "2026-11-11T19:04:07.162000+00:00"
+        ],
+        "invalidLines": 0
+      }
+    ],
+    "evalIds": [
+      "7f8c71e2-8b75-4225-b73e-44be49bf0b7a"
+    ],
+    "pricedEvalIds": [
+      "7f8c71e2-8b75-4225-b73e-44be49bf0b7a"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 47,
+    "reliability": [],
+    "linearId": "HOK-3454",
+    "role": "primary",
+    "firstCodingLaunch": "2026-11-11T17:32:57+00:00",
+    "firstReadyCompletion": "2026-11-12T00:42:08.722000+00:00",
+    "hasRecordedCall20": true,
+    "hasLaunchAndReady": true,
+    "auditStratum": "planned-approval",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "blue-horseshoe",
+    "task": "HOK-934",
+    "launches": [],
+    "readyCompletions": [],
+    "terminal": [],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-934",
+        "evalId": "a30baba9-3948-4d46-bbd0-ba67c4ef93be",
+        "timestamp": "2026-03-04T15:30:31.507Z",
+        "detector": "session_redirect",
+        "attribution": "approval",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-934",
+        "evalId": "a30baba9-3948-4d46-bbd0-ba67c4ef93be",
+        "timestamp": "2026-03-04T15:35:34.897Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "a30baba9-3948-4d46-bbd0-ba67c4ef93be"
+    ],
+    "pricedEvalIds": [
+      "a30baba9-3948-4d46-bbd0-ba67c4ef93be"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "firstCodingLaunch": null,
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": false,
+    "auditStratum": "planned-approval",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "hokusai-token",
+    "task": "HOK-1707",
+    "launches": [],
+    "readyCompletions": [],
+    "terminal": [],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-1707",
+        "evalId": "1cb7b523-5dee-4dee-a475-02eae43f5726",
+        "timestamp": "2026-05-13T16:07:12.413Z",
+        "detector": "session_redirect",
+        "attribution": "approval",
+        "class": "L"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "1cb7b523-5dee-4dee-a475-02eae43f5726",
+      "bdd3c134-8e23-4223-9595-a348842ee97a"
+    ],
+    "pricedEvalIds": [
+      "1cb7b523-5dee-4dee-a475-02eae43f5726",
+      "bdd3c134-8e23-4223-9595-a348842ee97a"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "firstCodingLaunch": null,
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": false,
+    "auditStratum": "planned-approval",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3458",
+    "launches": [
+      1794317558000.0,
+      1794317565000.0
+    ],
+    "readyCompletions": [],
+    "terminal": [
+      {
+        "reason": "post-review cleanup",
+        "releasedAt": "2026-11-10T16:24:05Z",
+        "source": "wavemill/artifacts/HOK-3458/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-3458",
+        "evalId": "a734d5b0-9b9f-43e6-a977-dab3e8625535",
+        "timestamp": "2026-11-10T14:44:24.516Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3458",
+        "evalId": "a734d5b0-9b9f-43e6-a977-dab3e8625535",
+        "timestamp": "2026-11-10T14:54:23.417Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3458",
+        "evalId": "a734d5b0-9b9f-43e6-a977-dab3e8625535",
+        "timestamp": "2026-11-10T15:42:59.854Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3458",
+        "evalId": "a734d5b0-9b9f-43e6-a977-dab3e8625535",
+        "timestamp": "2026-11-10T15:52:35.644Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3458",
+        "evalId": "a734d5b0-9b9f-43e6-a977-dab3e8625535",
+        "timestamp": "2026-11-10T15:53:17.065Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3458",
+        "evalId": "a734d5b0-9b9f-43e6-a977-dab3e8625535",
+        "timestamp": "2026-11-10T15:53:17.063Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3458",
+        "evalId": "a734d5b0-9b9f-43e6-a977-dab3e8625535",
+        "timestamp": "2026-11-10T15:53:17.063Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3458",
+        "evalId": "a734d5b0-9b9f-43e6-a977-dab3e8625535",
+        "timestamp": "2026-11-10T13:31:10.213Z",
+        "detector": "session_redirect",
+        "attribution": "approval",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3458",
+        "evalId": "a734d5b0-9b9f-43e6-a977-dab3e8625535",
+        "timestamp": "2026-11-10T13:31:20.855Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3458",
+        "evalId": "a734d5b0-9b9f-43e6-a977-dab3e8625535",
+        "timestamp": "2026-11-10T13:31:20.854Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3458",
+        "evalId": "a734d5b0-9b9f-43e6-a977-dab3e8625535",
+        "timestamp": "2026-11-10T13:31:20.854Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3458",
+        "evalId": "a734d5b0-9b9f-43e6-a977-dab3e8625535",
+        "timestamp": "2026-11-10T16:23:21.052Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3458",
+        "evalId": "a734d5b0-9b9f-43e6-a977-dab3e8625535",
+        "timestamp": "2026-11-10T16:23:21.052Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3458",
+        "evalId": "a734d5b0-9b9f-43e6-a977-dab3e8625535",
+        "timestamp": "2026-11-10T16:23:21.052Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3458",
+        "evalId": "a734d5b0-9b9f-43e6-a977-dab3e8625535",
+        "timestamp": "2026-11-10T16:04:58.908Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3458",
+        "evalId": "a734d5b0-9b9f-43e6-a977-dab3e8625535",
+        "timestamp": "2026-11-10T15:56:50.520Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      }
+    ],
+    "streams": [
+      {
+        "source": "external-transcripts/2cb4c1f5-8d2d-493e-a893-4535945fe030/2cb4c1f5-8d2d-493e-a893-4535945fe030.jsonl",
+        "sha256": "f32904d2c37a5d51d00635f82cb9f3cfa4b409e00ce8de42064dce57d3be90a4",
+        "kind": "external",
+        "toolCalls": 538,
+        "call20At": "2026-11-10T13:34:43.477000+00:00",
+        "firstToolAt": "2026-11-10T13:32:52.494000+00:00",
+        "lastToolAt": "2026-11-10T15:52:50.406000+00:00",
+        "sessionStarts": [],
+        "invalidLines": 0
+      }
+    ],
+    "evalIds": [
+      "a734d5b0-9b9f-43e6-a977-dab3e8625535"
+    ],
+    "pricedEvalIds": [
+      "a734d5b0-9b9f-43e6-a977-dab3e8625535"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 8,
+    "reliability": [],
+    "linearId": "HOK-3458",
+    "role": "primary",
+    "firstCodingLaunch": "2026-11-10T13:32:38+00:00",
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": true,
+    "hasLaunchAndReady": false,
+    "auditStratum": "planned-approval",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3467",
+    "launches": [
+      1794345990000.0,
+      1794345999000.0,
+      1794347946000.0,
+      1794349960000.0,
+      1794351967000.0
+    ],
+    "readyCompletions": [
+      1794410714089.0,
+      1794411144000
+    ],
+    "terminal": [
+      {
+        "reason": "pr_merged",
+        "releasedAt": "2026-11-11T15:33:49Z",
+        "source": "wavemill/artifacts/HOK-3467/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T15:33:50.916Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T15:33:50.915Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T15:33:50.915Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-10T20:49:45.083Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-10T21:23:41.022Z",
+        "detector": "session_redirect",
+        "attribution": "approval",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-10T21:24:49.408Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-10T21:24:49.407Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-10T21:24:49.407Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T14:46:56.387Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T14:11:02.601Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T14:40:43.571Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T14:41:27.151Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T14:57:02.900Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T14:58:39.722Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T14:58:39.721Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T14:58:39.721Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T14:31:22.623Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T15:17:57.744Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T15:17:57.742Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T15:17:57.742Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T15:02:49.252Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T14:17:59.331Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T14:28:05.048Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T14:41:30.018Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T14:44:03.882Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T14:44:03.881Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-11T14:44:03.881Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3467",
+        "evalId": "3b610b21-f0a9-4d5b-802b-fdd447ffb681",
+        "timestamp": "2026-11-10T21:57:06.236Z",
+        "detector": "prior_failed_attempt",
+        "attribution": "automation",
+        "class": "R"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "3b610b21-f0a9-4d5b-802b-fdd447ffb681"
+    ],
+    "pricedEvalIds": [
+      "3b610b21-f0a9-4d5b-802b-fdd447ffb681"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 17,
+    "reliability": [],
+    "linearId": "HOK-3467",
+    "role": "primary",
+    "firstCodingLaunch": "2026-11-10T21:26:30+00:00",
+    "firstReadyCompletion": "2026-11-11T15:25:14.089000+00:00",
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": true,
+    "auditStratum": "planned-approval",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "blue-horseshoe",
+    "task": "HOK-946",
+    "launches": [],
+    "readyCompletions": [],
+    "terminal": [],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-946",
+        "evalId": "0023f553-26a5-4a09-bb5b-5ce71dc1f453",
+        "timestamp": "2026-03-04T22:20:18.831Z",
+        "detector": "session_redirect",
+        "attribution": "approval",
+        "class": "L"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "0023f553-26a5-4a09-bb5b-5ce71dc1f453"
+    ],
+    "pricedEvalIds": [
+      "0023f553-26a5-4a09-bb5b-5ce71dc1f453"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "firstCodingLaunch": null,
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": false,
+    "auditStratum": "planned-approval",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3468",
+    "launches": [
+      1794344880000.0,
+      1794344890000.0
+    ],
+    "readyCompletions": [
+      1794404523052.0,
+      1794405156109.0,
+      1794405621000
+    ],
+    "terminal": [
+      {
+        "reason": "pr_merged",
+        "releasedAt": "2026-11-11T14:02:43Z",
+        "source": "wavemill/artifacts/HOK-3468/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-3468",
+        "evalId": "42dd06d6-fea8-40bd-b4d6-3b4f751d0720",
+        "timestamp": "2026-11-11T13:52:26Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3468",
+        "evalId": "42dd06d6-fea8-40bd-b4d6-3b4f751d0720",
+        "timestamp": "2026-11-10T21:05:24.598Z",
+        "detector": "session_redirect",
+        "attribution": "approval",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3468",
+        "evalId": "42dd06d6-fea8-40bd-b4d6-3b4f751d0720",
+        "timestamp": "2026-11-10T21:06:11.534Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3468",
+        "evalId": "42dd06d6-fea8-40bd-b4d6-3b4f751d0720",
+        "timestamp": "2026-11-10T21:06:11.534Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3468",
+        "evalId": "42dd06d6-fea8-40bd-b4d6-3b4f751d0720",
+        "timestamp": "2026-11-10T21:06:11.534Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3468",
+        "evalId": "42dd06d6-fea8-40bd-b4d6-3b4f751d0720",
+        "timestamp": "2026-11-11T13:22:38.259Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3468",
+        "evalId": "42dd06d6-fea8-40bd-b4d6-3b4f751d0720",
+        "timestamp": "2026-11-11T13:31:17.210Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3468",
+        "evalId": "42dd06d6-fea8-40bd-b4d6-3b4f751d0720",
+        "timestamp": "2026-11-11T13:31:17.101Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3468",
+        "evalId": "42dd06d6-fea8-40bd-b4d6-3b4f751d0720",
+        "timestamp": "2026-11-11T13:31:17.101Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "42dd06d6-fea8-40bd-b4d6-3b4f751d0720"
+    ],
+    "pricedEvalIds": [
+      "42dd06d6-fea8-40bd-b4d6-3b4f751d0720"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 5,
+    "reliability": [],
+    "linearId": "HOK-3468",
+    "role": "primary",
+    "firstCodingLaunch": "2026-11-10T21:08:00+00:00",
+    "firstReadyCompletion": "2026-11-11T13:42:03.052000+00:00",
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": true,
+    "auditStratum": "planned-approval",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "blue-horseshoe",
+    "task": "HOK-930",
+    "launches": [],
+    "readyCompletions": [],
+    "terminal": [],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-930",
+        "evalId": "b4ec3326-5b74-476a-9e06-aa1486686ac7",
+        "timestamp": "2026-03-03T22:30:09.356Z",
+        "detector": "session_redirect",
+        "attribution": "approval",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-930",
+        "evalId": "b4ec3326-5b74-476a-9e06-aa1486686ac7",
+        "timestamp": "2026-03-03T22:38:19.035Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "b4ec3326-5b74-476a-9e06-aa1486686ac7"
+    ],
+    "pricedEvalIds": [
+      "b4ec3326-5b74-476a-9e06-aa1486686ac7"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "firstCodingLaunch": null,
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": false,
+    "auditStratum": "planned-approval",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "blue-horseshoe",
+    "task": "HOK-943",
+    "launches": [],
+    "readyCompletions": [],
+    "terminal": [],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-943",
+        "evalId": "1104db13-7ec2-408c-8b2e-94e61709c70c",
+        "timestamp": "2026-03-04T20:25:32.985Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-943",
+        "evalId": "1104db13-7ec2-408c-8b2e-94e61709c70c",
+        "timestamp": "2026-03-04T20:18:53.452Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-943",
+        "evalId": "1104db13-7ec2-408c-8b2e-94e61709c70c",
+        "timestamp": "2026-03-04T20:22:26.474Z",
+        "detector": "session_redirect",
+        "attribution": "approval",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-943",
+        "evalId": "1104db13-7ec2-408c-8b2e-94e61709c70c",
+        "timestamp": "2026-03-04T20:27:34.867Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "1104db13-7ec2-408c-8b2e-94e61709c70c"
+    ],
+    "pricedEvalIds": [
+      "1104db13-7ec2-408c-8b2e-94e61709c70c"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "firstCodingLaunch": null,
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": false,
+    "auditStratum": "planned-approval",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3045",
+    "launches": [
+      1790092130000.0,
+      1790092131000.0
+    ],
+    "readyCompletions": [
+      1790093809000.0
+    ],
+    "terminal": [
+      {
+        "reason": "post-review cleanup",
+        "releasedAt": "2026-09-22T16:55:44Z",
+        "source": "wavemill/artifacts/HOK-3045/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [],
+    "streams": [],
+    "evalIds": [
+      "c3228b7f-99b9-4ee7-8068-2de499d7557d",
+      "0f9fa7d0-ea38-4165-a516-647ef879700b"
+    ],
+    "pricedEvalIds": [
+      "c3228b7f-99b9-4ee7-8068-2de499d7557d",
+      "0f9fa7d0-ea38-4165-a516-647ef879700b"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "linearId": "HOK-3045",
+    "role": "primary",
+    "firstCodingLaunch": "2026-09-22T15:48:50+00:00",
+    "firstReadyCompletion": "2026-09-22T16:16:49+00:00",
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": true,
+    "auditStratum": "candidate-autonomous-success",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-2808",
+    "launches": [
+      1788709513000.0,
+      1788709516000.0
+    ],
+    "readyCompletions": [
+      1788817246000.0
+    ],
+    "terminal": [],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-2808",
+        "evalId": "d9598e31-295e-4b82-9f20-7766c1c3358c",
+        "timestamp": "2026-09-07T21:16:19Z",
+        "detector": "test_fix",
+        "attribution": "automation",
+        "class": "R"
+      },
+      {
+        "issueId": "HOK-2808",
+        "evalId": "d9598e31-295e-4b82-9f20-7766c1c3358c",
+        "timestamp": "2026-09-07T17:24:05Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-2808",
+        "evalId": "d9598e31-295e-4b82-9f20-7766c1c3358c",
+        "timestamp": "2026-09-07T21:16:19Z",
+        "detector": "manual_edit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-2808",
+        "evalId": "0e29d9e7-3793-483d-9f81-9eba96c3b530",
+        "timestamp": "2026-09-07T14:05:46Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-2808",
+        "evalId": "0e29d9e7-3793-483d-9f81-9eba96c3b530",
+        "timestamp": "2026-09-07T21:17:18Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "d9598e31-295e-4b82-9f20-7766c1c3358c",
+      "0e29d9e7-3793-483d-9f81-9eba96c3b530"
+    ],
+    "pricedEvalIds": [
+      "d9598e31-295e-4b82-9f20-7766c1c3358c",
+      "0e29d9e7-3793-483d-9f81-9eba96c3b530"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "linearId": "HOK-2808",
+    "role": "primary",
+    "firstCodingLaunch": "2026-09-06T15:45:13+00:00",
+    "firstReadyCompletion": "2026-09-07T21:40:46+00:00",
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": true,
+    "auditStratum": "candidate-autonomous-success",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3002_c",
+    "launches": [
+      1789311670000.0,
+      1789311671000.0
+    ],
+    "readyCompletions": [
+      1789314104000.0
+    ],
+    "terminal": [],
+    "candidateTouches": [],
+    "streams": [],
+    "evalIds": [],
+    "pricedEvalIds": [],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "linearId": "HOK-3002",
+    "role": "challenger",
+    "firstCodingLaunch": "2026-09-13T15:01:10+00:00",
+    "firstReadyCompletion": "2026-09-13T15:41:44+00:00",
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": true,
+    "auditStratum": "candidate-autonomous-success",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3093_c",
+    "launches": [
+      1791203757000.0,
+      1791203762000.0
+    ],
+    "readyCompletions": [
+      1791210279000.0
+    ],
+    "terminal": [
+      {
+        "reason": "pr_closed_unmerged",
+        "releasedAt": "2026-10-05T14:24:50Z",
+        "source": "wavemill/artifacts/HOK-3093_c/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [],
+    "streams": [],
+    "evalIds": [],
+    "pricedEvalIds": [],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [
+      {
+        "schemaVersion": "1.0.0",
+        "id": "0ea6cb53-9b7d-4fa1-8690-d0d8cb58a86d",
+        "timestamp": "2026-10-05T14:16:48.982Z",
+        "issueId": "HOK-3093_c",
+        "challengePairId": "HOK-3093",
+        "challengeRole": "challenger",
+        "stage": "review",
+        "model": "claude-haiku-4-5-20251001",
+        "completed": false,
+        "abortReason": "invalid_challenge:review-identity-mismatch",
+        "failureKind": "review-identity-mismatch",
+        "faultClass": "harness-fault",
+        "qualitySignalEligible": false,
+        "detail": "Ready launch refused for PR #1581: review verdict does not pass the readiness gate (terminal until the review artifact changes); status=completed, verdictState=failed, exitCode=1, verdict=not_ready, iterations=2, blockers=2",
+        "nextAction": "the review artifact's reviewer identity disagreed with the arm's assignment (or execution evidence was contradicted); the arm was retired as an invalid challenge (no model forfeit) so its green sibling proceeds. Inspect the review-result.json intendedModel/executedModel on the closed PR",
+        "source": "challenge_abort_pair",
+        "identity": {
+          "taskId": "HOK-3093_c",
+          "linearId": "HOK-3093",
+          "role": "challenger"
+        }
+      }
+    ],
+    "linearId": "HOK-3093",
+    "role": "challenger",
+    "firstCodingLaunch": "2026-10-05T12:35:57+00:00",
+    "firstReadyCompletion": "2026-10-05T14:24:39+00:00",
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": true,
+    "auditStratum": "candidate-autonomous-success",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "hokusai-site",
+    "task": "HOK-2476",
+    "launches": [
+      1783452613000.0
+    ],
+    "readyCompletions": [
+      1783453263000.0
+    ],
+    "terminal": [],
+    "candidateTouches": [],
+    "streams": [],
+    "evalIds": [],
+    "pricedEvalIds": [],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "linearId": "HOK-2476",
+    "role": "primary",
+    "firstCodingLaunch": "2026-07-07T19:30:13+00:00",
+    "firstReadyCompletion": "2026-07-07T19:41:03+00:00",
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": true,
+    "auditStratum": "candidate-autonomous-success",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3390",
+    "launches": [
+      1793905542000.0,
+      1793905545000.0
+    ],
+    "readyCompletions": [
+      1793913125965.0,
+      1793978020000
+    ],
+    "terminal": [
+      {
+        "reason": "pr_merged",
+        "releasedAt": "2026-11-06T15:22:40Z",
+        "source": "wavemill/artifacts/HOK-3390/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-3390",
+        "evalId": "2a8162c4-15fa-4605-a24a-97a4c36edacd",
+        "timestamp": "2026-11-05T20:24:37.603Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      }
+    ],
+    "streams": [
+      {
+        "source": "external-transcripts/6de9e515-efc2-41f5-8496-f89fb6491d6a/6de9e515-efc2-41f5-8496-f89fb6491d6a.jsonl",
+        "sha256": "51ad950013cef6bc0736321f2eb4c9ef98e03774c2612745f52e6a31b51f3227",
+        "kind": "external",
+        "toolCalls": 108,
+        "call20At": "2026-11-05T19:07:55.427000+00:00",
+        "firstToolAt": "2026-11-05T19:05:50.995000+00:00",
+        "lastToolAt": "2026-11-05T20:47:48.308000+00:00",
+        "sessionStarts": [],
+        "invalidLines": 0
+      }
+    ],
+    "evalIds": [
+      "2a8162c4-15fa-4605-a24a-97a4c36edacd"
+    ],
+    "pricedEvalIds": [
+      "2a8162c4-15fa-4605-a24a-97a4c36edacd"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 7,
+    "reliability": [],
+    "linearId": "HOK-3390",
+    "role": "primary",
+    "firstCodingLaunch": "2026-11-05T19:05:42+00:00",
+    "firstReadyCompletion": "2026-11-05T21:12:05.965000+00:00",
+    "hasRecordedCall20": true,
+    "hasLaunchAndReady": true,
+    "auditStratum": "candidate-autonomous-success",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-2792",
+    "launches": [
+      1788363446000.0,
+      1788363448000.0
+    ],
+    "readyCompletions": [
+      1788372697000.0
+    ],
+    "terminal": [],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-2792",
+        "evalId": "fe402dc0-3714-4c57-ab96-e75776ce7c74",
+        "timestamp": "2026-09-02T17:52:22Z",
+        "detector": "manual_edit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-2792",
+        "evalId": "fe402dc0-3714-4c57-ab96-e75776ce7c74",
+        "timestamp": "2026-09-02T18:03:27Z",
+        "detector": "manual_edit",
+        "attribution": "automation",
+        "class": "S"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "fe402dc0-3714-4c57-ab96-e75776ce7c74"
+    ],
+    "pricedEvalIds": [
+      "fe402dc0-3714-4c57-ab96-e75776ce7c74"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "linearId": "HOK-2792",
+    "role": "primary",
+    "firstCodingLaunch": "2026-09-02T15:37:26+00:00",
+    "firstReadyCompletion": "2026-09-02T18:11:37+00:00",
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": true,
+    "auditStratum": "candidate-autonomous-success",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3055",
+    "launches": [
+      1790185804000.0,
+      1790185808000.0
+    ],
+    "readyCompletions": [
+      1790188203000.0,
+      1790195692000.0
+    ],
+    "terminal": [
+      {
+        "reason": "pr_merged",
+        "releasedAt": "2026-09-23T21:13:46Z",
+        "source": "wavemill/artifacts/HOK-3055/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-3055",
+        "evalId": "a6656199-d2c8-4574-a9bb-a1d9bec9b257",
+        "timestamp": "2026-09-23T17:29:11.425Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "a6656199-d2c8-4574-a9bb-a1d9bec9b257",
+        "timestamp": "2026-09-23T17:29:41.944Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "a6656199-d2c8-4574-a9bb-a1d9bec9b257",
+        "timestamp": "2026-09-23T17:28:37.300Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "a6656199-d2c8-4574-a9bb-a1d9bec9b257",
+        "timestamp": "2026-09-23T17:29:06.786Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "a6656199-d2c8-4574-a9bb-a1d9bec9b257",
+        "timestamp": "2026-09-23T17:28:43.639Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "a6656199-d2c8-4574-a9bb-a1d9bec9b257",
+        "timestamp": "2026-09-23T17:29:13.966Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "a6656199-d2c8-4574-a9bb-a1d9bec9b257",
+        "timestamp": "2026-09-23T17:28:40.023Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "92f98886-2321-4728-8617-df1e7cf2d9c8",
+        "timestamp": "2026-09-23T17:27:10.619Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "92f98886-2321-4728-8617-df1e7cf2d9c8",
+        "timestamp": "2026-09-23T17:26:31.344Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "92f98886-2321-4728-8617-df1e7cf2d9c8",
+        "timestamp": "2026-09-23T17:27:41.271Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "92f98886-2321-4728-8617-df1e7cf2d9c8",
+        "timestamp": "2026-09-23T18:08:07.495Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "92f98886-2321-4728-8617-df1e7cf2d9c8",
+        "timestamp": "2026-09-23T18:11:46.366Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "92f98886-2321-4728-8617-df1e7cf2d9c8",
+        "timestamp": "2026-09-23T18:12:09.210Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "92f98886-2321-4728-8617-df1e7cf2d9c8",
+        "timestamp": "2026-09-23T18:15:16.686Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "e38c3972-b90b-4896-a234-97f9f91b91fb",
+        "timestamp": "2026-09-23T20:24:50.838Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "e38c3972-b90b-4896-a234-97f9f91b91fb",
+        "timestamp": "2026-09-23T17:27:10.619Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "e38c3972-b90b-4896-a234-97f9f91b91fb",
+        "timestamp": "2026-09-23T17:26:31.344Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "e38c3972-b90b-4896-a234-97f9f91b91fb",
+        "timestamp": "2026-09-23T17:27:41.271Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "e38c3972-b90b-4896-a234-97f9f91b91fb",
+        "timestamp": "2026-09-23T18:08:07.495Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "e38c3972-b90b-4896-a234-97f9f91b91fb",
+        "timestamp": "2026-09-23T18:11:46.366Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "e38c3972-b90b-4896-a234-97f9f91b91fb",
+        "timestamp": "2026-09-23T18:12:09.210Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-3055",
+        "evalId": "e38c3972-b90b-4896-a234-97f9f91b91fb",
+        "timestamp": "2026-09-23T18:15:16.686Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "a6656199-d2c8-4574-a9bb-a1d9bec9b257",
+      "92f98886-2321-4728-8617-df1e7cf2d9c8"
+    ],
+    "pricedEvalIds": [
+      "a6656199-d2c8-4574-a9bb-a1d9bec9b257",
+      "92f98886-2321-4728-8617-df1e7cf2d9c8"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "linearId": "HOK-3055",
+    "role": "primary",
+    "firstCodingLaunch": "2026-09-23T17:50:04+00:00",
+    "firstReadyCompletion": "2026-09-23T18:30:03+00:00",
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": true,
+    "auditStratum": "candidate-autonomous-success",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-2863",
+    "launches": [
+      1787609817000.0,
+      1787609818000.0
+    ],
+    "readyCompletions": [
+      1787624814000.0
+    ],
+    "terminal": [],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-2863",
+        "evalId": "b867ad6d-19f4-47a7-9fd5-420b588c4e80",
+        "timestamp": "2026-08-25T02:15:27Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "b867ad6d-19f4-47a7-9fd5-420b588c4e80"
+    ],
+    "pricedEvalIds": [
+      "b867ad6d-19f4-47a7-9fd5-420b588c4e80"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "linearId": "HOK-2863",
+    "role": "primary",
+    "firstCodingLaunch": "2026-08-24T22:16:57+00:00",
+    "firstReadyCompletion": "2026-08-25T02:26:54+00:00",
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": true,
+    "auditStratum": "candidate-autonomous-success",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-2846",
+    "launches": [
+      1787361359000.0,
+      1787361361000.0
+    ],
+    "readyCompletions": [
+      1787363986000.0,
+      1787364338000.0
+    ],
+    "terminal": [],
+    "candidateTouches": [],
+    "streams": [],
+    "evalIds": [
+      "21f25cf5-dd3c-4bfc-8c18-eb4ef3c70dea"
+    ],
+    "pricedEvalIds": [
+      "21f25cf5-dd3c-4bfc-8c18-eb4ef3c70dea"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "linearId": "HOK-2846",
+    "role": "primary",
+    "firstCodingLaunch": "2026-08-22T01:15:59+00:00",
+    "firstReadyCompletion": "2026-08-22T01:59:46+00:00",
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": true,
+    "auditStratum": "candidate-autonomous-success",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-2972",
+    "launches": [],
+    "readyCompletions": [],
+    "terminal": [],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-2972",
+        "evalId": "97b405b0-7f65-4cb6-b2a9-da3cdfbd2683",
+        "timestamp": "2026-09-09T21:14:57Z",
+        "detector": "test_fix",
+        "attribution": "automation",
+        "class": "R"
+      },
+      {
+        "issueId": "HOK-2972",
+        "evalId": "97b405b0-7f65-4cb6-b2a9-da3cdfbd2683",
+        "timestamp": "2026-09-09T21:34:05Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-2972",
+        "evalId": "97b405b0-7f65-4cb6-b2a9-da3cdfbd2683",
+        "timestamp": "2026-09-09T21:17:14.798Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-2972",
+        "evalId": "97b405b0-7f65-4cb6-b2a9-da3cdfbd2683",
+        "timestamp": "2026-09-09T21:17:26.801Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-2972",
+        "evalId": "97b405b0-7f65-4cb6-b2a9-da3cdfbd2683",
+        "timestamp": "2026-09-09T21:31:28.067Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "97b405b0-7f65-4cb6-b2a9-da3cdfbd2683"
+    ],
+    "pricedEvalIds": [
+      "97b405b0-7f65-4cb6-b2a9-da3cdfbd2683"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "firstCodingLaunch": null,
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": false,
+    "auditStratum": "unknown-or-ambiguous",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "hokusai-site",
+    "task": "HOK-1854",
+    "launches": [],
+    "readyCompletions": [],
+    "terminal": [],
+    "candidateTouches": [],
+    "streams": [],
+    "evalIds": [
+      "371a2aa1-a5e8-4ae1-bdd3-af830b5a61d7",
+      "32c4a5dc-4abf-471f-9820-5451fcf839d3"
+    ],
+    "pricedEvalIds": [
+      "371a2aa1-a5e8-4ae1-bdd3-af830b5a61d7",
+      "32c4a5dc-4abf-471f-9820-5451fcf839d3"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "firstCodingLaunch": null,
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": false,
+    "auditStratum": "unknown-or-ambiguous",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "gtm-backend",
+    "task": "HOK-2560",
+    "launches": [],
+    "readyCompletions": [],
+    "terminal": [],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-2560",
+        "evalId": "4fa9dbba-ea14-43a0-97a6-10851826e465",
+        "timestamp": "2026-07-27T16:53:18Z",
+        "detector": "manual_edit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-2560",
+        "evalId": "4fa9dbba-ea14-43a0-97a6-10851826e465",
+        "timestamp": "2026-07-27T16:42:51.170Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-2560",
+        "evalId": "4fa9dbba-ea14-43a0-97a6-10851826e465",
+        "timestamp": "2026-07-27T16:10:42.336Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "4fa9dbba-ea14-43a0-97a6-10851826e465"
+    ],
+    "pricedEvalIds": [
+      "4fa9dbba-ea14-43a0-97a6-10851826e465"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "firstCodingLaunch": null,
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": false,
+    "auditStratum": "unknown-or-ambiguous",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-2311",
+    "launches": [],
+    "readyCompletions": [],
+    "terminal": [],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-2311",
+        "evalId": "9450d9a8-d134-461b-aea1-1458a6911056",
+        "timestamp": "2026-06-25T13:19:47.354Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-2311",
+        "evalId": "9450d9a8-d134-461b-aea1-1458a6911056",
+        "timestamp": "2026-06-25T13:17:23.198Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-2311",
+        "evalId": "9450d9a8-d134-461b-aea1-1458a6911056",
+        "timestamp": "2026-06-25T13:19:45.577Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "9450d9a8-d134-461b-aea1-1458a6911056"
+    ],
+    "pricedEvalIds": [
+      "9450d9a8-d134-461b-aea1-1458a6911056"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "firstCodingLaunch": null,
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": false,
+    "auditStratum": "unknown-or-ambiguous",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3339_c",
+    "launches": [
+      1793646677000.0,
+      1793646678000.0,
+      1793646689516.0,
+      1793650398000.0,
+      1793652237000.0,
+      1793652660000.0,
+      1793653557000.0,
+      1793654028000.0,
+      1793654188000.0
+    ],
+    "readyCompletions": [],
+    "terminal": [
+      {
+        "reason": "operator terminal inbox cleanup",
+        "releasedAt": "2026-11-02T22:27:11Z",
+        "source": "wavemill/artifacts/HOK-3339_c/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [],
+    "streams": [
+      {
+        "source": "wavemill/session-events/wavemill-coding-HOK-3339_c.jsonl",
+        "sha256": "d9741cae0f92d228f5fc0c21e94deb6dc75530bee259a96cbbf2402ed01bed1f",
+        "kind": "canonical-events",
+        "toolCalls": 447,
+        "call20At": "2026-11-02T19:13:44.169000+00:00",
+        "firstToolAt": "2026-11-02T19:11:32.928000+00:00",
+        "lastToolAt": "2026-11-02T21:15:50.034000+00:00",
+        "sessionStarts": [
+          "2026-11-02T19:11:29.517000+00:00",
+          "2026-11-02T20:14:13.918000+00:00",
+          "2026-11-02T20:46:53.099000+00:00",
+          "2026-11-02T20:51:16.714000+00:00",
+          "2026-11-02T21:06:08.433000+00:00",
+          "2026-11-02T21:14:00.819000+00:00"
+        ],
+        "invalidLines": 0
+      },
+      {
+        "source": "wavemill/native-transcripts/wavemill/coding-HOK-3339_c.jsonl",
+        "sha256": "611cebfe86a4365f401b9857b7498e861df063e4a1199d3caf17dae1d73146b8",
+        "kind": "native",
+        "toolCalls": 447,
+        "call20At": "2026-11-02T19:13:44.169000+00:00",
+        "firstToolAt": "2026-11-02T19:11:32.928000+00:00",
+        "lastToolAt": "2026-11-02T21:15:50.034000+00:00",
+        "sessionStarts": [
+          "2026-11-02T19:11:30.009000+00:00",
+          "2026-11-02T20:14:15.576000+00:00",
+          "2026-11-02T20:46:53.613000+00:00",
+          "2026-11-02T20:50:40.944000+00:00",
+          "2026-11-02T20:51:17.413000+00:00",
+          "2026-11-02T21:06:08.933000+00:00",
+          "2026-11-02T21:14:01.360000+00:00"
+        ],
+        "invalidLines": 0
+      },
+      {
+        "source": "wavemill/archived-native-transcripts/HOK-3339_c/coding-HOK-3339_c.jsonl",
+        "sha256": "611cebfe86a4365f401b9857b7498e861df063e4a1199d3caf17dae1d73146b8",
+        "kind": "native",
+        "toolCalls": 447,
+        "call20At": "2026-11-02T19:13:44.169000+00:00",
+        "firstToolAt": "2026-11-02T19:11:32.928000+00:00",
+        "lastToolAt": "2026-11-02T21:15:50.034000+00:00",
+        "sessionStarts": [
+          "2026-11-02T19:11:30.009000+00:00",
+          "2026-11-02T20:14:15.576000+00:00",
+          "2026-11-02T20:46:53.613000+00:00",
+          "2026-11-02T20:50:40.944000+00:00",
+          "2026-11-02T20:51:17.413000+00:00",
+          "2026-11-02T21:06:08.933000+00:00",
+          "2026-11-02T21:14:01.360000+00:00"
+        ],
+        "invalidLines": 0
+      }
+    ],
+    "evalIds": [],
+    "pricedEvalIds": [],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 1,
+    "reliability": [
+      {
+        "schemaVersion": "1.0.0",
+        "id": "f2e678e9-b0c5-401a-a4e6-e00d5e26b14f",
+        "timestamp": "2026-11-02T21:18:30.343Z",
+        "issueId": "HOK-3339_c",
+        "challengePairId": "HOK-3339",
+        "challengeRole": "challenger",
+        "stage": "implementation",
+        "model": "qwen-3-coder",
+        "completed": false,
+        "abortReason": "terminal_stage_failure:coding-dirty-handoff",
+        "failureKind": "coding-dirty-handoff",
+        "faultClass": "model-fault",
+        "qualitySignalEligible": true,
+        "detail": "Coding handoff left 1 uncommitted path(s) after the agent exited; dirty-handoff relaunch exhausted after 1 attempt(s) at head b973721054b244d782901abbe6c331e87a81849f: shared/lib/queue-events.test.ts",
+        "nextAction": "the coding agent exited after writing .coding-complete with uncommitted output and did not repair it when relaunched (completion-protocol failure); the challenger is forfeited so the primary proceeds",
+        "source": "challenge_abort_pair",
+        "identity": {
+          "taskId": "HOK-3339_c",
+          "linearId": "HOK-3339",
+          "role": "challenger"
+        }
+      }
+    ],
+    "linearId": "HOK-3339",
+    "role": "challenger",
+    "firstCodingLaunch": "2026-11-02T19:11:17+00:00",
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": true,
+    "hasLaunchAndReady": false,
+    "auditStratum": "unknown-or-ambiguous",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3155",
+    "launches": [
+      1791051136000.0
+    ],
+    "readyCompletions": [],
+    "terminal": [
+      {
+        "reason": "post-review cleanup",
+        "releasedAt": "2026-10-04T14:09:55Z",
+        "source": "wavemill/artifacts/HOK-3155/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [],
+    "streams": [],
+    "evalIds": [
+      "28df3030-a9df-4129-9e4d-8558a47c7c0c"
+    ],
+    "pricedEvalIds": [
+      "28df3030-a9df-4129-9e4d-8558a47c7c0c"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "linearId": "HOK-3155",
+    "role": "primary",
+    "firstCodingLaunch": "2026-10-03T18:12:16+00:00",
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": false,
+    "auditStratum": "unknown-or-ambiguous",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-2803",
+    "launches": [
+      1788870091000.0
+    ],
+    "readyCompletions": [],
+    "terminal": [
+      {
+        "reason": "pr_merged",
+        "releasedAt": "2026-09-08T20:09:47Z",
+        "source": "wavemill/artifacts/HOK-2803/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-2803",
+        "evalId": "cd969b2b-737d-446a-b0a7-e7ebb4e295dc",
+        "timestamp": "2026-09-08T13:15:14Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-2803",
+        "evalId": "cd969b2b-737d-446a-b0a7-e7ebb4e295dc",
+        "timestamp": "2026-09-08T17:08:03Z",
+        "detector": "manual_edit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-2803",
+        "evalId": "cd969b2b-737d-446a-b0a7-e7ebb4e295dc",
+        "timestamp": "2026-09-08T19:09:28Z",
+        "detector": "manual_edit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-2803",
+        "evalId": "cd969b2b-737d-446a-b0a7-e7ebb4e295dc",
+        "timestamp": "2026-09-08T19:15:54Z",
+        "detector": "manual_edit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-2803",
+        "evalId": "cd969b2b-737d-446a-b0a7-e7ebb4e295dc",
+        "timestamp": "2026-09-08T12:04:58.664Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-2803",
+        "evalId": "cd969b2b-737d-446a-b0a7-e7ebb4e295dc",
+        "timestamp": "2026-09-08T12:05:28.720Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-2803",
+        "evalId": "cd969b2b-737d-446a-b0a7-e7ebb4e295dc",
+        "timestamp": "2026-09-08T12:04:55.394Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-2803",
+        "evalId": "cd969b2b-737d-446a-b0a7-e7ebb4e295dc",
+        "timestamp": "2026-09-08T12:04:25.511Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-2803",
+        "evalId": "cd969b2b-737d-446a-b0a7-e7ebb4e295dc",
+        "timestamp": "2026-09-08T12:46:30.318Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-2803",
+        "evalId": "cd969b2b-737d-446a-b0a7-e7ebb4e295dc",
+        "timestamp": "2026-09-08T13:15:04.489Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-2803",
+        "evalId": "cd969b2b-737d-446a-b0a7-e7ebb4e295dc",
+        "timestamp": "2026-09-08T19:08:42.857Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      },
+      {
+        "issueId": "HOK-2803",
+        "evalId": "cd969b2b-737d-446a-b0a7-e7ebb4e295dc",
+        "timestamp": "2026-09-08T19:11:22.835Z",
+        "detector": "session_redirect",
+        "attribution": "automation",
+        "class": "L"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "cd969b2b-737d-446a-b0a7-e7ebb4e295dc"
+    ],
+    "pricedEvalIds": [
+      "cd969b2b-737d-446a-b0a7-e7ebb4e295dc"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "linearId": "HOK-2803",
+    "role": "primary",
+    "firstCodingLaunch": "2026-09-08T12:21:31+00:00",
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": false,
+    "auditStratum": "unknown-or-ambiguous",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-2841_c",
+    "launches": [
+      1787329043000.0
+    ],
+    "readyCompletions": [],
+    "terminal": [],
+    "candidateTouches": [],
+    "streams": [
+      {
+        "source": "wavemill/session-events/wavemill-coding-HOK-2841_c.jsonl",
+        "sha256": "09906f7f129cbac2c0bb593018e2011dc5e8f93fa1fc7e65fce56b04fb482852",
+        "kind": "canonical-events",
+        "toolCalls": 169,
+        "call20At": "2026-08-21T16:21:34.977000+00:00",
+        "firstToolAt": "2026-08-21T16:17:56.817000+00:00",
+        "lastToolAt": "2026-08-21T16:42:01.785000+00:00",
+        "sessionStarts": [
+          "2026-08-21T16:17:51.116000+00:00"
+        ],
+        "invalidLines": 0
+      },
+      {
+        "source": "wavemill/native-transcripts/wavemill/coding-HOK-2841_c.jsonl",
+        "sha256": "9665401ac5f647c69b4e285e6bc9ac922504f9fc3a03f22e8d45085d2f30b142",
+        "kind": "native",
+        "toolCalls": 169,
+        "call20At": "2026-08-21T16:21:34.977000+00:00",
+        "firstToolAt": "2026-08-21T16:17:56.816000+00:00",
+        "lastToolAt": "2026-08-21T16:42:01.781000+00:00",
+        "sessionStarts": [
+          "2026-08-21T16:17:51.759000+00:00",
+          "2026-08-21T16:35:32.765000+00:00"
+        ],
+        "invalidLines": 0
+      }
+    ],
+    "evalIds": [],
+    "pricedEvalIds": [],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "linearId": "HOK-2841",
+    "role": "challenger",
+    "firstCodingLaunch": "2026-08-21T16:17:23+00:00",
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": true,
+    "hasLaunchAndReady": false,
+    "auditStratum": "unknown-or-ambiguous",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "wavemill",
+    "task": "HOK-3248",
+    "launches": [
+      1792437061000.0
+    ],
+    "readyCompletions": [
+      1792441272000
+    ],
+    "terminal": [
+      {
+        "reason": "pr_merged",
+        "releasedAt": "2026-10-19T21:15:13Z",
+        "source": "wavemill/artifacts/HOK-3248/terminal-record.json"
+      }
+    ],
+    "candidateTouches": [
+      {
+        "issueId": "HOK-3248",
+        "evalId": "89ca2644-bcbd-4ad5-b27a-9129226fd6ed",
+        "timestamp": "2026-10-19T20:16:54Z",
+        "detector": "post_pr_commit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3248",
+        "evalId": "89ca2644-bcbd-4ad5-b27a-9129226fd6ed",
+        "timestamp": "2026-10-19T21:09:55Z",
+        "detector": "manual_edit",
+        "attribution": "automation",
+        "class": "S"
+      },
+      {
+        "issueId": "HOK-3248",
+        "evalId": "89ca2644-bcbd-4ad5-b27a-9129226fd6ed",
+        "timestamp": "2026-10-19T20:01:31.903Z",
+        "detector": "session_redirect",
+        "attribution": "human",
+        "class": "L"
+      }
+    ],
+    "streams": [],
+    "evalIds": [
+      "89ca2644-bcbd-4ad5-b27a-9129226fd6ed"
+    ],
+    "pricedEvalIds": [
+      "89ca2644-bcbd-4ad5-b27a-9129226fd6ed"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "linearId": "HOK-3248",
+    "role": "primary",
+    "firstCodingLaunch": "2026-10-19T19:11:01+00:00",
+    "firstReadyCompletion": "2026-10-19T20:21:12+00:00",
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": true,
+    "auditStratum": "unknown-or-ambiguous",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  },
+  {
+    "repo": "hokusai-site",
+    "task": "HOK-2428",
+    "launches": [],
+    "readyCompletions": [],
+    "terminal": [],
+    "candidateTouches": [],
+    "streams": [],
+    "evalIds": [
+      "b38a8148-262b-42c2-81bb-042d381045bb"
+    ],
+    "pricedEvalIds": [
+      "b38a8148-262b-42c2-81bb-042d381045bb"
+    ],
+    "explicitRecoveryFiles": [],
+    "ownershipRows": 0,
+    "reliability": [],
+    "firstCodingLaunch": null,
+    "firstReadyCompletion": null,
+    "hasRecordedCall20": false,
+    "hasLaunchAndReady": false,
+    "auditStratum": "unknown-or-ambiguous",
+    "goldLabel": null,
+    "goldLabelReason": "Independent review and episode boundary/coverage audit pending"
+  }
+]

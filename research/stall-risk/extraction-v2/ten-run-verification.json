@@ -1,0 +1,309 @@
+{
+  "codeRoot": "/private/tmp/hok3474-transcript-fix",
+  "cutoff": "2026-11-12T18:09:39.616378+00:00",
+  "notes": "Read-only SDK replay, not a production eval backfill; missing/unpriced usage remains explicit.",
+  "results": [
+    {
+      "issue": "HOK-3452",
+      "previouslyMissedProviderFiles": 1,
+      "recoveredProviderFiles": 1,
+      "executedModel": "deepseek-v4-flash",
+      "executionEvidenceStatus": "direct",
+      "interventionTranscriptsRead": true,
+      "costStatus": "success",
+      "totalUsd": 25.960279,
+      "codingUsd": 0.263538,
+      "codingSummaries": [
+        {
+          "harness": "claude-code",
+          "totalCostUsd": 0.263538,
+          "coverage": "complete"
+        }
+      ],
+      "coverage": "complete",
+      "sourceSessionRefs": [
+        "09913ae4-30f1-4f6d-bd17-495e06ae971b",
+        "1bf716dd-e2f1-4294-800c-8229215c306d",
+        "274efcc0-91f3-4164-86cf-015ef389003d",
+        "2fc4d07d-c033-4246-9abd-1b20420fcee1",
+        "376df2e1-b8e9-40d2-9bd1-db4f56adacd2",
+        "501d52b5-c7ee-47e9-8038-938ecc29dbfc",
+        "a912b9f5-434c-438f-ad8c-c7ca1a3140e4",
+        "da061914-95f5-424c-972a-df66aec8b560",
+        "fe9b0492-7c43-431f-bb08-f73245aefa22",
+        "16ed2f8b-216f-43a5-80ae-e1dbd8bb9700"
+      ]
+    },
+    {
+      "issue": "HOK-3274",
+      "previouslyMissedProviderFiles": 0,
+      "recoveredProviderFiles": 0,
+      "executedModel": "claude-opus-4-8",
+      "executionEvidenceStatus": "direct",
+      "interventionTranscriptsRead": true,
+      "costStatus": "success",
+      "totalUsd": 59.401493,
+      "codingUsd": 49.890481,
+      "codingSummaries": [
+        {
+          "harness": "claude-code",
+          "totalCostUsd": 49.890481,
+          "coverage": "complete"
+        }
+      ],
+      "coverage": "complete",
+      "sourceSessionRefs": [
+        "4e10786c-c2fe-4e89-8b72-952f8a5b0950",
+        "c4012d77-ce35-421d-a9f7-0b11500f37f8",
+        "e87e53e3-b3f3-4e3f-956e-9680c5096287",
+        "01a1d0e6-a3e0-7650-b61f-2bc55bc91c2c",
+        "01a1d0e8-6eae-72e2-b7db-128c35b57bd4",
+        "01a1d0ef-f827-7993-b96d-f2a8b6c37be1"
+      ]
+    },
+    {
+      "issue": "HOK-3460",
+      "previouslyMissedProviderFiles": 2,
+      "recoveredProviderFiles": 2,
+      "executedModel": "deepseek-v4-flash",
+      "executionEvidenceStatus": "direct",
+      "interventionTranscriptsRead": true,
+      "costStatus": "success",
+      "totalUsd": 20.164482,
+      "codingUsd": 0.412873,
+      "codingSummaries": [
+        {
+          "harness": "claude-code",
+          "totalCostUsd": 0.412873,
+          "coverage": "complete"
+        }
+      ],
+      "coverage": "complete",
+      "sourceSessionRefs": [
+        "07aeb99f-8031-4a87-8ab0-8dbdd553cc4c",
+        "65ac7954-c826-4323-953a-74c4a922f75c",
+        "904dbe97-c6f3-43ed-9aee-cd2ae01db39d",
+        "94cb2367-dbbe-4ee7-bf8c-a99fdb95ef02",
+        "d44b8b21-be64-40ee-83f9-b117855db608",
+        "d6e55c2d-85ac-4615-bc0c-262c4db62cd3",
+        "ddc9421b-d549-4484-b8dc-3f32dceb8a17",
+        "eaab6f06-a3e6-4ee7-b278-2382600e39b0"
+      ]
+    },
+    {
+      "issue": "HOK-3454",
+      "previouslyMissedProviderFiles": 0,
+      "recoveredProviderFiles": 0,
+      "executedModel": null,
+      "executionEvidenceStatus": "missing",
+      "interventionTranscriptsRead": true,
+      "costStatus": "success",
+      "totalUsd": 57.640748,
+      "codingUsd": null,
+      "codingSummaries": [
+        {
+          "harness": "native",
+          "totalCostUsd": 5.203011,
+          "coverage": "partial"
+        }
+      ],
+      "coverage": "partial",
+      "sourceSessionRefs": [
+        "092b424b-26fb-4830-98ed-c84bab7e003e",
+        "2f5826e5-ee86-422e-b6b8-91c72844c771",
+        "34740e76-6d6d-46f2-928b-cdeb0dbef762",
+        "3636da1a-c430-490b-89ff-c72806cd6bf5",
+        "3c8fce5e-170b-48ef-a316-6b2a2c9f5df8",
+        "40055d73-537a-42ec-8329-e08e14e3cc44",
+        "47e559fc-c744-4465-b69b-0e24b6c7c7aa",
+        "4bc842df-7054-47fa-9674-1b1f72525f33",
+        "4c915db2-d330-4264-bcca-459a3bae1061",
+        "6b131d54-722c-48b5-999c-8287fb8c8ccd",
+        "72b17a38-c9c8-41a1-a83a-da43ceaef156",
+        "73986c98-b537-4a5b-85c0-ac15acb6a5fd",
+        "7d07f9b7-6e9a-4151-b2d7-83b6c36d9e56",
+        "7dc781b5-efdb-454e-910a-0bbaabb8b272",
+        "8109b7ca-139d-4e77-a22b-04a850d338a5",
+        "8243a58b-a2d8-4330-8e85-d179c749b1d8",
+        "89d57363-8f0a-4a34-92a1-3e15be230446",
+        "8d5840cc-5392-4fc6-938f-9e94f53c47d4",
+        "8dc6e8e0-3f4a-4895-8889-403ce4274824",
+        "93f12a9e-4b3b-488a-b32f-45185a40bf15",
+        "9767aa13-c820-4672-87e1-1bc34a9eca0b",
+        "9a775f1b-54be-4ea8-bc5b-e17172041733",
+        "9f73bc95-e88d-472e-a4ff-f3124aab2d1e",
+        "a07c24fc-034e-4854-b168-fb3c6a66fe58",
+        "a26df106-f716-4aab-8e10-5455f5560fbe",
+        "a2a52342-89ce-41cf-afff-227d55e8a63c",
+        "acc172fa-d93b-4d67-9791-007063270b80",
+        "b04e231e-9b96-49ad-b5b9-934cf8b409fd",
+        "b7c148ed-23f3-4c58-90a3-307bc552f1ea",
+        "c0b471fa-2c6c-429a-9c21-a28873ed1a6d",
+        "c64081d2-7da7-4417-8055-fa9c54687fcd",
+        "cd7a02aa-c56f-4b7d-bc5e-c2460610cb4a",
+        "d23f1414-e56a-4028-8e25-38d469e94fe7",
+        "d4046a16-79d7-4e02-a1e4-af531f9760ee",
+        "d59e7fb1-7708-4f8a-a4b7-7a2b7c6b0236",
+        "e21e2e16-a6b7-4155-9043-814b339f5e3c",
+        "ee2452c0-db7b-4b92-8d94-182f5f780183",
+        "f0f8bb08-b951-4ed2-90a1-313f8c4f5cf1",
+        "f3da76ef-ce52-453b-8548-6acce9b0cd6b"
+      ]
+    },
+    {
+      "issue": "HOK-3451",
+      "previouslyMissedProviderFiles": 0,
+      "recoveredProviderFiles": 0,
+      "executedModel": "moonshotai/kimi-k2.7-code",
+      "executionEvidenceStatus": "direct",
+      "interventionTranscriptsRead": true,
+      "costStatus": "success",
+      "totalUsd": 19.040829,
+      "codingUsd": null,
+      "codingSummaries": [
+        {
+          "harness": "native",
+          "totalCostUsd": 14.326115,
+          "coverage": "partial"
+        }
+      ],
+      "coverage": "partial",
+      "sourceSessionRefs": [
+        "34bfd0fe-0ce5-4a2e-869f-0dd48b117498",
+        "aefd0459-be59-4880-ac1b-439d5ed6d60f",
+        "de62c995-b873-48f4-9fef-c4513cb54d05"
+      ]
+    },
+    {
+      "issue": "HOK-3449",
+      "previouslyMissedProviderFiles": 3,
+      "recoveredProviderFiles": 3,
+      "executedModel": "deepseek-v4-flash",
+      "executionEvidenceStatus": "direct",
+      "interventionTranscriptsRead": true,
+      "costStatus": "success",
+      "totalUsd": 17.19567,
+      "codingUsd": 0.199146,
+      "codingSummaries": [
+        {
+          "harness": "claude-code",
+          "totalCostUsd": 0.199146,
+          "coverage": "complete"
+        }
+      ],
+      "coverage": "complete",
+      "sourceSessionRefs": [
+        "0999cc3d-0d39-42e4-9e4b-535a08572463",
+        "37785b71-f515-4035-ac8f-a7d387c9ffa6",
+        "55af46d8-73bc-403c-89ee-b77513f831e1",
+        "58991883-dc74-4fbc-a525-dfb0eb557c45",
+        "5903e951-4a89-4ff8-9c7e-15d4c78a4708",
+        "df99aac2-2f65-4754-bedb-2aebf493a1a4",
+        "20253379-c367-439c-bffb-7c259885a463",
+        "57b24bfd-9ff0-48de-bc59-705a423aac64",
+        "7a0cc1f4-ebd0-4e69-9f3c-5851034bcd25"
+      ]
+    },
+    {
+      "issue": "HOK-3470",
+      "previouslyMissedProviderFiles": 2,
+      "recoveredProviderFiles": 2,
+      "executedModel": "deepseek-v4-flash",
+      "executionEvidenceStatus": "direct",
+      "interventionTranscriptsRead": true,
+      "costStatus": "success",
+      "totalUsd": 11.925411,
+      "codingUsd": 0.087369,
+      "codingSummaries": [
+        {
+          "harness": "claude-code",
+          "totalCostUsd": 0.087369,
+          "coverage": "complete"
+        }
+      ],
+      "coverage": "partial",
+      "sourceSessionRefs": [
+        "06b8a44c-a0cc-4481-bd45-b4fe449ede63",
+        "3eca7337-d80c-48b6-ad12-c2b8cc74103a",
+        "7eb8f156-16e0-4a2f-b744-d56159fe34b2",
+        "b0f89b71-2ed6-4130-8e8e-9937bd5e917f",
+        "424d6ee6-bdbe-4141-8d03-3c0c9691ca5e",
+        "c1b0b6c3-85c7-49bb-9c55-cc1fa25b40bf"
+      ]
+    },
+    {
+      "issue": "HOK-3469",
+      "previouslyMissedProviderFiles": 1,
+      "recoveredProviderFiles": 1,
+      "executedModel": "deepseek-v4-flash",
+      "executionEvidenceStatus": "direct",
+      "interventionTranscriptsRead": true,
+      "costStatus": "success",
+      "totalUsd": 41.851976,
+      "codingUsd": 0.577591,
+      "codingSummaries": [
+        {
+          "harness": "claude-code",
+          "totalCostUsd": 0.577591,
+          "coverage": "complete"
+        }
+      ],
+      "coverage": "complete",
+      "sourceSessionRefs": [
+        "06177b63-0050-41a4-b631-d1786018320a",
+        "069f6819-00da-46bb-ad0d-953b020d59fd",
+        "093de663-e2cf-4d8b-a5ce-a406b0bafb6c",
+        "1701e70b-2056-473b-bfcd-7b69befa92d5",
+        "391f7b99-2d67-4001-8e2a-9928070588a5",
+        "5ae5a1d0-1cdc-4370-a9cb-b39870a497ae",
+        "7759af5c-a7c2-4972-b801-def3e797d7fe",
+        "a06fccc1-9f7c-4a27-b52c-93cea497edf8",
+        "a9edcde2-1898-4655-a9da-46add53a342a",
+        "b48976f4-e81b-4e42-b4b8-c0bcdeec3a3a",
+        "b5428fec-14f4-4a80-a319-28d385a1f9d5",
+        "c799b0ae-131c-4e00-aaf0-ec1e5cbaeccb",
+        "89684d6d-d3b3-43ee-9a4c-20a58ea76957"
+      ]
+    },
+    {
+      "issue": "HOK-3447_c",
+      "previouslyMissedProviderFiles": 0,
+      "recoveredProviderFiles": 0,
+      "executedModel": null,
+      "executionEvidenceStatus": "missing",
+      "interventionTranscriptsRead": false,
+      "costStatus": "success",
+      "totalUsd": 0.185164,
+      "codingUsd": null,
+      "codingSummaries": [],
+      "coverage": "partial",
+      "sourceSessionRefs": []
+    },
+    {
+      "issue": "HOK-3468",
+      "previouslyMissedProviderFiles": 2,
+      "recoveredProviderFiles": 2,
+      "executedModel": "deepseek-v4-flash",
+      "executionEvidenceStatus": "direct",
+      "interventionTranscriptsRead": true,
+      "costStatus": "success",
+      "totalUsd": 10.657241,
+      "codingUsd": 0.324725,
+      "codingSummaries": [
+        {
+          "harness": "claude-code",
+          "totalCostUsd": 0.324725,
+          "coverage": "complete"
+        }
+      ],
+      "coverage": "complete",
+      "sourceSessionRefs": [
+        "2d575314-9a02-4073-9d66-1cce3e881374",
+        "cb1c42ed-a760-41d6-b3e7-1a1bc1e95276",
+        "cf26bf7a-67eb-4b3c-93eb-081eeeee8036",
+        "5b058b76-2eed-46c7-afdf-6c5058c4ee60",
+        "8589c48e-305d-4a08-be64-8d7ea3670e89"
+      ]
+    }
+  ]
+}
