@@ -1,12 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import {
   DEFAULT_IGNORE_PATTERNS,
   augmentPlanWithInFlight,
+  computeBranchOwnTouchSet,
   filterIgnoredFiles,
   findFileOverlap,
   isIgnoredPath,
@@ -303,5 +305,140 @@ describe('augmentPlanWithInFlight', () => {
     );
     assert.deepEqual(result.launchNext, ['HOK-A']);
     assert.deepEqual(result.held, []);
+  });
+});
+
+// HOK-3533: the incident shape. The mill's local integration branch is stale
+// (behind origin), the task branched from a newer origin tip, and origin has
+// moved on again since. The task's own dozen files are its touch set; the
+// base-only changes (ci.yml and friends) are not.
+describe('computeBranchOwnTouchSet', () => {
+  const OWN_FILES = Array.from({ length: 12 }, (_, i) => `shared/lib/own-${String(i).padStart(2, '0')}.ts`);
+
+  function git(repo: string, ...args: string[]): string {
+    return execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], {
+      cwd: repo,
+      encoding: 'utf-8',
+    }).trim();
+  }
+  function commitFiles(repo: string, files: readonly string[], message: string): string {
+    for (const file of files) {
+      mkdirSync(dirname(join(repo, file)), { recursive: true });
+      writeFileSync(join(repo, file), `${message}\n`);
+    }
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', message);
+    return git(repo, 'rev-parse', 'HEAD');
+  }
+
+  /** Returns the repo, with the task branch checked out. */
+  function incidentRepo(): { repo: string; originTip: string } {
+    const repo = mkdtempSync(join(tmpdir(), 'hok-3533-'));
+    git(repo, 'init', '-q', '-b', 'integration');
+    commitFiles(repo, ['README.md', '.github/workflows/ci.yml'], 'root');
+    // Local `integration` stays here: the stale checkout.
+    git(repo, 'checkout', '-q', '-b', 'origin-sim');
+    const branchPoint = commitFiles(repo, ['.github/workflows/ci.yml', 'tools/merged-before.ts'], 'merged before branch point');
+    git(repo, 'checkout', '-q', '-b', 'task', branchPoint);
+    commitFiles(repo, OWN_FILES, 'task work');
+    git(repo, 'checkout', '-q', 'origin-sim');
+    const originTip = commitFiles(repo, ['.github/workflows/ci.yml', 'tools/merged-after.ts'], 'merged after branch point');
+    git(repo, 'update-ref', 'refs/remotes/origin/integration', originTip);
+    git(repo, 'checkout', '-q', 'task');
+    git(repo, 'branch', '-q', '-D', 'origin-sim');
+    return { repo, originTip };
+  }
+
+  it('charges only the branch\'s own changes, not the stale local base nor base-only commits', () => {
+    const { repo, originTip } = incidentRepo();
+    try {
+      const result = computeBranchOwnTouchSet({ worktree: repo, baseRef: 'integration' });
+      assert.deepEqual(result.files, [...OWN_FILES].sort());
+      assert.equal(result.evidence.baseRef, 'origin/integration');
+      assert.equal(result.evidence.baseSha, originTip);
+      // A two-dot diff against either base would have charged ci.yml.
+      assert.ok(!result.files.includes('.github/workflows/ci.yml'));
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it('honours a pinned base and head commit', () => {
+    const { repo, originTip } = incidentRepo();
+    try {
+      const head = git(repo, 'rev-parse', 'HEAD');
+      const result = computeBranchOwnTouchSet({ worktree: repo, baseRef: 'integration', baseSha: originTip, headSha: head });
+      assert.equal(result.evidence.baseSha, originTip);
+      assert.equal(result.evidence.headSha, head);
+      assert.deepEqual(result.files, [...OWN_FILES].sort());
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it('excludes base files the branch merged in', () => {
+    const { repo } = incidentRepo();
+    try {
+      git(repo, 'merge', '-q', '--no-edit', 'origin/integration');
+      const result = computeBranchOwnTouchSet({ worktree: repo, baseRef: 'integration' });
+      assert.deepEqual(result.files, [...OWN_FILES].sort());
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it('includes staged, unstaged, untracked and both sides of a rename', () => {
+    const { repo } = incidentRepo();
+    try {
+      git(repo, 'mv', 'tools/merged-before.ts', 'tools/moved.ts');
+      git(repo, 'commit', '-q', '-m', 'rename');
+      writeFileSync(join(repo, 'README.md'), 'unstaged\n');
+      writeFileSync(join(repo, 'staged.ts'), 'staged\n');
+      git(repo, 'add', 'staged.ts');
+      writeFileSync(join(repo, 'untracked.ts'), 'untracked\n');
+      writeFileSync(join(repo, 'package-lock.json'), '{}\n');
+      const { files } = computeBranchOwnTouchSet({ worktree: repo, baseRef: 'integration' });
+      for (const path of ['README.md', 'staged.ts', 'untracked.ts', 'tools/moved.ts', 'tools/merged-before.ts']) {
+        assert.ok(files.includes(path), `${path} missing from ${files.join(', ')}`);
+      }
+      assert.ok(!files.includes('package-lock.json'), 'ignored paths stay filtered');
+      assert.ok(!files.includes('.github/workflows/ci.yml'));
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it('throws rather than returning a partial set when the base does not resolve', () => {
+    const { repo } = incidentRepo();
+    try {
+      assert.throws(() => computeBranchOwnTouchSet({ worktree: repo, baseRef: 'no-such-branch' }));
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it('lets the picker offer an unrelated candidate and hold a real overlap', () => {
+    const { repo } = incidentRepo();
+    try {
+      const { files } = computeBranchOwnTouchSet({ worktree: repo, baseRef: 'integration' });
+      const inFlight: InFlightTouchSet[] = [{ id: 'HOK-3528', prNumber: 1921, files, source: 'actual' }];
+      const plan: QueuePlan = { ...emptyPlan, availableNow: ['HOK-3527', 'HOK-3530'] };
+      const candidates = new Map<string, readonly string[]>([
+        ['HOK-3527', ['.github/workflows/ci.yml', 'shared/lib/unrelated.ts']],
+        ['HOK-3530', [OWN_FILES[3]!]],
+      ]);
+      const result = selectLaunchSet(
+        augmentPlanWithInFlight(plan, inFlight, candidates),
+        [
+          { id: 'HOK-3527', score: 2, touchSetKnown: true },
+          { id: 'HOK-3530', score: 1, touchSetKnown: true },
+        ],
+        { freeSlots: 4, inFlight },
+      );
+      assert.deepEqual(result.launchNext, ['HOK-3527']);
+      assert.deepEqual(result.held.map((held) => [held.id, held.reason]), [['HOK-3530', 'conflicts_with_in_flight']]);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
   });
 });
