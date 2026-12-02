@@ -52,8 +52,11 @@ echo ""
 echo "assertions:"
 journey_assert "the not_ready blocker went back to coding through code-failure" \
   grep -q "coding failed (review-blocking-finding, code-failure)" "$JOURNEY_TMP/logs/status.log"
+# Count launches from the agent CLI's own launch line: the fixture's
+# relaunch line is written after the fake's startup sleep, and a relaunched
+# coder can be torn down before then on a slow runner.
 journey_assert "both refusals relaunched coding (two remediation launches)" \
-  test "$(grep -c "phase=coding issue=$ISSUE relaunch=yes" "$FAKE_AGENT_LOG")" = "2"
+  test "$(grep -c "phase=coding issue=$ISSUE wt=" "$FAKE_AGENT_LOG")" = "3"
 journey_assert "the remediation coder started with the blocker on the ledger" \
   grep -Eq "phase=coding issue=$ISSUE relaunch=yes obligations=\[\"rb-[0-9a-f]{12}\"\]" "$FAKE_AGENT_LOG"
 journey_assert "the second judge's unaccounted ready verdict was refused" \
