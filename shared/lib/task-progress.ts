@@ -24,7 +24,8 @@
  * derived from a RECORDED exit: a HOK-3359 controller-termination record, the
  * launcher's `agent-exit` record (the launcher is the agent process's parent
  * and the only surface that sees a hard-killed agent's exit), or the task
- * row's recorded `windowId` slot reporting dead (`term_is_dead`) — never from
+ * row's recorded `windowId` slot reporting dead or absent from a readable
+ * exact session (`term_is_dead` / `termWindowPresent`) — never from
  * `agentProcessLive`. Stage dispositions settle on it; the descendant count
  * remains only the HOK-3374 background-work input and a diagnostic.
  * `terminalIdle` keeps its existing pane-count fast path and is not an exit
@@ -82,7 +83,7 @@ import {
 } from './session-ownership.ts';
 import { codexSessionsRoot } from './codex-rollout-resolver.ts';
 import { resolveProjectsDirs } from './wavemill-session-paths.ts';
-import { termIsDead } from './terminal-backend.ts';
+import { termIsDead, termWindowPresent } from './terminal-backend.ts';
 import type { TaskRecord } from './workflow-state.ts';
 
 // ── Hook contract ────────────────────────────────────────────────────────────
@@ -1819,11 +1820,14 @@ export function gatherTaskProgressInputs(opts: TaskProgressGatherOptions): TaskP
   const slotDead = typeof opts.agentExitSince === 'string' && opts.agentExitSince.length > 0
     && !controllerTerminationAt && !launcherExitAt
     && !!windowId && termIsDead(windowId, { timeoutMs: 3000 }) === true;
+  const slotMissing = typeof opts.agentExitSince === 'string' && opts.agentExitSince.length > 0
+    && !controllerTerminationAt && !launcherExitAt && !slotDead && !!windowId
+    && termWindowPresent(opts.session, windowId, { timeoutMs: 3000 }) === false;
   const agentExited: AgentExitedFact | null = controllerTerminationAt
     ? { at: controllerTerminationAt, source: 'controller-termination' }
     : launcherExitAt
       ? { at: launcherExitAt, source: 'launcher' }
-      : slotDead
+      : slotDead || slotMissing
         ? { at: new Date().toISOString(), source: 'terminal-backend' }
         : null;
 

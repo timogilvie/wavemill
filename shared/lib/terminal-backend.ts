@@ -189,7 +189,7 @@ export function tmuxArgv(operation: TerminalOperation): string[] {
       ];
     case 'new-window':
       return [
-        'new-window', '-d', '-t', operation.session, '-n', operation.name,
+        'new-window', '-d', '-t', `=${operation.session}`, '-n', operation.name,
         ...(operation.cwd ? ['-c', operation.cwd] : []),
         ...(operation.printHandle ? ['-P', '-F', '#{window_id}'] : []),
         ...(operation.command ?? []),
@@ -207,13 +207,13 @@ export function tmuxArgv(operation: TerminalOperation): string[] {
     case 'list-sessions':
       return ['list-sessions', '-F', '#{session_name}'];
     case 'list-windows':
-      return ['list-windows', '-t', operation.session, '-F', '#{window_id}|#{window_name}'];
+      return ['list-windows', '-t', `=${operation.session}`, '-F', '#{window_id}|#{window_name}'];
     case 'list-panes':
       return operation.target
         ? ['list-panes', '-t', operation.target, '-F', PANE_ROW_FORMAT]
         : ['list-panes', '-a', '-F', PANE_ROW_FORMAT];
     case 'kill-session':
-      return ['kill-session', '-t', operation.session];
+      return ['kill-session', '-t', `=${operation.session}`];
     case 'kill-window':
       return ['kill-window', '-t', operation.target];
     case 'kill-pane':
@@ -246,17 +246,17 @@ export function tmuxArgv(operation: TerminalOperation): string[] {
       if (operation.keys.length === 0) throw new Error('terminal-backend: key required');
       return ['send-keys', '-t', operation.target, ...operation.keys];
     case 'attach':
-      return ['attach', '-t', operation.session];
+      return ['attach', '-t', `=${operation.session}`];
     case 'refresh-client':
       return ['refresh-client', '-S'];
     case 'set-title':
       return ['select-pane', '-t', operation.target, '-T', operation.title];
     case 'session-env-get':
       return operation.name
-        ? ['show-environment', '-t', operation.session, operation.name]
-        : ['show-environment', '-t', operation.session];
+        ? ['show-environment', '-t', `=${operation.session}`, operation.name]
+        : ['show-environment', '-t', `=${operation.session}`];
     case 'session-env-set':
-      return ['set-environment', '-t', operation.session, operation.name, operation.value];
+      return ['set-environment', '-t', `=${operation.session}`, operation.name, operation.value];
   }
 }
 
@@ -446,6 +446,13 @@ export function termListWindows(session: string, options: TerminalCallOptions = 
   });
 }
 
+/** Whether an exact recorded window still belongs to a readable session. */
+export function termWindowPresent(session: string, handle: TerminalHandle, options: TerminalCallOptions = {}): boolean | null {
+  const result = runSync({ op: 'list-windows', session }, options);
+  if (!result.ok) return null;
+  return nonEmptyLines(result.stdout).some((line) => line.split('|', 1)[0] === handle);
+}
+
 /** Panes under `target`, or every pane on the host when `target` is omitted. */
 export function termListPanes(options: TerminalCallOptions & { target?: TerminalHandle } = {}): PaneRow[] {
   const result = runSync({ op: 'list-panes', target: options.target }, options);
@@ -479,7 +486,9 @@ export function termRespawn(
 /** Handle for a window of `session` named `window`; handles pass through unchanged. */
 export function termWindowHandle(session: string, window: string): TerminalHandle | null {
   if (!window) return null;
-  return window.startsWith('@') || window.includes(':') ? window : `${session}:${window}`;
+  if (window.startsWith('@')) return window;
+  if (window.startsWith(`${session}:`)) return `=${window}`;
+  return window.includes(':') ? window : `=${session}:${window}`;
 }
 
 /**
@@ -488,7 +497,7 @@ export function termWindowHandle(session: string, window: string): TerminalHandl
  * without building a target string themselves.
  */
 export function termPaneHandle(session: string, windowIndex: string, paneIndex: string): TerminalHandle {
-  return `${session}:${windowIndex}.${paneIndex}`;
+  return `=${session}:${windowIndex}.${paneIndex}`;
 }
 
 // ── exit ─────────────────────────────────────────────────────────────────────
