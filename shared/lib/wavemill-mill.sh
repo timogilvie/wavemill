@@ -436,7 +436,6 @@ hydrate_provider_env_from_dotenv() {
     OPENROUTER_API_KEY
     DEEPSEEK_API_KEY
     OPENAI_API_KEY
-    ANTHROPIC_API_KEY
   )
   [[ -f "$env_file" ]] || return 0
 

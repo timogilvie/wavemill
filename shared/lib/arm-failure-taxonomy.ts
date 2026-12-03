@@ -17,6 +17,7 @@ export type ArmFailureKind =
   | 'provider-transient-error'
   | 'provider-credit-exhausted'
   | 'provider-config-error'
+  | 'claude-auth-environment-error'
   | 'recovery_contract_unavailable'
   | 'tool-use-unsupported'
   | 'empty-model-turn'
@@ -279,6 +280,7 @@ export function classifyArmFault(input: {
     case 'empty-model-turn':
     case 'provider-credit-exhausted':
     case 'provider-config-error':
+    case 'claude-auth-environment-error':
     case 'recovery_contract_unavailable':
     case 'openrouter-credits-exhausted':
       return 'harness-fault';

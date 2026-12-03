@@ -79,6 +79,15 @@ describe('session-ownership record (HOK-3328)', () => {
     }]);
   });
 
+  it('records only the selected Claude auth source in TypeScript and shell rows', () => {
+    const dir = tempDir();
+    appendOwnershipRow(dir, {sessionRef: 'ts', harness: 'claude-code', kind: 'coding', model: 'claude-opus-4-7', authSource: 'subscription'});
+    shell('session_ownership_append "$DIR" sh claude-code coding claude-opus-4-7 "" "$PWD" "" explicit-key', {DIR: dir});
+    assert.deepEqual(readOwnershipRows(dir).map((row) => row.authSource).sort(), ['explicit-key', 'subscription']);
+    assert.doesNotMatch(readFileSync(join(dir, SESSION_OWNERSHIP_FILE), 'utf8'), /ANTHROPIC_API_KEY|sk-anthropic/);
+    assert.throws(() => appendOwnershipRow(dir, {sessionRef: 'bad', harness: 'codex', kind: 'coding', model: 'gpt', authSource: 'subscription'}), /auth source/);
+  });
+
   // protects: a helper or remediation row being mistaken for stage work
   it('gives non-stage kinds no stage and requires a native arm to name one', () => {
     const dir = tempDir();

@@ -704,6 +704,8 @@ export interface ExecutionEconomicsStageRole {
 export interface ExecutionEconomicsSession {
   /** Pseudonymous source session UUID (local join key only). */
   sessionId: string;
+  /** Claude launch auth source, when recorded; never a credential. */
+  authSource?: 'subscription' | 'explicit-key';
   rootSessionId: string | null;
   /** Observed harness version (`version` entry field / `cli_version`). */
   harnessVersion: string | null;

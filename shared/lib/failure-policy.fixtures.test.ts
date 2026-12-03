@@ -25,6 +25,18 @@ interface Fixture {
 }
 
 const HISTORICAL_FIXTURES: Fixture[] = [
+  {
+    name: 'HOK-3548: Claude Code environment key prompt',
+    evidence: { stage: 'coding', detail: 'Detected a custom API key in your environment. Do you want to use this API key?' },
+    expectedClass: 'terminal',
+    expectedKind: 'claude-auth-environment-error',
+  },
+  {
+    name: 'HOK-3548: Claude Code empty API balance',
+    evidence: { stage: 'coding', detail: 'Credit balance too low' },
+    expectedClass: 'terminal',
+    expectedKind: 'claude-auth-environment-error',
+  },
   // ── Native stage hook details (monitor `Native <stage> failed (...)`) ──
   {
     name: 'provider context overflow (400 maximum context length)',

@@ -238,6 +238,17 @@ test('a retryable failure with budget left retries the stage', () => {
   assert.equal(d.retryBucket, 'stage-failure-coding');
 });
 
+test('current completion supersedes a Claude auth failure while a replacement run is fenced', () => {
+  const failure = { decision: classifyFailure({stage: 'coding', detail: 'Credit balance is too low'}), retry: 'proceed' as const };
+  const current = snapshot({ stageResult: {kind: 'valid', status: 'completed'}, failure });
+  assert.equal(decideTaskRecovery(current).action, 'consume-advance');
+  assert.equal(decideTaskRecovery(snapshot({
+    ...current,
+    attempt: {currentRunId: 'replacement', controlRunId: 'old'},
+  })).action, 'reject-stale-control');
+  assert.equal(decideTaskRecovery(snapshot({stageResult: {kind: 'failed'}, failure})).action, 'escalate');
+});
+
 test('a retryable failure in backoff waits', () => {
   const d = decideTaskRecovery(snapshot({ stageResult: { kind: 'failed' }, failure: retryableFailure('backoff') }));
   assert.equal(d.action, 'wait');
@@ -348,6 +359,17 @@ test('a settled agent at a recognised blocking prompt escalates once', () => {
   const d = decideTaskRecovery(snapshot({ stageResult: { kind: 'running' }, disposition }));
   assert.equal(d.action, 'escalate');
   assert.equal(d.escalationBasis?.kind, 'operator-decision');
+});
+
+test('Claude custom-key prompt shares the terminal auth environment decision', () => {
+  const disposition: RecoveryDisposition = {
+    kind: 'settled', reason: 'blocking-prompt:claude_first_run_api_key', evidenceConfidence: 'high', waitingOn: null,
+    blockingPrompt: {id: 'claude_first_run_api_key', detail: 'Detected a custom API key in your environment'},
+  };
+  const result = decideTaskRecovery(snapshot({stageResult: {kind: 'running'}, disposition}));
+  assert.equal(result.action, 'escalate');
+  assert.equal(result.escalationBasis?.kind, 'policy-terminal');
+  assert.equal(result.retryBucket, undefined);
 });
 
 // ── claim seam ─────────────────────────────────────────────────────────────────

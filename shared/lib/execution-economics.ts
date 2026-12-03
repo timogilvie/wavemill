@@ -344,6 +344,7 @@ function normalizeSession(
 
   return {
     sessionId: session.sessionId,
+    ...(owner?.authSource ? { authSource: owner.authSource } : {}),
     rootSessionId: null,
     harnessVersion,
     triggerSource: {
