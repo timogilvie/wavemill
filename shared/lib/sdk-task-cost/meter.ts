@@ -28,7 +28,6 @@
 
 import { dirname } from 'node:path';
 import type { IngestUsageInput } from '@hokusai/costs';
-import { resolveCodexLaunchNonces } from '../codex-rollout-resolver.ts';
 import { errorMessage } from '../error-utils.ts';
 import { getEffectiveRegistry, resolveModelRegistryKey } from '../model-registry.ts';
 import {
@@ -40,7 +39,7 @@ import type { PricingTable } from '../pricing/model-pricing.ts';
 import type { OpenRouterGenerationCost } from '../pricing/openrouter-exact-pricing.ts';
 import { NativeSessionAdapter, nativeSessionObservations, nativeTurnUsage, resolveClaudeProjectsDirsFor, resolveCodexSessionRoots, type NativeSessionUsageRecord } from '../session-adapters.ts';
 import {
-  appendSessionRefResolution,
+  resolvePendingOwnershipRows,
   exactRows,
   groupByExecutionStage,
   groupByKind,
@@ -135,30 +134,6 @@ const defaultLoadMeasure = async (): Promise<MeasureModule & PriceOverrideModule
   return { ...measure, ...overrides };
 };
 
-/**
- * Resolve pending Codex refs from their rollouts and record each resolution
- * once in the record it was read from.
- */
-function resolvePendingRefs(
-  rows: SessionOwnershipRow[],
-  recordFile: string | undefined,
-  codexRoots: readonly string[],
-  logger: Pick<Console, 'warn'>,
-): SessionOwnershipRow[] {
-  const resolved = resolveCodexLaunchNonces(rows, codexRoots);
-  if (resolved.size === 0) return rows;
-  if (recordFile) {
-    for (const [pendingRef, threadId] of resolved) {
-      try {
-        appendSessionRefResolution(dirname(recordFile), pendingRef, threadId);
-      } catch (error) {
-        logger.warn(`session ownership: codex resolution not recorded — ${errorMessage(error)}`);
-      }
-    }
-  }
-  return rows.map((row) => resolved.has(row.sessionRef) ? { ...row, sessionRef: resolved.get(row.sessionRef)! } : row);
-}
-
 function ownedNativeSessions(input: MeterWorkflowCostInput, rows: readonly SessionOwnershipRow[], recordFile?: string): NativeSessionUsageRecord[] {
   const refs = new Set(rows.filter((row) => row.harness === 'native').map((row) => row.sessionRef));
   if (refs.size === 0) return [];
@@ -238,21 +213,20 @@ export async function meterWorkflowCost(input: MeterWorkflowCostInput): Promise<
   const codexRoots = [...(input.roots?.codex ?? resolveCodexSessionRoots(input.repoDir, input.issueId))];
   try {
     if (input.ownership) {
-      owned = [...input.ownership];
+      owned = resolvePendingOwnershipRows([...input.ownership], undefined, codexRoots, logger);
     } else {
       const located = locateLaunchHistory({
         repoDir: input.repoDir,
         issueId: input.issueId,
         slug: input.slug,
         worktreePath: input.worktreePath,
-      });
+      }, codexRoots);
       owned = located.rows;
       recordFile = located.files[0];
       if (located.malformedLines > 0) {
         logger.warn(`${input.label}: session ownership — skipped ${located.malformedLines} malformed line(s)`);
       }
     }
-    owned = resolvePendingRefs(owned, recordFile, codexRoots, logger);
   } catch (error) {
     const message = errorMessage(error);
     logger.warn(`${input.label}: session ownership unreadable — ${message}`);

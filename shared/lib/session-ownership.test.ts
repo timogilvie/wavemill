@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
@@ -27,6 +27,7 @@ import {
   readLatestStageLaunch,
   readLaunchHistory,
   readOwnershipRows,
+  readResolvedOwnershipRows,
   recordLaunch,
   rowsForStage,
   stageForKind,
@@ -116,6 +117,18 @@ describe('session-ownership record (HOK-3328)', () => {
     const rows = readOwnershipRows(dir);
     assert.equal(rows[0].sessionRef, '019a0000-thread');
     assert.equal(exactRows(rows).length, 1);
+  });
+
+  it('resolves a rollout nonce once for every ownership reader', () => {
+    const dir = tempDir();
+    const root = tempDir('codex-rollout-');
+    const fixture = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'tests', 'fixtures', 'incident-replay', 'real', 'hok3554-executed-model-two-answers');
+    copyFileSync(join(fixture, 'ownership.jsonl'), join(dir, SESSION_OWNERSHIP_FILE));
+    copyFileSync(join(fixture, 'rollout-2026-12-03-thread-1.jsonl'), join(root, 'rollout-2026-12-03-thread-1.jsonl'));
+    assert.equal(readResolvedOwnershipRows(dir, [root])[0].sessionRef, 'thread-1');
+    assert.equal(readResolvedOwnershipRows(dir, [root])[0].sessionRef, 'thread-1');
+    const lines = readFileSync(join(dir, SESSION_OWNERSHIP_FILE), 'utf8').trim().split('\n');
+    assert.equal(lines.filter(line => JSON.parse(line).type === 'resolution').length, 1);
   });
 
   // protects: post-reap evals finding no ownership (the HOK-3114 "no stage results" shape)

@@ -26,6 +26,7 @@ const { meterWorkflowCost } = await load('sdk-task-cost/meter.ts');
 const { toHokusaiSubmission } = await load('hokusai-schema.ts');
 const { buildHokusaiV4Projection } = await load('hokusai-submission-trigger.ts');
 const { buildTechnicalTaskRouterRowV4 } = await load('hokusai-contribution-builder.ts');
+const { readStageResultSync } = await load('stage-result.ts');
 const records = [];
 for (const file of readdirSync(root, { recursive: true })) {
   if (!/\.jsonl?$/.test(file)) continue;
@@ -51,6 +52,14 @@ for (const record of records.filter(row => row.nativeProviderExecutions?.length)
   assert.ok(nativeStages.length);
   assert.ok(nativeStages.every(stage => stage.provider_executions?.length));
   assert.ok(nativeStages.every(stage => stage.provider_executions.every(turn => stage.task_cost.session_ids.includes(turn.sessionRef))));
+  const artifactDir = join(repoDir, '.wavemill/evals/artifacts', evalTaskStateKey(record.issueId, record.challengeSide));
+  for (const stage of nativeStages.filter(entry => ['planning', 'coding', 'review'].includes(entry.stage))) {
+    const frozen = readStageResultSync(artifactDir, stage.stage);
+    assert.ok(frozen, `missing archived ${stage.stage} result`);
+    assert.equal(stage.executed_model, frozen.executedModel);
+    assert.equal(stage.model_evidence, 'provider_response');
+    assert.equal(frozen.executionEvidence?.status, 'direct');
+  }
   exported++;
 }
 assert.ok(exported, 'settled native arm never reached the canonical contribution contract');

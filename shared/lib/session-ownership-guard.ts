@@ -33,6 +33,13 @@ export const SESSION_OWNERSHIP_GUARD: GuardSpec = {
   ],
   patterns: [
     {
+      name: 'private-codex-nonce-resolution',
+      description: 'resolve Codex launch nonces only through the session-ownership reader',
+      lang: 'ts',
+      re: /\bresolveCodexLaunchNonces\s*\(/,
+      excludePaths: ['shared/lib/codex-rollout-resolver.ts'],
+    },
+    {
       name: 'inline-attempt-ref',
       description: 'construct attempt references through projectTaskAttemptRef',
       lang: 'ts',

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { after, beforeEach, describe, it, mock } from 'node:test';
 import { contributionV4Fixtures } from '@hokusai/core';
 import { clearConfigCache } from './config.ts';
@@ -57,7 +59,7 @@ function makeMeteredCost(
 }
 
 /**
- * Stub `resolveStageExecutedModel` so tests that only care about the
+ * Stub the frozen stage result so tests that only care about the
  * projection's feature-outcome diagnostic fields never have to put a real
  * `.coding-complete` artifact on disk.
  */
@@ -65,10 +67,9 @@ function stubExecutedModelResolver(): void {
   // Matches `makeMeteredCost` and `makeRoutingDecision` so the v4 validator's
   // "last coding stage's executed_model must equal selected_models.coder"
   // rule holds.
-  mock.method(hokusaiSubmissionTriggerDeps, 'resolveStageExecutedModel', () => ({
+  mock.method(hokusaiSubmissionTriggerDeps, 'readStageResultSync', () => ({
     executedModel: 'gpt-5.4',
-    evidenceStatus: 'direct' as const,
-    evidenceSource: 'session-stream' as const,
+    executionEvidence: { status: 'direct' as const, source: 'session-stream' as const },
   }));
   mock.method(hokusaiSubmissionTriggerDeps, 'resolveRepairStageExecutedModel', () => ({
     executedModel: 'gpt-5.4',
@@ -827,12 +828,11 @@ function meteredWith(owned: SessionOwnershipRow[], summariesByStage: Array<[Exec
   };
 }
 
-/** Stage results name these executed models; the resolver reads them per stage. */
+/** Stage results name these executed models; submission projects them per stage. */
 function stubStageResults(models: Partial<Record<'planning' | 'coding' | 'review', string>>): void {
-  mock.method(hokusaiSubmissionTriggerDeps, 'resolveStageExecutedModel', (input: { stage: 'planning' | 'coding' | 'review' }) => ({
-    executedModel: models[input.stage] ?? null,
-    evidenceStatus: 'direct' as const,
-    evidenceSource: 'session-stream' as const,
+  mock.method(hokusaiSubmissionTriggerDeps, 'readStageResultSync', (_featureDir: string, stage: 'planning' | 'coding' | 'review') => ({
+    executedModel: models[stage] ?? null,
+    executionEvidence: { status: 'direct' as const, source: 'session-stream' as const },
   }));
 }
 
@@ -854,6 +854,62 @@ function routedRecord(overrides: Partial<EvalRecord>, coder: string, reviewer = 
 }
 
 describe('HOK-3415 acceptance: v4 rows from the producer', () => {
+  it('reads the incident stage-result artifact instead of the launch model', async () => {
+    const { repoDir, configDir } = makeRepo(true);
+    const featureDir = makeTempDir('hok3554-stage-result-');
+    const fixture = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'tests', 'fixtures', 'incident-replay', 'real', 'hok3554-executed-model-two-answers');
+    copyFileSync(join(fixture, 'coding-result.json'), join(featureDir, '.coding-result.json'));
+    mock.restoreAll();
+    mock.method(hokusaiSubmissionTriggerDeps, 'drainContributionQueue', async () => ({}));
+    const result = await triggerHokusaiSubmission(routedRecord({ id: 'stage-result-replay' }, 'gpt-5.4'), {
+      repoDir, configDir, featureDir, meteredCost: makeMeteredCost({ model: 'requested-model', harness: 'codex' }),
+    });
+    assert.equal(result.status, 'enqueued', JSON.stringify(result));
+    const coding = queuedRows(repoDir)[0].stage_executions.find((entry: { stage: string }) => entry.stage === 'coding');
+    assert.equal(coding.executed_model, 'gpt-5.4');
+    assert.equal(coding.model_evidence, 'session_telemetry');
+  });
+
+  it('projects the frozen coding result, including intended-only and contradicted evidence', async () => {
+    const { repoDir, configDir } = makeRepo(true);
+    mock.method(hokusaiSubmissionTriggerDeps, 'drainContributionQueue', async () => ({}));
+    mock.method(hokusaiSubmissionTriggerDeps, 'readStageResultSync', () => ({
+      executedModel: null, intendedModel: 'gpt-5.4', executionEvidence: { status: 'missing', source: 'unknown' },
+    }));
+    const record = routedRecord({ id: 'intended-only' }, 'gpt-5.4');
+    const result = await triggerHokusaiSubmission(record, {
+      repoDir, configDir, meteredCost: makeMeteredCost({ model: 'different-launch-model' }),
+    });
+    assert.equal(result.status, 'enqueued', JSON.stringify(result));
+    const coding = queuedRows(repoDir)[0].stage_executions.find((entry: { stage: string }) => entry.stage === 'coding');
+    assert.equal(coding.executed_model, 'gpt-5.4');
+    assert.equal(coding.model_evidence, 'requested_only');
+
+    mock.method(hokusaiSubmissionTriggerDeps, 'readStageResultSync', () => ({
+      executedModel: 'gpt-5.4', intendedModel: 'different-intent',
+      executionEvidence: { status: 'contradicted', source: 'provider-response' },
+    }));
+    const secondRepo = makeRepo(true);
+    const contradicted = await triggerHokusaiSubmission(routedRecord({ id: 'contradicted' }, 'gpt-5.4'), {
+      repoDir: secondRepo.repoDir, configDir: secondRepo.configDir, meteredCost: makeMeteredCost(),
+    });
+    assert.equal(contradicted.status, 'enqueued', JSON.stringify(contradicted));
+    const second = queuedRows(secondRepo.repoDir)[0].stage_executions.find((entry: { stage: string }) => entry.stage === 'coding');
+    assert.equal(second.executed_model, 'gpt-5.4');
+    assert.equal(second.model_evidence, 'requested_only');
+  });
+
+  it('omits a main-stage entry when its result has no executed or intended model', async () => {
+    const { repoDir, configDir } = makeRepo(true);
+    mock.method(hokusaiSubmissionTriggerDeps, 'readStageResultSync', () => ({
+      executedModel: null, intendedModel: null, executionEvidence: { status: 'missing', source: 'unknown' },
+    }));
+    const result = await triggerHokusaiSubmission(routedRecord({ id: 'no-model' }, 'gpt-5.4'), {
+      repoDir, configDir, meteredCost: makeMeteredCost({ model: 'launch-only' }),
+    });
+    assert.equal(result.status, 'not_eligible');
+  });
+
   // protects: a challenge pair whose two v4 rows do not share one valid
   // comparison group (raw issue-id pair ids fail the contract and leak the id).
   it('a challenge pair produces two rows with one minted comparison_group and the stage results\' models', async () => {

@@ -45,10 +45,9 @@ import {
 import {
   isRepairStageKind,
   resolveRepairStageExecutedModel,
-  resolveStageExecutedModel,
   type ExecutedModelEvidenceSource,
-  type ExecutedModelEvidenceStatus,
 } from './executed-model-resolver.ts';
+import { readStageResultSync, type StageExecutionEvidenceStatus } from './stage-result.ts';
 import {
   groupByExecutionStage,
   groupByHarness,
@@ -126,7 +125,7 @@ export const hokusaiSubmissionTriggerDeps = {
   drainContributionQueue,
   meterWorkflowCost,
   locateOwnershipRows,
-  resolveStageExecutedModel,
+  readStageResultSync,
   resolveRepairStageExecutedModel,
 };
 
@@ -167,7 +166,7 @@ const CHALLENGE_STAGE_TO_ROLE: Partial<Record<EvalRecordChallengeStage, RouteRol
  * invariant that a repair stage has no independent execution record to verify.
  */
 function toModelEvidence(
-  evidenceStatus: ExecutedModelEvidenceStatus,
+  evidenceStatus: StageExecutionEvidenceStatus,
   evidenceSource: ExecutedModelEvidenceSource | 'launch-record' | 'unknown',
 ): ModelEvidence {
   if (evidenceStatus !== 'direct') return 'requested_only';
@@ -213,9 +212,6 @@ function stageExecutionsForStage(
     rows: SessionOwnershipRow[];
     summariesByStage: Map<ExecutionStage, TaskCostSummaryV1[]>;
     featureDir: string;
-    worktreePath: string;
-    branchName: string;
-    repoDir: string;
   },
 ): ResolvedStageExecution[] {
   const { stage, rows } = input;
@@ -228,9 +224,6 @@ function stageExecutionsForStage(
       stage,
       rows: harnessRows,
       featureDir: input.featureDir,
-      worktreePath: input.worktreePath,
-      branchName: input.branchName,
-      repoDir: input.repoDir,
     });
     if (!resolved.executedModel) {
       // No model could be established at all — skip the entry so the row
@@ -266,7 +259,7 @@ function pickSummariesForHarness(
 
 interface ResolvedStageModel {
   executedModel: string | null;
-  evidenceStatus: ExecutedModelEvidenceStatus;
+  evidenceStatus: StageExecutionEvidenceStatus;
   evidenceSource: ExecutedModelEvidenceSource | 'launch-record' | 'unknown';
 }
 
@@ -274,12 +267,7 @@ function resolveExecutedModelForStage(input: {
   stage: ExecutionStage;
   rows: SessionOwnershipRow[];
   featureDir: string;
-  worktreePath: string;
-  branchName: string;
-  repoDir: string;
 }): ResolvedStageModel {
-  const fallbackModel = latestLaunchModel(input.rows);
-
   if (isRepairStageKind(input.stage)) {
     const repair = hokusaiSubmissionTriggerDeps.resolveRepairStageExecutedModel({
       featureDir: input.featureDir,
@@ -287,32 +275,20 @@ function resolveExecutedModelForStage(input: {
       ownership: input.rows,
     });
     return {
-      executedModel: repair.executedModel ?? fallbackModel,
+      executedModel: repair.executedModel,
       evidenceStatus: repair.evidenceStatus,
       evidenceSource: repair.evidenceSource,
     };
   }
 
-  const resolved = hokusaiSubmissionTriggerDeps.resolveStageExecutedModel({
-    featureDir: input.featureDir,
-    stage: input.stage,
-    worktreePath: input.worktreePath,
-    branchName: input.branchName,
-    repoDir: input.repoDir,
-  });
+  const resolved = hokusaiSubmissionTriggerDeps.readStageResultSync(input.featureDir, input.stage);
   return {
-    executedModel: resolved.executedModel ?? fallbackModel,
-    evidenceStatus: resolved.evidenceStatus,
-    evidenceSource: resolved.evidenceSource as ResolvedStageModel['evidenceSource'],
+    executedModel: resolved?.executedModel || resolved?.intendedModel || null,
+    evidenceStatus: resolved?.executedModel ? (resolved.executionEvidence?.status ?? 'missing') : 'missing',
+    evidenceSource: resolved?.executedModel
+      ? (resolved.executionEvidence?.source ?? 'unknown') as ResolvedStageModel['evidenceSource']
+      : 'unknown',
   };
-}
-
-function latestLaunchModel(rows: readonly SessionOwnershipRow[]): string | null {
-  if (rows.length === 0) return null;
-  const latest = rows.reduce((max, row) => (
-    Date.parse(row.launchedAt) > Date.parse(max.launchedAt) ? row : max
-  ));
-  return latest.model || null;
 }
 
 /**
@@ -342,9 +318,6 @@ export function buildHokusaiV4Projection(
       rows,
       summariesByStage,
       featureDir,
-      worktreePath: options.worktreePath ?? options.repoDir,
-      branchName: options.branchName ?? '',
-      repoDir: options.repoDir,
     });
     for (const entry of entries) {
       const sessionIds = new Set(entry.summaries.flatMap(summary => summary.session_ids));
@@ -398,7 +371,7 @@ export function buildHokusaiV4Projection(
     allowedModels,
     availableModels,
     // Model selection in the contribution is the executed route. The stage
-    // entries already carry the canonical resolver's evidence; route provenance
+    // entries carry the frozen stage result's evidence; route provenance
     // separately retains Hokusai's recommendation and measured overrides.
     selectedModels: {
       planner: stageExecutions.filter(e => e.stage === 'planning').at(-1)?.executedModel ?? submission.route_taken.planner_model,

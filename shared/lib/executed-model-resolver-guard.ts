@@ -27,6 +27,20 @@ export const EXECUTED_MODEL_RESOLVER_GUARD: GuardSpec = {
   allowlistFile: 'tools/executed-model-resolver-allowlist.txt',
   patterns: [
     {
+      name: 'submission-re-resolves-main-stage',
+      description: 'Hokusai submission reads the frozen main-stage result',
+      lang: 'ts',
+      re: /\bresolveStageExecutedModel\s*\(/,
+      scopedPaths: ['shared/lib/hokusai-submission-trigger.ts'],
+    },
+    {
+      name: 'submission-reads-launch-model',
+      description: 'Hokusai submission may fall back only to stage-result intendedModel',
+      lang: 'ts',
+      re: /\blatestLaunchModel\b|\.model\b/,
+      scopedPaths: ['shared/lib/hokusai-submission-trigger.ts'],
+    },
+    {
       name: 'shell-invokes-retired-resolver-tool',
       description: 'Shell no longer runs resolve-executed-model.ts; the CLI write path resolves in-process (HOK-3369).',
       lang: 'sh',

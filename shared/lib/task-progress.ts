@@ -79,9 +79,8 @@ import {
   readLatestStageLaunch,
   type OwnershipKind,
   type OwnershipStage,
-  type SessionOwnershipRow,
 } from './session-ownership.ts';
-import { codexSessionsRoot, resolveCodexLaunchNonces } from './codex-rollout-resolver.ts';
+import { codexSessionsRoot } from './codex-rollout-resolver.ts';
 import { resolveProjectsDirs } from './wavemill-session-paths.ts';
 import { termIsDead } from './terminal-backend.ts';
 import type { TaskRecord } from './workflow-state.ts';
@@ -1522,28 +1521,6 @@ export function readOwnedStageLaunch(stateDir: string, stage: StageAgentStage): 
   };
 }
 
-/** Resolve the pending nonce of a Codex row to a real thread id, or return null. */
-function resolveCodexSessionRef(launch: OwnedStageLaunch): string | null {
-  if (!isPendingSessionRef(launch.sessionRef)) return launch.sessionRef;
-  // Build a minimal row for the resolver (same shape it takes).
-  const minimalRow: SessionOwnershipRow = {
-    sessionRef: launch.sessionRef,
-    harness: 'codex',
-    kind: launch.kind,
-    model: '',
-    launchedAt: launch.launchedAt,
-    attemptId: launch.attemptId,
-    ...(launch.cwd ? { cwd: launch.cwd } : {}),
-    ...(launch.stage ? { stage: launch.stage } : {}),
-  };
-  try {
-    const resolved = resolveCodexLaunchNonces([minimalRow]);
-    return resolved.get(launch.sessionRef) ?? null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Candidate transcript paths for a launch. For Claude Code, the path depends
  * on the cwd slug plus the sessionRef; for Codex, the rollout is named by
@@ -1560,8 +1537,8 @@ export function resolveOwnedSessionTranscriptPath(launch: OwnedStageLaunch): str
     return null;
   }
   // codex
-  const threadId = resolveCodexSessionRef(launch);
-  if (!threadId) return null;
+  if (isPendingSessionRef(launch.sessionRef)) return null;
+  const threadId = launch.sessionRef;
   const root = codexSessionsRoot();
   if (!existsSync(root)) return null;
   // Rollout name: `rollout-<date>-<threadId>.jsonl`, nested by year/month/day.

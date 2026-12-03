@@ -22,7 +22,7 @@ import { extractOwnedSessionUsageRows } from './sdk-task-cost/measure.ts';
 import {
   latestStageLaunch,
   readLatestStageLaunch,
-  readOwnershipRows,
+  readResolvedOwnershipRows,
   rowsForStage,
   type OwnershipKind,
   type OwnershipStage,
@@ -295,9 +295,9 @@ function selectHarness(
   return null;
 }
 
-function readOwnershipRowsSafe(stateDir: string): SessionOwnershipRow[] {
+function readOwnershipRowsSafe(stateDir: string, repoDir?: string): SessionOwnershipRow[] {
   try {
-    return readOwnershipRows(stateDir);
+    return readResolvedOwnershipRows(stateDir, resolveCodexSessionRoots(repoDir, undefined, stateDir));
   } catch {
     return [];
   }
@@ -313,7 +313,7 @@ function readOwnershipRowsSafe(stateDir: string): SessionOwnershipRow[] {
 export function resolveStageExecutedModel(
   input: ResolveStageExecutedModelInput,
 ): ResolvedStageExecutedModel {
-  const ownership = readOwnershipRowsSafe(input.featureDir);
+  const ownership = readOwnershipRowsSafe(input.featureDir, input.repoDir);
   const harness = selectHarness(ownership, input.stage, input.agentHint);
 
   if (harness === 'native') {

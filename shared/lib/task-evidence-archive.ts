@@ -9,8 +9,7 @@ import {
   type ArchivedEvidenceFile, type TaskEvidenceManifest,
 } from './task-artifact-lookup.ts';
 import { discoverOwnedSessionEvidence, resolveCodexSessionRoots } from './session-adapters.ts';
-import { appendSessionRefResolution, readOwnershipFiles, SESSION_OWNERSHIP_FILE } from './session-ownership.ts';
-import { resolveCodexLaunchNonces } from './codex-rollout-resolver.ts';
+import { readResolvedOwnershipFiles, SESSION_OWNERSHIP_FILE } from './session-ownership.ts';
 import { appendTraceEventSync, loadTraceContext } from './trace-event.ts';
 
 export interface ArchiveTaskEvidenceInput { issueId: string; slug: string; repoDir: string; worktreeDir: string }
@@ -45,11 +44,7 @@ export function archiveTaskEvidence(input: ArchiveTaskEvidenceInput, logger: Pic
   if (!featureDir) return inventory;
   // Resolve through the existing nonce contract, before freezing ownership.
   const ownershipFile = join(featureDir, SESSION_OWNERSHIP_FILE);
-  let ownership = readOwnershipFiles([ownershipFile]);
-  for (const [pending, exact] of resolveCodexLaunchNonces(ownership.rows, resolveCodexSessionRoots(input.repoDir, input.issueId))) {
-    appendSessionRefResolution(featureDir, pending, exact);
-  }
-  ownership = readOwnershipFiles([ownershipFile]);
+  const ownership = readResolvedOwnershipFiles([ownershipFile], resolveCodexSessionRoots(input.repoDir, input.issueId), logger);
   if (ownership.malformedLines) logger.warn(`Archive ownership contains ${ownership.malformedLines} malformed line(s); retained as evidence`);
   const sources = discoverOwnedSessionEvidence(ownership.rows, {
     repoDir: input.repoDir, worktreePath: input.worktreeDir, issueId: input.issueId,

@@ -35,7 +35,8 @@
 
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { resolveCodexLaunchNonces } from './codex-rollout-resolver.ts';
 import { mintStageAttemptId, projectTaskAttemptRef } from './attempt-identity.ts';
 import { validateTaskAttemptRef, type TaskAttemptRef } from './sdk-task-cost/contract.ts';
 import { readWorkflowState } from './workflow-state.ts';
@@ -498,7 +499,7 @@ export function readLatestStageLaunch(
   stage: ExecutionStage,
   query: StageLaunchQuery = {},
 ): SessionOwnershipRow | null {
-  return latestStageLaunch(readLaunchHistory([join(stateDir, SESSION_OWNERSHIP_FILE)]).rows, stage, query);
+  return latestStageLaunch(readResolvedOwnershipRows(stateDir), stage, query);
 }
 
 /**
@@ -507,6 +508,46 @@ export function readLatestStageLaunch(
  */
 export function readOwnershipFiles(files: readonly string[]): OwnershipReadResult {
   return readLaunchHistory(files);
+}
+
+/** Read ownership and persist any rollout-proven Codex refs once. */
+export function readResolvedOwnershipFiles(
+  files: readonly string[],
+  codexRoots?: readonly string[],
+  logger: Pick<Console, 'warn'> = console,
+): OwnershipReadResult {
+  const result = readOwnershipFiles(files);
+  const rows = resolvePendingOwnershipRows(result.rows, files.find(file => existsSync(file)), codexRoots, logger);
+  return { ...result, rows };
+}
+
+/** Resolve pending refs for an already-read projection, persisting when owned by a file. */
+export function resolvePendingOwnershipRows(
+  rows: SessionOwnershipRow[],
+  recordFile?: string,
+  codexRoots?: readonly string[],
+  logger: Pick<Console, 'warn'> = console,
+): SessionOwnershipRow[] {
+  const pending = rows.filter(row => isPendingSessionRef(row.sessionRef));
+  if (pending.length === 0) return rows;
+  let resolutions: Map<string, string>;
+  try { resolutions = resolveCodexLaunchNonces(pending, codexRoots); }
+  catch (error) {
+    logger.warn(`session ownership: codex resolution failed — ${String(error)}`);
+    return rows;
+  }
+  if (resolutions.size === 0) return rows;
+  for (const [pendingRef, sessionRef] of resolutions) {
+    if (!recordFile) continue;
+    try { appendSessionRefResolution(dirname(recordFile), pendingRef, sessionRef); }
+    catch (error) { logger.warn(`session ownership: codex resolution not recorded — ${String(error)}`); }
+  }
+  return rows.map(row => resolutions.has(row.sessionRef)
+    ? { ...row, sessionRef: resolutions.get(row.sessionRef)! } : row);
+}
+
+export function readResolvedOwnershipRows(stateDir: string, codexRoots?: readonly string[]): SessionOwnershipRow[] {
+  return readResolvedOwnershipFiles([join(stateDir, SESSION_OWNERSHIP_FILE)], codexRoots).rows;
 }
 
 /** Rows recorded in one state directory. */
@@ -543,12 +584,12 @@ export function ownershipFileCandidates(input: LocateOwnershipInput): string[] {
 /** The task's owned sessions, from whichever live/archive copies exist. */
 export function locateOwnershipRows(input: LocateOwnershipInput): OwnershipReadResult & { files: string[] } {
   const files = ownershipFileCandidates(input).filter((file) => existsSync(file));
-  return { ...readOwnershipFiles(files), files };
+  return { ...readResolvedOwnershipFiles(files), files };
 }
 
-export function locateLaunchHistory(input: LocateOwnershipInput): OwnershipReadResult & { files: string[] } {
+export function locateLaunchHistory(input: LocateOwnershipInput, codexRoots?: readonly string[]): OwnershipReadResult & { files: string[] } {
   const files = ownershipFileCandidates(input).filter(file => existsSync(file));
-  return { ...readLaunchHistory(files), files };
+  return { ...readResolvedOwnershipFiles(files, codexRoots), files };
 }
 
 // ────────────────────────────────────────────────────────────────
