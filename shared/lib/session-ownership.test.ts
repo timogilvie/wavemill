@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
@@ -27,7 +27,9 @@ import {
   readLatestStageLaunch,
   readLaunchHistory,
   readOwnershipRows,
+  readOwnershipRowsResolved,
   recordLaunch,
+  resolveOwnershipPendingRefs,
   rowsForStage,
   stageForKind,
   type SessionOwnershipRow,
@@ -191,6 +193,58 @@ describe('session-ownership record (HOK-3328)', () => {
     assert.equal(extractLaunchNonce(`${launchNonceLine(nonce)}\nDo the work`), nonce);
     assert.equal(extractLaunchNonce('no marker'), null);
     assert.equal(buildAttemptId('helper:judge', null, new Date('2026-10-27T00:00:00Z')), 'helper:judge@nohead#1793059200');
+  });
+
+  // protects: four private resolvers (meter, archive, task progress, executed-model)
+  // drifting from each other and leaving a pending Codex ref uncosted / unattributed
+  it('HOK-3554 one resolved-ownership reader: resolves a pending ref and records it once', () => {
+    const dir = tempDir();
+    const codexRoot = join(tempDir(), 'sessions');
+    const nonce = 'c0dec0de-0000-4000-8000-0000000000ab';
+    const threadId = '019ac0de-5555-7abc-8def-0000000000ab';
+    appendOwnershipRow(dir, {
+      sessionRef: pendingSessionRef(nonce),
+      harness: 'codex',
+      kind: 'coding',
+      model: 'gpt-5.6-terra',
+      launchedAt: new Date(Date.now() - 60_000),
+      cwd: '/wt/slug',
+    });
+    mkdirSync(join(codexRoot, '2026', '12', '01'), { recursive: true });
+    writeFileSync(join(codexRoot, '2026', '12', '01', `rollout-2026-12-01T13-00-00-${threadId}.jsonl`), [
+      { type: 'session_meta', timestamp: new Date().toISOString(), payload: { id: threadId, cwd: '/wt/slug' } },
+      { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: `${launchNonceLine(nonce)}\nImplement it.` }] } },
+    ].map((line) => JSON.stringify(line)).join('\n') + '\n');
+    const first = readOwnershipRowsResolved(dir, [codexRoot]);
+    assert.deepEqual(first.rows.map((row) => row.sessionRef), [threadId], 'first read resolves and substitutes');
+    assert.equal(readOwnershipRows(dir)[0].sessionRef, threadId, 'resolution appended to the record');
+    const before = readFileSync(join(dir, SESSION_OWNERSHIP_FILE), 'utf8');
+    readOwnershipRowsResolved(dir, [codexRoot]);
+    assert.equal(readFileSync(join(dir, SESSION_OWNERSHIP_FILE), 'utf8'), before,
+      'second read appends no duplicate resolution');
+  });
+
+  // protects: a caller holding rows in memory (no state dir) still getting resolved refs
+  it('HOK-3554 resolveOwnershipPendingRefs resolves without recording when stateDir is empty', () => {
+    const codexRoot = join(tempDir(), 'sessions');
+    const nonce = 'f1f1f1f1-0000-4000-8000-00000000cccc';
+    const threadId = '019af111-2222-7abc-8def-00000000cccc';
+    mkdirSync(join(codexRoot, '2026', '12', '01'), { recursive: true });
+    writeFileSync(join(codexRoot, '2026', '12', '01', `rollout-2026-12-01T13-00-00-${threadId}.jsonl`), [
+      { type: 'session_meta', timestamp: new Date().toISOString(), payload: { id: threadId, cwd: '/wt' } },
+      { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: launchNonceLine(nonce) }] } },
+    ].map((line) => JSON.stringify(line)).join('\n') + '\n');
+    const row: SessionOwnershipRow = {
+      sessionRef: pendingSessionRef(nonce),
+      harness: 'codex',
+      kind: 'coding',
+      model: 'gpt-5.6-terra',
+      launchedAt: new Date(Date.now() - 1_000).toISOString(),
+      attemptId: 'coding@nohead#1',
+      cwd: '/wt',
+    };
+    const resolved = resolveOwnershipPendingRefs([row], '', [codexRoot], { warn: () => {} });
+    assert.equal(resolved[0].sessionRef, threadId);
   });
 });
 

@@ -69,6 +69,16 @@ export const SESSION_OWNERSHIP_GUARD: GuardSpec = {
       lang: 'ts',
       re: /\.reduce\([^;]*\btotal_cost_usd\b|\btotal_cost_usd\b[^;]*\+\s*\w+\.total_cost_usd\b/,
     },
+    {
+      name: 'external-codex-nonce-resolver',
+      description: 'only session-ownership.ts resolves Codex launch nonces (HOK-3554) — call resolveOwnershipPendingRefs / readOwnershipRowsResolved instead',
+      lang: 'ts',
+      re: /\bresolveCodexLaunchNonces\b/,
+      excludePaths: [
+        'shared/lib/session-ownership.ts',
+        'shared/lib/codex-rollout-resolver.ts',
+      ],
+    },
   ],
   remediation: [
     'Session ownership is written once, at launch: appendOwnershipRow()/recordLaunch() in',
