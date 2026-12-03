@@ -20,12 +20,19 @@
  * considered incomplete and the caller must retain the task rather than
  * reap it.
  *
+ * A retained arm is archived on every cleanup attempt, so a caller may ask to
+ * reuse the newest archive while the residue is unchanged (HOK-3538, see
+ * `reuseUnchanged`).
+ *
  * @module task-residue-archive
  */
 
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { millOwnedEntry } from './mill-owned-paths.ts';
 
 export interface ArchiveTaskResidueOptions {
   /** Task worktree path. */
@@ -40,6 +47,15 @@ export interface ArchiveTaskResidueOptions {
   baseBranch?: string;
   /** PR number if the task had one; empty for a PR-less arm. */
   prNumber?: string;
+  /**
+   * Return the newest archive instead of writing another one while the residue
+   * is unchanged. Mill-owned untracked files are ignored by that comparison:
+   * the mill rewrites its own markers on every pass. Only a caller that leaves
+   * those files to the mill-owned discard may set this. A caller that resets
+   * and cleans the whole worktree must not, because a reused archive can hold
+   * older copies of them.
+   */
+  reuseUnchanged?: boolean;
   /** `now` injection for deterministic tests. Defaults to `new Date().toISOString()`. */
   now?(): string;
   /**
@@ -56,7 +72,19 @@ export interface ArchiveTaskResidueResult {
   diffPath: string;
   bundlePath?: string;
   untrackedCount: number;
+  /** True when an existing archive already holds this residue. */
+  reused: boolean;
   failureReason?: string;
+}
+
+/** Identity of the residue an archive holds. Compared whole, never in part. */
+interface ResidueFingerprint {
+  version: 1;
+  head: string;
+  diffSha256: string;
+  untrackedSha256: string;
+  /** Commits only the local branch holds, i.e. what the bundle must cover. */
+  unpublishedSha256: string;
 }
 
 const MAX_UNTRACKED_FILES = 500;
@@ -104,6 +132,91 @@ function resolveBaseRefs(options: ArchiveTaskResidueOptions): string[] {
   return [`origin/${base}`, base];
 }
 
+function sha256(data: string | Buffer): string {
+  return createHash('sha256').update(data).digest('hex');
+}
+
+/** Digest of the task-owned files in `paths` under `root`; throws when one is unreadable. */
+function digestTaskFiles(root: string, paths: string[]): string {
+  const entries = paths.filter((path) => !millOwnedEntry(path)).sort().map((path) => {
+    const file = join(root, path);
+    const stats = statSync(file);
+    if (!stats.isFile() || stats.size > MAX_UNTRACKED_BYTES_PER_FILE) throw new Error(`not archivable: ${path}`);
+    return [path, (stats.mode & 0o111) !== 0, sha256(readFileSync(file))];
+  });
+  return sha256(JSON.stringify(entries));
+}
+
+function listUnpublishedCommits(options: ArchiveTaskResidueOptions, git: NonNullable<ArchiveTaskResidueOptions['git']>): string {
+  if (options.prNumber?.trim() || !options.branch) return '';
+  for (const base of resolveBaseRefs(options)) {
+    try {
+      git(['-C', options.repoDir, 'rev-parse', '--verify', `${base}^{commit}`], options.repoDir);
+    } catch {
+      continue;
+    }
+    return git(['-C', options.repoDir, 'rev-list', `${base}..${options.branch}`], options.repoDir);
+  }
+  throw new Error('no resolvable base');
+}
+
+/** Fingerprint the worktree as it is now; undefined when any input cannot be read. */
+function fingerprintResidue(options: ArchiveTaskResidueOptions, git: NonNullable<ArchiveTaskResidueOptions['git']>): ResidueFingerprint | undefined {
+  try {
+    const head = git(['-C', options.worktree, 'rev-parse', 'HEAD'], options.worktree).trim();
+    if (!head) return undefined;
+    return {
+      version: 1,
+      head,
+      diffSha256: sha256(git(['-C', options.worktree, 'diff', '--binary', 'HEAD'], options.worktree)),
+      untrackedSha256: digestTaskFiles(options.worktree, listUntrackedFiles(options.worktree, git)),
+      unpublishedSha256: sha256(listUnpublishedCommits(options, git)),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The newest archive, if it is complete and holds exactly the current residue.
+ * Older archives are never considered, and the archived bytes are re-checked
+ * against the recorded fingerprint, so a damaged archive is a miss.
+ */
+function findReusableArchive(options: ArchiveTaskResidueOptions, current: ResidueFingerprint): ArchiveTaskResidueResult | undefined {
+  const archivePath = findLatestResidueArchive(resolve(options.repoDir), options.issue);
+  if (!archivePath) return undefined;
+  try {
+    const index = JSON.parse(readFileSync(join(archivePath, 'index.json'), 'utf-8'));
+    const diffPath = join(archivePath, 'diff.patch');
+    const bundlePath = index.hasBundle ? join(archivePath, 'unpublished.bundle') : undefined;
+    const matches = isDeepStrictEqual(index.fingerprint, current)
+      && index.branch === (options.branch ?? '')
+      && index.baseBranch === (options.baseBranch ?? '')
+      && index.prNumber === (options.prNumber ?? '')
+      && sha256(readFileSync(diffPath)) === current.diffSha256
+      && digestTaskFiles(join(archivePath, 'untracked'), index.untrackedFiles) === current.untrackedSha256
+      && (!bundlePath || sha256(readFileSync(bundlePath)) === index.bundleSha256);
+    if (!matches) return undefined;
+    return { success: true, reused: true, archivePath, diffPath, bundlePath, untrackedCount: index.untrackedCount };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Create a new archive directory; a timestamp already taken gets a suffix that sorts after it. */
+function createArchiveDir(archiveRoot: string, stampDir: string): string {
+  mkdirSync(archiveRoot, { recursive: true });
+  for (let attempt = 0; ; attempt += 1) {
+    const path = join(archiveRoot, attempt === 0 ? stampDir : `${stampDir}-${String(attempt).padStart(3, '0')}`);
+    try {
+      mkdirSync(path);
+      return path;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+}
+
 /**
  * Archive a terminal task's worktree residue. Returns `{ success: true, ... }`
  * only when every step completed and the archive directory is on disk with
@@ -118,19 +231,25 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
   const timestamp = safeNow(options);
   const stampDir = sanitizeTimestamp(timestamp);
   const archiveRoot = resolve(options.repoDir, '.wavemill', 'evals', 'artifacts', options.issue, 'retired-arm-residue');
-  const archivePath = join(archiveRoot, stampDir);
-  const diffPath = join(archivePath, 'diff.patch');
-  const indexPath = join(archivePath, 'index.json');
+  let archivePath = join(archiveRoot, stampDir);
+  let diffPath = join(archivePath, 'diff.patch');
   const result: ArchiveTaskResidueResult = {
     success: false,
     archivePath,
     diffPath,
     untrackedCount: 0,
+    reused: false,
   };
 
   if (!options.worktree || !existsSync(options.worktree)) {
     result.failureReason = 'worktree_absent';
     return result;
+  }
+
+  const fingerprint = fingerprintResidue(options, git);
+  if (options.reuseUnchanged && fingerprint) {
+    const reusable = findReusableArchive(options, fingerprint);
+    if (reusable) return reusable;
   }
 
   // Capture diff and untracked list BEFORE creating the archive directory.
@@ -162,7 +281,10 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
   }
 
   try {
-    mkdirSync(archivePath, { recursive: true });
+    archivePath = createArchiveDir(archiveRoot, stampDir);
+    diffPath = join(archivePath, 'diff.patch');
+    result.archivePath = archivePath;
+    result.diffPath = diffPath;
   } catch (error) {
     result.failureReason = `archive_mkdir_failed:${(error as Error).message}`;
     return result;
@@ -253,6 +375,9 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
   } catch {
     localHead = '';
   }
+  // A worktree that changed during the capture may not match what was copied:
+  // without a fingerprint this archive is never reused.
+  const stableFingerprint = isDeepStrictEqual(fingerprint, fingerprintResidue(options, git)) ? fingerprint : undefined;
   const index = {
     schemaVersion: 1 as const,
     issue: options.issue,
@@ -267,11 +392,13 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
     untrackedCount: result.untrackedCount,
     bundlePath: bundleWritten ? relative(archivePath, bundlePath) : '',
     hasBundle: bundleWritten,
+    bundleSha256: bundleWritten ? sha256(readFileSync(bundlePath)) : '',
+    fingerprint: stableFingerprint,
     diffPath: relative(archivePath, diffPath),
     reason: hasPr ? 'retired-arm-residue' : 'pr-less-arm-residue',
   };
   try {
-    writeFileSync(indexPath, `${JSON.stringify(index, null, 2)}\n`, 'utf-8');
+    writeFileSync(join(archivePath, 'index.json'), `${JSON.stringify(index, null, 2)}\n`, 'utf-8');
   } catch (error) {
     result.failureReason = `archive_index_write_failed:${(error as Error).message}`;
     return result;

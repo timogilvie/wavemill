@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "unclassified_local_failure",
+  "incidents": [
+    "hok3538-pr1921-ci-job-141925908841-sanitized"
+  ],
+  "initialState": {
+    "task": {
+      "issue": "HOK-FIXTURE-3538_c",
+      "slug": "aborted-challenge-dirty-coding-output",
+      "phase": "aborted",
+      "status": "aborted"
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "unclassified_local_failure",
+    "severity": "medium",
+    "confidence": "high",
+    "summary": "A retained aborted challenge arm got a new residue archive on every cleanup attempt.",
+    "operatorAction": "Reuse the newest complete archive while the arm's residue is unchanged.",
+    "metadata": {
+      "task": "JRN-6_c",
+      "challengeRole": "challenger",
+      "cleanupAttempts": 4,
+      "archivesWritten": 4,
+      "retentionReason": "remote_missing_local_head"
+    }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "workflow_state",
+          "source": "PR #1921 CI job 141925908841, challenger-dirty-handoff-exhaustion journey",
+          "timestamp": "2026-11-30T14:43:36.219Z",
+          "redactedData": "HOK-FIXTURE-3538_c task residue archived at .wavemill/evals/artifacts/HOK-FIXTURE-3538_c/retired-arm-residue/2026-11-30T14-43-36-219Z; 14:43:37 aborted challenge cleanup deferred by physical step (remote_missing_local_head); next tick retries",
+          "key": "hok3538:archive:HOK-FIXTURE-3538_c"
+        }
+      ]
+    },
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "workflow_state",
+          "source": "PR #1921 CI job 141925908841, challenger-dirty-handoff-exhaustion journey",
+          "timestamp": "2026-11-30T14:43:58.570Z",
+          "redactedData": "HOK-FIXTURE-3538_c task residue archived at .wavemill/evals/artifacts/HOK-FIXTURE-3538_c/retired-arm-residue/2026-11-30T14-43-58-570Z; 14:43:59 aborted challenge cleanup deferred by physical step (remote_missing_local_head); next tick retries",
+          "key": "hok3538:archive:HOK-FIXTURE-3538_c"
+        }
+      ]
+    },
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "workflow_state",
+          "source": "PR #1921 CI job 141925908841, challenger-dirty-handoff-exhaustion journey",
+          "timestamp": "2026-11-30T14:44:03.646Z",
+          "redactedData": "HOK-FIXTURE-3538_c task residue archived at .wavemill/evals/artifacts/HOK-FIXTURE-3538_c/retired-arm-residue/2026-11-30T14-44-03-646Z; 14:44:04 aborted challenge cleanup deferred by physical step (remote_missing_local_head); next tick retries",
+          "key": "hok3538:archive:HOK-FIXTURE-3538_c"
+        }
+      ]
+    },
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "workflow_state",
+          "source": "PR #1921 CI job 141925908841, challenger-dirty-handoff-exhaustion journey",
+          "timestamp": "2026-11-30T14:44:32.986Z",
+          "redactedData": "HOK-FIXTURE-3538_c task residue archived at .wavemill/evals/artifacts/HOK-FIXTURE-3538_c/retired-arm-residue/2026-11-30T14-44-32-986Z; 14:44:34 aborted challenge cleanup deferred by physical step (remote_missing_local_head); next tick retries",
+          "key": "hok3538:archive:HOK-FIXTURE-3538_c"
+        }
+      ]
+    }
+  ],
+  "trailingAbsentCycles": 6,
+  "journey": "challenger-dirty-handoff-exhaustion",
+  "expected": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "unclassified_local_failure",
+    "occurrenceCount": 4,
+    "lifecycleWhilePresent": "active",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "not re-observed",
+    "recurrences": 0,
+    "cleanup": {
+      "attempts": 4,
+      "archives": 2
+    }
+  },
+  "source": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "unclassified_local_failure",
+    "severity": "medium",
+    "confidence": "high",
+    "recordedLifecycle": "resolved",
+    "recordedResolution": "auto_resolved",
+    "occurrenceCount": 4,
+    "firstObservedAt": "2026-11-30T14:43:36.219Z",
+    "lastObservedAt": "2026-11-30T14:44:32.986Z",
+    "stateSnapshot": null,
+    "convertedBy": "HOK-3538 sanitized PR #1921 CI log",
+    "observationsTruncated": false
+  },
+  "convergence": {
+    "mustMerge": true,
+    "maxTickCount": 15,
+    "tickIntervalSeconds": 30
+  }
+}

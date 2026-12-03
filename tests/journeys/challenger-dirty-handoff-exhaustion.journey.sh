@@ -271,6 +271,11 @@ journey_assert "the primary's row stayed reaped while the arm was decided" prima
 journey_assert "a refused archive push retains the arm" test -n "$(field "$CHALLENGER" slug)"
 journey_assert "a refused archive push keeps the worktree" test -d "$CHALLENGER_WT"
 
+# HOK-3538: many retained passes by now, but the arm's residue changed once
+# (the first pass released the dirt), so the archives stay at two.
+journey_assert "retained passes reuse the residue archive instead of adding one each" \
+  test "$(find "$(dirname "$RESIDUE_ARCHIVE")" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')" -le 2
+
 origin_accept_archive_push
 journey_wait_until "$ISSUE" 15 "challenger reaped after its reaped sibling" challenger_reaped
 journey_assert "the primary's reap is logged before the challenger's" \

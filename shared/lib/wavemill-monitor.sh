@@ -16342,14 +16342,6 @@ cleanup_aborted_challenge_arm() {
       log "debug" "$issue aborted cleanup verdict '${cleanup_decision_action:-none}'; skipping reap"
       return 0
       ;;
-    retain)
-      set_window_attention_state "$win" "needs-user"
-      local decision_marker="$feature_dir/${CLEANUP_DECISION_RESULT_MARKER:-.cleanup-decision.json}"
-      cleanup_hold_record "$feature_dir" "$issue" "$(cleanup_hold_head "$wt_dir")" "non-delivered residue" "head,operator-event,deadline" \
-        "$(jq -c '.detail' "$decision_marker" 2>/dev/null)" \
-        || log_warn "  $issue aborted challenge cleanup verdict 'retain' (non-delivered residue); keeping task state"
-      return 0
-      ;;
     reap) : ;;
     archive-and-reap) : ;;
     *)
@@ -16387,7 +16379,7 @@ cleanup_aborted_challenge_arm() {
   if [[ "$cleanup_decision_action" == "archive-and-reap" ]]; then
     if declare -F cleanup_archive_residue_step >/dev/null 2>&1; then
       CLEANUP_RESIDUE_ARCHIVE_PATH=""
-      if ! cleanup_archive_residue_step "$issue" "$wt_dir" "$task_branch" "$pr"; then
+      if ! cleanup_archive_residue_step "$issue" "$wt_dir" "$task_branch" "$pr" reuse-unchanged; then
         set_window_attention_state "$win" "needs-user"
         log_warn "  $issue aborted challenge cleanup could not archive residue; keeping task state"
         return 1
@@ -16460,9 +16452,7 @@ cleanup_aborted_challenge_arm() {
     # archive-and-reap may have released the captured dirt, while a PR-less
     # head still needs sibling-delivery authority.  Do not reuse that
     # pre-release decision on the next pass.
-    if declare -F marker_clear >/dev/null 2>&1; then
-      marker_clear "$feature_dir/${CLEANUP_DECISION_RESULT_MARKER:-.cleanup-decision.json}"
-    fi
+    cleanup_decision_mark_spent "$feature_dir" "$issue" "$(cleanup_hold_head "$wt_dir")" "$episode_outcome"
     log_warn "  $issue aborted challenge cleanup deferred by physical step (${episode_outcome}); next tick retries"
     return 1
   elif [[ "$cleanup_rc" -ne 0 ]] || cleanup_outcome_is_failed "$cleanup_outcome"; then

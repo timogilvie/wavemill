@@ -146,6 +146,24 @@ marker_write "$STATE_DIR/.cleanup-decision.json" --kind cleanup-decision --head 
   --expires-on "head,operator-event,remote" --reason "cleanup decision role=primary" --detail-json '{"action":"reap"}'
 assert_eq "a reap verdict is not a hold" "no" "$(held)"
 
+echo "=== HOK-3538: a spent cleanup verdict is never consumed twice at one head ==="
+new_fixture
+source "$REPO_DIR/shared/lib/monitor-async-jobs.sh"
+monitor_async_job_stat() { :; }
+monitor_async_job_running() { return 1; }
+monitor_async_job_launch() { echo launched >> "$TMP_DIR/decider.log"; }
+verdict() { cleanup_decision_launch_job "$STATE_DIR" "$ISSUE" aborted-arm "$STATE_DIR" "$WT" || true; }
+marker_write "$STATE_DIR/.cleanup-decision.json" --kind cleanup-decision --head "$HEAD_SHA" \
+  --expires-on "head,operator-event,remote" --detail-json '{"action":"archive-and-reap"}'
+reconcile
+assert_eq "an unspent verdict survives the tick and is consumed" "archive-and-reap" "$(verdict)"
+cleanup_decision_mark_spent "$STATE_DIR" "$ISSUE" "$HEAD_SHA" "remote_missing_local_head"
+assert_eq "spent: not consumed even before the reconciler runs" "" "$(verdict)"
+assert_eq "spent: a fresh decision is launched" "launched" "$(cat "$TMP_DIR/decider.log")"
+assert_eq "spent: does not hold the task" "no" "$(held)"
+reconcile
+assert_eq "spent: the reconciler expires it at the same head" "no" "$(exists "$STATE_DIR/.cleanup-decision.json")"
+
 echo "=== HOK-3168: substantive verdict supersedes same-head infra marker ==="
 new_fixture
 write_review completed "2026-10-06T21:10:00Z"

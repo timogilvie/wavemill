@@ -1170,6 +1170,17 @@ cleanup_hold_record() {
   log_warn "  $issue cleanup held (${reason}); keeping task state"
 }
 
+# cleanup_decision_mark_spent <state_dir> <issue> <head> <reason>
+# The physical step acted on a verdict and retained the task. Replace the
+# verdict with a record that carries no action, so it cannot be consumed again
+# at the same head, and is due at once: the reconciler expires it next tick.
+cleanup_decision_mark_spent() {
+  marker_write "$1/${CLEANUP_DECISION_RESULT_MARKER:-.cleanup-decision.json}" --kind cleanup-decision \
+    --head "$3" --expires-on "head,operator-event,deadline" --recheck-after-seconds 0 \
+    --reason "cleanup verdict spent: $4" --detail-json '{"spent":true}' \
+    || log_warn "  $2 could not retire its spent cleanup verdict"
+}
+
 cleanup_episode_should_attempt() {
   local issue="$1" slug="$2" reason="${3:-}" pr="${4:-}" candidate_json stored_json disposition fingerprint stored_fingerprint next_retry_at next_retry_epoch now_epoch wt_dir
   [[ "${WAVEMILL_TERMINAL_INBOX_CLEANUP:-0}" == "1" ]] && { printf 'attempt\n'; return 0; }
@@ -2530,9 +2541,13 @@ monitor_task_registered() {
 # residue under `.wavemill/evals/artifacts/<ISSUE>/retired-arm-residue/<ISO>/`
 # BEFORE any destructive cleanup. Returns non-zero when the archive is
 # incomplete; the caller must then retain the task rather than reap it.
+# A fifth argument of `reuse-unchanged` accepts the newest archive when it
+# already holds the current residue (HOK-3538). Only a caller that releases the
+# residue through cleanup_release_archived_residue may pass it; one that resets
+# and cleans the whole worktree needs a fresh archive.
 cleanup_archive_residue_step() {
-  local issue="$1" worktree="$2" branch="${3:-}" pr_number="${4:-}"
-  local base_branch rc=0 output
+  local issue="$1" worktree="$2" branch="${3:-}" pr_number="${4:-}" reuse="${5:-}"
+  local base_branch rc=0 output verb="archived"
   CLEANUP_RESIDUE_ARCHIVE_PATH=""
   base_branch="$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")"
   if ! declare -F wavemill_run_tool >/dev/null 2>&1; then
@@ -2545,6 +2560,7 @@ cleanup_archive_residue_step() {
   [[ -n "$branch" ]] && cmd+=(--branch="$branch")
   [[ -n "$base_branch" ]] && cmd+=(--base-branch "$base_branch")
   [[ -n "$pr_number" ]] && cmd+=(--pr-number "$pr_number")
+  [[ "$reuse" == "reuse-unchanged" ]] && cmd+=(--reuse-unchanged)
   output="$(wavemill_run_tool "${cmd[@]}" 2>/dev/null)" || rc=$?
   if (( rc != 0 )); then
     log_warn "  $issue archive-residue failed: $(printf '%s' "$output" | jq -r '.failureReason // "unknown"' 2>/dev/null || echo "unknown")"
@@ -2552,7 +2568,8 @@ cleanup_archive_residue_step() {
   fi
   local archive_path
   archive_path="$(printf '%s' "$output" | jq -r '.archivePath // empty' 2>/dev/null || true)"
-  [[ -z "$archive_path" ]] || log "info" "  $issue task residue archived at ${archive_path}"
+  [[ "$(printf '%s' "$output" | jq -r '.reused // false' 2>/dev/null || true)" == "true" ]] && verb="archive reused"
+  [[ -z "$archive_path" ]] || log "info" "  $issue task residue ${verb} at ${archive_path}"
   CLEANUP_RESIDUE_ARCHIVE_PATH="$archive_path"
   return 0
 }
