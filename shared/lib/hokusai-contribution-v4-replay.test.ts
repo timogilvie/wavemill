@@ -130,11 +130,21 @@ describe('contribution-v4 replay from real eval records', () => {
         coding: submission.route_taken.coder_model,
         review: submission.route_taken.reviewer_model,
       };
-      mock.method(hokusaiSubmissionTriggerDeps, 'resolveStageExecutedModel', (input: { stage: string }) => ({
-        executedModel: routed[input.stage] ?? null,
-        evidenceStatus: 'direct' as const,
-        evidenceSource: 'session-stream' as const,
-      }));
+      mock.method(hokusaiSubmissionTriggerDeps, 'readMainStageResult', (input: { stage: string }) => {
+        const executedModel = routed[input.stage] ?? null;
+        if (!executedModel) return null;
+        return {
+          stage: input.stage,
+          status: 'completed' as const,
+          startedAt: '2026-11-03T10:00:00.000Z',
+          finishedAt: '2026-11-03T10:10:00.000Z',
+          agent: 'claude',
+          model: executedModel,
+          executedModel,
+          executionEvidence: { status: 'direct' as const, source: 'session-stream' },
+          notes: '',
+        };
+      });
 
       const projection = buildHokusaiV4Projection(submission, fixture.record, meteredFromFixture(fixture), {
         repoDir: REAL_FIXTURE_DIR,

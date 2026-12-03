@@ -76,12 +76,12 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import {
   isPendingSessionRef,
-  readLatestStageLaunch,
+  latestStageLaunch,
+  readOwnershipRowsResolved,
   type OwnershipKind,
   type OwnershipStage,
-  type SessionOwnershipRow,
 } from './session-ownership.ts';
-import { codexSessionsRoot, resolveCodexLaunchNonces } from './codex-rollout-resolver.ts';
+import { codexSessionsRoot } from './codex-rollout-resolver.ts';
 import { resolveProjectsDirs } from './wavemill-session-paths.ts';
 import { termIsDead } from './terminal-backend.ts';
 import type { TaskRecord } from './workflow-state.ts';
@@ -1507,9 +1507,18 @@ export interface OwnedStageLaunch {
  * selector (HOK-3447): newest stage-launch row over lossless history, filtered
  * to claude-code or codex. Native rows are ignored here — the native session
  * stream reader (HOK-3381) already covers them.
+ *
+ * Reads through the resolved-ownership primitive (HOK-3554), so a pending
+ * Codex ref arrives already substituted with its thread id.
  */
 export function readOwnedStageLaunch(stateDir: string, stage: StageAgentStage): OwnedStageLaunch | null {
-  const best = readLatestStageLaunch(stateDir, stage, { harnesses: OWNED_TRANSCRIPT_HARNESSES });
+  let rows;
+  try {
+    rows = readOwnershipRowsResolved(stateDir).rows;
+  } catch {
+    return null;
+  }
+  const best = latestStageLaunch(rows, stage, { harnesses: OWNED_TRANSCRIPT_HARNESSES });
   if (!best) return null;
   return {
     sessionRef: best.sessionRef,
@@ -1520,28 +1529,6 @@ export function readOwnedStageLaunch(stateDir: string, stage: StageAgentStage): 
     ...(best.stage ? { stage: best.stage } : {}),
     attemptId: best.attemptId,
   };
-}
-
-/** Resolve the pending nonce of a Codex row to a real thread id, or return null. */
-function resolveCodexSessionRef(launch: OwnedStageLaunch): string | null {
-  if (!isPendingSessionRef(launch.sessionRef)) return launch.sessionRef;
-  // Build a minimal row for the resolver (same shape it takes).
-  const minimalRow: SessionOwnershipRow = {
-    sessionRef: launch.sessionRef,
-    harness: 'codex',
-    kind: launch.kind,
-    model: '',
-    launchedAt: launch.launchedAt,
-    attemptId: launch.attemptId,
-    ...(launch.cwd ? { cwd: launch.cwd } : {}),
-    ...(launch.stage ? { stage: launch.stage } : {}),
-  };
-  try {
-    const resolved = resolveCodexLaunchNonces([minimalRow]);
-    return resolved.get(launch.sessionRef) ?? null;
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -1559,9 +1546,10 @@ export function resolveOwnedSessionTranscriptPath(launch: OwnedStageLaunch): str
     }
     return null;
   }
-  // codex
-  const threadId = resolveCodexSessionRef(launch);
-  if (!threadId) return null;
+  // codex — the launch arrives with its pending nonce already resolved by
+  // readOwnershipRowsResolved (HOK-3554); a still-pending ref has no rollout.
+  if (isPendingSessionRef(launch.sessionRef)) return null;
+  const threadId = launch.sessionRef;
   const root = codexSessionsRoot();
   if (!existsSync(root)) return null;
   // Rollout name: `rollout-<date>-<threadId>.jsonl`, nested by year/month/day.

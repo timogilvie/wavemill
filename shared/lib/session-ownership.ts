@@ -37,6 +37,8 @@ import { randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mintStageAttemptId, projectTaskAttemptRef } from './attempt-identity.ts';
+import { codexSessionsRoot, resolveCodexLaunchNonces } from './codex-rollout-resolver.ts';
+import { errorMessage } from './error-utils.ts';
 import { validateTaskAttemptRef, type TaskAttemptRef } from './sdk-task-cost/contract.ts';
 import { readWorkflowState } from './workflow-state.ts';
 import type { ExecutionEconomicsStageRole } from './eval-schema.ts';
@@ -512,6 +514,62 @@ export function readOwnershipFiles(files: readonly string[]): OwnershipReadResul
 /** Rows recorded in one state directory. */
 export function readOwnershipRows(stateDir: string): SessionOwnershipRow[] {
   return readOwnershipFiles([join(stateDir, SESSION_OWNERSHIP_FILE)]).rows;
+}
+
+/**
+ * Resolve any pending Codex refs in {@link rows} to their thread ids. When
+ * {@link stateDir} is a non-empty path, each resolution is appended once to
+ * the ownership record there. The returned rows carry the exact thread id in
+ * place of the pending ref.
+ *
+ * HOK-3554: the one function that owns "which Codex thread did this launch
+ * become". Every reader that needs resolved rows (meter, archive, task
+ * progress, executed-model resolver) calls this; the private reads it
+ * replaces are deleted.
+ */
+export function resolveOwnershipPendingRefs(
+  rows: readonly SessionOwnershipRow[],
+  stateDir: string,
+  codexRoots: readonly string[] = [codexSessionsRoot()],
+  logger: Pick<Console, 'warn'> = console,
+): SessionOwnershipRow[] {
+  let resolved: Map<string, string>;
+  try {
+    resolved = resolveCodexLaunchNonces(rows, codexRoots);
+  } catch (error) {
+    logger.warn(`session ownership: codex nonce scan failed — ${errorMessage(error)}`);
+    return [...rows];
+  }
+  if (resolved.size === 0) return [...rows];
+  if (stateDir) {
+    for (const [pendingRef, threadId] of resolved) {
+      try {
+        appendSessionRefResolution(stateDir, pendingRef, threadId);
+      } catch (error) {
+        logger.warn(`session ownership: codex resolution not recorded — ${errorMessage(error)}`);
+      }
+    }
+  }
+  return rows.map((row) => resolved.has(row.sessionRef)
+    ? { ...row, sessionRef: resolved.get(row.sessionRef)! }
+    : row);
+}
+
+/**
+ * Read ownership rows from {@link stateDir} with pending Codex refs resolved
+ * through {@link resolveOwnershipPendingRefs}. HOK-3554: the one reader for
+ * execution questions that need an exact session id.
+ */
+export function readOwnershipRowsResolved(
+  stateDir: string,
+  codexRoots?: readonly string[],
+  logger?: Pick<Console, 'warn'>,
+): OwnershipReadResult {
+  const read = readOwnershipFiles([join(stateDir, SESSION_OWNERSHIP_FILE)]);
+  return {
+    rows: resolveOwnershipPendingRefs(read.rows, stateDir, codexRoots, logger),
+    malformedLines: read.malformedLines,
+  };
 }
 
 export interface LocateOwnershipInput {
