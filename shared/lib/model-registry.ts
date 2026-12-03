@@ -188,6 +188,9 @@ export interface ModelCapabilities {
    * scheduler prioritization. Unset means no recency treatment.
    */
   releasedAt?: string;
+  /** Explicit UTC calendar dates controlling prompt-free launch availability. */
+  excludeFromLaunchesOn?: string;
+  retiresOn?: string;
 }
 
 export interface ModelRegistry {

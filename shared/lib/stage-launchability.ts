@@ -119,6 +119,7 @@ const DETERMINISTIC_REFUSAL_REASONS: ReadonlySet<string> = new Set<UnroutableRea
   'no-native-capability',
   'native-unsupported',
   'lifecycle-blocked',
+  'retirement-window',
   'role-ineligible',
   'tool-support-insufficient',
   'context-window-insufficient',

@@ -34,6 +34,19 @@ function makeRegistry(modelId: string, model: ModelRegistry['models'][string]): 
 }
 
 describe('resolveModelAgent', () => {
+  it('refuses a model on its explicit launch exclusion date', () => {
+    const registry = makeRegistry('retiring-codex', {
+      vendor: 'openai', agent: 'codex',
+      codexChatgptCapability: { supported: true },
+      excludeFromLaunchesOn: '2026-11-25', retiresOn: '2026-12-23',
+    });
+    const before = resolveModelAgent({ model: 'retiring-codex', phase: 'review', registry, now: new Date('2026-11-24T23:59:59Z') });
+    const onDate = resolveModelAgent({ model: 'retiring-codex', phase: 'review', registry, now: new Date('2026-11-25T00:00:00Z') });
+    assert.deepEqual(before, { ok: true, agent: 'codex' });
+    assert.equal(onDate.ok, false);
+    if (onDate.ok) assert.fail('expected retirement refusal');
+    assert.equal(onDate.reason, 'retirement-window');
+  });
   it('rejects openrouter aliases without native capability metadata', () => {
     const registry = makeRegistry('legacy-openrouter-model', {
       agent: 'claude-openrouter',
@@ -165,7 +178,7 @@ describe('resolveModelAgent', () => {
 
   it('routes the GPT-5.6 Terra Codex replacement and rejects retired GPT-5.4 launches', () => {
     assert.deepEqual(
-      resolveModelAgent({ model: 'gpt-5.6-terra', phase: 'coding' }),
+      resolveModelAgent({ model: 'gpt-5.6-terra', phase: 'coding', now: new Date('2026-11-24T23:59:59Z') }),
       { ok: true, agent: 'codex' },
     );
     const retired = resolveModelAgent({ model: 'gpt-5.4', phase: 'coding' });
@@ -452,6 +465,17 @@ describe('resolveModelAgent', () => {
 });
 
 describe('resolveLaunchPreflight', () => {
+  it('does not silently replace a model in its retirement window with a successor', () => {
+    const registry = makeRegistry('retiring-codex', {
+      vendor: 'openai', agent: 'codex', codexChatgptCapability: { supported: true },
+      excludeFromLaunchesOn: '2026-11-25', retiresOn: '2026-12-23',
+    });
+    const result = resolveLaunchPreflight({ requestedModel: 'retiring-codex', phase: 'coding', registry, now: new Date('2026-12-01T00:00:00Z') });
+    assert.equal(result.ok, false);
+    if (result.ok) assert.fail('expected refusal');
+    assert.equal(result.reason, 'retirement-window');
+    assert.equal(result.resolvedModel, null);
+  });
   it('succeeds for valid non-retired models', () => {
     const registry = makeRegistry('claude-sonnet-5', {
       vendor: 'anthropic',

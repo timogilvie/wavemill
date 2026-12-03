@@ -693,6 +693,8 @@ export function matchInteractivePromptSignature(paneText: string | undefined): I
       normalized.includes(token.toLowerCase()),
     );
     if (!allRequiredPresent) continue;
+    if (signature.id === 'codex_model_retirement'
+      && !/(?:^|\s)1\.?\s*try new model\s+2\.?\s*use existing model[?.!]*$/i.test(normalized)) continue;
     const hasExclusion = (signature.exclusionTokens ?? []).some((token) =>
       normalized.includes(token.toLowerCase()),
     );

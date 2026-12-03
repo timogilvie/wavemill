@@ -361,6 +361,17 @@ test('a settled agent at a recognised blocking prompt escalates once', () => {
   assert.equal(d.escalationBasis?.kind, 'operator-decision');
 });
 
+test('Codex retirement chooser becomes retryable failed-stage recovery', () => {
+  const disposition: RecoveryDisposition = {
+    kind: 'settled', reason: 'blocking-prompt:codex_model_retirement', evidenceConfidence: 'low', waitingOn: null,
+    blockingPrompt: { id: 'codex_model_retirement', detail: 'Codex model chooser' } as RecoveryDisposition['blockingPrompt'],
+  };
+  const d = decideTaskRecovery(snapshot({ stageResult: { kind: 'running' }, disposition }));
+  assert.equal(d.action, 'retry-stage');
+  assert.equal(d.failureKind, 'codex-model-retirement');
+  assert.equal(d.escalationBasis, undefined);
+});
+
 test('Claude custom-key prompt shares the terminal auth environment decision', () => {
   const disposition: RecoveryDisposition = {
     kind: 'settled', reason: 'blocking-prompt:claude_first_run_api_key', evidenceConfidence: 'high', waitingOn: null,

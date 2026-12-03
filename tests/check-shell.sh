@@ -2521,23 +2521,17 @@ else
   printf 'test prompt\n' > "$prompt_file"
   rm -f "$launcher_file"
 
-  if agent_launch_interactive "$launch_session" "window" "$prompt_file" "codex" "deep" "" ""; then
-    if [[ -f "$launcher_file" ]] \
-      && grep -q 'codex --model gpt-5.6-terra' "$launcher_file" \
-      && grep -q "export WAVEMILL_SESSION='$launch_session'" "$launcher_file" \
-      && ! grep -q -- '--model deep' "$launcher_file"; then
-      pass "interactive launcher replaces depth tags with a valid codex model and exports status env"
-    else
-      fail "interactive launcher did not sanitize invalid codex model or export status env"
-    fi
+  if ! agent_launch_interactive "$launch_session" "window" "$prompt_file" "codex" "deep" "" "" \
+      && [[ ! -f "$launcher_file" ]]; then
+    pass "interactive launcher refuses an invalid Codex route without selecting a fallback"
   else
-    fail "interactive launcher failed for invalid model fallback test"
+    fail "interactive launcher silently replaced an invalid Codex route"
   fi
 
   rm -f "$launcher_file"
-  if agent_launch_interactive "$launch_session" "window" "$prompt_file" "codex" "gpt-5.6-terra" "" "" "HOK-1221"; then
+  if agent_launch_interactive "$launch_session" "window" "$prompt_file" "codex" "gpt-6.1-terra" "" "" "HOK-1221"; then
     if [[ -f "$launcher_file" ]] \
-      && grep -q 'codex --model gpt-5.6-terra' "$launcher_file" \
+      && grep -q 'codex --model gpt-6.1-terra' "$launcher_file" \
       && grep -q "export WAVEMILL_ISSUE='HOK-1221'" "$launcher_file" \
       && grep -q '/tmp/check-shell-.*-status.txt' "$launcher_file"; then
       pass "interactive launcher preserves valid codex models and writes initial status"

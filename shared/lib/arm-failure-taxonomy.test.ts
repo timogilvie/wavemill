@@ -49,6 +49,7 @@ test('classifies the incident failure kinds into the intended fault classes', ()
 });
 
 test('classifies provider and ambiguous failures conservatively', () => {
+  assert.equal(classifyArmFault({ failureKind: 'codex-model-retirement' }), 'harness-fault');
   assert.equal(classifyArmFault({ failureKind: 'provider-rate-limited' }), 'provider-fault');
   assert.equal(classifyArmFault({ failureKind: 'provider-quota-exhausted' }), 'provider-fault');
   assert.equal(classifyArmFault({ failureKind: 'provider-transient-error' }), 'provider-fault');

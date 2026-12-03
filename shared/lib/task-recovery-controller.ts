@@ -265,6 +265,12 @@ export function decideTaskRecovery(snapshot: RecoverySnapshot): RecoveryDecision
     // A settled agent parked at a recognised blocking prompt is a single
     // operator-decision escalation (the one escalation seam owns it).
     if (disp.kind === 'settled' && disp.blockingPrompt) {
+      if (disp.blockingPrompt.id === 'codex_model_retirement') {
+        return decision(stage, 'retry-stage', 'Codex is waiting at a model-retirement chooser; record a harness failure and re-ask Hokusai', {
+          failureKind: 'codex-model-retirement',
+          nextAction: 'retry',
+        });
+      }
       const promptFailure = classifyFailure({ stage, failureKind: disp.blockingPrompt.id, detail: disp.blockingPrompt.detail });
       if (promptFailure.class === 'terminal') {
         return decision(stage, 'escalate', `agent parked at prompt ${disp.blockingPrompt.id}: ${promptFailure.rationale}`, {

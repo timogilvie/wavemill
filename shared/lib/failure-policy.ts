@@ -445,6 +445,7 @@ const NATIVE_PRE_PROVIDER_SIGNATURES: ReadonlyArray<readonly [RegExp, string]> =
  * Payment Required)" still classifies as the provider fault.
  */
 const NATIVE_POST_PROVIDER_SIGNATURES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/interrupted: .*agent settled without a result \(codex-model-retirement\)/, 'codex-model-retirement'],
   // HOK-3531: the voluntary-stop wording wins over the generic settled-
   // without-result signature below — the stamp emits this detail only when
   // the agent ended its own turn alive with no terminal result and no

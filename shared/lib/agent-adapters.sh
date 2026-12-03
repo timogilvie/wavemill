@@ -522,7 +522,7 @@ agent_model_looks_like_depth_tag() {
 agent_default_model_for_cmd() {
   local agent_cmd="$1"
   case "$agent_cmd" in
-    codex) echo "gpt-5.6-terra" ;;
+    codex) echo "" ;;
     claude) echo "claude-sonnet-5" ;;
     claude-deepseek) echo "deepseek-v4-flash" ;;
     claude-openrouter) echo "" ;;
@@ -2808,6 +2808,13 @@ agent_launch_interactive() {
       _agent_log_warn "Rejecting depth tag '$model' as model ID for $agent_cmd"
     else
       _agent_log_warn "Rejecting invalid model '$model' for $agent_cmd"
+    fi
+
+    # Codex must execute the model Hokusai routed. An invalid or newly
+    # unlaunchable route cannot be replaced with a launcher-owned default.
+    if [[ "$agent_cmd" == "codex" ]]; then
+      echo "Error: refusing Codex launch for invalid routed model '$model'" >&2
+      return 1
     fi
 
     if [[ -n "$fallback_model" ]]; then
