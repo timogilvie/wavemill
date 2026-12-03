@@ -9,11 +9,11 @@
 #   session_ownership_kind_for_launch <launch_phase>
 #       Prints the launch kind: $WAVEMILL_SESSION_KIND when set (remediation
 #       launchers set it), else the normalized phase (planning|coding|review).
-#   session_ownership_append <state_dir> <session_ref> <harness> <kind> <model> [attempt_id] [cwd]
+#   session_ownership_append <state_dir> <session_ref> <harness> <kind> <model> [attempt_id] [cwd] [attempt_ref] [auth_source]
 #       Appends one launch row. The stage is derived from the kind exactly like
 #       stageForKind() in the TS module. Fails (rc 1) on an invalid row; never
 #       fails a launch on its own — launch sites call it with `|| true`.
-#   session_ownership_launch_snippet <state_dir> <harness> <kind> <model>
+#   session_ownership_launch_snippet <state_dir> <harness> <kind> <model> [issue] [state_file] [auth_source]
 #       Prints bash for a generated launcher script: it mints the session ref at
 #       *run* time (so a relaunch never reuses a Claude --session-id), appends
 #       the row, and leaves the ref in $WM_SESSION_REF. For codex the ref is
@@ -89,9 +89,11 @@ _session_ownership_attempt_id() {
 
 session_ownership_append() {
   local state_dir="${1:-}" session_ref="${2:-}" harness="${3:-}" kind="${4:-}" model="${5:-}"
-  local attempt_id="${6:-}" cwd="${7:-}" attempt_ref="${8:-}"
+  local attempt_id="${6:-}" cwd="${7:-}" attempt_ref="${8:-}" auth_source="${9:-}"
   [[ -n "$state_dir" && -n "$session_ref" ]] || return 1
   case "$harness" in claude-code|codex|native) ;; *) return 1 ;; esac
+  case "$auth_source" in ''|subscription|explicit-key) ;; *) return 1 ;; esac
+  [[ -z "$auth_source" || "$harness" == "claude-code" ]] || return 1
   _session_ownership_valid_kind "$kind" || return 1
   command -v jq >/dev/null 2>&1 || return 1
 
@@ -106,12 +108,13 @@ session_ownership_append() {
   line="$(jq -nc \
     --arg sessionRef "$session_ref" --arg harness "$harness" --arg kind "$kind" \
     --arg stage "$stage" --arg model "$model" --arg launchedAt "$launched_at" \
-    --arg attemptId "$attempt_id" --arg cwd "$cwd" --argjson attemptRef "${attempt_ref:-null}" \
+    --arg attemptId "$attempt_id" --arg cwd "$cwd" --arg authSource "$auth_source" --argjson attemptRef "${attempt_ref:-null}" \
     '{schemaVersion: 1, type: "launch", sessionRef: $sessionRef, harness: $harness, kind: $kind}
      + (if $stage == "" then {} else {stage: $stage} end)
      + {model: $model, launchedAt: $launchedAt, attemptId: $attemptId}
      + (if $cwd == "" then {} else {cwd: $cwd} end)
-     + (if $attemptRef == null then {} else {attemptRef: $attemptRef} end)')" || return 1
+     + (if $attemptRef == null then {} else {attemptRef: $attemptRef} end)
+     + (if $authSource == "" then {} else {authSource: $authSource} end)')" || return 1
 
   mkdir -p "$state_dir" 2>/dev/null || return 1
   # A single short append: concurrent launchers never interleave lines.
@@ -119,13 +122,14 @@ session_ownership_append() {
 }
 
 session_ownership_launch_snippet() {
-  local state_dir="${1:-}" harness="${2:-}" kind="${3:-}" model="${4:-}" issue="${5:-}" state_file="${6:-}"
-  local q_lib q_dir q_kind q_model q_harness q_issue q_state_file q_identity q_cli
+  local state_dir="${1:-}" harness="${2:-}" kind="${3:-}" model="${4:-}" issue="${5:-}" state_file="${6:-}" auth_source="${7:-}"
+  local q_lib q_dir q_kind q_model q_harness q_issue q_state_file q_identity q_cli q_auth_source
   printf -v q_lib '%q' "$SESSION_OWNERSHIP_LIB"
   printf -v q_dir '%q' "$state_dir"
   printf -v q_kind '%q' "$kind"
   printf -v q_model '%q' "$model"
   printf -v q_harness '%q' "$harness"
+  printf -v q_auth_source '%q' "$auth_source"
   printf -v q_issue '%q' "$issue"
   printf -v q_state_file '%q' "$state_file"
   printf -v q_identity '%q' "${SESSION_OWNERSHIP_LIB%/*}/attempt-identity.sh"
@@ -149,7 +153,7 @@ SNIPPET
   fi
   [[ -n "$state_dir" ]] || return 0
   cat <<SNIPPET
-session_ownership_append $q_dir "\$WM_SESSION_REF" $q_harness $q_kind $q_model "" "\$PWD" "\$WM_ATTEMPT_REF" \\
+session_ownership_append $q_dir "\$WM_SESSION_REF" $q_harness $q_kind $q_model "" "\$PWD" "\$WM_ATTEMPT_REF" $q_auth_source \\
   || echo "[wavemill] warning: session ownership row not recorded" >&2
 WM_OWNERSHIP_STAGE="\$(_session_ownership_stage_for_kind $q_kind)"
 if [[ -n "\$WM_ATTEMPT_REF" && -n "\$WM_OWNERSHIP_STAGE" ]]; then

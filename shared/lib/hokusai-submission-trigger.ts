@@ -45,7 +45,6 @@ import {
 import {
   isRepairStageKind,
   resolveRepairStageExecutedModel,
-  resolveStageExecutedModel,
   type ExecutedModelEvidenceSource,
   type ExecutedModelEvidenceStatus,
 } from './executed-model-resolver.ts';
@@ -54,11 +53,13 @@ import {
   groupByHarness,
   locateOwnershipRows,
   type ExecutionStage,
+  type OwnershipStage,
   type SessionHarness,
   type SessionOwnershipRow,
 } from './session-ownership.ts';
 import { meterWorkflowCost, type MeteredWorkflowCost } from './sdk-task-cost/meter.ts';
 import type { TaskCostSummaryV1 } from './sdk-task-cost/contract.ts';
+import { readStageResultSync, type StageResult } from './stage-result.ts';
 
 export interface TriggerHokusaiSubmissionOptions {
   repoDir: string;
@@ -126,9 +127,30 @@ export const hokusaiSubmissionTriggerDeps = {
   drainContributionQueue,
   meterWorkflowCost,
   locateOwnershipRows,
-  resolveStageExecutedModel,
+  // HOK-3554: the main-stage read is the stage result on disk; only the
+  // repair-stage resolver remains in the submission trigger.
+  readMainStageResult,
   resolveRepairStageExecutedModel,
 };
+
+/**
+ * Read a main stage's result from disk (HOK-3554). The seam exists so tests
+ * can project stages without materialising `.<stage>-result.json`. Returns
+ * null when the file is missing, or on schema/JSON parse error (logged).
+ */
+function readMainStageResult(input: { featureDir: string; stage: OwnershipStage }): StageResult | null {
+  try {
+    return readStageResultSync(input.featureDir, input.stage);
+  } catch (error) {
+    if ((error as any)?.code === 'ENOENT') {
+      // File not found is expected; return null.
+      return null;
+    }
+    // Log parsing or schema errors but don't crash — treat as missing evidence.
+    warnHokusai(`Failed to read stage result for ${input.stage}`, error);
+    return null;
+  }
+}
 
 function toBudgetCompliant(submission: HokusaiSubmission): boolean {
   const actualCostUsd = submission.observed_outcomes.actual_cost_usd;
@@ -278,8 +300,6 @@ function resolveExecutedModelForStage(input: {
   branchName: string;
   repoDir: string;
 }): ResolvedStageModel {
-  const fallbackModel = latestLaunchModel(input.rows);
-
   if (isRepairStageKind(input.stage)) {
     const repair = hokusaiSubmissionTriggerDeps.resolveRepairStageExecutedModel({
       featureDir: input.featureDir,
@@ -287,32 +307,48 @@ function resolveExecutedModelForStage(input: {
       ownership: input.rows,
     });
     return {
-      executedModel: repair.executedModel ?? fallbackModel,
+      executedModel: repair.executedModel ?? null,
       evidenceStatus: repair.evidenceStatus,
       evidenceSource: repair.evidenceSource,
     };
   }
 
-  const resolved = hokusaiSubmissionTriggerDeps.resolveStageExecutedModel({
+  // HOK-3554: main-stage read is the stage result on disk — no second
+  // resolution site, no latest-launch-row fallback.
+  const stageResult = hokusaiSubmissionTriggerDeps.readMainStageResult({
     featureDir: input.featureDir,
-    stage: input.stage,
-    worktreePath: input.worktreePath,
-    branchName: input.branchName,
-    repoDir: input.repoDir,
+    stage: input.stage as OwnershipStage,
   });
-  return {
-    executedModel: resolved.executedModel ?? fallbackModel,
-    evidenceStatus: resolved.evidenceStatus,
-    evidenceSource: resolved.evidenceSource as ResolvedStageModel['evidenceSource'],
-  };
+  return projectStageResultExecutedModel(stageResult);
 }
 
-function latestLaunchModel(rows: readonly SessionOwnershipRow[]): string | null {
-  if (rows.length === 0) return null;
-  const latest = rows.reduce((max, row) => (
-    Date.parse(row.launchedAt) > Date.parse(max.launchedAt) ? row : max
-  ));
-  return latest.model || null;
+function projectStageResultExecutedModel(stageResult: StageResult | null): ResolvedStageModel {
+  if (!stageResult) {
+    return { executedModel: null, evidenceStatus: 'missing', evidenceSource: 'unknown' };
+  }
+  const evidence = stageResult.executionEvidence;
+  const executedModel = stageResult.executedModel ?? null;
+  // A direct evidence block (success or contradicted) carries the proven
+  // model; its source maps verbatim to v4 `model_evidence` via toModelEvidence.
+  if (executedModel && evidence && (evidence.status === 'direct' || evidence.status === 'contradicted')) {
+    return {
+      executedModel,
+      evidenceStatus: evidence.status === 'direct' ? 'direct' : 'contradicted',
+      evidenceSource: (evidence.source as ExecutedModelEvidenceSource | undefined) ?? 'unknown',
+    };
+  }
+  // No proven execution: carry the stage result's intended model as
+  // `requested_only`. When neither is present, the caller omits the entry.
+  // Guard against malformed evidence status: treat unexpected values as missing.
+  if (evidence && evidence.status && evidence.status !== 'direct' && evidence.status !== 'contradicted' && evidence.status !== 'missing') {
+    warnHokusai(`Unexpected executionEvidence.status in stage result: ${evidence.status}`, null);
+  }
+  const intended = stageResult.intendedModel || null;
+  return {
+    executedModel: executedModel ?? intended,
+    evidenceStatus: 'missing',
+    evidenceSource: 'unknown',
+  };
 }
 
 /**
@@ -502,18 +538,23 @@ function buildComparisonGroup(record: EvalRecord): ComparisonGroupProjection | n
 /**
  * Prefer the live state dir recorded in the ownership-file candidates; fall
  * back to the worktree. The repair-stage resolver reads `.session-ownership`
- * and `.ready-result.json` from this directory.
+ * and `.ready-result.json` from this directory. When `branchName` is known,
+ * the slug it strips names the live `features/<slug>/` directory so the
+ * trigger finds stage results before archive (eval runs before reap).
  */
 function resolveFeatureDir(
-  options: Pick<TriggerHokusaiSubmissionOptions, 'repoDir' | 'worktreePath' | 'featureDir'>,
+  options: Pick<TriggerHokusaiSubmissionOptions, 'repoDir' | 'worktreePath' | 'featureDir' | 'branchName'>,
   record: EvalRecord,
   meteredCost: MeteredWorkflowCost | null,
 ): string {
   if (options.featureDir) return options.featureDir;
   if (meteredCost && record.issueId) {
+    const slug = options.branchName?.replace(/^(task|bug)\//, '') || undefined;
     const located = hokusaiSubmissionTriggerDeps.locateOwnershipRows({
       repoDir: options.repoDir,
       issueId: evalTaskStateKey(record.issueId, record.challengeSide),
+      ...(slug ? { slug } : {}),
+      ...(options.worktreePath ? { worktreePath: options.worktreePath } : {}),
     });
     const file = located.files[0];
     if (file) {

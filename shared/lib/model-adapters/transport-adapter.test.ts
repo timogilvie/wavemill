@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   ClaudeCliAdapter,
+  claudeCliEnv,
   claudeCliReportedModelMatches,
   normalizeClaudeCliModelId,
   CLAUDE_CLI_HARNESS_OVERHEAD_TOKENS,
@@ -21,6 +22,7 @@ import {
   estimateTokensWithBytesPerToken,
 } from './token-estimator.ts';
 import { policyKindFor } from './transport-adapter.ts';
+import { DEEPSEEK_BASE_URL } from '../deepseek-provider.ts';
 
 describe('token-estimator', () => {
   it('estimateTokensDefault scales with byte length', () => {
@@ -61,6 +63,29 @@ describe('policyKindFor maps AdapterError.kind → ProviderErrorKind', () => {
 });
 
 describe('ClaudeCliAdapter', () => {
+  it('clears inherited Anthropic credentials for subscription helper calls', () => {
+    const saved = {
+      key: process.env.ANTHROPIC_API_KEY,
+      token: process.env.ANTHROPIC_AUTH_TOKEN,
+      baseUrl: process.env.ANTHROPIC_BASE_URL,
+    };
+    try {
+      process.env.ANTHROPIC_API_KEY = 'dummy-test-value';
+      process.env.ANTHROPIC_AUTH_TOKEN = 'dummy-test-token';
+      delete process.env.ANTHROPIC_BASE_URL;
+      const env = claudeCliEnv();
+      assert.equal(env.ANTHROPIC_API_KEY, undefined);
+      assert.equal(env.ANTHROPIC_AUTH_TOKEN, undefined);
+      process.env.ANTHROPIC_BASE_URL = DEEPSEEK_BASE_URL;
+      const explicit = claudeCliEnv();
+      assert.equal(explicit.ANTHROPIC_API_KEY, 'dummy-test-value');
+      assert.equal(explicit.ANTHROPIC_AUTH_TOKEN, 'dummy-test-token');
+    } finally {
+      if (saved.key === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = saved.key;
+      if (saved.token === undefined) delete process.env.ANTHROPIC_AUTH_TOKEN; else process.env.ANTHROPIC_AUTH_TOKEN = saved.token;
+      if (saved.baseUrl === undefined) delete process.env.ANTHROPIC_BASE_URL; else process.env.ANTHROPIC_BASE_URL = saved.baseUrl;
+    }
+  });
   it('exposes claude CLI harness overhead and registry limits', () => {
     const repoDir = mkdtempSync(join(tmpdir(), 'claude-adapter-'));
     try {

@@ -145,6 +145,12 @@ if [[ -n "${FAKE_AGENT_SCRIPT_DIR:-}" && -f "$launch_script" ]]; then
   source "$launch_script"
 fi
 record_fake_session "$@"
+if [[ "${FAKE_AGENT_CAPTURE_AUTH:-0}" == "1" ]]; then
+  jq -cn --arg phase "$WAVEMILL_PHASE" \
+    --argjson key "$([[ -n "${ANTHROPIC_API_KEY:-}" ]] && echo true || echo false)" \
+    --argjson token "$([[ -n "${ANTHROPIC_AUTH_TOKEN:-}" ]] && echo true || echo false)" \
+    '{phase:$phase,keyPresent:$key,tokenPresent:$token}' >> "$FAKE_ROOT/logs/auth-observed.jsonl"
+fi
 
 # Scripted phases that edit the gh fake's state take its lock through this.
 # shellcheck source=../gh-state-lock.sh
@@ -239,6 +245,15 @@ default_review() {
 # process for up to 5s); an agent that exits within milliseconds reads as a
 # failed launch and is retried.
 sleep "${FAKE_AGENT_MIN_RUNTIME_SECONDS:-2}"
+
+if [[ "$WAVEMILL_PHASE" == "coding" && "${FAKE_AGENT_CLAUDE_CREDIT_FAILURE_ONCE:-0}" == "1" \
+      && ! -e "$FAKE_ROOT/logs/credit-failure-emitted" ]]; then
+  touch "$FAKE_ROOT/logs/credit-failure-emitted"
+  run_tool stage-result-cli.ts update "$FEATURE_DIR" coding --status failed \
+    --notes 'Credit balance is too low' \
+    --artifacts '{"failureKind":"claude-auth-environment-error"}'
+  exit 0
+fi
 
 script="${FAKE_AGENT_SCRIPT_DIR:-}/$WAVEMILL_PHASE"
 if [[ -n "${FAKE_AGENT_SCRIPT_DIR:-}" && -f "$script" ]]; then

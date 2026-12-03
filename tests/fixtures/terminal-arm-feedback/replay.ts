@@ -22,7 +22,14 @@ export async function createTerminalFeedbackReplay(repoDir: string, turnLimit?: 
   writeFileSync(join(featureDir, '.routing-complete'), JSON.stringify(fixture.route));
   writeFileSync(join(featureDir, '.post-expansion-route.json'), JSON.stringify(fixture.expandedRoute));
   writeFileSync(join(featureDir, 'task-packet.md'), '# Task\n\n## Objective\nUnify observer attention projection and alerts.\n\n## Acceptance\nOne push matches one attention item.');
-  writeFileSync(join(featureDir, '.planning-result.json'), JSON.stringify({ stage: 'planning', status: 'failed', agent: 'native', model: 'z-ai/glm-5.3', budgetExhausted: fixture.termination.budgetExhausted }));
+  // HOK-3554: stage result carries executedModel + executionEvidence (HOK-3498
+  // contract); the Hokusai submission reads this verbatim instead of re-resolving.
+  writeFileSync(join(featureDir, '.planning-result.json'), JSON.stringify({
+    stage: 'planning', status: 'failed', agent: 'native', model: 'z-ai/glm-5.3',
+    executedModel: 'z-ai/glm-5.3',
+    executionEvidence: { status: 'direct', source: 'provider-response' },
+    budgetExhausted: fixture.termination.budgetExhausted,
+  }));
   writeFileSync(join(featureDir, '.session-ownership.jsonl'), JSON.stringify({ schemaVersion: 1, type: 'launch', sessionRef: 'replay-planning', harness: 'native', kind: 'native-arm', stage: 'planning', model: 'z-ai/glm-5.3', launchedAt: '2026-11-08T23:04:40.989Z', attemptId: 'replay-plan', cwd: repoDir })+'\n');
   writeFileSync(join(featureDir, 'native-sessions/planning-REPLAY-1_c.jsonl'), events);
   const meteredCost = await meterWorkflowCost({ repoDir, worktreePath: repoDir, branchName: '', issueId: 'REPLAY-1_c', label: 'terminal-feedback-replay', now: () => new Date('2026-11-09T00:00:00Z'),

@@ -57,18 +57,25 @@ function makeMeteredCost(
 }
 
 /**
- * Stub `resolveStageExecutedModel` so tests that only care about the
- * projection's feature-outcome diagnostic fields never have to put a real
- * `.coding-complete` artifact on disk.
+ * Stub the main-stage seam so tests that only care about the projection's
+ * feature-outcome diagnostic fields never have to put a real `.coding-result.json`
+ * on disk. HOK-3554: the submission trigger reads the stage result for main
+ * stages; the repair-stage resolver still goes through the resolver dep.
  */
 function stubExecutedModelResolver(): void {
   // Matches `makeMeteredCost` and `makeRoutingDecision` so the v4 validator's
   // "last coding stage's executed_model must equal selected_models.coder"
   // rule holds.
-  mock.method(hokusaiSubmissionTriggerDeps, 'resolveStageExecutedModel', () => ({
+  mock.method(hokusaiSubmissionTriggerDeps, 'readMainStageResult', () => ({
+    stage: 'coding',
+    status: 'completed',
+    startedAt: '2026-06-01T11:00:00.000Z',
+    finishedAt: '2026-06-01T11:10:00.000Z',
+    agent: 'claude',
+    model: 'gpt-5.4',
     executedModel: 'gpt-5.4',
-    evidenceStatus: 'direct' as const,
-    evidenceSource: 'session-stream' as const,
+    executionEvidence: { status: 'direct', source: 'session-stream' },
+    notes: '',
   }));
   mock.method(hokusaiSubmissionTriggerDeps, 'resolveRepairStageExecutedModel', () => ({
     executedModel: 'gpt-5.4',
@@ -827,13 +834,23 @@ function meteredWith(owned: SessionOwnershipRow[], summariesByStage: Array<[Exec
   };
 }
 
-/** Stage results name these executed models; the resolver reads them per stage. */
+/** Stage results name these executed models; the submission reads them per stage (HOK-3554). */
 function stubStageResults(models: Partial<Record<'planning' | 'coding' | 'review', string>>): void {
-  mock.method(hokusaiSubmissionTriggerDeps, 'resolveStageExecutedModel', (input: { stage: 'planning' | 'coding' | 'review' }) => ({
-    executedModel: models[input.stage] ?? null,
-    evidenceStatus: 'direct' as const,
-    evidenceSource: 'session-stream' as const,
-  }));
+  mock.method(hokusaiSubmissionTriggerDeps, 'readMainStageResult', (input: { stage: 'planning' | 'coding' | 'review' }) => {
+    const executedModel = models[input.stage] ?? null;
+    if (!executedModel) return null;
+    return {
+      stage: input.stage,
+      status: 'completed' as const,
+      startedAt: '2026-11-01T10:00:00.000Z',
+      finishedAt: '2026-11-01T10:10:00.000Z',
+      agent: 'claude',
+      model: executedModel,
+      executedModel,
+      executionEvidence: { status: 'direct' as const, source: 'session-stream' },
+      notes: '',
+    };
+  });
 }
 
 function queuedRows(repoDir: string): Array<Record<string, any>> {
@@ -939,6 +956,154 @@ describe('HOK-3415 acceptance: v4 rows from the producer', () => {
     for (const ref of owned.map((entry) => entry.sessionRef)) {
       assert.equal(JSON.stringify(row).includes(`"${ref}"`), false, `raw session id ${ref} leaked`);
     }
+  });
+});
+
+// HOK-3554: the submission reads main-stage results from disk and never
+// re-resolves the executed model or falls back to a launch-row model.
+describe('HOK-3554 submission projection from stage result', () => {
+  // protects: a stage result file on disk being ignored because the trigger did its own resolution
+  it('end-to-end: an on-disk stage result drives the row without any resolver call', async () => {
+    const { repoDir, configDir } = makeRepo(true);
+    mock.method(hokusaiSubmissionTriggerDeps, 'drainContributionQueue', async () => ({}));
+    const coder = 'gpt-5.4';
+    const featureDir = makeTempDir('hok3554-feature-');
+    writeFileSync(join(featureDir, '.coding-result.json'), JSON.stringify({
+      stage: 'coding',
+      status: 'completed',
+      startedAt: '2026-12-01T10:00:00.000Z',
+      finishedAt: '2026-12-01T10:10:00.000Z',
+      agent: 'claude',
+      model: coder,
+      executedModel: coder,
+      executionEvidence: { status: 'direct', source: 'session-stream' },
+      notes: '',
+    }));
+    const record = routedRecord({}, coder);
+    const result = await triggerHokusaiSubmission(record, {
+      repoDir,
+      configDir,
+      featureDir,
+      redactionSalt: 'd'.repeat(64),
+      meteredCost: meteredWith([ownedRow('s-coding', 'coding', 'claude-code', coder)], []),
+    });
+    assert.equal(result.status, 'enqueued', JSON.stringify(result));
+    const [row] = queuedRows(repoDir);
+    const coding = row.stage_executions.find((entry: { stage: string }) => entry.stage === 'coding');
+    assert.equal(coding.executed_model, coder);
+    assert.equal(coding.model_evidence, 'session_telemetry');
+  });
+
+
+  // protects: a stage result with only intendedModel being dropped from the row.
+  it('a stage with no executed evidence carries intendedModel as requested_only', async () => {
+    const { repoDir, configDir } = makeRepo(true);
+    mock.method(hokusaiSubmissionTriggerDeps, 'drainContributionQueue', async () => ({}));
+    const coder = 'gpt-5.4';
+    mock.method(hokusaiSubmissionTriggerDeps, 'readMainStageResult', (input: { stage: string }) => {
+      if (input.stage !== 'coding') return null;
+      return {
+        stage: 'coding' as const,
+        status: 'failed' as const,
+        startedAt: '2026-12-01T10:00:00.000Z',
+        finishedAt: '2026-12-01T10:05:00.000Z',
+        agent: 'claude',
+        model: coder,
+        executedModel: null,
+        intendedModel: coder,
+        executionEvidence: { status: 'missing' as const, source: 'unknown' },
+        notes: '',
+      };
+    });
+    const record = routedRecord({}, coder);
+    const result = await triggerHokusaiSubmission(record, {
+      repoDir,
+      configDir,
+      redactionSalt: 'a'.repeat(64),
+      meteredCost: meteredWith([ownedRow('s-coding', 'coding', 'claude-code', coder)], []),
+    });
+    assert.equal(result.status, 'enqueued', JSON.stringify(result));
+    const [row] = queuedRows(repoDir);
+    const coding = row.stage_executions.find((entry: { stage: string }) => entry.stage === 'coding');
+    assert.equal(coding.executed_model, coder);
+    assert.equal(coding.model_evidence, 'requested_only');
+  });
+
+  // protects: a stage with no result file silently emitting the latest launch row's model
+  it('a missing stage result omits the entry (no latest-launch-row fallback)', async () => {
+    const { repoDir, configDir } = makeRepo(true);
+    mock.method(hokusaiSubmissionTriggerDeps, 'drainContributionQueue', async () => ({}));
+    const coder = 'gpt-5.4';
+    // readMainStageResult returns null only for coding; a planning stub to make the record emit.
+    mock.method(hokusaiSubmissionTriggerDeps, 'readMainStageResult', (input: { stage: string }) => {
+      if (input.stage !== 'planning') return null;
+      return {
+        stage: 'planning' as const,
+        status: 'completed' as const,
+        startedAt: '2026-12-01T09:00:00.000Z',
+        finishedAt: '2026-12-01T09:05:00.000Z',
+        agent: 'claude',
+        model: coder,
+        executedModel: coder,
+        executionEvidence: { status: 'direct' as const, source: 'session-stream' },
+        notes: '',
+      };
+    });
+    const record = routedRecord({}, coder);
+    const result = await triggerHokusaiSubmission(record, {
+      repoDir,
+      configDir,
+      redactionSalt: 'b'.repeat(64),
+      meteredCost: meteredWith(
+        [ownedRow('s-planning', 'planning', 'claude-code', coder), ownedRow('s-coding', 'coding', 'claude-code', 'phantom-latest')],
+        [],
+      ),
+    });
+    assert.equal(result.status, 'enqueued', JSON.stringify(result));
+    const [row] = queuedRows(repoDir);
+    const coding = row.stage_executions.find((entry: { stage: string }) => entry.stage === 'coding');
+    assert.equal(coding, undefined, 'coding entry omitted because the stage result is missing');
+  });
+
+  // protects: a provider-identity mismatch being dropped from the row.
+  it('a contradicted stage result is projected with the executed model and requested_only evidence', async () => {
+    const { repoDir, configDir } = makeRepo(true);
+    mock.method(hokusaiSubmissionTriggerDeps, 'drainContributionQueue', async () => ({}));
+    const coder = 'gpt-5.4';
+    const provided = 'gpt-5.4-swap';
+    mock.method(hokusaiSubmissionTriggerDeps, 'readMainStageResult', (input: { stage: string }) => {
+      if (input.stage !== 'coding') return null;
+      return {
+        stage: 'coding' as const,
+        status: 'completed' as const,
+        startedAt: '2026-12-01T10:00:00.000Z',
+        finishedAt: '2026-12-01T10:10:00.000Z',
+        agent: 'claude',
+        model: provided,
+        executedModel: provided,
+        executionEvidence: {
+          status: 'contradicted' as const,
+          source: 'session-stream',
+          identityVerdict: 'mismatch' as const,
+          providerReportedModel: provided,
+          requestedWireId: coder,
+        },
+        notes: '',
+      };
+    });
+    const record = routedRecord({}, coder);
+    const result = await triggerHokusaiSubmission(record, {
+      repoDir,
+      configDir,
+      redactionSalt: 'c'.repeat(64),
+      meteredCost: meteredWith([ownedRow('s-coding', 'coding', 'claude-code', coder)], []),
+    });
+    assert.equal(result.status, 'enqueued', JSON.stringify(result));
+    const [row] = queuedRows(repoDir);
+    const coding = row.stage_executions.find((entry: { stage: string }) => entry.stage === 'coding');
+    assert.equal(coding.executed_model, provided);
+    // `contradicted` maps to `requested_only` at the v4 boundary (toModelEvidence).
+    assert.equal(coding.model_evidence, 'requested_only');
   });
 });
 

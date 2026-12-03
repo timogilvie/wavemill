@@ -223,7 +223,7 @@ _term_tmux_new_session() {
 _term_tmux_new_window() {
   local session="${1:?session required}" name="${2:?window name required}"
   shift 2
-  local -a args=(new-window -d -t "$session" -n "$name")
+  local -a args=(new-window -d -t "=$session" -n "$name")
   while (($#)); do
     case "$1" in
       --cwd) args+=(-c "$2"); shift 2 ;;
@@ -260,7 +260,7 @@ _term_tmux_list_sessions() {
 
 _term_tmux_list_windows() {
   local session="${1:?session required}"
-  tmux list-windows -t "$session" -F '#{window_id}|#{window_name}'
+  tmux list-windows -t "=$session" -F '#{window_id}|#{window_name}'
 }
 
 _term_tmux_list_panes() {
@@ -268,12 +268,13 @@ _term_tmux_list_panes() {
   if [[ "$scope" == "--all" ]]; then
     tmux list-panes -a -F '#{pane_id}'
   else
+    [[ "$scope" == @* || "$scope" == %* || "$scope" == =* ]] || scope="=$scope"
     tmux list-panes -t "$scope" -F '#{pane_id}'
   fi
 }
 
 _term_tmux_kill_session() {
-  tmux kill-session -t "${1:?session required}"
+  tmux kill-session -t "=${1:?session required}"
 }
 
 _term_tmux_kill_window() {
@@ -307,8 +308,11 @@ _term_tmux_window_handle() {
   local session="$1" target="$2"
   [[ -n "$target" ]] || return 1
   case "$target" in
-    @*|*:*) printf '%s\n' "$target" ;;
-    *) printf '%s:%s\n' "$session" "$target" ;;
+    @*) printf '%s\n' "$target" ;;
+    "$session":*) printf '=%s\n' "$target" ;;
+    *=*) printf '%s\n' "$target" ;;
+    *:*) printf '%s\n' "$target" ;;
+    *) printf '=%s:%s\n' "$session" "$target" ;;
   esac
 }
 
@@ -317,6 +321,7 @@ _term_tmux_window_exists() {
   local target_session target_path expected_real target_real pane_dead
 
   [[ -n "$session" && -n "$target" ]] || return 1
+  target="$(_term_tmux_window_handle "$session" "$target")" || return 1
   target_session="$(tmux display-message -p -t "$target" '#{session_name}' 2>/dev/null || true)"
   [[ "$target_session" == "$session" ]] || return 1
   if [[ -n "$expected_path" ]]; then
@@ -346,7 +351,7 @@ _term_tmux_task_window_target() {
   fi
 
   issue_number="${issue##*-}"
-  renamed_target="$(tmux list-windows -t "$session" -F '#{window_id}|#{window_name}' 2>/dev/null \
+  renamed_target="$(tmux list-windows -t "=$session" -F '#{window_id}|#{window_name}' 2>/dev/null \
     | awk -F'|' -v issue="$issue" -v issue_number="$issue_number" -v slug="$slug" '
         index($2, issue_number " · " slug " ·") == 1 { print $1; exit }
         index($2, issue_number " · " slug) == 1 { print $1; exit }
@@ -359,7 +364,7 @@ _term_tmux_task_window_target() {
   fi
 
   canonical="${issue}-${slug}"
-  target="$(tmux list-windows -t "$session" -F '#{window_id}|#{window_name}' 2>/dev/null \
+  target="$(tmux list-windows -t "=$session" -F '#{window_id}|#{window_name}' 2>/dev/null \
     | awk -F'|' -v name="$canonical" '$2 == name { print $1; exit }')"
   if _term_tmux_window_exists "$session" "$target" "$wt_dir"; then
     printf '%s\n' "$target"
@@ -373,7 +378,7 @@ _term_tmux_task_window_target() {
         printf '%s\n' "$target"
         return 0
       fi
-    done < <(tmux list-windows -t "$session" -F '#{window_id}|#{window_name}' 2>/dev/null || true)
+    done < <(tmux list-windows -t "=$session" -F '#{window_id}|#{window_name}' 2>/dev/null || true)
   fi
 
   return 1
@@ -434,7 +439,7 @@ _term_tmux_send_key() {
 }
 
 _term_tmux_attach() {
-  tmux attach -t "${1:?session required}"
+  tmux attach -t "=${1:?session required}"
 }
 
 _term_tmux_refresh_client() {
@@ -449,17 +454,17 @@ _term_tmux_set_title() {
 _term_tmux_session_env_get() {
   local session="${1:?session required}" name="${2:-}" line
   if [[ -z "$name" ]]; then
-    tmux show-environment -t "$session" | grep -v '^-' || true
+    tmux show-environment -t "=$session" | grep -v '^-' || true
     return 0
   fi
-  line="$(tmux show-environment -t "$session" "$name" 2>/dev/null)" || return 1
+  line="$(tmux show-environment -t "=$session" "$name" 2>/dev/null)" || return 1
   [[ "$line" == "$name="* ]] || return 1
   printf '%s\n' "${line#"$name="}"
 }
 
 _term_tmux_session_env_set() {
   local session="${1:?session required}" name="${2:?name required}"
-  tmux set-environment -t "$session" "$name" "${3-}"
+  tmux set-environment -t "=$session" "$name" "${3-}"
 }
 
 # ── Real tmux resolution (HOK-3329) ─────────────────────────────────────────

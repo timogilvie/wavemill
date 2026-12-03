@@ -2957,7 +2957,7 @@ wavemill_promote_observer_pane() {
 
 wavemill_list_backstage_panes_by_title() {
   local session_name="${1:?session required}" window_name="${2:?window required}" title="${3:?title required}"
-  tmux list-panes -t "$session_name:$window_name" -F '#{pane_id}	#{pane_dead}	#{pane_title}' 2>/dev/null \
+  tmux list-panes -t "=$session_name:$window_name" -F '#{pane_id}	#{pane_dead}	#{pane_title}' 2>/dev/null \
     | awk -F '\t' -v title="$title" '$3 == title { print $1 "\t" $2; found = 1 } END { exit found ? 0 : 1 }'
 }
 
@@ -2969,7 +2969,7 @@ wavemill_reconcile_backstage_service_pane() {
   local -a pane_ids=() pane_dead_values=()
 
   [[ "$mode" == "reuse" || "$mode" == "restart" ]] || return 2
-  tmux list-panes -t "$session_name:$window_name" -F '#{pane_id}' >/dev/null 2>&1 || return 1
+  tmux list-panes -t "=$session_name:$window_name" -F '#{pane_id}' >/dev/null 2>&1 || return 1
 
   panes="$(wavemill_list_backstage_panes_by_title "$session_name" "$window_name" "$title" 2>/dev/null || true)"
   while IFS=$'\t' read -r pane_id pane_dead; do
@@ -3502,7 +3502,7 @@ wavemill_backlog_compute_budget() {
 
   local pane_height=""
   if [[ -n "$session" && -n "$window_pane" ]]; then
-    pane_height="$(tmux display-message -t "$session:$window_pane" -p "#{pane_height}" 2>/dev/null || true)"
+    pane_height="$(tmux display-message -t "=$session:$window_pane" -p "#{pane_height}" 2>/dev/null || true)"
   fi
 
   if [[ "$pane_height" =~ ^[0-9]+$ ]]; then
@@ -4079,11 +4079,11 @@ wavemill_cleanup_launch_attempt() {
   local monitor_script="${MONITOR_SCRIPT:-}"
   local monitor_env="${MONITOR_ENV:-}"
 
-  if [[ -n "$session" ]] && command -v tmux >/dev/null 2>&1 && tmux has-session -t "$session" 2>/dev/null; then
+  if [[ -n "$session" ]] && command -v tmux >/dev/null 2>&1 && tmux has-session -t "=$session" 2>/dev/null; then
     local existing_dir
-    existing_dir="$(tmux show-environment -t "$session" REPO_DIR 2>/dev/null | sed 's/^REPO_DIR=//' || true)"
+    existing_dir="$(tmux show-environment -t "=$session" REPO_DIR 2>/dev/null | sed 's/^REPO_DIR=//' || true)"
     if [[ -n "$repo_dir" && "$existing_dir" == "$repo_dir" ]]; then
-      tmux kill-session -t "$session" 2>/dev/null || cleanup_status="partial"
+      tmux kill-session -t "=$session" 2>/dev/null || cleanup_status="partial"
     fi
   fi
 

@@ -65,7 +65,7 @@ runs:
       shell: bash
       run: |
         rc=0
-        timeout "${SETUP_STEP_TIMEOUT_SECONDS}" npm install --ignore-scripts || rc=$?
+        timeout "${SETUP_STEP_TIMEOUT_SECONDS}" npm install --ignore-scripts --no-audit --no-fund || rc=$?
         if [ "$rc" -ne 0 ]; then
           if [ "$rc" -eq 124 ]; then
             echo "::error::npm install exceeded ${SETUP_STEP_TIMEOUT_SECONDS}s in CI setup; failing fast so the job can be retried."

@@ -43,11 +43,18 @@ function stubOwnedTaskEvidence(sessions: 'one-coding-session' | 'none' = 'one-co
     } satisfies MeteredWorkflowCost;
   });
   // Matches the record's routed coder so the v4 "last coding stage executed
-  // model equals selected_models.coder" rule holds.
-  mock.method(hokusaiSubmissionTriggerDeps, 'resolveStageExecutedModel', () => ({
+  // model equals selected_models.coder" rule holds. HOK-3554: the submission
+  // reads the main stage result for the executed model.
+  mock.method(hokusaiSubmissionTriggerDeps, 'readMainStageResult', () => ({
+    stage: 'coding' as const,
+    status: 'completed' as const,
+    startedAt: '2026-08-25T11:00:00.000Z',
+    finishedAt: '2026-08-25T11:10:00.000Z',
+    agent: 'claude',
+    model: 'gpt-5.4',
     executedModel: 'gpt-5.4',
-    evidenceStatus: 'direct' as const,
-    evidenceSource: 'session-stream' as const,
+    executionEvidence: { status: 'direct' as const, source: 'session-stream' },
+    notes: '',
   }));
   return meteredFor;
 }
