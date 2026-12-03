@@ -256,3 +256,129 @@ test('archiveTaskResidue keeps a binary tracked edit restorable from diff.patch'
     rmSync(restored, { recursive: true, force: true });
   }
 });
+
+// HOK-3538: an unchanged retained arm reuses its newest complete archive.
+
+function withRetainedArm(run: (arm: {
+  root: string;
+  archive: (overrides?: Partial<Parameters<typeof archiveTaskResidue>[0]>) => ReturnType<typeof archiveTaskResidue>;
+}) => void): void {
+  const tmp = mkdtempSync(join(tmpdir(), 'archive-residue-reuse-'));
+  const repoDir = join(tmp, 'repo');
+  const root = join(tmp, 'worktree');
+  try {
+    initRepo(repoDir);
+    execFileSync('git', ['-C', repoDir, 'worktree', 'add', '-q', '-b', 'task/demo', root], { stdio: 'ignore' });
+    writeFileSync(join(root, 'blob.bin'), Buffer.from([0, 1, 2]));
+    execFileSync('git', ['-C', root, 'add', 'blob.bin']);
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'unpublished']);
+    writeFileSync(join(root, 'README.md'), 'seed\nedited\n');
+    writeFileSync(join(root, 'new.txt'), 'hello');
+    // A fixed clock also proves a new archive never lands in an existing directory.
+    run({
+      root,
+      archive: (overrides = {}) => archiveTaskResidue({
+        issue: 'HOK-3538_c', worktree: root, repoDir, branch: 'task/demo', baseBranch: 'auto/integration',
+        reuseUnchanged: true, now: () => '2026-12-03T12:00:00.000Z', ...overrides,
+      }),
+    });
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+test('reuses the newest archive while only timestamps and mill-owned files change', () => {
+  withRetainedArm(({ root, archive }) => {
+    const first = archive();
+    assert.equal(first.success, true);
+    assert.equal(first.reused, false);
+    writeFileSync(join(root, 'new.txt'), 'hello');
+    mkdirSync(join(root, 'features', 'demo'), { recursive: true });
+    writeFileSync(join(root, 'features', 'demo', '.needs-attention'), '{}');
+    assert.deepEqual(archive(), { ...first, reused: true });
+    // A caller that cleans the whole worktree does not opt in and gets a fresh copy.
+    const fresh = archive({ reuseUnchanged: false });
+    assert.equal(fresh.reused, false);
+    assert.notEqual(fresh.archivePath, first.archivePath);
+    assert.ok(existsSync(join(fresh.archivePath, 'untracked', 'features', 'demo', '.needs-attention')));
+  });
+});
+
+test('archives again after any change to the residue, and never falls back to an older match', () => {
+  withRetainedArm(({ root, archive }) => {
+    const seen = new Set([archive().archivePath]);
+    const changes: Array<[string, () => void]> = [
+      ['tracked edit', () => writeFileSync(join(root, 'README.md'), 'seed\nedited again\n')],
+      ['back to the first edit', () => writeFileSync(join(root, 'README.md'), 'seed\nedited\n')],
+      ['binary edit', () => writeFileSync(join(root, 'blob.bin'), Buffer.from([0, 1, 3]))],
+      ['same-length untracked bytes', () => writeFileSync(join(root, 'new.txt'), 'hellp')],
+      ['untracked mode', () => chmodSync(join(root, 'new.txt'), 0o755)],
+      ['new untracked file', () => writeFileSync(join(root, 'more.txt'), 'x')],
+      ['head', () => execFileSync('git', ['-C', root, 'commit', '-q', '--allow-empty', '-m', 'late'])],
+    ];
+    for (const [label, change] of changes) {
+      change();
+      const next = archive();
+      assert.equal(next.success, true, `${label}: ${next.failureReason}`);
+      assert.equal(next.reused, false, label);
+      assert.ok(!seen.has(next.archivePath), label);
+      seen.add(next.archivePath);
+      assert.equal(archive().archivePath, next.archivePath, `${label}: reused once archived`);
+    }
+  });
+});
+
+test('never reuses a damaged, incomplete or legacy archive', () => {
+  const damage: Record<string, (archivePath: string) => void> = {
+    'index missing': (path) => rmSync(join(path, 'index.json')),
+    'index corrupt': (path) => writeFileSync(join(path, 'index.json'), '{'),
+    'no fingerprint': (path) => {
+      const index = JSON.parse(readFileSync(join(path, 'index.json'), 'utf-8'));
+      delete index.fingerprint;
+      writeFileSync(join(path, 'index.json'), JSON.stringify(index));
+    },
+    'diff truncated': (path) => writeFileSync(join(path, 'diff.patch'), ''),
+    'untracked copy missing': (path) => rmSync(join(path, 'untracked', 'new.txt')),
+    'bundle missing': (path) => rmSync(join(path, 'unpublished.bundle')),
+    'bundle truncated': (path) => writeFileSync(join(path, 'unpublished.bundle'), ''),
+  };
+  withRetainedArm(({ archive }) => {
+    for (const [label, apply] of Object.entries(damage)) {
+      const before = archive();
+      apply(before.archivePath);
+      const after = archive();
+      assert.equal(after.success, true, label);
+      assert.equal(after.reused, false, label);
+      assert.notEqual(after.archivePath, before.archivePath, label);
+    }
+  });
+});
+
+test('a worktree that changes during the capture leaves an archive that is never reused', () => {
+  withRetainedArm(({ root, archive }) => {
+    const first = archive({
+      git: (args, cwd) => {
+        const out = execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+        if (args.includes('bundle')) writeFileSync(join(root, 'new.txt'), 'late!');
+        return out;
+      },
+    });
+    assert.equal(first.success, true);
+    writeFileSync(join(root, 'new.txt'), 'hello');
+    assert.equal(archive().reused, false);
+  });
+});
+
+test('an unreadable residue is never answered from an existing archive', () => {
+  withRetainedArm(({ archive }) => {
+    assert.equal(archive().success, true);
+    const result = archive({
+      git: (args, cwd) => {
+        if (args.includes('diff')) throw new Error('unreadable');
+        return execFileSync('git', args, { cwd, encoding: 'utf-8' });
+      },
+    });
+    assert.equal(result.success, false);
+    assert.equal(result.reused, false);
+  });
+});
