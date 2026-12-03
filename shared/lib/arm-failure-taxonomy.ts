@@ -251,7 +251,7 @@ export function classifyArmFault(input: {
    */
   fleetCause?: { fleetFaultClass: 'harness-fault' | 'provider-fault' } | null;
 }): ArmFaultClass {
-  const failureKind = canonicalFailureKind(input.failureKind ?? '');
+  const failureKind = input.failureKind ?? '';
   const detail = (input.detail ?? '').toLowerCase();
 
   // HOK-3509: a fleet cause rewrites attribution from the per-attempt rule.
