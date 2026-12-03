@@ -122,18 +122,17 @@ describe('contribution-v4 replay from real eval records', () => {
       const submissionResult = toHokusaiSubmission(fixture.record);
       assert.ok(submissionResult.ok, `${issueId} is a submittable record`);
       const submission = redactHokusaiSubmission(submissionResult.submission, { salt: SALT });
-      // Executed models come from stage results the fixture does not carry; the
-      // route the task took stands in so the v4 role check holds. Cost is what
-      // this replay protects.
+      // Historical fixtures lack stage results. Supply their routed intent as
+      // a stage-result projection so this cost replay reaches the v4 contract.
       const routed: Record<string, string | null | undefined> = {
         planning: submission.route_taken.planner_model,
         coding: submission.route_taken.coder_model,
         review: submission.route_taken.reviewer_model,
       };
-      mock.method(hokusaiSubmissionTriggerDeps, 'resolveStageExecutedModel', (input: { stage: string }) => ({
-        executedModel: routed[input.stage] ?? null,
-        evidenceStatus: 'direct' as const,
-        evidenceSource: 'session-stream' as const,
+      mock.method(hokusaiSubmissionTriggerDeps, 'readStageResultSync', (_featureDir: string, stage: string) => ({
+        stage,
+        status: 'completed' as const,
+        intendedModel: routed[stage] ?? null,
       }));
 
       const projection = buildHokusaiV4Projection(submission, fixture.record, meteredFromFixture(fixture), {

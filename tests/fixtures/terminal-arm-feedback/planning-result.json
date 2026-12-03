@@ -1,0 +1,1 @@
+{"stage":"planning","status":"failed","agent":"native","model":"z-ai/glm-5.3","intendedModel":"z-ai/glm-5.3","executedModel":"z-ai/glm-5.3","executionEvidence":{"status":"direct","source":"provider-response","providerReportedModel":"z-ai/glm-5.3"}}
