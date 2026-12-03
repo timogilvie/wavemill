@@ -44,10 +44,9 @@ function stubOwnedTaskEvidence(sessions: 'one-coding-session' | 'none' = 'one-co
   });
   // Matches the record's routed coder so the v4 "last coding stage executed
   // model equals selected_models.coder" rule holds.
-  mock.method(hokusaiSubmissionTriggerDeps, 'resolveStageExecutedModel', () => ({
+  mock.method(hokusaiSubmissionTriggerDeps, 'readStageResultSync', () => ({
     executedModel: 'gpt-5.4',
-    evidenceStatus: 'direct' as const,
-    evidenceSource: 'session-stream' as const,
+    executionEvidence: { status: 'direct' as const, source: 'session-stream' as const },
   }));
   return meteredFor;
 }
