@@ -48,6 +48,7 @@ export const SESSION_OWNERSHIP_FILE = '.session-ownership.jsonl';
 export const SESSION_OWNERSHIP_SCHEMA_VERSION = 1;
 
 export type SessionHarness = 'claude-code' | 'codex' | 'native';
+export type ClaudeAuthSource = 'subscription' | 'explicit-key';
 export const SESSION_HARNESSES: readonly SessionHarness[] = ['claude-code', 'codex', 'native'];
 
 export type OwnershipStage = 'planning' | 'coding' | 'review';
@@ -81,6 +82,8 @@ export interface SessionOwnershipRow {
   attemptRef?: TaskAttemptRef;
   sessionRef: string;
   harness: SessionHarness;
+  /** Selected at the Claude CLI launch boundary; no credential material. */
+  authSource?: ClaudeAuthSource;
   kind: OwnershipKind;
   /** Present when the kind is a canonical stage (or a native arm's stage). */
   stage?: OwnershipStage;
@@ -111,6 +114,7 @@ export interface AppendOwnershipRowInput {
   attemptRef?: TaskAttemptRef;
   sessionRef: string;
   harness: SessionHarness;
+  authSource?: ClaudeAuthSource;
   kind: OwnershipKind;
   /** Required for `native-arm`; derived from the kind otherwise. */
   stage?: OwnershipStage;
@@ -275,6 +279,9 @@ export function appendOwnershipRow(stateDir: string, input: AppendOwnershipRowIn
   if (!SESSION_HARNESSES.includes(input.harness)) {
     throw new Error(`appendOwnershipRow: unknown harness ${String(input.harness)}`);
   }
+  if (input.authSource !== undefined && (input.harness !== 'claude-code' || !['subscription', 'explicit-key'].includes(input.authSource))) {
+    throw new Error('appendOwnershipRow: invalid Claude auth source');
+  }
   if (!isOwnershipKind(input.kind)) {
     throw new Error(`appendOwnershipRow: unknown kind ${String(input.kind)}`);
   }
@@ -292,6 +299,7 @@ export function appendOwnershipRow(stateDir: string, input: AppendOwnershipRowIn
     ...(attemptRef ? { attemptRef } : {}),
     sessionRef: input.sessionRef.trim(),
     harness: input.harness,
+    ...(input.authSource ? { authSource: input.authSource } : {}),
     kind: input.kind,
     ...(stage ? { stage } : {}),
     model: input.model ?? '',
@@ -355,13 +363,14 @@ export interface OwnershipReadResult {
 }
 
 function parseLaunch(value: Record<string, unknown>): SessionOwnershipRow | null {
-  const { sessionRef, harness, kind, stage, model, launchedAt, attemptId, cwd } = value;
+  const { sessionRef, harness, kind, stage, model, launchedAt, attemptId, cwd, authSource } = value;
   let attemptRef: TaskAttemptRef | undefined;
   if (value.attemptRef !== undefined) {
     try { validateTaskAttemptRef(value.attemptRef); attemptRef = value.attemptRef; } catch { return null; }
   }
   if (typeof sessionRef !== 'string' || sessionRef === '') return null;
   if (!SESSION_HARNESSES.includes(harness as SessionHarness)) return null;
+  if (authSource !== undefined && (harness !== 'claude-code' || !['subscription', 'explicit-key'].includes(authSource as string))) return null;
   if (!isOwnershipKind(kind)) return null;
   if (typeof launchedAt !== 'string' || !Number.isFinite(Date.parse(launchedAt))) return null;
   const validStage = (OWNERSHIP_STAGES as readonly unknown[]).includes(stage) ? stage as OwnershipStage : undefined;
@@ -369,6 +378,7 @@ function parseLaunch(value: Record<string, unknown>): SessionOwnershipRow | null
     ...(attemptRef ? { attemptRef } : {}),
     sessionRef,
     harness: harness as SessionHarness,
+    ...(authSource ? { authSource: authSource as ClaudeAuthSource } : {}),
     kind,
     ...(validStage ? { stage: validStage } : {}),
     model: typeof model === 'string' ? model : '',

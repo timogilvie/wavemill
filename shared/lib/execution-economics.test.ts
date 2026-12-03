@@ -134,10 +134,11 @@ describe('buildExecutionEconomics', () => {
       issueId: 'HOK-2958',
       branch: 'task/slug',
       routing,
-      ownership: [owner('session-1', 'coding')],
+      ownership: [{...owner('session-1', 'coding'), authSource: 'subscription'}],
     });
 
     const session = blocks[0].sessions[0];
+    assert.equal(session.authSource, 'subscription');
     assert.deepEqual(session.stageRole, {
       value: 'coding',
       kind: 'coding',

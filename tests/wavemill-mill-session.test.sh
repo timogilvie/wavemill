@@ -170,6 +170,7 @@ unset OPENROUTER_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY
 mkdir -p "$REPO_DIR"
 cat > "$REPO_DIR/.env" <<'EOF'
 OPENROUTER_API_KEY=sk-openrouter-from-dotenv
+ANTHROPIC_API_KEY=sk-anthropic-from-dotenv
 EOF
 
 create_tmux_session >/dev/null
@@ -178,6 +179,10 @@ assert_contains \
   "new session exports OPENROUTER_API_KEY from root .env" \
   "$(cat "$TMUX_LOG")" \
   "set-environment -t =collide OPENROUTER_API_KEY sk-openrouter-from-dotenv"
+assert_not_contains \
+  "Claude subscription key is not hydrated from root .env" \
+  "$(cat "$TMUX_LOG")" \
+  "sk-anthropic-from-dotenv"
 
 echo "PASS: create_tmux_session rejects foreign sessions and hydrates provider env"
 

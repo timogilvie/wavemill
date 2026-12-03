@@ -4767,13 +4767,23 @@ coding_interrupted_late_completion_reconcile() {
   local result_file="$feature_dir/.coding-result.json"
   local slug status termination_class finished_at finished_epoch marker_epoch
   local marker_commit head dirty_paths verdict_cache cached_mtime seam_rc
-  local result_agent result_model
+  local result_agent result_model current_failure_kind stamp_kind="interrupted"
 
   [[ -f "$result_file" ]] || return 1
   status="$(jq -r '.status // empty' "$result_file" 2>/dev/null || true)"
   [[ "$status" == "failed" ]] || return 1
   termination_class="$(jq -r '.artifacts.terminationClass // empty' "$result_file" 2>/dev/null || true)"
-  [[ "$termination_class" == "interrupted" ]] || return 1
+  # A Claude auth environment failure may have been recorded before a resumed
+  # agent wrote the marker. Resolve its current evidence through the same
+  # failure policy used by the failed-stage path.
+  if [[ "$termination_class" != "interrupted" ]]; then
+    current_failure_kind="$(jq -r '.artifacts.failureKind // empty' "$result_file" 2>/dev/null || true)"
+    if [[ "$current_failure_kind" != "claude-auth-environment-error" ]] && declare -F stage_failure_decision >/dev/null 2>&1; then
+      current_failure_kind="$(stage_failure_decision "$issue" "$feature_dir" coding | jq -r '.failureKind // empty' 2>/dev/null || true)"
+    fi
+    [[ "$current_failure_kind" == "claude-auth-environment-error" ]] || return 1
+    stamp_kind="failed"
+  fi
 
   slug="$(basename "$feature_dir")"
   recover_misplaced_coding_complete_marker "$issue" "$worktree" "$feature_dir" "$slug" || true
@@ -4827,13 +4837,13 @@ coding_interrupted_late_completion_reconcile() {
 
   result_agent="$(jq -r '.agent // empty' "$result_file" 2>/dev/null || true)"
   result_model="$(jq -r '.model // empty' "$result_file" 2>/dev/null || true)"
-  log "status" "$issue → late_completion_reconciled: valid .coding-complete found after interrupted stamp (marker newer than finishedAt, tree clean)"
+  log "status" "$issue → late_completion_reconciled: valid .coding-complete found after $stamp_kind stamp (marker newer than finishedAt, tree clean)"
   if declare -F wavemill_hook_write >/dev/null 2>&1; then
     WAVEMILL_SESSION="$SESSION" WAVEMILL_ISSUE="$issue" \
-      wavemill_hook_write "working" "late_completion_reconciled" "late .coding-complete accepted after interrupted stamp" "wavemill" "" "monitor" || true
+      wavemill_hook_write "working" "late_completion_reconciled" "late .coding-complete accepted after $stamp_kind stamp" "wavemill" "" "monitor" || true
   fi
   write_stage_result "$feature_dir" "coding" "running" "$result_agent" "$result_model" \
-    "Reconciled: late .coding-complete accepted after interrupted stamp"
+    "Reconciled: late .coding-complete accepted after $stamp_kind stamp"
   set_window_attention_state "$win" "clear"
   return 0
 }

@@ -78,6 +78,10 @@ export function claudeCliCommand(override?: string): string {
 /** Environment for a claude CLI invocation (inherits the process env). */
 export function claudeCliEnv(options: { maxOutputTokens?: number; isolate?: boolean } = {}): NodeJS.ProcessEnv {
   const env = { ...process.env };
+  if (claudeCliServableVendor(env) === 'anthropic') {
+    delete env.ANTHROPIC_API_KEY;
+    delete env.ANTHROPIC_AUTH_TOKEN;
+  }
   // Never run as a nested claude-code child; the CLI drops its output format.
   delete env.CLAUDECODE;
   if (typeof options.maxOutputTokens === 'number' && Number.isFinite(options.maxOutputTokens) && options.maxOutputTokens > 0) {
@@ -215,6 +219,7 @@ export class ClaudeCliAdapter implements CliTransportAdapter {
       cwd,
       sessionRef,
       harness: 'claude-code',
+      authSource: claudeCliServableVendor() === 'deepseek' ? 'explicit-key' : 'subscription',
     });
     if (!recorded) return undefined;
     args.push('--session-id', sessionRef);

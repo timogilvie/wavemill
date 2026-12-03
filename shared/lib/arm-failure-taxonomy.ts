@@ -17,6 +17,7 @@ export type ArmFailureKind =
   | 'provider-transient-error'
   | 'provider-credit-exhausted'
   | 'provider-config-error'
+  | 'claude-auth-environment-error'
   | 'recovery_contract_unavailable'
   | 'tool-use-unsupported'
   | 'empty-model-turn'
@@ -250,7 +251,7 @@ export function classifyArmFault(input: {
    */
   fleetCause?: { fleetFaultClass: 'harness-fault' | 'provider-fault' } | null;
 }): ArmFaultClass {
-  const failureKind = input.failureKind ?? '';
+  const failureKind = canonicalFailureKind(input.failureKind ?? '');
   const detail = (input.detail ?? '').toLowerCase();
 
   // HOK-3509: a fleet cause rewrites attribution from the per-attempt rule.
@@ -279,6 +280,7 @@ export function classifyArmFault(input: {
     case 'empty-model-turn':
     case 'provider-credit-exhausted':
     case 'provider-config-error':
+    case 'claude-auth-environment-error':
     case 'recovery_contract_unavailable':
     case 'openrouter-credits-exhausted':
       return 'harness-fault';

@@ -35,7 +35,7 @@ test('terminal-count-shrinks: fewer distinct terminal codes than before HOK-3176
     `allowlist grew to ${TERMINAL_ALLOWLIST.length} (was ${TERMINAL_CODES_BEFORE_HOK_3176})`,
   );
   const allStage = TERMINAL_ALLOWLIST.filter((cause) => !cause.challengeOnly);
-  assert.equal(allStage.length, 10, 'all-stage terminals changed — update this pin deliberately');
+  assert.equal(allStage.length, 11, 'all-stage terminals changed — update this pin deliberately');
 });
 
 // protects: the one escalation step accepting an operator-decision code that is
@@ -95,6 +95,7 @@ for (const code of [
   'policy-denied',
   'cancelled',
   'provider-config-error',
+  'claude-auth-environment-error',
   'context-window-exceeded',
   'tool-use-unsupported',
   'varied_model_unresolvable',
@@ -199,6 +200,21 @@ test('detectFailureKind keeps the monitor ladder precedence', () => {
     'planning-artifact-invalid:missing_plan_sections',
   );
   assert.equal(detectFailureKind('Native planning final artifact rejected:'), 'planning-artifact-invalid');
+});
+
+test('Claude key prompt and exhausted balance require one terminal auth decision without retry debit', () => {
+  for (const detail of [
+    'Detected a custom API key in your environment. Do you want to use this API key?',
+    'Credit balance is too low',
+    'Credit balance too low',
+  ]) {
+    const result = classifyFailure({ stage: 'coding', detail });
+    assert.equal(result.failureKind, 'claude-auth-environment-error');
+    assert.equal(result.class, 'terminal');
+    assert.equal(result.retryBucket, undefined);
+    assert.equal(classifyArmFault({ failureKind: result.failureKind }), 'harness-fault');
+  }
+  assert.equal(classifyFailure({stage: 'coding', failureKind: 'claude_first_run_api_key'}).class, 'terminal');
 });
 
 test('code failures are recognised and carry their excerpt', () => {
