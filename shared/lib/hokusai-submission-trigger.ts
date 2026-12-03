@@ -136,10 +136,20 @@ export const hokusaiSubmissionTriggerDeps = {
 /**
  * Read a main stage's result from disk (HOK-3554). The seam exists so tests
  * can project stages without materialising `.<stage>-result.json`. Returns
- * null when the file is missing.
+ * null when the file is missing, or on schema/JSON parse error (logged).
  */
 function readMainStageResult(input: { featureDir: string; stage: OwnershipStage }): StageResult | null {
-  return readStageResultSync(input.featureDir, input.stage);
+  try {
+    return readStageResultSync(input.featureDir, input.stage);
+  } catch (error) {
+    if ((error as any)?.code === 'ENOENT') {
+      // File not found is expected; return null.
+      return null;
+    }
+    // Log parsing or schema errors but don't crash — treat as missing evidence.
+    warnHokusai(`Failed to read stage result for ${input.stage}`, error);
+    return null;
+  }
 }
 
 function toBudgetCompliant(submission: HokusaiSubmission): boolean {
@@ -329,6 +339,10 @@ function projectStageResultExecutedModel(stageResult: StageResult | null): Resol
   }
   // No proven execution: carry the stage result's intended model as
   // `requested_only`. When neither is present, the caller omits the entry.
+  // Guard against malformed evidence status: treat unexpected values as missing.
+  if (evidence && evidence.status && evidence.status !== 'direct' && evidence.status !== 'contradicted' && evidence.status !== 'missing') {
+    warnHokusai(`Unexpected executionEvidence.status in stage result: ${evidence.status}`, null);
+  }
   const intended = stageResult.intendedModel || null;
   return {
     executedModel: executedModel ?? intended,
