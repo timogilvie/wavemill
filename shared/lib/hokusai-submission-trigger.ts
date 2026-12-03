@@ -538,18 +538,23 @@ function buildComparisonGroup(record: EvalRecord): ComparisonGroupProjection | n
 /**
  * Prefer the live state dir recorded in the ownership-file candidates; fall
  * back to the worktree. The repair-stage resolver reads `.session-ownership`
- * and `.ready-result.json` from this directory.
+ * and `.ready-result.json` from this directory. When `branchName` is known,
+ * the slug it strips names the live `features/<slug>/` directory so the
+ * trigger finds stage results before archive (eval runs before reap).
  */
 function resolveFeatureDir(
-  options: Pick<TriggerHokusaiSubmissionOptions, 'repoDir' | 'worktreePath' | 'featureDir'>,
+  options: Pick<TriggerHokusaiSubmissionOptions, 'repoDir' | 'worktreePath' | 'featureDir' | 'branchName'>,
   record: EvalRecord,
   meteredCost: MeteredWorkflowCost | null,
 ): string {
   if (options.featureDir) return options.featureDir;
   if (meteredCost && record.issueId) {
+    const slug = options.branchName?.replace(/^(task|bug)\//, '') || undefined;
     const located = hokusaiSubmissionTriggerDeps.locateOwnershipRows({
       repoDir: options.repoDir,
       issueId: evalTaskStateKey(record.issueId, record.challengeSide),
+      ...(slug ? { slug } : {}),
+      ...(options.worktreePath ? { worktreePath: options.worktreePath } : {}),
     });
     const file = located.files[0];
     if (file) {
