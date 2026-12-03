@@ -43,6 +43,7 @@ Task context is pre-seeded at: {{TASK_CONTEXT_PATH}}
      - `env_changes`: comma-separated list of new/modified env vars, or `none`
      - `config_changes`: comma-separated list of config files to modify, or `none`
      - `manual_steps`: comma-separated list of manual deployment steps, or `none`
+   - Include a `## Files to Modify` section: one list item per repo path the task will touch, each path in backticks (mark new files `(new)`). List the companion files repo invariants require alongside the change too: regenerated validators and `shared/lib/schema-validators.ts` for a schema, `tools/feature-flags-baseline.txt` for a new `WAVEMILL_*` variable, `shared/lib/condition-reconciler.sh` for a new marker, `shared/lib/job-tracker.ts` for a new tracked job. The review scope guard reads this list; a plan without it is sent back for re-planning before coding starts.
    - Save the plan to: {{PLAN_PATH}}
 
 6. **Present plan to user**:
@@ -88,7 +89,7 @@ Your ONLY remaining actions are:
 - [ ] Post-expansion route saved (if task was expanded)
 - [ ] Migration detected and flagged (if applicable)
 - [ ] Codebase research completed
-- [ ] Implementation plan created at {{PLAN_PATH}}
+- [ ] Implementation plan created at {{PLAN_PATH}}, with a `## Files to Modify` list
 - [ ] User has approved the plan
 - [ ] **NO source code files modified** (only plan.md, task-packet files, and markers)
 

@@ -146,10 +146,31 @@
                 "planningMode": {
                     "type": "string",
                     "enum": [
-                        "interactive"
+                        "interactive",
+                        "auto-low-risk"
                     ],
                     "default": "interactive",
-                    "description": "How to handle the planning phase. Interactive planning launches a dedicated planning phase in tmux before implementation."
+                    "description": "How plans are approved. interactive: every plan waits for a person. auto-low-risk (HOK-3471): the mill approves a plan whose packet selects Risk: Low, is within the taskSize limits, and predicts no planAutoApproval.corePaths file; every other plan waits for a person."
+                },
+                "planAutoApproval": {
+                    "type": "object",
+                    "description": "Rule inputs for planningMode auto-low-risk (HOK-3471).",
+                    "properties": {
+                        "corePaths": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "default": [
+                                "wavemill-monitor.sh",
+                                "wavemill-common.sh",
+                                "tend-controller.ts"
+                            ],
+                            "description": "Path suffixes (whole segments, case-insensitive) that block automatic plan approval when a predicted file or glob could match them."
+                        }
+                    },
+                    "additionalProperties": false
                 },
                 "maxRetries": {
                     "type": "integer",
@@ -4247,6 +4268,37 @@
                 },
                 "path": {
                     "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "relatedTests": {
+            "type": "object",
+            "description": "Local related-test runner coordination and selection limits (HOK-3525).",
+            "properties": {
+                "maxLocalTests": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 40,
+                    "description": "Selection threshold above which transitive dependents are deferred to PR CI while focused checks remain local."
+                },
+                "heavyTestThreshold": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 10,
+                    "description": "Number of locally executed selections that makes a related-test run consume a host-wide heavy-run slot."
+                },
+                "maxHeavyRuns": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 2,
+                    "description": "Maximum simultaneous heavy related-test runs for this repository on a host."
+                },
+                "lockWaitSeconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 1800,
+                    "description": "Maximum seconds to wait for a worktree owner or heavy execution slot."
                 }
             },
             "additionalProperties": false

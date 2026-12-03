@@ -1,0 +1,2063 @@
+{
+  "capturedAt": "2026-11-12T18:09:39.616378+00:00",
+  "population": "Distinct runIds found in frozen live task rows, state terminal history/tombstones and archived tombstones; latest ten by runId launch epoch. No outcome filtering. Missing-ID launches cannot enter this frame.",
+  "recordedRuns": 46,
+  "runs": [
+    {
+      "slug": "one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair",
+      "branch": "task/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair",
+      "worktree": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair",
+      "pr": "1849",
+      "status": "active",
+      "linearIssueId": "HOK-3452",
+      "runId": "HOK-3452:20261112T151321Z.92575:1794496537",
+      "updated": "2026-11-12T18:09:23Z",
+      "agent": "claude",
+      "challenge": false,
+      "plannerModel": "claude-opus-5-5",
+      "coderModel": "deepseek-v4-flash",
+      "reviewerModel": "claude-fable-5",
+      "planDepth": "medium",
+      "codeDepth": "medium",
+      "reviewMode": "llm",
+      "phase": "review",
+      "windowId": "@631",
+      "lifecycle": {
+        "schemaVersion": 1,
+        "workflowOutcome": "active",
+        "resourceDisposition": "allocated",
+        "launchContract": {
+          "baseBranch": "auto/integration",
+          "baseSha": "b7d065dc8002049214280f05807ccd48d6a4ed68",
+          "integrationMode": "merge-queue",
+          "mergeExecutor": "tend",
+          "mergeMethod": "squash",
+          "requireConfirm": false,
+          "remoteBranchDeletionPolicy": {
+            "allowed": true,
+            "mode": "merged-pr-task-branch",
+            "source": "cleanup_remote_task_branch"
+          },
+          "challengeRole": "",
+          "challengePairId": "",
+          "session": "wavemill",
+          "runEpoch": "20261112T151321Z.92575",
+          "windowId": "@616",
+          "provenance": {
+            "baseBranch": "repo-config",
+            "requireConfirm": "repo-config",
+            "mergeMethod": "repo-config",
+            "remoteBranchDeletionPolicy": "launch-contract"
+          }
+        },
+        "deliveryEvidence": {
+          "prNumber": "1849",
+          "prState": "OPEN",
+          "prBaseBranch": "auto/integration",
+          "prHeadSha": "56d38fe2bbf8ba969dfdde008327a32d56bdd649",
+          "mergeSha": ""
+        },
+        "attempt": {
+          "schemaVersion": 1,
+          "issue": "HOK-3452",
+          "attemptId": "HOK-3452-a1",
+          "originalBranch": "task/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair",
+          "effectiveBranch": "task/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair",
+          "baseBranch": "auto/integration",
+          "source": "launch-plan",
+          "runEpoch": "20261112T151321Z.92575"
+        },
+        "prReconciliation": {
+          "schemaVersion": 1,
+          "classification": "none",
+          "issue": "HOK-3452",
+          "branch": "task/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair",
+          "baseBranch": "auto/integration",
+          "attemptId": "HOK-3452-a1",
+          "reason": "no_pr_candidates",
+          "checkedAt": "2026-11-12T17:56:30Z",
+          "candidates": []
+        },
+        "lastAttemptReconciledBy": "monitor-pr-discovery",
+        "lastAttemptReconciledAt": "2026-11-12T17:56:30Z"
+      },
+      "attempt": {
+        "schemaVersion": 1,
+        "issue": "HOK-3452",
+        "attemptId": "HOK-3452-a1",
+        "originalBranch": "task/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair",
+        "effectiveBranch": "task/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair",
+        "baseBranch": "auto/integration",
+        "source": "launch-plan",
+        "runEpoch": "20261112T151321Z.92575"
+      },
+      "prReconciliation": {
+        "schemaVersion": 1,
+        "classification": "none",
+        "issue": "HOK-3452",
+        "branch": "task/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair",
+        "baseBranch": "auto/integration",
+        "attemptId": "HOK-3452-a1",
+        "reason": "no_pr_candidates",
+        "checkedAt": "2026-11-12T17:56:30Z",
+        "candidates": []
+      },
+      "challengeExecutionIntent": {
+        "schemaVersion": 1,
+        "pairId": "HOK-3452",
+        "issueId": "HOK-3452",
+        "createdAt": "2026-11-12T15:22:32.298Z",
+        "decisionSource": "preserved",
+        "selectedStage": "plan",
+        "challengeStage": "plan",
+        "selectionPath": "recommendation-driven",
+        "selectionReason": "tie-break-family-rotation",
+        "selectionEvidence": {
+          "coverageCount": 0,
+          "attemptCount": 0,
+          "cooldownActive": false,
+          "priorityTier": 1
+        },
+        "challengerSource": "tie-break-family-rotation",
+        "challengeRecommendation": {
+          "reason": "new-model",
+          "challengerModel": "deepseek-v3",
+          "defaultModel": "claude-opus-5-5",
+          "stage": "plan"
+        },
+        "routeContext": {
+          "decisionSource": "preserved",
+          "bootstrapRoute": {
+            "coder": "deepseek-v4-flash",
+            "codeDepth": "medium",
+            "reviewer": "claude-fable-5",
+            "reviewMode": "llm",
+            "planDepth": "medium",
+            "planner": "claude-opus-5-5",
+            "artifactPath": "worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.initial-route.json",
+            "artifactHash": "81163bd927a9fefb630fe4569b3e267befef05cd84cdd57419d114153a7838e2",
+            "inputHash": "2d0d1322cb5c3f051c9fe31a844c0ec5a5b1f4722e57859bfd9c9d1f458a72ed",
+            "source": "bootstrap",
+            "routerMode": "normal",
+            "routingMode": "hokusai",
+            "expectedMetrics": {
+              "expectedSuccess": 0.633889,
+              "expectedCost": 2.55,
+              "confidence": 0.292506,
+              "expectedCostPlan": 0.72,
+              "expectedCostCode": 0.09,
+              "expectedCostReview": 1.74,
+              "neighborCount": 40,
+              "neighborSimilarityRange": [
+                0,
+                0
+              ],
+              "maxCostUsd": 25,
+              "challengeRecommendation": {
+                "shouldChallenge": true,
+                "reason": "new-model",
+                "defaultModel": "claude-opus-5-5",
+                "challengerModel": "deepseek-v3",
+                "stage": "plan",
+                "priority": 300
+              },
+              "signals": {
+                "taskType": "feature",
+                "promptLength": "long",
+                "complexityScore": 5,
+                "complexityBand": "xl",
+                "riskFlags": [
+                  "large-scope-refactor"
+                ],
+                "fileTypes": [
+                  ".json",
+                  ".sh",
+                  ".ts"
+                ],
+                "riskScore": 10
+              },
+              "reasoning": [
+                "Adapted from Hokusai Model 30 recommended_strategy.",
+                "Stage costs are apportioned from Hokusai estimated_cost_usd using router token heuristics.",
+                "Native model gemini-2.5-flash rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding,review).",
+                "Native model gemini-3.8-flash rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding,review).",
+                "Native model mistral-medium-3 rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model devstral-medium rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model qwen-3-235b rejected for planner role (launchPhase=planning, certPhase=workflow, reason=insufficient-phase, provider=openrouter).",
+                "Native model kimi-k3.1-pro rejected for planner role (launchPhase=planning, certPhase=workflow, reason=missing-artifact, provider=openrouter).",
+                "Native model grok-code-fast rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model gemini-2.5-pro rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.1-pro-preview rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.1-pro-preview-customtools rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-2.5-flash rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.8-flash rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model llama-4-maverick rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model mistral-large-2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model mistral-medium-3 rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model devstral-medium rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model qwen-3-235b rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model kimi-k2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model glm-5.2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model kimi-k2-thinking rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model kimi-k3.1-pro rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-artifact, provider=openrouter).",
+                "Native model ox-alpha rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model grok-code-fast rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model llama-4-maverick rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=planning,coding).",
+                "Native model mistral-medium-3 rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model devstral-medium rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model kimi-k3.1-pro rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=missing-artifact, provider=openrouter).",
+                "Native model grok-code-fast rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Router escalation skipped: objective=lowest_cost exempts low-confidence routes from the re-ask.",
+                "Launchability guard: planner qwen3-coder \u2192 claude-opus-5-5 (unknown-model)",
+                "Launchability guard: reviewer qwen3-coder \u2192 claude-fable-5 (unknown-model)"
+              ],
+              "budgetSource": "repo-config"
+            },
+            "challengeRecommendation": {
+              "shouldChallenge": true,
+              "reason": "new-model",
+              "defaultModel": "claude-opus-5-5",
+              "challengerModel": "deepseek-v3",
+              "stage": "plan",
+              "priority": 300
+            },
+            "stageRoutes": {
+              "planner": {
+                "hokusai": {
+                  "requestId": "1b7c273b-57af-45ac-a5df-4bb8ac5d2f73",
+                  "decisionId": "25974d58-b138-421c-8ca4-05701f862fab",
+                  "recommended": "qwen3-coder"
+                },
+                "executed": "claude-opus-5-5",
+                "overrides": [
+                  {
+                    "source": "launchability",
+                    "from": "qwen3-coder",
+                    "to": "claude-opus-5-5",
+                    "reason": "unknown-model",
+                    "at": "2026-11-12T15:14:06.959Z"
+                  }
+                ]
+              },
+              "coder": {
+                "hokusai": {
+                  "requestId": "1b7c273b-57af-45ac-a5df-4bb8ac5d2f73",
+                  "decisionId": "25974d58-b138-421c-8ca4-05701f862fab",
+                  "recommended": "deepseek-v4-flash"
+                },
+                "executed": "deepseek-v4-flash",
+                "overrides": []
+              },
+              "reviewer": {
+                "hokusai": {
+                  "requestId": "1b7c273b-57af-45ac-a5df-4bb8ac5d2f73",
+                  "decisionId": "25974d58-b138-421c-8ca4-05701f862fab",
+                  "recommended": "qwen3-coder"
+                },
+                "executed": "claude-fable-5",
+                "overrides": [
+                  {
+                    "source": "launchability",
+                    "from": "qwen3-coder",
+                    "to": "claude-fable-5",
+                    "reason": "unknown-model",
+                    "at": "2026-11-12T15:14:07.041Z"
+                  }
+                ]
+              }
+            },
+            "hokusaiInferenceLogId": "1b7c273b-57af-45ac-a5df-4bb8ac5d2f73"
+          },
+          "expandedRoute": {
+            "coder": "deepseek-v4-flash",
+            "codeDepth": "medium",
+            "reviewer": "claude-fable-5",
+            "reviewMode": "llm",
+            "planDepth": "medium",
+            "planner": "claude-opus-5-5",
+            "cache_hit": false,
+            "route_source": "single",
+            "packet_hash": "d3029a9277c46f075266a4e99cc52c3aad7e8cbd560c81eefdf15ff024ac958f",
+            "artifactPath": "worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/.post-expansion-route.json",
+            "artifactHash": "364b443181577dd626813f572efe5c3d8ab969e373403835e3e8985c43b755fe",
+            "inputHash": "bb8a4e53375a875901e65b09fb570f812b184380aec5722232cfdb36adefd861",
+            "source": "expanded",
+            "routerMode": "normal",
+            "routingMode": "hokusai",
+            "expectedMetrics": {
+              "expectedSuccess": 0.633889,
+              "expectedCost": 2.55,
+              "confidence": 0.292506,
+              "expectedCostPlan": 0.72,
+              "expectedCostCode": 0.09,
+              "expectedCostReview": 1.74,
+              "neighborCount": 40,
+              "neighborSimilarityRange": [
+                0,
+                0
+              ],
+              "maxCostUsd": 25,
+              "challengeRecommendation": {
+                "shouldChallenge": true,
+                "reason": "new-model",
+                "defaultModel": "claude-opus-5-5",
+                "challengerModel": "deepseek-v3",
+                "stage": "plan",
+                "priority": 300
+              },
+              "signals": {
+                "taskType": "bugfix",
+                "promptLength": "long",
+                "complexityScore": 5,
+                "complexityBand": "xl",
+                "riskFlags": [
+                  "large-scope-refactor"
+                ],
+                "fileTypes": [
+                  ".sh",
+                  ".json",
+                  ".md",
+                  ".ts"
+                ],
+                "riskScore": 13
+              },
+              "reasoning": [
+                "Adapted from Hokusai Model 30 recommended_strategy.",
+                "Stage costs are apportioned from Hokusai estimated_cost_usd using router token heuristics.",
+                "Native model gemini-2.5-flash rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding,review).",
+                "Native model gemini-3.8-flash rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding,review).",
+                "Native model mistral-medium-3 rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model devstral-medium rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model qwen-3-235b rejected for planner role (launchPhase=planning, certPhase=workflow, reason=insufficient-phase, provider=openrouter).",
+                "Native model kimi-k3.1-pro rejected for planner role (launchPhase=planning, certPhase=workflow, reason=missing-artifact, provider=openrouter).",
+                "Native model grok-code-fast rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model gemini-2.5-pro rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.1-pro-preview rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.1-pro-preview-customtools rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-2.5-flash rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.8-flash rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model llama-4-maverick rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model mistral-large-2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model mistral-medium-3 rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model devstral-medium rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model qwen-3-235b rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model kimi-k2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model glm-5.2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model kimi-k2-thinking rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model kimi-k3.1-pro rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-artifact, provider=openrouter).",
+                "Native model ox-alpha rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model grok-code-fast rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model llama-4-maverick rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=planning,coding).",
+                "Native model mistral-medium-3 rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model devstral-medium rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model kimi-k3.1-pro rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=missing-artifact, provider=openrouter).",
+                "Native model grok-code-fast rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Router escalation skipped: objective=lowest_cost exempts low-confidence routes from the re-ask.",
+                "Launchability guard: planner qwen3-coder \u2192 claude-opus-5-5 (unknown-model)",
+                "Launchability guard: reviewer qwen3-coder \u2192 claude-fable-5 (unknown-model)"
+              ],
+              "budgetSource": "repo-config"
+            },
+            "challengeRecommendation": {
+              "shouldChallenge": true,
+              "reason": "new-model",
+              "defaultModel": "claude-opus-5-5",
+              "challengerModel": "deepseek-v3",
+              "stage": "plan",
+              "priority": 300
+            },
+            "stageRoutes": {
+              "planner": {
+                "hokusai": {
+                  "requestId": "67256eae-847a-4581-b461-a9c2fe09f75d",
+                  "decisionId": "82cb4096-ad2a-4d44-a66b-85d721cf252c",
+                  "recommended": "qwen3-coder"
+                },
+                "executed": "claude-opus-5-5",
+                "overrides": [
+                  {
+                    "source": "launchability",
+                    "from": "qwen3-coder",
+                    "to": "claude-opus-5-5",
+                    "reason": "unknown-model",
+                    "at": "2026-11-12T15:22:10.512Z"
+                  }
+                ]
+              },
+              "coder": {
+                "hokusai": {
+                  "requestId": "67256eae-847a-4581-b461-a9c2fe09f75d",
+                  "decisionId": "82cb4096-ad2a-4d44-a66b-85d721cf252c",
+                  "recommended": "deepseek-v4-flash"
+                },
+                "executed": "deepseek-v4-flash",
+                "overrides": []
+              },
+              "reviewer": {
+                "hokusai": {
+                  "requestId": "67256eae-847a-4581-b461-a9c2fe09f75d",
+                  "decisionId": "82cb4096-ad2a-4d44-a66b-85d721cf252c",
+                  "recommended": "qwen3-coder"
+                },
+                "executed": "claude-fable-5",
+                "overrides": [
+                  {
+                    "source": "launchability",
+                    "from": "qwen3-coder",
+                    "to": "claude-fable-5",
+                    "reason": "unknown-model",
+                    "at": "2026-11-12T15:22:10.613Z"
+                  }
+                ]
+              }
+            },
+            "hokusaiInferenceLogId": "67256eae-847a-4581-b461-a9c2fe09f75d"
+          },
+          "refreshRationale": "expanded route matches bootstrap on coder class/depth"
+        },
+        "primary": {
+          "key": "HOK-3452",
+          "role": "primary",
+          "planner": {
+            "model": "claude-opus-5-5",
+            "agent": "claude"
+          },
+          "coder": {
+            "model": "deepseek-v4-flash",
+            "agent": "claude"
+          },
+          "reviewer": {
+            "model": "claude-fable-5",
+            "agent": "claude"
+          },
+          "pairId": "HOK-3452",
+          "side": "primary",
+          "challengeStage": "plan",
+          "expectedStageModel": "claude-opus-5-5",
+          "expectedStageAgent": "claude",
+          "expectedRoute": {
+            "planner": "claude-opus-5-5",
+            "coder": "deepseek-v4-flash",
+            "reviewer": "claude-fable-5",
+            "planDepth": "medium",
+            "codeDepth": "medium",
+            "reviewMode": "llm"
+          },
+          "inheritedStages": []
+        },
+        "nativeCertificationRejections": [
+          {
+            "modelId": "qwen-3-235b",
+            "role": "coder",
+            "requestedLaunchPhase": "coding",
+            "requestedPhase": "patch",
+            "certifiedPhase": "patch",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "v3",
+            "reason": "stale-live-canary",
+            "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/qwen/qwen3-235b-a22b-2507/v3.json"
+          },
+          {
+            "modelId": "kimi-k2",
+            "role": "coder",
+            "requestedLaunchPhase": "coding",
+            "requestedPhase": "patch",
+            "certifiedPhase": "workflow",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "v3",
+            "reason": "missing-live-canary",
+            "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/moonshotai/kimi-k2/v3.json"
+          },
+          {
+            "modelId": "glm-5.2",
+            "role": "coder",
+            "requestedLaunchPhase": "coding",
+            "requestedPhase": "patch",
+            "certifiedPhase": "workflow",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "v3",
+            "reason": "missing-live-canary",
+            "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/z-ai/glm-5.2/v3.json"
+          },
+          {
+            "modelId": "kimi-k2-thinking",
+            "role": "coder",
+            "requestedLaunchPhase": "coding",
+            "requestedPhase": "patch",
+            "certifiedPhase": "workflow",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "v3",
+            "reason": "missing-live-canary",
+            "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/moonshotai/kimi-k2-thinking/v3.json"
+          },
+          {
+            "modelId": "kimi-k3.1-pro",
+            "role": "coder",
+            "requestedLaunchPhase": "coding",
+            "requestedPhase": "patch",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "",
+            "reason": "missing-artifact"
+          },
+          {
+            "modelId": "qwen-3-235b",
+            "role": "planner",
+            "requestedLaunchPhase": "planning",
+            "requestedPhase": "workflow",
+            "certifiedPhase": "patch",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "v3",
+            "reason": "insufficient-phase",
+            "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/qwen/qwen3-235b-a22b-2507/v3.json"
+          },
+          {
+            "modelId": "kimi-k3.1-pro",
+            "role": "planner",
+            "requestedLaunchPhase": "planning",
+            "requestedPhase": "workflow",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "",
+            "reason": "missing-artifact"
+          }
+        ],
+        "forkStage": null,
+        "forkCommit": null,
+        "sharedPrefix": false,
+        "noChallengeReason": "challenger_never_launched",
+        "challengeCollapseReason": "challenger_never_launched"
+      },
+      "challengeStage": "plan",
+      "challengeVariedModel": "claude-opus-5-5",
+      "challengeVariedAgent": "claude",
+      "challengeCollapseReason": "challenger_never_launched",
+      "challengeCollapseDetail": "Finalization selected a pair but no challenger arm was launched; staying single-model",
+      "terminalReconciliations": {
+        "review_complete:1849": {
+          "issue": "HOK-3452",
+          "reason": "review_complete",
+          "prNumber": "1849",
+          "appliedAt": "2026-11-12T17:56:40Z",
+          "stateApplied": true,
+          "stageApplied": true,
+          "hookApplied": true,
+          "paneMetadataApplied": true,
+          "paneReleased": false,
+          "linearApplied": false,
+          "pr": {
+            "baseRefName": "auto/integration",
+            "headRefName": "task/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair",
+            "headRefOid": "56d38fe2bbf8ba969dfdde008327a32d56bdd649",
+            "mergeCommit": null,
+            "mergedAt": null,
+            "number": 1849,
+            "state": "OPEN",
+            "terminalState": "OPEN"
+          },
+          "updatedAt": "2026-11-12T17:56:42Z"
+        }
+      },
+      "model": "claude-fable-5",
+      "provider": "anthropic",
+      "stageRole": "review",
+      "executionOwner": "task",
+      "paneState": "active",
+      "issue": "HOK-3452",
+      "selectionSource": "live task row",
+      "rank": 1,
+      "selectedLaunchAt": "2026-11-12T15:15:37+00:00",
+      "worktreeExists": true,
+      "worktreeGit": {
+        "branch": "task/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair",
+        "head": "56d38fe2bbf8ba969dfdde008327a32d56bdd649"
+      },
+      "evidenceDirs": [
+        {
+          "kind": "live",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair/features/one-eval-failure-decision-a-condition-keyed-record-so-a-stale-verdict-cannot-abort-a-pair",
+          "snapshot": "runs/HOK-3452/live"
+        }
+      ]
+    },
+    {
+      "slug": "retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers",
+      "branch": "task/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers",
+      "worktree": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers",
+      "pr": "",
+      "status": "active",
+      "linearIssueId": "HOK-3274",
+      "runId": "HOK-3274:20261112T151321Z.92575:1794496535",
+      "updated": "2026-11-12T17:55:30Z",
+      "agent": "claude",
+      "challenge": false,
+      "plannerModel": "claude-opus-4-7",
+      "coderModel": "claude-opus-4-8",
+      "reviewerModel": "gpt-5.6-terra",
+      "planDepth": "medium",
+      "codeDepth": "medium",
+      "reviewMode": "llm",
+      "phase": "review",
+      "windowId": "@635",
+      "lifecycle": {
+        "schemaVersion": 1,
+        "workflowOutcome": "active",
+        "resourceDisposition": "allocated",
+        "launchContract": {
+          "baseBranch": "auto/integration",
+          "baseSha": "b7d065dc8002049214280f05807ccd48d6a4ed68",
+          "integrationMode": "merge-queue",
+          "mergeExecutor": "tend",
+          "mergeMethod": "squash",
+          "requireConfirm": false,
+          "remoteBranchDeletionPolicy": {
+            "allowed": true,
+            "mode": "merged-pr-task-branch",
+            "source": "cleanup_remote_task_branch"
+          },
+          "challengeRole": "",
+          "challengePairId": "",
+          "session": "wavemill",
+          "runEpoch": "20261112T151321Z.92575",
+          "windowId": "@615",
+          "provenance": {
+            "baseBranch": "repo-config",
+            "requireConfirm": "repo-config",
+            "mergeMethod": "repo-config",
+            "remoteBranchDeletionPolicy": "launch-contract"
+          }
+        },
+        "deliveryEvidence": {},
+        "attempt": {
+          "schemaVersion": 1,
+          "issue": "HOK-3274",
+          "attemptId": "HOK-3274-a1",
+          "originalBranch": "task/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers",
+          "effectiveBranch": "task/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers",
+          "baseBranch": "auto/integration",
+          "source": "launch-plan",
+          "runEpoch": "20261112T151321Z.92575"
+        },
+        "prReconciliation": {
+          "schemaVersion": 1,
+          "classification": "none",
+          "issue": "HOK-3274",
+          "branch": "task/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers",
+          "baseBranch": "auto/integration",
+          "attemptId": "HOK-3274-a1",
+          "reason": "no_pr_candidates",
+          "checkedAt": "2026-11-12T18:09:20Z",
+          "candidates": []
+        },
+        "lastAttemptReconciledBy": "monitor-pr-discovery",
+        "lastAttemptReconciledAt": "2026-11-12T18:09:20Z"
+      },
+      "attempt": {
+        "schemaVersion": 1,
+        "issue": "HOK-3274",
+        "attemptId": "HOK-3274-a1",
+        "originalBranch": "task/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers",
+        "effectiveBranch": "task/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers",
+        "baseBranch": "auto/integration",
+        "source": "launch-plan",
+        "runEpoch": "20261112T151321Z.92575"
+      },
+      "prReconciliation": {
+        "schemaVersion": 1,
+        "classification": "none",
+        "issue": "HOK-3274",
+        "branch": "task/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers",
+        "baseBranch": "auto/integration",
+        "attemptId": "HOK-3274-a1",
+        "reason": "no_pr_candidates",
+        "checkedAt": "2026-11-12T18:09:20Z",
+        "candidates": []
+      },
+      "challengeExecutionIntent": {
+        "schemaVersion": 1,
+        "pairId": "HOK-3274",
+        "issueId": "HOK-3274",
+        "createdAt": "2026-11-12T16:08:22.969Z",
+        "decisionSource": "expanded",
+        "selectedStage": "plan",
+        "challengeStage": "plan",
+        "selectionPath": "recommendation-driven",
+        "selectionReason": "tie-break-family-rotation",
+        "selectionEvidence": {
+          "coverageCount": 0,
+          "attemptCount": 0,
+          "cooldownActive": false,
+          "priorityTier": 1
+        },
+        "challengerSource": "tie-break-family-rotation",
+        "challengeRecommendation": {
+          "reason": "new-model",
+          "challengerModel": "deepseek-v3",
+          "defaultModel": "claude-opus-5-5",
+          "stage": "plan"
+        },
+        "routeContext": {
+          "decisionSource": "expanded",
+          "bootstrapRoute": {
+            "coder": "claude-opus-4-7",
+            "codeDepth": "medium",
+            "reviewer": "gpt-5.6-terra",
+            "reviewMode": "llm",
+            "planDepth": "medium",
+            "planner": "claude-opus-4-7",
+            "artifactPath": "worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.initial-route.json",
+            "artifactHash": "1913117708e0517b10e5e3c14ae187d912eca50b74d634318ac0172042b368a8",
+            "inputHash": "bc93ae260712d105e0a3e7c2b9ac3746a081a37ced06cfbfe3ace08c8cc3c3f7",
+            "source": "bootstrap",
+            "routerMode": "normal",
+            "routingMode": "hokusai",
+            "expectedMetrics": {
+              "expectedSuccess": 0.42053,
+              "expectedCost": 12.24,
+              "confidence": 0.29548,
+              "expectedCostPlan": 1.27,
+              "expectedCostCode": 10.33,
+              "expectedCostReview": 0.64,
+              "neighborCount": 40,
+              "neighborSimilarityRange": [
+                0,
+                0
+              ],
+              "maxCostUsd": 25,
+              "challengeRecommendation": {
+                "shouldChallenge": true,
+                "reason": "new-model",
+                "defaultModel": "claude-opus-5-5",
+                "challengerModel": "deepseek-v3",
+                "stage": "plan",
+                "priority": 300
+              },
+              "signals": {
+                "taskType": "bugfix",
+                "promptLength": "long",
+                "complexityScore": 5,
+                "complexityBand": "xl",
+                "riskFlags": [
+                  "large-scope-refactor"
+                ],
+                "fileTypes": [
+                  ".md",
+                  ".ts"
+                ],
+                "riskScore": 13
+              },
+              "reasoning": [
+                "Adapted from Hokusai Model 30 recommended_strategy.",
+                "Stage costs are apportioned from Hokusai estimated_cost_usd using router token heuristics.",
+                "Native model gemini-2.5-flash rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding,review).",
+                "Native model gemini-3.8-flash rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding,review).",
+                "Native model mistral-medium-3 rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model devstral-medium rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model qwen-3-235b rejected for planner role (launchPhase=planning, certPhase=workflow, reason=insufficient-phase, provider=openrouter).",
+                "Native model kimi-k3.1-pro rejected for planner role (launchPhase=planning, certPhase=workflow, reason=missing-artifact, provider=openrouter).",
+                "Native model grok-code-fast rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model gemini-2.5-pro rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.1-pro-preview rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.1-pro-preview-customtools rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-2.5-flash rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.8-flash rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model llama-4-maverick rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model mistral-large-2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model mistral-medium-3 rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model devstral-medium rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model qwen-3-235b rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model kimi-k2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model glm-5.2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model kimi-k2-thinking rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model kimi-k3.1-pro rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-artifact, provider=openrouter).",
+                "Native model ox-alpha rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model grok-code-fast rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model llama-4-maverick rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=planning,coding).",
+                "Native model mistral-medium-3 rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model devstral-medium rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model kimi-k3.1-pro rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=missing-artifact, provider=openrouter).",
+                "Native model grok-code-fast rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Router escalation (confidence 0.334285 < 0.4) re-asked Hokusai for highest_reliability without claude-opus-5-5; Hokusai selected coder claude-opus-4-7."
+              ],
+              "budgetSource": "repo-config"
+            },
+            "challengeRecommendation": {
+              "shouldChallenge": true,
+              "reason": "new-model",
+              "defaultModel": "claude-opus-5-5",
+              "challengerModel": "deepseek-v3",
+              "stage": "plan",
+              "priority": 300
+            },
+            "stageRoutes": {
+              "planner": {
+                "hokusai": {
+                  "requestId": "032f7567-85ec-4aed-8121-7fb9628905bc",
+                  "decisionId": "6c2d328e-24ce-4709-9a56-c9c9c555b402",
+                  "recommended": "claude-opus-4-7"
+                },
+                "executed": "claude-opus-4-7",
+                "overrides": []
+              },
+              "coder": {
+                "hokusai": {
+                  "requestId": "032f7567-85ec-4aed-8121-7fb9628905bc",
+                  "decisionId": "6c2d328e-24ce-4709-9a56-c9c9c555b402",
+                  "recommended": "claude-opus-5-5"
+                },
+                "executed": "claude-opus-4-7",
+                "overrides": [
+                  {
+                    "source": "escalation",
+                    "from": "claude-opus-5-5",
+                    "to": "claude-opus-4-7",
+                    "reason": "hokusai_reask_below_floor",
+                    "at": "2026-11-12T15:14:05.185Z",
+                    "triggers": [
+                      {
+                        "metric": "confidence",
+                        "value": 0.334285,
+                        "threshold": 0.4
+                      }
+                    ],
+                    "hokusai": {
+                      "requestId": "196450c3-d283-4240-909b-d13232ecd027"
+                    }
+                  }
+                ]
+              },
+              "reviewer": {
+                "hokusai": {
+                  "requestId": "032f7567-85ec-4aed-8121-7fb9628905bc",
+                  "decisionId": "6c2d328e-24ce-4709-9a56-c9c9c555b402",
+                  "recommended": "gpt-5.6-terra"
+                },
+                "executed": "gpt-5.6-terra",
+                "overrides": []
+              }
+            },
+            "hokusaiInferenceLogId": "032f7567-85ec-4aed-8121-7fb9628905bc"
+          },
+          "expandedRoute": {
+            "coder": "claude-opus-4-8",
+            "codeDepth": "medium",
+            "reviewer": "gpt-5.6-terra",
+            "reviewMode": "llm",
+            "planDepth": "medium",
+            "planner": "gpt-5.6-terra",
+            "cache_hit": false,
+            "route_source": "single",
+            "packet_hash": "d7fcc964878484818c9b6c86be43dd4a9da9bc6425705cfc704b22378a110477",
+            "artifactPath": "worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/.post-expansion-route.json",
+            "artifactHash": "00dc592ee8d91dcb57080382985109b99f5c8c49b5c5ee4e1b9c15f74293e831",
+            "inputHash": "afa9645b943174abf9218662f08f3fa558ca3bb9546f9fc7e3ab6ff490f55b01",
+            "source": "expanded",
+            "routerMode": "normal",
+            "routingMode": "hokusai",
+            "expectedMetrics": {
+              "expectedSuccess": 0.461389,
+              "expectedCost": 14.21,
+              "confidence": 0.287729,
+              "expectedCostPlan": 0.78,
+              "expectedCostCode": 12.7,
+              "expectedCostReview": 0.73,
+              "neighborCount": 40,
+              "neighborSimilarityRange": [
+                0,
+                0
+              ],
+              "maxCostUsd": 25,
+              "challengeRecommendation": {
+                "shouldChallenge": true,
+                "reason": "new-model",
+                "defaultModel": "claude-opus-5-5",
+                "challengerModel": "deepseek-v3",
+                "stage": "plan",
+                "priority": 300
+              },
+              "signals": {
+                "taskType": "bugfix",
+                "promptLength": "long",
+                "complexityScore": 5,
+                "complexityBand": "xl",
+                "riskFlags": [
+                  "large-scope-refactor",
+                  "schema-migration"
+                ],
+                "fileTypes": [
+                  ".md",
+                  ".ts",
+                  ".sh",
+                  ".json"
+                ],
+                "riskScore": 15
+              },
+              "reasoning": [
+                "Adapted from Hokusai Model 30 recommended_strategy.",
+                "Stage costs are apportioned from Hokusai estimated_cost_usd using router token heuristics.",
+                "Native model gemini-2.5-flash rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding,review).",
+                "Native model gemini-3.8-flash rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding,review).",
+                "Native model mistral-medium-3 rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model devstral-medium rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model qwen-3-235b rejected for planner role (launchPhase=planning, certPhase=workflow, reason=insufficient-phase, provider=openrouter).",
+                "Native model kimi-k3.1-pro rejected for planner role (launchPhase=planning, certPhase=workflow, reason=missing-artifact, provider=openrouter).",
+                "Native model grok-code-fast rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model gemini-2.5-pro rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.1-pro-preview rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.1-pro-preview-customtools rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-2.5-flash rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.8-flash rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model llama-4-maverick rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model mistral-large-2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model mistral-medium-3 rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model devstral-medium rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model qwen-3-235b rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model kimi-k2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model glm-5.2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model kimi-k2-thinking rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model kimi-k3.1-pro rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-artifact, provider=openrouter).",
+                "Native model ox-alpha rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model grok-code-fast rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model llama-4-maverick rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=planning,coding).",
+                "Native model mistral-medium-3 rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model devstral-medium rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model kimi-k3.1-pro rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=missing-artifact, provider=openrouter).",
+                "Native model grok-code-fast rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Router escalation (expectedSuccess 0.478056 < 0.5, confidence 0.316679 < 0.4) re-asked Hokusai for highest_reliability without claude-opus-5-5; Hokusai selected coder claude-opus-4-8."
+              ],
+              "budgetSource": "repo-config"
+            },
+            "challengeRecommendation": {
+              "shouldChallenge": true,
+              "reason": "new-model",
+              "defaultModel": "claude-opus-5-5",
+              "challengerModel": "deepseek-v3",
+              "stage": "plan",
+              "priority": 300
+            },
+            "stageRoutes": {
+              "planner": {
+                "hokusai": {
+                  "requestId": "cd76cff8-98e8-4ec3-b869-312d3d19458b",
+                  "decisionId": "f6ae7b00-7c65-4c8c-bdbb-8f3993fac894",
+                  "recommended": "gpt-5.6-terra"
+                },
+                "executed": "gpt-5.6-terra",
+                "overrides": []
+              },
+              "coder": {
+                "hokusai": {
+                  "requestId": "cd76cff8-98e8-4ec3-b869-312d3d19458b",
+                  "decisionId": "f6ae7b00-7c65-4c8c-bdbb-8f3993fac894",
+                  "recommended": "claude-opus-5-5"
+                },
+                "executed": "claude-opus-4-8",
+                "overrides": [
+                  {
+                    "source": "escalation",
+                    "from": "claude-opus-5-5",
+                    "to": "claude-opus-4-8",
+                    "reason": "hokusai_reask_below_floor",
+                    "at": "2026-11-12T16:07:53.105Z",
+                    "triggers": [
+                      {
+                        "metric": "expectedSuccess",
+                        "value": 0.478056,
+                        "threshold": 0.5
+                      },
+                      {
+                        "metric": "confidence",
+                        "value": 0.316679,
+                        "threshold": 0.4
+                      }
+                    ],
+                    "hokusai": {
+                      "requestId": "f9205f94-bf3c-4b50-88d0-3bf4ecb3202b"
+                    }
+                  }
+                ]
+              },
+              "reviewer": {
+                "hokusai": {
+                  "requestId": "cd76cff8-98e8-4ec3-b869-312d3d19458b",
+                  "decisionId": "f6ae7b00-7c65-4c8c-bdbb-8f3993fac894",
+                  "recommended": "gpt-5.6-terra"
+                },
+                "executed": "gpt-5.6-terra",
+                "overrides": []
+              }
+            },
+            "hokusaiInferenceLogId": "cd76cff8-98e8-4ec3-b869-312d3d19458b"
+          }
+        },
+        "primary": {
+          "key": "HOK-3274",
+          "role": "primary",
+          "planner": {
+            "model": "gpt-5.6-terra",
+            "agent": "codex"
+          },
+          "coder": {
+            "model": "claude-opus-4-8",
+            "agent": "claude"
+          },
+          "reviewer": {
+            "model": "gpt-5.6-terra",
+            "agent": "codex"
+          },
+          "pairId": "HOK-3274",
+          "side": "primary",
+          "challengeStage": "plan",
+          "expectedStageModel": "gpt-5.6-terra",
+          "expectedStageAgent": "codex",
+          "expectedRoute": {
+            "planner": "gpt-5.6-terra",
+            "coder": "claude-opus-4-8",
+            "reviewer": "gpt-5.6-terra",
+            "planDepth": "medium",
+            "codeDepth": "medium",
+            "reviewMode": "llm"
+          },
+          "inheritedStages": []
+        },
+        "nativeCertificationRejections": [
+          {
+            "modelId": "qwen-3-235b",
+            "role": "coder",
+            "requestedLaunchPhase": "coding",
+            "requestedPhase": "patch",
+            "certifiedPhase": "patch",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "v3",
+            "reason": "stale-live-canary",
+            "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/qwen/qwen3-235b-a22b-2507/v3.json"
+          },
+          {
+            "modelId": "kimi-k2",
+            "role": "coder",
+            "requestedLaunchPhase": "coding",
+            "requestedPhase": "patch",
+            "certifiedPhase": "workflow",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "v3",
+            "reason": "missing-live-canary",
+            "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/moonshotai/kimi-k2/v3.json"
+          },
+          {
+            "modelId": "glm-5.2",
+            "role": "coder",
+            "requestedLaunchPhase": "coding",
+            "requestedPhase": "patch",
+            "certifiedPhase": "workflow",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "v3",
+            "reason": "missing-live-canary",
+            "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/z-ai/glm-5.2/v3.json"
+          },
+          {
+            "modelId": "kimi-k2-thinking",
+            "role": "coder",
+            "requestedLaunchPhase": "coding",
+            "requestedPhase": "patch",
+            "certifiedPhase": "workflow",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "v3",
+            "reason": "missing-live-canary",
+            "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/moonshotai/kimi-k2-thinking/v3.json"
+          },
+          {
+            "modelId": "kimi-k3.1-pro",
+            "role": "coder",
+            "requestedLaunchPhase": "coding",
+            "requestedPhase": "patch",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "",
+            "reason": "missing-artifact"
+          },
+          {
+            "modelId": "qwen-3-235b",
+            "role": "planner",
+            "requestedLaunchPhase": "planning",
+            "requestedPhase": "workflow",
+            "certifiedPhase": "patch",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "v3",
+            "reason": "insufficient-phase",
+            "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/qwen/qwen3-235b-a22b-2507/v3.json"
+          },
+          {
+            "modelId": "kimi-k3.1-pro",
+            "role": "planner",
+            "requestedLaunchPhase": "planning",
+            "requestedPhase": "workflow",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "",
+            "reason": "missing-artifact"
+          }
+        ],
+        "forkStage": null,
+        "forkCommit": null,
+        "sharedPrefix": false,
+        "noChallengeReason": "challenger_never_launched",
+        "challengeCollapseReason": "challenger_never_launched"
+      },
+      "challengeStage": "plan",
+      "challengeVariedModel": "gpt-5.6-terra",
+      "challengeVariedAgent": "codex",
+      "challengeCollapseReason": "challenger_never_launched",
+      "challengeCollapseDetail": "Finalization selected a pair but no challenger arm was launched; staying single-model",
+      "issue": "HOK-3274",
+      "selectionSource": "live task row",
+      "rank": 2,
+      "selectedLaunchAt": "2026-11-12T15:15:35+00:00",
+      "worktreeExists": true,
+      "worktreeGit": {
+        "branch": "task/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers",
+        "head": "88864b5ac53ab4009ea7d51d1062e1bc470095dd"
+      },
+      "evidenceDirs": [
+        {
+          "kind": "live",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers/features/retire-the-ledger-shadow-writes-flip-the-side-effect-step-pair-rows-to-authoritative-or-delete-the-shadow-writers",
+          "snapshot": "runs/HOK-3274/live"
+        }
+      ]
+    },
+    {
+      "archived": true,
+      "schemaVersion": 1,
+      "issue": "HOK-3460",
+      "slug": "one-model-transport-llm-cli-calls-the-model-adapters-delete-its-own-copies",
+      "branch": "task/one-model-transport-llm-cli-calls-the-model-adapters-delete-its-own-copies",
+      "worktree": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-model-transport-llm-cli-calls-the-model-adapters-delete-its-own-copies",
+      "prNumber": "1840",
+      "workflowOutcome": "merged",
+      "resourceDisposition": "reaped",
+      "challengePairId": "",
+      "challengeRole": "",
+      "runEpoch": "20261111T171536Z.24768",
+      "attempt": "",
+      "runId": "HOK-3460:20261111T171536Z.24768:1794417882",
+      "linearSyncedState": "Done",
+      "actor": "cleanup_completed_task",
+      "command": "post-review cleanup",
+      "createdAt": "2026-11-11T20:03:59Z",
+      "decisionStatus": "safe_terminal_pr_head",
+      "decisionReason": "",
+      "postReapEval": {
+        "outcome": "completed",
+        "recordedAt": "2026-11-11T20:05:44Z"
+      },
+      "selectionSource": "state terminal history",
+      "rank": 3,
+      "selectedLaunchAt": "2026-11-11T17:24:42+00:00",
+      "worktreeExists": false,
+      "evidenceDirs": [
+        {
+          "kind": "archive",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3460",
+          "snapshot": "runs/HOK-3460/archive"
+        }
+      ]
+    },
+    {
+      "archived": true,
+      "schemaVersion": 1,
+      "issue": "HOK-3454",
+      "slug": "one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag",
+      "branch": "task/one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag",
+      "worktree": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag",
+      "prNumber": "1843",
+      "workflowOutcome": "merged",
+      "resourceDisposition": "reaped",
+      "challengePairId": "",
+      "challengeRole": "",
+      "runEpoch": "20261111T171536Z.24768",
+      "attempt": "{\"schemaVersion\":1,\"issue\":\"HOK-3454\",\"attemptId\":\"HOK-3454-a1\",\"originalBranch\":\"task/one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag\",\"effectiveBranch\":\"task/one-task-record-write-gate-fix-the-lifecycle-writers-refuse-violations-delete-the-shadow-flag\",\"baseBranch\":\"auto/integration\",\"source\":\"launch-plan\",\"runEpoch\":\"20261111T171536Z.24768\"}",
+      "runId": "HOK-3454:20261111T171536Z.24768:1794417521",
+      "linearSyncedState": "Done",
+      "actor": "cleanup_completed_task",
+      "command": "post-review cleanup",
+      "createdAt": "2026-11-12T13:51:51Z",
+      "decisionStatus": "safe_terminal_pr_head",
+      "decisionReason": "",
+      "postReapEval": {
+        "outcome": "completed",
+        "recordedAt": "2026-11-12T13:53:30Z"
+      },
+      "selectionSource": "state terminal history",
+      "rank": 4,
+      "selectedLaunchAt": "2026-11-11T17:18:41+00:00",
+      "worktreeExists": false,
+      "evidenceDirs": [
+        {
+          "kind": "archive",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3454",
+          "snapshot": "runs/HOK-3454/archive"
+        }
+      ]
+    },
+    {
+      "slug": "one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks",
+      "branch": "task/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks",
+      "worktree": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks",
+      "pr": "1842",
+      "status": "merged",
+      "linearIssueId": "HOK-3451",
+      "runId": "HOK-3451:20261111T171536Z.24768:1794417519",
+      "updated": "2026-11-12T18:09:22Z",
+      "agent": "native-openrouter",
+      "challenge": false,
+      "plannerModel": "claude-opus-4-7",
+      "coderModel": "kimi-k2.7-code",
+      "reviewerModel": "claude-haiku-4-5-20251001",
+      "planDepth": "medium",
+      "codeDepth": "medium",
+      "reviewMode": "llm",
+      "phase": "done",
+      "windowId": "@576",
+      "lifecycle": {
+        "schemaVersion": 1,
+        "workflowOutcome": "merged",
+        "resourceDisposition": "retained",
+        "launchContract": {
+          "baseBranch": "auto/integration",
+          "baseSha": "2cc7be3ae1f84fb0c618fad24112ff68c5d47432",
+          "integrationMode": "merge-queue",
+          "mergeExecutor": "tend",
+          "mergeMethod": "squash",
+          "requireConfirm": false,
+          "remoteBranchDeletionPolicy": {
+            "allowed": true,
+            "mode": "merged-pr-task-branch",
+            "source": "cleanup_remote_task_branch"
+          },
+          "challengeRole": "",
+          "challengePairId": "",
+          "session": "wavemill",
+          "runEpoch": "20261111T171536Z.24768",
+          "windowId": "@549",
+          "provenance": {
+            "baseBranch": "repo-config",
+            "requireConfirm": "repo-config",
+            "mergeMethod": "repo-config",
+            "remoteBranchDeletionPolicy": "launch-contract"
+          }
+        },
+        "deliveryEvidence": {
+          "prNumber": "1842",
+          "prState": "MERGED",
+          "prBaseBranch": "auto/integration",
+          "prHeadSha": "0a2de73459487b9ca33fbed19d5284e1fe0d921f",
+          "mergeSha": "bb55eda93020fead568bec401d4c674a4363d0b0"
+        },
+        "attempt": {
+          "schemaVersion": 1,
+          "issue": "HOK-3451",
+          "attemptId": "HOK-3451-a1",
+          "originalBranch": "task/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks",
+          "effectiveBranch": "task/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks",
+          "baseBranch": "auto/integration",
+          "source": "launch-plan",
+          "runEpoch": "20261111T171536Z.24768"
+        },
+        "prReconciliation": {
+          "schemaVersion": 1,
+          "classification": "none",
+          "issue": "HOK-3451",
+          "branch": "task/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks",
+          "baseBranch": "auto/integration",
+          "attemptId": "HOK-3451-a1",
+          "reason": "no_pr_candidates",
+          "checkedAt": "2026-11-11T21:20:23Z",
+          "candidates": []
+        },
+        "lastAttemptReconciledBy": "monitor-pr-discovery",
+        "lastAttemptReconciledAt": "2026-11-11T21:20:23Z",
+        "retention": {
+          "reason": "retain_unverifiable",
+          "policy": "manual-verification-required",
+          "actor": "cleanup_completed_task",
+          "timestamp": "2026-11-12T18:09:22Z"
+        },
+        "cleanupEpisode": {
+          "schemaVersion": 1,
+          "episodeId": "HOK-3451:cleanup:fe1b614e7158f4eb8c96fe87b67dcd989094cc2f445b6213e2b97c13dab64f1c",
+          "fingerprint": "fe1b614e7158f4eb8c96fe87b67dcd989094cc2f445b6213e2b97c13dab64f1c",
+          "fingerprintInputs": {
+            "issue": "HOK-3451",
+            "branch": "task/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks",
+            "worktree": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks",
+            "worktreeExists": true,
+            "localBranchExists": true,
+            "localHeadSha": "0a2de73459487b9ca33fbed19d5284e1fe0d921f",
+            "baseBranch": "auto/integration",
+            "baseSha": "b7d065dc8002049214280f05807ccd48d6a4ed68",
+            "remoteTrackingHeadSha": "",
+            "dirtyStatusHash": "c6d90d46eac62c24adf1869d409206f15d8a298cabb83ebb62a92c1ef094825d",
+            "dirtyStatus": "?? .wavemill/check-shell-out.txt\n?? .wavemill/check-shell-tail.txt\n?? .wavemill/diffstat.txt\n?? .wavemill/discovery-merge-block.txt\n?? .wavemill/gitshow.txt\n?? .wavemill/guard-shard.txt\n?? .wavemill/hok3451-tests.txt\n?? .wavemill/journey-tail.txt\n?? .wavemill/lastcommit.txt\n?? .wavemill/lsfiles.txt\n?? .wavemill/shard7-challenge.txt\n?? .wavemill/shard7-guard.txt\n?? .wavemill/shard7-llm.txt\n?? .wavemill/task-size-estimates.jsonl\n?? .wavemill/unit-discovered.txt\n?? .wavemill/unit-discovered2-meta.txt\n?? .wavemill/unit-discovered2.txt\n?? .wavemill/unit-shard7-out.txt\n?? .wavemill/unit-shard7-tail.txt\n?? .wavemill/unit-shard7-v2-interesting.txt\n?? .wavemill/unit-shard7-v2-out.txt\n?? .wavemill/unit-shard7-v2.txt\n?? .wavemill/unit-shard7.txt\n?? .wavemill/weight-guard.txt",
+            "worktreeIdentity": "valid",
+            "prNumber": "1842",
+            "prState": "MERGED",
+            "prHeadRefOid": "0a2de73459487b9ca33fbed19d5284e1fe0d921f",
+            "prBaseBranch": "auto/integration",
+            "verificationReason": ""
+          },
+          "disposition": "retained",
+          "failureClass": "expected-preservation",
+          "firstAttemptAt": "2026-11-12T15:13:26Z",
+          "lastAttemptAt": "2026-11-12T15:13:26Z",
+          "attemptCount": 1,
+          "maxAttempts": 5,
+          "nextRetryAt": null,
+          "requiredOperatorAction": "Commit, stash, or discard the retained worktree changes, then run wavemill cleanup <issue> --dry-run.",
+          "lastOutcome": "dirty_worktree",
+          "updatedAt": "2026-11-12T15:13:26Z"
+        }
+      },
+      "attempt": {
+        "schemaVersion": 1,
+        "issue": "HOK-3451",
+        "attemptId": "HOK-3451-a1",
+        "originalBranch": "task/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks",
+        "effectiveBranch": "task/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks",
+        "baseBranch": "auto/integration",
+        "source": "launch-plan",
+        "runEpoch": "20261111T171536Z.24768"
+      },
+      "prReconciliation": {
+        "schemaVersion": 1,
+        "classification": "none",
+        "issue": "HOK-3451",
+        "branch": "task/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks",
+        "baseBranch": "auto/integration",
+        "attemptId": "HOK-3451-a1",
+        "reason": "no_pr_candidates",
+        "checkedAt": "2026-11-11T21:20:23Z",
+        "candidates": []
+      },
+      "challengeExecutionIntent": {
+        "schemaVersion": 1,
+        "pairId": "HOK-3451",
+        "issueId": "HOK-3451",
+        "createdAt": "2026-11-11T17:29:46.367Z",
+        "decisionSource": "expanded",
+        "selectedStage": "plan",
+        "challengeStage": "plan",
+        "selectionPath": "recommendation-driven",
+        "selectionReason": "tie-break-family-rotation",
+        "selectionEvidence": {
+          "coverageCount": 0,
+          "attemptCount": 0,
+          "cooldownActive": false,
+          "priorityTier": 1
+        },
+        "challengerSource": "tie-break-family-rotation",
+        "challengeRecommendation": {
+          "reason": "new-model",
+          "challengerModel": "deepseek-v3",
+          "defaultModel": "claude-opus-5-5",
+          "stage": "plan"
+        },
+        "routeContext": {
+          "decisionSource": "expanded",
+          "bootstrapRoute": {
+            "coder": "kimi-k2.7-code",
+            "codeDepth": "medium",
+            "reviewer": "claude-haiku-4-5-20251001",
+            "reviewMode": "llm",
+            "planDepth": "medium",
+            "planner": "claude-opus-4-7",
+            "artifactPath": "worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.initial-route.json",
+            "artifactHash": "f1d5b9ea6134e81a3d742eac0d20cf7019d48c5a01014940717858cd6cd67646",
+            "inputHash": "00557106eb654ff31e4d07bdeb3f8e504fe7ba00e400d7a07a2fc50dc25326d9",
+            "source": "bootstrap",
+            "routerMode": "normal",
+            "routingMode": "hokusai",
+            "expectedMetrics": {
+              "expectedSuccess": 0.939583,
+              "expectedCost": 3.05,
+              "confidence": 0.382571,
+              "expectedCostPlan": 1.28,
+              "expectedCostCode": 1.57,
+              "expectedCostReview": 0.2,
+              "neighborCount": 40,
+              "neighborSimilarityRange": [
+                0,
+                0
+              ],
+              "maxCostUsd": 25,
+              "challengeRecommendation": {
+                "shouldChallenge": true,
+                "reason": "new-model",
+                "defaultModel": "claude-opus-5-5",
+                "challengerModel": "deepseek-v3",
+                "stage": "plan",
+                "priority": 300
+              },
+              "signals": {
+                "taskType": "test",
+                "promptLength": "long",
+                "complexityScore": 5,
+                "complexityBand": "xl",
+                "riskFlags": [
+                  "large-scope-refactor"
+                ],
+                "fileTypes": [
+                  ".ts",
+                  ".sh"
+                ],
+                "riskScore": 8
+              },
+              "reasoning": [
+                "Adapted from Hokusai Model 30 recommended_strategy.",
+                "Stage costs are apportioned from Hokusai estimated_cost_usd using router token heuristics.",
+                "Native model gemini-2.5-flash rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding,review).",
+                "Native model gemini-3.8-flash rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding,review).",
+                "Native model mistral-medium-3 rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model devstral-medium rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model qwen-3-235b rejected for planner role (launchPhase=planning, certPhase=workflow, reason=insufficient-phase, provider=openrouter).",
+                "Native model kimi-k3.1-pro rejected for planner role (launchPhase=planning, certPhase=workflow, reason=missing-artifact, provider=openrouter).",
+                "Native model grok-code-fast rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model gemini-2.5-pro rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.1-pro-preview rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.1-pro-preview-customtools rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-2.5-flash rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.8-flash rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model llama-4-maverick rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model mistral-large-2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model mistral-medium-3 rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model devstral-medium rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model qwen-3-235b rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model kimi-k2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model glm-5.2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model kimi-k2-thinking rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model kimi-k3.1-pro rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-artifact, provider=openrouter).",
+                "Native model ox-alpha rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model grok-code-fast rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model llama-4-maverick rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=planning,coding).",
+                "Native model mistral-medium-3 rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model devstral-medium rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model kimi-k3.1-pro rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=missing-artifact, provider=openrouter).",
+                "Native model grok-code-fast rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Router escalation (expectedSuccess 0.264 < 0.5, confidence 0.384072 < 0.4) re-asked Hokusai for highest_reliability without claude-opus-5-5; Hokusai selected coder kimi-k2.7-code."
+              ],
+              "budgetSource": "repo-config"
+            },
+            "challengeRecommendation": {
+              "shouldChallenge": true,
+              "reason": "new-model",
+              "defaultModel": "claude-opus-5-5",
+              "challengerModel": "deepseek-v3",
+              "stage": "plan",
+              "priority": 300
+            },
+            "stageRoutes": {
+              "planner": {
+                "hokusai": {
+                  "requestId": "aa889d25-48ff-41a0-b2be-02b479798ca2",
+                  "decisionId": "8704f5a3-e3b9-410b-b4cf-24c699f8667b",
+                  "recommended": "claude-opus-4-7"
+                },
+                "executed": "claude-opus-4-7",
+                "overrides": []
+              },
+              "coder": {
+                "hokusai": {
+                  "requestId": "aa889d25-48ff-41a0-b2be-02b479798ca2",
+                  "decisionId": "8704f5a3-e3b9-410b-b4cf-24c699f8667b",
+                  "recommended": "claude-opus-5-5"
+                },
+                "executed": "kimi-k2.7-code",
+                "overrides": [
+                  {
+                    "source": "escalation",
+                    "from": "claude-opus-5-5",
+                    "to": "kimi-k2.7-code",
+                    "reason": "hokusai_reask_below_floor",
+                    "at": "2026-11-11T17:16:35.646Z",
+                    "triggers": [
+                      {
+                        "metric": "expectedSuccess",
+                        "value": 0.264,
+                        "threshold": 0.5
+                      },
+                      {
+                        "metric": "confidence",
+                        "value": 0.384072,
+                        "threshold": 0.4
+                      }
+                    ],
+                    "hokusai": {
+                      "requestId": "4f77bfab-980e-4911-90cd-e32b5ffc4df6"
+                    }
+                  }
+                ]
+              },
+              "reviewer": {
+                "hokusai": {
+                  "requestId": "aa889d25-48ff-41a0-b2be-02b479798ca2",
+                  "decisionId": "8704f5a3-e3b9-410b-b4cf-24c699f8667b",
+                  "recommended": "claude-haiku-4-5-20251001"
+                },
+                "executed": "claude-haiku-4-5-20251001",
+                "overrides": []
+              }
+            },
+            "hokusaiInferenceLogId": "aa889d25-48ff-41a0-b2be-02b479798ca2"
+          },
+          "expandedRoute": {
+            "coder": "kimi-k2.7-code",
+            "codeDepth": "medium",
+            "reviewer": "claude-haiku-4-5-20251001",
+            "reviewMode": "llm",
+            "planDepth": "medium",
+            "planner": "claude-sonnet-5",
+            "cache_hit": false,
+            "route_source": "single",
+            "packet_hash": "267109c76e00a29fbe60f6f8e4718c1dfa3bee933589161aa118e31b241c6f30",
+            "artifactPath": "worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/.post-expansion-route.json",
+            "artifactHash": "f5715f959a59ffd96671eb6d079c53c2c85fa7bee6a3b82e9aae9d41b3250bd6",
+            "inputHash": "07d81eedb1d4f0b0d62775f72f303ba40551a5e8cd2fa09f5bc6491f68feef45",
+            "source": "expanded",
+            "routerMode": "normal",
+            "routingMode": "hokusai",
+            "expectedMetrics": {
+              "expectedSuccess": 0.950833,
+              "expectedCost": 2.27,
+              "confidence": 0.381056,
+              "expectedCostPlan": 0.53,
+              "expectedCostCode": 1.55,
+              "expectedCostReview": 0.19,
+              "neighborCount": 40,
+              "neighborSimilarityRange": [
+                0,
+                0
+              ],
+              "maxCostUsd": 25,
+              "challengeRecommendation": {
+                "shouldChallenge": true,
+                "reason": "new-model",
+                "defaultModel": "claude-opus-5-5",
+                "challengerModel": "deepseek-v3",
+                "stage": "plan",
+                "priority": 300
+              },
+              "signals": {
+                "taskType": "test",
+                "promptLength": "long",
+                "complexityScore": 5,
+                "complexityBand": "xl",
+                "riskFlags": [
+                  "large-scope-refactor",
+                  "test-infrastructure"
+                ],
+                "fileTypes": [
+                  ".sh",
+                  ".ts",
+                  ".md"
+                ],
+                "riskScore": 10
+              },
+              "reasoning": [
+                "Adapted from Hokusai Model 30 recommended_strategy.",
+                "Stage costs are apportioned from Hokusai estimated_cost_usd using router token heuristics.",
+                "Native model gemini-2.5-flash rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding,review).",
+                "Native model gemini-3.8-flash rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding,review).",
+                "Native model mistral-medium-3 rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model devstral-medium rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model qwen-3-235b rejected for planner role (launchPhase=planning, certPhase=workflow, reason=insufficient-phase, provider=openrouter).",
+                "Native model kimi-k3.1-pro rejected for planner role (launchPhase=planning, certPhase=workflow, reason=missing-artifact, provider=openrouter).",
+                "Native model grok-code-fast rejected for planner role (launchPhase=planning, certPhase=workflow, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model gemini-2.5-pro rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.1-pro-preview rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.1-pro-preview-customtools rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-2.5-flash rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model gemini-3.8-flash rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model llama-4-maverick rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model mistral-large-2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model mistral-medium-3 rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model devstral-medium rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model qwen-3-235b rejected for coder role (launchPhase=coding, certPhase=patch, reason=stale-live-canary, provider=openrouter).",
+                "Native model kimi-k2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model glm-5.2 rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model kimi-k2-thinking rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model kimi-k3.1-pro rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-artifact, provider=openrouter).",
+                "Native model ox-alpha rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model grok-code-fast rejected for coder role (launchPhase=coding, certPhase=patch, reason=missing-live-canary, provider=openrouter).",
+                "Native model llama-4-maverick rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=planning,coding).",
+                "Native model mistral-medium-3 rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model devstral-medium rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Native model kimi-k3.1-pro rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=missing-artifact, provider=openrouter).",
+                "Native model grok-code-fast rejected for reviewer role (launchPhase=review, certPhase=read-only, reason=role-ineligible, provider=openrouter, eligibleRoles=coding).",
+                "Router escalation (confidence 0.381056 < 0.4) retained kimi-k2.7-code: Hokusai re-ask returned kimi-k2.7-code."
+              ],
+              "budgetSource": "repo-config"
+            },
+            "challengeRecommendation": {
+              "shouldChallenge": true,
+              "reason": "new-model",
+              "defaultModel": "claude-opus-5-5",
+              "challengerModel": "deepseek-v3",
+              "stage": "plan",
+              "priority": 300
+            },
+            "stageRoutes": {
+              "planner": {
+                "hokusai": {
+                  "requestId": "377ee3b4-ea5b-43db-8580-a5f0c7d75a4f",
+                  "decisionId": "5a5a6390-5d43-4bc2-9ad7-209d4aa0dfe4",
+                  "recommended": "claude-sonnet-5"
+                },
+                "executed": "claude-sonnet-5",
+                "overrides": []
+              },
+              "coder": {
+                "hokusai": {
+                  "requestId": "377ee3b4-ea5b-43db-8580-a5f0c7d75a4f",
+                  "decisionId": "5a5a6390-5d43-4bc2-9ad7-209d4aa0dfe4",
+                  "recommended": "kimi-k2.7-code"
+                },
+                "executed": "kimi-k2.7-code",
+                "overrides": []
+              },
+              "reviewer": {
+                "hokusai": {
+                  "requestId": "377ee3b4-ea5b-43db-8580-a5f0c7d75a4f",
+                  "decisionId": "5a5a6390-5d43-4bc2-9ad7-209d4aa0dfe4",
+                  "recommended": "claude-haiku-4-5-20251001"
+                },
+                "executed": "claude-haiku-4-5-20251001",
+                "overrides": []
+              }
+            },
+            "hokusaiInferenceLogId": "377ee3b4-ea5b-43db-8580-a5f0c7d75a4f"
+          }
+        },
+        "primary": {
+          "key": "HOK-3451",
+          "role": "primary",
+          "planner": {
+            "model": "claude-sonnet-5",
+            "agent": "claude"
+          },
+          "coder": {
+            "model": "kimi-k2.7-code",
+            "agent": "native-openrouter"
+          },
+          "reviewer": {
+            "model": "claude-haiku-4-5-20251001",
+            "agent": "claude"
+          },
+          "pairId": "HOK-3451",
+          "side": "primary",
+          "challengeStage": "plan",
+          "expectedStageModel": "claude-sonnet-5",
+          "expectedStageAgent": "claude",
+          "expectedRoute": {
+            "planner": "claude-sonnet-5",
+            "coder": "kimi-k2.7-code",
+            "reviewer": "claude-haiku-4-5-20251001",
+            "planDepth": "medium",
+            "codeDepth": "medium",
+            "reviewMode": "llm"
+          },
+          "inheritedStages": []
+        },
+        "nativeCertificationRejections": [
+          {
+            "modelId": "qwen-3-235b",
+            "role": "coder",
+            "requestedLaunchPhase": "coding",
+            "requestedPhase": "patch",
+            "certifiedPhase": "patch",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "v3",
+            "reason": "stale-live-canary",
+            "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/qwen/qwen3-235b-a22b-2507/v3.json"
+          },
+          {
+            "modelId": "kimi-k2",
+            "role": "coder",
+            "requestedLaunchPhase": "coding",
+            "requestedPhase": "patch",
+            "certifiedPhase": "workflow",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "v3",
+            "reason": "missing-live-canary",
+            "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/moonshotai/kimi-k2/v3.json"
+          },
+          {
+            "modelId": "glm-5.2",
+            "role": "coder",
+            "requestedLaunchPhase": "coding",
+            "requestedPhase": "patch",
+            "certifiedPhase": "workflow",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "v3",
+            "reason": "missing-live-canary",
+            "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/z-ai/glm-5.2/v3.json"
+          },
+          {
+            "modelId": "kimi-k2-thinking",
+            "role": "coder",
+            "requestedLaunchPhase": "coding",
+            "requestedPhase": "patch",
+            "certifiedPhase": "workflow",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "v3",
+            "reason": "missing-live-canary",
+            "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/moonshotai/kimi-k2-thinking/v3.json"
+          },
+          {
+            "modelId": "kimi-k3.1-pro",
+            "role": "coder",
+            "requestedLaunchPhase": "coding",
+            "requestedPhase": "patch",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "",
+            "reason": "missing-artifact"
+          },
+          {
+            "modelId": "qwen-3-235b",
+            "role": "planner",
+            "requestedLaunchPhase": "planning",
+            "requestedPhase": "workflow",
+            "certifiedPhase": "patch",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "v3",
+            "reason": "insufficient-phase",
+            "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/qwen/qwen3-235b-a22b-2507/v3.json"
+          },
+          {
+            "modelId": "kimi-k3.1-pro",
+            "role": "planner",
+            "requestedLaunchPhase": "planning",
+            "requestedPhase": "workflow",
+            "nativeCapability": "certified",
+            "nativeProvider": "openrouter",
+            "requiredSuiteVersion": "",
+            "reason": "missing-artifact"
+          }
+        ],
+        "forkStage": null,
+        "forkCommit": null,
+        "sharedPrefix": false,
+        "noChallengeReason": "challenger_never_launched",
+        "challengeCollapseReason": "challenger_never_launched"
+      },
+      "challengeStage": "plan",
+      "challengeVariedModel": "claude-sonnet-5",
+      "challengeVariedAgent": "claude",
+      "challengeCollapseReason": "challenger_never_launched",
+      "challengeCollapseDetail": "Finalization selected a pair but no challenger arm was launched; staying single-model",
+      "terminalReconciliations": {
+        "review_complete:1842": {
+          "issue": "HOK-3451",
+          "reason": "review_complete",
+          "prNumber": "1842",
+          "appliedAt": "2026-11-11T21:20:32Z",
+          "stateApplied": true,
+          "stageApplied": true,
+          "hookApplied": true,
+          "paneMetadataApplied": true,
+          "paneReleased": false,
+          "linearApplied": false,
+          "pr": {
+            "baseRefName": "auto/integration",
+            "headRefName": "task/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks",
+            "headRefOid": "a8623d2777c272e6589a6144bf25fe66a95a181c",
+            "mergeCommit": null,
+            "mergedAt": null,
+            "number": 1842,
+            "state": "OPEN",
+            "terminalState": "OPEN"
+          },
+          "updatedAt": "2026-11-11T21:20:33Z"
+        },
+        "ready_complete:1842": {
+          "issue": "HOK-3451",
+          "reason": "ready_complete",
+          "prNumber": "1842",
+          "appliedAt": "2026-11-12T00:12:56Z",
+          "stateApplied": true,
+          "stageApplied": true,
+          "hookApplied": true,
+          "paneMetadataApplied": true,
+          "paneReleased": false,
+          "linearApplied": false,
+          "pr": {
+            "baseRefName": "auto/integration",
+            "headRefName": "task/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks",
+            "headRefOid": "0a2de73459487b9ca33fbed19d5284e1fe0d921f",
+            "mergeCommit": null,
+            "mergedAt": null,
+            "number": 1842,
+            "state": "OPEN",
+            "terminalState": "OPEN"
+          },
+          "updatedAt": "2026-11-12T00:12:58Z"
+        },
+        "pr_merged:1842": {
+          "issue": "HOK-3451",
+          "reason": "pr_merged",
+          "prNumber": "1842",
+          "appliedAt": "2026-11-12T00:14:36Z",
+          "stateApplied": true,
+          "stageApplied": true,
+          "hookApplied": true,
+          "paneMetadataApplied": true,
+          "paneReleased": true,
+          "linearApplied": true,
+          "pr": {
+            "baseRefName": "auto/integration",
+            "headRefName": "task/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks",
+            "headRefOid": "0a2de73459487b9ca33fbed19d5284e1fe0d921f",
+            "mergeCommit": {
+              "oid": "bb55eda93020fead568bec401d4c674a4363d0b0"
+            },
+            "mergedAt": "2026-11-12T00:14:16Z",
+            "number": 1842,
+            "state": "MERGED",
+            "terminalState": "MERGED"
+          },
+          "updatedAt": "2026-11-12T00:14:41Z"
+        }
+      },
+      "paneState": "released",
+      "paneReleased": true,
+      "paneReleasedAt": "2026-11-12T00:14:38Z",
+      "terminalRecordWritten": true,
+      "linearSyncedState": "Done",
+      "evalCompleted": true,
+      "evalFailed": false,
+      "evalHardFailureRetryCount": 0,
+      "rehydration": {
+        "eligibility": "terminal",
+        "reason": "pr_merged",
+        "checkedAt": "2026-11-12T15:13:23Z",
+        "runEpoch": "20261112T151321Z.92575",
+        "actor": "startup-terminal-preflight"
+      },
+      "issue": "HOK-3451",
+      "selectionSource": "live task row",
+      "rank": 5,
+      "selectedLaunchAt": "2026-11-11T17:18:39+00:00",
+      "worktreeExists": true,
+      "worktreeGit": {
+        "branch": "task/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks",
+        "head": "0a2de73459487b9ca33fbed19d5284e1fe0d921f"
+      },
+      "evidenceDirs": [
+        {
+          "kind": "archive",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3451",
+          "snapshot": "runs/HOK-3451/archive"
+        },
+        {
+          "kind": "live",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks/features/one-pending-arm-predicate-every-reader-uses-the-declared-list-delete-awaiting-fork-checks",
+          "snapshot": "runs/HOK-3451/live"
+        }
+      ]
+    },
+    {
+      "archived": true,
+      "schemaVersion": 1,
+      "issue": "HOK-3449",
+      "slug": "one-merge-label-write-the-reconciler-changes-only-wm-ready-and-wm-blocked",
+      "branch": "task/one-merge-label-write-the-reconciler-changes-only-wm-ready-and-wm-blocked",
+      "worktree": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-merge-label-write-the-reconciler-changes-only-wm-ready-and-wm-blocked",
+      "prNumber": "1841",
+      "workflowOutcome": "merged",
+      "resourceDisposition": "reaped",
+      "challengePairId": "",
+      "challengeRole": "",
+      "runEpoch": "20261111T171536Z.24768",
+      "attempt": "{\"schemaVersion\":1,\"issue\":\"HOK-3449\",\"attemptId\":\"HOK-3449-a1\",\"originalBranch\":\"task/one-merge-label-write-the-reconciler-changes-only-wm-ready-and-wm-blocked\",\"effectiveBranch\":\"task/one-merge-label-write-the-reconciler-changes-only-wm-ready-and-wm-blocked\",\"baseBranch\":\"auto/integration\",\"source\":\"launch-plan\",\"runEpoch\":\"20261111T171536Z.24768\"}",
+      "runId": "HOK-3449:20261111T171536Z.24768:1794417516",
+      "linearSyncedState": "Done",
+      "actor": "cleanup_completed_task",
+      "command": "post-review cleanup",
+      "createdAt": "2026-11-11T22:09:55Z",
+      "decisionStatus": "safe_content_equivalent_pr",
+      "decisionReason": "",
+      "postReapEval": {
+        "outcome": "completed",
+        "recordedAt": "2026-11-11T22:12:41Z"
+      },
+      "selectionSource": "state terminal history",
+      "rank": 6,
+      "selectedLaunchAt": "2026-11-11T17:18:36+00:00",
+      "worktreeExists": false,
+      "evidenceDirs": [
+        {
+          "kind": "archive",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3449",
+          "snapshot": "runs/HOK-3449/archive"
+        }
+      ]
+    },
+    {
+      "archived": true,
+      "schemaVersion": 1,
+      "issue": "HOK-3470",
+      "slug": "consolidation-prs-must-remove-more-production-code-than-they-add",
+      "branch": "task/consolidation-prs-must-remove-more-production-code-than-they-add",
+      "worktree": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/consolidation-prs-must-remove-more-production-code-than-they-add",
+      "prNumber": "1835",
+      "workflowOutcome": "merged",
+      "resourceDisposition": "reaped",
+      "challengePairId": "",
+      "challengeRole": "",
+      "runEpoch": "20261110T204129Z.97135",
+      "attempt": "{\"schemaVersion\":1,\"issue\":\"HOK-3470\",\"attemptId\":\"HOK-3470-a1\",\"originalBranch\":\"task/consolidation-prs-must-remove-more-production-code-than-they-add\",\"effectiveBranch\":\"task/consolidation-prs-must-remove-more-production-code-than-they-add\",\"baseBranch\":\"auto/integration\",\"source\":\"launch-plan\",\"runEpoch\":\"20261110T204129Z.97135\"}",
+      "runId": "HOK-3470:20261110T204129Z.97135:1794343508",
+      "linearSyncedState": "Done",
+      "actor": "cleanup_completed_task",
+      "command": "post-review cleanup",
+      "createdAt": "2026-11-11T14:37:00Z",
+      "decisionStatus": "safe_content_equivalent_pr",
+      "decisionReason": "",
+      "postReapEval": {
+        "outcome": "completed",
+        "recordedAt": "2026-11-11T14:39:51Z"
+      },
+      "selectionSource": "state terminal history",
+      "rank": 7,
+      "selectedLaunchAt": "2026-11-10T20:45:08+00:00",
+      "worktreeExists": false,
+      "evidenceDirs": [
+        {
+          "kind": "archive",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3470",
+          "snapshot": "runs/HOK-3470/archive"
+        }
+      ]
+    },
+    {
+      "archived": true,
+      "schemaVersion": 1,
+      "issue": "HOK-3469",
+      "slug": "split-oversized-tasks-at-expansion-before-they-launch",
+      "branch": "task/split-oversized-tasks-at-expansion-before-they-launch",
+      "worktree": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/split-oversized-tasks-at-expansion-before-they-launch",
+      "prNumber": "1837",
+      "workflowOutcome": "merged",
+      "resourceDisposition": "reaped",
+      "challengePairId": "",
+      "challengeRole": "",
+      "runEpoch": "20261110T204129Z.97135",
+      "attempt": "{\"schemaVersion\":1,\"issue\":\"HOK-3469\",\"attemptId\":\"HOK-3469-a1\",\"originalBranch\":\"task/split-oversized-tasks-at-expansion-before-they-launch\",\"effectiveBranch\":\"task/split-oversized-tasks-at-expansion-before-they-launch\",\"baseBranch\":\"auto/integration\",\"source\":\"launch-plan\",\"runEpoch\":\"20261110T204129Z.97135\"}",
+      "runId": "HOK-3469:20261110T204129Z.97135:1794343480",
+      "linearSyncedState": "Done",
+      "actor": "cleanup_completed_task",
+      "command": "post-review cleanup",
+      "createdAt": "2026-11-11T16:34:04Z",
+      "decisionStatus": "safe_terminal_pr_head",
+      "decisionReason": "",
+      "postReapEval": {
+        "outcome": "completed",
+        "recordedAt": "2026-11-11T16:36:08Z"
+      },
+      "selectionSource": "state terminal history",
+      "rank": 8,
+      "selectedLaunchAt": "2026-11-10T20:44:40+00:00",
+      "worktreeExists": false,
+      "evidenceDirs": [
+        {
+          "kind": "archive",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3469",
+          "snapshot": "runs/HOK-3469/archive"
+        }
+      ]
+    },
+    {
+      "archived": true,
+      "schemaVersion": 1,
+      "issue": "HOK-3447_c",
+      "slug": "one-launch-identity-preserve-attempts-and-delete-session-based-control-dedup-challenger",
+      "branch": "task/one-launch-identity-preserve-attempts-and-delete-session-based-control-dedup-challenger",
+      "worktree": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/one-launch-identity-preserve-attempts-and-delete-session-based-control-dedup-challenger",
+      "prNumber": "",
+      "workflowOutcome": "aborted",
+      "resourceDisposition": "reaped",
+      "challengePairId": "HOK-3447",
+      "challengeRole": "challenger",
+      "runEpoch": "20261110T204129Z.97135",
+      "attempt": "{\"schemaVersion\":1,\"issue\":\"HOK-3447_c\",\"attemptId\":\"HOK-3447_c-a1\",\"originalBranch\":\"task/one-launch-identity-preserve-attempts-and-delete-session-based-control-dedup-challenger\",\"effectiveBranch\":\"task/one-launch-identity-preserve-attempts-and-delete-session-based-control-dedup-challenger\",\"baseBranch\":\"auto/integration\",\"source\":\"launch-plan\",\"runEpoch\":\"20261110T204129Z.97135\"}",
+      "runId": "HOK-3447_c:20261110T204129Z.97135:1794343472",
+      "actor": "cleanup_completed_task",
+      "command": "operator terminal inbox cleanup",
+      "createdAt": "2026-11-10T23:34:43Z",
+      "decisionStatus": "safe_ancestor",
+      "decisionReason": "",
+      "selectionSource": "state terminal history",
+      "rank": 9,
+      "selectedLaunchAt": "2026-11-10T20:44:32+00:00",
+      "worktreeExists": false,
+      "evidenceDirs": [
+        {
+          "kind": "archive",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3447_c",
+          "snapshot": "runs/HOK-3447_c/archive"
+        }
+      ]
+    },
+    {
+      "archived": true,
+      "schemaVersion": 1,
+      "issue": "HOK-3468",
+      "slug": "reliability-report-names-the-gate-that-held-each-stuck-task",
+      "branch": "task/reliability-report-names-the-gate-that-held-each-stuck-task",
+      "worktree": "/Users/timothyogilvie/Dropbox/wavemill/worktrees/reliability-report-names-the-gate-that-held-each-stuck-task",
+      "prNumber": "1832",
+      "workflowOutcome": "merged",
+      "resourceDisposition": "reaped",
+      "challengePairId": "",
+      "challengeRole": "",
+      "runEpoch": "20261110T204129Z.97135",
+      "attempt": "{\"schemaVersion\":1,\"issue\":\"HOK-3468\",\"attemptId\":\"HOK-3468-a1\",\"originalBranch\":\"task/reliability-report-names-the-gate-that-held-each-stuck-task\",\"effectiveBranch\":\"task/reliability-report-names-the-gate-that-held-each-stuck-task\",\"baseBranch\":\"auto/integration\",\"source\":\"launch-plan\",\"runEpoch\":\"20261110T204129Z.97135\"}",
+      "runId": "HOK-3468:20261110T204129Z.97135:1794343470",
+      "linearSyncedState": "Done",
+      "actor": "cleanup_completed_task",
+      "command": "post-review cleanup",
+      "createdAt": "2026-11-11T14:04:02Z",
+      "decisionStatus": "safe_terminal_pr_head",
+      "decisionReason": "",
+      "postReapEval": {
+        "outcome": "completed",
+        "recordedAt": "2026-11-11T14:06:02Z"
+      },
+      "selectionSource": "state terminal history",
+      "rank": 10,
+      "selectedLaunchAt": "2026-11-10T20:44:30+00:00",
+      "worktreeExists": false,
+      "evidenceDirs": [
+        {
+          "kind": "archive",
+          "source": "/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/artifacts/HOK-3468",
+          "snapshot": "runs/HOK-3468/archive"
+        }
+      ]
+    }
+  ]
+}

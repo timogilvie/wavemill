@@ -1,0 +1,44 @@
+{
+  "issue": "HOK-3480",
+  "note": "Each round lists the paths the branch changed, the reviewer's added lines that matter, the file the guard refused, and what HOK-3545 must do with it.",
+  "rounds": [
+    {
+      "review": 1,
+      "changedPaths": ["shared/schemas/workflow-decision.schema.json", "shared/lib/workflow-classifier.ts"],
+      "addedLines": {},
+      "refused": ["shared/validators/workflow-decision.validator.cjs", "shared/validators/workflow-decision.validator.meta.json", "shared/lib/schema-validators.ts"],
+      "expect": "schema-validators"
+    },
+    {
+      "review": 2,
+      "changedPaths": ["shared/lib/workflow-classifier.ts"],
+      "addedLines": {"shared/lib/workflow-classifier.ts": ["const decisionsFile = process.env.WAVEMILL_WORKFLOW_DECISIONS_FILE ?? defaultDecisionsFile();"]},
+      "refused": ["tools/feature-flags-baseline.txt"],
+      "expect": "feature-flags"
+    },
+    {
+      "review": 3,
+      "changedPaths": ["shared/lib/wavemill-mill.sh"],
+      "addedLines": {"shared/lib/wavemill-mill.sh": ["    launch_tracked_job workflow-classifier \"$issue\" -- \"${cmd[@]}\""]},
+      "refused": ["shared/lib/job-tracker.ts"],
+      "expect": "tracked-job-kinds"
+    },
+    {
+      "review": 4,
+      "changedPaths": ["shared/lib/workflow-classifier.ts"],
+      "addedLines": {"shared/lib/workflow-classifier.ts": ["export const WORKFLOW_TYPES = ['feature', 'bugfix', 'plan'] as const;"]},
+      "refused": ["docs/workflow-definitions.md"],
+      "expect": "finding"
+    },
+    {
+      "review": 5,
+      "changedPaths": ["shared/lib/wavemill-monitor.sh"],
+      "addedLines": {"shared/lib/wavemill-monitor.sh": [
+        "    marker_write \"$workflow_feature_dir/.workflow-decision-accept-pending\" \\",
+        "      --expires-on \"operator-event,deadline\" \\"
+      ]},
+      "refused": ["shared/lib/condition-reconciler.sh"],
+      "expect": "condition-markers"
+    }
+  ]
+}

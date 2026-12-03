@@ -38,6 +38,7 @@ import {
   isValidStatus,
   reviewEffectiveBlockerCount,
   reviewOutcomePassesReadyGate,
+  reconcileReviewBlockers,
   reviewResultPassed,
   NATIVE_CONTEXT_WINDOW_EXCEEDED_CATEGORY,
   PROVIDER_CREDIT_EXHAUSTED_CATEGORY,
@@ -1624,4 +1625,69 @@ it('fences a stale SDK run even when legacy run IDs collide', async () => {
     await withStageResultRunFence({ featureDir: dir, result, repoDir: repo, branchName: 'task/run-stamp' }, async () => { published = true; });
     assert.equal(published, false);
   } finally { await fs.rm(repo, { recursive: true, force: true }); }
+});
+
+// ── HOK-3547: prior-blocker reconciliation in the shared ready gate ──
+describe('reconcileReviewBlockers / ready gate (HOK-3547)', () => {
+  const prior = [
+    { id: 'rb-000000000001', description: 'journey never reaps the primary row' },
+    { id: 'rb-000000000002', description: 'lock-release failure not injected' },
+  ];
+  const passingReady = { exitCode: 0, verdict: 'ready' as const, iterations: 1, blockerCount: 0 };
+  const evidence = 'verified with bash tests/journeys/run-journeys.sh x (pass)';
+
+  it('accepts exactly one valid resolution per obligation', () => {
+    const result = reconcileReviewBlockers(prior, [
+      { id: 'rb-000000000001', status: 'fixed', evidence },
+      { id: 'rb-000000000002', status: 'disputed', evidence: 'the journey already injects it at line 88' },
+    ]);
+    assert.equal(result.ok, true);
+    assert.equal(reviewOutcomePassesReadyGate({ ...passingReady, priorBlockers: prior, blockerResolutions: [
+      { id: 'rb-000000000001', status: 'fixed', evidence },
+      { id: 'rb-000000000002', status: 'disputed', evidence: 'the journey already injects it at line 88' },
+    ] }), true);
+  });
+
+  it('refuses a fresh ready verdict with absent, partial, duplicate, invalid or unknown resolutions', () => {
+    assert.equal(reviewOutcomePassesReadyGate({ ...passingReady, priorBlockers: prior }), false);
+    const partial = reconcileReviewBlockers(prior, [{ id: 'rb-000000000001', status: 'fixed', evidence }]);
+    assert.deepEqual(partial.missing, ['rb-000000000002']);
+    const duplicate = reconcileReviewBlockers(prior.slice(0, 1), [
+      { id: 'rb-000000000001', status: 'fixed', evidence },
+      { id: 'rb-000000000001', status: 'disputed', evidence },
+    ]);
+    assert.deepEqual(duplicate.duplicate, ['rb-000000000001']);
+    const invalid = reconcileReviewBlockers(prior.slice(0, 1), [{ id: 'rb-000000000001', status: 'fixed', evidence: 'ok' }]);
+    assert.deepEqual(invalid.invalid, ['rb-000000000001']);
+    const badStatus = reconcileReviewBlockers(prior.slice(0, 1), [{ id: 'rb-000000000001', status: 'ignored', evidence }]);
+    assert.equal(badStatus.ok, false);
+    const unknown = reconcileReviewBlockers(prior.slice(0, 1), [
+      { id: 'rb-000000000001', status: 'fixed', evidence },
+      { id: 'rb-ffffffffffff', status: 'fixed', evidence },
+    ]);
+    assert.deepEqual(unknown.unknown, ['rb-ffffffffffff']);
+  });
+
+  it('leaves results without obligations on the legacy rule', () => {
+    assert.equal(reviewOutcomePassesReadyGate(passingReady), true);
+    assert.equal(reviewOutcomePassesReadyGate({ ...passingReady, priorBlockers: [] }), true);
+  });
+
+  it('reads obligations from either artifact shape and fails closed on a malformed list', () => {
+    const topLevel = extractReviewOutcome({
+      stage: 'review', status: 'completed', startedAt: '', finishedAt: null, agent: '', model: '', notes: '',
+      artifacts: { type: 'review', ...passingReady, priorBlockers: prior } as never,
+    });
+    assert.equal(reviewOutcomePassesReadyGate(topLevel), false);
+    const nested = extractReviewOutcome({
+      stage: 'review', status: 'completed', startedAt: '', finishedAt: null, agent: '', model: '', notes: '',
+      artifacts: { review: { ...passingReady }, priorBlockers: prior } as never,
+    });
+    assert.equal(reviewOutcomePassesReadyGate(nested), false);
+    const malformed = extractReviewOutcome({
+      stage: 'review', status: 'completed', startedAt: '', finishedAt: null, agent: '', model: '', notes: '',
+      artifacts: { type: 'review', ...passingReady, priorBlockers: 'oops' } as never,
+    });
+    assert.equal(reviewOutcomePassesReadyGate(malformed), false);
+  });
 });

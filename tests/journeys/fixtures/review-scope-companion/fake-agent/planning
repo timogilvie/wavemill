@@ -1,0 +1,48 @@
+# shellcheck shell=bash
+# Fake planner for the review-scope-companion journey (HOK-3545).
+#
+# The packet scopes the task in Scope In prose only, like HOK-3480's. The
+# first plan has no file list either, so the mill must re-plan it before
+# offering it for approval; the re-plan lists the files.
+cat > "$FEATURE_DIR/task-packet-header.md" <<PACKET
+# Task Packet: $WAVEMILL_ISSUE
+
+## Objective
+Add a held marker and record that $WAVEMILL_ISSUE was implemented.
+
+## Scope In
+- A held marker helper and the journey output file
+
+## Detailed Sections
+See task-packet-details.md.
+PACKET
+cat > "$FEATURE_DIR/task-packet-details.md" <<'PACKET'
+## 1. Objective & Scope
+Add the held marker helper.
+
+## 4. Success Criteria
+- [REQ-F1] journey-output.txt exists on the integration branch.
+
+## 9. Proposed Labels
+journey
+PACKET
+cat "$FEATURE_DIR/task-packet-header.md" "$FEATURE_DIR/task-packet-details.md" > "$FEATURE_DIR/task-packet.md"
+
+if compgen -G "$FEATURE_DIR/plan.stale-*.md" >/dev/null; then
+  printf '%s phase=planning issue=%s plan=listed\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+  cat > "$FEATURE_DIR/plan.md" <<PLAN
+# Plan: $WAVEMILL_ISSUE
+
+## Files to Modify
+- \`journey-output.txt\`
+- \`shared/lib/held-marker.sh\` (new)
+PLAN
+else
+  printf '%s phase=planning issue=%s plan=unlisted\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+  cat > "$FEATURE_DIR/plan.md" <<PLAN
+# Plan: $WAVEMILL_ISSUE
+
+## Steps
+1. Write the held marker helper and journey-output.txt.
+PLAN
+fi

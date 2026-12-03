@@ -107,6 +107,20 @@ _picker_render_size_reason() {
   fi
 }
 
+_picker_workflow_annotation() {
+  local issue_id="$1" decisions_file="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME:-}/.wavemill/workflow-decisions/decisions.jsonl}"
+  [[ -f "$decisions_file" ]] || { printf 'workflow: pending'; return 0; }
+  jq -sr --arg id "${issue_id^^}" '
+    map(select((.issueId // "" | ascii_upcase) == $id)) | last // null
+    | if . == null then "workflow: pending"
+      else "workflow: " + (.proposal.workflow // "unavailable")
+        + " (" + (((.proposal.confidence // 0) * 100 | floor) | tostring) + "%)"
+        + (if .resolution then " · Tim: " + .resolution.choice else "" end)
+        + (if .proposal.reason then " · " + .proposal.reason else "" end)
+      end
+  ' "$decisions_file" 2>/dev/null || printf 'workflow: pending'
+}
+
 render_launch_set_picker() {
   local queue_plan="$1" available="$2"
   local free_slots="${3:-1}" in_flight_json="${4:-[]}" budget="${5:-999}"
@@ -466,7 +480,7 @@ render_launch_set_picker() {
       counter=$((counter + 1))
       task_key="$(printf '%s' "$task_id" | tr '[:lower:]' '[:upper:]')"
       warning_marker="${plan_warning_by_id[$task_key]:-}"
-      output+="$(printf '  %s. %s%s - %s' "$counter" "$warning_marker" "$task_id" "$title")"$'\n'
+      output+="$(printf '  %s. %s%s - %s [%s]' "$counter" "$warning_marker" "$task_id" "$title" "$(_picker_workflow_annotation "$task_id")")"$'\n'
       select_lines+="${rec}"$'\n'
     done
   fi
@@ -478,7 +492,7 @@ render_launch_set_picker() {
     for rec in "${split_entries[@]}"; do
       IFS='|' read -r task_id _slug title _area _score _blocked <<<"$rec"
       split_detail="${split_details[$split_index]:-}"
-      output+="$(printf '  %s - %s' "$task_id" "$title")"$'\n'
+      output+="$(printf '  %s - %s [%s]' "$task_id" "$title" "$(_picker_workflow_annotation "$task_id")")"$'\n'
       output+="$(printf '     %s' "$(_picker_render_size_reason "$split_detail")")"$'\n'
       local accepted_ids
       accepted_ids=$(jq -r '(.accepted // []) | join(", ")' <<<"$split_detail" 2>/dev/null || echo "")
@@ -504,7 +518,7 @@ render_launch_set_picker() {
       task_key="$(printf '%s' "$task_id" | tr '[:lower:]' '[:upper:]')"
       local detail="${held_detail_by_id[$task_key]:-}"
       counter=$((counter + 1))
-      output+="$(printf '  %s. %s - %s' "$counter" "$task_id" "$title")"$'\n'
+      output+="$(printf '  %s. %s - %s [%s]' "$counter" "$task_id" "$title" "$(_picker_workflow_annotation "$task_id")")"$'\n'
       local reason_line
       reason_line="$(_picker_render_shared_file_reason "$detail")"
       output+="     $reason_line"$'\n'
@@ -519,7 +533,7 @@ render_launch_set_picker() {
       IFS=$'\t' read -r rec blockers <<<"$line"
       IFS='|' read -r task_id _slug title _area _score _blocked <<<"$rec"
       counter=$((counter + 1))
-      output+="$(printf '  %s. %s - %s' "$counter" "$task_id" "$title")"$'\n'
+      output+="$(printf '  %s. %s - %s [%s]' "$counter" "$task_id" "$title" "$(_picker_workflow_annotation "$task_id")")"$'\n'
       output+="$(printf '     blocked by: %s' "$blockers")"$'\n'
       select_lines+="${rec}"$'\n'
     done
@@ -527,7 +541,7 @@ render_launch_set_picker() {
       IFS=$'\t' read -r rec detail <<<"$line"
       IFS='|' read -r task_id _slug title _area _score _blocked <<<"$rec"
       counter=$((counter + 1))
-      output+="$(printf '  %s. %s - %s' "$counter" "$task_id" "$title")"$'\n'
+      output+="$(printf '  %s. %s - %s [%s]' "$counter" "$task_id" "$title" "$(_picker_workflow_annotation "$task_id")")"$'\n'
       local note
       note=$(jq -r '.note // ""' <<<"$detail" 2>/dev/null || echo "")
       if [[ -n "$note" ]]; then
@@ -550,7 +564,7 @@ render_launch_set_picker() {
     for rec in "${unknown_entries[@]}"; do
       IFS='|' read -r task_id _slug title _area _score _blocked <<<"$rec"
       counter=$((counter + 1))
-      output+="$(printf '  %s. %s - %s' "$counter" "$task_id" "$title")"$'\n'
+      output+="$(printf '  %s. %s - %s [%s]' "$counter" "$task_id" "$title" "$(_picker_workflow_annotation "$task_id")")"$'\n'
       output+="     holds: scoring not yet available"$'\n'
       select_lines+="${rec}"$'\n'
     done
@@ -566,7 +580,7 @@ render_launch_set_picker() {
     [[ -n "$rec" ]] || continue
     IFS='|' read -r task_id _slug title _area _score _blocked <<<"$rec"
     counter=$((counter + 1))
-    triage_body+="$(printf '  %s. %s - %s [triage]' "$counter" "$task_id" "$title")"$'\n'
+    triage_body+="$(printf '  %s. %s - %s [triage] [%s]' "$counter" "$task_id" "$title" "$(_picker_workflow_annotation "$task_id")")"$'\n'
     select_lines+="${rec}"$'\n'
     rendered_ids["$task_key"]=1
   done < <(jq -r '.needsTriage[]? | .edge.to' <<<"$queue_plan" 2>/dev/null)

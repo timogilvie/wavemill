@@ -7,7 +7,7 @@ shared/lib/bounded-retry.sh 2  # pre-HOK-3373 site (task-path-probe×2); migrate
 shared/lib/condition-reconciler.sh 1  # pre-HOK-3373 site (task-path-probe×1); migrate to the resolver
 shared/lib/incident-replay-harness.ts 1  # replay harness writes a synthetic state file in a temp dir
 shared/lib/linear.ts 1  # setIssueState definition (the API client), not a call site
-shared/lib/monitor-async-jobs.sh 5  # pre-HOK-3373 site (task-path-probe×5); migrate to the resolver
+shared/lib/monitor-async-jobs.sh 4  # pre-HOK-3373 site (task-path-probe×4); migrate to the resolver
 shared/lib/native-agent/tools/intended-files.ts 1  # pre-HOK-3373 site (task-path-probe×1); migrate to the resolver
 shared/lib/ready-watchdog.ts 3  # pre-HOK-3373 site (task-path-probe×3); migrate to the resolver
 shared/lib/review-metrics.ts 1  # pre-HOK-3373 direct write; migrate to mutateWorkflowState
@@ -19,7 +19,7 @@ shared/lib/terminal-reconciler.sh 2  # reconciler-derived Linear move for challe
 shared/lib/transient-marker.sh 1  # pre-HOK-3373 site (task-path-probe×1); migrate to the resolver
 shared/lib/wavemill-common.sh 10  # pre-HOK-3373 task-path probes (cleanup classifier, lifecycle) ; migrate in batches
 shared/lib/wavemill-mill.sh 1  # initial empty state-file creation at mill start (no rows yet)
-shared/lib/wavemill-monitor.sh 96  # pre-HOK-3373 task-path probes and launch/PR-open/merge Linear writes; migrate in batches
+shared/lib/wavemill-monitor.sh 93  # pre-HOK-3373 task-path probes and launch/PR-open/merge Linear writes; migrate in batches
 shared/lib/wavemill-startup-runner.sh 4  # initial empty state-file creation + pre-HOK-3373 worktree probes
 shared/lib/wavemill-status.sh 1  # pre-HOK-3373 site (task-path-probe×1); migrate to the resolver
 shared/lib/worktree-dirty-status.ts 1  # pre-HOK-3373 site (task-path-probe×1); migrate to the resolver

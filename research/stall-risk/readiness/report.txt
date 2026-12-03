@@ -1,0 +1,210 @@
+Stall Risk — ten-run data-readiness audit, 2026-11-12
+
+Conclusion
+
+The answer is (c): useful observations exist, but discovery, retention and
+attempt/decision attribution prevent a reliable end-to-end training dataset.
+This is not simply a shortage of runs with otherwise complete instrumentation.
+It is also not a need to instrument every tool from scratch.
+
+Correction to the first feasibility pass: the initial 73-of-388 external-session
+lookup searched ordinary Claude/Codex locations and missed provider-specific
+Claude homes. Its 64-candidate result is not a census of the available data and
+must not be used as evidence that Wavemill cannot meet the sample-size gate.
+This audit recovered provider transcripts that both that first extractor and
+the current production discovery paths miss. The earlier stop was a valid
+decision not to train on unverified data, not proof the corpus is inadequate.
+
+Sample and running-code verification
+
+Selected the ten newest distinct recorded runIds by launch epoch from frozen
+live rows, terminal history/tombstones and archived tombstones, without filtering
+on outcome. The frame contained 46 recorded runs. It does not include launches
+whose runId was never retained, and is not a census of all agent sessions.
+The sample spans November 10–12 UTC: seven merged, one aborted challenger and
+two ongoing runs. Ongoing runs are censored, not labeled failures.
+
+Observed monitor PID 4344 running /tmp/wavemill-monitor.sh with the expected
+monitor environment, started November 12 at 10:15:51 America/New_York. Its
+bundle matches shared/lib/wavemill-monitor.sh byte for byte, SHA-256:
+0dc7a7c2779f269d5f80af1945582a8bd68a9556d2e0b09f74e937f7d6f20917.
+The environment points to /Users/timothyogilvie/Dropbox/wavemill. Relevant source
+files match checkout HEAD 3be1df1544c809cbac075e33dbd174d1d23b6ef4 and their
+mtimes predate monitor startup. The monitor sources wavemill-common.sh from
+that checkout. This establishes current producer code for the two live runs;
+it does not reconstruct the historical monitor bundle for the other eight.
+Exact worktree branch/HEAD checks are saved with the frozen selection.
+
+Per-run evidence
+
+Run         Outcome    Original coding call 20   Ready completion evidence
+HOK-3452    ongoing    recovered                  censored, still in review
+HOK-3274    ongoing    recovered                  censored, still in review
+HOK-3460    merged     recovered                  trace phase_completed
+HOK-3454    merged     recovered                  publication only; no Ready result
+HOK-3451    merged     recovered                  live Ready result
+HOK-3449    merged     recovered                  publication only; no Ready result
+HOK-3470    merged     missing; later retry found no explicit Ready completion
+HOK-3469    merged     missing; later retry found publication only; no Ready result
+HOK-3447_c  aborted    no coding transcript found not applicable: coding terminal failure
+HOK-3468    merged     recovered                  publication only; no Ready result
+
+Nine runs have some retained >=20-call coding segment; only seven preserve it
+for the first recorded coding launch before its next relaunch. We did not
+substitute a later successful retry's early calls for the original run's calls.
+The canonical touch classifier reports dirty-tree recoveries for HOK-3454 at
+20:57:15Z and HOK-3451 at 21:14:56Z on November 11. Those remain candidate
+stall positives pending independent label review. Approval events are separate.
+The aborted challenger's terminal record and reliability row survive, with
+their original fault attribution; they do not supply its missing trajectory.
+Seven runs have numeric workflow cost. None of the ten has runId on its
+ownership or stage-result rows. No exact complete pre-retry decision history
+has been established. No model was trained or scored.
+
+Findings and classification
+
+F1 — Transcript discovery: extraction/reader defect, high confidence.
+The producer writes DeepSeek Claude transcripts under main-checkout
+.wavemill/runs/<issue>/providers/deepseek/home/.claude/projects/<encoded-worktree>/.
+resolveProjectsDirs(cwd) looks under that cwd's .wavemill/runs and uses the
+same cwd to encode the project name. It cannot combine the main repo's provider
+home with a different worktree's encoded project path. Exact owned IDs locate
+coding transcripts outside its returned directories in six sampled runs
+(seven distinct coding files). The ordinary Claude and native paths work in
+other runs. This is not missing tool-call instrumentation.
+
+The mismatch reaches three consumers: SDK metering roots (meter.ts:137),
+executed-model resolution (executed-model-resolver.ts:408 through
+session-adapters.ts:33), and intervention scanning (intervention-detector.ts:588).
+For example, HOK-3460 has a retained owned coding transcript, yet its eval has
+executedModel=null, workflowCostByKind.coding=null, and workflow cost marked
+success. Similar coding-cost nulls occur for all five completed DeepSeek-coded
+runs in this sample. A numeric total is not proof of complete workflow cost;
+some attribution summaries even report complete for the sessions they found.
+
+F2 — Cleanup retention: confirmed Ready omission; other loss partly unresolved.
+archive_stage_artifacts (wavemill-common.sh:647, stage loop at 693) archives
+planning/coding/review, not Ready. All eight sampled runs with an archive lack
+the Ready result. HOK-3451's retained worktree has a completed Ready result,
+while its archive lacks it: a direct live-versus-archive comparison.
+CLI session ownership stores IDs, not paths to transcript files, while the
+archiver copies JSON-referenced .jsonl paths. It does not preserve every owned
+CLI transcript by session ID. Three initial coding-session references could
+not be resolved in the searched ordinary, provider-home and native locations.
+Deletion versus a still-unsearched historical location is not proven for those
+three: classify the individual losses as unresolved retention/location gaps.
+
+F3 — Attempt/retry data: live contract-wiring/instrumentation gap, confirmed.
+The SDK already ships task_attempt/v1 with run_id, stage_attempt_id, parent_id,
+retry_of and settlement/evidence semantics (HOK-3372, Done). Wavemill's task
+row has its own runId, but none of these sampled ownership/stage-result rows
+carries it. Session ownership mints kind@head#seconds IDs; native retries can
+reuse a sessionRef. readOwnershipFiles deduplicates by that ref and keeps the
+earliest row. For HOK-3451, four native coding launches share one ref; later
+remediation launches also reuse it. This representation is useful for session
+cost ownership, but cannot substitute for a stage-attempt/retry chain.
+
+bounded_retry_increment (bounded-retry.sh:326) overwrites count/head/last-at and
+optionally increments a shadow ledger row. It does not append a frozen
+decision-time context/action/policy record. The monitor's stage-failure cache
+and some failed-stage history provide partial evidence, not the complete
+pre-decision state. The live HOK-3274 planning retry retains its current cache
+and counter, while reaped retrying tasks retain failed-result histories but
+not complete decision records. Counts and repeated launch times must not be
+converted into a fabricated list of automatic retry choices.
+
+F4 — Outcome semantics: recorded publication is not completed readiness.
+There are explicit Ready completion observations for only two sampled runs;
+four additional merged runs have Ready head-publication observations only.
+HOK-3451 has Ready publications starting 21:32:22Z on November 11, but its
+Ready result completes at 00:14:37Z on November 12. A stage's publication is
+not the same event as its checks passing. readGateEvidence currently takes an
+earliest Ready head-move as a completion candidate for reporting. Reusing that
+proxy as a training endpoint would silently change the proposed target.
+Merge alone also does not establish absence of a rescue.
+
+F5 — Provenance contamination: observed; originating test not identified.
+HOK-3454's ownership file includes four coding launches whose cwd points into
+temporary repo/worktrees/task fixture-shaped paths, not its declared worktree.
+The audit excludes those rows from this run's coding-call coverage. Their
+source invocation has not been traced, so this is evidence of foreign-worktree
+records, not a proven diagnosis of which test wrote them. Do not treat them
+as four genuine coding retries or silently count them in a production corpus.
+
+Existing owners and the smallest next steps
+
+Question / owner / recommendation
+
+Where is an owned session? session-ownership + session-adapters +
+wavemill-session-paths. Extend the one discovery seam to combine the producer's
+repo/run provider root with the owned worktree's project encoding. Route cost,
+executed identity and intervention readers through it; delete divergent scans.
+Validate on a reaped DeepSeek run, ordinary Claude and native controls. This
+restores model/cost/outcome attribution for Hokusai before attempting a model.
+Prior related work: HOK-1488 (Done); this audit shows its behavior is incomplete
+in the current layout, not that DeepSeek needs a different executor.
+
+Which evidence survives cleanup? archive_stage_artifacts + task-artifact-lookup.
+Archive the authoritative Ready result and every owned-session receipt/data
+needed to reconstruct the agreed features/outcome before deleting a worktree.
+Use one evidence inventory for live and archive consumers; do not add a parallel
+Stall Risk log. Verify metadata-only retention versus raw transcript retention
+explicitly. Add a cleanup/replay journey for equivalent before/after evidence.
+
+Which run/attempt/retry is this? SDK task_attempt/v1 + existing Wavemill identity
+and settlement. Wire the existing contract through stage launches/results,
+ownership, terminal evidence and cost. Preserve late evidence for its own
+attempt. Do not mint another Stall Risk ID or infer retry_of from timestamps.
+
+Why retry now? failure-policy + bounded-retry, composed by the existing recovery
+work. HOK-3277 is Backlog and already specifies canonical frozen recovery input,
+decision and action records; HOK-3342 is Triage and covers integration recovery
+decision logging. These overlap this need. Reuse their contracts/owners rather
+than adding another controller, retry counter, policy or daemon. Stage recovery
+coverage belongs with HOK-3277; HOK-3342 alone is narrower than this audit.
+
+Did a person rescue it? classifyOperatorTouch remains the sole attribution
+authority. Fix its source discovery/retention and attach evidence to the correct
+run; keep planned approvals distinct and unknown/censored outcomes explicit.
+Investigate the foreign-worktree writes against the existing test-isolation
+and session-ownership seams before deciding how to filter or repair them.
+
+Backlog/PR alignment: HOK-3372's SDK contract is Done; it is not proof Wavemill
+emits it. HOK-3277 and HOK-3342 already own the recovery contracts. Open PR #1849
+(HOK-3452) changes condition-keyed eval-failure records in wavemill-common.sh and
+the monitor, but does not close these stage-retry/retention gaps. Any follow-up
+editing those files must account for it. No new bug issue, production patch,
+deployment or running-model policy change was made in this audit.
+
+Recommended order
+
+1. Fix shared transcript discovery and verify model/cost/touch coverage on these
+   ten runs; then rerun historical extraction. Do not declare the old corpus
+   too small from the first extractor's counts.
+2. Close the cleanup retention gap and preserve typed attempt/retry decision
+   records through the existing owners. Separate this data-quality work from
+   any live recovery-policy changes.
+3. Require the next ten consecutive runs to reconstruct launch -> original
+   call-20/retry state -> action -> Ready/terminal/rescue with consistent identity
+   and honest cost coverage. Only then accumulate/relabel the evaluation cohort.
+4. Keep the frozen predictive margins and December 2 rule. This ten-run audit
+   is diagnostic, not an accuracy test or evidence of customer demand.
+
+Evidence and verification
+
+readiness/selection.json, manifest.json, runtime-verification.json, sessions.json
+and results.json contain the selection, hashes and per-run coverage. 295 frozen
+data-source hashes verified; producer hashes checked against checkout HEAD.
+Canonical ownership, stage-result and human-touch readers executed successfully.
+Full transcript and touch text stays local in
+/private/tmp/hok3474-readiness-20261112; the temporary snapshot needs retention
+before OS cleanup if the audit is resumed. Source capture is sequential, not
+an atomic cross-file transaction. Some canonical touch discovery read live
+locations during the audit; its captured result is retained in the snapshot.
+Independent label review, provider billing reconciliation and historical-bundle
+reconstruction for the eight old runs remain outside this completed audit.
+
+Recheck frozen results/hashes: python3 research/stall-risk/readiness-report.py
+Fresh capture/adapters: readiness-capture.py -> readiness-audit.ts (npx tsx) ->
+readiness-sessions.py -> readiness-report.py. Capture refuses to overwrite the
+selection. No full predictive test or intervention experiment was performed.

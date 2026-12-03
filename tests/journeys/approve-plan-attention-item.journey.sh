@@ -16,7 +16,11 @@
 #   - the only operator action is the approval itself (budget 1, one touch of
 #     the `.plan-approved` file the item's command names);
 #   - a later projection (newer pass stamp) holds no approve-plan item and
-#     the dashboard inbox no longer lists the task.
+#     the dashboard inbox no longer lists the task;
+#   - HOK-3471: the mill runs with planningMode auto-low-risk, and this
+#     packet selects no risk level, so the automatic approval declines once
+#     (reason risk_missing) and the plan waits for the person, whose approval
+#     is recorded as human. (The automatic path is plan-auto-approval.)
 set -euo pipefail
 source "$(dirname "$0")/harness.sh"
 
@@ -31,7 +35,9 @@ fi
 FIXTURE_DIR="$(cd "$(dirname "$0")/fixtures/hok-3220" && pwd)"
 ISSUE="$(jq -r '.identifier' "$FIXTURE_DIR/issue.json")"
 export FAKE_AGENT_SCRIPT_DIR="$FIXTURE_DIR/fake-agent"
+export JOURNEY_PLANNING_MODE=auto-low-risk
 journey_init approve-plan-attention-item
+journey_write_config '{"mill": {"planningMode": "auto-low-risk"}}'
 journey_set_approval_budget 1
 fakes_linear_add_issue_from_file "$FIXTURE_DIR/issue.json"
 
@@ -116,5 +122,15 @@ journey_assert "the dashboard inbox no longer lists the task after approval" \
   bash -c '! sed -n "/📥 INBOX (/,/^⚡ ACTIVE/p" "$1" | grep -Eq "^$2 +"' _ "$DASHBOARD_AFTER" "$ISSUE"
 journey_assert "the attention-projection job ran as a tracked job" \
   test -d "$STATE_DIR/async-jobs/attention-projection-$SESSION"
+monitor_log() {
+  local log="$JOURNEY_TMP/logs/status.log"
+  [[ -s "$log" ]] || log="$JOURNEY_TMP/logs/monitor.out"
+  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$log" 2>/dev/null || true
+}
+journey_assert "the automatic approval declined once, for the missing risk label" \
+  test "$(monitor_log | grep -c "$ISSUE → plan waits for a person: automatic approval declined (reason=risk_missing)")" = "1"
+journey_assert "the person's approval is recorded as human" \
+  journey_jq_true '.approver == "human" and .packetDigest == .packetHash and (.approvedAt | type == "string")' \
+  "$(journey_feature_dir "$ISSUE")/.plan-packet-hash"
 
 journey_finish

@@ -13,7 +13,7 @@
 
 {2-3 sentence summary: What needs to be built/fixed and why it matters}
 
-### Key Files to Modify
+### Files to Modify
 
 {List top 5 files that will be created or modified - use actual paths from codebase context}
 

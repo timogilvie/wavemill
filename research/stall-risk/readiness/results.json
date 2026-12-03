@@ -1,0 +1,393 @@
+{
+  "summary": {
+    "runs": 10,
+    "outcomes": {
+      "active": 2,
+      "merged": 7,
+      "aborted": 1
+    },
+    "anyCoding20CallSegment": 9,
+    "initialCoding20CallSegment": 7,
+    "runsWithProviderTranscriptDiscoveryMismatch": 6,
+    "runsWithCanonicalHumanRecovery": 2,
+    "runsWithExplicitReadyCompletionEvidence": 2,
+    "runsWithOwnershipRunId": 0,
+    "runsWithStageResultRunId": 0,
+    "numericWorkflowCosts": 7,
+    "foreignCodingRows": 4,
+    "sourceHashesVerified": 295,
+    "fitOrScoringPerformed": false
+  },
+  "runs": [
+    {
+      "issue": "HOK-3452",
+      "runId": "HOK-3452:20261112T151321Z.92575:1794496537",
+      "productionCodingLaunches": 1,
+      "distinctCodingFilesFound": 1,
+      "call20At": "2026-11-12T15:23:09.264000+00:00",
+      "firstCodingLaunchAt": "2026-11-12T15:22:42.000Z",
+      "firstCodingSessionFound": true,
+      "initialCall20AtBeforeRelaunch": "2026-11-12T15:23:09.264000+00:00",
+      "foreignCodingRows": 0,
+      "providerCodingFilesMissedByCanonicalReader": 1,
+      "codingTranscriptRunIdPresent": false,
+      "recordedOutcome": "active",
+      "humanRecoveryEvents": [],
+      "approvalEvents": 1,
+      "readyCompletionEvidence": [],
+      "readyPublicationOnlyEvidence": [],
+      "readyResultArchived": false,
+      "ownershipRowsWithRunId": 0,
+      "stageResultsWithRunId": 0,
+      "codingExecutedModel": null,
+      "evalId": null,
+      "workflowCost": null,
+      "codingCostByKind": null,
+      "workflowCostStatus": null,
+      "costCoverageReported": null,
+      "labelStatus": "censored: ongoing"
+    },
+    {
+      "issue": "HOK-3274",
+      "runId": "HOK-3274:20261112T151321Z.92575:1794496535",
+      "productionCodingLaunches": 1,
+      "distinctCodingFilesFound": 1,
+      "call20At": "2026-11-12T16:13:55.971000+00:00",
+      "firstCodingLaunchAt": "2026-11-12T16:08:37.000Z",
+      "firstCodingSessionFound": true,
+      "initialCall20AtBeforeRelaunch": "2026-11-12T16:13:55.971000+00:00",
+      "foreignCodingRows": 0,
+      "providerCodingFilesMissedByCanonicalReader": 0,
+      "codingTranscriptRunIdPresent": false,
+      "recordedOutcome": "active",
+      "humanRecoveryEvents": [],
+      "approvalEvents": 1,
+      "readyCompletionEvidence": [],
+      "readyPublicationOnlyEvidence": [],
+      "readyResultArchived": false,
+      "ownershipRowsWithRunId": 0,
+      "stageResultsWithRunId": 0,
+      "codingExecutedModel": "claude-opus-4-8",
+      "evalId": null,
+      "workflowCost": null,
+      "codingCostByKind": null,
+      "workflowCostStatus": null,
+      "costCoverageReported": null,
+      "labelStatus": "censored: ongoing"
+    },
+    {
+      "issue": "HOK-3460",
+      "runId": "HOK-3460:20261111T171536Z.24768:1794417882",
+      "productionCodingLaunches": 1,
+      "distinctCodingFilesFound": 1,
+      "call20At": "2026-11-11T17:36:33.627000+00:00",
+      "firstCodingLaunchAt": "2026-11-11T17:35:57.000Z",
+      "firstCodingSessionFound": true,
+      "initialCall20AtBeforeRelaunch": "2026-11-11T17:36:33.627000+00:00",
+      "foreignCodingRows": 0,
+      "providerCodingFilesMissedByCanonicalReader": 1,
+      "codingTranscriptRunIdPresent": false,
+      "recordedOutcome": "merged",
+      "humanRecoveryEvents": [],
+      "approvalEvents": 1,
+      "readyCompletionEvidence": [
+        {
+          "source": "runs/HOK-3460/archive/trace.jsonl",
+          "at": "2026-11-11T20:01:03Z",
+          "kind": "trace"
+        }
+      ],
+      "readyPublicationOnlyEvidence": [
+        {
+          "source": "runs/HOK-3460/archive/.head-moves.jsonl",
+          "at": "2026-11-11T19:53:45.875Z"
+        }
+      ],
+      "readyResultArchived": false,
+      "ownershipRowsWithRunId": 0,
+      "stageResultsWithRunId": 0,
+      "codingExecutedModel": null,
+      "evalId": "12611d10-abad-4bee-9996-6480091d465e",
+      "workflowCost": 19.745544,
+      "codingCostByKind": null,
+      "workflowCostStatus": "success",
+      "costCoverageReported": "complete",
+      "labelStatus": "requires independent label review"
+    },
+    {
+      "issue": "HOK-3454",
+      "runId": "HOK-3454:20261111T171536Z.24768:1794417521",
+      "productionCodingLaunches": 4,
+      "distinctCodingFilesFound": 1,
+      "call20At": "2026-11-11T17:33:55.797000+00:00",
+      "firstCodingLaunchAt": "2026-11-11T17:33:12.630Z",
+      "firstCodingSessionFound": true,
+      "initialCall20AtBeforeRelaunch": "2026-11-11T17:33:55.797000+00:00",
+      "foreignCodingRows": 4,
+      "providerCodingFilesMissedByCanonicalReader": 0,
+      "codingTranscriptRunIdPresent": false,
+      "recordedOutcome": "merged",
+      "humanRecoveryEvents": [
+        "2026-11-11T20:57:15.000Z"
+      ],
+      "approvalEvents": 1,
+      "readyCompletionEvidence": [],
+      "readyPublicationOnlyEvidence": [
+        {
+          "source": "runs/HOK-3454/archive/.head-moves.jsonl",
+          "at": "2026-11-12T00:42:08.722Z"
+        },
+        {
+          "source": "runs/HOK-3454/archive/.head-moves.jsonl",
+          "at": "2026-11-12T02:09:18.747Z"
+        }
+      ],
+      "readyResultArchived": false,
+      "ownershipRowsWithRunId": 0,
+      "stageResultsWithRunId": 0,
+      "codingExecutedModel": "moonshotai/kimi-k2.7-code",
+      "evalId": "7f8c71e2-8b75-4225-b73e-44be49bf0b7a",
+      "workflowCost": 57.640748,
+      "codingCostByKind": null,
+      "workflowCostStatus": "success",
+      "costCoverageReported": "partial",
+      "labelStatus": "requires independent label review"
+    },
+    {
+      "issue": "HOK-3451",
+      "runId": "HOK-3451:20261111T171536Z.24768:1794417519",
+      "productionCodingLaunches": 4,
+      "distinctCodingFilesFound": 1,
+      "call20At": "2026-11-11T17:30:49.922000+00:00",
+      "firstCodingLaunchAt": "2026-11-11T17:30:09.436Z",
+      "firstCodingSessionFound": true,
+      "initialCall20AtBeforeRelaunch": "2026-11-11T17:30:49.922000+00:00",
+      "foreignCodingRows": 0,
+      "providerCodingFilesMissedByCanonicalReader": 0,
+      "codingTranscriptRunIdPresent": false,
+      "recordedOutcome": "merged",
+      "humanRecoveryEvents": [
+        "2026-11-11T21:14:56.000Z"
+      ],
+      "approvalEvents": 1,
+      "readyCompletionEvidence": [
+        {
+          "source": "runs/HOK-3451/live/.ready-result.json",
+          "at": "2026-11-12T00:14:37.119Z",
+          "kind": "result"
+        }
+      ],
+      "readyPublicationOnlyEvidence": [
+        {
+          "source": "runs/HOK-3451/archive/.head-moves.jsonl",
+          "at": "2026-11-11T21:32:22.569Z"
+        },
+        {
+          "source": "runs/HOK-3451/archive/.head-moves.jsonl",
+          "at": "2026-11-11T21:59:28.989Z"
+        },
+        {
+          "source": "runs/HOK-3451/archive/.head-moves.jsonl",
+          "at": "2026-11-11T23:48:52.165Z"
+        },
+        {
+          "source": "runs/HOK-3451/archive/.head-moves.jsonl",
+          "at": "2026-11-11T23:51:13.177Z"
+        },
+        {
+          "source": "runs/HOK-3451/live/.head-moves.jsonl",
+          "at": "2026-11-11T21:32:22.569Z"
+        },
+        {
+          "source": "runs/HOK-3451/live/.head-moves.jsonl",
+          "at": "2026-11-11T21:59:28.989Z"
+        },
+        {
+          "source": "runs/HOK-3451/live/.head-moves.jsonl",
+          "at": "2026-11-11T23:48:52.165Z"
+        },
+        {
+          "source": "runs/HOK-3451/live/.head-moves.jsonl",
+          "at": "2026-11-11T23:51:13.177Z"
+        }
+      ],
+      "readyResultArchived": false,
+      "ownershipRowsWithRunId": 0,
+      "stageResultsWithRunId": 0,
+      "codingExecutedModel": null,
+      "evalId": "69d761e2-a174-430f-b183-0610f01ce63f",
+      "workflowCost": 19.040829,
+      "codingCostByKind": null,
+      "workflowCostStatus": "success",
+      "costCoverageReported": "partial",
+      "labelStatus": "requires independent label review"
+    },
+    {
+      "issue": "HOK-3449",
+      "runId": "HOK-3449:20261111T171536Z.24768:1794417516",
+      "productionCodingLaunches": 1,
+      "distinctCodingFilesFound": 1,
+      "call20At": "2026-11-11T17:38:40.737000+00:00",
+      "firstCodingLaunchAt": "2026-11-11T17:38:11.000Z",
+      "firstCodingSessionFound": true,
+      "initialCall20AtBeforeRelaunch": "2026-11-11T17:38:40.737000+00:00",
+      "foreignCodingRows": 0,
+      "providerCodingFilesMissedByCanonicalReader": 1,
+      "codingTranscriptRunIdPresent": false,
+      "recordedOutcome": "merged",
+      "humanRecoveryEvents": [],
+      "approvalEvents": 1,
+      "readyCompletionEvidence": [],
+      "readyPublicationOnlyEvidence": [
+        {
+          "source": "runs/HOK-3449/archive/.head-moves.jsonl",
+          "at": "2026-11-11T21:22:14.187Z"
+        },
+        {
+          "source": "runs/HOK-3449/archive/.head-moves.jsonl",
+          "at": "2026-11-11T21:50:09.032Z"
+        }
+      ],
+      "readyResultArchived": false,
+      "ownershipRowsWithRunId": 0,
+      "stageResultsWithRunId": 0,
+      "codingExecutedModel": null,
+      "evalId": "3571ad91-0c9c-4362-af2b-f32961e081b3",
+      "workflowCost": 16.968114,
+      "codingCostByKind": null,
+      "workflowCostStatus": "success",
+      "costCoverageReported": "complete",
+      "labelStatus": "requires independent label review"
+    },
+    {
+      "issue": "HOK-3470",
+      "runId": "HOK-3470:20261110T204129Z.97135:1794343508",
+      "productionCodingLaunches": 5,
+      "distinctCodingFilesFound": 2,
+      "call20At": "2026-11-11T13:23:23.898000+00:00",
+      "firstCodingLaunchAt": "2026-11-10T21:23:29.000Z",
+      "firstCodingSessionFound": false,
+      "initialCall20AtBeforeRelaunch": null,
+      "foreignCodingRows": 0,
+      "providerCodingFilesMissedByCanonicalReader": 2,
+      "codingTranscriptRunIdPresent": false,
+      "recordedOutcome": "merged",
+      "humanRecoveryEvents": [],
+      "approvalEvents": 0,
+      "readyCompletionEvidence": [],
+      "readyPublicationOnlyEvidence": [],
+      "readyResultArchived": false,
+      "ownershipRowsWithRunId": 0,
+      "stageResultsWithRunId": 0,
+      "codingExecutedModel": null,
+      "evalId": "86829982-7c97-4675-bab9-8e02a3f240a7",
+      "workflowCost": 11.838042,
+      "codingCostByKind": null,
+      "workflowCostStatus": "success",
+      "costCoverageReported": "partial",
+      "labelStatus": "requires independent label review"
+    },
+    {
+      "issue": "HOK-3469",
+      "runId": "HOK-3469:20261110T204129Z.97135:1794343480",
+      "productionCodingLaunches": 4,
+      "distinctCodingFilesFound": 1,
+      "call20At": "2026-11-11T13:22:46.258000+00:00",
+      "firstCodingLaunchAt": "2026-11-10T21:22:05.000Z",
+      "firstCodingSessionFound": false,
+      "initialCall20AtBeforeRelaunch": null,
+      "foreignCodingRows": 0,
+      "providerCodingFilesMissedByCanonicalReader": 1,
+      "codingTranscriptRunIdPresent": false,
+      "recordedOutcome": "merged",
+      "humanRecoveryEvents": [],
+      "approvalEvents": 2,
+      "readyCompletionEvidence": [],
+      "readyPublicationOnlyEvidence": [
+        {
+          "source": "runs/HOK-3469/archive/.head-moves.jsonl",
+          "at": "2026-11-11T16:09:12.507Z"
+        },
+        {
+          "source": "runs/HOK-3469/archive/.head-moves.jsonl",
+          "at": "2026-11-11T16:13:26.938Z"
+        }
+      ],
+      "readyResultArchived": false,
+      "ownershipRowsWithRunId": 0,
+      "stageResultsWithRunId": 0,
+      "codingExecutedModel": null,
+      "evalId": "3c6d4e6a-6145-407d-85ab-1aab916eecfb",
+      "workflowCost": 41.274385,
+      "codingCostByKind": null,
+      "workflowCostStatus": "success",
+      "costCoverageReported": "complete",
+      "labelStatus": "requires independent label review"
+    },
+    {
+      "issue": "HOK-3447_c",
+      "runId": "HOK-3447_c:20261110T204129Z.97135:1794343472",
+      "productionCodingLaunches": 4,
+      "distinctCodingFilesFound": 0,
+      "call20At": null,
+      "firstCodingLaunchAt": "2026-11-10T21:23:05.000Z",
+      "firstCodingSessionFound": false,
+      "initialCall20AtBeforeRelaunch": null,
+      "foreignCodingRows": 0,
+      "providerCodingFilesMissedByCanonicalReader": 0,
+      "codingTranscriptRunIdPresent": false,
+      "recordedOutcome": "aborted",
+      "humanRecoveryEvents": [],
+      "approvalEvents": 0,
+      "readyCompletionEvidence": [],
+      "readyPublicationOnlyEvidence": [],
+      "readyResultArchived": false,
+      "ownershipRowsWithRunId": 0,
+      "stageResultsWithRunId": 0,
+      "codingExecutedModel": null,
+      "evalId": "aa06adc0-2dba-4411-b6b8-3d10b585d76d",
+      "workflowCost": null,
+      "codingCostByKind": null,
+      "workflowCostStatus": null,
+      "costCoverageReported": null,
+      "labelStatus": "requires independent label review"
+    },
+    {
+      "issue": "HOK-3468",
+      "runId": "HOK-3468:20261110T204129Z.97135:1794343470",
+      "productionCodingLaunches": 1,
+      "distinctCodingFilesFound": 1,
+      "call20At": "2026-11-10T21:21:29.627000+00:00",
+      "firstCodingLaunchAt": "2026-11-10T21:08:10.000Z",
+      "firstCodingSessionFound": true,
+      "initialCall20AtBeforeRelaunch": "2026-11-10T21:21:29.627000+00:00",
+      "foreignCodingRows": 0,
+      "providerCodingFilesMissedByCanonicalReader": 1,
+      "codingTranscriptRunIdPresent": false,
+      "recordedOutcome": "merged",
+      "humanRecoveryEvents": [],
+      "approvalEvents": 1,
+      "readyCompletionEvidence": [],
+      "readyPublicationOnlyEvidence": [
+        {
+          "source": "runs/HOK-3468/archive/.head-moves.jsonl",
+          "at": "2026-11-11T13:42:03.052Z"
+        },
+        {
+          "source": "runs/HOK-3468/archive/.head-moves.jsonl",
+          "at": "2026-11-11T13:52:36.109Z"
+        }
+      ],
+      "readyResultArchived": false,
+      "ownershipRowsWithRunId": 0,
+      "stageResultsWithRunId": 0,
+      "codingExecutedModel": null,
+      "evalId": "42dd06d6-fea8-40bd-b4d6-3b4f751d0720",
+      "workflowCost": 10.306915,
+      "codingCostByKind": null,
+      "workflowCostStatus": "success",
+      "costCoverageReported": "complete",
+      "labelStatus": "requires independent label review"
+    }
+  ]
+}

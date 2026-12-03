@@ -1,0 +1,84 @@
+HOK-3477 — Independent label review, 2026-11-13
+
+The authorized fresh reviewer independently assessed all 40 original cases.
+The reviewer received only the frozen randomized packet/rubric and referenced
+raw evidence, without the first labels, strata, reports or Linear. No model fit,
+model score, external source expansion or paid judge was used. This is fresh
+agent/context independence, not a separate human gold-standard labeling panel.
+
+Conservative working result after evidence clarification:
+  12 positive proposals (operational stalls)
+   3 negative proposals (automated Ready completion, with coverage caveats)
+  25 unknown
+These are reviewer proposals. Tim adjudication is pending; gold labels = 0.
+
+The frozen initial independent result was 12 positive / 5 negative / 23 unknown.
+It is retained unchanged. Post-review actor-coverage checks withdrew the negative
+proposals for HOK-3454 and HOK-3248:
+- HOK-3454: direct marker says dirty-handoff automatic recovery exhausted;
+  detection 2026-11-11T20:56:41Z, resolution 20:57:15Z. The recovered coding
+  stream ends around 19:07:29; the next review owner launches 20:58:38. Later
+  Ready remediation cannot explain who resolved that earlier interval. Retain
+  unknown: terminal exhaustion vs unobserved human/other resolution needs review.
+- HOK-3248: coding/review transcript candidates lack explicit launch/session
+  ownership. A likely complete-looking episode is insufficient to certify a
+  negative under the strict coverage requirement. Retain unknown.
+The remaining negative proposals are HOK-3468, HOK-3390, HOK-3449. Their coding,
+review and remediation sessions match ownership. Waiting intervals are not
+continuously actor-observed; the review explicitly records that assumption.
+They remain proposals until the negative-evidence standard is accepted.
+
+Agreement with the first pass
+- All 10 original provisional positives were independently positive: 10/10.
+- That is a positive-only determinate subset. It does not establish negative
+  label reliability or a validated 90% binary-label agreement gate.
+- Original frozen independent labels match the first comparable labels on 33/40
+  cases (82.5%). Conservative working labels match on 35/40 (87.5%), including
+  shared unknowns. These are descriptive, not qualified agreement-gate passes.
+- The first-pass positives were provisional. Unknowns were never reinterpreted
+  as negatives merely to improve a metric. Raw, same-agent verification and
+  independent/post-review decisions are all retained separately.
+
+Endpoint and scoring limits
+- 15 cases have determinate working outcome proposals. Nine also have supported
+  tool-20 checkpoints: six positive / three negative proposals. All still need
+  adjudication/attempt-join acceptance. The other 31 are not eligible on current
+  validated evidence. Do not treat missing call 20 as an unknown outcome rule.
+- HOK-3325, HOK-3255 and HOK-2918 have corrective recovery evidence but the first
+  action time is retrospective/conflicting. Preserve positive outcome proposals
+  while withholding eligibility for the 10-minute warning test.
+- HOK-3093_c has a direct failed-arm abort and a later copied primary-shaped
+  Ready trace. The reviewer treats it as an operational stall. Whether invalid
+  experimental challenge arms belong in training is explicitly unresolved; do
+  not silently add an exclusion or borrow the primary's successful endpoint.
+- HOK-3339_c is positive on explicit terminal coding failure/retry exhaustion;
+  a human rescue or later Ready result is not required for this subtype.
+- Routine approvals and controller-owned remediation launches are automation/
+  planned boundaries, not corrective human intervention merely because a
+  transcript labels a message human/typed. Actor provenance must be checked.
+
+Decision
+Independent review work is complete; supervised-data readiness remains
+INCONCLUSIVE. Neither the 200 independent labeled episodes / 40 positives /
+held-out class screens nor retry-decision screens are established. No model
+training, lift evaluation or savings claim. Original margins, research cap and
+Dec 2 unrun -> Dismiss rule are unchanged. Do not escalate this into a larger
+collection or engineering allocation implicitly.
+
+Review handoff
+Adjudication priorities: HOK-3454's exhausted-handoff/actor gap; HOK-3248's weak
+identity/negative coverage; HOK-3093_c's invalid-challenge inclusion; acceptance
+of the coverage caveats on the three negative proposals. Missing evidence may
+remain unknown. Exact rescue times for the three retrospective positives need
+resolution only before timestamp-sensitive evaluation. Use adjudication.csv;
+Tim's label/reason columns are intentionally blank.
+
+Artifacts
+independent-comparison.json — frozen and conservative counts, matrices, cases.
+adjudication.csv — all 40 decisions and blank Tim adjudication fields.
+independent-checks.json — case, source-hash and timestamp consistency checks.
+Private originals: /private/tmp/hok3477-independent-review-20261113.json and
+/private/tmp/hok3477-review-clarifications-20261113.json. The authorized private
+archive is recorded separately in preservation.json after copying.
+Reproduce comparison: python3 research/stall-risk/compare-independent-labels.py
+Do not rerun or overwrite a review just to improve agreement.

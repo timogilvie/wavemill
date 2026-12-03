@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -23,6 +23,12 @@ const FIXTURES = {
 
 function makeEmptyWorktree(): string {
   return mkdtempSync(path.join(tmpdir(), 'lang-index-empty-'));
+}
+
+function copyTsFixture(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 'lang-index-fixture-'));
+  cpSync(FIXTURES.ts, dir, { recursive: true });
+  return dir;
 }
 
 describe('language-index — detectLanguage', () => {
@@ -111,8 +117,9 @@ describe('language-index — buildLanguageIndex', () => {
   });
 
   it('touching a file mtime and re-querying reports staleness: true', async () => {
-    const idx = await buildLanguageIndex(FIXTURES.ts);
-    const target = path.join(FIXTURES.ts, 'src', 'utils.ts');
+    const fixture = copyTsFixture();
+    const idx = await buildLanguageIndex(fixture);
+    const target = path.join(fixture, 'src', 'utils.ts');
     // Nudge mtime forward without changing the content.
     const now = new Date();
     const later = new Date(now.getTime() + 5_000);
@@ -121,12 +128,11 @@ describe('language-index — buildLanguageIndex', () => {
       const stale = await idx.findDefinition('calculateTotal');
       assert.equal(stale.meta.staleness, true);
 
-      const fresh = await buildLanguageIndex(FIXTURES.ts);
+      const fresh = await buildLanguageIndex(fixture);
       const freshQuery = await fresh.findDefinition('calculateTotal');
       assert.equal(freshQuery.meta.staleness, false);
     } finally {
-      // Restore mtime so the fixture stays stable for other tests.
-      utimesSync(target, now, now);
+      rmSync(fixture, { recursive: true, force: true });
     }
   });
 

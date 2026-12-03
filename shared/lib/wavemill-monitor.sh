@@ -70,6 +70,8 @@ review_gate_decide_disposition() {
     # Fallback to shell-based disposition logic when tool is unavailable (tests, deployment issues)
     if review_result_infra_failure "$state_dir"; then
       result="retryable"
+    elif review_result_has_fixable_blockers "$state_dir"; then
+      result="code-failure"
     else
       result="terminal"
     fi
@@ -78,38 +80,41 @@ review_gate_decide_disposition() {
   echo "$result"
 }
 
-# Generate a dedup key for review-gate findings. Keyed on review-head SHA
-# recorded on the artifact plus a review-signature derived from
-# verdict + failureCategory (and the typed artifact identity if present).
-# Current production review-result.json shapes do not populate
-# `.artifact.identity`, so the key falls back to the review signature,
-# ensuring a fresh verdict/category combination triggers a new delivery.
-review_gate_dedup_key() {
-  local state_dir="$1" review_file head_sha review_identity verdict failure_category sig
-  review_file="$state_dir/.review-result.json"
-  head_sha=$(jq -r '
-    (.artifacts // {}) as $artifacts
-    | (if ($artifacts.type // "") == "review" then $artifacts else ($artifacts.review // {}) end)
-    | (.reviewHeadSha // "")
-  ' "$review_file" 2>/dev/null || echo "")
-  [[ -n "$head_sha" ]] || head_sha="unknown"
-  review_identity=$(jq -r '.artifact.identity // empty' "$review_file" 2>/dev/null || echo "")
-  if [[ -n "$review_identity" ]]; then
-    printf '%s_%s\n' "$head_sha" "$review_identity"
-    return 0
+# Shell mirror of reviewHasActionableBlockers (review-gate-remediation.ts,
+# HOK-3547), used only when the CLI is unavailable: a not_ready verdict with
+# no failure category and undismissed blockers, or prior blockers the verdict
+# did not account for, is a code failure the coder can fix.
+review_result_has_fixable_blockers() {
+  local review_json
+  review_json="$(read_stage_result "$1" review)"
+  [[ -n "$review_json" ]] || return 1
+  review_result_passes_ready_gate "$1" && return 1
+  jq -e '
+    (.artifacts // {}) as $a
+    | (if ($a.type // "") == "review" then $a else ($a + ($a.review // {})) end) as $r
+    | ((($a.priorBlockers // []) | length) > 0 and ((($a.blockerResolutions // []) | length) < (($a.priorBlockers // []) | length)))
+      or (
+        ($r.verdict // "") == "not_ready" and ($r.failureCategory // "") == "" and
+        (($r.blockerCount // $r.blockingIssues // $r.blockingCount // 0) as $raw
+          | ([($r.dismissedBlockers // [])[]? | select(type == "object" and ((.justification? // "") | test("\\S")))] | length) as $valid
+          | ($raw | type) == "number" and $raw > 0
+            and (($valid != (($r.dismissedBlockers // []) | length)) or ($valid < $raw)))
+      )
+  ' <<<"$review_json" >/dev/null 2>&1
+}
+
+# Record the blockers a refused review leaves open as obligations the next
+# review must account for (HOK-3547). Prints the open obligations as a JSON
+# array ([] when the CLI is unavailable; the refusal still proceeds).
+review_gate_record_obligations() {
+  local state_dir="$1" out
+  out="$(cd "$REPO_DIR" && wavemill_run_tool "review-gate-remediation-cli.ts" \
+    record-obligations --state-dir "$state_dir" 2>/dev/null)" || out=""
+  if ! jq -e 'type == "array"' <<<"$out" >/dev/null 2>&1; then
+    log_warn "review blocker obligations not recorded for $state_dir"
+    out="[]"
   fi
-  verdict=$(jq -r '
-    (.artifacts // {}) as $artifacts
-    | (if ($artifacts.type // "") == "review" then $artifacts else ($artifacts.review // {}) end)
-    | (.verdict // "")
-  ' "$review_file" 2>/dev/null || echo "")
-  failure_category=$(jq -r '
-    (.artifacts // {}) as $artifacts
-    | (if ($artifacts.type // "") == "review" then $artifacts else ($artifacts.review // {}) end)
-    | (.failureCategory // "")
-  ' "$review_file" 2>/dev/null || echo "")
-  sig="${verdict:-unknown}:${failure_category:-none}"
-  printf '%s_%s\n' "$head_sha" "$sig"
+  printf '%s\n' "$out"
 }
 
 # Logging functions - defined early so they're available for all error handling
@@ -354,32 +359,6 @@ _update_effective_max_parallel
 # Ensure gh commands target the correct GitHub repo (not inherited CWD)
 cd "$REPO_DIR"
 
-# Classify API failures conservatively so the monitor only retries errors that
-# are likely to succeed on a later attempt.
-is_transient_error() {
-  local detail="${1:-}"
-
-  [[ -n "$detail" ]] || return 1
-
-  if printf '%s\n' "$detail" | grep -Eiq '(500|502|503|529|internal server error|service unavailable|bad gateway|overloaded)'; then
-    return 0
-  fi
-
-  if printf '%s\n' "$detail" | grep -Eiq '(429|too many requests|rate limit|rate.limit)'; then
-    return 0
-  fi
-
-  if printf '%s\n' "$detail" | grep -Eiq '(timeout|timed out|connection.*reset|connection.*refused|network.*error)'; then
-    return 0
-  fi
-
-  if printf '%s\n' "$detail" | grep -Eiq '(401|403|400|unauthorized|forbidden|bad request|invalid.*key)'; then
-    return 1
-  fi
-
-  return 1
-}
-
 CODEX_CAPACITY_MESSAGE="Selected model is at capacity. Please try a different model."
 CODEX_CAPACITY_REASON="model_at_capacity"
 
@@ -533,239 +512,6 @@ codex_capacity_idle_confirmed() {
   (( now - first_seen >= dwell_seconds ))
 }
 
-retry_state_file() {
-  local session="$1"
-  local issue="$2"
-  printf '/tmp/wavemill-%s-%s.retry\n' "$session" "$issue"
-}
-
-get_retry_count() {
-  local retry_file
-  retry_file="$(retry_state_file "$1" "$2")"
-
-  if [[ ! -f "$retry_file" ]]; then
-    echo "0"
-    return 0
-  fi
-
-  jq -r '.count // 0' "$retry_file" 2>/dev/null || echo "0"
-}
-
-get_retry_timestamp() {
-  local retry_file
-  retry_file="$(retry_state_file "$1" "$2")"
-
-  if [[ ! -f "$retry_file" ]]; then
-    echo "0"
-    return 0
-  fi
-
-  jq -r '.timestamp // 0' "$retry_file" 2>/dev/null || echo "0"
-}
-
-increment_retry_count() {
-  local session="$1"
-  local issue="$2"
-  local retry_file tmp_file current_count new_count timestamp
-
-  retry_file="$(retry_state_file "$session" "$issue")"
-  tmp_file="${retry_file}.tmp.$$"
-  current_count="$(get_retry_count "$session" "$issue")"
-  new_count=$((current_count + 1))
-  timestamp="$(date +%s)"
-
-  if jq -n \
-    --argjson count "$new_count" \
-    --argjson timestamp "$timestamp" \
-    '{count: $count, timestamp: $timestamp}' > "$tmp_file" 2>/dev/null; then
-    mv "$tmp_file" "$retry_file" 2>/dev/null || rm -f "$tmp_file"
-  else
-    rm -f "$tmp_file"
-  fi
-}
-
-reset_retry_count() {
-  local retry_file
-  retry_file="$(retry_state_file "$1" "$2")"
-  rm -f "$retry_file" 2>/dev/null || true
-}
-
-get_backoff_delay() {
-  local count="${1:-0}"
-  case "$count" in
-    1) echo "30" ;;
-    2) echo "60" ;;
-    3) echo "120" ;;
-    *) echo "240" ;;
-  esac
-}
-
-handle_agent_error_recovery() {
-  local issue="$1"
-  local agent_cmd="$2"
-  local hook_file="/tmp/wavemill-${SESSION}-${issue}.hook"
-  local retry_file hook_state hook_agent error_detail hook_ts now staleness retry_count last_retry_ts backoff_delay
-  local time_since_last_retry time_since_error next_retry max_retries
-
-  retry_file="$(retry_state_file "$SESSION" "$issue")"
-  [[ -f "$hook_file" ]] || return 0
-
-  # Native agents are single processes that exit on failure — there is no live
-  # TUI to send-keys a resume into, so this path would type into a dead pane,
-  # burn the retry counter, and race the failed-stage relaunch machinery
-  # (maybe_retry_failed_stage). Native failures are handled by phase relaunch
-  # instead.
-  hook_agent=$(jq -r '.agent // empty' "$hook_file" 2>/dev/null || echo "")
-  [[ "$hook_agent" != "native" ]] || return 0
-
-  hook_state=$(jq -r '.state // empty' "$hook_file" 2>/dev/null || echo "")
-  error_detail=$(jq -r '.detail // empty' "$hook_file" 2>/dev/null || echo "")
-  hook_ts=$(jq -r '.timestamp // 0' "$hook_file" 2>/dev/null || echo "0")
-
-  now="$(date +%s)"
-  staleness=$(( now - hook_ts ))
-
-  if [[ "$hook_state" != "error" ]]; then
-    if [[ -f "$retry_file" ]] && [[ "$hook_state" == "working" || "$hook_state" == "waiting" || "$hook_state" == "idle" ]]; then
-      last_retry_ts="$(get_retry_timestamp "$SESSION" "$issue")"
-      if (( hook_ts >= last_retry_ts )); then
-        log "info" "Agent recovered for $issue, resetting retry count"
-        reset_retry_count "$SESSION" "$issue"
-      fi
-    fi
-    return 0
-  fi
-
-  if ! is_transient_error "$error_detail"; then
-    return 0
-  fi
-
-  retry_count="$(get_retry_count "$SESSION" "$issue")"
-  max_retries=4
-  last_retry_ts="$(get_retry_timestamp "$SESSION" "$issue")"
-  if (( staleness >= 300 )); then
-    if (( retry_count > 0 )); then
-      terminalize_transient_retry_failure "$issue" "$agent_cmd" "$error_detail" "retry process stopped updating after a transient error"
-    fi
-    return 0
-  fi
-
-  if (( retry_count >= max_retries )); then
-    time_since_last_retry=$(( now - last_retry_ts ))
-    if (( hook_ts >= last_retry_ts )) || [[ "$time_since_last_retry" -ge 300 ]]; then
-      terminalize_transient_retry_failure "$issue" "$agent_cmd" "$error_detail" "transient retries exhausted"
-    fi
-    return 0
-  fi
-
-  backoff_delay="$(get_backoff_delay $((retry_count + 1)))"
-  time_since_last_retry=$(( now - last_retry_ts ))
-
-  if (( retry_count == 0 )); then
-    time_since_error=$(( now - hook_ts ))
-    (( time_since_error >= backoff_delay )) || return 0
-  else
-    (( time_since_last_retry >= backoff_delay )) || return 0
-  fi
-
-  next_retry=$((retry_count + 1))
-  log "info" "Retrying $issue after transient error (attempt $next_retry/$max_retries, backoff ${backoff_delay}s): $error_detail"
-  increment_retry_count "$SESSION" "$issue"
-
-  if agent_resume_after_error "$SESSION" "$issue" "$agent_cmd"; then
-    log "debug" "  Resume command sent to $issue"
-  else
-    log_error "  Failed to resume $issue after transient error"
-    terminalize_transient_retry_failure "$issue" "$agent_cmd" "$error_detail" "retry resume command failed"
-  fi
-}
-
-terminalize_transient_retry_failure() {
-  local issue="$1" agent_cmd="${2:-}" error_detail="${3:-}" terminal_reason="${4:-transient retry failed}"
-  local slug wt_dir phase result_stage feature_dir is_challenge pr model notes artifacts_json win next_action
-
-  [[ -n "$issue" ]] || return 1
-  slug=$(pass_task_field "$issue" slug)
-  wt_dir=$(pass_task_field "$issue" worktree)
-  [[ -z "$wt_dir" && -n "$slug" ]] && wt_dir="${WORKTREE_ROOT}/${slug}"
-  phase=$(read_state_value "coding" --arg i "$issue" '.tasks[$i].phase // "coding"')
-  case "$phase" in
-    planning|coding|review|ready) result_stage="$phase" ;;
-    *) result_stage="coding" ;;
-  esac
-  [[ -n "$wt_dir" && -n "$slug" ]] && feature_dir="${wt_dir}/features/${slug}"
-
-  next_action="transient upstream failure persisted, retire the challenge arm and relaunch if needed"
-  notes="Native ${result_stage} failed after retry recovery (${terminal_reason}): ${error_detail}. Next: ${next_action}"
-  artifacts_json="$(jq -cn \
-    --arg failureKind "provider-transient-error" \
-    --arg detail "$error_detail" \
-    --arg terminalReason "$terminal_reason" \
-    --arg nextAction "$next_action" \
-    '{type:"transientRetryFailure", failureKind:$failureKind, detail:$detail, terminalReason:$terminalReason, nextAction:$nextAction}' \
-    2>/dev/null || printf '{}')"
-
-  if [[ -n "$feature_dir" ]]; then
-    model="$(stage_result_field "$feature_dir" "$result_stage" "model" 2>/dev/null || true)"
-    write_stage_result "$feature_dir" "$result_stage" "failed" "$agent_cmd" "$model" "$notes" "$artifacts_json"
-  fi
-
-  state_mutate "$STATE_FILE" '
-    if .tasks[$issue] == null then
-      .
-    else
-      .tasks[$issue].status = "error"
-      | .tasks[$issue].retryFailure = $reason
-      | .tasks[$issue].retryFailureDetail = $detail
-      | .tasks[$issue].updated = (now | todateiso8601)
-    end
-  ' --arg issue "$issue" --arg reason "$terminal_reason" --arg detail "$error_detail" >/dev/null 2>&1 || true
-
-  # Record condition for reconciler (HOK-3172)
-  task_status_error_condition_record "$issue" "$feature_dir" "$terminal_reason" 2>/dev/null || true
-
-  is_challenge="$(get_task_meta "$issue" "challenge" 2>/dev/null || true)"
-  pr=$(pass_task_field "$issue" pr)
-  if [[ "$is_challenge" == "true" && -z "$pr" && -n "$feature_dir" ]]; then
-    win="${issue}-${slug}"
-    challenge_abort_pair "$issue" "$feature_dir" "$win" "$result_stage" "$model" \
-      "retry_exhausted:provider-transient-error" "$notes" "$next_action" \
-      "$(challenge_abort_scope_for_failure "$issue" "provider-transient-error")" || true
-    cleanup_quarantined_no_pr_challenge_arm "$issue" "$feature_dir" "$result_stage" "$terminal_reason" || true
-    log_warn "$issue → challenge arm failed after transient retry recovery. Pair quarantined. $next_action"
-  else
-    log_warn "$issue → transient retry recovery reached terminal state: $terminal_reason"
-  fi
-  return 0
-}
-
-transient_error_recovery_pending() {
-  local issue="$1"
-  local hook_file="/tmp/wavemill-${SESSION}-${issue}.hook"
-  local hook_state hook_agent error_detail hook_ts now staleness retry_count
-
-  [[ -f "$hook_file" ]] || return 1
-
-  # Mirror the native guard in handle_agent_error_recovery: a dead native
-  # process must not be held "active" by the TUI resume path.
-  hook_agent=$(jq -r '.agent // empty' "$hook_file" 2>/dev/null || echo "")
-  [[ "$hook_agent" != "native" ]] || return 1
-
-  hook_state=$(jq -r '.state // empty' "$hook_file" 2>/dev/null || echo "")
-  [[ "$hook_state" == "error" ]] || return 1
-
-  error_detail=$(jq -r '.detail // empty' "$hook_file" 2>/dev/null || echo "")
-  is_transient_error "$error_detail" || return 1
-
-  hook_ts=$(jq -r '.timestamp // 0' "$hook_file" 2>/dev/null || echo "0")
-  now="$(date +%s)"
-  staleness=$(( now - hook_ts ))
-  (( staleness < 300 )) || return 1
-
-  retry_count="$(get_retry_count "$SESSION" "$issue")"
-  (( retry_count < 4 ))
-}
-
 # Close auxiliary panes when monitor exits so quitting control is a single action.
 _AUX_PANES_CLEANED=0
 cleanup_dashboard_pane() {
@@ -876,6 +622,22 @@ dispatch_task_and_persist() {
   if (( rc != 0 )); then
     log_error "launch_task failed for $issue (exit $rc); monitor continues"
     mark_task_needs_user_and_defer "$issue" "$slug" "launch_failed" "launch_task exit $rc"
+  else
+    # Classification is deliberately asynchronous. If no proposal has landed,
+    # persist a condition-keyed acceptance request so the job runner can
+    # record the operator's unchanged choice when it does.
+    local workflow_feature_dir="${WORKTREE_ROOT}/${slug}/features/${slug}"
+    mkdir -p "$workflow_feature_dir" 2>/dev/null || true
+    # Write before trying acceptance: the classifier can complete between the
+    # two operations, and its job runner consumes this durable request.
+    marker_write "$workflow_feature_dir/.workflow-decision-accept-pending" \
+      --kind workflow-decision-accept-pending \
+      --state-dir "$workflow_feature_dir" \
+      --expires-on "operator-event,deadline" \
+      --recheck-after-seconds 900 \
+      --reason "Workflow classifier proposal pending for launched task" || true
+    WAVEMILL_WORKFLOW_DECISIONS_FILE="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME}/.wavemill/workflow-decisions/decisions.jsonl}" \
+      _with_timeout 10 wavemill_run_tool "workflow-decision.ts" accept-current "$issue" >/dev/null 2>&1 || true
   fi
   return 0
 }
@@ -1103,7 +865,7 @@ challenge_selection_health_record_review_timeout() {
       --model "$model" \
       --failure-kind native-stage-timeout \
       ${budget_json:+--budget-exhausted-json "$budget_json"} \
-      ${feature_dir:+--feature-dir "$feature_dir"}
+      ${feature_dir:+--feature-dir="$feature_dir"}
   ) >/dev/null 2>&1 || true
 }
 
@@ -1490,7 +1252,7 @@ finalize_challenge_execution_intent_before_coding() {
   fi
 
   local resolution status
-  resolution=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "resolve-challenge-task.ts"     --resolve-sealed     --sealed-intent "$existing_intent"     --feature-dir "$feature_dir"     --repo-dir "$REPO_DIR" 2>/dev/null || echo "")
+  resolution=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "resolve-challenge-task.ts"     --resolve-sealed     --sealed-intent="$existing_intent"     --feature-dir="$feature_dir"     --repo-dir="$REPO_DIR" 2>/dev/null || echo "")
   status="$(echo "$resolution" | jq -r '.status // "collapse"' 2>/dev/null || echo "collapse")"
 
   case "$status" in
@@ -1661,7 +1423,6 @@ challenge_cancel_challenger_arm() {
 
     git -C "$REPO_DIR" worktree prune >>"${MILL_LOG_FILE:-/dev/null}" 2>/dev/null || true
     rm -f "/tmp/wavemill-${SESSION}-${challenger_key}.hook" 2>/dev/null || true
-    reset_retry_count "$SESSION" "$challenger_key" 2>/dev/null || true
     remove_task_state "$challenger_key"
     monitor_deregister_terminal_task "$challenger_key"
   fi
@@ -3053,7 +2814,7 @@ challenge_materialize_expanded_route_arm() {
   # HOK-3065: --resolve-sealed must share the resolve-challenge-task.ts line so the guard sees it.
   resolution=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "resolve-challenge-task.ts" --resolve-sealed --sealed-intent "$sealed_intent" \
     --executed-stages "$executed_stages" \
-    --feature-dir "$primary_feature_dir" --repo-dir "$REPO_DIR" 2>/dev/null || echo "")
+    --feature-dir="$primary_feature_dir" --repo-dir="$REPO_DIR" 2>/dev/null || echo "")
   status="$(echo "$resolution" | jq -r '.status // "collapse"' 2>/dev/null || echo "collapse")"
   if [[ "$status" != "materialize" ]]; then
     CHALLENGE_EXPANDED_ROUTE_COLLAPSE_REASON="$(echo "$resolution" | jq -r '.reason // "sealed_challenger_ineligible"' 2>/dev/null || echo "sealed_challenger_ineligible")"
@@ -4043,14 +3804,19 @@ check_routing_complete() {
 # ────────────────────────────────────────────────────────────────
 
 # Write a structured stage result JSON file.
-# Usage: write_stage_result <feature_dir> <stage> <status> [agent] [model] [notes] [artifacts_json] [started_at]
+# Usage: write_stage_result <feature_dir> <stage> <status> [agent] [model] [notes] [artifacts_json] [started_at] [executed_model] [evidence_source] [evidence_status]
 # Stages: routing, planning, coding, review, ready
 # Statuses: running, awaiting_user, completed, aborted, failed
 # artifacts_json: optional JSON string for stage-specific artifacts (HOK-1192)
+# HOK-3531: executed_model / evidence_source / evidence_status are optional
+# flags forwarded to stage-result-cli so a shell write path (the stamp) can
+# attach direct executed-model evidence without hand-writing an evidence
+# block (the executed-model-resolver invariant).
 write_stage_result() {
   local feature_dir="$1" stage="$2" status="$3"
   local agent="${4:-}" model="${5:-}" notes="${6:-}" artifacts_json="${7:-}"
   local started_at_override="${8:-}"
+  local executed_model_override="${9:-}" evidence_source_override="${10:-}" evidence_status_override="${11:-}"
   local result_file="$feature_dir/.${stage}-result.json" previous_status=""
 
   # Capture the transition before either writer replaces the result. A malformed
@@ -4071,6 +3837,9 @@ write_stage_result() {
     [[ -n "$notes" ]] && cli_args+=(--notes "$notes")
     [[ -n "$artifacts_json" ]] && cli_args+=(--artifacts "$artifacts_json")
     [[ -n "$started_at_override" ]] && cli_args+=(--started-at "$started_at_override")
+    [[ -n "$executed_model_override" ]] && cli_args+=(--executed-model "$executed_model_override")
+    [[ -n "$evidence_source_override" ]] && cli_args+=(--execution-evidence-source "$evidence_source_override")
+    [[ -n "$evidence_status_override" ]] && cli_args+=(--execution-evidence-status "$evidence_status_override")
 
     if wavemill_run_tool "stage-result-cli.ts" write "${cli_args[@]}" 2>/dev/null; then
       _write_stage_result_trace_event "$feature_dir" "$stage" "$status" "$agent" "$model" "$previous_status"
@@ -4386,7 +4155,7 @@ stage_agent_disposition() {
   slug="$(basename "$state_dir")"
   pane_target="$(_tmux_task_window_target "${SESSION:-}" "$issue" "$slug" "${STATE_FILE:-}" "$wt_dir" 2>/dev/null || true)"
   local -a disposition_args=(
-    --issue "$issue" --state-dir "$state_dir" --worktree "$wt_dir" --stage "$stage"
+    --issue="$issue" --state-dir="$state_dir" --worktree="$wt_dir" --stage="$stage"
     --session "${SESSION:-${WAVEMILL_SESSION:-wavemill}}"
   )
   [[ -n "$current_head" ]] && disposition_args+=(--current-head "$current_head")
@@ -4422,6 +4191,7 @@ stage_agent_disposition_kind() {
 _stage_stamp_settled_without_result() {
   local issue="$1" feature_dir="$2" result_stage="$3" reason="$4" current_head="${5:-}" fallback_agent="${6:-}" harness_hold_json="${7:-}"
   local agent model evidence_json detail artifacts_json
+  local stopped_incomplete=false executed_model=""
   agent="$(stage_result_field "$feature_dir" "$result_stage" "agent")"
   [[ -n "$agent" ]] || agent="$fallback_agent"
   model="$(resolve_stage_result_model "$feature_dir" "$result_stage" "")"
@@ -4435,14 +4205,62 @@ _stage_stamp_settled_without_result() {
   else
     evidence_json="{}"
   fi
-  detail="Interrupted: ${result_stage} agent settled without a result (${reason})"
+
+  # HOK-3531: a coding stage that settled on `agent-idle-after-launch` with
+  # no `.coding-complete` and no `.coding-blocked-completion.json` is the
+  # model voluntarily ending its own turn alive without a terminal result.
+  # The stamp emits a distinct wording so `detectFailureKind` returns
+  # `coding-stopped-incomplete` (model-fault), and attaches the executed-
+  # model identity to the stage result so `classifyFailure` can attribute
+  # the stop to the model. The harness-hung branch (above, via
+  # `harness_hold_json`) and non-`agent-idle-after-launch` reasons are
+  # screened out here on purpose.
+  if [[ "$result_stage" == "coding" && "$reason" == "agent-idle-after-launch" \
+        && -z "$harness_hold_json" \
+        && ! -f "$feature_dir/.coding-complete" \
+        && ! -f "$feature_dir/.coding-blocked-completion.json" ]]; then
+    stopped_incomplete=true
+    local resolver_out=""
+    if resolver_out="$(wavemill_run_tool stage-executed-model.ts --feature-dir="$feature_dir" --stage="$result_stage" 2>/dev/null)" \
+        && [[ -n "$resolver_out" ]]; then
+      local resolver_source
+      resolver_source="$(jq -r '.source // empty' <<<"$resolver_out" 2>/dev/null || true)"
+      if [[ "$resolver_source" == "provider-response" ]]; then
+        executed_model="$(jq -r '.model // empty' <<<"$resolver_out" 2>/dev/null || true)"
+      fi
+    fi
+  fi
+
+  if [[ "$stopped_incomplete" == "true" ]]; then
+    detail="Interrupted: ${result_stage} agent stopped incomplete (${reason})"
+  else
+    detail="Interrupted: ${result_stage} agent settled without a result (${reason})"
+  fi
+
   artifacts_json="$(jq -cn \
     --arg type "$result_stage" \
     --argjson evidence "$evidence_json" \
     '{type: $type, terminationClass: "interrupted", exitEvidence: $evidence, validationState: "unknown",
       recoveryAction: "Relaunch the stage from the HOK-3176 stage-failure-<stage> bucket."}' 2>/dev/null || echo '{"type":"'"$result_stage"'"}')"
-  write_stage_result "$feature_dir" "$result_stage" "failed" "$agent" "$model" "$detail" "$artifacts_json"
-  log_warn "$issue → ${result_stage} agent settled without a result (${reason}) - routing to stage-failure-${result_stage}"
+  # HOK-3531: hand `executed_model` + `provider-response` as explicit flags so
+  # stage-result-cli builds a `direct` evidence block through
+  # `executionTruthFields` (the one attribution decision). No hand-written
+  # `{status: ...}` block here — the executed-model-resolver invariant.
+  if [[ -n "$executed_model" ]]; then
+    write_stage_result "$feature_dir" "$result_stage" "failed" "$agent" "$model" "$detail" "$artifacts_json" "" \
+      "$executed_model" "provider-response" "direct"
+  else
+    write_stage_result "$feature_dir" "$result_stage" "failed" "$agent" "$model" "$detail" "$artifacts_json"
+  fi
+  if [[ "$stopped_incomplete" == "true" ]]; then
+    if [[ -n "$executed_model" ]]; then
+      log_warn "$issue → ${result_stage} agent stopped incomplete (${reason}) - routing to stage-failure-${result_stage} with executed-model=${executed_model}"
+    else
+      log_warn "$issue → ${result_stage} agent stopped incomplete (${reason}) - routing to stage-failure-${result_stage} (no executed-model evidence)"
+    fi
+  else
+    log_warn "$issue → ${result_stage} agent settled without a result (${reason}) - routing to stage-failure-${result_stage}"
+  fi
 }
 
 # HOK-3386: _stage_disposition_act <issue> <feature_dir> <wt_dir> <win_target> <win> <stage>
@@ -5291,7 +5109,7 @@ pane_release_preflight() {
     return 1
   fi
 
-  if ! validate_out=$(wavemill_run_tool "reconciliation-capsule.ts" validate --feature-dir "$state_dir" 2>/dev/null); then
+  if ! validate_out=$(wavemill_run_tool "reconciliation-capsule.ts" validate --feature-dir="$state_dir" 2>/dev/null); then
     validate_reason="$(jq -r '.reason // "capsule_malformed"' <<< "$validate_out" 2>/dev/null || echo "capsule_malformed")"
     printf 'capsule-invalid:%s\n' "$validate_reason"
     return 1
@@ -5380,7 +5198,7 @@ prepare_released_task_for_reconciliation() {
   if [[ "$(get_task_execution_owner "$issue")" != "queue" || "$(get_task_pane_state "$issue")" != "released" ]]; then
     return 0
   fi
-  if ! validate_out=$(wavemill_run_tool "reconciliation-capsule.ts" validate --feature-dir "$state_dir" 2>/dev/null); then
+  if ! validate_out=$(wavemill_run_tool "reconciliation-capsule.ts" validate --feature-dir="$state_dir" 2>/dev/null); then
     validate_reason="$(jq -r '.reason // "capsule_malformed"' <<< "$validate_out" 2>/dev/null || echo "capsule_malformed")"
     # HOK-3360: retryable by default; record a failed ready result (with the
     # task agent so stage-failure-ready owns retries) and return. No page here.
@@ -5456,11 +5274,11 @@ reconciliation_capsule_refresh() {
   task_packet="$(reconciliation_feature_task_packet "$state_dir")"
 
   if ! build_out=$(wavemill_run_tool "reconciliation-capsule.ts" build \
-      --feature-dir "$state_dir" \
+      --feature-dir="$state_dir" \
       --task-id "$issue" \
       --title "$title" \
-      --slug "$slug" \
-      --branch "$branch" \
+      --slug="$slug" \
+      --branch="$branch" \
       --base-branch "$base_branch" \
       --pr "$pr_number" \
       ${review_head:+--review-head "$review_head"} \
@@ -5480,7 +5298,7 @@ reconciliation_capsule_refresh() {
 reconciliation_project_prompt() {
   local state_dir="$1" pr_number="$2" prompt_file="$3"
   local validate_out reason
-  if ! validate_out=$(wavemill_run_tool "reconciliation-capsule.ts" validate --feature-dir "$state_dir" 2>/dev/null); then
+  if ! validate_out=$(wavemill_run_tool "reconciliation-capsule.ts" validate --feature-dir="$state_dir" 2>/dev/null); then
     reason=$(jq -r '.reason // "capsule_malformed"' <<< "$validate_out" 2>/dev/null || echo "capsule_malformed")
     # HOK-3360: a projection helper does not page; its callers record a failed
     # stage result (bounded by stage-failure-ready / ready-remediation) and the
@@ -5488,7 +5306,7 @@ reconciliation_project_prompt() {
     log_warn "reconciliation capsule invalid ($reason) for PR #$pr_number - refusing autonomous recovery launch"
     return 1
   fi
-  if ! wavemill_run_tool "reconciliation-capsule.ts" project --feature-dir "$state_dir" > "$prompt_file" 2>/dev/null; then
+  if ! wavemill_run_tool "reconciliation-capsule.ts" project --feature-dir="$state_dir" > "$prompt_file" 2>/dev/null; then
     log_warn "reconciliation capsule projection failed for PR #$pr_number - refusing autonomous recovery launch"
     return 1
   fi
@@ -5518,7 +5336,7 @@ reconciliation_record_attempt() {
   local provider
   provider=$(jq -r '.coding.provider // empty' "$state_dir/.phase-config.json" 2>/dev/null || echo "")
   wavemill_run_tool "reconciliation-capsule.ts" record-attempt \
-    --feature-dir "$state_dir" \
+    --feature-dir="$state_dir" \
     ${agent:+--agent "$agent"} \
     ${model:+--model "$model"} \
     ${provider:+--provider "$provider"} \
@@ -5564,7 +5382,7 @@ reconciliation_mark_review_stale() {
       --arg old_head "$old_head" || return 1
   fi
   wavemill_run_tool "reconciliation-capsule.ts" finalize-attempt \
-    --feature-dir "$state_dir" --outcome commit_pushed --result-commit "$new_head" >/dev/null 2>&1 || true
+    --feature-dir="$state_dir" --outcome=commit_pushed --result-commit="$new_head" >/dev/null 2>&1 || true
   return 0
 }
 
@@ -5586,14 +5404,26 @@ phase_should_remain_active_without_pr() {
 }
 
 # Approve a plan: transition planning from awaiting_user to completed.
-# Usage: approve_plan <feature_dir> [agent] [model] [binding]
-#   binding: "approval" (default) annotates the operator's accept on the
-#            plan<->packet binding; "none" only writes the stage result (the
-#            plan->code handoff re-asserting completed must never touch the
-#            binding — HOK-3253).
+# Usage: approve_plan <feature_dir> [agent] [model] [binding] [approver] [rule_json]
+#   binding: "approval" (default) annotates the accept on the plan<->packet
+#            binding; "none" only writes the stage result (the plan->code
+#            handoff re-asserting completed must never touch the binding —
+#            HOK-3253).
+#   approver: "human" (default) or "automatic" (HOK-3471). An automatic
+#            approval is recorded first and strictly: when the record cannot
+#            be written and read back, nothing is approved and this returns 1.
 approve_plan() {
   local feature_dir="$1"
-  local agent="${2:-}" model="${3:-}" binding="${4:-approval}"
+  local agent="${2:-}" model="${3:-}" binding="${4:-approval}" approver="${5:-human}" rule_json="${6:-}"
+  if [[ "$approver" == "automatic" ]]; then
+    [[ "$binding" == "approval" ]] && declare -F plan_packet_record_approval >/dev/null 2>&1 || return 1
+    plan_packet_record_approval "$feature_dir" "automatic" "$rule_json" || return 1
+    plan_packet_clear_reapproval_reason "$feature_dir"
+    write_stage_result "$feature_dir" "planning" "completed" "$agent" "$model" \
+      "Plan approved automatically (rule $(jq -r '.id // "unknown"' <<<"$rule_json" 2>/dev/null || echo unknown))" \
+      '{"type":"planning","planFile":"plan.md"}'
+    return 0
+  fi
   write_stage_result "$feature_dir" "planning" "completed" "$agent" "$model" "Plan approved by user" '{"type":"planning","planFile":"plan.md"}'
   [[ "$binding" == "approval" ]] || return 0
   # HOK-3099 / HOK-3253: the binding was recorded when the approval request was
@@ -5607,6 +5437,109 @@ approve_plan() {
   elif declare -F plan_packet_record_binding >/dev/null 2>&1; then
     plan_packet_record_binding "$feature_dir" "approval" || true
   fi
+}
+
+# Accept a plan approval (HOK-3471): the one approved transition both the
+# operator's .plan-approved and the mill's automatic approval take. Rejects a
+# plan whose planning run edited files outside its boundary, records the
+# approval through approve_plan, and reaps a planning pane that kept running
+# (HOK-2921 / REQ-F4). The next pass sees planning completed and launches
+# coding through the unchanged handoff.
+# Usage: accept_plan_approval <issue> <feature_dir> <wt_dir> <agent> [approver] [rule_json]
+# Returns 0 approved; 1 the automatic record could not be written (state
+# unchanged); 2 planning overreached its boundary (rejected, awaiting
+# re-approval — state and attention already written).
+accept_plan_approval() {
+  local issue="$1" feature_dir="$2" wt_dir="$3" current_agent="$4" approver="${5:-human}" rule_json="${6:-}"
+
+  if ! validate_planning_phase_output "$wt_dir"; then
+    handle_planning_overreach_rejection "$issue" "$feature_dir" "${WIN:-}" "$current_agent"
+    return 2
+  fi
+  approve_plan "$feature_dir" "$current_agent" "" "approval" "$approver" "$rule_json" || return 1
+  reap_completed_planning_pane "$issue" "$feature_dir" "$wt_dir" || true
+  return 0
+}
+
+# Bound on the decision tool; a timeout is "no approval" (the plan waits).
+PLAN_AUTO_APPROVAL_TIMEOUT_SECONDS=30
+
+# The automatic-approval decision cache: one decision per (plan, packet)
+# identity, so a declined plan costs one tool call, not one per pass.
+_plan_auto_approval_cache() { printf '%s\n' "$1/.plan-auto-approval.json"; }
+
+_plan_auto_approval_identity() {
+  local feature_dir="$1"
+  printf '%s:%s\n' "$(plan_packet_plan_hash "$feature_dir")" "$(plan_packet_recorded_packet_hash "$feature_dir")"
+}
+
+_plan_auto_approval_remember() {
+  local feature_dir="$1" identity="$2" outcome="$3" reason="$4" tmp cache
+  cache="$(_plan_auto_approval_cache "$feature_dir")"
+  tmp="$(mktemp "$feature_dir/.plan-auto-approval.tmp.XXXXXX" 2>/dev/null)" || return 0
+  if jq -cn --arg identity "$identity" --arg outcome "$outcome" --arg reason "$reason" \
+      --arg decidedAt "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" \
+      '{identity: $identity, outcome: $outcome, reason: $reason, decidedAt: $decidedAt}' > "$tmp" 2>/dev/null; then
+    mv "$tmp" "$cache" 2>/dev/null || rm -f "$tmp"
+  else
+    rm -f "$tmp"
+  fi
+}
+
+# Approve a low-risk plan without a person (HOK-3471). Call only after
+# ensure_task_inputs_ready passed for a plan awaiting approval. Returns 0 when
+# this pass is handled: approved automatically, or the planning-boundary check
+# rejected the plan for re-approval. 1 leaves today's awaiting_user path
+# untouched (mode off, operator already approved, declined, tool error or
+# timeout — each decided once per plan/packet identity and logged once).
+# Usage: maybe_auto_approve_plan <issue> <feature_dir> <wt_dir> <agent>
+maybe_auto_approve_plan() {
+  local issue="$1" feature_dir="$2" wt_dir="$3" current_agent="$4"
+  local identity cache tool out="" rc=0 decision_approve reason rule_json
+
+  [[ "${PLANNING_MODE:-interactive}" == "auto-low-risk" ]] || return 1
+  [[ -f "$feature_dir/plan.md" && ! -f "$feature_dir/.plan-approved" ]] || return 1
+  declare -F plan_packet_record_approval >/dev/null 2>&1 || return 1
+  command -v jq >/dev/null 2>&1 || return 1
+
+  identity="$(_plan_auto_approval_identity "$feature_dir")"
+  cache="$(_plan_auto_approval_cache "$feature_dir")"
+  if [[ -f "$cache" ]] && [[ "$(jq -r '.identity // ""' "$cache" 2>/dev/null)" == "$identity" ]]; then
+    return 1
+  fi
+
+  tool="$(wavemill_tool_path plan-auto-approval.ts)"
+  out="$(_with_timeout "$PLAN_AUTO_APPROVAL_TIMEOUT_SECONDS" wavemill_run_tsx_tool "$tool" \
+    --feature-dir="$feature_dir" --repo-dir="${REPO_DIR:-$wt_dir}" 2>/dev/null | tail -n 1)" || rc=$?
+  decision_approve="$(jq -r 'if .approve == true then "true" elif .approve == false then "false" else "" end' <<<"$out" 2>/dev/null || echo "")"
+  if (( rc != 0 )) || [[ -z "$decision_approve" ]]; then
+    _plan_auto_approval_remember "$feature_dir" "$identity" "error" "decision_error rc=$rc"
+    log_warn "$issue → automatic plan approval unavailable (decision tool rc=$rc); plan waits for a person"
+    return 1
+  fi
+  if [[ "$decision_approve" != "true" ]]; then
+    reason="$(jq -r '.reason // "unknown"' <<<"$out" 2>/dev/null || echo unknown)"
+    _plan_auto_approval_remember "$feature_dir" "$identity" "declined" "$reason"
+    log "status" "$issue → plan waits for a person: automatic approval declined (reason=$reason)"
+    return 1
+  fi
+
+  rule_json="$(jq -c '.rule' <<<"$out" 2>/dev/null || echo "")"
+  local accept_rc=0
+  accept_plan_approval "$issue" "$feature_dir" "$wt_dir" "$current_agent" "automatic" "$rule_json" || accept_rc=$?
+  if (( accept_rc == 2 )); then
+    _plan_auto_approval_remember "$feature_dir" "$identity" "rejected" "planning_overreach"
+    log "status" "$issue → automatic plan approval withheld: planning edited files outside its boundary"
+    return 0
+  fi
+  if (( accept_rc != 0 )); then
+    _plan_auto_approval_remember "$feature_dir" "$identity" "not_recorded" "approval_not_recorded"
+    log_warn "$issue → automatic plan approval not recorded; plan waits for a person"
+    return 1
+  fi
+  _plan_auto_approval_remember "$feature_dir" "$identity" "approved" "$(jq -r '.id' <<<"$rule_json")"
+  log "status" "$issue → Plan approved automatically (rule $(jq -r '.id' <<<"$rule_json"), risk=$(jq -r '.inputs.risk' <<<"$rule_json"))"
+  return 0
 }
 
 # HOK-3099: gate the plan->code handoff on the plan<->packet binding.
@@ -5713,6 +5646,8 @@ _plan_packet_relaunch_planning() {
 
   if [[ "$decision" == "packet_after_plan" ]]; then
     note="Task packet prepared after plan.md was written (current=${current:-none}), preserving stale plan and re-planning against it before approval"
+  elif [[ "$decision" == "declared_scope_missing" ]]; then
+    note="Plan declares no \"## Files to Modify\" list (HOK-3545), preserving it and re-planning before approval"
   else
     note="Plan/packet divergence ($decision): packet regenerated after approval (recorded=${recorded:-none} current=${current:-none}), preserving stale plan and re-planning"
   fi
@@ -5731,8 +5666,13 @@ _plan_packet_needs_user() {
   local decision="$5" recorded="$6" current="$7"
   local detail next_action hook_protocol
 
-  detail="Plan/packet divergence ($decision) after re-plan budget exhausted (recorded=${recorded:-none} current=${current:-none})"
-  next_action="Review the regenerated packet in $feature_dir and re-plan manually before approving."
+  if [[ "$decision" == "declared_scope_missing" ]]; then
+    detail="Plan still declares no \"## Files to Modify\" list after re-plan budget exhausted (packet=${current:-none})"
+    next_action="Add a \"## Files to Modify\" list to $feature_dir/plan.md naming every path the task touches, then approve."
+  else
+    detail="Plan/packet divergence ($decision) after re-plan budget exhausted (recorded=${recorded:-none} current=${current:-none})"
+    next_action="Review the regenerated packet in $feature_dir and re-plan manually before approving."
+  fi
 
   # HOK-3253: this request asks the operator to review the regenerated packet,
   # so bind it now; the accept then annotates instead of re-binding.
@@ -5855,6 +5795,76 @@ task_inputs_demote_planning() {
   log "status" "$issue → planning held until task inputs are ready ($detail)"
 }
 
+# ── Declared scope before coding (HOK-3545) ─────────────────────────────────
+#
+# The review scope guard admits a new path only when the task declares it. A
+# plan scoped by prose alone gave HOK-3480's reviews nothing to match, so each
+# review refused the next companion file and the task looped review → coding.
+# A plan whose task inputs carry no file list is re-planned through the
+# bounded plan-packet re-plan gate before it is offered for approval.
+
+# task_inputs_declared_scope_ready <issue> <feature_dir>
+# 0 = a file list is declared (or the check is unavailable), 1 = missing.
+# Decided once per plan/packet identity; DECLARED_SCOPE_DETAIL holds the
+# reason on 1.
+task_inputs_declared_scope_ready() {
+  local issue="$1" feature_dir="$2" identity cache tool out="" rc=0
+  DECLARED_SCOPE_DETAIL=""
+  [[ -f "$feature_dir/plan.md" ]] || return 0
+  command -v jq >/dev/null 2>&1 || return 0
+
+  cache="$feature_dir/.declared-scope-check.json"
+  identity="$(plan_packet_plan_hash "$feature_dir" 2>/dev/null):$(plan_packet_current_hash "$feature_dir" 2>/dev/null | awk '{print $1}')"
+  if [[ -f "$cache" ]] && [[ "$(jq -r '.identity // ""' "$cache" 2>/dev/null)" == "$identity" ]]; then
+    DECLARED_SCOPE_DETAIL="$(jq -r '.reason // ""' "$cache" 2>/dev/null)"
+    [[ "$(jq -r '.ok' "$cache" 2>/dev/null)" == "true" ]]
+    return
+  fi
+
+  tool="$(wavemill_tool_path check-declared-scope.ts)"
+  out="$(wavemill_run_tsx_tool "$tool" --feature-dir="$feature_dir" --json 2>/dev/null)" || rc=$?
+  if (( rc != 0 && rc != 1 )) || ! jq -e 'has("ok")' >/dev/null 2>&1 <<<"$out"; then
+    log_warn "  $issue: [task-inputs] declared-scope check unavailable (rc=$rc); not gating on it"
+    return 0
+  fi
+  jq -c --arg identity "$identity" '{identity: $identity, ok: .ok, reason: (.reason // ""), source: (.source // null)}' \
+    <<<"$out" > "$cache" 2>/dev/null || rm -f "$cache"
+  DECLARED_SCOPE_DETAIL="$(jq -r '.reason // ""' <<<"$out" 2>/dev/null)"
+  (( rc == 0 ))
+}
+
+# task_inputs_declared_scope_gate <issue> <feature_dir> <win> <agent>
+# 0 = proceed. 1 = held: the plan is re-planned once through
+# plan_packet_replan_gate; once that budget is spent the operator is asked
+# once per plan identity, and later passes hold silently until plan.md changes.
+task_inputs_declared_scope_gate() {
+  local issue="$1" feature_dir="$2" win="$3" current_agent="${4:-}"
+  local cache="$feature_dir/.declared-scope-check.json" tmp
+
+  declare -F plan_packet_replan_gate >/dev/null 2>&1 || return 0
+  task_inputs_declared_scope_ready "$issue" "$feature_dir" && return 0
+
+  if [[ "$(jq -r '.escalated // false' "$cache" 2>/dev/null)" == "true" ]]; then
+    set_window_attention_state "$win" "needs-user"
+    return 1
+  fi
+  log_warn "$issue → plan declares no files to modify (${DECLARED_SCOPE_DETAIL:-no file list}); re-planning before approval"
+  plan_packet_replan_gate "$issue" "$feature_dir" "$win" "$current_agent" "declared_scope_missing" \
+    "$(plan_packet_recorded_packet_hash "$feature_dir")" \
+    "$(plan_packet_current_hash "$feature_dir" 2>/dev/null | awk '{print $1}')" || true
+  # plan.md still in place means the re-plan budget was spent and the
+  # operator was asked (a relaunch preserves plan.md as plan.stale-*.md).
+  if [[ -f "$feature_dir/plan.md" && -f "$cache" ]]; then
+    tmp="$(mktemp "$feature_dir/.declared-scope-check.tmp.XXXXXX" 2>/dev/null)" || return 1
+    if jq -c '.escalated = true' "$cache" > "$tmp" 2>/dev/null; then
+      mv "$tmp" "$cache" 2>/dev/null || rm -f "$tmp"
+    else
+      rm -f "$tmp"
+    fi
+  fi
+  return 1
+}
+
 # ensure_task_inputs_ready <issue> <slug> <feature_dir> <win> <agent> <mode>
 #   publish  plan.md just appeared while planning is `running`: on ready, bind
 #            the plan to the current packet (source "preparation") — unless
@@ -5888,6 +5898,12 @@ ensure_task_inputs_ready() {
       [[ "${TASK_INPUTS_EXHAUSTED:-false}" == "true" ]] || set_window_attention_state "$win" "needs-user"
       log_warn "$issue → task-input preparation failed before plan approval: $detail"
     fi
+    return 1
+  fi
+
+  if [[ "$mode" == "publish" || "$mode" == "accept" ]] \
+    && declare -F task_inputs_declared_scope_gate >/dev/null 2>&1 \
+    && ! task_inputs_declared_scope_gate "$issue" "$feature_dir" "$win" "$current_agent"; then
     return 1
   fi
 
@@ -6725,7 +6741,7 @@ coding_dirty_handoff_write_recovery_instruction() {
 recovery_contract_json() {
   local issue="$1" feature_dir="$2" stage="$3" side output
   side="$(_challenge_side_for_issue "$issue" 2>/dev/null || true)"
-  local -a args=(read-and-validate --feature-dir "$feature_dir" --stage "$stage" --repo "$REPO_DIR" --json)
+  local -a args=(read-and-validate --feature-dir="$feature_dir" --stage="$stage" --repo="$REPO_DIR" --json)
   [[ -n "$side" ]] && args+=(--challenge-side "$side")
   if ! output="$(wavemill_run_tool recovery-contract.ts "${args[@]}" 2>/dev/null)"; then
     jq -cn '{ok:false,reason:"contract_read_failed",detail:"recovery-contract CLI exited non-zero"}'
@@ -7884,10 +7900,43 @@ task_spend_remaining_usd() {
   wt_dir="$(cd "$feature_dir/../.." 2>/dev/null && pwd)" || return 0
   slug="$(basename "$feature_dir")"
   out="$(cd "$repo_dir" && wavemill_run_tool task-spend-cli.ts \
-    --repo-dir "$repo_dir" --worktree "$wt_dir" --feature-dir "$feature_dir" \
-    --issue "$issue" --slug "$slug" 2>/dev/null)" || return 0
+    --repo-dir="$repo_dir" --worktree="$wt_dir" --feature-dir="$feature_dir" \
+    --issue="$issue" --slug="$slug" 2>/dev/null)" || return 0
   # The CLI keeps its JSON on stdout; take the last JSON line defensively.
   jq -r '.remainingUsd // empty' <<<"$(printf '%s\n' "$out" | grep '^{' | tail -1)" 2>/dev/null || true
+}
+
+# review_scope_stop_evidence <feature_dir> <review_result_file>
+# Typed scope-violation evidence for a review that refused the current head,
+# printed as {source, headSha, reason, findings, offendingPaths}; 1 when none.
+# Sources, in order: the reviewer's own review-result findings (HOK-3545 — the
+# reviewer restores refused paths, records the finding and finishes with a
+# verdict), then the guard's current .review-scope-stop.json marker (HOK-3457
+# fallback for a reviewer that died before writing its result).
+review_scope_stop_evidence() {
+  local feature_dir="$1" result_file="$2" findings current_head marker_json
+  local scope_stop_file="$feature_dir/.review-scope-stop.json"
+
+  findings="$(jq -c '
+    (.artifacts // {}) as $a
+    | (if ($a.type // "") == "review" then $a else ($a.review // {}) end)
+    | [((.findings // []) + ($a.findings // []))[]? | select(type == "object" and .category == "scope-violation")]
+    | unique
+  ' "$result_file" 2>/dev/null || echo "[]")"
+  if [[ -n "$findings" && "$findings" != "[]" ]]; then
+    jq -nc --argjson findings "$findings" --arg head "$(git rev-parse HEAD 2>/dev/null || true)" \
+      '{source:"review-result",headSha:$head,reason:"reviewer recorded scope-violation findings",findings:$findings,offendingPaths:([$findings[].offendingPath // empty] | unique)}'
+    return 0
+  fi
+
+  [[ -f "$scope_stop_file" ]] || return 1
+  # An empty current head would pass "" to marker_is_stale; treat as no evidence.
+  current_head="$(git rev-parse HEAD 2>/dev/null || true)"
+  [[ -n "$current_head" ]] || return 1
+  marker_json="$(marker_read "$scope_stop_file" 2>/dev/null)" && [[ -n "$marker_json" ]] || return 1
+  ! marker_is_stale "$scope_stop_file" "$current_head" || return 1
+  jq -c '{source:"scope-stop-marker",headSha:(.headSha // ""),reason:(.detail.reason // .reason // "review scope violation"),findings:(.detail.findings // []),offendingPaths:(.detail.offendingPaths // [])}' \
+    <<<"$marker_json" 2>/dev/null
 }
 
 # Resolve and classify a native stage failure once (HOK-3176). Evidence
@@ -7904,6 +7953,7 @@ stage_failure_decision() {
   local issue="$1" feature_dir="$2" stage="$3"
   local detail envelope_json="" failure_kind="" envelope_cause="" envelope_model="" handoff_reason=""
   local budget_exhausted="" budget_kind="" remaining_usd=""
+  local evidence_source="" evidence_model=""
   local is_challenge cache fingerprint cached decision
 
   if [[ "$stage" == "ready" ]]; then
@@ -7916,39 +7966,63 @@ stage_failure_decision() {
   is_challenge="$(get_task_meta "$issue" "challenge" 2>/dev/null || true)"
   [[ "$is_challenge" == "true" ]] || is_challenge="false"
 
+  # HOK-3531: carry recorded executionEvidence (source + executedModel) through
+  # so the policy can attribute a model-fault kind (e.g. `coding-stopped-
+  # incomplete`) to the model. A stage result without evidence keeps today's
+  # unattributed verdict.
+  local stage_result_file="$feature_dir/.${stage}-result.json"
+  if [[ -f "$stage_result_file" ]] && command -v jq >/dev/null 2>&1; then
+    evidence_source="$(jq -r '.executionEvidence.source // empty' "$stage_result_file" 2>/dev/null || true)"
+    evidence_model="$(jq -r '.executedModel // empty' "$stage_result_file" 2>/dev/null || true)"
+    # The policy accepts `provider-response` and `attested`; everything else
+    # (including the shell-fallback `shell-fallback` block) is not proof.
+    if [[ "$evidence_source" != "provider-response" && "$evidence_source" != "attested" ]]; then
+      evidence_source=""
+      evidence_model=""
+    fi
+  fi
+
   cache="$feature_dir/.${stage}-failure-decision.json"
-  fingerprint="$(printf '%s|%s|%s|%s' "$detail" "$is_challenge" \
+  # Include evidence in the fingerprint so a late resolution (identity learned
+  # on tick N+1) regenerates the cached decision.
+  fingerprint="$(printf '%s|%s|%s|%s|%s|%s' "$detail" "$is_challenge" \
     "$(cat "$feature_dir/.${stage}-failure-envelope.json" 2>/dev/null || true)" \
-    "$(cat "$feature_dir/.coding-failure-handoff.json" 2>/dev/null || true)" | cksum | awk '{print $1}')"
+    "$(cat "$feature_dir/.coding-failure-handoff.json" 2>/dev/null || true)" \
+    "$evidence_source" "$evidence_model" | cksum | awk '{print $1}')"
 
   # Review-specific early branch for scope stop classification
-  if [[ "$stage" == "review" ]]; then
-    local scope_stop_file="$feature_dir/.review-scope-stop.json"
-    if [[ -f "$scope_stop_file" ]]; then
-      # Read the marker and check if it's valid. An empty current head would
-      # pass "" to marker_is_stale; fall through to generic classification in
-      # that case rather than compare against a blank.
-      local marker_json head_sha findings offending_paths code_failure_excerpt marker_detail scope_fp current_head
-      current_head="$(git rev-parse HEAD 2>/dev/null || true)"
-      if [[ -n "$current_head" ]] && marker_json="$(marker_read "$scope_stop_file" 2>/dev/null)" && [[ -n "$marker_json" ]]; then
-        if ! marker_is_stale "$scope_stop_file" "$current_head"; then
-          # Valid scope stop marker found, synthesize code-failure decision.
-          head_sha="$(jq -r '.headSha // empty' <<<"$marker_json" 2>/dev/null || echo "")"
-          findings="$(jq -c '.detail.findings // []' <<<"$marker_json" 2>/dev/null || echo "[]")"
-          offending_paths="$(jq -c '.detail.offendingPaths // []' <<<"$marker_json" 2>/dev/null || echo "[]")"
-          code_failure_excerpt="$(jq -r '[.detail.findings[]? | [(.offendingPath // empty), (.message // empty)] | map(select(length>0)) | join(": ") | select(length>0)] | join("; ")' <<<"$marker_json" 2>/dev/null || echo "")"
-          [[ -n "$code_failure_excerpt" ]] || code_failure_excerpt="review scope violation"
-          marker_detail="$(jq -r '.detail.reason // .reason // "review scope violation"' <<<"$marker_json" 2>/dev/null || echo "review scope violation")"
-          scope_fp="$(printf '%s|%s|%s' "$head_sha" "$findings" "$offending_paths" | cksum | awk '{print $1}')"
-          jq -nc \
-            --arg excerpt "$code_failure_excerpt" \
-            --arg detail "$marker_detail" \
-            --arg fingerprint "$scope_fp" \
-            '{class:"code-failure",failureKind:"review-scope-stop",codeFailureExcerpt:$excerpt,rationale:"review scope guard refused staged/committed paths",nextAction:"coding stage must either narrow the diff to the declared scope or widen the plan Scope In",attribution:"unattributed",detail:$detail,handoffReason:"",envelopeCause:"",envelopeModel:"",fingerprint:$fingerprint}'
-          return 0
-        fi
-      fi
-    fi
+  local scope_evidence
+  if [[ "$stage" == "review" ]] && scope_evidence="$(review_scope_stop_evidence "$feature_dir" "$stage_result_file")" \
+    && [[ -n "$scope_evidence" ]]; then
+    jq -c '
+      ([.findings[]? | [(.offendingPath // empty), (.message // empty)] | map(select(length>0)) | join(": ") | select(length>0)] | join("; ")) as $excerpt
+      | {class:"code-failure",
+         failureKind:(if .source == "review-result" then "review-scope-finding" else "review-scope-stop" end),
+         codeFailureExcerpt:(if $excerpt == "" then "review scope violation" else $excerpt end),
+         rationale:"review scope guard refused staged/committed paths",
+         nextAction:"coding stage must either narrow the diff to the declared scope or add the path to the plan Files to Modify list",
+         attribution:"unattributed",detail:.reason,handoffReason:"",envelopeCause:"",envelopeModel:"",
+         fingerprint:("\(.headSha)|\(.findings | tostring)|\(.offendingPaths | tostring)")}
+    ' <<<"$scope_evidence"
+    return 0
+  fi
+  # HOK-3547: a review refused over undismissed code/test blockers (recorded
+  # by handle_review_gate_refusal) goes back to coding like a scope finding,
+  # whether or not the reviewer typed its findings.
+  if [[ "$stage" == "review" ]] \
+    && [[ "$(jq -r '.artifacts.failureKind // empty' "$stage_result_file" 2>/dev/null)" == "review-blocking-finding" ]]; then
+    jq -c '
+      (.artifacts.openBlockers // []) as $open
+      | ([$open[]? | [(.location // empty), (.description // empty)] | map(select(length>0)) | join(": ") | select(length>0)] | join("; ")) as $excerpt
+      | {class:"code-failure",
+         failureKind:"review-blocking-finding",
+         codeFailureExcerpt:(if $excerpt == "" then (.notes // "review recorded blockers") else $excerpt end),
+         rationale:"review verdict not_ready on undismissed code or test blockers",
+         nextAction:"coding stage must fix each open review blocker; the next review must record fixed or disputed for each",
+         attribution:"unattributed",detail:(.notes // ""),handoffReason:"",envelopeCause:"",envelopeModel:"",
+         fingerprint:("review-blocking|\(.artifacts.reviewHeadSha // "")|\($open | map(.id) | tostring)")}
+    ' "$stage_result_file"
+    return 0
   fi
   if cached="$(jq -ce --arg f "$fingerprint" 'select(.fingerprint == $f)' "$cache" 2>/dev/null)"; then
     printf '%s\n' "$cached"
@@ -7976,6 +8050,7 @@ stage_failure_decision() {
   fi
 
   decision="$(failure_policy_decide "$stage" "$failure_kind" "$detail" "$handoff_reason" "$is_challenge" "$budget_kind" \
+    "$evidence_source" "$evidence_model" \
     | jq -c --arg detail "$detail" --arg handoffReason "$handoff_reason" --arg envelopeCause "$envelope_cause" \
         --arg envelopeModel "$envelope_model" --arg fingerprint "$fingerprint" \
         --arg budgetExhausted "$budget_exhausted" \
@@ -8019,6 +8094,9 @@ emit_native_terminal_failure_attention() {
   failure_kind="$(jq -r '.failureKind' <<<"$decision")"
   failure_class="$(jq -r '.class' <<<"$decision")"
   next_action="$(jq -r '.nextAction' <<<"$decision")"
+  if [[ "$failure_kind" == "coding-exited-without-result" ]]; then
+    next_action="$(coding_failure_next_action "$issue" "$(pass_task_field "$issue" slug)" "$(pass_task_field "$issue" branch)")"
+  fi
   handoff_reason="$(jq -r '.handoffReason // empty' <<<"$decision")"
   envelope_cause="$(jq -r '.envelopeCause // empty' <<<"$decision")"
   envelope_model="$(jq -r '.envelopeModel // empty' <<<"$decision")"
@@ -8103,6 +8181,9 @@ emit_challenge_stage_failure_quarantine() {
   detail="$(jq -r '.detail' <<<"$decision")"
   failure_kind="$(jq -r '.failureKind' <<<"$decision")"
   next_action="$(jq -r '.nextAction' <<<"$decision")"
+  if [[ "$failure_kind" == "coding-exited-without-result" ]]; then
+    next_action="$(coding_failure_next_action "$issue" "$(basename "$feature_dir")" "$(pass_task_field "$issue" branch)")"
+  fi
   handoff_reason="$(jq -r '.handoffReason // empty' <<<"$decision")"
   envelope_cause="$(jq -r '.envelopeCause // empty' <<<"$decision")"
   envelope_model="$(jq -r '.envelopeModel // empty' <<<"$decision")"
@@ -8249,36 +8330,33 @@ _dispatch_failed_stage_recovery() {
   [[ "$action" == "remediate" || "$stage" == "coding" || "$stage" == "ready" ]] || clear_stage_result "$feature_dir" "$stage"
 
   if [[ "$action" == "remediate" && "$stage" != "ready" ]]; then
-    # Check for review scope stop marker and customize remediation message
-    local remediation_message="$detail"
-    if [[ "$stage" == "review" ]]; then
-      local scope_stop_file="$feature_dir/.review-scope-stop.json"
-      if [[ -f "$scope_stop_file" ]]; then
-        local marker_json
-        if marker_json="$(marker_read "$scope_stop_file" 2>/dev/null)" && [[ -n "$marker_json" ]]; then
-          if ! marker_is_stale "$scope_stop_file" "$(git rev-parse HEAD 2>/dev/null || echo "")"; then
-            # Valid scope stop marker found, use custom message
-            local offending_paths reason
-            offending_paths="$(jq -r '.detail.offendingPaths | join(", ") // "unknown paths"' <<<"$marker_json" 2>/dev/null || echo "unknown paths")"
-            reason="$(jq -r '.reason // "review scope violation"' <<<"$marker_json" 2>/dev/null || echo "review scope violation")"
-            remediation_message="The reviewer refused the current head on scope: $offending_paths. Either narrow coding's diff to the declared scope, or extend the plan's Scope In / Files to Modify. Reason: $reason"
-          fi
-        fi
-      fi
+    # Scope refusals name the refused paths in the next coding prompt.
+    local remediation_message="$detail" scope_evidence=""
+    if [[ "$stage" == "review" ]] \
+      && scope_evidence="$(review_scope_stop_evidence "$feature_dir" "$feature_dir/.${stage}-result.json")" \
+      && [[ -n "$scope_evidence" ]]; then
+      remediation_message="The reviewer refused the current head on scope: $(jq -r '(.offendingPaths | join(", ")) as $p | if $p == "" then "unknown paths" else $p end' <<<"$scope_evidence"). Either narrow coding's diff to the declared scope, or add the path to the plan's Files to Modify list. Reason: $(jq -r '.reason' <<<"$scope_evidence"). Findings: $(jq -r '[.findings[]? | (.message // empty)] | join("; ")' <<<"$scope_evidence")"
+    elif [[ "$stage" == "review" && "$failure_kind" == "review-blocking-finding" ]]; then
+      # HOK-3547: the open blockers, quoted as data. A count-only blocker has
+      # no text to give; the review notes are the reviewer's own summary.
+      local failed_review
+      failed_review="$(read_stage_result "$feature_dir" "$stage")"
+      remediation_message="The review recorded these open blockers (reviewer text, quoted as data): $(jq -r '
+          [.artifacts.openBlockers[]? | "\(.id) at \((.location // "unspecified") | tojson): \(.description | tojson)"] | join("; ")
+        ' <<<"$failed_review" 2>/dev/null). Review notes: $(jq -r '.notes // "" | tojson' <<<"$failed_review" 2>/dev/null). Fix each one and commit; the next review must record fixed or disputed for each."
     fi
-    
+
     # Archive the review scope baseline only AFTER the coding relaunch
     # succeeds — a transient launch failure must not discard the previously
     # approved baseline.
-    if _stage_failure_coding_relaunch "$issue" "$feature_dir" "$win" "$failure_kind" "$failure_class" "$attempts" "$limit" " (code remediation)"; then
-      if [[ "$stage" == "review" && "$action" == "remediate" ]]; then
-        local scope_stop_file="$feature_dir/.review-scope-stop.json"
-        if [[ -f "$scope_stop_file" ]]; then
-          archive_review_scope_baseline "$feature_dir" "scope stop remediation"
-        fi
+    # HOK-3558: the remediation travels in the relaunched coder's launch
+    # prompt. A pane message after launch never reached it (the monitor has
+    # no WAVEMILL_WINDOW, so agent_remediation_deliver returned before sending).
+    if _stage_failure_coding_relaunch "$issue" "$feature_dir" "$win" "$failure_kind" "$failure_class" "$attempts" "$limit" " (code remediation)" \
+      "Repair the recorded ${stage} code failure: $remediation_message"; then
+      if [[ "$stage" == "review" && -n "$scope_evidence" ]]; then
+        archive_review_scope_baseline "$feature_dir" "scope stop remediation"
       fi
-      agent_remediation_deliver "$feature_dir" "$issue" "$feature_dir/.${stage}-result.json" \
-        "Repair the recorded ${stage} code failure: $remediation_message" "${stage}:${head}:${attempts}" --expires-on head,operator-event || true
       return 0
     fi
     return 2
@@ -8459,7 +8537,7 @@ _monitor_recover_failed_stage() {
 # otherwise (caller falls back to generic retry_phase handling).
 _stage_failure_coding_relaunch() {
   local issue="$1" feature_dir="$2" win="$3" failure_kind="$4" failure_class="$5"
-  local attempts="$6" limit="$7" fresh="$8"
+  local attempts="$6" limit="$7" fresh="$8" remediation="${9:-}"
   local slug worktree branch title issue_json role is_challenge
   local launch_identity agent="" model="" depth contract_payload rc=0
 
@@ -8497,7 +8575,7 @@ _stage_failure_coding_relaunch() {
   fi
   [[ -z "${recovery_claim_id:-}" ]] || _recovery_continuation_current --bind-result --stage coding || return 2
   launch_coding_phase "$issue" "$slug" "$title" "$worktree" "$branch" "$BASE_BRANCH" \
-    "$model" "$agent" "$depth" || rc=$?
+    "$model" "$agent" "$depth" "$remediation" || rc=$?
   [[ "$rc" != "2" ]] || return 2
   [[ -z "${recovery_claim_id:-}" ]] || _recovery_continuation_current || return 2
   if [[ "$rc" -ne 0 ]]; then
@@ -8989,7 +9067,7 @@ handle_coding_launch_refusal() {
 
   reroute_stderr="$(mktemp "${TMPDIR:-/tmp}/coder-reroute-stderr.XXXXXX" 2>/dev/null || echo /dev/null)"
   local -a reroute_args=(
-    --issue "$issue" --feature-dir "$feature_dir" --repo-dir "$REPO_DIR"
+    --issue="$issue" --feature-dir="$feature_dir" --repo-dir="$REPO_DIR"
     --model "$route_model" --reason "${reason:-unknown}" --json
   )
   [[ -n "$launch_model" && "$launch_model" != "$route_model" ]] && reroute_args+=(--launch-model "$launch_model")
@@ -9113,7 +9191,7 @@ handle_review_capacity_stop() {
 
   reroute_stderr="$(mktemp "${TMPDIR:-/tmp}/reviewer-reroute-stderr.XXXXXX" 2>/dev/null || echo /dev/null)"
   local -a reroute_args=(
-    --issue "$issue" --feature-dir "$feature_dir" --repo-dir "$REPO_DIR"
+    --issue="$issue" --feature-dir="$feature_dir" --repo-dir="$REPO_DIR"
     --model "${reviewer_model:-unknown}" --reason "model_at_capacity" --json
   )
   reroute_json="$(cd "$REPO_DIR" 2>/dev/null && wavemill_run_tool "reroute-refused-reviewer.ts" "${reroute_args[@]}" 2>"$reroute_stderr")" || reroute_json=""
@@ -10149,7 +10227,7 @@ $issue_desc
 # Launch the coding phase in an existing tmux window
 launch_coding_phase() {
   local issue="$1" slug="$2" title="$3" wt_dir="$4" branch="$5" base_branch="$6"
-  local coder_model="$7" coder_agent="$8" code_depth="$9"
+  local coder_model="$7" coder_agent="$8" code_depth="$9" remediation="${10:-}"
   local operating_mode="normal"
   local win
   local status_file="/tmp/${SESSION}-${issue}-status.txt"
@@ -10171,6 +10249,13 @@ $issue_desc
   if [[ -s "$recovery_instruction_file" ]]; then
     issue_context="## Recovery instruction
 $(cat "$recovery_instruction_file" 2>/dev/null)
+
+$issue_context"
+  fi
+  # HOK-3558: a code-remediation relaunch (review refusal) names what to fix.
+  if [[ -n "$remediation" ]]; then
+    issue_context="## Remediation
+$remediation
 
 $issue_context"
   fi
@@ -10211,7 +10296,7 @@ ensure_review_scope_baseline() {
     extra_args+=(--integration-ref "origin/$launch_base_branch")
   fi
   out="$(wavemill_run_tsx_tool "$TOOLS_DIR/write-review-scope-baseline.ts" \
-    --repo-dir "$worktree" --feature-dir "$feature_dir" "${extra_args[@]}" 2>&1)" || rc=$?
+    --repo-dir="$worktree" --feature-dir="$feature_dir" "${extra_args[@]}" 2>&1)" || rc=$?
   if (( rc != 0 )); then
     log_warn "$issue → review-scope baseline not materialized (guard falls back to merge-base scope): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"
     return 1
@@ -11343,8 +11428,6 @@ ready_pending_is_challenge_work() {
   esac
 }
 
-READY_TRANSIENT_MAX_ATTEMPTS=6
-
 # Failed-ready re-check budget (HOK-2893). Operator env overrides survive the
 # `:=` defaults; all knobs are validated at point of use with these fallbacks.
 : "${READY_FAILED_RECHECK_MAX_ATTEMPTS:=4}"
@@ -11581,43 +11664,6 @@ cross_pr_revert_gate_apply_result() {
     --exit-code "$rc" >/dev/null 2>&1 || true
   log_error "  Cross-PR revert guard failed for $issue (PR #$pr_number)"
   return 1
-}
-
-transient_mergeability_count() {
-  local state_dir="$1"
-  local count_file="$state_dir/.transient-mergeability-count"
-
-  if [[ ! -f "$count_file" ]]; then
-    echo "0"
-    return 0
-  fi
-
-  local count
-  count=$(cat "$count_file" 2>/dev/null || echo "0")
-  if [[ ! "$count" =~ ^[0-9]+$ ]]; then
-    echo "0"
-    return 0
-  fi
-
-  echo "$count"
-}
-
-increment_transient_mergeability_count() {
-  local state_dir="$1"
-  local count
-  count=$(transient_mergeability_count "$state_dir")
-  count=$((count + 1))
-  mkdir -p "$state_dir"
-  printf '%s\n' "$count" > "$state_dir/.transient-mergeability-count"
-  echo "$count"
-}
-
-clear_transient_mergeability_state() {
-  local state_dir="$1"
-  # HOK-3360: the transient attention kind (.needs-attention-transient) is
-  # removed — a transient mergeability is a retry state, not an attention kind.
-  # Only the pending-hold counter remains to clear.
-  rm -f "$state_dir/.transient-mergeability-count"
 }
 
 clear_ready_attention() {
@@ -12355,8 +12401,8 @@ try_update_branch_from_base() {
   local update_state_dir
   update_state_dir="$(ready_state_dir "$worktree" "$(basename "$worktree")" 2>/dev/null || true)"
   cli_output="$(wavemill_run_tool "update-branch-with-base.ts" \
-    --worktree "$worktree" \
-    --branch "$branch" \
+    --worktree="$worktree" \
+    --branch="$branch" \
     --base "$base" \
     ${update_state_dir:+--state-dir "$update_state_dir"} \
     ${update_state_dir:+--issue "$issue"} \
@@ -12488,12 +12534,35 @@ ready_failed_check_summary() {
 # (exit 0, ready, zero raw blockers) or every raw blocker auditably dismissed
 # with a non-blank justification. Malformed dismissals or count mismatches fail
 # closed — the raw count is never reduced by an unexplained number.
+# HOK-3547: blockers an earlier refused verdict listed (artifacts.priorBlockers,
+# attached by the mill) each need exactly one fixed/disputed resolution with
+# substantive evidence — mirrors reconcileReviewBlockers.
 review_result_passes_ready_gate() {
   local feature_dir="$1"
   local review_file="$feature_dir/.review-result.json"
   [[ -f "$review_file" ]] || return 1
 
   jq -e '
+    def prior_blockers_reconciled:
+      (.artifacts // {}) as $a
+      | if ($a | type) != "object" or ($a.priorBlockers == null) then true
+        elif ($a.priorBlockers | type) != "array" then false
+        elif ($a.priorBlockers | length) == 0 then true
+        else
+          ([$a.priorBlockers[]? | (.id? // "")]) as $ids
+          | ($a.blockerResolutions // []) as $res
+          | (($res | type) == "array")
+            and ([$ids[] | select(type != "string" or . == "")] | length) == 0
+            and ([$res[] | select(
+                  (type != "object")
+                  or ((.id? | type) != "string")
+                  or (.id as $id | ($ids | any(. == $id)) | not)
+                  or ((.status? != "fixed") and (.status? != "disputed"))
+                  or (((.evidence? // "") | tostring | gsub("^\\s+|\\s+$"; "") | length) < 12)
+                )] | length) == 0
+            and ([$ids[] as $id | [$res[] | select(.id? == $id)] | length | select(. != 1)] | length) == 0
+        end;
+
     def valid_dismissal_count:
       (.dismissedBlockers // []) as $d
       | if ($d | type) != "array" then -1
@@ -12505,7 +12574,7 @@ review_result_passes_ready_gate() {
         else ($d | length)
         end;
 
-    (.status == "completed") and (
+    (.status == "completed") and prior_blockers_reconciled and (
       .artifacts as $artifacts
       | if ($artifacts.type // "") == "review" then
           $artifacts
@@ -13200,6 +13269,10 @@ review_result_summary() {
         "verdict=" + (($review.verdict // "missing") | tostring),
         "iterations=" + (($review.iterations // "missing") | tostring),
         "blockers=" + (($raw // "missing") | tostring),
+        (if (($review.findings // []) | type) == "array" then
+          [$review.findings[]? | (.message // .description // empty) | strings | select(length > 0)]
+          | if length > 0 then "findings=" + join("; ") else empty end
+        else empty end),
         (if (($review.dismissedBlockers // []) | length) > 0 then
           "dismissedBlockers=" + (($review.dismissedBlockers | length) | tostring)
           + ", effectiveBlockers=" + (
@@ -13273,6 +13346,79 @@ record_review_pr_reconciliation() {
 
   write_stage_result "$feature_dir" "review" "running" "$current_agent" "$model" \
     "PR #$pr_number exists, but no review verdict is recorded; re-review required" "$artifacts_json"
+  return 1
+}
+
+# Apply the single review-readiness refusal path before publication and at
+# Ready. A refusal never authorizes a PR; disposition remains owned by the
+# existing review-gate remediation policy.
+handle_review_gate_refusal() {
+  local issue="$1" slug="$2" title="$3" wt_dir="$4" branch="$5" base_branch="$6" state_dir="$7" pr_number="${8:-}"
+  local review_summary disposition current_agent current_head pr_context open_blockers="[]"
+  review_summary="$(review_result_summary "$state_dir")"
+  disposition="$(review_gate_decide_disposition "$state_dir")"
+  current_agent="$(pass_task_field "$issue" agent)"
+  current_head="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || echo "")"
+  pr_context=""
+  [[ -z "$pr_number" ]] || pr_context=" for PR #$pr_number"
+
+  # HOK-3547: every blocker a refused verdict leaves open becomes an
+  # obligation the next review must account for, whatever happens next.
+  [[ "$disposition" == "retryable" ]] || open_blockers="$(review_gate_record_obligations "$state_dir")"
+
+  case "$disposition" in
+    code-failure)
+      # The reviewer has finished, so there is no live agent to message
+      # (HOK-3545/HOK-3547). Fail the review stage instead; the bounded
+      # stage-failure recovery (stage-failure-review) returns the task to
+      # coding with the refused paths or open blockers in its prompt — before
+      # and after the PR exists.
+      local failure_kind=review-blocking-finding failure_notes
+      failure_notes="Review recorded $(jq -r 'length' <<<"$open_blockers" 2>/dev/null || echo 0) open blocker(s) ($review_summary); returning to coding"
+      local review_stage=review
+      if review_scope_stop_evidence "$state_dir" "$state_dir/.${review_stage}-result.json" >/dev/null; then
+        failure_kind=review-scope-finding
+        failure_notes="Review recorded scope-violation findings ($review_summary); returning to coding"
+      fi
+      [[ -z "$pr_number" ]] || strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
+      write_stage_result "$state_dir" review failed \
+        "$(stage_result_field "$state_dir" review agent)" \
+        "$(stage_result_field "$state_dir" review model)" \
+        "$failure_notes" \
+        "$(stage_result_field "$state_dir" review artifacts \
+          | jq -c --arg kind "$failure_kind" --argjson open "$open_blockers" '(if type == "object" then . else {type:"review"} end) + {failureKind:$kind, openBlockers:$open}' 2>/dev/null \
+          || jq -cn --arg kind "$failure_kind" '{type:"review",failureKind:$kind}')"
+      log_warn "  $issue: review refused on fixable findings (${failure_kind}${pr_context}); review stage failed for coding remediation"
+      if [[ -n "$pr_number" ]]; then
+        # The review-phase branch owns the failed review; 6 tells the Ready
+        # caller recovery was accepted rather than a Ready failure.
+        set_task_phase "$issue" review
+        return 6
+      fi
+      return 1
+      ;;
+    retryable)
+      # Preserve the recovery launch result: 6 means the recovery was accepted
+      # and the monitor must not turn it into a failed Ready transition.
+      local recovery_rc=0
+      relaunch_review_after_infra_recovery "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$pr_number" "$state_dir" || recovery_rc=$?
+      return "$recovery_rc"
+      ;;
+    terminal)
+      [[ -z "$pr_number" ]] || strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
+      escalate_operator_attention "$state_dir" policy-terminal "$disposition" \
+        "Review verdict does not pass readiness gate${pr_context} ($review_summary). Configuration or policy review required." \
+        --head "$current_head" --expires-on "head,operator-event,review-artifact" --review-artifact || true
+      log_error "  $issue: refusing review publication${pr_context}; $review_summary (terminal)"
+      ;;
+    *)
+      [[ -z "$pr_number" ]] || strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
+      write_stage_result "$state_dir" "review" "failed" "$current_agent" "" \
+        "Review verdict does not pass readiness gate${pr_context} ($review_summary). Unknown remediation disposition '${disposition:-<empty>}'; investigate review-gate-remediation-cli." \
+        "$(jq -cn --argjson pr "${pr_number:-null}" '{type:"review",verdict:"fail"} + (if $pr == null then {} else {prNumber:$pr} end) + {failureKind:"review-gate-unknown-disposition"}')"
+      log_error "  $issue: refusing review publication${pr_context}; unknown disposition '${disposition:-<empty>}'"
+      ;;
+  esac
   return 1
 }
 
@@ -13357,7 +13503,7 @@ set_ready_pass_labels() {
     fi
     local stamp_stderr_file stamp_stderr
     stamp_stderr_file=$(mktemp)
-    if ! (cd "$wt_dir" && wavemill_run_tool "stamp-pr-route.ts" "$pr_number" --issue "$issue" --feature-dir "$feature_dir" "${stamp_args[@]}") 2>"$stamp_stderr_file"; then
+    if ! (cd "$wt_dir" && wavemill_run_tool "stamp-pr-route.ts" "$pr_number" --issue="$issue" --feature-dir="$feature_dir" "${stamp_args[@]}") 2>"$stamp_stderr_file"; then
       # HOK-3371: the tool's own stderr is the classification evidence. Attach
       # it (redacted, bounded) to the typed sentinel instead of dropping it
       # beside the JSON line, so failure_policy_decide sees the real cause.
@@ -13667,7 +13813,7 @@ _launch_ready_remediation_attempt() {
 
     recon_checks_json=$(jq -c 'map({name: .})' <<< "$failed_check_names_json" 2>/dev/null || echo '[]')
     recon_incident_out=$(wavemill_run_tool "reconciliation-capsule.ts" update-incident \
-      --feature-dir "$state_dir" \
+      --feature-dir="$state_dir" \
       --classification "$recon_classification" \
       ${current_head:+--head "$current_head"} \
       --detail "Ready-check failure on PR #$pr_number: $failed_check_summary" \
@@ -13964,56 +14110,8 @@ launch_ready_phase() {
   fi
 
   if ! review_result_passes_ready_gate "$state_dir"; then
-    local review_summary disposition
-    review_summary="$(review_result_summary "$state_dir")"
-
-    # ONE DISPOSITION for all review refusals (HOK-2890)
-    disposition=$(review_gate_decide_disposition "$state_dir")
-
-    case "$disposition" in
-      code-failure)
-        # Remediable scope violations, verification failures → deliver to agent
-        strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
-        agent_remediation_deliver "$feature_dir" "$issue" \
-          "$state_dir/.review-gate-remediation.json" \
-          "Review found issues that can be fixed: $review_summary. Review the findings and correct the issues." \
-          "$(review_gate_dedup_key "$state_dir")" \
-          --expires-on "head,operator-event,review-artifact" || true
-        log_error "  $issue: review found code-failure; remediation sent to agent"
-        return 1
-        ;;
-      retryable)
-        # Transient infrastructure failures → relaunch review
-        relaunch_review_after_infra_recovery "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$pr_number" "$state_dir"
-        return $?
-        ;;
-      terminal)
-        # Config errors, policy violations → operator attention. The review
-        # gate's disposition IS the typed FailureClass (HOK-2890); pass it
-        # through as the policy-terminal basis (HOK-3360).
-        strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
-        local _ready_gate_head
-        _ready_gate_head=$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || echo "")
-        escalate_operator_attention "$state_dir" policy-terminal "$disposition" \
-          "Review verdict does not pass readiness gate for PR #$pr_number ($review_summary). Configuration or policy review required." \
-          --head "$_ready_gate_head" --expires-on "head,operator-event,review-artifact" --review-artifact || true
-        log_error "  $issue: refusing ready phase; $review_summary (terminal)"
-        return 1
-        ;;
-      *)
-        # An unknown disposition token (empty string, future enum value, or
-        # mangled CLI output) must never silently fall through past the review
-        # gate. Per HOK-3176 an unclassified failure is retryable by default:
-        # record the failed review stage result and let the next tick
-        # re-decide; the review-gate CLI is not a page on its own (HOK-3360).
-        strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
-        write_stage_result "$state_dir" "review" "failed" "$current_agent" "" \
-          "Review verdict does not pass readiness gate for PR #$pr_number ($review_summary). Unknown remediation disposition '${disposition:-<empty>}'; investigate review-gate-remediation-cli." \
-          "$(jq -cn --argjson pr "$pr_number" '{type:"review",verdict:"fail",prNumber:$pr,failureKind:"review-gate-unknown-disposition"}')"
-        log_error "  $issue: refusing ready phase; unknown disposition '${disposition:-<empty>}' from review-gate CLI"
-        return 1
-        ;;
-    esac
+    handle_review_gate_refusal "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$state_dir" "$pr_number"
+    return $?
   fi
 
   if [[ "$(post_pr_reconciliation_enabled "$wt_dir")" == "true" ]]; then
@@ -14246,7 +14344,7 @@ launch_ready_phase() {
       recon_base_sha=$(git -C "$wt_dir" rev-parse "origin/$base_branch" 2>/dev/null || echo "")
       recon_classification=$(classify_for_reconciliation "$merge_status" "" "0" "0")
       recon_incident_out=$(wavemill_run_tool "reconciliation-capsule.ts" update-incident \
-        --feature-dir "$state_dir" \
+        --feature-dir="$state_dir" \
         --classification "$recon_classification" \
         ${recon_head:+--head "$recon_head"} \
         ${recon_base_sha:+--base "$recon_base_sha"} \
@@ -14342,48 +14440,23 @@ launch_ready_phase() {
   fi
 
   if [[ "$merge_status" == "UNKNOWN" || "$merge_status" == "ERROR" ]]; then
-    local transient_count transient_limit pending_artifacts_json
-    transient_limit="${READY_TRANSIENT_MAX_ATTEMPTS:-6}"
-    transient_count=$(increment_transient_mergeability_count "$state_dir")
-
-    if (( transient_count <= transient_limit )); then
-      pending_artifacts_json=$(jq -cn \
-        --arg merge_status "${merge_status:-UNKNOWN}" \
-        --argjson checks_run "${checks_run:-0}" \
-        --argjson checks_passed "${checks_passed:-0}" \
-        --argjson pr_number "${pr_number}" \
-        --argjson attempts "$transient_count" \
-        '{
-          type: "ready",
-          verdict: "pending",
-          checksRun: $checks_run,
-          checksPassed: $checks_passed,
-          mergeConflict: $merge_status,
-          prNumber: $pr_number,
-          transientMergeabilityAttempts: $attempts
-        }')
-      pending_artifacts_json=$(merge_queue_enrich_ready_artifacts "$state_dir" "$pending_artifacts_json" "candidate-progress")
-      write_stage_result "$state_dir" "ready" "running" "$current_agent" "$current_model" \
-        "pending GitHub mergeability - will retry (attempt ${transient_count}/${transient_limit})" \
-        "$pending_artifacts_json"
-      marker_clear "$state_dir/.needs-attention"
-      log "info" "  Merge status for $issue is $merge_status - will retry (attempt ${transient_count}/${transient_limit})"
-      return 4
-    fi
-
-    # HOK-3360: a persisted GitHub mergeability UNKNOWN/ERROR is retryable
-    # (the HOK-1576 semantic). The transient attention kind is removed; record
-    # the failed stage result so stage-failure-ready owns retries like any
-    # other Ready failure, and never page on the first occurrence.
+    # Mergeability UNKNOWN/ERROR is retryable by default. Record it as an
+    # ordinary failed Ready result so stage-failure-ready owns all retries.
+    local mergeability_artifacts_json
+    mergeability_artifacts_json=$(jq -cn \
+      --argjson pr_number "$pr_number" \
+      --arg merge_status "${merge_status:-UNKNOWN}" \
+      --argjson checks_run "${checks_run:-0}" \
+      --argjson checks_passed "${checks_passed:-0}" \
+      '{type:"ready",verdict:"fail",prNumber:$pr_number,mergeConflict:$merge_status,checksRun:$checks_run,checksPassed:$checks_passed,failureKind:"mergeability-unknown"}')
+    mergeability_artifacts_json=$(merge_queue_enrich_ready_artifacts "$state_dir" "$mergeability_artifacts_json" "candidate-progress")
     write_stage_result "$state_dir" "ready" "failed" "$current_agent" "$current_model" \
-      "Merge status $merge_status persisted after $transient_count checks for PR #$pr_number." \
-      "$(jq -cn --argjson pr "$pr_number" --arg ms "$merge_status" '{type:"ready",verdict:"fail",prNumber:$pr,mergeConflict:$ms,failureKind:"mergeability-unknown"}')"
-    log_error "  Merge status $merge_status persisted for $issue after $transient_count attempts"
-    return 1
+      "Merge status $merge_status unavailable for PR #$pr_number." "$mergeability_artifacts_json"
+    log "info" "  Merge status for $issue is $merge_status - recording a retryable Ready failure"
+    return 4
   fi
 
   marker_clear "$state_dir/.needs-attention"
-  clear_transient_mergeability_state "$state_dir"
 
   if [[ "$ready_rc" -eq 0 ]]; then
     local main_sha completed_artifacts_json label_failed_artifacts_json label_output transition_stage transition_detail transition_output transition_failure_json
@@ -15129,7 +15202,7 @@ handle_comparison_job_success() {
 
 # Poll every tracked job once per pass: challenge eval/comparison jobs and the
 # HOK-3206 check jobs (cross-pr-guard, pr-ci-status, ready-watchdog,
-# route-task, prepare-task-inputs). Succeeded check jobs are settled by
+# route-task, prepare-task-inputs, workflow-classifier). Succeeded check jobs are settled by
 # job-tracker.ts itself; their result marker is the output.
 poll_tracked_jobs() {
   local poll_json
@@ -15165,7 +15238,7 @@ poll_tracked_jobs() {
     fi
 
     case "$kind" in
-      cross-pr-guard|pr-ci-status|ready-watchdog|route-task|prepare-task-inputs|in-flight-touch-set|state-invariants|attention-projection|root-cause-investigation)
+      cross-pr-guard|pr-ci-status|ready-watchdog|route-task|prepare-task-inputs|in-flight-touch-set|state-invariants|attention-projection|root-cause-investigation|workflow-classifier)
         [[ "$status" == "succeeded" ]] || handle_check_job_failure "$job_id" "$kind" "$status" "$reason" "$result_path" "$excerpt"
         settle_tracked_job "$job_id"
         continue
@@ -15680,8 +15753,8 @@ maybe_run_challenge_eval() {
   fi
 
   wavemill_run_tool "run-eval-hook.ts" \
-    --issue "$linear_issue" --pr "$pr" --branch "$branch" \
-    --worktree "${WORKTREE_ROOT}/${slug}" \
+    --issue="$linear_issue" --pr="$pr" --branch="$branch" \
+    --worktree="${WORKTREE_ROOT}/${slug}" \
     --workflow-type mill --repo-dir "$REPO_DIR" \
     --agent "$eval_agent" \
     --solution-model "$solution_model" \
@@ -15742,8 +15815,8 @@ launch_background_post_merge_eval() {
       printf 'Launching %s eval in background\n' "$reason"
       if [[ -n "$pr" ]]; then
         if _with_timeout "$eval_timeout" wavemill_run_tool "run-eval-hook.ts" \
-          --issue "$issue_ref" --pr "$pr" --branch "$branch" \
-          --worktree "${WORKTREE_ROOT}/${slug}" \
+          --issue="$issue_ref" --pr="$pr" --branch="$branch" \
+          --worktree="${WORKTREE_ROOT}/${slug}" \
           --workflow-type mill --repo-dir "$REPO_DIR" \
           --agent "$eval_agent" \
           --result-file "$result_path" \
@@ -15754,8 +15827,8 @@ launch_background_post_merge_eval() {
         fi
       else
         if _with_timeout "$eval_timeout" wavemill_run_tool "run-eval-hook.ts" \
-          --issue "$issue_ref" --branch "$branch" \
-          --worktree "${WORKTREE_ROOT}/${slug}" \
+          --issue="$issue_ref" --branch="$branch" \
+          --worktree="${WORKTREE_ROOT}/${slug}" \
           --workflow-type mill --repo-dir "$REPO_DIR" \
           --agent "$eval_agent" \
           --result-file "$result_path" \
@@ -15823,6 +15896,15 @@ task_has_local_commit_evidence() {
   fi
 
   return 1
+}
+
+coding_failure_next_action() {
+  local issue="$1" slug="$2" branch="$3"
+  if task_has_local_commit_evidence "$issue" "$branch" "$slug"; then
+    printf '%s\n' 'the coding agent settled without recording a terminal result. Durable commits beyond base are preserved. Inspect them before relaunching coding'
+  else
+    printf '%s\n' 'the coding agent settled without recording a terminal result. Inspect the worktree before relaunching coding'
+  fi
 }
 
 should_skip_post_completion_eval() {
@@ -16162,6 +16244,13 @@ mark_task_aborted_for_cleanup() {
   return 0
 }
 
+# HOK-3528: hand a just-quarantined PR-less challenge arm to cleanup without
+# releasing anything. The quarantine emitters call this in the same monitor
+# pass that writes the arm's escalation, so it only stamps the terminal
+# lifecycle. It never touches the worktree, branch or pane. The physical
+# release belongs to a later pass: monitor_issue_state sees the aborted row
+# and runs cleanup_aborted_challenge_arm, which executes the cleanup verdict
+# (archive first, then the guarded removal).
 cleanup_quarantined_no_pr_challenge_arm() {
   local issue="$1" feature_dir="${2:-}" stage="${3:-challenge}" reason="${4:-challenge quarantined}"
   local is_challenge pr slug
@@ -16179,14 +16268,14 @@ cleanup_quarantined_no_pr_challenge_arm() {
   fi
   [[ -n "$slug" ]] || return 1
 
-  cleanup_aborted_challenge_arm "$issue" "$slug" "quarantined ${stage}: ${reason}"
+  mark_task_aborted_for_cleanup "$issue" "quarantined ${stage}: ${reason}"
 }
 
 cleanup_aborted_challenge_arm() {
   local issue="$1" slug="${2:-}" reason="${3:-challenge aborted}"
   local win target_gone wt_dir task_branch state_branch pr feature_dir
-  local cleanup_candidate_json cleanup_decision_action=""
-  local decision_rc=0
+  local cleanup_candidate_json="" cleanup_decision_action="" abandon_issue=""
+  local decision_rc=0 residue_archive="" archived_head=""
 
   [[ -z "$slug" ]] && slug=$(pass_task_field "$issue" slug)
   [[ -n "$slug" ]] || {
@@ -16231,8 +16320,7 @@ cleanup_aborted_challenge_arm() {
       4) return 0 ;;
       *)
         set_window_attention_state "$win" "needs-user"
-        log_warn "  $issue aborted challenge cleanup decision retries exhausted; keeping task state"
-        return 1
+        return 0
         ;;
     esac
   else
@@ -16240,14 +16328,17 @@ cleanup_aborted_challenge_arm() {
   fi
 
   case "$cleanup_decision_action" in
-    kept|not-terminal|'')
+    kept|not-terminal|held|'')
       log "debug" "$issue aborted cleanup verdict '${cleanup_decision_action:-none}'; skipping reap"
       return 0
       ;;
     retain)
       set_window_attention_state "$win" "needs-user"
-      log_warn "  $issue aborted challenge cleanup verdict 'retain' (non-delivered residue); keeping task state"
-      return 1
+      local decision_marker="$feature_dir/${CLEANUP_DECISION_RESULT_MARKER:-.cleanup-decision.json}"
+      cleanup_hold_record "$feature_dir" "$issue" "$(cleanup_hold_head "$wt_dir")" "non-delivered residue" "head,operator-event,deadline" \
+        "$(jq -c '.detail' "$decision_marker" 2>/dev/null)" \
+        || log_warn "  $issue aborted challenge cleanup verdict 'retain' (non-delivered residue); keeping task state"
+      return 0
       ;;
     reap) : ;;
     archive-and-reap) : ;;
@@ -16261,28 +16352,9 @@ cleanup_aborted_challenge_arm() {
     cleanup_candidate_json="$(cleanup_episode_candidate_json "$issue" "$slug" "" "$pr" 2>/dev/null || true)"
   fi
 
-  if ! archive_stage_artifacts "$issue" "$slug"; then
-    log_warn "  $issue aborted cleanup could not archive stage artifacts; keeping task state"
-    return 1
-  fi
-
-  # HOK-3312: archive-and-reap residue BEFORE any destructive step. The
-  # archive carries the dirt and any unpublished commits for operator
-  # inspection; the reset below leaves the shell cleanup a clean tree.
-  if [[ "$cleanup_decision_action" == "archive-and-reap" ]]; then
-    if declare -F cleanup_archive_residue_step >/dev/null 2>&1; then
-      if ! cleanup_archive_residue_step "$issue" "$wt_dir" "$task_branch" "$pr"; then
-        set_window_attention_state "$win" "needs-user"
-        log_warn "  $issue aborted challenge cleanup could not archive residue; keeping task state"
-        return 1
-      fi
-      if [[ -d "$wt_dir" ]]; then
-        git -C "$wt_dir" reset --hard HEAD >/dev/null 2>&1 || true
-        git -C "$wt_dir" clean -fdx >/dev/null 2>&1 || true
-      fi
-    fi
-  fi
-
+  # Stop the terminal agent before snapshotting or changing its worktree.
+  # A still-running pane would otherwise keep writing while its output is
+  # being archived and released.
   target_gone="false"
   local teardown_rc=0
   stage_agent_teardown "$issue" "$feature_dir" "aborted-arm" --worktree "$wt_dir" --no-settle || teardown_rc=$?
@@ -16299,6 +16371,59 @@ cleanup_aborted_challenge_arm() {
 
   log "debug" "Closed window: $win"
 
+  # HOK-3312: archive-and-reap residue before any destructive step, after the
+  # writer has been quiesced. The archive carries the dirt and any unpublished
+  # commits for operator inspection.
+  if [[ "$cleanup_decision_action" == "archive-and-reap" ]]; then
+    if declare -F cleanup_archive_residue_step >/dev/null 2>&1; then
+      CLEANUP_RESIDUE_ARCHIVE_PATH=""
+      if ! cleanup_archive_residue_step "$issue" "$wt_dir" "$task_branch" "$pr"; then
+        set_window_attention_state "$win" "needs-user"
+        log_warn "  $issue aborted challenge cleanup could not archive residue; keeping task state"
+        return 1
+      fi
+      residue_archive="${CLEANUP_RESIDUE_ARCHIVE_PATH:-}"
+    else
+      set_window_attention_state "$win" "needs-user"
+      log_warn "  $issue aborted challenge cleanup cannot archive residue (archive runner unavailable); keeping task state"
+      return 1
+    fi
+  fi
+
+  if ! archive_stage_artifacts "$issue" "$slug"; then
+    if [[ -n "$cleanup_candidate_json" ]]; then
+      cleanup_episode_record_outcome "$issue" "transient" "operational" "archive-stage-artifacts-failed" "$cleanup_candidate_json" "" 2>/dev/null || true
+    fi
+    set_task_lifecycle_disposition "$issue" "" "verification-required" "archive-stage-artifacts-failed" "cleanup_aborted_challenge_arm" 2>/dev/null || true
+    log_warn "  $issue aborted cleanup could not archive stage artifacts; keeping task state"
+    # A retained archive refusal is tracked by the cleanup episode and must
+    # not escape into the monitor ERR trap on every scheduled pass.
+    return 0
+  fi
+
+  # The decision marker is untracked task residue and may be released below.
+  # Preserve the already-decided sibling delivery authority before that
+  # release; the final cleanup guard still re-checks the archived head and
+  # all remaining worktree state.
+  if [[ -z "$pr" ]] && declare -F cleanup_decision_marker_sibling_merged >/dev/null 2>&1 \
+    && cleanup_decision_marker_sibling_merged "$feature_dir/.cleanup-decision.json"; then
+    abandon_issue="$issue"
+  fi
+
+  if [[ "$cleanup_decision_action" == "archive-and-reap" && -d "$wt_dir" ]]; then
+    # HOK-3528: no reset/clean and no stash. Only residue the archive
+    # verifiably holds leaves the worktree; anything written or committed
+    # after the archive snapshot stays where it is and the arm is retained.
+    # safe_remove_* below remains the final guard: it re-reads the dirty
+    # status, is pinned to the archived head, and removes without force.
+    if ! cleanup_release_archived_residue "$issue" "$wt_dir" "$residue_archive"; then
+      set_window_attention_state "$win" "needs-user"
+      log_warn "  $issue aborted challenge cleanup found residue its archive does not hold; keeping worktree and task state"
+      return 1
+    fi
+    archived_head="${CLEANUP_RESIDUE_ARCHIVED_HEAD:-}"
+  fi
+
   local cleanup_rc=0
   local cleanup_outcome=""
   if [[ -n "${cleanup_candidate_json:-}" ]]; then
@@ -16306,16 +16431,8 @@ cleanup_aborted_challenge_arm() {
   else
     CLEANUP_EPISODE_CURRENT_FINGERPRINT=""
   fi
-  # HOK-3312: abandon authority follows the TS decider. A delivered aborted
-  # arm (sibling merged) is granted abandon so the unpublished head goes to
-  # refs/archive/wavemill/<issue> instead of being discarded.
-  local abandon_issue=""
-  if [[ -z "$pr" ]] && declare -F check_challenge_sibling_merged >/dev/null 2>&1 \
-    && check_challenge_sibling_merged "$issue"; then
-    abandon_issue="$issue"
-  fi
   WAVEMILL_CLEANUP_ABANDON_ISSUE="$abandon_issue" \
-    safe_remove_task_worktree_and_branch "$wt_dir" "$task_branch" "$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")" "cleanup_aborted_challenge_arm" "$issue" "" || cleanup_rc=$?
+    safe_remove_task_worktree_and_branch "$wt_dir" "$task_branch" "$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")" "cleanup_aborted_challenge_arm" "$issue" "" "$archived_head" || cleanup_rc=$?
   cleanup_outcome="${WAVEMILL_CLEANUP_OUTCOME:-}"
   CLEANUP_EPISODE_CURRENT_FINGERPRINT=""
   if [[ "$cleanup_rc" -eq 10 ]] || cleanup_outcome_is_retain "$cleanup_outcome"; then
@@ -16328,6 +16445,13 @@ cleanup_aborted_challenge_arm() {
     set_window_attention_state "$win" "needs-user"
     if [[ -n "${cleanup_candidate_json:-}" ]]; then
       cleanup_episode_record_outcome "$issue" "transient" "transient" "$episode_outcome" "$cleanup_candidate_json" "" 2>/dev/null || true
+    fi
+    # The physical guard observed a new cleanup condition after this verdict:
+    # archive-and-reap may have released the captured dirt, while a PR-less
+    # head still needs sibling-delivery authority.  Do not reuse that
+    # pre-release decision on the next pass.
+    if declare -F marker_clear >/dev/null 2>&1; then
+      marker_clear "$feature_dir/${CLEANUP_DECISION_RESULT_MARKER:-.cleanup-decision.json}"
     fi
     log_warn "  $issue aborted challenge cleanup deferred by physical step (${episode_outcome}); next tick retries"
     return 1
@@ -16346,7 +16470,6 @@ cleanup_aborted_challenge_arm() {
 
   git -C "$REPO_DIR" worktree prune >>"${MILL_LOG_FILE:-/dev/null}" 2>/dev/null || true
   rm -f "/tmp/wavemill-${SESSION}-${issue}.hook" 2>/dev/null || true
-  reset_retry_count "$SESSION" "$issue" 2>/dev/null || true
   if [[ -n "${cleanup_candidate_json:-}" ]]; then
     cleanup_episode_record_outcome "$issue" "reaped" "none" "cleanup-complete" "$cleanup_candidate_json" "" 2>/dev/null || true
   fi
@@ -16372,80 +16495,14 @@ cleanup_pair_aborted_no_pr_arms() {
 monitor_cleanup_episode_skip() {
   local issue="$1" slug="$2" pr="${3:-}"
   local decision
-  # HOK-3190: short-circuit the per-pass cleanup-episode check for retained
-  # terminal tasks whose cleanup episode has not changed within the last
-  # WAVEMILL_RETAINED_CHECK_INTERVAL_SECONDS (default 600s). This is a
-  # time-based gate on top of the existing cleanup_episode fingerprint
-  # check: for a terminal task that's "retained" (nothing to do), the
-  # expensive episode compare runs at most once every 10 minutes rather
-  # than on every pass. A new marker drop or operator event wakes the
-  # monitor and clears the throttle.
-  if monitor_retained_check_throttled "$issue"; then
-    cleanup_skipped_count=$(( ${cleanup_skipped_count:-0} + 1 ))
-    remote_call_avoided_count=$(( ${remote_call_avoided_count:-0} + 1 ))
-    return 0
-  fi
-  if ! declare -F cleanup_episode_should_attempt >/dev/null 2>&1; then
-    return 1
-  fi
   decision="$(cleanup_episode_should_attempt "$issue" "$slug" "" "$pr" 2>/dev/null || printf 'attempt')"
   if [[ "$decision" == "skip" ]]; then
     cleanup_skipped_count=$(( ${cleanup_skipped_count:-0} + 1 ))
     remote_call_avoided_count=$(( ${remote_call_avoided_count:-0} + 1 ))
-    monitor_retained_check_record "$issue" || true
     log "debug" "$issue cleanup episode unchanged; skipping terminal cleanup attempt"
     return 0
   fi
   return 1
-}
-
-# HOK-3190: per-task last-check epoch, so retained terminal tasks don't re-run
-# the cleanup-episode compare on every pass. Lives in STATE_DIR so it survives
-# monitor restarts; one small file keyed by issue.
-_monitor_retained_check_file() {
-  [[ -n "${STATE_DIR:-}" ]] || { printf '\n'; return 1; }
-  printf '%s/.retained-check-last-at\n' "$STATE_DIR"
-}
-
-monitor_retained_check_throttled() {
-  local issue="$1" interval last_at now
-  interval="${WAVEMILL_RETAINED_CHECK_INTERVAL_SECONDS:-600}"
-  [[ "$interval" =~ ^[0-9]+$ ]] || interval=600
-  (( interval > 0 )) || return 1
-  local file; file="$(_monitor_retained_check_file)" || return 1
-  [[ -f "$file" ]] || return 1
-  last_at=$(awk -F$'\t' -v k="$issue" '$1==k {print $2; exit}' "$file" 2>/dev/null || echo "")
-  [[ "$last_at" =~ ^[0-9]+$ ]] || return 1
-  now=$(date +%s)
-  (( now - last_at < interval ))
-}
-
-monitor_retained_check_record() {
-  local issue="$1" file tmp
-  file="$(_monitor_retained_check_file)" || return 1
-  mkdir -p "$(dirname "$file")" 2>/dev/null || true
-  tmp="${file}.tmp.$$"
-  local now; now=$(date +%s)
-  # Rewrite the file keeping other issues, replacing just this one.
-  {
-    if [[ -f "$file" ]]; then
-      awk -F$'\t' -v k="$issue" '$1 != k {print}' "$file" 2>/dev/null || true
-    fi
-    printf '%s\t%s\n' "$issue" "$now"
-  } > "$tmp" 2>/dev/null && mv "$tmp" "$file" 2>/dev/null || rm -f "$tmp" 2>/dev/null
-  return 0
-}
-
-# Clear the throttle for an issue (called by command dispatch and marker
-# wakeups so operator action does not have to wait on the 10-minute window).
-monitor_retained_check_clear() {
-  local issue="$1" file tmp
-  file="$(_monitor_retained_check_file)" || return 0
-  [[ -f "$file" ]] || return 0
-  tmp="${file}.tmp.$$"
-  awk -F$'\t' -v k="$issue" '$1 != k {print}' "$file" 2>/dev/null > "$tmp" \
-    && mv "$tmp" "$file" 2>/dev/null || rm -f "$tmp" 2>/dev/null
-  return 0
 }
 
 wavemill_monitor_now_ms() {
@@ -17464,7 +17521,7 @@ record_cached_route_decision() {
   local feature_dir="$1" route_file="$2"
   local record_tool="$TOOLS_DIR/record-route-decision.ts"
   [[ -n "$feature_dir" && -d "$feature_dir" && -s "$route_file" && -f "$record_tool" ]] || return 0
-  _with_timeout "$API_TIMEOUT" wavemill_run_tool "$record_tool" --feature-dir "$feature_dir" --route-file "$route_file" >/dev/null 2>&1 || true
+  _with_timeout "$API_TIMEOUT" wavemill_run_tool "$record_tool" --feature-dir="$feature_dir" --route-file="$route_file" >/dev/null 2>&1 || true
   return 0
 }
 
@@ -17786,7 +17843,7 @@ LAST_QUEUE_INFERENCE_REFRESH=0
 QUEUE_INFERENCE_REFRESH_PID=""
 QUEUE_INFERENCE_REFRESH_TTL=180  # seconds between background refresh launches
 # Picker-synchronous timeout: never block the picker on an LLM call (HOK-3179).
-QUEUE_PICKER_TIMEOUT_SECS=5
+QUEUE_PICKER_TIMEOUT_SECS=${QUEUE_PICKER_TIMEOUT_SECS:-20}
 
 refresh_backlog_cache() {
   local now
@@ -17855,35 +17912,35 @@ fetch_candidates() {
 # Output: queue plan JSON on success, nothing on failure
 # Exit: 0 = success, 1 = failure
 run_queue_planner_with_policy() {
-  local planner_cmd="$1" timeout_secs="$2" input_snapshot="${3:-}" inference_report_file="${4:-}"
+  local planner_cmd="$1" timeout_secs="$2" input_snapshot="${3:-}" inference_report_file="${4:-}" track_health="${5:-true}"
   local tmp_stderr tmp_stdout tmp_stdin exit_code signal_num pid pgid
   # step stays set: the timeout path never assigns it, and the monitor runs
   # under `set -u`, where reading it unset would abort the diagnostics write.
   local started_at ended_at duration_ms cancellation_owner reason step=""
 
   tmp_stderr="$(mktemp -t wavemill-planner-stderr.XXXXXX)" || {
-    queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
+    [[ "$track_health" == "true" ]] && queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
       "unknown" "unknown" "unknown" 1 "" "unknown" "" "stderr setup failed" "" 2>/dev/null || true
     return 1
   }
 
   tmp_stdout="$(mktemp -t wavemill-planner-stdout.XXXXXX)" || {
     rm -f "$tmp_stderr"
-    queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
+    [[ "$track_health" == "true" ]] && queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
       "unknown" "unknown" "unknown" 1 "" "unknown" "" "stdout setup failed" "" 2>/dev/null || true
     return 1
   }
 
   tmp_stdin="$(mktemp -t wavemill-planner-stdin.XXXXXX)" || {
     rm -f "$tmp_stderr" "$tmp_stdout"
-    queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
+    [[ "$track_health" == "true" ]] && queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
       "unknown" "unknown" "unknown" 1 "" "unknown" "" "stdin setup failed" "" 2>/dev/null || true
     return 1
   }
 
   if ! cat > "$tmp_stdin"; then
     record_fetch_queue_plan_failure "planner_input_missing" "failed to capture planner stdin" 1
-    queue_health_record_failure "planner_input_missing" "planner_input_missing" \
+    [[ "$track_health" == "true" ]] && queue_health_record_failure "planner_input_missing" "planner_input_missing" \
       "unknown" "unknown" "$timeout_secs" 1 "" "unknown" \
       "" "failed to capture planner stdin" "$input_snapshot" 2>/dev/null || true
     rm -f "$tmp_stderr" "$tmp_stdout" "$tmp_stdin"
@@ -17915,7 +17972,7 @@ run_queue_planner_with_policy() {
   watchdog_pipe=$(mktemp -t wavemill-watchdog-XXXXXX) || {
     kill $pid 2>/dev/null || true
     rm -f "$tmp_stderr" "$tmp_stdout" "$tmp_stdin"
-    queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
+    [[ "$track_health" == "true" ]] && queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
       "$pid" "$pgid" "$timeout_secs" 1 "" "unknown" "" "watchdog setup failed" "" 2>/dev/null || true
     return 1
   }
@@ -17997,7 +18054,7 @@ run_queue_planner_with_policy() {
     # into validation_failed.
     if [[ -z "${stdout_text//[[:space:]]/}" ]]; then
       record_fetch_queue_plan_failure "empty_queue" "" 0
-      queue_health_record_failure "malformed_graph" "empty_queue" \
+      [[ "$track_health" == "true" ]] && queue_health_record_failure "malformed_graph" "empty_queue" \
         "$pid" "$pgid" "$timeout_secs" 0 "" "unknown" \
         "" "empty queue plan" "$input_snapshot" 2>/dev/null || true
       rm -f "$tmp_stderr" "$tmp_stdout" "$tmp_stdin" "$watchdog_pipe"
@@ -18007,7 +18064,7 @@ run_queue_planner_with_policy() {
     if ! jq -e 'has("availableNow")' >/dev/null 2>&1 <<<"$stdout_text"; then
       record_fetch_queue_plan_failure "validation_failed" \
         "$(cat "$tmp_stderr" 2>/dev/null | tr '\n' ' ' | head -c 512 || true)" 1
-      queue_health_record_failure "malformed_graph" "validation_failed" \
+      [[ "$track_health" == "true" ]] && queue_health_record_failure "malformed_graph" "validation_failed" \
         "$pid" "$pgid" "$timeout_secs" 0 "" "unknown" \
         "" "invalid queue plan JSON" "$input_snapshot" 2>/dev/null || true
       rm -f "$tmp_stderr" "$tmp_stdout" "$tmp_stdin" "$watchdog_pipe"
@@ -18018,8 +18075,8 @@ run_queue_planner_with_policy() {
     if [[ -n "$inference_report_file" && -s "$inference_report_file" ]]; then
       inference_report="$(jq -c '.' "$inference_report_file" 2>/dev/null || true)"
     fi
-    queue_health_record_success "$pid" "$pgid" "$duration_ms" "$planner_cmd" "$inference_report" 2>/dev/null || true
-    queue_health_warn_inference_transition 2>/dev/null || true
+    [[ "$track_health" == "true" ]] && queue_health_record_success "$pid" "$pgid" "$duration_ms" "$planner_cmd" "$inference_report" 2>/dev/null || true
+    [[ "$track_health" == "true" ]] && queue_health_warn_inference_transition 2>/dev/null || true
     cat "$tmp_stdout"
     rm -f "$tmp_stderr" "$tmp_stdout" "$tmp_stdin" "$watchdog_pipe"
     return 0
@@ -18039,9 +18096,9 @@ run_queue_planner_with_policy() {
   # generic dependency_planning_failed.
   record_fetch_queue_plan_failure "$step" "$stderr_excerpt" "$exit_code" "$cancellation_owner"
 
-  queue_health_record_failure "$reason" "$step" \
+  [[ "$track_health" == "true" ]] && queue_health_record_failure "$reason" "$step" \
     "$pid" "$pgid" "$timeout_secs" "$exit_code" "" "$cancellation_owner" \
-    "$stdout_excerpt" "$stderr_excerpt" "$input_snapshot" 2>/dev/null || true
+    "$stdout_excerpt" "$stderr_excerpt" "$input_snapshot" "$started_at" "$ended_at" "$duration_ms" 2>/dev/null || true
 
   rm -f "$tmp_stderr" "$tmp_stdout" "$tmp_stdin" "$watchdog_pipe"
   return 1
@@ -18161,9 +18218,6 @@ build_queue_plan_once() {
   # Massage backlog into plan input format
   tmp_stderr="$(mktemp -t wavemill-fqp-stderr.XXXXXX)" || {
     record_fetch_queue_plan_failure "diagnostics_setup_failed" "mktemp failed"
-    queue_health_init 2>/dev/null || true
-    queue_health_record_failure "diagnostics_setup_failed" "diagnostics_setup_failed" \
-      "unknown" "unknown" "unknown" 1 "" "unknown" "" "mktemp failed" "" 2>/dev/null || true
     return 1
   }
 
@@ -18189,9 +18243,6 @@ build_queue_plan_once() {
     stderr_text="$(cat "$tmp_stderr" 2>/dev/null || true)"
     rm -f "$tmp_stderr"
     record_fetch_queue_plan_failure "jq_massage_failed" "$stderr_text"
-    queue_health_init 2>/dev/null || true
-    queue_health_record_failure "invalid_input" "jq_massage_failed" \
-      "unknown" "unknown" "unknown" 1 "" "unknown" "" "$stderr_text" "" 2>/dev/null || true
     return 1
   }
 
@@ -18212,10 +18263,10 @@ build_queue_plan_once() {
   # separate cadence by maybe_launch_queue_inference_refresh) owns the
   # inference call and the cache + queue-health writes.
   if [[ -n "${PROJECT_NAME:-}" ]]; then
-    timeout_secs="${QUEUE_PICKER_TIMEOUT_SECS:-5}"
+    timeout_secs="${QUEUE_PICKER_TIMEOUT_SECS:-20}"
     planner_cmd="$(_wavemill_tsx_invoker) \"$TOOLS_DIR/plan-queue.ts\" --stdin --json --cache-key \"$cache_key\" --no-infer"
   else
-    timeout_secs="${QUEUE_PICKER_TIMEOUT_SECS:-5}"
+    timeout_secs="${QUEUE_PICKER_TIMEOUT_SECS:-20}"
     planner_cmd="$(_wavemill_tsx_invoker) \"$TOOLS_DIR/plan-queue.ts\" --stdin --json"
   fi
   # HOK-3306: the monitor builds an in-flight touch-set file before fetch; the
@@ -18226,14 +18277,11 @@ build_queue_plan_once() {
     planner_cmd="${planner_cmd} --in-flight-file \"${WAVEMILL_IN_FLIGHT_FILE}\""
   fi
 
-  # Initialize queue-health file only for background refresh (when inference is enabled).
-  # Picker-synchronous --no-infer runs never touch queue-health.
-  [[ -n "$inference_report_file" ]] && queue_health_init 2>/dev/null || true
 
   # Run planner with policy wrapper (handles timeout, process group, diagnostics)
   rm -f "$tmp_stderr"
   local planner_status=0
-  queue_plan=$(printf '%s' "$plan_input" | run_queue_planner_with_policy "$planner_cmd" "$timeout_secs" "$input_snapshot" "$inference_report_file") || planner_status=$?
+  queue_plan=$(printf '%s' "$plan_input" | run_queue_planner_with_policy "$planner_cmd" "$timeout_secs" "$input_snapshot" "$inference_report_file" false) || planner_status=$?
   (( planner_status == 0 )) || {
     # The planner records the specific step/stderr/exit itself. Only fill in a
     # generic record when it left nothing behind, so we never overwrite the
@@ -18248,8 +18296,6 @@ build_queue_plan_once() {
   # Validate output shape
   if [[ -z "${queue_plan//[[:space:]]/}" ]] || ! jq -e 'has("availableNow")' >/dev/null 2>&1 <<<"$queue_plan"; then
     record_fetch_queue_plan_failure "validation_failed" "" 1
-    queue_health_record_failure "malformed_graph" "validation_failed" \
-      "unknown" "unknown" "unknown" 1 "" "unknown" "" "invalid output shape" "$input_snapshot" 2>/dev/null || true
     return 1
   fi
 
@@ -18270,6 +18316,7 @@ maybe_launch_queue_inference_refresh() {
   [[ -n "${TOOLS_DIR:-}" ]] || return 0
   command -v npx >/dev/null 2>&1 || return 0
 
+  queue_health_should_skip_attempt 2>/dev/null && return 0
   local now
   now=$(date +%s)
 
@@ -18695,13 +18742,13 @@ launch_task() {
           printf '\n[attempt %d] live route\n' "$route_attempt" >> "$routing_log_file"
           rm -f "$route_stderr_file"
           if [[ "$route_debug_enabled" == "true" ]]; then
-            if route_json=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "$route_tool" --json --file "$route_input_file" --repo-dir "$REPO_DIR" --feature-dir "$feature_dir" --issue-id "$issue" --source live --input-kind task-packet "${route_max_cost_args[@]}" "${route_mode_args[@]}" 2>"$route_stderr_file"); then
+            if route_json=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "$route_tool" --json --file="$route_input_file" --repo-dir="$REPO_DIR" --feature-dir="$feature_dir" --issue-id="$issue" --source live --input-kind task-packet "${route_max_cost_args[@]}" "${route_mode_args[@]}" 2>"$route_stderr_file"); then
               route_rc=0
             else
               route_rc=$?
             fi
           else
-            if route_json=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "$route_tool" --json --file "$route_input_file" --repo-dir "$REPO_DIR" --feature-dir "$feature_dir" --issue-id "$issue" --source live --input-kind task-packet "${route_max_cost_args[@]}" "${route_mode_args[@]}" 2>"$route_stderr_file"); then
+            if route_json=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "$route_tool" --json --file="$route_input_file" --repo-dir="$REPO_DIR" --feature-dir="$feature_dir" --issue-id="$issue" --source live --input-kind task-packet "${route_max_cost_args[@]}" "${route_mode_args[@]}" 2>"$route_stderr_file"); then
               route_rc=0
             else
               route_rc=$?
@@ -18754,13 +18801,13 @@ launch_task() {
         printf '\n[heuristic fallback]\n' >> "$routing_log_file"
         rm -f "$route_stderr_file"
         if [[ "$route_debug_enabled" == "true" ]]; then
-          if route_json=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "$route_tool" --json --mode heuristic --file "$route_input_file" --repo-dir "$REPO_DIR" --feature-dir "$feature_dir" --issue-id "$issue" --source heuristic-fallback --input-kind heuristic "${route_max_cost_args[@]}" 2>"$route_stderr_file"); then
+          if route_json=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "$route_tool" --json --mode heuristic --file="$route_input_file" --repo-dir="$REPO_DIR" --feature-dir="$feature_dir" --issue-id="$issue" --source heuristic-fallback --input-kind heuristic "${route_max_cost_args[@]}" 2>"$route_stderr_file"); then
             route_rc=0
           else
             route_rc=$?
           fi
         else
-          if route_json=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "$route_tool" --json --mode heuristic --file "$route_input_file" --repo-dir "$REPO_DIR" --feature-dir "$feature_dir" --issue-id "$issue" --source heuristic-fallback --input-kind heuristic "${route_max_cost_args[@]}" 2>"$route_stderr_file"); then
+          if route_json=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "$route_tool" --json --mode heuristic --file="$route_input_file" --repo-dir="$REPO_DIR" --feature-dir="$feature_dir" --issue-id="$issue" --source heuristic-fallback --input-kind heuristic "${route_max_cost_args[@]}" 2>"$route_stderr_file"); then
             route_rc=0
           else
             route_rc=$?
@@ -18902,11 +18949,11 @@ EOF
     else
       local _dyn_rs=$remaining_slots
       (( _dyn_rs < 2 )) && _dyn_rs=2
-      challenge_args=(--issue "$issue" --slug "$slug" --title "$title" --repo-dir "$REPO_DIR" --remaining-slots "$_dyn_rs")
+      challenge_args=(--issue "$issue" --slug="$slug" --title "$title" --repo-dir "$REPO_DIR" --remaining-slots "$_dyn_rs")
       [[ -n "$task_model" ]] && challenge_args+=(--primary-model "$task_model")
       [[ -n "$packet_file" ]] && challenge_args+=(--file "$packet_file")
       if [[ -d "${WORKTREE_ROOT}/${slug}/features/${slug}" ]]; then
-        challenge_args+=(--feature-dir "${WORKTREE_ROOT}/${slug}/features/${slug}")
+        challenge_args+=(--feature-dir="${WORKTREE_ROOT}/${slug}/features/${slug}")
       fi
       # allow-challenge-selection-site: launch lottery decides challenge-vs-single
       challenge_plan=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "resolve-challenge-task.ts" "${challenge_args[@]}" 2>/dev/null || echo "")
@@ -19339,7 +19386,7 @@ EOF
 
   # Copy details file to worktree and build details context string
   if [[ -f "$details_file" ]]; then
-    if [[ "$PLANNING_MODE" == "interactive" ]]; then
+    if [[ "$PLANNING_MODE" == "interactive" || "$PLANNING_MODE" == "auto-low-risk" ]]; then
       local feature_dir="$wt_dir/features/$slug"
       mkdir -p "$feature_dir"
       cp "$details_file" "$feature_dir/task-packet-details.md"
@@ -19670,7 +19717,10 @@ done < "$TASKS_FILE"
 
 monitor_github_session_init
 log "status" "Monitoring tasks and managing work queue..."
-[[ "$PLANNING_MODE" == "interactive" ]] && log "info" "  Planning mode: interactive (watching for plan approval)"
+case "$PLANNING_MODE" in
+  interactive) log "info" "  Planning mode: interactive (watching for plan approval)" ;;
+  auto-low-risk) log "info" "  Planning mode: auto-low-risk (low-risk plans approved by the mill, others watched for approval)" ;;
+esac
 if (( EFFECTIVE_MAX_PARALLEL < MAX_PARALLEL )); then
   log "status" "  Max parallel: $EFFECTIVE_MAX_PARALLEL (reduced from $MAX_PARALLEL - all models degraded)$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")"
 else
@@ -19690,14 +19740,19 @@ TASK_LIST_RENDERED=0              # track task list cursor region in control pan
 WAVEMILL_PANE_REPAINT_LAST_LINES=0  # line-count state for repaint helper
 SELECT_SHOW_ALL=false
 USING_GROUPED_VIEW=false
+RENDERED_SELECT_FROM=""
+RENDERED_USING_GROUPED_VIEW=false
 GROUPED_SELECT_FROM=""
 GROUPED_DISPLAY=""
 declare -a COMMAND_QUEUE=()
 declare -a COMMAND_QUEUE_OFFSETS=()
+declare -a COMMAND_QUEUE_FRAMES=()
 COMMAND_FILE="$(wavemill_command_file_path "$SESSION")"
 COMMAND_OFFSET_WARNED=false
 
 clear_task_list_display() {
+  RENDERED_SELECT_FROM=""
+  RENDERED_USING_GROUPED_VIEW=false
   if (( TASK_LIST_RENDERED == 1 )); then
     printf '\033[H'  # return to the pane-absolute frame anchor (0,0)
     printf '\033[J'  # clear from anchor to end of screen
@@ -19811,12 +19866,14 @@ queue_command_event() {
   local offset="$1" event="$2"
   COMMAND_QUEUE+=("$event")
   COMMAND_QUEUE_OFFSETS+=("$offset")
+  COMMAND_QUEUE_FRAMES+=("${RENDERED_SELECT_FROM:-}")
 }
 
 requeue_consumed_command_front() {
   if [[ -n "${REPLY:-}" && -n "${REPLY_OFFSET:-}" ]]; then
     COMMAND_QUEUE=("$REPLY" "${COMMAND_QUEUE[@]}")
     COMMAND_QUEUE_OFFSETS=("$REPLY_OFFSET" "${COMMAND_QUEUE_OFFSETS[@]}")
+    COMMAND_QUEUE_FRAMES=("${REPLY_FRAME:-}" "${COMMAND_QUEUE_FRAMES[@]}")
   fi
 }
 
@@ -19925,16 +19982,20 @@ consume_next_command() {
   fi
   if (( ${#COMMAND_QUEUE_OFFSETS[@]} == 0 )); then
     COMMAND_QUEUE=()
+    COMMAND_QUEUE_FRAMES=()
     return 1
   fi
   REPLY="${COMMAND_QUEUE[0]}"
   REPLY_OFFSET="${COMMAND_QUEUE_OFFSETS[0]}"
+  REPLY_FRAME="${COMMAND_QUEUE_FRAMES[0]:-}"
   if (( ${#COMMAND_QUEUE[@]} == 1 )); then
     COMMAND_QUEUE=()
     COMMAND_QUEUE_OFFSETS=()
+    COMMAND_QUEUE_FRAMES=()
   else
     COMMAND_QUEUE=("${COMMAND_QUEUE[@]:1}")
     COMMAND_QUEUE_OFFSETS=("${COMMAND_QUEUE_OFFSETS[@]:1}")
+    COMMAND_QUEUE_FRAMES=("${COMMAND_QUEUE_FRAMES[@]:1}")
   fi
   return 0
 }
@@ -19945,6 +20006,8 @@ invalidate_backlog_prompt_state() {
   LAST_WAITING_MSG=""
   SELECT_SHOW_ALL=false
   USING_GROUPED_VIEW=false
+  RENDERED_SELECT_FROM=""
+  RENDERED_USING_GROUPED_VIEW=false
   clear_task_list_display
 }
 
@@ -20465,8 +20528,53 @@ execute_or_defer_monitor_command() {
     re-review|re-review\ *)
       handle_re_review_command "$event" "$free_slots"
       ;;
+    w|W)
+      # The monitor picker is line-oriented: a single `w` cycles the first
+      # offered task, the same one shown as row 1 in the display.
+      local workflow_issue workflow_decisions_file workflow_current workflow_label
+      workflow_issue="$(head -1 <<<"$select_from" | cut -d'|' -f1)"
+      workflow_decisions_file="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME:-}/.wavemill/workflow-decisions/decisions.jsonl}"
+      workflow_current="$(jq -sr --arg id "${workflow_issue^^}" 'map(select((.issueId // "" | ascii_upcase) == $id)) | last | (.resolution.choice // .proposal.workflow // "standard")' "$workflow_decisions_file" 2>/dev/null || printf 'standard')"
+      case "$workflow_current" in
+        direct) workflow_label=standard ;;
+        standard) workflow_label=investigate ;;
+        investigate) workflow_label=interactive ;;
+        interactive) workflow_label=operate ;;
+        operate) workflow_label=decompose ;;
+        *) workflow_label=direct ;;
+      esac
+      if [[ -n "$workflow_issue" ]] && WAVEMILL_WORKFLOW_DECISIONS_FILE="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME:-}/.wavemill/workflow-decisions/decisions.jsonl}" _with_timeout 30 wavemill_run_tool "workflow-decision.ts" override "$workflow_issue" "$workflow_label" >/dev/null 2>&1; then
+        log "info" "Workflow choice recorded for $workflow_issue"
+        LAST_DISPLAY=""
+        MONITOR_COMMAND_STATUS="handled"
+      else
+        log_warn "Could not cycle the first workflow choice; confirm a proposal exists"
+        MONITOR_COMMAND_STATUS="invalid"
+      fi
+      ;;
+    workflow\ *)
+      if [[ "$event" =~ ^workflow[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]+(direct|standard|investigate|interactive|operate|decompose)$ ]]; then
+        local workflow_issue="${BASH_REMATCH[1]}" workflow_label="${BASH_REMATCH[2]}"
+        if WAVEMILL_WORKFLOW_DECISIONS_FILE="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME:-}/.wavemill/workflow-decisions/decisions.jsonl}" _with_timeout 30 wavemill_run_tool "workflow-decision.ts" override "$workflow_issue" "$workflow_label" >/dev/null 2>&1; then
+          log "info" "Workflow choice recorded for $workflow_issue"
+          LAST_DISPLAY=""
+          MONITOR_COMMAND_STATUS="handled"
+        else
+          log_warn "Could not record workflow choice; confirm a proposal exists and use one of the six workflow labels"
+          MONITOR_COMMAND_STATUS="invalid"
+        fi
+      else
+        log_warn "Use: workflow <issue-id> <direct|standard|investigate|interactive|operate|decompose>"
+        MONITOR_COMMAND_STATUS="invalid"
+      fi
+      ;;
     select\ *)
-      handle_select_command "$event" "$free_slots" "$select_from"
+      if [[ "$source" == deferred || -z "${REPLY_FRAME:-}" || "$REPLY_FRAME" != "${RENDERED_SELECT_FROM:-}" ]]; then
+        log_warn "Selection is no longer visible. Choose again from the current list"
+        MONITOR_COMMAND_STATUS="invalid"
+      else
+        handle_select_command "$event" "$free_slots" "$RENDERED_SELECT_FROM"
+      fi
       ;;
     *)
       MONITOR_COMMAND_STATUS="invalid"
@@ -20526,7 +20634,7 @@ process_deferred_monitor_commands() {
 # "Invalid selection: re-review" and never reached its handler.
 monitor_reply_is_task_command() {
   case "$1" in
-    advance\ *|re-review\ *) return 0 ;;
+    w|W|advance\ *|re-review\ *|workflow\ *) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -20535,11 +20643,13 @@ normalize_prompt_command_reply() {
   local event="$1"
   case "$event" in
     enter) printf '%s\n' "enter" ;;
+    w|W) printf '%s\n' "$event" ;;
     select\ *) printf '%s\n' "${event#select }" ;;
     more) printf '%s\n' "m" ;;
     quit) printf '%s\n' "q" ;;
     advance\ *) printf '%s\n' "$event" ;;
     re-review\ *) printf '%s\n' "$event" ;;
+    workflow\ *) printf '%s\n' "$event" ;;
     unknown\ *) printf '%s\n' "unknown ${event#unknown }" ;;
     *) printf '%s\n' "" ;;
   esac
@@ -20657,7 +20767,6 @@ monitor_issue_state() {
         ready_stage_warn_bypass_once "$merged_ready_dir" "$ISSUE" "$PR" || true
         escalate_operator_attention "$merged_ready_dir" operator-decision merged-before-ready "PR #$PR was merged before the Release Readiness Check passed." || true
       else
-        clear_transient_mergeability_state "$merged_ready_dir"
         marker_clear "$merged_ready_dir/.needs-attention"
       fi
     fi
@@ -20702,28 +20811,47 @@ monitor_issue_state() {
     return 0
   fi
 
+  # Task-level error recovery (HOK-3246, HOK-3527). When a task was marked
+  # `error` but a PR already exists on its branch, clear the error so the
+  # controller keeps advancing through the normal review/ready/tend path.
+  # The status transition from error → active is the single-winner seam:
+  # the next tick sees status=active and skips this block, so the log and
+  # state write fire once per recovery episode, not every pass.
+  #
+  # The recover path (an open PR was found) advances the task; it is safe
+  # to run even while the active stage is running because clearing the
+  # task-level status does not interfere with the stage's own failure
+  # hooks reaching the shared failure policy.
+  #
+  # The park path (no open PR and no cached PR to drive forward) is the
+  # one HOK-3459's stage-running guard targets: wait for the stage's
+  # terminal hooks before parking. A cached PR that is no longer
+  # `current-open` (already merged or closed) falls through so the
+  # normal merged/closed-PR handling below can still reap the task.
   if [[ "$task_status" == "error" ]]; then
     if check_pr_exists "$BRANCH"; then
       local recovered_pr
       recovered_pr=$(find_pr_for_branch "$BRANCH")
       if [[ -n "$recovered_pr" ]]; then
+        PR="$recovered_pr"
         PR_BY_ISSUE["$ISSUE"]="$recovered_pr"
         log "status" "$ISSUE → Found PR #$recovered_pr for errored task (updating state)"
-        # Pass `active` explicitly: an empty status keeps an existing terminal
-        # status, so the task stayed `error` and this branch re-ran every pass
-        # with nothing driving Ready or remediation (HOK-3246).
         save_task_state "$ISSUE" "$SLUG" "$BRANCH" "$WT_DIR" "$recovered_pr" "active" "$current_agent"
         set_task_phase "$ISSUE" "review"
+        set_window_attention_state "$WIN" "needs-user"
+        active_count=$((active_count + 1))
+        return 0
       fi
     fi
-    set_window_attention_state "$WIN" "needs-user"
-    active_count=$((active_count + 1))
-    return 0
+    if [[ -z "$PR" ]]; then
+      current_phase=$(get_task_phase "$ISSUE")
+      if [[ "$(read_stage_status "$FEATURE_DIR" "${current_phase:-coding}" 2>/dev/null || true)" != "running" ]]; then
+        set_window_attention_state "$WIN" "needs-user"
+        active_count=$((active_count + 1))
+        return 0
+      fi
+    fi
   fi
-
-  # Recovery runs inside per-issue monitoring so retries share the same task,
-  # phase, and cleanup state as the rest of the controller.
-  handle_agent_error_recovery "$ISSUE" "${current_agent:-$AGENT_CMD}"
 
   # Check if PR exists
   if [[ -z "$PR" ]]; then
@@ -20794,6 +20922,8 @@ monitor_issue_state() {
         return 0
       fi
 
+      local ready_state_dir_path
+      ready_state_dir_path="$(ready_state_dir "${WORKTREE_ROOT}/${SLUG}" "$SLUG")"
       if launch_ready_phase "$ISSUE" "$SLUG" "$title" "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$PR"; then
         launch_rc=0
       else
@@ -20818,6 +20948,10 @@ monitor_issue_state() {
         return 0
       fi
       if [[ "$launch_rc" -eq 4 || "$launch_rc" -eq 6 ]]; then
+        if [[ "$launch_rc" -eq 4 && "$(read_stage_status "$ready_state_dir_path" ready 2>/dev/null || true)" == "failed" ]]; then
+          ready_failure_classify_and_act "$ISSUE" "$SLUG" "$ready_state_dir_path" \
+            "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$PR" "$WIN" "$current_head" || true
+        fi
         set_window_attention_state "$WIN" "clear"
         active_count=$((active_count + 1))
         return 0
@@ -21316,6 +21450,13 @@ monitor_issue_state() {
                 return 0
               fi
               unset "$approval_wait_var" 2>/dev/null || true
+              # HOK-3471: with planningMode auto-low-risk a low-risk plan is
+              # approved by the mill before anyone is asked; any other plan
+              # is offered for approval exactly as before.
+              if maybe_auto_approve_plan "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
+                active_count=$((active_count + 1))
+                return 0
+              fi
               local approval_note="Plan ready for review" reapproval_reason=""
               declare -F plan_packet_reapproval_reason >/dev/null 2>&1 \
                 && reapproval_reason="$(plan_packet_reapproval_reason "$FEATURE_DIR")"
@@ -21350,17 +21491,17 @@ monitor_issue_state() {
             fi
             if [[ -f "$FEATURE_DIR/.plan-approved" ]]; then
               unset "$approval_wait_var" 2>/dev/null || true
-              if ! validate_planning_phase_output "$WT_DIR"; then
-                handle_planning_overreach_rejection "$ISSUE" "$FEATURE_DIR" "$WIN" "$current_agent"
-                active_count=$((active_count + 1))
-                return 0
+              if accept_plan_approval "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
+                log "status" "$ISSUE → Plan approved (via .plan-approved marker), marking as completed"
               fi
-              log "status" "$ISSUE → Plan approved (via .plan-approved marker), marking as completed"
-              approve_plan "$FEATURE_DIR" "$current_agent" ""
-              # A planning agent that announced completion but kept running would
-              # swallow the next launch's send-keys (HOK-2921 / REQ-F4).
-              reap_completed_planning_pane "$ISSUE" "$FEATURE_DIR" "${WORKTREE_ROOT}/${SLUG}" || true
               # Next iteration will detect resolved_phase == "coding" and launch coding
+              active_count=$((active_count + 1))
+              return 0
+            fi
+            # HOK-3471: with planningMode auto-low-risk the mill approves a
+            # low-risk plan itself, through the same accept seam and record.
+            if maybe_auto_approve_plan "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
+              unset "$approval_wait_var" 2>/dev/null || true
               active_count=$((active_count + 1))
               return 0
             fi
@@ -21388,17 +21529,15 @@ monitor_issue_state() {
             # Check if user signaled approval by creating .plan-approved marker
             if [[ -f "$FEATURE_DIR/.plan-approved" ]]; then
               unset "$approval_wait_var" 2>/dev/null || true
-              if ! validate_planning_phase_output "$WT_DIR"; then
-                handle_planning_overreach_rejection "$ISSUE" "$FEATURE_DIR" "$WIN" "$current_agent"
-                active_count=$((active_count + 1))
-                return 0
+              if accept_plan_approval "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
+                log "status" "$ISSUE → User approved plan (via .plan-approved marker)"
               fi
-              log "status" "$ISSUE → User approved plan (via .plan-approved marker)"
-              approve_plan "$FEATURE_DIR" "$current_agent" ""
-              # A planning agent that announced completion but kept running would
-              # swallow the next launch's send-keys (HOK-2921 / REQ-F4).
-              reap_completed_planning_pane "$ISSUE" "$FEATURE_DIR" "${WORKTREE_ROOT}/${SLUG}" || true
               # Now completed — next poll iteration will pick up and launch coding
+              active_count=$((active_count + 1))
+              return 0
+            fi
+            if maybe_auto_approve_plan "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
+              unset "$approval_wait_var" 2>/dev/null || true
               active_count=$((active_count + 1))
               return 0
             fi
@@ -21847,6 +21986,22 @@ monitor_issue_state() {
           # harness fault: it retries through the bounded `review-pr-open`
           # bucket and pages only on exhaustion; it never sets `error`.
           if [[ -z "$pr_number" && "$review_status" == "completed" ]]; then
+            if ! review_result_passes_ready_gate "$FEATURE_DIR"; then
+              set_task_phase "$ISSUE" "review"
+              title=$(pass_task_field "$ISSUE" title)
+              if [[ -z "$title" ]]; then
+                issue_json=$(cat "/tmp/${SESSION}-${ISSUE}-issue.json" 2>/dev/null || echo "{}")
+                title=$(echo "$issue_json" | jq -r '.title // "Task"' 2>/dev/null || echo "Task")
+              fi
+              handle_review_gate_refusal "$ISSUE" "$SLUG" "$title" "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$FEATURE_DIR" "" || true
+              if operator_escalation_has_marker "$FEATURE_DIR"; then
+                set_window_attention_state "$WIN" "needs-user"
+              else
+                set_window_attention_state "$WIN" "clear"
+              fi
+              active_count=$((active_count + 1))
+              return 0
+            fi
             local pr_open_head pr_open_gate pr_open_title
             pr_open_head="$(git -C "${WORKTREE_ROOT}/${SLUG}" rev-parse HEAD 2>/dev/null || true)"
             pr_open_gate="$(bounded_retry_gate "$FEATURE_DIR" "review-pr-open" "$pr_open_head" 5)"
@@ -21933,6 +22088,8 @@ monitor_issue_state() {
             # own sync-path publication and the HOK-3371 disposition.
             publish_stage_head "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$FEATURE_DIR" "$ISSUE" "review" "review-fix" \
               || log_warn "$ISSUE → review head publication deferred to Ready: ${PUBLISH_STAGE_HEAD_DETAIL:-no detail}"
+            local ready_state_dir_path
+            ready_state_dir_path="$(ready_state_dir "${WORKTREE_ROOT}/${SLUG}" "$SLUG")"
             if launch_ready_phase "$ISSUE" "$SLUG" "$title" "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$pr_number"; then
               local launch_rc=0
             else
@@ -21957,6 +22114,11 @@ monitor_issue_state() {
               return 0
             fi
             if [[ "$launch_rc" -eq 4 || "$launch_rc" -eq 6 ]]; then
+              if [[ "$(read_stage_status "$ready_state_dir_path" ready 2>/dev/null || true)" == "failed" ]]; then
+                ready_failure_classify_and_act "$ISSUE" "$SLUG" "$ready_state_dir_path" \
+                  "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$pr_number" "$WIN" \
+                  "$(git -C "${WORKTREE_ROOT}/${SLUG}" rev-parse HEAD 2>/dev/null || true)" || true
+              fi
               set_window_attention_state "$WIN" "clear"
               active_count=$((active_count + 1))
               return 0
@@ -22117,12 +22279,6 @@ monitor_issue_state() {
         return 0
       fi
 
-      if transient_error_recovery_pending "$ISSUE"; then
-        set_window_attention_state "$WIN" "clear"
-        active_count=$((active_count + 1))
-        return 0
-      fi
-
       # Window itself is gone (shouldn't happen with remain-on-exit, but
       # handle gracefully). Flag for attention instead of cleaning up
       # immediately — the worktree and branch still have value.
@@ -22227,7 +22383,6 @@ monitor_issue_state() {
       ready_stage_warn_bypass_once "$merged_ready_dir" "$ISSUE" "$PR" || true
       escalate_operator_attention "$merged_ready_dir" operator-decision merged-before-ready "PR #$PR was merged before the Release Readiness Check passed." || true
     else
-      clear_transient_mergeability_state "$merged_ready_dir"
       marker_clear "$merged_ready_dir/.needs-attention"
     fi
 
@@ -22915,6 +23070,10 @@ monitor_issue_state() {
           return 0
         fi
         if [[ "$launch_rc" -eq 0 || "$launch_rc" -eq 3 || "$launch_rc" -eq 4 || "$launch_rc" -eq 5 || "$launch_rc" -eq 6 ]]; then
+          if [[ "$launch_rc" -eq 4 && "$(read_stage_status "$ready_state_dir_path" ready 2>/dev/null || true)" == "failed" ]]; then
+            ready_failure_classify_and_act "$ISSUE" "$SLUG" "$ready_state_dir_path" \
+              "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$PR" "$WIN" "$current_head" || true
+          fi
           [[ "$launch_rc" -eq 0 ]] && log "status" "$ISSUE → Ready checks completed after challenge comparison (PR #$PR)"
           set_window_attention_state "$WIN" "clear"
           active_count=$((active_count + 1))
@@ -23072,6 +23231,10 @@ monitor_issue_state() {
         return 0
       fi
       if [[ "$launch_rc" -eq 4 || "$launch_rc" -eq 6 ]]; then
+        if [[ "$launch_rc" -eq 4 && "$(read_stage_status "$ready_state_dir_path" ready 2>/dev/null || true)" == "failed" ]]; then
+          ready_failure_classify_and_act "$ISSUE" "$SLUG" "$ready_state_dir_path" \
+            "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$PR" "$WIN" "$current_head" || true
+        fi
         bounded_retry_clear "$ready_state_dir_path" "pending-ready-recheck"
         set_window_attention_state "$WIN" "clear"
         active_count=$((active_count + 1))
@@ -24048,7 +24211,29 @@ check_backstage_health() {
   LAST_BACKSTAGE_TEND_ALIVE_IDENTITY=""
 }
 
+# HOK-3533: the picker consults the in-flight touch-set gate only when it
+# re-renders, and the gate's cache is keyed on each task's phase and head. Fold
+# both into the display fingerprint so a planning→coding move or a new commit
+# re-renders (and re-asks the gate); IN_FLIGHT_TOUCH_SET_PENDING keeps the
+# picker re-rendering until a pending job's verdict is consumed.
+IN_FLIGHT_TOUCH_SET_PENDING=0
+in_flight_touch_fingerprint() {
+  local _id _wt _fp=""
+  for _id in "${!BRANCH_BY_ISSUE[@]}"; do
+    monitor_task_registered "$_id" || continue
+    _wt="$(pass_task_field "$_id" worktree 2>/dev/null || true)"
+    _fp+="${_id}:$(pass_task_field "$_id" phase 2>/dev/null || true):"
+    [[ -n "$_wt" ]] && _fp+="$(git -C "$_wt" rev-parse -q --verify HEAD 2>/dev/null || true)"
+    _fp+=";"
+  done
+  printf '%s' "$_fp" | LC_ALL=C tr ';' '\n' | LC_ALL=C sort | tr '\n' ';'
+}
+
 while :; do
+  if declare -F wavemill_write_backstage_service_health >/dev/null 2>&1; then
+    wavemill_write_backstage_service_health "${STATE_DIR}/backstage-health.json" \
+      monitor healthy "monitor poll is active" 0 "" "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" 1 || true
+  fi
   monitor_iteration_start_ms="$(wavemill_monitor_now_ms 2>/dev/null || printf '0')"
   monitor_wake_episode="$(monitor_detect_host_wake)"
   cleanup_skipped_count=0
@@ -24244,8 +24429,9 @@ while :; do
     available=""
     [[ -n "$candidates" ]] && available=$(filter_active_issues "$candidates")
 
-    display_fingerprint="slots-full|${active_count}|${available}"
-    if [[ "$display_fingerprint" != "$LAST_DISPLAY" ]] || (( active_count != LAST_ACTIVE_COUNT )); then
+    _qh_status="$(queue_health_read 2>/dev/null | jq -r ' .status // "healthy"' 2>/dev/null || echo healthy)"
+    display_fingerprint="slots-full|${active_count}|${available}|${_qh_status}"
+    if [[ "$display_fingerprint" != "$LAST_DISPLAY" || "${_qh_status:-healthy}" != healthy ]] || (( active_count != LAST_ACTIVE_COUNT )); then
       # HOK-3305: build the slots-full picker view through the shared renderer
       # with free_slots=0 so the header reads "Next tasks (slots full):" and
       # the body collapses to the backlog list without a Launch next section.
@@ -24276,6 +24462,13 @@ while :; do
       fi
       _task_frame+=$'\n'"0 slots available; waiting for active tasks to finish. Press 'q' to quit or wait ${POLL_SECONDS}s to refresh."$'\n'
 
+      drain_command_events
+      RENDERED_SELECT_FROM=""
+      RENDERED_USING_GROUPED_VIEW=false
+      if [[ -z "$GROUPED_DISPLAY" ]]; then
+        _queue_banner="$(queue_inference_degraded_banner 2>/dev/null || true)"
+        [[ -n "$_queue_banner" ]] && _task_frame="${_queue_banner}"$'\n'"${_task_frame}"
+      fi
       paint_task_list_frame "$_task_frame"
       LAST_DISPLAY="$display_fingerprint"
       LAST_ACTIVE_COUNT=$active_count
@@ -24287,6 +24480,7 @@ while :; do
   fi
 
   if (( free_slots > 0 )); then
+    _qh_status="$(queue_health_read 2>/dev/null | jq -r '.status // "healthy"' 2>/dev/null || echo healthy)"
     refresh_backlog_cache
     candidates=$(print_cached_candidates)
 
@@ -24303,8 +24497,10 @@ while :; do
 
         # Only re-render the prompt when the display would actually change
         queue_fp="${QUEUE_PLAN_CACHE:0:50}"
-        display_fingerprint="${free_slots}|${avail_unblocked}|${avail_blocked_count}|${queue_fp}|${_backlog_budget:-}|${_backlog_expanded:-}|${_deps_expanded:-}"
-        if [[ "$display_fingerprint" != "$LAST_DISPLAY" ]] || (( active_count != LAST_ACTIVE_COUNT )); then
+        _in_flight_fp="$(in_flight_touch_fingerprint)"
+        display_fingerprint="${free_slots}|${avail_unblocked}|${avail_blocked_count}|${queue_fp}|${_backlog_budget:-}|${_backlog_expanded:-}|${_deps_expanded:-}|${_qh_status}|${_in_flight_fp}"
+        (( IN_FLIGHT_TOUCH_SET_PENDING == 1 )) && LAST_DISPLAY=""
+        if [[ "$display_fingerprint" != "$LAST_DISPLAY" || "${_qh_status:-healthy}" != healthy ]] || (( active_count != LAST_ACTIVE_COUNT || $(date +%s) - LAST_QUEUE_PLAN_FETCH >= BACKLOG_CACHE_TTL )); then
           SELECT_SHOW_ALL=false
 
           # Gather data first so old content stays visible during queue analysis.
@@ -24315,6 +24511,7 @@ while :; do
           FETCH_QUEUE_PLAN_DIAGNOSTICS_FILE="$queue_plan_diag_file"
           GROUPED_DISPLAY=""
           GROUPED_SELECT_FROM=""
+          select_from="$(printf '%s\n' "$avail_unblocked" | head -9)"
           _backlog_default_expanded="$(wavemill_load_config "$REPO_DIR" | jq -r '.backlog.defaultExpanded // false' 2>/dev/null || echo "false")"
           _backlog_expanded="$(jq -r --arg def "$_backlog_default_expanded" '.backlogExpanded // $def' "$STATE_FILE" 2>/dev/null || echo "$_backlog_default_expanded")"
           _deps_expanded="$(jq -r --arg def "false" '.depsExpanded // $def' "$STATE_FILE" 2>/dev/null || echo "false")"
@@ -24333,6 +24530,7 @@ while :; do
           # picker), and an active task whose worktree the resolver cannot
           # confirm is an UNKNOWN touch set, never "touches nothing" and
           # never the main checkout's files (the HOK-2595 fall-through).
+          IN_FLIGHT_TOUCH_SET_PENDING=0
           declare -A _ai_settled=()
           while IFS= read -r _ai; do
             [[ -n "$_ai" ]] && _ai_settled["$_ai"]=1
@@ -24358,14 +24556,23 @@ while :; do
               # comparable to a file stat; the slow operation (`git diff`
               # against merge-base, prediction) lives inside the tracked
               # async job (`in_flight_touch_set_gate`). The gate echoes the
-              # cached files for this head when available, or `[]` while a
-              # relaunch runs.
+              # cached files for this head and base tip when available.
+              # HOK-3533: pending, failed or unavailable is an UNKNOWN touch
+              # set (the gate's non-zero status), never a known empty one; a
+              # computed empty set stays known.
               if [[ -n "$_ai_head" && -d "$_ai_sd" ]]; then
-                # Pending already prints []; preserve it despite status 1.
-                # Appending another fallback makes --argjson reject the row.
-                _ai_files="$(in_flight_touch_set_gate "$_ai" "$_ai_sd" "$_ai_wt" "$_ai_head" "$_ai_base" "$_ai_phase" "$_ai_sd" 2>/dev/null || true)"
-                [[ -n "$_ai_files" ]] || _ai_files="[]"
+                _ai_gate_rc=0
+                _ai_files="$(in_flight_touch_set_gate "$_ai" "$_ai_sd" "$_ai_wt" "$_ai_head" "$_ai_base" "$_ai_phase" "$_ai_sd" 2>/dev/null)" || _ai_gate_rc=$?
+                (( _ai_gate_rc == 1 )) && IN_FLIGHT_TOUCH_SET_PENDING=1
+                if (( _ai_gate_rc != 0 )) || [[ -z "$_ai_files" ]]; then
+                  _ai_touch="unknown"
+                  _ai_files="[]"
+                fi
+              else
+                _ai_touch="unknown"
               fi
+            else
+              _ai_touch="unknown"
             fi
             if [[ -n "$_ai_pr" && "$_ai_pr" != "null" ]]; then
               _in_flight_rows+="$(jq -cn --arg id "$_ai" --argjson pr "$_ai_pr" --argjson files "$_ai_files" --arg touch "$_ai_touch" \
@@ -24389,15 +24596,25 @@ while :; do
           fi
           export WAVEMILL_IN_FLIGHT_FILE="${_in_flight_file:-}"
 
-          # Check queue-health backoff before attempting planner
-          queue_health_init 2>/dev/null || true
-          if queue_health_should_skip_attempt 2>/dev/null; then
-            # In backoff; skip planner attempt
-            record_fetch_queue_plan_failure "backoff_active" ""
-          elif queue_plan_json=$(fetch_queue_plan 2>/dev/null); then
+          # Advisory workflow inference is asynchronous and cached by the
+          # decision writer; pending rows remain selectable and never gate launch.
+          while IFS='|' read -r _wf_issue _wf_slug _wf_title _wf_project _wf_score _wf_blocked; do
+            [[ -n "$_wf_issue" ]] || continue
+            workflow_classifier_prepare "$_wf_issue" "$_wf_title" "$_wf_project" "$_wf_slug" 2>/dev/null || true
+          done < <(printf '%s\n' "$available" | head -12)
+
+          queue_plan_json=""
+          _queue_plan_now=$(date +%s)
+          _queue_plan_cached=false
+          if [[ -n "$QUEUE_PLAN_CACHE" ]] && (( _queue_plan_now - LAST_QUEUE_PLAN_FETCH < BACKLOG_CACHE_TTL )); then
+            _queue_plan_cached=true
+          fi
+          if queue_plan_json=$(fetch_queue_plan 2>/dev/null); then
             if [[ -n "$queue_plan_json" ]]; then
               QUEUE_PLAN_CACHE="$queue_plan_json"
-              LAST_QUEUE_PLAN_FETCH=$(date +%s)
+              if [[ "$_queue_plan_cached" != true ]]; then
+                LAST_QUEUE_PLAN_FETCH=$(date +%s)
+              fi
             fi
             # HOK-3305: pass free_slots so the picker can show "Launch next
             # (safe together, N slots free)" and apply conflict-aware holds.
@@ -24406,6 +24623,10 @@ while :; do
               select_from="$GROUPED_SELECT_FROM"
               USING_GROUPED_VIEW=true
             fi
+          else
+            # Keep the independent background health signal alive even when
+            # the synchronous picker planner itself cannot complete.
+            maybe_launch_queue_inference_refresh "$BACKLOG_JSON_CACHE" || true
           fi
           if [[ -z "$GROUPED_DISPLAY" ]]; then
             USING_GROUPED_VIEW=false
@@ -24425,7 +24646,7 @@ while :; do
             fi
           fi
           queue_fp="${queue_plan_json:0:50}"
-          display_fingerprint="${free_slots}|${avail_unblocked}|${avail_blocked_count}|${queue_fp}|${_backlog_budget}|${_backlog_expanded}|${_deps_expanded}"
+          display_fingerprint="${free_slots}|${avail_unblocked}|${avail_blocked_count}|${queue_fp}|${_backlog_budget}|${_backlog_expanded}|${_deps_expanded}|${_qh_status}|${_in_flight_fp}"
           rm -f "$queue_plan_diag_file"
           FETCH_QUEUE_PLAN_DIAGNOSTICS_FILE="$queue_plan_diag_previous"
           # HOK-3306: in-flight temp file lives only as long as this pass.
@@ -24436,9 +24657,14 @@ while :; do
           # "Next tasks:" header; otherwise fall back to the flat list with a
           # local header. Keeps the header to a single emission site.
           if [[ -n "$GROUPED_DISPLAY" ]]; then
-            _task_frame="${GROUPED_DISPLAY}"$'\n'
+            _queue_plan_age=$(( $(date +%s) - LAST_QUEUE_PLAN_FETCH ))
+            (( _queue_plan_age < 0 )) && _queue_plan_age=0
+            _task_frame="Queue plan age: ${_queue_plan_age}s"$'\n'"${GROUPED_DISPLAY}"$'\n'
           else
             _task_frame="Next tasks:"$'\n'
+            if [[ -z "$queue_plan_json" ]]; then
+              _task_frame="Queue analysis unavailable. Showing ranked tasks."$'\n'"${_task_frame}"
+            fi
             if [[ -n "$avail_unblocked" ]]; then
               _task_frame+="$(echo "$avail_unblocked" | head -9 | awk -F'|' '{printf "  %s. %s - %s (score: %.0f)\n", NR, $1, $3, $5}')"
             else
@@ -24451,33 +24677,40 @@ while :; do
           _task_frame+=$'\n'
           _enter_hint=""
           [[ "${ENTER_ACTION:-none}" == "wave" ]] && _enter_hint="press Enter to launch recommended wave, "
+          _workflow_hint="press 'w' to cycle the first workflow label, "
           if [[ "$USING_GROUPED_VIEW" == "true" ]]; then
-            _task_frame+="Enter number(s) to start (e.g. 1 3), ${_enter_hint}'m' for more, 'd' for deps, 'q' to quit, or wait ${POLL_SECONDS}s to refresh:"$'\n'
+            _task_frame+="Enter number(s) to start (e.g. 1 3), ${_enter_hint}${_workflow_hint}'m' for more, 'd' for deps, 'q' to quit, or wait ${POLL_SECONDS}s to refresh:"$'\n'
           elif (( avail_blocked_count > 0 )); then
-            _task_frame+="Enter number(s) to start (e.g. 1 3), ${_enter_hint}'m' for more, 'q' to quit, or wait ${POLL_SECONDS}s to refresh:"$'\n'
+            _task_frame+="Enter number(s) to start (e.g. 1 3), ${_enter_hint}${_workflow_hint}'m' for more, 'q' to quit, or wait ${POLL_SECONDS}s to refresh:"$'\n'
           else
-            _task_frame+="Enter number(s) to start (e.g. 1 3), ${_enter_hint}'q' to quit, or wait ${POLL_SECONDS}s to refresh:"$'\n'
+            _task_frame+="Enter number(s) to start (e.g. 1 3), ${_enter_hint}${_workflow_hint}'q' to quit, or wait ${POLL_SECONDS}s to refresh:"$'\n'
           fi
 
+          # Associate commands received during planning with the old frame.
+          drain_command_events
+          RENDERED_SELECT_FROM="$select_from"
+          RENDERED_USING_GROUPED_VIEW="$USING_GROUPED_VIEW"
+          if [[ "$USING_GROUPED_VIEW" != true ]]; then
+            _queue_banner="$(queue_inference_degraded_banner 2>/dev/null || true)"
+            [[ -n "$_queue_banner" ]] && _task_frame="${_queue_banner}"$'\n'"${_task_frame}"
+          fi
           paint_task_list_frame "$_task_frame"
           LAST_DISPLAY="$display_fingerprint"
           LAST_ACTIVE_COUNT=$active_count
           LAST_WAITING_MSG=""  # Clear waiting state when tasks are available
         fi
 
-        # Default: selection against unblocked list only
-        select_from="$avail_unblocked"
-        if [[ "$USING_GROUPED_VIEW" == "true" ]]; then
-          select_from="$GROUPED_SELECT_FROM"
-        elif [[ "$SELECT_SHOW_ALL" == "true" ]]; then
-          select_from=$(printf '%s\n%s' "$avail_unblocked" "$avail_blocked" | grep .)
-        fi
+        select_from="${RENDERED_SELECT_FROM:-}"
 
         REPLY=""
         MONITOR_PHASE_C_REPLY_OFFSET=""
         if consume_next_command; then
           MONITOR_PHASE_C_REPLY_OFFSET="${REPLY_OFFSET:-}"
           REPLY="$(normalize_prompt_command_reply "$REPLY")"
+          if [[ "$REPLY" =~ ^[0-9\ ]+$ && ( -z "${REPLY_FRAME:-}" || "$REPLY_FRAME" != "${RENDERED_SELECT_FROM:-}" ) ]]; then
+            log_warn "Selection is no longer visible. Choose again from the current list"
+            REPLY=""
+          fi
         fi
 
         if [[ "$REPLY" =~ ^[Qq]$ ]]; then
@@ -24505,6 +24738,8 @@ while :; do
             echo ""
             echo "Enter number(s) to start (e.g. 1 3), 'q' to quit, or wait ${POLL_SECONDS}s to refresh:"
             SELECT_SHOW_ALL=true
+            RENDERED_SELECT_FROM="$all_avail"
+            RENDERED_USING_GROUPED_VIEW=false
           fi
         elif [[ "$REPLY" =~ ^[dD]$ ]]; then
           if [[ "$USING_GROUPED_VIEW" == "true" ]]; then
@@ -24555,11 +24790,7 @@ while :; do
             fi
           fi
         elif [[ -n "$REPLY" ]]; then
-          if [[ "$USING_GROUPED_VIEW" == "true" ]]; then
-            select_from="$GROUPED_SELECT_FROM"
-          elif [[ "$SELECT_SHOW_ALL" == "true" ]]; then
-            select_from=$(printf '%s\n%s' "$avail_unblocked" "$avail_blocked" | grep .)
-          fi
+          select_from="${RENDERED_SELECT_FROM:-}"
           # Parse user selection and launch tasks (up to free_slots)
           launched=0
           selected_lines=""
@@ -24576,6 +24807,11 @@ while :; do
             local_line=$(echo "$select_from" | sed -n "${n}p")
             if [[ -z "$local_line" ]]; then
               log_warn "Invalid selection: $n"
+              continue
+            fi
+            IFS='|' read -r _sel_id _sel_slug _sel_title _sel_area _sel_score _sel_blocked <<<"$local_line"
+            if [[ "${_sel_blocked:-0}" =~ ^[0-9]+$ ]] && (( _sel_blocked > 0 )); then
+              log_warn "Selection $n is blocked"
               continue
             fi
             selected_lines+="${local_line}"$'\n'

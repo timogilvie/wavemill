@@ -54,6 +54,18 @@ const SAMPLES: Record<string, { good: unknown; bad: unknown[] }> = {
       { tasks: [] },
     ],
   },
+  'workflow-decision': {
+    good: {
+      schemaVersion: 1,
+      issueId: 'HOK-1',
+      classifierVersion: 'test',
+      inputsHash: '0'.repeat(64),
+      inputs: { issueId: 'HOK-1', title: 'Example', description: '', project: 'Wavemill' },
+      proposal: { workflow: 'direct', confidence: 0.9, reason: 'Small contained change.' },
+      provenance: { kind: 'model' },
+    },
+    bad: [{ schemaVersion: 1, issueId: '' }, []],
+  },
 };
 
 function schemaText(spec: PrecompiledSchemaSpec): string {

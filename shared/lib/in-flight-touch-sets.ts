@@ -17,6 +17,9 @@
 
 import { readFileSync } from 'node:fs';
 import { compareTaskIds, type ConflictEdge, type QueuePlan } from './plan-queue-utils.ts';
+import { getBranchOwnChanges, type BranchDiffEvidence } from './git-branch-changes.ts';
+import { resolveOriginFirstRef } from './git-base-resolver.ts';
+import { execArgvCommand } from './shell-utils.ts';
 
 /** One in-flight task's touch set, as consumed by the picker and plan-queue. */
 export interface InFlightTouchSet {
@@ -246,4 +249,65 @@ export function augmentPlanWithInFlight(
   void inFlightById;
 
   return { ...plan, sharedSurfaceConflicts: sortedEdges };
+}
+
+/**
+ * Cache discriminator for actual-diff touch sets (HOK-3533). A marker written
+ * before branch-own diffs were pinned to the origin-first base carries no
+ * algorithm and is never consumed.
+ */
+export const BRANCH_OWN_TOUCH_SET_ALGORITHM = 'branch-own-v2';
+
+export interface BranchOwnTouchSetOptions {
+  /** Registered task worktree (the caller resolved it, HOK-3373). */
+  worktree: string;
+  /** Integration base; bare names resolve origin-first (`origin/<b>`). */
+  baseRef: string;
+  /** Pin the base to this commit (the one the monitor keyed its cache on). */
+  baseSha?: string;
+  /** Pin the head to this commit; defaults to `HEAD`. */
+  headSha?: string;
+  ignorePatterns?: readonly string[];
+}
+
+export interface BranchOwnTouchSet {
+  files: string[];
+  evidence: BranchDiffEvidence;
+}
+
+/**
+ * The paths an in-flight task's own branch changes (HOK-3533): the
+ * `merge-base..head` diff against the origin-first integration ref, plus
+ * staged, unstaged and untracked paths. Base-only changes are never charged
+ * to the task, and a stale local integration branch never widens the set.
+ * Renames contribute both names. Throws on any git failure: an incomplete
+ * set must read as unknown, never as a known (and too narrow) one.
+ */
+export function computeBranchOwnTouchSet(options: BranchOwnTouchSetOptions): BranchOwnTouchSet {
+  const { worktree } = options;
+  const baseRef = options.baseSha || resolveOriginFirstRef(worktree, options.baseRef).ref;
+  const { entries, evidence } = getBranchOwnChanges({
+    repoDir: worktree,
+    baseRef,
+    headRef: options.headSha || 'HEAD',
+  });
+  const files = new Set<string>();
+  for (const entry of entries) {
+    files.add(entry.path);
+    if (entry.previousPath) files.add(entry.previousPath);
+  }
+  const gitLines = (args: string[]): string[] => {
+    const result = execArgvCommand('git', args, { cwd: worktree, encoding: 'utf-8' });
+    if (result.exitCode !== 0) {
+      throw new Error(`git ${args.join(' ')} failed in ${worktree}: ${result.stderr.trim()}`);
+    }
+    return result.stdout.split('\n').map((line) => line.trim()).filter(Boolean);
+  };
+  for (const path of gitLines(['diff', '--name-only', 'HEAD'])) files.add(path);
+  for (const path of gitLines(['diff', '--name-only', '--cached'])) files.add(path);
+  for (const path of gitLines(['ls-files', '--others', '--exclude-standard'])) files.add(path);
+  return {
+    files: filterIgnoredFiles([...files].sort(), options.ignorePatterns ?? DEFAULT_IGNORE_PATTERNS),
+    evidence,
+  };
 }

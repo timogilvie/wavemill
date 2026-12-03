@@ -9,6 +9,7 @@ features/*/plan.md||evidence|
 features/*/task-packet.md||evidence|
 features/*/task-packet-header.md||evidence|
 features/*/task-packet-details.md||evidence|
+features/*/.plan-packet-hash||evidence|
 features/*/.routing-complete||evidence|
 features/*/.initial-route.json||evidence|
 features/*/.post-expansion-route.json||evidence|
@@ -22,6 +23,8 @@ features/*/.head-moves.jsonl||evidence|
 features/*/.recovery-actions.jsonl||evidence|
 features/*/.challenge-aborted.json||evidence|
 features/*/.coding-failure-handoff.json||evidence|
+features/*/challenge-intent.json||evidence|
+features/*/.challenge-intent.json||evidence|
 features/*/trace.jsonl||evidence|
 features/*/.planning-result.json||evidence|
 features/*/.coding-result.json||evidence|

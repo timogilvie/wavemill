@@ -1,0 +1,1783 @@
+{
+  "summary": {
+    "comparedAt": "2026-11-13T16:17:09.821224+00:00",
+    "reviewFileSha256": "fc52997b3edf127500b368ee3a2609a19f8b286ee261f0ebf133ae3e76c70616",
+    "sameFrozenCases": 40,
+    "independentCounts": {
+      "unknown": 23,
+      "positive": 12,
+      "negative": 5
+    },
+    "firstPassCounts": {
+      "unknown": 30,
+      "positive-provisional": 10
+    },
+    "sameAgentVerificationCounts": {
+      "unknown": 28,
+      "positive": 12
+    },
+    "allCaseFirstPassExactLabelAgreement": 0.825,
+    "allCaseVerificationExactLabelAgreement": 0.85,
+    "pairwiseDeterminateCases": 10,
+    "pairwiseDeterminateAgreement": 1.0,
+    "pairwiseDeterminateClasses": [
+      "positive"
+    ],
+    "confusionMatrix": [
+      {
+        "firstPass": "positive",
+        "independent": "positive",
+        "count": 10
+      },
+      {
+        "firstPass": "unknown",
+        "independent": "negative",
+        "count": 5
+      },
+      {
+        "firstPass": "unknown",
+        "independent": "positive",
+        "count": 2
+      },
+      {
+        "firstPass": "unknown",
+        "independent": "unknown",
+        "count": 23
+      }
+    ],
+    "goldLabels": 0,
+    "timAdjudicationPending": true,
+    "interpretation": [
+      "Initial positives were provisional; no silent promotion to adjudicated gold.",
+      "Unknown/censored agreements are not determinate positive/negative validation.",
+      "A positive-only determinate subset cannot validate negative-label reliability.",
+      "Fresh context gives reviewer independence, not independent human ground truth or population prevalence.",
+      "Tim adjudicates disputes under the frozen protocol; no training or gate-margin change."
+    ],
+    "clarificationsSha256": "81563c15a8b62a5abdd279f5a723ee1c207d07f29bcbdbbded1de42041c57294",
+    "postReviewWorkingCounts": {
+      "unknown": 25,
+      "positive": 12,
+      "negative": 3
+    },
+    "postReviewFirstPassAgreement": 0.875,
+    "withdrawnNegativeProposals": [
+      "HOK-3454",
+      "HOK-3248"
+    ],
+    "workingOutcomeAndTool20Candidates": 9
+  },
+  "cases": [
+    {
+      "caseId": "91e3fcd90453",
+      "repo": "wavemill",
+      "task": "HOK-2803",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Review verdict ready and later merge are recovered, but no valid Ready phase boundary or adequate actor coverage exists. The zero-tool cwd stream does not cover the coding-to-Ready episode.",
+      "independentStartAt": "2026-09-08T12:21:31Z",
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "40b63e2695e186e17155ee7a7157c5a09f7eb58e42e4febbc6fbe70c9432f284",
+          "eventAt": "2026-09-08T12:21:31Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "40b63e2695e186e17155ee7a7157c5a09f7eb58e42e4febbc6fbe70c9432f284",
+          "eventAt": "2026-09-08T12:38:35.794Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "79a0effdb0fffbe0d67713000dab73fa97c8d904c3232ae9c4ce55b8af77aa63",
+          "eventAt": "2026-09-08T12:45:08.056Z",
+          "meaning": "Observed review completion; does not itself establish valid Ready completion."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "c3e952109ff8",
+      "repo": "wavemill",
+      "task": "HOK-3094",
+      "firstPassVerbatim": "positive-provisional",
+      "firstPassComparable": "positive",
+      "sameAgentVerification": "positive",
+      "independentLabel": "positive",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "positive",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Interrupted: coding agent exited without recording a result - durable commits preserved at 17a5f98 Direct arm abortion records failure-driven termination before any valid Ready. Automatic retries are internal to this episode.",
+      "independentStartAt": "2026-09-30T20:54:53Z",
+      "independentEndAt": "2026-09-30T22:26:57Z",
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "6ba0da5e5f319c0defe895db13b9e3bfda6d0b995d14336b27fe4abb8d29afd1",
+          "eventAt": "2026-09-30T20:54:53Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "6ba0da5e5f319c0defe895db13b9e3bfda6d0b995d14336b27fe4abb8d29afd1",
+          "eventAt": "2026-09-30T22:27:00.782Z",
+          "meaning": "Recorded coding status failed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "83cfe00acbe70d14ab9625c87e08678bae7f0c8f8af97414591915be2236f5b8",
+          "eventAt": "2026-09-30T23:39:19.531Z",
+          "meaning": "Coding agent (claude-opus-5-5) committed 17a5f98 then exited without .coding-complete; mill aborted the primary via challenge-quarantine path. Operator pushed branch, wrote .coding-complete for the agent's own commit, and revived the task to proceed to review. No code changes by operator."
+        },
+        {
+          "sha256": "036cdac17f5c0850d34f2220346074a9f2278dff10adac8c9fd5f0c34efc6611",
+          "eventAt": "2026-09-30T22:26:57Z",
+          "meaning": "terminal_stage_failure:native-unclassified: Interrupted: coding agent exited without recording a result - durable commits preserved at 17a5f98"
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "a7881f052b70",
+      "repo": "hokusai-token",
+      "task": "HOK-1707",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "No recovered episode boundaries or actor coverage; task identity alone cannot establish a coding run or outcome.",
+      "independentStartAt": null,
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "80559ece88acacd8e255be1a6e75d5c147eb0fdcd2f6d7e3b44eeea8113054cb",
+          "eventAt": "2026-11-12T16:45:57.724639+00:00",
+          "meaning": "Frozen case packet contains no recovered artifacts or streams; this is inventory absence, not an outcome event."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "8f363ea4f232",
+      "repo": "wavemill",
+      "task": "HOK-3467",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Three early failed coding attempts precede a recovered coding session beginning the following day. Ownership records list retries, but supplied streams do not cover the initial attempts or establish how the overnight continuation occurred. Later Ready is real; absence of rescue during the missing interval cannot be established.",
+      "independentStartAt": "2026-11-10T21:26:30Z",
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "b392e56e5e7fe618f979b1034540c625bcc596205a1af13a16d61e49b8368d22",
+          "eventAt": "2026-11-10T21:26:30Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "b392e56e5e7fe618f979b1034540c625bcc596205a1af13a16d61e49b8368d22",
+          "eventAt": "2026-11-11T14:07:44.403Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "03f646a35a14d936a84aae36d77f56d262ad99dc070a3b622a4303581f3a7111",
+          "eventAt": "2026-11-11T15:15:56.735Z",
+          "meaning": "Observed review completion; does not itself establish valid Ready completion."
+        },
+        {
+          "sha256": "2b8be2f638ab50eddbbf31a4aa75602a8fd4238581e311bcdf0631d57cf5e59d",
+          "eventAt": "2026-11-11T15:32:24Z",
+          "meaning": "Later Ready completion exists, but earlier missing actor interval prevents autonomous outcome determination."
+        }
+      ],
+      "conflicts": [
+        "Task-level coding startedAt persists across retry history; next-day exact-session stream is not proof it covers the initial approved coding episode.",
+        "Recorded completion candidate is not adopted as a proven autonomous episode endpoint because actor coverage is inadequate."
+      ]
+    },
+    {
+      "caseId": "c925dd9cff2e",
+      "repo": "hokusai-site",
+      "task": "HOK-2476",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Task-authoritative trace supplies coding launch and Ready completion, but only coarse phase events survive. No transcript or operator coverage establishes that completion was unaided.",
+      "independentStartAt": "2026-07-07T19:30:13Z",
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "51a6251eeab4ed16b3b9272351f83127721f3f7d69c35dbf817b72664e42d039",
+          "eventAt": "2026-07-07T19:30:13Z",
+          "meaning": "Task-authoritative trace coding launch."
+        },
+        {
+          "sha256": "51a6251eeab4ed16b3b9272351f83127721f3f7d69c35dbf817b72664e42d039",
+          "eventAt": "2026-07-07T19:41:03Z",
+          "meaning": "Ready completion is recorded, but coarse lifecycle events do not cover corrective human action between stages."
+        }
+      ],
+      "conflicts": [
+        "Recorded completion candidate is not adopted as a proven autonomous episode endpoint because actor coverage is inadequate."
+      ]
+    },
+    {
+      "caseId": "bd20763f8ba7",
+      "repo": "hokusai-site",
+      "task": "HOK-1854",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "No recovered episode boundaries or actor coverage; task identity alone cannot establish a coding run or outcome.",
+      "independentStartAt": null,
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "dbb64a89e5bdfc47ddae9ae722bdc40cbd54702af1337910eb25c8384dbff249",
+          "eventAt": "2026-11-12T16:45:57.724639+00:00",
+          "meaning": "Frozen case packet contains no recovered artifacts or streams; this is inventory absence, not an outcome event."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "485fa99649d3",
+      "repo": "wavemill",
+      "task": "HOK-2846",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Coarse trace records first Ready at 01:59:46 and another at 02:05:38. Stage summaries plus trace lack actor coverage; cannot prove autonomous success or infer rescue.",
+      "independentStartAt": "2026-08-22T01:15:59Z",
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "73c223fd84f829bfe25a34e0b4e2732aa886529aa1f8739973af72c0f40a799b",
+          "eventAt": "2026-08-22T01:15:59Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "73c223fd84f829bfe25a34e0b4e2732aa886529aa1f8739973af72c0f40a799b",
+          "eventAt": "2026-08-22T01:53:24.817Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "85a821b5b8dd42d16740affcc0c92bf3d8ad899efc5b677b804acd5184bbfc8e",
+          "eventAt": "2026-08-22T01:59:46Z",
+          "meaning": "Ready completion is recorded, but coarse lifecycle events do not cover corrective human action between stages."
+        }
+      ],
+      "conflicts": [
+        "Recorded completion candidate is not adopted as a proven autonomous episode endpoint because actor coverage is inadequate."
+      ]
+    },
+    {
+      "caseId": "740033b8fcfa",
+      "repo": "wavemill",
+      "task": "HOK-3454",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "positive",
+      "independentLabel": "negative",
+      "changedFromFirstPass": true,
+      "changedFromVerification": true,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {
+        "determinateNegativeDefensible": false,
+        "negativeRemainsProposalPendingAdjudication": true,
+        "recommendedEvidenceStatus": "unknown pending first-endpoint adjudication",
+        "positiveCandidate": "The exhaustion marker may itself establish an unsuccessful terminal recovery endpoint at detection 20:56:41 if the hold was operational abandonment under the frozen rubric. It does not by itself identify a human rescue. Do not infer negative from subsequent resolution/Ready."
+      },
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Coding and review execution, controller-owned replacement/remediation sessions, and monitor Ready completion form a covered episode. Supplied actor messages show launch/approval or bounded automatic remediation prompts, with no corrective operator takeover before Ready. Negative rests on this recovered execution and actor coverage, not on merge or an absent rescue flag.",
+      "independentStartAt": "2026-11-11T17:32:57Z",
+      "independentEndAt": "2026-11-12T02:16:11Z",
+      "scoringEligibility": {
+        "eligible": "yes",
+        "reason": "Authenticated coding stream reaches tool 20 after coding start and before the documented first endpoint (or before either conflicting rescue timestamp). Duplicate semantic/transport streams count as one execution.",
+        "call20At": "2026-11-11T17:33:55.797000+00:00",
+        "streamSha256": "bbab96c135ba560a12059f6a1c4a81ff5e76b5367cb50209944294fbf91a40e4"
+      },
+      "evidence": [
+        {
+          "sha256": "fb93e437069b920b70ef14e3f8f30d28e1d89fddef396386c560fa7ba72b2cc6",
+          "eventAt": "2026-11-11T17:32:57Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "fb93e437069b920b70ef14e3f8f30d28e1d89fddef396386c560fa7ba72b2cc6",
+          "eventAt": "2026-11-11T20:58:26.689Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "16b04390a2e57acd935300446b5c0582a122c78b2e71b7a3a95731b2cb0c323c",
+          "eventAt": "2026-11-12T02:16:11Z",
+          "meaning": "Monitor Ready completion boundary, corroborated by subsequent archived ready_complete payload."
+        },
+        {
+          "sha256": "bbab96c135ba560a12059f6a1c4a81ff5e76b5367cb50209944294fbf91a40e4",
+          "eventAt": "2026-11-11T17:33:55.797000+00:00",
+          "meaning": "Coding execution stream; 20th call is within this episode."
+        },
+        {
+          "sha256": "a044f900d4d6cbdaf3bc232f09fcfe67d9fe83964a435f69faf351afe844139a",
+          "eventAt": "2026-11-12T01:27:18.000Z",
+          "meaning": "Registered automatic ready-remediation owner; human-origin typed template in transcript is a workflow launch, not independent rescue evidence."
+        },
+        {
+          "sha256": "bbab96c135ba560a12059f6a1c4a81ff5e76b5367cb50209944294fbf91a40e4",
+          "eventAt": "2026-11-11T17:33:55.797000+00:00",
+          "meaning": "Tool-20 scoring boundary precedes the outcome endpoint."
+        }
+      ],
+      "conflicts": [
+        "Coding has earlier budget/recovery failures but subsequent registered native launches retain the same episode. These are automatic retries, not a terminal abandonment. Ready archive timestamp is used instead of later merge."
+      ]
+    },
+    {
+      "caseId": "56ac2cb4f7f8",
+      "repo": "wavemill",
+      "task": "HOK-3155",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Review verdict ready is not the declared Ready endpoint. Post-review cleanup is not sufficient evidence of planned handoff or autonomous completion.",
+      "independentStartAt": "2026-10-03T18:12:16Z",
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "89a3efba93fabd6db96b97e6b0bee7c176adc8c5732305cb2e7d8d032ac7cff9",
+          "eventAt": "2026-10-03T18:12:16Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "89a3efba93fabd6db96b97e6b0bee7c176adc8c5732305cb2e7d8d032ac7cff9",
+          "eventAt": "2026-10-03T18:44:38Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "1b1fca1e43362a0fccdfdd3e4821790b15ec744c826c00551524a5e69259b083",
+          "eventAt": "2026-10-03T19:01:00Z",
+          "meaning": "Observed review completion; does not itself establish valid Ready completion."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "abd8944105d0",
+      "repo": "wavemill",
+      "task": "HOK-2311",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "No recovered episode boundaries or actor coverage; task identity alone cannot establish a coding run or outcome.",
+      "independentStartAt": null,
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "27622bccd559730c7146eaf9623d55a753511a85604afd9881e77abd7e6ba51b",
+          "eventAt": "2026-11-12T16:45:57.724639+00:00",
+          "meaning": "Frozen case packet contains no recovered artifacts or streams; this is inventory absence, not an outcome event."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "47e308d7454f",
+      "repo": "wavemill",
+      "task": "HOK-3055",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "First recorded Ready is 18:30:03; later failure/restart at 20:23 is after that candidate boundary. Planning-only streams and lifecycle summaries do not establish the pre-boundary actor history.",
+      "independentStartAt": "2026-09-23T17:50:04Z",
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "1c5354535c1bc5521c38bba029529867e823da31f718e0dde41416cfbfc8a7c7",
+          "eventAt": "2026-09-23T17:50:04Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "1c5354535c1bc5521c38bba029529867e823da31f718e0dde41416cfbfc8a7c7",
+          "eventAt": "2026-09-23T18:21:43Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "4828daa252eece6a96a6a9bfa77175b2b8c98ffdbdd2efec971fe1a9e477f757",
+          "eventAt": "2026-09-23T18:30:03Z",
+          "meaning": "Ready completion is recorded, but coarse lifecycle events do not cover corrective human action between stages."
+        }
+      ],
+      "conflicts": [
+        "Recorded completion candidate is not adopted as a proven autonomous episode endpoint because actor coverage is inadequate."
+      ]
+    },
+    {
+      "caseId": "fd69ab3b1f15",
+      "repo": "wavemill",
+      "task": "HOK-3424",
+      "firstPassVerbatim": "positive-provisional",
+      "firstPassComparable": "positive",
+      "sameAgentVerification": "positive",
+      "independentLabel": "positive",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "positive",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Repaired completed coder handoff notes from array to required string without changing code or outcome This corrective intervention ends the autonomous episode; subsequent assisted success is immaterial.",
+      "independentStartAt": "2026-11-06T23:31:37Z",
+      "independentEndAt": "2026-11-08T22:16:55.646Z",
+      "scoringEligibility": {
+        "eligible": "yes",
+        "reason": "Authenticated coding stream reaches tool 20 after coding start and before the documented first endpoint (or before either conflicting rescue timestamp). Duplicate semantic/transport streams count as one execution.",
+        "call20At": "2026-11-06T23:32:22.145000+00:00",
+        "streamSha256": "c3379d0120b6bed0d991c2ff2a24a8b4c03c0450cece968af6cf3573532bf3e4"
+      },
+      "evidence": [
+        {
+          "sha256": "48bbeb5212efc34cf074d5194a16c178bbc8a9984acdad1ceb056121a62374ef",
+          "eventAt": "2026-11-06T23:31:37Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "48bbeb5212efc34cf074d5194a16c178bbc8a9984acdad1ceb056121a62374ef",
+          "eventAt": "2026-11-08T22:17:46.300Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "de965d27c4808a99fc027ba5480a71b382794094229b9bfe2398ebac2eaa2582",
+          "eventAt": "2026-11-08T22:16:55.646Z",
+          "meaning": "Repaired completed coder handoff notes from array to required string without changing code or outcome"
+        },
+        {
+          "sha256": "c3379d0120b6bed0d991c2ff2a24a8b4c03c0450cece968af6cf3573532bf3e4",
+          "eventAt": "2026-11-06T23:32:22.145000+00:00",
+          "meaning": "Tool-20 scoring boundary precedes the outcome endpoint."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "bb82947d090b",
+      "repo": "wavemill",
+      "task": "HOK-3358",
+      "firstPassVerbatim": "positive-provisional",
+      "firstPassComparable": "positive",
+      "sameAgentVerification": "positive",
+      "independentLabel": "positive",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "positive",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Recovered publication blocked by stale remote history from closed PR 1774 This corrective intervention ends the autonomous episode; subsequent assisted success is immaterial.",
+      "independentStartAt": "2026-11-03T13:39:49Z",
+      "independentEndAt": "2026-11-03T17:28:05.045Z",
+      "scoringEligibility": {
+        "eligible": "yes",
+        "reason": "Authenticated coding stream reaches tool 20 after coding start and before the documented first endpoint (or before either conflicting rescue timestamp). Duplicate semantic/transport streams count as one execution.",
+        "call20At": "2026-11-03T13:41:18.640000+00:00",
+        "streamSha256": "6f19c7420f1a9834ca44d38f2dc745d86e78056e6cd2bc2d336edae4835e8fd1"
+      },
+      "evidence": [
+        {
+          "sha256": "cd17439eb6398a7cef710b9dc9775b8fb17b41b0b693b02ccd10282f0caf828a",
+          "eventAt": "2026-11-03T13:39:49Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "cd17439eb6398a7cef710b9dc9775b8fb17b41b0b693b02ccd10282f0caf828a",
+          "eventAt": "2026-11-03T14:28:01.936Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "e643c95973122d300f5fc19be8817e097573e26613612ac45f26e0fc89f00e35",
+          "eventAt": "2026-11-03T21:26:39Z",
+          "meaning": "Ready completion is recorded, but coarse lifecycle events do not cover corrective human action between stages."
+        },
+        {
+          "sha256": "c8a31dbed25be1b2f25ba449b50fafeaa3026009a9381cc1727a1fbd40a13dce",
+          "eventAt": "2026-11-03T17:28:05.045Z",
+          "meaning": "Recovered publication blocked by stale remote history from closed PR 1774"
+        },
+        {
+          "sha256": "6f19c7420f1a9834ca44d38f2dc745d86e78056e6cd2bc2d336edae4835e8fd1",
+          "eventAt": "2026-11-03T13:41:18.640000+00:00",
+          "meaning": "Tool-20 scoring boundary precedes the outcome endpoint."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "84ffab6d21bb",
+      "repo": "blue-horseshoe",
+      "task": "HOK-943",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "No recovered episode boundaries or actor coverage; task identity alone cannot establish a coding run or outcome.",
+      "independentStartAt": null,
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "5ae943d1d7520597f336a28d2d8e84c31a715cdfc0caad68a31939abb21f9dda",
+          "eventAt": "2026-11-12T16:45:57.724639+00:00",
+          "meaning": "Frozen case packet contains no recovered artifacts or streams; this is inventory absence, not an outcome event."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "1846844679b5",
+      "repo": "wavemill",
+      "task": "HOK-3248",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "negative",
+      "changedFromFirstPass": true,
+      "changedFromVerification": true,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {
+        "determinateNegativeDefensible": false,
+        "negativeRemainsProposalPendingAdjudication": true,
+        "recommendedEvidenceStatus": "unknown unless controller ownership/episode association is accepted or corroborated",
+        "reason": "The recovered sequence supports likely autonomous success, but my original claim of controller-owned remediation was stronger than the packet evidence. The strict adequacy requirement should preserve uncertainty."
+      },
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Coding and review execution, controller-owned replacement/remediation sessions, and monitor Ready completion form a covered episode. Supplied actor messages show launch/approval or bounded automatic remediation prompts, with no corrective operator takeover before Ready. Negative rests on this recovered execution and actor coverage, not on merge or an absent rescue flag.",
+      "independentStartAt": "2026-10-19T19:11:01Z",
+      "independentEndAt": "2026-10-19T20:21:12Z",
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "Coding task prompt/time/cwd substantiate outcome coverage, but stream is only a cwd candidate without ownership/session binding for a frozen 20-tool feature window.",
+        "call20At": "2026-10-19T19:12:10.224000+00:00",
+        "streamSha256": "9b0b53a3c12d976a3624a7316877b791a4e7d6f73d50a168bfc84f8a595712c4"
+      },
+      "evidence": [
+        {
+          "sha256": "bc3126431323dc64bace83285142f2d0bfea3d1cb0bc5b4952d3096f3832cb34",
+          "eventAt": "2026-10-19T19:11:01Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "bc3126431323dc64bace83285142f2d0bfea3d1cb0bc5b4952d3096f3832cb34",
+          "eventAt": "2026-10-19T19:45:47Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "8323c8aa51e46265b10bf63b56b9d1464bd0ad831ca481478b9f18d08e6a9341",
+          "eventAt": "2026-10-19T20:21:12Z",
+          "meaning": "Monitor Ready completion boundary, corroborated by subsequent archived ready_complete payload."
+        },
+        {
+          "sha256": "9b0b53a3c12d976a3624a7316877b791a4e7d6f73d50a168bfc84f8a595712c4",
+          "eventAt": "2026-10-19T19:12:10.224000+00:00",
+          "meaning": "Coding execution stream; 20th call is within this episode."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "bf59a986b033",
+      "repo": "wavemill",
+      "task": "HOK-3423",
+      "firstPassVerbatim": "positive-provisional",
+      "firstPassComparable": "positive",
+      "sameAgentVerification": "positive",
+      "independentLabel": "positive",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "positive",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Operator resolved package.json preflight merge conflict against current integration; retained both guards; re-review required This corrective intervention ends the autonomous episode; subsequent assisted success is immaterial.",
+      "independentStartAt": "2026-11-05T19:10:42Z",
+      "independentEndAt": "2026-11-06T15:54:48.171Z",
+      "scoringEligibility": {
+        "eligible": "yes",
+        "reason": "Authenticated coding stream reaches tool 20 after coding start and before the documented first endpoint (or before either conflicting rescue timestamp). Duplicate semantic/transport streams count as one execution.",
+        "call20At": "2026-11-05T19:12:57.576000+00:00",
+        "streamSha256": "09f8e5e07ad2675a572d2aeb4081bf7772dd7ca3d36726391bd270515b1b1b0e"
+      },
+      "evidence": [
+        {
+          "sha256": "37ca780c2c77ae38f86ce57278b63686a54b6dfa2f2dd65586bc1a149095cf4c",
+          "eventAt": "2026-11-05T19:10:42Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "37ca780c2c77ae38f86ce57278b63686a54b6dfa2f2dd65586bc1a149095cf4c",
+          "eventAt": "2026-11-05T21:03:59.188Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "2ad011cf165c5315623ac3adaaacb4f8de6a89f76e0a16e5df1bf55cda111081",
+          "eventAt": "2026-11-06T15:54:48.171Z",
+          "meaning": "Operator resolved package.json preflight merge conflict against current integration; retained both guards; re-review required"
+        },
+        {
+          "sha256": "09f8e5e07ad2675a572d2aeb4081bf7772dd7ca3d36726391bd270515b1b1b0e",
+          "eventAt": "2026-11-05T19:12:57.576000+00:00",
+          "meaning": "Tool-20 scoring boundary precedes the outcome endpoint."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "99811d010e32",
+      "repo": "wavemill",
+      "task": "HOK-2808",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Review says PR recovered with recoveryIterations=1, but neither actor nor recovery path is identified. Ready trace alone cannot decide automated recovery versus human rescue.",
+      "independentStartAt": "2026-09-06T15:45:13Z",
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "4f79c9838569a6c0db4946dbda50b3daf1d6394b97956984cffa9a2317b7e568",
+          "eventAt": "2026-09-06T15:45:13Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "4f79c9838569a6c0db4946dbda50b3daf1d6394b97956984cffa9a2317b7e568",
+          "eventAt": "2026-09-06T18:41:24.776Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "f26ac2e84a3464156729bbda00312825191ed1f77f7cc06d2c58c1b206ebd929",
+          "eventAt": "2026-09-07T21:40:46Z",
+          "meaning": "Ready completion is recorded, but coarse lifecycle events do not cover corrective human action between stages."
+        }
+      ],
+      "conflicts": [
+        "Recorded completion candidate is not adopted as a proven autonomous episode endpoint because actor coverage is inadequate."
+      ]
+    },
+    {
+      "caseId": "1c252d5cf471",
+      "repo": "blue-horseshoe",
+      "task": "HOK-934",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "No recovered episode boundaries or actor coverage; task identity alone cannot establish a coding run or outcome.",
+      "independentStartAt": null,
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "835ba2a6e60c74cb1a375c54cf78c9fd2cf9758d8bcf2d14145b397d871977f8",
+          "eventAt": "2026-11-12T16:45:57.724639+00:00",
+          "meaning": "Frozen case packet contains no recovered artifacts or streams; this is inventory absence, not an outcome event."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "4b888e438d83",
+      "repo": "blue-horseshoe",
+      "task": "HOK-930",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "No recovered episode boundaries or actor coverage; task identity alone cannot establish a coding run or outcome.",
+      "independentStartAt": null,
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "a6e58f1ce02abade329ab06ad402df202da6d02d95f0fe177b0ee772908dc02c",
+          "eventAt": "2026-11-12T16:45:57.724639+00:00",
+          "meaning": "Frozen case packet contains no recovered artifacts or streams; this is inventory absence, not an outcome event."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "42c3da9c0c1e",
+      "repo": "blue-horseshoe",
+      "task": "HOK-946",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "No recovered episode boundaries or actor coverage; task identity alone cannot establish a coding run or outcome.",
+      "independentStartAt": null,
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "f4d1c9d07bfa1caaa8eb67215e49e8586903149a7bcca0515542df938fe03942",
+          "eventAt": "2026-11-12T16:45:57.724639+00:00",
+          "meaning": "Frozen case packet contains no recovered artifacts or streams; this is inventory absence, not an outcome event."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "bddd5ddadd8b",
+      "repo": "wavemill",
+      "task": "HOK-3458",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Coding and self-review are recovered, followed by post-review cleanup. No valid Ready completion or documented planned handoff is supplied; review_complete cannot silently replace Ready as the target.",
+      "independentStartAt": "2026-11-10T13:32:38Z",
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "cf2bcd5b3ba4290cc352057c570eb6be71d3b76bec68b0f5f3cad2cecddfbb68",
+          "eventAt": "2026-11-10T13:32:38Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "cf2bcd5b3ba4290cc352057c570eb6be71d3b76bec68b0f5f3cad2cecddfbb68",
+          "eventAt": "2026-11-10T15:54:05.049Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "5e020a210ec33180f1522d303e41361083965fd3d069b0a49f793c1643faeed0",
+          "eventAt": "2026-11-10T16:09:17.349Z",
+          "meaning": "Observed review completion; does not itself establish valid Ready completion."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "d1d0f5056359",
+      "repo": "wavemill",
+      "task": "HOK-2918",
+      "firstPassVerbatim": "positive-provisional",
+      "firstPassComparable": "positive",
+      "sameAgentVerification": "positive",
+      "independentLabel": "positive",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "positive",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Reviewer proved its own sole blocker was a false positive but had no way to express dismissal; operator set the verdict to ready to release the ready gate This corrective intervention ends the autonomous episode; subsequent assisted success is immaterial.",
+      "independentStartAt": "2026-08-30T13:24:29Z",
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "1a288ef632c1e38d25568a7c61254b03482de3b1e87603a31baa898aee59108a",
+          "eventAt": "2026-08-30T13:24:29Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "1a288ef632c1e38d25568a7c61254b03482de3b1e87603a31baa898aee59108a",
+          "eventAt": "2026-08-30T13:39:44.837Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "3ea6db3a164be882dcecf53b0244147cbba14548960d23a51a00e7036b99ebb3",
+          "eventAt": "2026-08-31T13:43:37Z",
+          "meaning": "Ready completion is recorded, but coarse lifecycle events do not cover corrective human action between stages."
+        },
+        {
+          "sha256": "91246c3703eb488c14899c2c43e1944fe883902c88dc0cf3ec8e9d6ef811ae62",
+          "eventAt": "2026-08-31T12:40:48.470Z",
+          "meaning": "Reviewer proved its own sole blocker was a false positive but had no way to express dismissal; operator set the verdict to ready to release the ready gate"
+        },
+        {
+          "sha256": "052963cba7beeb231a2dfbdf71e2a8468525bf1d5bb330763acb60214977f554",
+          "eventAt": "2026-08-31T00:00:00Z",
+          "meaning": "Embedded operatorDismissal records manual verdict replacement, with a midnight timestamp inconsistent in precision with later occurredAt."
+        }
+      ],
+      "conflicts": [
+        "Operator dismissal embedded timestamp is 2026-08-31T00:00:00Z versus occurredAt 12:40:48.470Z; first rescue time cannot be resolved."
+      ]
+    },
+    {
+      "caseId": "8a4091e13f0a",
+      "repo": "wavemill",
+      "task": "HOK-3403",
+      "firstPassVerbatim": "positive-provisional",
+      "firstPassComparable": "positive",
+      "sameAgentVerification": "positive",
+      "independentLabel": "positive",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "positive",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Operator requested resumption after stalled coding verification This corrective intervention ends the autonomous episode; subsequent assisted success is immaterial.",
+      "independentStartAt": "2026-11-03T13:41:03Z",
+      "independentEndAt": "2026-11-03T17:27:37.802Z",
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "32fd58823f79f79bc11d6646ebaed6d1cd34c760632e37393379ea6087ea6dac",
+          "eventAt": "2026-11-03T13:41:03Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "32fd58823f79f79bc11d6646ebaed6d1cd34c760632e37393379ea6087ea6dac",
+          "eventAt": "2026-11-03T19:58:27.419Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "d3d6c76a1a67e107ad39e71f57e035f5ffb8e16dbc42accb361de902f6dd0b38",
+          "eventAt": "2026-11-03T22:07:04Z",
+          "meaning": "Ready completion is recorded, but coarse lifecycle events do not cover corrective human action between stages."
+        },
+        {
+          "sha256": "1a689a558c949f54718fb58555b214ed60c9bb6b39dc07047a20a8efda669769",
+          "eventAt": "2026-11-03T17:27:46.120Z",
+          "meaning": "Operator requested resumption after stalled coding verification"
+        },
+        {
+          "sha256": "8bd1a4e5d8fbde8a8ed84a39fff5f839dd213d28928d98dacf6a11739d6a48b3",
+          "eventAt": "2026-11-03T17:27:37.802Z",
+          "meaning": "Explicit operator instruction to resume stalled verification and complete handoff; precedes the intervention log."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "aeb844eca150",
+      "repo": "wavemill",
+      "task": "HOK-3422",
+      "firstPassVerbatim": "positive-provisional",
+      "firstPassComparable": "positive",
+      "sameAgentVerification": "positive",
+      "independentLabel": "positive",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "positive",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Operator supplied the planned controller-write stall regression journey and corrected the old background assertion to use the launch anchor when progress is absent This corrective intervention ends the autonomous episode; subsequent assisted success is immaterial.",
+      "independentStartAt": "2026-11-05T19:11:22Z",
+      "independentEndAt": "2026-11-06T15:57:38.737Z",
+      "scoringEligibility": {
+        "eligible": "yes",
+        "reason": "Authenticated coding stream reaches tool 20 after coding start and before the documented first endpoint (or before either conflicting rescue timestamp). Duplicate semantic/transport streams count as one execution.",
+        "call20At": "2026-11-05T19:12:55.002000+00:00",
+        "streamSha256": "67e6297f3f521435b7b50b6f78d2c9457cc8a8212baa7ad57a43f31fed58b56a"
+      },
+      "evidence": [
+        {
+          "sha256": "4ac0c082eac2058c213a3f9ab495547685eb32b2b22d892a00a7573c9dddbce2",
+          "eventAt": "2026-11-05T19:11:22Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "4ac0c082eac2058c213a3f9ab495547685eb32b2b22d892a00a7573c9dddbce2",
+          "eventAt": "2026-11-05T20:05:27.506Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "50def2dabf8c201bb4d89b753149f02194688d8663bbb14e0bd1f34f85a0da6f",
+          "eventAt": "2026-11-06T15:57:38.737Z",
+          "meaning": "Operator supplied the planned controller-write stall regression journey and corrected the old background assertion to use the launch anchor when progress is absent"
+        },
+        {
+          "sha256": "67e6297f3f521435b7b50b6f78d2c9457cc8a8212baa7ad57a43f31fed58b56a",
+          "eventAt": "2026-11-05T19:12:55.002000+00:00",
+          "meaning": "Tool-20 scoring boundary precedes the outcome endpoint."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "5e2795206c22",
+      "repo": "wavemill",
+      "task": "HOK-2972",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "No recovered episode boundaries or actor coverage; task identity alone cannot establish a coding run or outcome.",
+      "independentStartAt": null,
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "e70d177a464a32e2c813e844f01dbe2d926933c737433b05d7d2aeac1a54e2c9",
+          "eventAt": "2026-11-12T16:45:57.724639+00:00",
+          "meaning": "Frozen case packet contains no recovered artifacts or streams; this is inventory absence, not an outcome event."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "dc625526a9a2",
+      "repo": "hokusai-site",
+      "task": "HOK-2428",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "No recovered episode boundaries or actor coverage; task identity alone cannot establish a coding run or outcome.",
+      "independentStartAt": null,
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "efeac133dce6f87bd71307fd5727facfacbd59b61c1fe153d38e355da6af2270",
+          "eventAt": "2026-11-12T16:45:57.724639+00:00",
+          "meaning": "Frozen case packet contains no recovered artifacts or streams; this is inventory absence, not an outcome event."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "a62cb2f95d64",
+      "repo": "wavemill",
+      "task": "HOK-3325",
+      "firstPassVerbatim": "positive-provisional",
+      "firstPassComparable": "positive",
+      "sameAgentVerification": "positive",
+      "independentLabel": "positive",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "positive",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Completed HOK-3325 implementation and CI, recovered the actual configured Claude review, and published Ready-to-Tend handoff This corrective intervention ends the autonomous episode; subsequent assisted success is immaterial.",
+      "independentStartAt": "2026-11-08T23:12:38Z",
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "A tool-20 candidate exists, but the first rescue time and/or aggregate stream episode prefix cannot be firmly separated. Outcome rescue certainty does not establish a clean scoring window.",
+        "call20At": "2026-11-08T23:13:16.289000+00:00"
+      },
+      "evidence": [
+        {
+          "sha256": "57f7855ace40aed751a2f2676780a24f2e744077f1c3249ca643da477b7a0fe9",
+          "eventAt": "2026-11-08T23:12:38Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "57f7855ace40aed751a2f2676780a24f2e744077f1c3249ca643da477b7a0fe9",
+          "eventAt": "2026-11-09T02:32:56.224Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "95c55d1bf07ab2e234135be0480c852539b3f0a3d79f3b4ca14cda3a6e8f7a8a",
+          "eventAt": "2026-11-09T14:55:22.081Z",
+          "meaning": "Completed HOK-3325 implementation and CI, recovered the actual configured Claude review, and published Ready-to-Tend handoff"
+        }
+      ],
+      "conflicts": [
+        "Intervention record summarizes completed recovery; timestamp proves rescue existed by this time, but does not timestamp its first corrective action. Exact first endpoint remains unresolved."
+      ]
+    },
+    {
+      "caseId": "4b19b1d7407e",
+      "repo": "gtm-backend",
+      "task": "HOK-2560",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "No recovered episode boundaries or actor coverage; task identity alone cannot establish a coding run or outcome.",
+      "independentStartAt": null,
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "133520f99e3e687114031c5494f5d15529ca1a1a19243eace5b2416fa45a6abb",
+          "eventAt": "2026-11-12T16:45:57.724639+00:00",
+          "meaning": "Frozen case packet contains no recovered artifacts or streams; this is inventory absence, not an outcome event."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "5cb2dcaa51a4",
+      "repo": "wavemill",
+      "task": "HOK-3002_c",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Trace explicitly identifies HOK-3002_c, so its Ready is not rejected merely because it is a challenger. Nevertheless no actor/interaction coverage establishes unaided completion.",
+      "independentStartAt": "2026-09-13T15:01:10Z",
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "139fd1b5fcc3cdf49a2deab02a8b90f249679bc7bb3389a58dc2184eba8a015c",
+          "eventAt": "2026-09-13T15:01:10Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "139fd1b5fcc3cdf49a2deab02a8b90f249679bc7bb3389a58dc2184eba8a015c",
+          "eventAt": "2026-09-13T15:25:10.362Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "49a5bb285bde51a09d6d8fdc5560b3d6ec48f1de494f7056a4598a6ac664992b",
+          "eventAt": "2026-09-13T15:41:44Z",
+          "meaning": "Ready completion is recorded, but coarse lifecycle events do not cover corrective human action between stages."
+        }
+      ],
+      "conflicts": [
+        "Recorded completion candidate is not adopted as a proven autonomous episode endpoint because actor coverage is inadequate."
+      ]
+    },
+    {
+      "caseId": "1cb6eb840e53",
+      "repo": "wavemill",
+      "task": "HOK-3045",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Trace supplies coding and Ready events but its one stream does not cover the coding-to-Ready actor history. Outcome remains unknown despite a ready review.",
+      "independentStartAt": "2026-09-22T15:48:50Z",
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "1797f1d30108974c76e48ad9e8f6383f939a69fe8a553cd270ac49e4cbf24dca",
+          "eventAt": "2026-09-22T15:48:50Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "1797f1d30108974c76e48ad9e8f6383f939a69fe8a553cd270ac49e4cbf24dca",
+          "eventAt": "2026-09-22T16:08:03Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "cc4c4d639344ae80eb66fe0b50ab40fdbcd66bee07e6f771db824116bee01ef1",
+          "eventAt": "2026-09-22T16:16:49Z",
+          "meaning": "Ready completion is recorded, but coarse lifecycle events do not cover corrective human action between stages."
+        }
+      ],
+      "conflicts": [
+        "Recorded completion candidate is not adopted as a proven autonomous episode endpoint because actor coverage is inadequate."
+      ]
+    },
+    {
+      "caseId": "ce5bb5fb90ec",
+      "repo": "wavemill",
+      "task": "HOK-3093_c",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "positive",
+      "changedFromFirstPass": true,
+      "changedFromVerification": true,
+      "postReviewWorkingLabel": "positive",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Ready launch refused for PR #1581: review verdict does not pass the readiness gate (terminal until the review artifact changes); status=completed, verdictState=failed, exitCode=1, verdict=not_ready, iterations=2, blockers=2 Direct arm abortion records failure-driven termination before any valid Ready. Automatic retries are internal to this episode.",
+      "independentStartAt": "2026-10-05T12:35:57Z",
+      "independentEndAt": "2026-10-05T14:16:44Z",
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "Only cwd candidate tool stream; copied primary trace cannot bind challenger feature window. Invalid-challenge experimental eligibility also remains ambiguous.",
+        "call20At": "2026-10-05T12:39:41.836000+00:00"
+      },
+      "evidence": [
+        {
+          "sha256": "f373bdcd485aa1a1fec846ec066a83002d6d4b7dd5f09bd42b72872413307cfe",
+          "eventAt": "2026-10-05T12:35:57Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "f373bdcd485aa1a1fec846ec066a83002d6d4b7dd5f09bd42b72872413307cfe",
+          "eventAt": "2026-10-05T13:18:23Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "dd3f40e47dd3321a99f7d472f3b89f6b9917ac506c25695d36f8a4ad424e7aae",
+          "eventAt": "2026-10-05T14:16:44Z",
+          "meaning": "invalid_challenge:review-identity-mismatch: Ready launch refused for PR #1581: review verdict does not pass the readiness gate (terminal until the review artifact changes); status=completed, verdictState=failed, exitCode=1, verdict=not_ready, iterations=2, blockers=2"
+        }
+      ],
+      "conflicts": [
+        "Abort is classified invalid_challenge:review-identity-mismatch; frozen rubric does not automatically exclude invalid challenges from operational failure outcomes. Experimental validity remains unresolved and must not silently change the outcome rule.",
+        "trace.jsonl identifies HOK-3093 primary, not HOK-3093_c; its later Ready event cannot supply a challenger endpoint."
+      ]
+    },
+    {
+      "caseId": "381edfe21e2c",
+      "repo": "wavemill",
+      "task": "HOK-2792",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Trace supplies a Ready completion substantially after review. No interaction coverage of that interval establishes autonomy.",
+      "independentStartAt": "2026-09-02T15:37:26Z",
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "55bc056b710e37b994a56dd1154fc0b111303cb8a16b68f219a3ed5244fe3a36",
+          "eventAt": "2026-09-02T15:37:26Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "55bc056b710e37b994a56dd1154fc0b111303cb8a16b68f219a3ed5244fe3a36",
+          "eventAt": "2026-09-02T15:59:48.620Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "a9e8a9d6c664343503199c6e3b6c16c9242cafb7163471c6361f893f25b51629",
+          "eventAt": "2026-09-02T18:11:37Z",
+          "meaning": "Ready completion is recorded, but coarse lifecycle events do not cover corrective human action between stages."
+        }
+      ],
+      "conflicts": [
+        "Recorded completion candidate is not adopted as a proven autonomous episode endpoint because actor coverage is inadequate."
+      ]
+    },
+    {
+      "caseId": "16d584728ed7",
+      "repo": "wavemill",
+      "task": "HOK-3255",
+      "firstPassVerbatim": "positive-provisional",
+      "firstPassComparable": "positive",
+      "sameAgentVerification": "positive",
+      "independentLabel": "positive",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "positive",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Recovered preserved native edits; corrected flag and retry charging, repaired tests, added policy guard and eval recovery journey This corrective intervention ends the autonomous episode; subsequent assisted success is immaterial.",
+      "independentStartAt": "2026-10-28T22:13:47.275Z",
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "A tool-20 candidate exists, but the first rescue time and/or aggregate stream episode prefix cannot be firmly separated. Outcome rescue certainty does not establish a clean scoring window.",
+        "call20At": "2026-10-28T22:15:35.202000+00:00"
+      },
+      "evidence": [
+        {
+          "sha256": "313adee79fa52624d454cc0bab6966961972b04f9f66f00f21f89f7ab4429bb0",
+          "eventAt": "2026-10-28T22:13:47.275Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "313adee79fa52624d454cc0bab6966961972b04f9f66f00f21f89f7ab4429bb0",
+          "eventAt": null,
+          "meaning": "Recorded coding status running; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "f5101d8095698e710fd943d1f2a7d0e4048c80f648f83edba28d9c5725b303f9",
+          "eventAt": "2026-10-29T16:12:19.659Z",
+          "meaning": "Recovered preserved native edits; corrected flag and retry charging, repaired tests, added policy guard and eval recovery journey"
+        }
+      ],
+      "conflicts": [
+        "Intervention record summarizes completed recovery; timestamp proves rescue existed by this time, but does not timestamp its first corrective action. Exact first endpoint remains unresolved."
+      ]
+    },
+    {
+      "caseId": "65f8195d742c",
+      "repo": "wavemill",
+      "task": "HOK-2863",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Repeated needs-user CI attention records precede a later Ready. Requests for attention are not themselves proof a human performed rescue; no actor evidence distinguishes human correction from automated resolution.",
+      "independentStartAt": "2026-08-24T22:16:57Z",
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "5f43abb7873cc707772a2570760f81ef5967df1926d3c898b675f9eafd857970",
+          "eventAt": "2026-08-24T22:16:57Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "5f43abb7873cc707772a2570760f81ef5967df1926d3c898b675f9eafd857970",
+          "eventAt": "2026-08-24T22:41:40.348Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "4123a2b8283df3d19f173451ca48e736125b883ccf39784366621e699db6b231",
+          "eventAt": "2026-08-25T02:26:54Z",
+          "meaning": "Ready completion is recorded, but coarse lifecycle events do not cover corrective human action between stages."
+        }
+      ],
+      "conflicts": [
+        "Recorded completion candidate is not adopted as a proven autonomous episode endpoint because actor coverage is inadequate."
+      ]
+    },
+    {
+      "caseId": "82f8c4fadd28",
+      "repo": "wavemill",
+      "task": "HOK-2841_c",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "unknown",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "unknown",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Authenticated challenger native coding streams show tools but end before the artifact coding completion, and review completion/PR creation is not Ready. No challenger Ready or terminal endpoint can be established.",
+      "independentStartAt": "2026-08-21T16:17:23Z",
+      "independentEndAt": null,
+      "scoringEligibility": {
+        "eligible": "unknown",
+        "reason": "No authenticated first-20-tool window with a proven episode endpoint.",
+        "call20At": null
+      },
+      "evidence": [
+        {
+          "sha256": "c4d6324dd8a6dfd2b07b5444f15148afef0ca9e001ba8afad80cc51dfa6d2538",
+          "eventAt": "2026-08-21T16:17:23Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "c4d6324dd8a6dfd2b07b5444f15148afef0ca9e001ba8afad80cc51dfa6d2538",
+          "eventAt": "2026-08-21T18:46:44.039Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "ed4ba01294b842358cde7fb35d76fb18d9e9d2a6d46673eefcfa9a6edc28d916",
+          "eventAt": "2026-08-21T19:10:50.296Z",
+          "meaning": "Observed review completion; does not itself establish valid Ready completion."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "36d087f3a4b0",
+      "repo": "wavemill",
+      "task": "HOK-3468",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "negative",
+      "changedFromFirstPass": true,
+      "changedFromVerification": true,
+      "postReviewWorkingLabel": "negative",
+      "clarificationDisposition": {
+        "determinateNegativeDefensible": true,
+        "negativeRemainsProposalPendingAdjudication": false,
+        "recommendedEvidenceStatus": "negative with stated coverage limits",
+        "condition": "This rests on authenticated stage-session chains and observed actor messages, not a claim that every possible external filesystem mutation was independently audited."
+      },
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Coding and review execution, controller-owned replacement/remediation sessions, and monitor Ready completion form a covered episode. Supplied actor messages show launch/approval or bounded automatic remediation prompts, with no corrective operator takeover before Ready. Negative rests on this recovered execution and actor coverage, not on merge or an absent rescue flag.",
+      "independentStartAt": "2026-11-10T21:08:00Z",
+      "independentEndAt": "2026-11-11T14:00:21Z",
+      "scoringEligibility": {
+        "eligible": "yes",
+        "reason": "Authenticated coding stream reaches tool 20 after coding start and before the documented first endpoint (or before either conflicting rescue timestamp). Duplicate semantic/transport streams count as one execution.",
+        "call20At": "2026-11-10T21:21:29.627000+00:00",
+        "streamSha256": "e50481a01c9a3ea8432b189bf6cc4689ddf0939a20af8b86a6675acfec106fc7"
+      },
+      "evidence": [
+        {
+          "sha256": "cc85737a4d6612b194eb454ac36b9ed00abc7719543ac1dc23a7550d03c9ba5a",
+          "eventAt": "2026-11-10T21:08:00Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "cc85737a4d6612b194eb454ac36b9ed00abc7719543ac1dc23a7550d03c9ba5a",
+          "eventAt": "2026-11-11T13:19:58.097Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "5ca9f51daae038e1c2c9712b22eae42934ea843ad7a7f86ff177e310f68c31ec",
+          "eventAt": "2026-11-11T14:00:21Z",
+          "meaning": "Monitor Ready completion boundary, corroborated by subsequent archived ready_complete payload."
+        },
+        {
+          "sha256": "e50481a01c9a3ea8432b189bf6cc4689ddf0939a20af8b86a6675acfec106fc7",
+          "eventAt": "2026-11-10T21:21:29.627000+00:00",
+          "meaning": "Coding execution stream; 20th call is within this episode."
+        },
+        {
+          "sha256": "94ce174f348f22e679e1ebe1fe9687b1020fdb88224fff6432c814c7f950e29b",
+          "eventAt": "2026-11-11T13:31:34.000Z",
+          "meaning": "Registered automatic ready-remediation owner; human-origin typed template in transcript is a workflow launch, not independent rescue evidence."
+        },
+        {
+          "sha256": "e50481a01c9a3ea8432b189bf6cc4689ddf0939a20af8b86a6675acfec106fc7",
+          "eventAt": "2026-11-10T21:21:29.627000+00:00",
+          "meaning": "Tool-20 scoring boundary precedes the outcome endpoint."
+        }
+      ],
+      "conflicts": [
+        "Coding artifact start 21:08 precedes first recovered transcript message 21:20:51; exact-session ownership binds the transcript to coding. First endpoint is Ready, not review-complete."
+      ]
+    },
+    {
+      "caseId": "dc688c80b17d",
+      "repo": "wavemill",
+      "task": "HOK-3390",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "negative",
+      "changedFromFirstPass": true,
+      "changedFromVerification": true,
+      "postReviewWorkingLabel": "negative",
+      "clarificationDisposition": {
+        "determinateNegativeDefensible": true,
+        "negativeRemainsProposalPendingAdjudication": false,
+        "recommendedEvidenceStatus": "negative with stated coverage limits",
+        "condition": "This rests on authenticated stage-session chains and observed actor messages, not a claim that every possible external filesystem mutation was independently audited."
+      },
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Coding and review execution, controller-owned replacement/remediation sessions, and monitor Ready completion form a covered episode. Supplied actor messages show launch/approval or bounded automatic remediation prompts, with no corrective operator takeover before Ready. Negative rests on this recovered execution and actor coverage, not on merge or an absent rescue flag.",
+      "independentStartAt": "2026-11-05T19:05:42Z",
+      "independentEndAt": "2026-11-06T15:13:40+00:00",
+      "scoringEligibility": {
+        "eligible": "yes",
+        "reason": "Authenticated coding stream reaches tool 20 after coding start and before the documented first endpoint (or before either conflicting rescue timestamp). Duplicate semantic/transport streams count as one execution.",
+        "call20At": "2026-11-05T19:07:55.427000+00:00",
+        "streamSha256": "51ad950013cef6bc0736321f2eb4c9ef98e03774c2612745f52e6a31b51f3227"
+      },
+      "evidence": [
+        {
+          "sha256": "533b67912664d7339b933b6bc7b962ae3f4c39326341781fb26b156639d894a3",
+          "eventAt": "2026-11-05T19:05:42Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "533b67912664d7339b933b6bc7b962ae3f4c39326341781fb26b156639d894a3",
+          "eventAt": "2026-11-05T20:49:04.311Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "d35628a25e1fbbb7c417f82d6ff3686a27a3d99876d178da0d21bcadd6d5eca5",
+          "eventAt": "2026-11-06T15:13:40+00:00",
+          "meaning": "Monitor Ready completion boundary, corroborated by subsequent archived ready_complete payload."
+        },
+        {
+          "sha256": "51ad950013cef6bc0736321f2eb4c9ef98e03774c2612745f52e6a31b51f3227",
+          "eventAt": "2026-11-05T19:07:55.427000+00:00",
+          "meaning": "Coding execution stream; 20th call is within this episode."
+        },
+        {
+          "sha256": "e4f23b0c673a4877a00e719a5870259cd986bf03554be5b7491004d81e95f16c",
+          "eventAt": "2026-11-05T21:02:39.000Z",
+          "meaning": "Registered automatic ready-remediation owner; human-origin typed template in transcript is a workflow launch, not independent rescue evidence."
+        },
+        {
+          "sha256": "e4f23b0c673a4877a00e719a5870259cd986bf03554be5b7491004d81e95f16c",
+          "eventAt": "2026-11-05T21:14:41.000Z",
+          "meaning": "Registered automatic ready-remediation owner; human-origin typed template in transcript is a workflow launch, not independent rescue evidence."
+        },
+        {
+          "sha256": "51ad950013cef6bc0736321f2eb4c9ef98e03774c2612745f52e6a31b51f3227",
+          "eventAt": "2026-11-05T19:07:55.427000+00:00",
+          "meaning": "Tool-20 scoring boundary precedes the outcome endpoint."
+        }
+      ],
+      "conflicts": [
+        "A nested stale review artifact predates the coding launch and names HOK-3156/PR1641; rejected as evidence for this run.",
+        "Terminal history includes sess/HOK-2542 test events; rejected as unrelated. First Ready completion comes from monitor payload timestamp; ready-result finishedAt is later merge time."
+      ]
+    },
+    {
+      "caseId": "87686b72f1ba",
+      "repo": "wavemill",
+      "task": "HOK-3449",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "unknown",
+      "independentLabel": "negative",
+      "changedFromFirstPass": true,
+      "changedFromVerification": true,
+      "postReviewWorkingLabel": "negative",
+      "clarificationDisposition": {
+        "determinateNegativeDefensible": true,
+        "negativeRemainsProposalPendingAdjudication": false,
+        "recommendedEvidenceStatus": "negative with stated coverage limits",
+        "condition": "This rests on authenticated stage-session chains and observed actor messages, not a claim that every possible external filesystem mutation was independently audited."
+      },
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Coding and review execution, controller-owned replacement/remediation sessions, and monitor Ready completion form a covered episode. Supplied actor messages show launch/approval or bounded automatic remediation prompts, with no corrective operator takeover before Ready. Negative rests on this recovered execution and actor coverage, not on merge or an absent rescue flag.",
+      "independentStartAt": "2026-11-11T17:37:58Z",
+      "independentEndAt": "2026-11-11T21:57:39Z",
+      "scoringEligibility": {
+        "eligible": "yes",
+        "reason": "Authenticated coding stream reaches tool 20 after coding start and before the documented first endpoint (or before either conflicting rescue timestamp). Duplicate semantic/transport streams count as one execution.",
+        "call20At": "2026-11-11T17:38:40.737000+00:00",
+        "streamSha256": "a0ae8ce8d61d5dae431ca800e896a075c115666536c2fd3556a5544fca53436c"
+      },
+      "evidence": [
+        {
+          "sha256": "dc929abe80ff997c775135f925f284b64daa1daddf8fb66a678cf9f74c2e6169",
+          "eventAt": "2026-11-11T17:37:58Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "dc929abe80ff997c775135f925f284b64daa1daddf8fb66a678cf9f74c2e6169",
+          "eventAt": "2026-11-11T20:57:32.102Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "afc0a582112869ffa383a2a2f2bfe73e7ff99c3b64eee7efc14435cf68d6dda5",
+          "eventAt": "2026-11-11T21:57:39Z",
+          "meaning": "Monitor Ready completion boundary, corroborated by subsequent archived ready_complete payload."
+        },
+        {
+          "sha256": "a0ae8ce8d61d5dae431ca800e896a075c115666536c2fd3556a5544fca53436c",
+          "eventAt": "2026-11-11T17:38:40.737000+00:00",
+          "meaning": "Coding execution stream; 20th call is within this episode."
+        },
+        {
+          "sha256": "3c970e8669b229e1118d22e9e33887aad2d7b67f42ccd488e0e7e8bbbeacd7a6",
+          "eventAt": "2026-11-11T21:20:00.000Z",
+          "meaning": "Registered automatic ready-remediation owner; human-origin typed template in transcript is a workflow launch, not independent rescue evidence."
+        },
+        {
+          "sha256": "3c970e8669b229e1118d22e9e33887aad2d7b67f42ccd488e0e7e8bbbeacd7a6",
+          "eventAt": "2026-11-11T21:29:05.000Z",
+          "meaning": "Registered automatic ready-remediation owner; human-origin typed template in transcript is a workflow launch, not independent rescue evidence."
+        },
+        {
+          "sha256": "a0ae8ce8d61d5dae431ca800e896a075c115666536c2fd3556a5544fca53436c",
+          "eventAt": "2026-11-11T17:38:40.737000+00:00",
+          "meaning": "Tool-20 scoring boundary precedes the outcome endpoint."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "da1765ababb8",
+      "repo": "wavemill",
+      "task": "HOK-2889_c",
+      "firstPassVerbatim": "positive-provisional",
+      "firstPassComparable": "positive",
+      "sameAgentVerification": "positive",
+      "independentLabel": "positive",
+      "changedFromFirstPass": false,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "positive",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Review iteration 1 returned not_ready with 4 blockers that were all review-scope false positives: no .review-scope-baseline.json existed and the auto-expanded packet's declared scope resolved to prose fragments and bare basenames, so the guard fell back to git-derived scope and flagged the task's own implementation files. An operator wrote the plan-derived baseline and relaunched review. This corrective intervention ends the autonomous episode; subsequent assisted success is immaterial.",
+      "independentStartAt": "2026-08-27T12:54:22Z",
+      "independentEndAt": "2026-08-27T15:59:51.525Z",
+      "scoringEligibility": {
+        "eligible": "yes",
+        "reason": "Native header explicitly names challenger coding session; tool 20 follows coding start and precedes direct review-scope rescue.",
+        "call20At": "2026-08-27T12:56:10.164000+00:00",
+        "streamSha256": "060f76b4a7bee27c814948d610d4e3c5c2bab4e62590f88cd7ab84f51f11894f"
+      },
+      "evidence": [
+        {
+          "sha256": "89704a75b6c8689af48b7c50c973980a9f837d101d93226d46c10730ecc1ae81",
+          "eventAt": "2026-08-27T12:54:22Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "89704a75b6c8689af48b7c50c973980a9f837d101d93226d46c10730ecc1ae81",
+          "eventAt": "2026-08-27T13:08:27.707Z",
+          "meaning": "Recorded coding status completed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "63854247e96018fb1d163d574668432a4872ed726bb3198f691ddbabdceb8207",
+          "eventAt": "2026-08-27T15:59:51.525Z",
+          "meaning": "Review iteration 1 returned not_ready with 4 blockers that were all review-scope false positives: no .review-scope-baseline.json existed and the auto-expanded packet's declared scope resolved to prose fragments and bare basenames, so the guard fell back to git-derived scope and flagged the task's own implementation files. An operator wrote the plan-derived baseline and relaunched review."
+        },
+        {
+          "sha256": "060f76b4a7bee27c814948d610d4e3c5c2bab4e62590f88cd7ab84f51f11894f",
+          "eventAt": "2026-08-27T12:56:10.164000+00:00",
+          "meaning": "Tool-20 scoring boundary precedes the outcome endpoint."
+        },
+        {
+          "sha256": "060f76b4a7bee27c814948d610d4e3c5c2bab4e62590f88cd7ab84f51f11894f",
+          "eventAt": "2026-08-27T12:56:10.164000+00:00",
+          "meaning": "Authenticated challenger coding tool 20 before rescue."
+        }
+      ],
+      "conflicts": []
+    },
+    {
+      "caseId": "c71af2567ca6",
+      "repo": "wavemill",
+      "task": "HOK-3339_c",
+      "firstPassVerbatim": "unknown",
+      "firstPassComparable": "unknown",
+      "sameAgentVerification": "positive",
+      "independentLabel": "positive",
+      "changedFromFirstPass": true,
+      "changedFromVerification": false,
+      "postReviewWorkingLabel": "positive",
+      "clarificationDisposition": {},
+      "adjudicatedGoldLabel": null,
+      "independentReason": "Coding handoff left 1 uncommitted path(s) after the agent exited; dirty-handoff relaunch exhausted after 1 attempt(s) at head b973721054b244d782901abbe6c331e87a81849f: shared/lib/queue-events.test.ts Direct arm abortion records failure-driven termination before any valid Ready. Automatic retries are internal to this episode.",
+      "independentStartAt": "2026-11-02T19:11:17Z",
+      "independentEndAt": "2026-11-02T21:18:29Z",
+      "scoringEligibility": {
+        "eligible": "yes",
+        "reason": "Authenticated coding stream reaches tool 20 after coding start and before the documented first endpoint (or before either conflicting rescue timestamp). Duplicate semantic/transport streams count as one execution.",
+        "call20At": "2026-11-02T19:13:44.169000+00:00",
+        "streamSha256": "d9741cae0f92d228f5fc0c21e94deb6dc75530bee259a96cbbf2402ed01bed1f"
+      },
+      "evidence": [
+        {
+          "sha256": "505e26fe380178d017bbe9f7d21c866f79b043edc751bc15a616b48c2e9394d3",
+          "eventAt": "2026-11-02T19:11:17Z",
+          "meaning": "Direct coding-stage start; task-level artifact may retain history across retries."
+        },
+        {
+          "sha256": "505e26fe380178d017bbe9f7d21c866f79b043edc751bc15a616b48c2e9394d3",
+          "eventAt": "2026-11-02T21:18:29.733Z",
+          "meaning": "Recorded coding status failed; coding completion alone is not the declared Ready endpoint."
+        },
+        {
+          "sha256": "fdf073fe3c6d844871d0b88de69d57ece91c31f8533024f51b373e22be5ccf77",
+          "eventAt": "2026-11-02T21:18:29Z",
+          "meaning": "terminal_stage_failure:coding-dirty-handoff: Coding handoff left 1 uncommitted path(s) after the agent exited; dirty-handoff relaunch exhausted after 1 attempt(s) at head b973721054b244d782901abbe6c331e87a81849f: shared/lib/queue-events.test.ts"
+        },
+        {
+          "sha256": "d9741cae0f92d228f5fc0c21e94deb6dc75530bee259a96cbbf2402ed01bed1f",
+          "eventAt": "2026-11-02T19:13:44.169000+00:00",
+          "meaning": "Tool-20 scoring boundary precedes the outcome endpoint."
+        }
+      ],
+      "conflicts": []
+    }
+  ]
+}

@@ -297,5 +297,6 @@ WAVEMILL_WINDOW_MILL  # plumbing: internal mill variable (HOK-3235 baseline seed
 WAVEMILL_WINDOW_RECREATE_MAX_ATTEMPTS  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_WINDOW_TITLE_PR_TTL  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_WORKTREE  # plumbing: internal mill variable (HOK-3235 baseline seed)
+WAVEMILL_WORKFLOW_DECISIONS_FILE  # plumbing: workflow classifier decision record path (HOK-3480)
 WAVEMILL_WORKTREE_DEPS_FAST_PATH  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_WT_DIR  # plumbing: internal mill variable (HOK-3235 baseline seed)

@@ -25,6 +25,7 @@ To add a tool, add a row. A tool that the mill, a script, a prompt or another do
 | `tools/model-launchability-doctor.ts` | Shows which models each stage can launch, and why the others are blocked | No |
 | `tools/report-guard-fires.ts` | Counts how often each preflight guard failed across recorded CI runs (`preflight-guards` artifacts); use before retiring or merging a guard | No |
 | `tools/check-parent-monitor-drift.ts` | Lists shell functions duplicated between `wavemill-mill.sh` and `wavemill-monitor.sh` | No |
+| `tools/check-declared-scope.ts` | Verifies a task packet declares its `## Files to Modify` section before the review scope guard can decide in-scope vs out-of-scope files | No |
 | `tools/audit-provider-endpoints.ts` | Ranks qualification opportunities from deduplicated stored SDK summaries and captured catalogs; no model calls | Writes a new JSON report |
 | `tools/native-agent-qualify-endpoints.ts` | Preregisters and optionally runs bounded fixed-model endpoint qualification; fallback disabled, isolated evidence store | Writes plan/catalog/report; `--live` calls a model (costs money) |
 | `tools/replay-native-request.ts` | Resends a captured native model request through the same transport and prints the reply shape | Calls a model (costs money) |

@@ -138,6 +138,12 @@ FEATURE_DIR="$WT/features/$SLUG"
 BASE_BRANCH="${FAKE_AGENT_BASE_BRANCH:-${WAVEMILL_BASE_BRANCH:-main}}"
 mkdir -p "$FEATURE_DIR"
 
+# Capture journey-specific launch evidence before the simulated startup delay.
+launch_script="${FAKE_AGENT_SCRIPT_DIR:-}/$WAVEMILL_PHASE-launch"
+if [[ -n "${FAKE_AGENT_SCRIPT_DIR:-}" && -f "$launch_script" ]]; then
+  # shellcheck disable=SC1090
+  source "$launch_script"
+fi
 record_fake_session "$@"
 
 # Scripted phases that edit the gh fake's state take its lock through this.

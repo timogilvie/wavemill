@@ -371,14 +371,6 @@
           "additionalProperties": true,
           "description": "Startup rehydration eligibility stamp. startup-terminal-preflight.sh / fresh-launch reconciliation."
         },
-        "retryFailure": {
-          "type": "string",
-          "description": "Bounded-retry terminal reason. Monitor."
-        },
-        "retryFailureDetail": {
-          "type": "string",
-          "description": "Bounded-retry terminal detail. Monitor."
-        },
         "reviewMode": {
           "type": "string",
           "description": "Review mode. save_task_state."

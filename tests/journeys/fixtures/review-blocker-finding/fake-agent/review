@@ -1,0 +1,42 @@
+# shellcheck shell=bash
+# Fake reviewer for the review-blocker-finding journey (HOK-3547).
+#
+# Review 1: the HOK-3537 shape — not_ready with one blocker, recorded as a
+# count only (no typed findings, no review-changes findings hand-off).
+# Review 2: a second judge returns ready without saying what happened to that
+# blocker; the ready gate must refuse it.
+# Review 3: accounts for every obligation in the ledger and passes.
+count_file="$FEATURE_DIR/.journey-review-count"
+count=$(( $(cat "$count_file" 2>/dev/null || echo 0) + 1 ))
+printf '%s\n' "$count" > "$count_file"
+obligations="$(jq -c '[.obligations[]?.id]' "$FEATURE_DIR/.review-blocker-obligations.json" 2>/dev/null || echo '[]')"
+printf '%s review-launch issue=%s n=%s obligations=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$count" "$obligations" >> "$FAKE_AGENT_LOG"
+
+head_sha="$(git rev-parse HEAD)"
+case "$count" in
+  1)
+    artifacts="$(jq -cn --arg head "$head_sha" \
+      '{type:"review",prTitle:"journey",prBody:"## Summary\n- journey",exitCode:1,verdict:"not_ready",iterations:2,blockerCount:1,warningCount:0,reviewHeadSha:$head}')"
+    run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed \
+      --notes "Review recorded; the journey does not cover the reaped-row case" --artifacts "$artifacts"
+    ;;
+  2)
+    artifacts="$(jq -cn --arg head "$head_sha" \
+      '{type:"review",prTitle:"journey",prBody:"## Summary\n- journey",exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:1,reviewHeadSha:$head}')"
+    run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed \
+      --notes "Review recorded; ready" --artifacts "$artifacts"
+    ;;
+  *)
+    resolutions="$(jq -c '[.obligations[]? | {id, status:"fixed", evidence:"journey-output.txt now records the remediation line; verified with cat"}]' \
+      "$FEATURE_DIR/.review-blocker-obligations.json" 2>/dev/null || echo '[]')"
+    branch="$(git rev-parse --abbrev-ref HEAD)"
+    git push -q -u origin "$branch"
+    pr_url="$(gh pr create --base "$BASE_BRANCH" --head "$branch" --label wavemill \
+      --title "$WAVEMILL_ISSUE: journey change" \
+      --body "$(printf '## Summary\n- journey\n\n## Self-review\nready\n\n<!-- wavemill-meta\ntask: %s\n-->\n' "$WAVEMILL_ISSUE")")"
+    pr_number="${pr_url##*/}"
+    artifacts="$(jq -cn --argjson pr "$pr_number" --arg head "$head_sha" --argjson resolutions "$resolutions" \
+      '{type:"review",prNumber:$pr,exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:0,reviewHeadSha:$head,blockerResolutions:$resolutions}')"
+    run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed --notes "PR #$pr_number created" --artifacts "$artifacts"
+    ;;
+esac
