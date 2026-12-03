@@ -101,9 +101,10 @@ tmux() {
   fi
   case "${1:-}" in
     has-session)
-      [[ "$TMUX_HAS_SESSION" == "1" ]]
+      [[ "${3:-}" == "=collide" && "$TMUX_HAS_SESSION" == "1" ]]
       ;;
     show-environment)
+      [[ "${3:-}" == "=collide" ]] || return 1
       if [[ -n "${TMUX_EXISTING_REPO:-}" ]]; then
         printf 'REPO_DIR=%s\n' "$TMUX_EXISTING_REPO"
       else
@@ -139,8 +140,9 @@ fi
 assert_contains "mismatch mentions session" "$output" "tmux session 'collide'"
 assert_contains "mismatch mentions requested repo" "$output" "Requested repo: /repos/requested"
 assert_contains "mismatch mentions active repo" "$output" "Active repo:    /repos/active"
-assert_contains "mismatch includes attach command" "$output" "tmux attach -t collide"
-assert_contains "mismatch includes kill command" "$output" "tmux kill-session -t collide"
+assert_contains "startup probes its exact session name" "$(cat "$TMUX_LOG")" "has-session -t =collide"
+assert_contains "mismatch includes attach command" "$output" "tmux attach -t =collide"
+assert_contains "mismatch includes kill command" "$output" "tmux kill-session -t =collide"
 assert_contains "mismatch includes override command" "$output" "SESSION=collide-alt wavemill mill"
 assert_not_contains "mismatch does not kill foreign session" "$(cat "$TMUX_LOG")" "kill-session"
 
@@ -168,6 +170,7 @@ unset OPENROUTER_API_KEY DEEPSEEK_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY
 mkdir -p "$REPO_DIR"
 cat > "$REPO_DIR/.env" <<'EOF'
 OPENROUTER_API_KEY=sk-openrouter-from-dotenv
+ANTHROPIC_API_KEY=sk-anthropic-from-dotenv
 EOF
 
 create_tmux_session >/dev/null
@@ -175,7 +178,11 @@ create_tmux_session >/dev/null
 assert_contains \
   "new session exports OPENROUTER_API_KEY from root .env" \
   "$(cat "$TMUX_LOG")" \
-  "set-environment -t collide OPENROUTER_API_KEY sk-openrouter-from-dotenv"
+  "set-environment -t =collide OPENROUTER_API_KEY sk-openrouter-from-dotenv"
+assert_not_contains \
+  "Claude subscription key is not hydrated from root .env" \
+  "$(cat "$TMUX_LOG")" \
+  "sk-anthropic-from-dotenv"
 
 echo "PASS: create_tmux_session rejects foreign sessions and hydrates provider env"
 
@@ -188,7 +195,7 @@ UNAME_S="Darwin"
 create_tmux_session >/dev/null
 wait 2>/dev/null || true
 assert_contains "macOS binds caffeinate to the tmux server pid" "$(cat "$CAFFEINATE_LOG")" "caffeinate -i -s -w 4242"
-assert_contains "server pid resolved from the session" "$(cat "$TMUX_LOG")" "display-message -p -t collide #{pid}"
+assert_contains "server pid resolved from the session" "$(cat "$TMUX_LOG")" "display-message -p -t =collide #{pid}"
 held_lines="$(grep -c 'Holding sleep assertion' "$MILL_LOG" || true)"
 if [[ "$held_lines" != "1" ]]; then
   echo "FAIL: expected exactly one held-assertion log line, got $held_lines"

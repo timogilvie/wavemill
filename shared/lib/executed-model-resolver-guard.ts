@@ -68,6 +68,20 @@ export const EXECUTED_MODEL_RESOLVER_GUARD: GuardSpec = {
       lang: 'ts',
       re: /\bexecutionEvidence\s*:\s*\{\s*(?:status\s*:|\s*$)/,
     },
+    {
+      name: 'submission-trigger-main-stage-resolver',
+      description: 'Hokusai submission projects main stages from the stage result (HOK-3554) — never re-resolve the executed model there.',
+      lang: 'ts',
+      re: /\bresolveStageExecutedModel\b/,
+      scopedPaths: ['shared/lib/hokusai-submission-trigger.ts'],
+    },
+    {
+      name: 'submission-trigger-launch-row-model',
+      description: 'The main-stage model comes from the stage result, never from an ownership row (HOK-3554) — no latestLaunchModel-style fallback.',
+      lang: 'ts',
+      re: /\blatestLaunchModel\b|\brow\.model\b/,
+      scopedPaths: ['shared/lib/hokusai-submission-trigger.ts'],
+    },
   ],
   invariantPaths: [
     // The one resolver and its tests/wrappers.

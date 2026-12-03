@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "hok3548_claude_key_auth",
+  "incidents": [],
+  "initialState": {
+    "task": {
+      "issue": "HOK-FIXTURE-3548",
+      "slug": "incident-claude-key-auth",
+      "phase": "coding",
+      "status": "working"
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "configuration_operator_condition",
+    "rootCauseClass": "agent_interactive_prompt_blocked",
+    "severity": "high",
+    "confidence": "medium",
+    "summary": "Claude CLI selected an inherited environment key; an empty balance stranded coding completion.",
+    "operatorAction": "Remove unintended Anthropic credentials from the Claude CLI environment, or replenish the explicitly selected key account, then resume.",
+    "metadata": { "stage": "coding", "promptSignature": "claude_first_run_api_key" }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "workflow_state",
+          "source": "HOK-3548 task packet",
+          "timestamp": "2026-11-30T00:00:00Z",
+          "redactedData": "Claude custom-key prompt followed by low credit; coding result failed before a newer valid completion marker.",
+          "key": "claude-auth-environment:HOK-FIXTURE-3548"
+        }
+      ]
+    }
+  ],
+  "trailingAbsentCycles": 6,
+  "failure": {
+    "stage": "coding",
+    "failureKind": null,
+    "detail": "Credit balance too low",
+    "survivesRelaunches": "never"
+  },
+  "convergence": { "mustEscalate": true, "maxTickCount": 1, "tickIntervalSeconds": 30 },
+  "journey": "claude-auth-environment-recovery",
+  "expected": {
+    "category": "configuration_operator_condition",
+    "rootCauseClass": "agent_interactive_prompt_blocked",
+    "occurrenceCount": 1,
+    "lifecycleWhilePresent": "observed",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "not re-observed",
+    "recurrences": 0
+  },
+  "source": {
+    "category": "configuration_operator_condition",
+    "rootCauseClass": "agent_interactive_prompt_blocked",
+    "severity": "high",
+    "confidence": "medium",
+    "recordedLifecycle": "active",
+    "recordedResolution": null,
+    "occurrenceCount": 1,
+    "firstObservedAt": "2026-11-30T00:00:00Z",
+    "lastObservedAt": "2026-11-30T00:00:00Z",
+    "stateSnapshot": null,
+    "convertedBy": "HOK-3548 task packet",
+    "observationsTruncated": false
+  }
+}

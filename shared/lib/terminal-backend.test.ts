@@ -39,6 +39,7 @@ import {
   termSetTitle,
   termSplit,
   termWindowHandle,
+  termWindowPresent,
   tmuxArgv,
   type TerminalExecResult,
 } from './terminal-backend.ts';
@@ -99,14 +100,14 @@ describe('tmuxArgv', () => {
     ['new-session', { op: 'new-session', session: 'wm', window: 'control', cwd: '/repo', command: ['bash', '-l'] },
       ['new-session', '-d', '-s', 'wm', '-n', 'control', '-c', '/repo', 'bash', '-l']],
     ['new-window', { op: 'new-window', session: 'wm', name: 'HOK-1-x', cwd: '/wt', printHandle: true, command: ['claude'] },
-      ['new-window', '-d', '-t', 'wm', '-n', 'HOK-1-x', '-c', '/wt', '-P', '-F', '#{window_id}', 'claude']],
+      ['new-window', '-d', '-t', '=wm', '-n', 'HOK-1-x', '-c', '/wt', '-P', '-F', '#{window_id}', 'claude']],
     ['split', { op: 'split', target: 'wm:0', direction: 'horizontal', full: true, percent: 30, cwd: '/wt', printHandle: true, command: ['bash'] },
       ['split-window', '-t', 'wm:0', '-h', '-f', '-p', '30', '-c', '/wt', '-P', '-F', '#{pane_id}', 'bash']],
     ['list-sessions', { op: 'list-sessions' }, ['list-sessions', '-F', '#{session_name}']],
-    ['list-windows', { op: 'list-windows', session: 'wm' }, ['list-windows', '-t', 'wm', '-F', '#{window_id}|#{window_name}']],
+    ['list-windows', { op: 'list-windows', session: 'wm' }, ['list-windows', '-t', '=wm', '-F', '#{window_id}|#{window_name}']],
     ['list-panes all', { op: 'list-panes' }, ['list-panes', '-a', '-F', PANE_ROW_FORMAT]],
     ['list-panes target', { op: 'list-panes', target: '@3' }, ['list-panes', '-t', '@3', '-F', PANE_ROW_FORMAT]],
-    ['kill-session', { op: 'kill-session', session: 'wm' }, ['kill-session', '-t', 'wm']],
+    ['kill-session', { op: 'kill-session', session: 'wm' }, ['kill-session', '-t', '=wm']],
     ['kill-window', { op: 'kill-window', target: '@3' }, ['kill-window', '-t', '@3']],
     ['kill-pane', { op: 'kill-pane', target: '%7' }, ['kill-pane', '-t', '%7']],
     ['respawn', { op: 'respawn', target: '@3', kill: true, cwd: '/wt', command: ['claude'] },
@@ -119,12 +120,12 @@ describe('tmuxArgv', () => {
     ['capture history', { op: 'capture', target: '@3', lines: 200 }, ['capture-pane', '-p', '-t', '@3', '-S', '-200']],
     ['send-text', { op: 'send-text', target: '@3', text: 'echo hi' }, ['send-keys', '-t', '@3', '-l', '--', 'echo hi']],
     ['send-key', { op: 'send-key', target: '@3', keys: ['C-c', 'Enter'] }, ['send-keys', '-t', '@3', 'C-c', 'Enter']],
-    ['attach', { op: 'attach', session: 'wm' }, ['attach', '-t', 'wm']],
+    ['attach', { op: 'attach', session: 'wm' }, ['attach', '-t', '=wm']],
     ['refresh-client', { op: 'refresh-client' }, ['refresh-client', '-S']],
     ['set-title', { op: 'set-title', target: '@3', title: 'HOK-1' }, ['select-pane', '-t', '@3', '-T', 'HOK-1']],
-    ['session-env-get all', { op: 'session-env-get', session: 'wm' }, ['show-environment', '-t', 'wm']],
-    ['session-env-get name', { op: 'session-env-get', session: 'wm', name: 'X' }, ['show-environment', '-t', 'wm', 'X']],
-    ['session-env-set', { op: 'session-env-set', session: 'wm', name: 'X', value: '1' }, ['set-environment', '-t', 'wm', 'X', '1']],
+    ['session-env-get all', { op: 'session-env-get', session: 'wm' }, ['show-environment', '-t', '=wm']],
+    ['session-env-get name', { op: 'session-env-get', session: 'wm', name: 'X' }, ['show-environment', '-t', '=wm', 'X']],
+    ['session-env-set', { op: 'session-env-set', session: 'wm', name: 'X', value: '1' }, ['set-environment', '-t', '=wm', 'X', '1']],
   ];
   for (const [name, operation, expected] of cases) {
     test(name, () => assert.deepEqual(tmuxArgv(operation), expected));
@@ -158,7 +159,7 @@ describe('operations issue the pinned argv and parse output', () => {
   test('host operations', () => {
     let calls = record({ ok: true, stdout: '@12\n' });
     assert.equal(termNewWindow('wm', 'HOK-1-x', { cwd: '/wt' }), '@12');
-    assert.deepEqual(calls, [['new-window', '-d', '-t', 'wm', '-n', 'HOK-1-x', '-c', '/wt', '-P', '-F', '#{window_id}']]);
+    assert.deepEqual(calls, [['new-window', '-d', '-t', '=wm', '-n', 'HOK-1-x', '-c', '/wt', '-P', '-F', '#{window_id}']]);
 
     calls = record({ ok: true, stdout: '%4\n' });
     assert.equal(termSplit('wm:0', { direction: 'vertical' }), '%4');
@@ -172,7 +173,7 @@ describe('operations issue the pinned argv and parse output', () => {
     assert.equal(termRespawn('@3', { kill: true }), true);
     assert.deepEqual(calls, [
       ['new-session', '-d', '-s', 'wm'],
-      ['kill-session', '-t', 'wm'],
+      ['kill-session', '-t', '=wm'],
       ['kill-window', '-t', '@3'],
       ['kill-pane', '-t', '%7'],
       ['respawn-pane', '-k', '-t', '@3'],
@@ -187,9 +188,15 @@ describe('operations issue the pinned argv and parse output', () => {
       { handle: '@2', name: 'HOK-1 · slug' },
     ]);
 
+    record({ ok: true, stdout: '@1|control\n@2|HOK-1 · slug\n' });
+    assert.equal(termWindowPresent('wm', '@2'), true);
+    assert.equal(termWindowPresent('wm', '@3'), false);
+    record({ ok: false, stdout: '' });
+    assert.equal(termWindowPresent('wm', '@3'), null);
+
     calls = record({ ok: true, stdout: 'wm\t1\t0\tHOK-1\t1\t4242\tclaude\tcoding\n' });
     assert.deepEqual(termListPanes(), [{
-      handle: 'wm:1.0',
+      handle: '=wm:1.0',
       session: 'wm',
       windowIndex: '1',
       paneIndex: '0',
@@ -208,8 +215,9 @@ describe('operations issue the pinned argv and parse output', () => {
   });
 
   test('handles are built by the seam, never by callers', () => {
-    assert.equal(termPaneHandle('wm', '1', '0'), 'wm:1.0');
-    assert.equal(termWindowHandle('wm', '1'), 'wm:1');
+    assert.equal(termPaneHandle('wm', '1', '0'), '=wm:1.0');
+    assert.equal(termWindowHandle('wm', '1'), '=wm:1');
+    assert.equal(termWindowHandle('wm', 'wm:1'), '=wm:1');
     assert.equal(termWindowHandle('wm', '@42'), '@42');
     assert.equal(termWindowHandle('wm', 'other:2'), 'other:2');
     assert.equal(termWindowHandle('wm', ''), null);
@@ -280,7 +288,7 @@ describe('operations issue the pinned argv and parse output', () => {
   test('session-env', () => {
     let calls = record({ ok: true, stdout: 'A=1\n-B\nC=x=y\nnoise\n' });
     assert.deepEqual(termSessionEnv('wm'), { A: '1', C: 'x=y' });
-    assert.deepEqual(calls, [['show-environment', '-t', 'wm']]);
+    assert.deepEqual(calls, [['show-environment', '-t', '=wm']]);
 
     record({ ok: true, stdout: 'WAVEMILL_DASHBOARD_PID=123\n' });
     assert.equal(termSessionEnvGet('wm', 'WAVEMILL_DASHBOARD_PID'), '123');
@@ -289,7 +297,7 @@ describe('operations issue the pinned argv and parse output', () => {
 
     calls = record();
     assert.equal(termSessionEnvSet('wm', 'WAVEMILL_DASHBOARD_PID', '123'), true);
-    assert.deepEqual(calls, [['set-environment', '-t', 'wm', 'WAVEMILL_DASHBOARD_PID', '123']]);
+    assert.deepEqual(calls, [['set-environment', '-t', '=wm', 'WAVEMILL_DASHBOARD_PID', '123']]);
   });
 
   test('timeouts are forwarded to the backend', () => {

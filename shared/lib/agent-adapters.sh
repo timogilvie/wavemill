@@ -1375,7 +1375,7 @@ agent_check_auth() {
         return 0
       fi
       # Use 'claude auth status' which exits 0 when logged in
-      if ! claude auth status >/dev/null 2>&1; then
+      if ! env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN claude auth status >/dev/null 2>&1; then
         echo "Error: Claude authentication required. Run: claude auth login" >&2
         agent_auth_cache_set "$cache_key" 1
         return 1
@@ -2440,7 +2440,7 @@ fi
 $(agent_deepseek_gh_wrapper_snippet "$deepseek_state_dir")
 eval "\$env_block"
 $(agent_claude_isolated_home_seed_snippet)
-$(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "${resolved_model:-$model}" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}")
+$(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "${resolved_model:-$model}" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" explicit-key)
 cat '$instr_file' | claude${effective_model_flag} --session-id "\$WM_SESSION_REF" --dangerously-skip-permissions
 echo "[wavemill] Agent exited (\$?)"
 LAUNCHEOF
@@ -2503,7 +2503,7 @@ export ANTHROPIC_DEFAULT_HAIKU_MODEL='$model'
 export CLAUDE_CODE_SUBAGENT_MODEL='$model'
 export CLAUDE_CODE_EFFORT_LEVEL='${effort_level:-medium}'
 $(agent_claude_isolated_home_seed_snippet)
-$(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "$model" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}")
+$(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "$model" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" explicit-key)
 cat '$instr_file' | claude${model_flag} --session-id "\$WM_SESSION_REF" --dangerously-skip-permissions
 echo "[wavemill] Agent exited (\$?)"
 LAUNCHEOF
@@ -2520,8 +2520,8 @@ export WAVEMILL_ISSUE='$issue'
 export WAVEMILL_DASHBOARD_PID='$dashboard_pid'
 export WAVEMILL_PHASE='$phase_env'
 export WAVEMILL_RESOLVED_MODEL='$model'
-$(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "$model" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}")
-cat '$instr_file' | claude${model_flag} --session-id "\$WM_SESSION_REF" --dangerously-skip-permissions
+$(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "$model" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" subscription)
+cat '$instr_file' | env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN claude${model_flag} --session-id "\$WM_SESSION_REF" --dangerously-skip-permissions
 echo "[wavemill] Agent exited (\$?)"
 LAUNCHEOF
         chmod +x "$launcher"
@@ -2660,7 +2660,7 @@ agent_resume_after_error() {
         if claude --help 2>/dev/null | grep -q -- '--resume'; then
           # Shell command to an idle shell, not an agent TUI message. See
           # plan audit #3 in HOK-2765 — pre-existing behavior, left as-is.
-          tmux send-keys -t "$target" "claude --resume" C-m
+          tmux send-keys -t "$target" "env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN claude --resume" C-m
         else
           _agent_resume_send_confirmed "$target" "$resume_prompt" "$issue" "$session" || return 1
         fi
@@ -2976,7 +2976,7 @@ fi
 $(agent_deepseek_gh_wrapper_snippet "$deepseek_state_dir")
 eval "\$env_block"
 $(agent_claude_isolated_home_seed_snippet)
-$(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "${resolved_model:-$model}" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}")
+$(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "${resolved_model:-$model}" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" explicit-key)
 claude${effective_model_flag}${agent_flags} --session-id "\$WM_SESSION_REF" --dangerously-skip-permissions "\$(cat '$prompt_file')"
       echo "[wavemill] Agent exited (\$?)"
 LAUNCHEOF
@@ -3031,7 +3031,7 @@ export ANTHROPIC_DEFAULT_HAIKU_MODEL='$model'
 export CLAUDE_CODE_SUBAGENT_MODEL='$model'
 export CLAUDE_CODE_EFFORT_LEVEL='${effort_level:-medium}'
 $(agent_claude_isolated_home_seed_snippet)
-$(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "$model" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}")
+$(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "$model" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" explicit-key)
 claude${model_flag}${agent_flags} --session-id "\$WM_SESSION_REF" --dangerously-skip-permissions "\$(cat '$prompt_file')"
 echo "[wavemill] Agent exited (\$?)"
 LAUNCHEOF
@@ -3046,8 +3046,8 @@ export WAVEMILL_RESOLVED_MODEL='$model'
 if [[ -n '$issue' ]]; then
   printf '%s\n' "working" > "/tmp/${session}-${issue}-status.txt"
 fi
-$(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "$model" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}")
-claude${model_flag}${agent_flags} --session-id "\$WM_SESSION_REF" --dangerously-skip-permissions "\$(cat '$prompt_file')"
+$(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "$model" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" subscription)
+env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN claude${model_flag}${agent_flags} --session-id "\$WM_SESSION_REF" --dangerously-skip-permissions "\$(cat '$prompt_file')"
 echo "[wavemill] Agent exited (\$?)"
 LAUNCHEOF
       fi

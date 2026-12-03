@@ -710,6 +710,25 @@ test('HOK-3426: gatherStageTaskProgress scopes the exit fact to the stage and at
       task: { windowId: '@review-dead' } as never,
     });
     assert.equal(dead.agentExited?.source, 'terminal-backend');
+
+    // The old session ended on restart: its exact recorded window is absent,
+    // even though there is no pane left whose dead flag can be read.
+    setTerminalExecForTest({
+      sync(args) {
+        if (args[0] === 'list-windows') return { ok: true, stdout: '@mill|mill\n' };
+        return { ok: false, stdout: '' };
+      },
+      async(args) {
+        return this.sync(args);
+      },
+    });
+    const missing = gatherStageTaskProgress({
+      issue: 'HOK-TEST-3426', session: 'wavemill', worktree: dir, stateDir: dir,
+      stage: 'review', stageResult: null, now,
+      task: { windowId: '@review-gone' } as never,
+    });
+    assert.equal(missing.agentExited?.source, 'terminal-backend',
+      'a known launched stage with an absent exact window is an exit fact');
   } finally {
     setTerminalExecForTest(null);
     rmSync(dir, { recursive: true, force: true });

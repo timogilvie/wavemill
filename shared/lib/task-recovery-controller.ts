@@ -265,6 +265,14 @@ export function decideTaskRecovery(snapshot: RecoverySnapshot): RecoveryDecision
     // A settled agent parked at a recognised blocking prompt is a single
     // operator-decision escalation (the one escalation seam owns it).
     if (disp.kind === 'settled' && disp.blockingPrompt) {
+      const promptFailure = classifyFailure({ stage, failureKind: disp.blockingPrompt.id, detail: disp.blockingPrompt.detail });
+      if (promptFailure.class === 'terminal') {
+        return decision(stage, 'escalate', `agent parked at prompt ${disp.blockingPrompt.id}: ${promptFailure.rationale}`, {
+          failureKind: promptFailure.failureKind,
+          nextAction: promptFailure.nextAction,
+          escalationBasis: { kind: 'policy-terminal', decisionClass: 'terminal' },
+        });
+      }
       return decision(stage, 'escalate', `agent parked at prompt ${disp.blockingPrompt.id}`, {
         escalationBasis: { kind: 'operator-decision', code: 'stage-blocking-prompt' },
       });

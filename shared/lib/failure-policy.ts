@@ -165,6 +165,12 @@ export const TERMINAL_ALLOWLIST: readonly TerminalCause[] = Object.freeze([
     testRef: 'failure-policy.test.ts:terminal:provider-config-error',
   },
   {
+    code: 'claude-auth-environment-error',
+    reason: 'Claude CLI selected an environment key that needs approval or has no credit; another launch cannot repair the account or authentication source',
+    faultClass: 'harness-fault',
+    testRef: 'failure-policy.test.ts:terminal:claude-auth-environment-error',
+  },
+  {
     code: 'context-window-exceeded',
     reason: 'the prompt exceeds the model context window; the identical relaunch overflows again',
     faultClass: 'harness-fault',
@@ -340,6 +346,7 @@ export function isOperatorDecisionCode(code: string | null | undefined): boolean
 
 /** Legacy spellings that resolve to one canonical kind before policy lookup. */
 const KIND_ALIASES: Readonly<Record<string, string>> = {
+  claude_first_run_api_key: 'claude-auth-environment-error',
   'invalid-model-id': 'provider-config-error',
   'openrouter-credits-exhausted': 'provider-credit-exhausted',
   'provider-quota-exhausted': 'provider-credit-exhausted',
@@ -420,6 +427,7 @@ const BUDGET_EXHAUSTED_HANDOFF_REASON = 'budget_exhausted';
  * BEFORE provider detection. Order matters: the most specific shapes first.
  */
 const NATIVE_PRE_PROVIDER_SIGNATURES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/detected a custom api key in your environment|do you want to use this api key|credit balance (?:is )?too low|your account does not have enough credits/, 'claude-auth-environment-error'],
   // HOK-3362: our own budget-stop detail (`describeBudgetExhaustion`) and the
   // pre-HOK-3362 planning notes. Checked first so a budget is never read as a
   // provider timeout.
@@ -561,6 +569,7 @@ function excerpt(text: string, maxChars = 4000): string {
 // ── Next actions ────────────────────────────────────────────────────────────
 
 const NEXT_ACTIONS: Readonly<Record<string, string>> = {
+  'claude-auth-environment-error': 'remove unintended Anthropic credentials from the Claude CLI environment or replenish the explicitly selected key account, then resume the stage',
   recovery_contract_unavailable: 'inspect the saved route and validator reason; use wavemill reroute for an audited replacement, then resume',
   'context-exhausted': 'session compacted to the floor and still overflowed; re-launch on a larger-context model or split the task',
   'context-window-exceeded': 'relaunch with compressed context or a larger-context model; the prompt exceeded the model context window',
