@@ -37,7 +37,7 @@ export const SESSION_OWNERSHIP_GUARD: GuardSpec = {
       description: 'resolve Codex launch nonces only through the session-ownership reader',
       lang: 'ts',
       re: /\bresolveCodexLaunchNonces\s*\(/,
-      excludePaths: ['shared/lib/codex-rollout-resolver.ts'],
+      excludePaths: ['shared/lib/codex-rollout-resolver.ts', 'shared/lib/session-ownership.ts'],
     },
     {
       name: 'inline-attempt-ref',

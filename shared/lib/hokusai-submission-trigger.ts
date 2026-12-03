@@ -284,9 +284,9 @@ function resolveExecutedModelForStage(input: {
   const resolved = hokusaiSubmissionTriggerDeps.readStageResultSync(input.featureDir, input.stage);
   return {
     executedModel: resolved?.executedModel || resolved?.intendedModel || null,
-    evidenceStatus: resolved?.executedModel ? (resolved.executionEvidence?.status ?? 'missing') : 'missing',
+    evidenceStatus: resolved?.executedModel ? (resolved?.executionEvidence?.status ?? 'missing') : 'missing',
     evidenceSource: resolved?.executedModel
-      ? (resolved.executionEvidence?.source ?? 'unknown') as ResolvedStageModel['evidenceSource']
+      ? (resolved?.executionEvidence?.source ?? 'unknown') as ResolvedStageModel['evidenceSource']
       : 'unknown',
   };
 }
