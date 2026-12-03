@@ -28,5 +28,5 @@ assert_closed_challenger_pr_cleanup() {
   check_contains "closed challenger cleanup reason captured" "$output" "closed without merge"
   check_not_contains "active sibling prevents Linear Done" "$output" "|Done"
   check_not_contains "active sibling prevents Backlog reset" "$output" "|Backlog"
-  check_not_contains "sibling task is not cleaned up" "$output" "655"
+  check_not_contains "sibling task is not cleaned up" "$(sed -n 's/^cleanup_calls=//p' <<< "$output")" "655"
 }

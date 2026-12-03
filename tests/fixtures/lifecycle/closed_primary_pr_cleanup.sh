@@ -29,5 +29,5 @@ assert_closed_primary_pr_cleanup() {
   check_contains "closed primary cleanup reason captured" "$output" "closed without merge"
   check_not_contains "open sibling prevents Linear Done" "$output" "|Done"
   check_not_contains "open sibling prevents Backlog reset" "$output" "|Backlog"
-  check_not_contains "sibling task is not cleaned up" "$output" "1368"
+  check_not_contains "sibling task is not cleaned up" "$(sed -n 's/^cleanup_calls=//p' <<< "$output")" "1368"
 }
