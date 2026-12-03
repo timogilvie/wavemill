@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+# Fixture provenance: hand-authored HOK-3561 production-incident replay.
 # First launch reproduces the interrupted no-PR review.  The command-driven
 # second launch records the normal review result and lets the mill open the PR.
 review_runs_file="$FAKE_ROOT/re-review-runs-$WAVEMILL_ISSUE"

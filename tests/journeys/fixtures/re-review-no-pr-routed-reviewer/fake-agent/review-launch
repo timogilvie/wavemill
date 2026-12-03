@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+# Fixture provenance: hand-authored HOK-3561 production-incident replay.
 # Capture the launch contract separately for each review so the journey can
 # distinguish the manual no-PR re-review from the initial interrupted review.
 model=""
