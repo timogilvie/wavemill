@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { dirname } from 'node:path';
@@ -854,6 +854,25 @@ function routedRecord(overrides: Partial<EvalRecord>, coder: string, reviewer = 
 }
 
 describe('HOK-3415 acceptance: v4 rows from the producer', () => {
+  it('reads live stage results before post-merge cleanup archives them', async () => {
+    const { repoDir, configDir } = makeRepo(true);
+    const worktreePath = makeTempDir('hok3554-live-worktree-');
+    const featureDir = join(worktreePath, 'features', 'journey-output');
+    mkdirSync(featureDir, { recursive: true });
+    const fixture = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'tests', 'fixtures', 'incident-replay', 'real', 'hok3554-executed-model-two-answers');
+    copyFileSync(join(fixture, 'coding-result.json'), join(featureDir, '.coding-result.json'));
+    mock.restoreAll();
+    mock.method(hokusaiSubmissionTriggerDeps, 'drainContributionQueue', async () => ({}));
+
+    const result = await triggerHokusaiSubmission(routedRecord({ id: 'live-before-archive' }, 'gpt-5.4'), {
+      repoDir, configDir, worktreePath, branchName: 'task/journey-output',
+      meteredCost: makeMeteredCost({ model: 'requested-model', harness: 'codex' }),
+    });
+    assert.equal(result.status, 'enqueued', JSON.stringify(result));
+    const coding = queuedRows(repoDir)[0].stage_executions.find((entry: { stage: string }) => entry.stage === 'coding');
+    assert.equal(coding.executed_model, 'gpt-5.4');
+  });
+
   it('reads the incident stage-result artifact instead of the launch model', async () => {
     const { repoDir, configDir } = makeRepo(true);
     const featureDir = makeTempDir('hok3554-stage-result-');

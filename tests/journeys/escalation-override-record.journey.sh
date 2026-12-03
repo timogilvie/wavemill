@@ -123,6 +123,8 @@ journey_assert "queued contribution row carries the escalation override" \
   bash -c 'printf %s "$1" | jq -e "
     [.row.overrides[] | select(.role == \"coder\" and .source == \"escalation\" and .to == \"claude-opus-5-5\")]
     | length == 1" >/dev/null' _ "$(queued_row)"
+journey_assert "queued contribution row carries the coding stage's executed model" \
+  bash -c 'printf %s "$1" | jq -e "[.row.stage_executions[] | select(.stage == \"coding\" and .executed_model == \"claude-opus-5-5\")] | length == 1" >/dev/null' _ "$(queued_row)"
 journey_assert "zero operator touches: no operator override on the record" \
   bash -c 'printf %s "$1" | jq -e "[.routeProvenance.stageRoutes[].overrides[] | select(.source == \"operator\")] | length == 0" >/dev/null' _ "$(eval_record)"
 journey_assert "no operator attention was requested" test "$JOURNEY_SAW_ATTENTION" = "0"

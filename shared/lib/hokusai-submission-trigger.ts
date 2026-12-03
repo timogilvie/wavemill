@@ -48,6 +48,7 @@ import {
   type ExecutedModelEvidenceSource,
 } from './executed-model-resolver.ts';
 import { readStageResultSync, type StageExecutionEvidenceStatus } from './stage-result.ts';
+import { resolveTaskArtifactDirs } from './task-artifact-lookup.ts';
 import {
   groupByExecutionStage,
   groupByHarness,
@@ -473,16 +474,26 @@ function buildComparisonGroup(record: EvalRecord): ComparisonGroupProjection | n
 }
 
 /**
- * Prefer the live state dir recorded in the ownership-file candidates; fall
- * back to the worktree. The repair-stage resolver reads `.session-ownership`
- * and `.ready-result.json` from this directory.
+ * Prefer live stage results while cleanup has not archived them yet, then use
+ * the ownership archive. The repair-stage resolver reads sibling evidence
+ * from the selected directory.
  */
 function resolveFeatureDir(
-  options: Pick<TriggerHokusaiSubmissionOptions, 'repoDir' | 'worktreePath' | 'featureDir'>,
+  options: Pick<TriggerHokusaiSubmissionOptions, 'repoDir' | 'worktreePath' | 'branchName' | 'featureDir'>,
   record: EvalRecord,
   meteredCost: MeteredWorkflowCost | null,
 ): string {
   if (options.featureDir) return options.featureDir;
+  const slug = options.branchName?.replace(/^(task|bug)\//, '');
+  if (slug && record.issueId) {
+    const dirs = resolveTaskArtifactDirs({
+      issueId: evalTaskStateKey(record.issueId, record.challengeSide),
+      slug,
+      worktreeDir: options.worktreePath,
+      repoDir: options.repoDir,
+    });
+    if (dirs.liveFeatureDirs[0]) return dirs.liveFeatureDirs[0];
+  }
   if (meteredCost && record.issueId) {
     const located = hokusaiSubmissionTriggerDeps.locateOwnershipRows({
       repoDir: options.repoDir,
