@@ -700,34 +700,34 @@ setup_control_dashboard() {
   [[ "${DRY_RUN:-false}" == "true" ]] && return 0
   local status_script="$LIB_DIR/wavemill-status.sh"
   local pane_count
-  pane_count=$(tmux list-panes -t "$SESSION:$WAVEMILL_WINDOW_MILL" -F '#{pane_index}' | wc -l | tr -d ' ')
+  pane_count=$(tmux list-panes -t "=$SESSION:$WAVEMILL_WINDOW_MILL" -F '#{pane_index}' | wc -l | tr -d ' ')
   if [[ "$pane_count" -eq 1 ]]; then
     # Split 1: vertical split — top-left (pane 0, 35%) / bottom-left (pane 1, 65%)
-    tmux split-window -t "$SESSION:$WAVEMILL_WINDOW_MILL.0" -v -p 65
+    tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -v -p 65
     # Split 2: full-height horizontal — right pane (pane 2, 50%) spans full window height
-    tmux split-window -t "$SESSION:$WAVEMILL_WINDOW_MILL.0" -h -f -p 50
+    tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -h -f -p 50
   elif [[ "$pane_count" -eq 2 ]]; then
-    tmux split-window -t "$SESSION:$WAVEMILL_WINDOW_MILL.0" -h -f -p 50
+    tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -h -f -p 50
   fi
   # Pane 0 = top-left (monitor, set later in main)
   # Pane 1 = bottom-left (dashboard)
   # Pane 2 = right full-height (status log)
-  tmux respawn-pane -k -t "$SESSION:$WAVEMILL_WINDOW_MILL.1" "'$status_script' '$SESSION' '$WORKTREE_ROOT' '$STATE_FILE'"
+  tmux respawn-pane -k -t "=$SESSION:$WAVEMILL_WINDOW_MILL.1" "'$status_script' '$SESSION' '$WORKTREE_ROOT' '$STATE_FILE'"
 
   WAVEMILL_DASHBOARD_PID=""
   for attempt in {1..10}; do
-    WAVEMILL_DASHBOARD_PID="$(tmux list-panes -t "$SESSION:$WAVEMILL_WINDOW_MILL.1" -F '#{pane_pid}' 2>/dev/null || true)"
+    WAVEMILL_DASHBOARD_PID="$(tmux list-panes -t "=$SESSION:$WAVEMILL_WINDOW_MILL.1" -F '#{pane_pid}' 2>/dev/null || true)"
     [[ -n "$WAVEMILL_DASHBOARD_PID" ]] && break
     sleep 0.1
   done
 
   if [[ -n "${WAVEMILL_DASHBOARD_PID:-}" ]]; then
-    tmux set-environment -t "$SESSION" WAVEMILL_DASHBOARD_PID "$WAVEMILL_DASHBOARD_PID"
+    tmux set-environment -t "=$SESSION" WAVEMILL_DASHBOARD_PID "$WAVEMILL_DASHBOARD_PID"
   fi
-  tmux set-environment -t "$SESSION" WAVEMILL_STATE_FILE "$STATE_FILE" 2>/dev/null || true
+  tmux set-environment -t "=$SESSION" WAVEMILL_STATE_FILE "$STATE_FILE" 2>/dev/null || true
 
-  tmux respawn-pane -k -t "$SESSION:$WAVEMILL_WINDOW_MILL.2" "bash -c \"clear && printf 'Wavemill Status Log\\n\\n' && tail -n 200 -f '$STATUS_LOG_FILE'\""
-  tmux select-pane -t "$SESSION:$WAVEMILL_WINDOW_MILL.0"
+  tmux respawn-pane -k -t "=$SESSION:$WAVEMILL_WINDOW_MILL.2" "bash -c \"clear && printf 'Wavemill Status Log\\n\\n' && tail -n 200 -f '$STATUS_LOG_FILE'\""
+  tmux select-pane -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0"
 }
 
 # Spawns the backstage window for any backstage consumer: tend (integration
@@ -791,7 +791,7 @@ spawn_integration_window() {
     startup_log "Observer: disabled by .observer.enabled=false"
   fi
   WORKTREE_ROOT="${WORKTREE_ROOT:-$REPO_DIR}"
-  if tmux list-windows -t "$SESSION" -F '#{window_name}' 2>/dev/null | grep -Fxq "$WAVEMILL_WINDOW_BACKSTAGE"; then
+  if tmux list-windows -t "=$SESSION" -F '#{window_name}' 2>/dev/null | grep -Fxq "$WAVEMILL_WINDOW_BACKSTAGE"; then
     backstage_exists=true
     startup_log "Backstage window already exists; reconciling panes"
   fi
@@ -802,15 +802,15 @@ spawn_integration_window() {
       tend_result="$(wavemill_reconcile_backstage_service_pane "$SESSION" "$WAVEMILL_WINDOW_BACKSTAGE" "$WAVEMILL_BACKSTAGE_TEND_PANE_TITLE" "$integration_cmd" "reuse" "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE.0" -h -b -p 60 -c "$REPO_DIR" || true)"
       IFS=$'\t' read -r tend_pane tend_action tend_killed <<< "$tend_result"
     else
-      tmux new-window -d -t "$SESSION" -n "$WAVEMILL_WINDOW_BACKSTAGE" -c "$REPO_DIR" "$integration_cmd" >/dev/null
-      tend_pane="$(tmux display-message -p -t "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE.0" '#{pane_id}' 2>/dev/null || true)"
+      tmux new-window -d -t "=$SESSION" -n "$WAVEMILL_WINDOW_BACKSTAGE" -c "$REPO_DIR" "$integration_cmd" >/dev/null
+      tend_pane="$(tmux display-message -p -t "=$SESSION:$WAVEMILL_WINDOW_BACKSTAGE.0" '#{pane_id}' 2>/dev/null || true)"
       tend_action="created"
     fi
   elif [[ "$backstage_exists" != "true" ]]; then
     # Observer-only session: the observer opens the window as its first pane.
     # The reconcile below finds it by title and reuses it.
-    tmux new-window -d -t "$SESSION" -n "$WAVEMILL_WINDOW_BACKSTAGE" -c "$REPO_DIR" "$observer_cmd" >/dev/null
-    observer_pane="$(tmux display-message -p -t "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE.0" '#{pane_id}' 2>/dev/null || true)"
+    tmux new-window -d -t "=$SESSION" -n "$WAVEMILL_WINDOW_BACKSTAGE" -c "$REPO_DIR" "$observer_cmd" >/dev/null
+    observer_pane="$(tmux display-message -p -t "=$SESSION:$WAVEMILL_WINDOW_BACKSTAGE.0" '#{pane_id}' 2>/dev/null || true)"
     [[ -n "$observer_pane" ]] && wavemill_set_tmux_pane_title "$observer_pane" "$WAVEMILL_BACKSTAGE_OBSERVER_PANE_TITLE"
   fi
 
@@ -862,11 +862,11 @@ spawn_integration_window() {
     done < <(wavemill_list_backstage_panes_by_title "$SESSION" "$WAVEMILL_WINDOW_BACKSTAGE" "$WAVEMILL_BACKSTAGE_TEND_PANE_TITLE" 2>/dev/null || true)
   fi
 
-  tmux set-window-option -u -t "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE" window-status-style >/dev/null 2>&1 || true
-  tmux set-window-option -u -t "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE" window-status-current-style >/dev/null 2>&1 || true
-  tmux set-option -t "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE" remain-on-exit off >/dev/null 2>&1 || true
+  tmux set-window-option -u -t "=$SESSION:$WAVEMILL_WINDOW_BACKSTAGE" window-status-style >/dev/null 2>&1 || true
+  tmux set-window-option -u -t "=$SESSION:$WAVEMILL_WINDOW_BACKSTAGE" window-status-current-style >/dev/null 2>&1 || true
+  tmux set-option -t "=$SESSION:$WAVEMILL_WINDOW_BACKSTAGE" remain-on-exit off >/dev/null 2>&1 || true
   if [[ "$backstage_exists" == "true" && "$created_layout" == "true" ]]; then
-    tmux select-layout -t "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE" tiled >/dev/null 2>&1 || true
+    tmux select-layout -t "=$SESSION:$WAVEMILL_WINDOW_BACKSTAGE" tiled >/dev/null 2>&1 || true
   fi
   # Findings deserve more room than a repeated one-line poll status, so give the
   # observer the larger pane. No-ops once the observer already holds it.
@@ -1002,7 +1002,7 @@ INSTALL_EOF
 
   local script_q
   printf -v script_q '%q' "$sentinel_script"
-  tmux send-keys -t "$session:$win" "bash $script_q" Enter
+  tmux send-keys -t "=$session:$win" "bash $script_q" Enter
 
   # Poll up to 5 minutes (600 × 0.5 s) for the sentinel.
   local poll_count=0 timeout_polls=600
@@ -1248,11 +1248,11 @@ startup_run_task_phases() {
   if [[ "$DRY_RUN" == "true" ]]; then
     startup_step "[3/7] Creating tmux window...   [DRY-RUN skip]"
   else
-    wavemill_lock_run "tmux-win" tmux new-window -d -t "$SESSION" -n "$win" -c "$wt_dir" >/dev/null
-    created_window_id="$(tmux display-message -p -t "$SESSION:$win" '#{window_id}' 2>/dev/null || true)"
-    tmux set-window-option -u -t "$SESSION:$win" window-status-style >/dev/null 2>&1 || true
-    tmux set-window-option -u -t "$SESSION:$win" window-status-current-style >/dev/null 2>&1 || true
-    tmux set-option -t "$SESSION:$win" remain-on-exit on >/dev/null 2>&1 || true
+    wavemill_lock_run "tmux-win" tmux new-window -d -t "=$SESSION" -n "$win" -c "$wt_dir" >/dev/null
+    created_window_id="$(tmux display-message -p -t "=$SESSION:$win" '#{window_id}' 2>/dev/null || true)"
+    tmux set-window-option -u -t "=$SESSION:$win" window-status-style >/dev/null 2>&1 || true
+    tmux set-window-option -u -t "=$SESSION:$win" window-status-current-style >/dev/null 2>&1 || true
+    tmux set-option -t "=$SESSION:$win" remain-on-exit on >/dev/null 2>&1 || true
     created_window=true
     startup_step "[3/7] Creating tmux window...   ✓"
   fi
@@ -1459,7 +1459,7 @@ $details_context"
   if ! SAVE_TASK_STATE_LAUNCH=1 wavemill_lock_run "state" save_task_state "$issue" "$slug" "$branch" "$wt_dir" "$preflight_pr" "" "$task_agent" "$linear_issue" "$challenge" "$challenge_pair" "$challenge_role" "$challenge_model" \
     "$planner_model" "$coder_model" "$reviewer_model" "$plan_depth" "$code_depth" "$review_mode" "$challenge_stage" "$persisted_phase" "${created_window_id:-}"; then
     startup_phase_failed "$startup_id" agent "$issue" "saving workflow state"
-    [[ -n "${created_window:-}" ]] && tmux kill-window -t "${created_window_id:-$SESSION:$win}" >/dev/null 2>&1 || true
+    [[ -n "${created_window:-}" ]] && tmux kill-window -t "${created_window_id:-=$SESSION:$win}" >/dev/null 2>&1 || true
     return 1
   fi
   wavemill_lock_run "state" wavemill_persist_attempt_reconciliation "$issue" "$attempt_json" "$pr_reconciliation_json" "startup-runner" >/dev/null 2>&1 || true
@@ -1471,7 +1471,7 @@ $details_context"
 
   if ! wavemill_lock_run "state" set_task_phase_local "$issue" "$persisted_phase"; then
     wavemill_lock_run "state" remove_task_state "$issue" >/dev/null 2>&1 || true
-    [[ -n "${created_window:-}" ]] && tmux kill-window -t "${created_window_id:-$SESSION:$win}" >/dev/null 2>&1 || true
+    [[ -n "${created_window:-}" ]] && tmux kill-window -t "${created_window_id:-=$SESSION:$win}" >/dev/null 2>&1 || true
     startup_phase_failed "$startup_id" agent "$issue" "setting phase"
     return 1
   fi
@@ -1499,7 +1499,7 @@ $details_context"
     planner_launch_model="${planner_model:-gpt-5.6-terra}"
   fi
   export WAVEMILL_RESOLVED_MODEL="$planner_launch_model"
-  tmux set-environment -t "$SESSION" WAVEMILL_RESOLVED_MODEL "$planner_launch_model" 2>/dev/null || true
+  tmux set-environment -t "=$SESSION" WAVEMILL_RESOLVED_MODEL "$planner_launch_model" 2>/dev/null || true
   export WAVEMILL_FEATURE_SLUG="$slug"
   export WAVEMILL_FEATURE_DIR="$feature_dir"
   if ! agent_launch_interactive "$SESSION" "${created_window_id:-$win}" "$planning_prompt" "$planner_agent" "${planner_model:-gpt-5.6-terra}" "" "" "$issue"; then
@@ -1508,7 +1508,7 @@ $details_context"
         "$(challenge_selection_health_varied_model "$challenge_stage" "$planner_model" "$coder_model" "$reviewer_model")"
     fi
     [[ -n "${state_written:-}" ]] && wavemill_lock_run "state" remove_task_state "$issue" >/dev/null 2>&1 || true
-    tmux kill-window -t "${created_window_id:-$SESSION:$win}" >/dev/null 2>&1 || true
+    tmux kill-window -t "${created_window_id:-=$SESSION:$win}" >/dev/null 2>&1 || true
     startup_phase_failed "$startup_id" agent "$issue" "launching planning agent"
     return 1
   fi
@@ -1518,7 +1518,7 @@ $details_context"
   if ! SAVE_TASK_STATE_LAUNCH=1 wavemill_lock_run "state" save_task_state "$issue" "$slug" "$branch" "$wt_dir" "$preflight_pr" "" "$task_agent" "$linear_issue" "$challenge" "$challenge_pair" "$challenge_role" "$challenge_model" \
     "$planner_model" "$coder_model" "$reviewer_model" "$plan_depth" "$code_depth" "$review_mode" "$challenge_stage" "$persisted_phase" "${created_window_id:-}"; then
     [[ -n "${state_written:-}" ]] && wavemill_lock_run "state" remove_task_state "$issue" >/dev/null 2>&1 || true
-    tmux kill-window -t "${created_window_id:-$SESSION:$win}" >/dev/null 2>&1 || true
+    tmux kill-window -t "${created_window_id:-=$SESSION:$win}" >/dev/null 2>&1 || true
     startup_phase_failed "$startup_id" agent "$issue" "re-saving workflow state"
     return 1
   fi
@@ -1536,7 +1536,7 @@ $details_context"
   # workflow-state during startup.
   if ! wavemill_lock_run "state" set_task_phase_local "$issue" "$persisted_phase"; then
     [[ -n "${state_written:-}" ]] && wavemill_lock_run "state" remove_task_state "$issue" >/dev/null 2>&1 || true
-    tmux kill-window -t "${created_window_id:-$SESSION:$win}" >/dev/null 2>&1 || true
+    tmux kill-window -t "${created_window_id:-=$SESSION:$win}" >/dev/null 2>&1 || true
     startup_phase_failed "$startup_id" linear "$issue" "finalizing workflow state"
     return 1
   fi
@@ -1763,7 +1763,7 @@ main() {
     startup_log ""
     startup_log "No tasks launched. Keeping startup diagnostics visible in mill window."
     [[ "$DRY_RUN" == "true" ]] && return 0
-    tmux respawn-pane -k -t "$SESSION:$WAVEMILL_WINDOW_MILL.0" "bash -lc \"clear; cat '$STATUS_LOG_FILE'; printf '\\nPress Ctrl+B then D to detach.\\n'; tail -f /dev/null\""
+    tmux respawn-pane -k -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" "bash -lc \"clear; cat '$STATUS_LOG_FILE'; printf '\\nPress Ctrl+B then D to detach.\\n'; tail -f /dev/null\""
     return 0
   fi
 
@@ -1775,7 +1775,7 @@ main() {
   fi
   local monitor_cmd
   monitor_cmd="$(wavemill_build_control_pane_command startup "$SESSION" "$MONITOR_SCRIPT" "$MONITOR_ENV" "$LIB_DIR")"
-  tmux respawn-pane -k -t "$SESSION:$WAVEMILL_WINDOW_MILL.0" "$monitor_cmd"
+  tmux respawn-pane -k -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" "$monitor_cmd"
 }
 
 main "$@"

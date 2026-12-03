@@ -228,22 +228,22 @@ assert_eq "one-pane recovery issues exactly two split-window calls" "2" "$split_
 first_split="$(printf '%s\n' "$split_lines" | sed -n '1p')"
 second_split="$(printf '%s\n' "$split_lines" | sed -n '2p')"
 
-assert_contains "first split targets pane 0 with -v -p 65 (startup order)" "$first_split" "split-window -t ${SESSION}:${WAVEMILL_WINDOW_MILL}.0 -v -p 65"
+assert_contains "first split targets pane 0 with -v -p 65 (startup order)" "$first_split" "split-window -t =${SESSION}:${WAVEMILL_WINDOW_MILL}.0 -v -p 65"
 assert_not_contains "first split does not use -b (would renumber monitor)" "$first_split" "-b"
 assert_not_contains "first split does not use -hb (regression guard)" "$first_split" "-hb"
 
-assert_contains "second split targets pane 0 with -h -f -p 50 (startup order)" "$second_split" "split-window -t ${SESSION}:${WAVEMILL_WINDOW_MILL}.0 -h -f -p 50"
+assert_contains "second split targets pane 0 with -h -f -p 50 (startup order)" "$second_split" "split-window -t =${SESSION}:${WAVEMILL_WINDOW_MILL}.0 -h -f -p 50"
 assert_not_contains "second split does not use -b" "$second_split" "-b"
 assert_not_contains "second split does not use -hb (regression guard)" "$second_split" "-hb"
 
 # The surviving monitor (pane 0) must NOT be respawned during the one-pane
 # reconstruction branch. Only panes 1 and 2 (dashboard + log) may be respawned.
 reconstruction_output="$(sed -n '/split-window/,$p' "$TMUX_LOG")"
-respawn_zero="$(printf '%s\n' "$reconstruction_output" | grep -E "respawn-pane .* -t ${SESSION}:${WAVEMILL_WINDOW_MILL}\\.0( |\$)" || true)"
+respawn_zero="$(printf '%s\n' "$reconstruction_output" | grep -E "respawn-pane .* -t =${SESSION}:${WAVEMILL_WINDOW_MILL}\\.0( |\$)" || true)"
 assert_eq "one-pane recovery never respawns pane 0" "" "$respawn_zero"
 
-assert_contains "one-pane recovery respawns pane 1 as dashboard" "$tmux_output" "respawn-pane -k -t ${SESSION}:${WAVEMILL_WINDOW_MILL}.1"
-assert_contains "one-pane recovery respawns pane 2 as log" "$tmux_output" "respawn-pane -k -t ${SESSION}:${WAVEMILL_WINDOW_MILL}.2"
+assert_contains "one-pane recovery respawns pane 1 as dashboard" "$tmux_output" "respawn-pane -k -t =${SESSION}:${WAVEMILL_WINDOW_MILL}.1"
+assert_contains "one-pane recovery respawns pane 2 as log" "$tmux_output" "respawn-pane -k -t =${SESSION}:${WAVEMILL_WINDOW_MILL}.2"
 
 assert_contains "one-pane recovery warns about rebuild" "$WARN_OUTPUT" "Control window has 1 pane"
 assert_contains "one-pane recovery logs successful rebuild" "$LOG_OUTPUT" "Control panes rebuilt successfully"
@@ -260,9 +260,9 @@ TMUX_DISPLAY_MESSAGE_RC=0
 TMUX_RESPAWN_RC=0
 check_mill_pane_health
 tmux_output="$(cat "$TMUX_LOG")"
-assert_contains "drift recovery respawns pane 0" "$tmux_output" "respawn-pane -k -t ${SESSION}:${WAVEMILL_WINDOW_MILL}.0"
+assert_contains "drift recovery respawns pane 0" "$tmux_output" "respawn-pane -k -t =${SESSION}:${WAVEMILL_WINDOW_MILL}.0"
 assert_contains "drift recovery warns once" "$WARN_OUTPUT" "Control pane drift detected"
-respawn_line="$(grep "respawn-pane -k -t ${SESSION}:${WAVEMILL_WINDOW_MILL}.0" "$TMUX_LOG")"
+respawn_line="$(grep "respawn-pane -k -t =${SESSION}:${WAVEMILL_WINDOW_MILL}.0" "$TMUX_LOG")"
 assert_not_contains "recovery respawn does not truncate the command file" "$respawn_line" ":\\ \\>\\ /tmp/wavemill-${SESSION}-commands"
 assert_not_contains "recovery respawn does not reset offset to zero" "$respawn_line" "printf\\ \'0"
 
@@ -274,7 +274,7 @@ set_pane_count_queue 3
 TMUX_DISPLAY_MESSAGE_OUTPUT="$healthy_probe"
 check_mill_pane_health
 tmux_output="$(cat "$TMUX_LOG")"
-assert_not_contains "healthy pane does not respawn pane 0" "$tmux_output" "respawn-pane -k -t ${SESSION}:${WAVEMILL_WINDOW_MILL}.0"
+assert_not_contains "healthy pane does not respawn pane 0" "$tmux_output" "respawn-pane -k -t =${SESSION}:${WAVEMILL_WINDOW_MILL}.0"
 assert_eq "healthy pane emits no warning" "" "$WARN_OUTPUT"
 
 : > "$TMUX_LOG"

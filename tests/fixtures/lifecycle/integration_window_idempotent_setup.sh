@@ -16,13 +16,15 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 RUNNER="$REPO_DIR/shared/lib/wavemill-startup-runner.sh"
+export FAKES_LIB_PATH="$REPO_DIR/tests/fakes/lib.sh"
 TMP_DIR="$(mktemp -d /tmp/wavemill-integration-idempotent.XXXXXX)"
+source "$REPO_DIR/tests/fakes/lib.sh"
+fakes_setup "$TMP_DIR/world" "acme/integration-idempotent" main "$TMP_DIR"
 SESSION="wavemill-integration-idempotent-$$"
 export SESSION
 
 cleanup() {
-  tmux kill-session -t "$SESSION" >/dev/null 2>&1 || true
-  rm -rf "$TMP_DIR"
+  fakes_teardown
 }
 trap cleanup EXIT
 
@@ -78,7 +80,11 @@ export LIB_DIR="$SCRIPT_DIR/../../../shared/lib"
 
 cat > "$FAKE_BIN/npx" <<'EOF'
 #!/usr/bin/env bash
-exec -a "npx $* session=${WAVEMILL_SESSION:-unknown}" sleep 300
+session="${WAVEMILL_SESSION:-unknown}"
+source "$FAKES_LIB_PATH"
+export WAVEMILL_SESSION="$session"
+fakes_spawn bash -c 'exec -a "npx $* session=$WAVEMILL_SESSION" sleep 300' _ "$*"
+wait "$FAKES_LAST_SPAWN_PID"
 EOF
 chmod +x "$FAKE_BIN/npx"
 touch "$TOOLS_DIR/tend.ts" "$TOOLS_DIR/observer.ts"
@@ -109,7 +115,7 @@ startup_log() {
 source "$(dirname "$RUNNER")/wavemill-common.sh"
 eval "$(extract_spawn_function)"
 
-tmux new-session -d -s "$SESSION" -n mill -x 220 -y 50 -c "$REPO_UNDER_TEST" 'sleep 300'
+fakes_start_world_host "$SESSION" "$REPO_UNDER_TEST" mill
 spawn_integration_window
 wait_for_backstage 4 || fail "initial backstage setup did not settle"
 tend_pane_before="$(tmux list-panes -t "$SESSION:backstage" -F '#{pane_id}	#{pane_title}' | awk -F '\t' '$2 == "Wavemill Tend Loop" { print $1; exit }')"
@@ -143,5 +149,7 @@ assert_eq "manual duplicate observer panes created" "3" "$(tmux list-panes -t "$
 spawn_integration_window
 wait_for_backstage 4 || fail "duplicate observer panes were not reconciled"
 assert_eq "observer process count after reconcile" "1" "$(observer_process_count)"
+jq -e '.schemaVersion == 1 and (.pgids | length > 0)' "$WORLD_RECORD" >/dev/null \
+  || fail "long-lived integration helpers are registered in the shared fakes world"
 
 echo "PASS: integration window setup is idempotent"
