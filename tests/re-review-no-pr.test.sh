@@ -10,6 +10,7 @@ REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 MONITOR_SCRIPT="$REPO_DIR/shared/lib/wavemill-monitor.sh"
 COMMON_SCRIPT="$REPO_DIR/shared/lib/wavemill-common.sh"
 BOUNDED_RETRY="$REPO_DIR/shared/lib/bounded-retry.sh"
+INCIDENT_FIXTURE="$REPO_DIR/tests/fixtures/incident-replay/real/hok3561-re-review-task-row-reviewer.json"
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -86,7 +87,8 @@ STATE_FILE="$CASE_DIR/state.json"
 # title / baseBranch are not task fields (no writer sets them); the base comes
 # from effective_task_base_branch.
 fixture_workflow_state "$STATE_FILE" HOK-31461 phase=review slug=slug worktree="$WT" branch=task/slug \
-  agent=codex model=gpt-6-sol
+  agent="$(jq -r '.initialState.task.agent' "$INCIDENT_FIXTURE")" \
+  model="$(jq -r '.initialState.task.model' "$INCIDENT_FIXTURE")"
 LOGS="$CASE_DIR/logs.txt"
 : > "$LOGS"
 LAUNCH_LOG="$CASE_DIR/launches.txt"
@@ -123,7 +125,7 @@ write_stage_result() {
 read_phase_config() { echo "static"; }
 review_recovery_contract_payload() {
   if [[ "${CONTRACT_AVAILABLE:-1}" == "1" ]]; then
-    printf '%s\n' '{"model":"claude-sonnet-5","agent":"claude","provider":"anthropic","stageRole":"review"}'
+    jq -c '.incident.metadata.reviewStage' "$INCIDENT_FIXTURE"
   else
     REVIEW_RECOVERY_CONTRACT_ERROR="contract_missing: persisted review contract unavailable"
     return 1

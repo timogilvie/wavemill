@@ -1,0 +1,14 @@
+# shellcheck shell=bash
+# First launch reproduces the interrupted no-PR review.  The command-driven
+# second launch records the normal review result and lets the mill open the PR.
+review_runs_file="$FAKE_ROOT/re-review-runs-$WAVEMILL_ISSUE"
+review_run=$(( $(cat "$review_runs_file" 2>/dev/null || echo 0) + 1 ))
+printf '%s\n' "$review_run" > "$review_runs_file"
+
+if (( review_run == 1 )); then
+  printf '%s phase=review issue=%s fault=interrupted-no-pr run=1\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+  exit 0
+fi
+
+printf '%s phase=review issue=%s role=manual-no-pr-rereview run=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$review_run" >> "$FAKE_AGENT_LOG"
+default_review

@@ -1,0 +1,12 @@
+# shellcheck shell=bash
+# Capture the launch contract separately for each review so the journey can
+# distinguish the manual no-PR re-review from the initial interrupted review.
+model=""
+for ((i = 1; i <= $#; i++)); do
+  if [[ "${!i}" == "--model" ]]; then
+    j=$((i + 1))
+    model="${!j}"
+    break
+  fi
+done
+printf 'model=%s\n' "$model" >> "$FAKE_ROOT/review-launches"
