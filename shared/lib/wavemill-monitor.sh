@@ -2905,7 +2905,11 @@ challenge_materialize_expanded_route_arm() {
 
   # Resolve the actual branch checkout, including a partially materialized retry.
   local fork_commit
-  fork_commit="$(git -C "$challenger_wt_dir" rev-parse --verify 'HEAD^{commit}' 2>/dev/null || true)"
+  if ! task_worktree_path_status "$challenger_wt_dir" "$REPO_DIR" >/dev/null; then
+    log_error "  $arm_key: challenger worktree is not registered: $challenger_wt_dir"
+    return 1
+  fi
+  fork_commit="$(git -C "$challenger_wt_dir" rev-parse --verify 'HEAD^{commit}' 2>/dev/null || true)" # allow-settled-attempt: worktree validated by task_worktree_path_status above
   [[ -n "$fork_commit" ]] || log_warn "  $arm_key: unable to resolve challenger fork commit; using effective base"
 
   # Post-worktree seeding (mirror launch_task): gitignored overlay + deps.
