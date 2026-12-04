@@ -1,3 +1,5 @@
+# Fixture provenance: hand-authored HOK-3517 golden-journey reproduction of
+# the sanitized production retirement chooser documented in the incident replay.
 # First coding attempt is a live Codex retirement chooser.  It deliberately
 # consumes no input: the monitor must record the harness failure, signal the
 # pane down, and spend the shared bounded retry before the replacement route
@@ -5,6 +7,12 @@
 if [[ ! -e "$FAKE_ROOT/logs/codex-retirement-emitted" ]]; then
   touch "$FAKE_ROOT/logs/codex-retirement-emitted"
   printf 'GPT-5.6 Terra retires on December 23, 2026.\n1. Try new model\n2. Use existing model\n'
-  while :; do sleep 1; done
+  # Capture any chooser input separately from tmux's launch traffic.  The
+  # journey must prove that teardown neither answers nor acknowledges it.
+  while :; do
+    if IFS= read -r -t 1 choice; then
+      printf '%q\n' "$choice" >> "$FAKE_ROOT/logs/codex-retirement-input"
+    fi
+  done
 fi
 default_coding

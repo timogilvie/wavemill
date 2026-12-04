@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Fixture provenance: hand-authored shared journey adapter. It delegates to
+# the provider-neutral fake while retaining production Codex argv semantics.
 # The journey agent contract is provider-neutral; reuse its scripted phase
 # implementation while preserving the production Codex launch argv.
 if [[ "${1:-}" == "--help" ]]; then
