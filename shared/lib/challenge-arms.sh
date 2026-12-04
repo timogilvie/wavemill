@@ -210,6 +210,17 @@ challenge_intent_record_selection() {
   local issue="$1" challenger_key="${2:-}" intent_json="${3:-}"
   [[ -n "$issue" ]] || return 0
   challenge_intent_json_is_canonical "$intent_json" || return 0
+  local pair_id store_dir tmp_file
+  pair_id="$(printf '%s' "$intent_json" | jq -r '.pairId')"
+  if [[ -n "${REPO_DIR:-}" && "$pair_id" != */* && "$pair_id" != *\\* && "$pair_id" != "." && "$pair_id" != ".." ]]; then
+    store_dir="$REPO_DIR/.wavemill/challenge-intents"
+    mkdir -p "$store_dir" || return 1
+    tmp_file="$(mktemp "$store_dir/.intent.XXXXXXXX")" || return 1
+    if ! printf '%s\n' "$intent_json" | jq -S . > "$tmp_file" || ! mv -f "$tmp_file" "$store_dir/$pair_id.json"; then
+      rm -f "$tmp_file"
+      return 1
+    fi
+  fi
   [[ -n "${STATE_FILE:-}" && -f "${STATE_FILE}" ]] || return 0
   declare -F state_mutate >/dev/null 2>&1 || return 0
 

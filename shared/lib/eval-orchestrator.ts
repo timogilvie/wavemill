@@ -1,3 +1,4 @@
+import { resolveTaskArtifactDirs } from './task-artifact-lookup.ts';
 /**
  * Eval Orchestrator
  *
@@ -615,8 +616,9 @@ export async function runEvaluation(options: EvalOptions): Promise<EvalRecord> {
   const resolvedChallengeIntent = resolveChallengeIntent({ repoDir, issueId, challengePairId, worktreePath, slug });
   challengeIntent = resolvedChallengeIntent?.intent;
   if (challengePairId) {
-    const challengeFeatureDir = resolvedChallengeIntent?.featureDir;
-    if (challengeFeatureDir) {
+    const artifactDirs = resolveTaskArtifactDirs({ repoDir, issueId, slug, worktreeDir: worktreePath });
+    const challengeFeatureDirs = [resolvedChallengeIntent?.featureDir, ...artifactDirs.liveFeatureDirs, artifactDirs.archiveDir].filter((dir): dir is string => Boolean(dir));
+    for (const challengeFeatureDir of new Set(challengeFeatureDirs)) {
       const invalidPath = path.join(challengeFeatureDir, '.challenge-evidence-invalid.json');
       if (existsSync(invalidPath)) {
         try {
@@ -629,6 +631,7 @@ export async function runEvaluation(options: EvalOptions): Promise<EvalRecord> {
         } catch {
           challengeEvidenceInvalid = { reason: 'operator_reroute', detail: 'challenge evidence invalidation marker is malformed' };
         }
+        break;
       }
     }
   }
