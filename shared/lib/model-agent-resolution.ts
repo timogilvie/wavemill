@@ -402,14 +402,6 @@ export function resolveModelAgent(opts: ResolveModelAgentOptions): AgentResoluti
 
   const registry = opts.registry ?? DEFAULT_MODEL_REGISTRY;
   const capabilities = getModel(registry, modelId);
-  const exclusionDate = capabilities?.excludeFromLaunchesOn;
-  if (exclusionDate && (opts.now ?? new Date()).toISOString().slice(0, 10) >= exclusionDate) {
-    return {
-      ok: false,
-      reason: 'retirement-window',
-      diagnostic: `[agent-resolution] model=${modelId} phase=${opts.phase} reason=retirement-window excludeFromLaunchesOn=${exclusionDate} retiresOn=${capabilities?.retiresOn ?? 'unknown'}`,
-    };
-  }
   // Keep hosted-provider boundaries authoritative even if a future registry
   // entry accidentally declares a first-party model as a native/OpenRouter
   // agent. Claude Code and ChatGPT-authenticated Codex use distinct account
@@ -551,19 +543,6 @@ export function resolveLaunchPreflight(opts: {
       resolvedModel: requestedModel,
       agent: requested.agent,
       phase: opts.phase,
-    };
-  }
-
-  // Retirement is a dated launchability fact. Do not reinterpret it through
-  // lineage and silently substitute the model selected by Hokusai.
-  if (requested.reason === 'retirement-window') {
-    return {
-      ok: false,
-      requestedModel,
-      resolvedModel: null,
-      phase: opts.phase,
-      reason: requested.reason,
-      diagnostic: requested.diagnostic,
     };
   }
 
