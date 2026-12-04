@@ -463,6 +463,8 @@
       "Golden Journey (challenger-dirty-handoff-exhaustion)": "bash tests/journeys/run-journeys.sh challenger-dirty-handoff-exhaustion",
       "Golden Journey (mill-owned-output-reap)": "bash tests/journeys/run-journeys.sh mill-owned-output-reap",
       "Golden Journey (monitor-supervisor-recovery)": "bash tests/journeys/run-journeys.sh monitor-supervisor-recovery",
+      "Golden Journey (codex-model-retirement-prompt)": "bash tests/journeys/run-journeys.sh codex-model-retirement-prompt",
+      "Golden Journey (codex-model-retirement-planner-prompt)": "bash tests/journeys/run-journeys.sh codex-model-retirement-planner-prompt",
       "Golden Journeys": "bash tests/run-related.sh"
     },
     "postPrReconciliation": {
