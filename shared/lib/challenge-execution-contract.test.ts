@@ -1,3 +1,4 @@
+import { writeChallengeIntentStore } from './challenge-intent-store.ts';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1557,5 +1558,39 @@ test('loadChallengeDivergenceFromState reads a recorded route-drift cause for ei
     assert.ok(INVALID_CHALLENGE_REASONS.includes('route-drift'));
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
+
+test('HOK-3544 pair intent survives unavailable arm directories and legacy lookup backfills store', () => {
+  const repoDir = mkdtempSync(join(tmpdir(), 'hok3544-replay-'));
+  const armDir = mkdtempSync(join(tmpdir(), 'hok3544-arm-'));
+  try {
+    const evidence = JSON.parse(readFileSync(join(__dirname, '../../tests/fixtures/incident-replay/real/hok3544-challenge-intent/evidence.json'), 'utf8'));
+    const intent = JSON.parse(readFileSync(join(__dirname, '../../tests/fixtures/incident-replay/real/hok3544-challenge-intent/challenge-intent.json'), 'utf8')) as ChallengeExecutionIntent;
+    const feature = join(armDir, 'features', 'actual');
+    mkdirSync(feature, { recursive: true });
+    writeFileSync(join(feature, evidence.observedArtifacts.primaryIntentFile), JSON.stringify(intent));
+    const challengerFeature = join(armDir, 'features', 'challenger');
+    mkdirSync(challengerFeature, { recursive: true });
+    writeFileSync(join(challengerFeature, evidence.observedArtifacts.challengerIntentFile), JSON.stringify(intent));
+    const args = { repoDir, issueId: 'HOK-3544', challengePairId: intent.pairId, worktreePath: armDir, slug: 'stale' };
+    assert.equal(resolveChallengeIntent(args)?.source, 'feature-dir');
+    rmSync(armDir, { recursive: true, force: true });
+    assert.deepEqual(resolveChallengeIntent(args), { source: 'store', intent });
+    for (const side of ['primary', 'challenger'] as const) {
+      const resolved = resolveChallengeIntent(args);
+      const record = makeRecord({ trainingEligible: true });
+      record.challengePairId = intent.pairId;
+      record.challengeSide = side;
+      record.challengeIntent = projectChallengeIntentForPersistence(resolved?.intent)!;
+      assert.equal(enforceChallengeIntentPresence(record, intent.pairId), false);
+      assert.notEqual(record.challengeDivergenceReason, 'missing_challenge_intent');
+    }
+    writeChallengeIntentStore(repoDir, intent);
+    assert.equal(resolveChallengeIntent({ repoDir, challengePairId: intent.pairId })?.source, 'store');
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+    rmSync(armDir, { recursive: true, force: true });
   }
 });

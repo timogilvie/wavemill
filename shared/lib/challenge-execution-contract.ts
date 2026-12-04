@@ -8,6 +8,7 @@ import { resolveEffectiveChallengeRole } from './challenge-role-utils.ts';
 import { challengerTaskKey } from './task-identity.ts';
 import { readWorkflowState, type TaskRecord } from './workflow-state.ts';
 import { resolveTaskArtifactDirs } from './task-artifact-lookup.ts';
+import { readChallengeIntentStore, writeChallengeIntentStore } from './challenge-intent-store.ts';
 
 export type ChallengeValidity = 'valid' | 'invalid_challenge' | 'identical_control';
 export const INVALID_CHALLENGE_REASONS = [
@@ -1232,7 +1233,7 @@ export function loadChallengeIntentFromFeatureDir(featureDir: string): Challenge
 
 export interface ResolvedChallengeIntent {
   intent: ChallengeExecutionIntent;
-  source: 'workflow-state' | 'feature-dir' | 'archive';
+  source: 'store' | 'workflow-state' | 'feature-dir' | 'archive';
   featureDir?: string;
 }
 
@@ -1246,6 +1247,8 @@ export function resolveChallengeIntent(input: {
 }): ResolvedChallengeIntent | undefined {
   const pairId = clean(input.challengePairId);
   if (!pairId) return undefined;
+  const stored = readChallengeIntentStore(input.repoDir, pairId);
+  if (stored) return { intent: stored, source: 'store' };
   const belongsToPair = (value: unknown): value is ChallengeExecutionIntent =>
     Boolean(value && typeof value === 'object' && (value as ChallengeExecutionIntent).pairId === pairId);
   const stateIntent = loadChallengeIntentFromState(input.repoDir, input.issueId, pairId);
@@ -1286,10 +1289,18 @@ export function resolveChallengeIntent(input: {
     }
     if (fileResolution) break;
   }
-  if (belongsToPair(stateIntent)) {
-    return { intent: stateIntent, source: 'workflow-state', ...(fileResolution?.featureDir ? { featureDir: fileResolution.featureDir } : {}) };
+  const resolved: ResolvedChallengeIntent | undefined = belongsToPair(stateIntent)
+    ? { intent: stateIntent, source: 'workflow-state', ...(fileResolution?.featureDir ? { featureDir: fileResolution.featureDir } : {}) }
+    : fileResolution;
+  if (resolved && resolved.intent.schemaVersion === 1) {
+    try {
+      writeChallengeIntentStore(input.repoDir, resolved.intent);
+      console.warn(`[challenge-intent] migrated ${pairId} from ${resolved.source}`);
+    } catch (error) {
+      console.warn(`[challenge-intent] could not migrate ${pairId}: ${String(error)}`);
+    }
   }
-  return fileResolution;
+  return resolved;
 }
 
 export interface ChallengedStageIntent {
