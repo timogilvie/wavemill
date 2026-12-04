@@ -6,7 +6,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   enforceLaunchableRoute,
@@ -505,6 +506,17 @@ await test('HOK-3142: enforceLaunchableRoute replaces an unlaunchable coder and 
     assert.equal(decision.launchabilityBlocked, undefined);
   } finally {
     cleanup();
+  }
+});
+
+await test('HOK-3517: retirement-window refusal remains Hokusai-visible without a local substitute', () => {
+  const repoDir = mkdtempSync(join(tmpdir(), 'wavemill-retirement-route-'));
+  try {
+    const decision = enforceLaunchableRoute({ ...base, coder: 'gpt-5.6-terra', expectedCostCode: 0 }, { repoDir });
+    assert.equal(decision.coder, 'gpt-5.6-terra');
+    assert.equal(decision.launchabilityBlocked?.some((entry) => entry.reason === 'retirement-window'), true);
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
   }
 });
 

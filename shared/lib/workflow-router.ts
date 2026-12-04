@@ -401,7 +401,12 @@ export function enforceLaunchableRoute<T extends WorkflowRouteDecision>(
     const refusal = isStageLaunchRefusal(check) ? check : null;
     const reason = describeRefusal(refusal);
 
-    const substitute = findLaunchableSubstitute(role, model, { ...options, repoDir }, launchable);
+    // A retirement is a Hokusai decision boundary.  Keeping the refused route
+    // visible lets the launch gate report the typed refusal; choosing its
+    // successor locally would silently replace Hokusai's selection.
+    const substitute = refusal?.reason === 'retirement-window'
+      ? null
+      : findLaunchableSubstitute(role, model, { ...options, repoDir }, launchable);
 
     if (substitute) {
       next = overrideStageModel(next, role, substitute, {
