@@ -19,3 +19,9 @@ removal of a lock path is two filesystem steps, and a concurrent waiter's
 reclaim at runtime — the 2026-11-21 incident wedged the mill for ~88 hours
 this way. `tools/check-state-lock.ts` rejects direct `rm -rf` / `rmSync` /
 `rmdir` of a lock path outside the twins.
+
+**One process identity (HOK-3563):** both twins trim `ps -o lstart=` at both
+ends. BSD `ps` pads it, and a stamp only one runtime trimmed made each runtime
+reclaim the other's live lock, so overlapping shell and TypeScript writes lost
+updates. `tests/state-lock.test.sh` holds the lock in each runtime and waits in
+the other.

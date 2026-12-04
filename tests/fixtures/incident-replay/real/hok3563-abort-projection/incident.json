@@ -1,0 +1,30 @@
+{
+  "issue": "HOK-3563",
+  "summary": "The retired challenger HOK-3544_c lost its abort stamp, so green primary PR 1935 waited at pair-unresolved:no-comparison until an operator restamped it.",
+  "cause": "BSD ps pads lstart with trailing spaces. The shell stamped the padding into the state lock's owner record and TypeScript compared it trimmed, so the abort recorder read the live shell writer as dead, took its lock and wrote the abort. The shell writer then installed its older snapshot.",
+  "mutatorRejections": [
+    { "at": "2026-12-02T21:22:21.017Z", "writer": "shell", "issue": "HOK-3544_c", "field": "status", "attempted": "\"active\"" },
+    { "at": "2026-12-02T21:22:21.017Z", "writer": "shell", "issue": "HOK-3544_c", "field": "phase", "attempted": "\"ready\"" },
+    { "at": "2026-12-02T21:22:21.017Z", "writer": "shell", "issue": "HOK-3544_c", "field": "lifecycle.workflowOutcome", "attempted": "\"active\"" }
+  ],
+  "rows": {
+    "HOK-3544": {
+      "slug": "restart-cost", "branch": "task/restart-cost", "worktree": "", "pr": "1935", "status": "active", "phase": "ready",
+      "runId": "HOK-3544:20261202T135128Z.38097:1796219849", "updated": "2026-12-02T22:12:21Z",
+      "challenge": true, "challengePairId": "HOK-3544", "challengeRole": "primary", "challengeStage": "implementation",
+      "challengeModel": "gpt-6-luna", "challengerLaunched": true, "evalCompleted": true, "comparisonState": "invalid_challenge"
+    },
+    "HOK-3544_c": {
+      "slug": "restart-cost-challenger", "branch": "task/restart-cost-challenger", "worktree": "", "pr": "1936", "status": "aborted", "phase": "aborted",
+      "runId": "HOK-3544_c:20261202T135128Z.38097:1796224003", "updated": "2026-12-02T22:40:53Z",
+      "challenge": true, "challengePairId": "HOK-3544", "challengeRole": "challenger", "challengeStage": "implementation",
+      "challengeModel": "gpt-6.1-terra", "comparisonState": "invalid_challenge",
+      "abortedCleanupReason": "aborted challenge retry", "abortedCleanupAt": "2026-12-02T22:40:53Z"
+    }
+  },
+  "artifact": {
+    "pairId": "HOK-3544", "role": "challenger", "stage": "eval", "model": "", "reason": "terminal_stage_failure:cancelled",
+    "abortedAt": "2026-12-02T21:22:20.000Z", "detail": "Harness fault: eval stamped missing_challenge_intent although both arms hold it", "actor": "operator"
+  },
+  "expected": { "reason": "sibling-challenge-aborted", "winner": "primary", "terminalReason": "challenger_challenge_aborted" }
+}
