@@ -104,6 +104,17 @@ if [[ "${JOURNEY_EVAL_NO_FAULT:-0}" != "1" ]]; then
   export JOURNEY_EVAL_FAULT="$JOURNEY_TMP/eval-fault"
   : > "$JOURNEY_EVAL_FAULT"
 fi
+# HOK-3559: move integration while the primary is still at its plan base.
+# The challenger must retain that older fork as its launch base.
+advance_integration_before_approval() {
+  [[ "$2" == "$ISSUE" ]] || return 0
+  fakes_repo_commit "$JOURNEY_INTEGRATION_BRANCH" integration-advance.txt advanced "advance integration during planning"
+  git -C "$REPO_DIR" fetch -q origin
+  JOURNEY_BEFORE_APPROVAL=""
+}
+if [[ "${JOURNEY_PAIR_STAGE:-implementation}" == "implementation" ]]; then
+  JOURNEY_BEFORE_APPROVAL=advance_integration_before_approval
+fi
 journey_start_monitor
 # Two arms run the whole plan→ready chain, each eval'd, then compared — about
 # twice a single-task journey's waits. A sourcing variant may raise this by
@@ -203,6 +214,16 @@ fi
 journey_wait_until "$ISSUE" 10 "challenger forked after the plan"   challenger_launched
 PRIMARY_SLUG="$(field "$ISSUE" slug)"
 CHALLENGER_SLUG="$(field "$CHALLENGER" slug)"
+if [[ "${JOURNEY_PAIR_STAGE:-implementation}" == "implementation" ]]; then
+  fork_commit="$(jq -r --arg id "$ISSUE" '.tasks[$id].challengeArms[0].planForkCommit' "$STATE_FILE")"
+  launch_base="$(jq -r --arg id "$CHALLENGER" '.tasks[$id].lifecycle.launchContract.baseSha // empty' "$STATE_FILE")"
+  journey_assert "challenger launch base is its plan fork" test "$launch_base" = "$fork_commit"
+  journey_assert "integration advanced beyond the fork" test "$launch_base" != "$(git -C "$REPO_DIR" rev-parse "origin/$JOURNEY_INTEGRATION_BRANCH")"
+  journey_assert "launch base is an ancestor of challenger HEAD" git -C "$WORKTREE_ROOT/$CHALLENGER_SLUG" merge-base --is-ancestor "$launch_base" HEAD
+  mkdir -p "$JOURNEY_TMP/baseline-check"
+  journey_assert "review baseline builds from the launch base" node --import tsx "$JOURNEY_INSTALL_DIR/tools/write-review-scope-baseline.ts" --repo-dir "$WORKTREE_ROOT/$CHALLENGER_SLUG" --feature-dir "$JOURNEY_TMP/baseline-check" --since-commit "$launch_base" --since-commit-source launch-base
+  journey_assert "baseline records launch-base provenance" jq -e --arg base "$launch_base" ' .sinceCommit == $base and .provenance == "launch-base"' "$JOURNEY_TMP/baseline-check/.review-scope-baseline.json"
+fi
 journey_wait_until "$ISSUE" 25 "both arms opened a PR"              both_prs_open
 eval_failure_observed() { pair_tick; grep -q 'challenge eval failed for' "$JOURNEY_TMP/logs/status.log"; }
 if [[ "${JOURNEY_EVAL_NO_FAULT:-0}" != "1" ]]; then

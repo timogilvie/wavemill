@@ -2175,7 +2175,8 @@ challenge_materialize_challenger_arm() {
   [[ -n "$arm_title" ]] || arm_title="$arm_slug"
   # challengeModel names the varied stage's model (HOK-3156 fix #4): for a
   # review-stage pair that is the reviewer, not the shared coder.
-  SAVE_TASK_STATE_LAUNCH=1 save_task_state "$arm_key" "$arm_slug" "$arm_branch" "$challenger_wt_dir" \
+  # HOK-3559: pin the launch base to the arm's fork, not the integration tip.
+  RESOLVED_BASE_SHA="$fork_commit" SAVE_TASK_STATE_LAUNCH=1 save_task_state "$arm_key" "$arm_slug" "$arm_branch" "$challenger_wt_dir" \
     "" "" "${planner_agent:-$coder_agent}" "$linear_issue" \
     "true" "$primary_issue" "challenger" "$reviewer_model" \
     "$planner_model" "$coder_model" "$reviewer_model" \
@@ -2498,7 +2499,8 @@ challenge_materialize_implementation_arm() {
   local arm_title
   arm_title=$(pass_task_field "$primary_issue" title)
   [[ -n "$arm_title" ]] || arm_title="$arm_slug"
-  SAVE_TASK_STATE_LAUNCH=1 save_task_state "$arm_key" "$arm_slug" "$arm_branch" "$challenger_wt_dir" \
+  # HOK-3559: pin the launch base to the arm's fork, not the integration tip.
+  RESOLVED_BASE_SHA="$fork_commit" SAVE_TASK_STATE_LAUNCH=1 save_task_state "$arm_key" "$arm_slug" "$arm_branch" "$challenger_wt_dir" \
     "" "" "$coder_agent" "$linear_issue" \
     "true" "$primary_issue" "challenger" "$coder_model" \
     "$planner_model" "$coder_model" "$reviewer_model" \
@@ -2901,6 +2903,15 @@ challenge_materialize_expanded_route_arm() {
     worktree_created="true"
   fi
 
+  # Resolve the actual branch checkout, including a partially materialized retry.
+  local fork_commit
+  if ! task_worktree_path_status "$challenger_wt_dir" "$REPO_DIR" >/dev/null; then
+    log_error "  $arm_key: challenger worktree is not registered: $challenger_wt_dir"
+    return 1
+  fi
+  fork_commit="$(git -C "$challenger_wt_dir" rev-parse --verify 'HEAD^{commit}' 2>/dev/null || true)" # allow-settled-attempt: worktree validated by task_worktree_path_status above
+  [[ -n "$fork_commit" ]] || log_warn "  $arm_key: unable to resolve challenger fork commit; using effective base"
+
   # Post-worktree seeding (mirror launch_task): gitignored overlay + deps.
   if [[ -f "$REPO_DIR/.wavemill-config.local.json" ]]; then
     cp "$REPO_DIR/.wavemill-config.local.json" "$challenger_wt_dir/.wavemill-config.local.json" 2>/dev/null || \
@@ -2961,7 +2972,8 @@ challenge_materialize_expanded_route_arm() {
   arm_title=$(pass_task_field "$primary_issue" title)
   [[ -n "$arm_title" ]] || arm_title="$arm_slug"
   # challengeModel names the varied stage's model (HOK-3156): the planner here.
-  SAVE_TASK_STATE_LAUNCH=1 save_task_state "$arm_key" "$arm_slug" "$arm_branch" "$challenger_wt_dir" \
+  # HOK-3559: pin the launch base to the arm's fork, not the integration tip.
+  RESOLVED_BASE_SHA="$fork_commit" SAVE_TASK_STATE_LAUNCH=1 save_task_state "$arm_key" "$arm_slug" "$arm_branch" "$challenger_wt_dir" \
     "" "" "$planner_agent" "$linear_issue" \
     "true" "$primary_issue" "challenger" "$challenger_planner" \
     "$challenger_planner" "$shared_coder" "$shared_reviewer" \
