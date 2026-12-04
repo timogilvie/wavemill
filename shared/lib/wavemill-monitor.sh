@@ -4214,12 +4214,17 @@ _stage_stamp_settled_without_result() {
   # model identity to the stage result so `classifyFailure` can attribute
   # the stop to the model. The harness-hung branch (above, via
   # `harness_hold_json`) and non-`agent-idle-after-launch` reasons are
-  # screened out here on purpose.
+  # screened out here on purpose. A Codex retirement chooser is separate:
+  # it remains a harness failure, but it may have provider-reported identity
+  # evidence that must survive into the failed result for HOK-3143/HOK-3369.
   if [[ "$result_stage" == "coding" && "$reason" == "agent-idle-after-launch" \
         && -z "$harness_hold_json" \
         && ! -f "$feature_dir/.coding-complete" \
         && ! -f "$feature_dir/.coding-blocked-completion.json" ]]; then
     stopped_incomplete=true
+  fi
+
+  if [[ "$stopped_incomplete" == "true" || "$reason" == "codex-model-retirement" ]]; then
     local resolver_out=""
     if resolver_out="$(wavemill_run_tool stage-executed-model.ts --feature-dir="$feature_dir" --stage="$result_stage" 2>/dev/null)" \
         && [[ -n "$resolver_out" ]]; then

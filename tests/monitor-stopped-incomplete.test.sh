@@ -212,6 +212,21 @@ else
   fail "agent-exited wording wrong (notes='$notes')"
 fi
 
+# ── Case 7: retirement keeps provider-reported execution identity ───────────
+WAVEMILL_FAKE_EXECUTED_MODEL="openai/gpt-6.1-terra"
+fd="$(seed_feature case-codex-retirement)"
+_stage_stamp_settled_without_result "HOK-3517" "$fd" coding "codex-model-retirement" "$HEAD_SHA" "" ""
+notes="$(jq -r '.notes' "$fd/.coding-result.json")"
+exec_model="$(jq -r '.executedModel // empty' "$fd/.coding-result.json")"
+evidence_source="$(jq -r '.executionEvidence.source // empty' "$fd/.coding-result.json")"
+if [[ "$notes" == *"agent settled without a result (codex-model-retirement)"* \
+   && "$exec_model" == "openai/gpt-6.1-terra" \
+   && "$evidence_source" == "provider-response" ]]; then
+  pass "Codex retirement keeps provider-reported execution evidence"
+else
+  fail "Codex retirement evidence wrong (notes='$notes' model='$exec_model' source='$evidence_source')"
+fi
+
 echo
 echo "monitor-stopped-incomplete: $PASS passed, $FAIL failed"
 (( FAIL == 0 ))
