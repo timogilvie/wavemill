@@ -14,17 +14,12 @@ printf '%s\n' "$coding_run" > "$coding_runs_file"
 if (( coding_run == 1 )); then
   default_coding
 elif (( coding_run == 2 )); then
-  # The first Ready remediation encounters the same live Codex retirement
-  # chooser as an ordinary coding launch. The monitor must tear it down and
-  # obtain a replacement from Hokusai before it may try remediation again.
+  # The first Ready remediation settles on the Codex retirement chooser so
+  # Ready can exercise its bounded failure retry. The ordinary coding/review
+  # journey covers the live-pane chooser path.
+  printf '%s phase=coding issue=%s role=ready-remediation\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
   printf 'Synthetic model retires on an unspecified date.\n› 1. Try new model\n2. Use existing model\n'
-  # Keep the remediation pane live: the monitor classifies the chooser from
-  # the tail of the active Codex pane and must not answer it.
-  while :; do
-    if IFS= read -r -t 1 choice; then
-      printf '%q\n' "$choice" >> "$FAKE_ROOT/logs/codex-retirement-input"
-    fi
-  done
+  exit 0
 else
   printf '%s phase=coding issue=%s role=ready-remediation\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
   # The launcher passes the prompt as the CLI argument (sourced, so "$*" is

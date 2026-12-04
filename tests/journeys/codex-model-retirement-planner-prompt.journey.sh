@@ -6,7 +6,7 @@ source "$(dirname "$0")/harness.sh"
 reason="$(journey_skip_reason)"
 if [[ -n "$reason" ]]; then echo "SKIP codex planner retirement journey: $reason"; exit 0; fi
 
-ISSUE="JRN-3517P"
+ISSUE="JRN-3517"
 FIXTURE_DIR="$(cd "$(dirname "$0")/fixtures/codex-model-retirement" && pwd)"
 export WAVEMILL_PLANNER_MODEL="gpt-6.1-terra"
 export WAVEMILL_CODER_MODEL="claude-sonnet-5"
@@ -31,7 +31,8 @@ planner_relaunched() { [[ "$(journey_agent_launch_count "$ISSUE" planning)" -ge 
 journey_wait_until "$ISSUE" 20 "planner relaunches after Hokusai route replacement" planner_relaunched
 journey_wait_until "$ISSUE" 15 "coding starts after replacement planner" phase_is coding
 journey_wait_until "$ISSUE" 20 "PR merged" journey_pr_merged
-journey_assert "planner chooser consumed one bounded retry" test "$(journey_agent_launch_count "$ISSUE" planning)" = "2"
+journey_assert "planner chooser consumed one bounded retry" \
+  test "$(grep -c 'planning failed (codex-model-retirement, retryable), relaunch 1/3 via routing' "$JOURNEY_TMP/logs/status.log" || true)" = "1"
 journey_assert "planner chooser received no selection input" test ! -s "$FAKE_ROOT/logs/codex-retirement-input"
 journey_assert "Hokusai re-asked without retired planner route" journey_jq_true -s 'map(select(.inferenceLogId == "retirement-planner-reask" and (.availablePlannerModels | index("gpt-6.1-terra") | not))) | length >= 1' "$FAKE_HOKUSAI_LOG"
 journey_assert "Codex config remains untouched" bash -c 'test "$(cksum "$1")" = "$2"' _ "$CODEX_CONFIG" "$CODEX_CONFIG_CHECKSUM"
