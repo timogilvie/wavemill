@@ -192,11 +192,12 @@ export async function rerouteRefusedReviewer(opts: RerouteRefusedReviewerOptions
   const at = (opts.now ?? new Date()).toISOString();
   const excluded = await recordExclusions(opts.featureDir, refused, opts.refusal, at);
   const excludedSet = new Set(excluded);
-  const launchable = createLaunchabilityChecker({ repoDir: opts.repoDir });
+  const launchable = createLaunchabilityChecker({ repoDir: opts.repoDir, now: opts.now });
   const routeOptions: RouteWorkflowOptions & { repoDir: string } = {
     ...opts.routeOptions,
     repoDir: opts.repoDir,
     excludeModels: excluded,
+    now: opts.now,
     skipDifficultyClassification: true,
   };
 

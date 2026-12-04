@@ -36,9 +36,9 @@ export async function rerouteRefusedPlanner(opts: RerouteRefusedPlannerOptions):
   const from = refused[0];
   const at = (opts.now ?? new Date()).toISOString();
   const excluded = await recordExclusions(opts.featureDir, refused, opts.refusal.reason, at);
-  const launchable = createLaunchabilityChecker({ repoDir: opts.repoDir });
+  const launchable = createLaunchabilityChecker({ repoDir: opts.repoDir, now: opts.now });
   const routeOptions: RouteWorkflowOptions & { repoDir: string } = {
-    ...opts.routeOptions, repoDir: opts.repoDir, issueId: opts.issue, excludeModels: excluded, skipDifficultyClassification: true,
+    ...opts.routeOptions, repoDir: opts.repoDir, issueId: opts.issue, excludeModels: excluded, now: opts.now, skipDifficultyClassification: true,
   };
   let candidate = '';
   try {

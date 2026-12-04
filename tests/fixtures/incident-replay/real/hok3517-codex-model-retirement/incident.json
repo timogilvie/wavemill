@@ -13,7 +13,7 @@
   },
   "incident": {
     "category": "agent_interactive_prompt_blocked",
-    "rootCauseClass": "codex_model_retirement_prompt",
+    "rootCauseClass": "agent_interactive_prompt_blocked",
     "severity": "high",
     "confidence": "medium",
     "summary": "A Codex stage opened a model-retirement chooser and stayed running without a recovery decision.",
@@ -55,7 +55,7 @@
   "journey": "codex-model-retirement-prompt",
   "expected": {
     "category": "agent_interactive_prompt_blocked",
-    "rootCauseClass": "codex_model_retirement_prompt",
+    "rootCauseClass": "agent_interactive_prompt_blocked",
     "occurrenceCount": 1,
     "lifecycleWhilePresent": "observed",
     "finalLifecycle": "resolved",
@@ -64,7 +64,7 @@
   },
   "source": {
     "category": "agent_interactive_prompt_blocked",
-    "rootCauseClass": "codex_model_retirement_prompt",
+    "rootCauseClass": "agent_interactive_prompt_blocked",
     "severity": "high",
     "confidence": "medium",
     "recordedLifecycle": "active",
