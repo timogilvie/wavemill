@@ -20,8 +20,8 @@ reclaim at runtime — the 2026-11-21 incident wedged the mill for ~88 hours
 this way. `tools/check-state-lock.ts` rejects direct `rm -rf` / `rmSync` /
 `rmdir` of a lock path outside the twins.
 
-**One process identity (HOK-3563):** both twins trim `ps -o lstart=` at both
-ends. BSD `ps` pads it, and a stamp only one runtime trimmed made each runtime
-reclaim the other's live lock, so overlapping shell and TypeScript writes lost
-updates. `tests/state-lock.test.sh` holds the lock in each runtime and waits in
-the other.
+**One process identity (HOK-3563):** BSD `ps` pads `lstart` with trailing
+spaces, and the padding is not part of the identity. Both twins ignore it when
+they compare. A comparison that kept it made TypeScript and shell each reclaim
+the other's live lock, so overlapping writes lost updates.
+`tests/state-lock.test.sh` holds the lock in each runtime and waits in the other.

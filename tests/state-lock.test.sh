@@ -85,10 +85,11 @@ done
 # trailing spaces; a stamp only one twin trimmed made each runtime reclaim the
 # other's live lock, and the slower writer then installed its older snapshot
 # over the faster one's (the HOK-3544_c abort stamp, 2026-12-02).
-padded_start="$(ps() { printf 'Wed Dec  2 16:22:14 2026    \n'; }; process_identity_start_time "$$")"
-[[ "$padded_start" == 'Wed Dec  2 16:22:14 2026' ]] || { echo "FAIL: ps padding kept in the start time: [$padded_start]" >&2; exit 1; }
-# A lock stamped by an older build still carries the padding.
-process_identity_alive "$$" "$current_start    " || { echo 'FAIL: padded stamp of a live owner read as dead' >&2; exit 1; }
+(
+  ps() { printf 'Wed Dec  2 16:22:14 2026    \n'; }
+  process_identity_alive "$$" 'Wed Dec  2 16:22:14 2026' && process_identity_alive "$$" 'Wed Dec  2 16:22:14 2026    ' \
+    && ! process_identity_alive "$$" 'Wed Dec  2 16:22:15 2026'
+) || { echo 'FAIL: ps padding changed the process identity' >&2; exit 1; }
 node_lock() {
   node --experimental-strip-types --no-warnings --input-type=module -e "
     const { acquireStateLockSync, releaseStateLock } = await import('$ROOT/shared/lib/state-lock.ts');
