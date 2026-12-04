@@ -11,6 +11,7 @@ FIXTURE_DIR="$(cd "$(dirname "$0")/fixtures/codex-model-retirement" && pwd)"
 export WAVEMILL_PLANNER_MODEL="gpt-6.1-terra"
 export WAVEMILL_CODER_MODEL="claude-sonnet-5"
 export WAVEMILL_REVIEWER_MODEL="claude-sonnet-5"
+export FAKE_CODEX_RETIREMENT_STAGES="planning"
 export FAKE_AGENT_SCRIPT_DIR="$FIXTURE_DIR/fake-agent"
 journey_init codex-model-retirement-planner-prompt
 CODEX_CONFIG="$HOME/.codex/config.toml"; mkdir -p "$(dirname "$CODEX_CONFIG")"; printf '[notice.model_migrations]\n' > "$CODEX_CONFIG"; CODEX_CONFIG_CHECKSUM="$(cksum "$CODEX_CONFIG")"

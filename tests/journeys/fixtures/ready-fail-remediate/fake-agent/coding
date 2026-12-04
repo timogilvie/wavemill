@@ -18,9 +18,13 @@ elif (( coding_run == 2 )); then
   # chooser as an ordinary coding launch. The monitor must tear it down and
   # obtain a replacement from Hokusai before it may try remediation again.
   printf 'Synthetic model retires on an unspecified date.\n› 1. Try new model\n2. Use existing model\n'
-  # Ready owns a separate remediation session, whose settled-pane path is the
-  # behavior under test; exiting leaves the prompt visible for that classifier.
-  exit 0
+  # Keep the remediation pane live: the monitor classifies the chooser from
+  # the tail of the active Codex pane and must not answer it.
+  while :; do
+    if IFS= read -r -t 1 choice; then
+      printf '%q\n' "$choice" >> "$FAKE_ROOT/logs/codex-retirement-input"
+    fi
+  done
 else
   printf '%s phase=coding issue=%s role=ready-remediation\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
   # The launcher passes the prompt as the CLI argument (sourced, so "$*" is
