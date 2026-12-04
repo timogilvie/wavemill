@@ -10,6 +10,7 @@ REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 MONITOR_SCRIPT="$REPO_DIR/shared/lib/wavemill-monitor.sh"
 COMMON_SCRIPT="$REPO_DIR/shared/lib/wavemill-common.sh"
 BOUNDED_RETRY="$REPO_DIR/shared/lib/bounded-retry.sh"
+INCIDENT_FIXTURE="$REPO_DIR/tests/fixtures/incident-replay/real/hok3561-re-review-task-row-reviewer.json"
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -86,7 +87,8 @@ STATE_FILE="$CASE_DIR/state.json"
 # title / baseBranch are not task fields (no writer sets them); the base comes
 # from effective_task_base_branch.
 fixture_workflow_state "$STATE_FILE" HOK-31461 phase=review slug=slug worktree="$WT" branch=task/slug \
-  agent=codex model=gpt-6-sol
+  agent="$(jq -r '.initialState.task.agent' "$INCIDENT_FIXTURE")" \
+  model="$(jq -r '.initialState.task.model' "$INCIDENT_FIXTURE")"
 LOGS="$CASE_DIR/logs.txt"
 : > "$LOGS"
 LAUNCH_LOG="$CASE_DIR/launches.txt"
@@ -115,11 +117,20 @@ get_main_head_sha() {
 clear_stage_result() { rm -f "$1/.${2}-result.json" 2>/dev/null || true; }
 set_task_phase() { echo "set_task_phase:$2" >> "$LOGS"; }
 write_stage_result() {
-  local fd="$1" stage="$2" status="$3"
+  local fd="$1" stage="$2" status="$3" agent="${4:-}" model="${5:-}"
   mkdir -p "$fd"
-  printf '{"stage":"%s","status":"%s"}\n' "$stage" "$status" > "$fd/.${stage}-result.json"
+  jq -cn --arg stage "$stage" --arg status "$status" --arg agent "$agent" --arg model "$model" \
+    '{stage:$stage,status:$status,agent:$agent,model:$model}' > "$fd/.${stage}-result.json"
 }
 read_phase_config() { echo "static"; }
+review_recovery_contract_payload() {
+  if [[ "${CONTRACT_AVAILABLE:-1}" == "1" ]]; then
+    jq -c '.incident.metadata.reviewStage' "$INCIDENT_FIXTURE"
+  else
+    REVIEW_RECOVERY_CONTRACT_ERROR="contract_missing: persisted review contract unavailable"
+    return 1
+  fi
+}
 check_stage_aborted() { return 1; }
 escalate_operator_attention() { printf '%s\n' "${4:-}" > "$1/.needs-attention"; return 0; }
 MONITOR_COMMAND_STATUS="noop"
@@ -146,11 +157,35 @@ echo "=== HOK-3146 Phase 3: re-review with commits but no PR ==="
 handle_re_review_command "re-review HOK-31461" 1
 assert_eq "command status handled" "handled" "$MONITOR_COMMAND_STATUS"
 assert_contains "normal launch invoked (no PR path)" "$(cat "$LAUNCH_LOG")" "launch_review_phase:issue=HOK-31461"
+assert_contains "launch uses persisted review model and executor" "$(cat "$LAUNCH_LOG")" \
+  "launch_review_phase:issue=HOK-31461 model=claude-sonnet-5 agent=claude"
+assert_eq "running result records persisted review model" "claude-sonnet-5" \
+  "$(jq -r '.model' "$FEATURE_DIR/.review-result.json")"
+assert_eq "running result records resolved review executor" "claude" \
+  "$(jq -r '.agent' "$FEATURE_DIR/.review-result.json")"
 if grep -q "review_recovery_coordinator" "$LAUNCH_LOG"; then
   fail "recovery coordinator should not be used for no-PR path"
 else
   pass "recovery coordinator not used for no-PR path"
 fi
+
+echo ""
+echo "=== HOK-3561: unavailable review contract fails closed ==="
+
+printf '%s\n' '{"stage":"review","status":"error","model":"previous-result"}' > "$FEATURE_DIR/.review-result.json"
+: > "$LAUNCH_LOG"
+CONTRACT_AVAILABLE=0
+export CONTRACT_AVAILABLE
+handle_re_review_command "re-review HOK-31461" 1
+assert_eq "missing contract returns invalid" "invalid" "$MONITOR_COMMAND_STATUS"
+assert_eq "missing contract leaves prior review result intact" "previous-result" \
+  "$(jq -r '.model' "$FEATURE_DIR/.review-result.json")"
+if grep -q "launch_review_phase" "$LAUNCH_LOG"; then
+  fail "missing contract prevents reviewer launch"
+else
+  pass "missing contract prevents reviewer launch"
+fi
+unset CONTRACT_AVAILABLE
 if grep -q "no open PR" "$LOGS"; then
   fail "no-open-PR warning not emitted"
 else

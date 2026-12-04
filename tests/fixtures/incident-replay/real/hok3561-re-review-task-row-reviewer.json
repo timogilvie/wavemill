@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "re_review_task_row_reviewer",
+  "incidents": ["hok3561-20261202-review-tool-recovery-exhausted"],
+  "initialState": {
+    "task": {
+      "issue": "HOK-FIXTURE-3561",
+      "slug": "re-review-task-row-reviewer",
+      "phase": "review",
+      "status": "working",
+      "agent": "codex",
+      "model": ""
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "route-contract-lost",
+    "rootCauseClass": "re_review_task_row_reviewer",
+    "severity": "high",
+    "confidence": "high",
+    "summary": "A no-PR manual re-review read the coding task-row executor instead of the persisted review-stage route.",
+    "operatorAction": "Re-run the review using the persisted review contract; do not substitute the task-row agent or model.",
+    "metadata": {
+      "reviewStage": {"mode": "llm", "model": "claude-sonnet-5", "agent": "claude", "provider": "anthropic", "stageRole": "review"}
+    }
+  },
+  "observations": [{
+    "absentCyclesBefore": 0,
+    "evidence": [{
+      "type": "workflow_state",
+      "source": "~/Dropbox/wavemill/.wavemill/workflow-state.json",
+      "timestamp": "2026-12-02T15:01:33.000Z",
+      "redactedData": "phase=review status=blocked reReview=no-pr taskAgent=codex taskModel=empty reviewModel=claude-sonnet-5",
+      "key": "re-review:HOK-FIXTURE-3561:no-pr-task-row-reviewer"
+    }]
+  }],
+  "trailingAbsentCycles": 5,
+  "convergence": {"mustMerge": true, "maxTickCount": 20, "tickIntervalSeconds": 30},
+  "journey": "re-review-no-pr-routed-reviewer",
+  "expected": {"category": "route-contract-lost", "rootCauseClass": "unclassified_local_failure", "occurrenceCount": 1, "lifecycleWhilePresent": "observed", "finalLifecycle": "resolved", "resolutionReasonPrefix": "not re-observed", "recurrences": 0},
+  "source": {"category": "route-contract-lost", "rootCauseClass": "re_review_task_row_reviewer", "severity": "high", "confidence": "high", "recordedLifecycle": "resolved", "recordedResolution": "fixed", "occurrenceCount": 1, "firstObservedAt": "2026-12-02T15:01:33.000Z", "lastObservedAt": "2026-12-02T15:01:42.000Z", "stateSnapshot": null, "convertedBy": "HOK-3561 sanitised incident replay", "observationsTruncated": false}
+}
