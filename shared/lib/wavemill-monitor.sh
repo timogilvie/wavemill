@@ -8317,6 +8317,18 @@ _dispatch_failed_stage_recovery() {
   detail="$(jq -r '.detail' <<<"$decision")"
   next_action="$(jq -r '.nextAction' <<<"$decision")"
 
+  # Charge every recovery attempt before asking Hokusai for a replacement.
+  # An unavailable/no-eligible response is still a failed recovery attempt;
+  # returning before this shared bucket would retry the retirement chooser
+  # indefinitely instead of reaching its single exhaustion escalation.
+  head="$(phase_launch_head "$feature_dir")"
+  retry_identity="$(stage_failure_retry_key "$issue" "$feature_dir" "$stage")"
+  retry_key="$(jq -r .head <<<"$retry_identity")"
+  base="$(jq -r .base <<<"$retry_identity")"
+  limit="${WAVEMILL_STAGE_FAILURE_MAX_ATTEMPTS:-3}"
+  [[ "$limit" =~ ^[0-9]+$ ]] || limit=3
+  attempts="$(bounded_retry_increment "$feature_dir" "$bucket" "$retry_key" "$base")"
+
   # Review has its own persisted stage contract. A live Codex retirement
   # chooser must therefore re-ask Hokusai for the reviewer role before the
   # ordinary failed-stage recovery returns through coding to launch review.
@@ -8346,13 +8358,6 @@ _dispatch_failed_stage_recovery() {
     [[ "$planner_status" == "rerouted" ]] || return 1
   fi
 
-  head="$(phase_launch_head "$feature_dir")"
-  retry_identity="$(stage_failure_retry_key "$issue" "$feature_dir" "$stage")"
-  retry_key="$(jq -r .head <<<"$retry_identity")"
-  base="$(jq -r .base <<<"$retry_identity")"
-  limit="${WAVEMILL_STAGE_FAILURE_MAX_ATTEMPTS:-3}"
-  [[ "$limit" =~ ^[0-9]+$ ]] || limit=3
-  attempts="$(bounded_retry_increment "$feature_dir" "$bucket" "$retry_key" "$base")"
   if (( attempts >= limit )); then
     fresh=" (fresh relaunch)"
     for artifact in ".${stage}-failure-envelope.json" ".coding-failure-handoff.json" ".${stage}-failure-decision.json"; do
