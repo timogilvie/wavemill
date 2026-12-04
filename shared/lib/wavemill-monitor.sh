@@ -8332,6 +8332,20 @@ _dispatch_failed_stage_recovery() {
     [[ "$review_status" == "rerouted" ]] || return 1
   fi
 
+  # Planning returns through routing.  Replace its refused route before that
+  # transition so the next planner launch cannot replay the retirement chooser.
+  if [[ "$failure_kind" == "codex-model-retirement" && "$stage" == "planning" ]]; then
+    local planner_model planner_reroute planner_status planner_stderr
+    planner_model="$(stage_result_field "$feature_dir" planning model)"
+    [[ -n "$planner_model" ]] || return 1
+    planner_stderr="$(mktemp "${TMPDIR:-/tmp}/planner-reroute-stderr.XXXXXX" 2>/dev/null || echo /dev/null)"
+    planner_reroute="$(cd "$REPO_DIR" 2>/dev/null && wavemill_run_tool reroute-refused-planner.ts \
+      --issue "$issue" --feature-dir "$feature_dir" --repo-dir "$REPO_DIR" --model "$planner_model" --reason retirement-window --json 2>"$planner_stderr")" || planner_reroute=""
+    rm -f "$planner_stderr" 2>/dev/null || true
+    planner_status="$(jq -r '.status // empty' <<<"$planner_reroute" 2>/dev/null || true)"
+    [[ "$planner_status" == "rerouted" ]] || return 1
+  fi
+
   head="$(phase_launch_head "$feature_dir")"
   retry_identity="$(stage_failure_retry_key "$issue" "$feature_dir" "$stage")"
   retry_key="$(jq -r .head <<<"$retry_identity")"

@@ -212,7 +212,9 @@ export async function rerouteRefusedReviewer(opts: RerouteRefusedReviewerOptions
   } catch {
     // Routing failure is not a reason to stall; fall back below.
   }
-  if (!substitute) {
+  // A retirement notice must be reselected by Hokusai.  The generic offline
+  // fallback remains correct for capacity and ordinary launchability refusals.
+  if (!substitute && opts.refusal.reason !== 'retirement-window') {
     source = 'deterministic';
     substitute = findLaunchableSubstitute('reviewer', from, routeOptions, launchable);
   }

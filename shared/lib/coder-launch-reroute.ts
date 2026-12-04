@@ -245,7 +245,10 @@ export async function rerouteRefusedCoder(opts: RerouteRefusedCoderOptions): Pro
   } catch {
     // Routing failure is not a reason to stall; fall back below.
   }
-  if (!substitute) {
+  // A retirement notice is a Hokusai decision boundary: a locally-ranked
+  // substitute would silently change the provider identity Hokusai selected.
+  // Other launchability refusals retain the established offline fallback.
+  if (!substitute && opts.refusal.reason !== 'retirement-window') {
     source = 'deterministic';
     substitute = findLaunchableSubstitute('coder', from, routeOptions, launchable);
   }

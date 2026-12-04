@@ -1,9 +1,9 @@
-# First review attempt reproduces the live Codex retirement chooser.  As with
+# First review attempt emits the synthetic retirement prompt shape. As with
 # coding, it must be detected and rerouted without the mill selecting either
 # menu option.
 if [[ ! -e "$FAKE_ROOT/logs/codex-review-retirement-emitted" ]]; then
   touch "$FAKE_ROOT/logs/codex-review-retirement-emitted"
-  printf 'GPT-5.6 Terra retires on December 23, 2026.\n› 1. Try new model\n2. Use existing model\n'
+  printf 'Synthetic model retires on an unspecified date.\n› 1. Try new model\n2. Use existing model\n'
   while :; do
     if IFS= read -r -t 1 choice; then
       printf '%q\n' "$choice" >> "$FAKE_ROOT/logs/codex-retirement-input"
