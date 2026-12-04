@@ -225,6 +225,29 @@ if [[ "${JOURNEY_PAIR_STAGE:-implementation}" == "implementation" ]]; then
   journey_assert "baseline records launch-base provenance" jq -e --arg base "$launch_base" ' .sinceCommit == $base and .provenance == "launch-base"' "$JOURNEY_TMP/baseline-check/.review-scope-baseline.json"
 fi
 journey_wait_until "$ISSUE" 25 "both arms opened a PR"              both_prs_open
+if [[ "${JOURNEY_LOST_ABORT:-0}" == 1 ]]; then
+  # HOK-3563: retire the challenger with the operator's recorder, then replay
+  # the stale-snapshot write that dropped its stamp. The write seam now refuses
+  # that write, so the replay runs with the seam's kill switch on.
+  CHALLENGER_PR="$(arm_pr "$CHALLENGER")"
+  PRIMARY_PR="$(arm_pr "$ISSUE")"
+  (cd "$JOURNEY_INSTALL_DIR" && node --import tsx tools/record-arm-termination.ts \
+    --issue "$CHALLENGER" --kind cancelled --actor operator --scope single --stage eval \
+    --detail "harness fault" --repo-dir "$REPO_DIR" --state-file "$STATE_FILE" \
+    --feature-dir "$WORKTREE_ROOT/$CHALLENGER_SLUG/features/$CHALLENGER_SLUG") >/dev/null
+  WAVEMILL_SETTLEMENT_GATE_SHADOW=1 bash -c '
+    source "$1/shared/lib/wavemill-common.sh"
+    state_mutate "$2" "del(.tasks[].challengeAborted)"' _ "$JOURNEY_INSTALL_DIR" "$STATE_FILE" 2>/dev/null
+  journey_assert "the retired challenger's row has no abort stamp" test -z "$(field "$CHALLENGER" challengeAborted)"
+  primary_merged() { pair_tick; [[ "$(pr_state "$PRIMARY_PR")" == "MERGED" ]]; }
+  journey_wait_until "$ISSUE" 60 "green primary merged without a restamp" primary_merged
+  journey_assert "the pair resolved from the abort artifact" \
+    grep -q "resolved automatically via sibling-challenge-aborted" "$JOURNEY_TMP/logs/status.log"
+  journey_assert "the retired challenger did not merge" test "$(pr_state "$CHALLENGER_PR")" != "MERGED"
+  journey_assert_no_unhandled_fake_calls
+  journey_finish
+  exit 0
+fi
 eval_failure_observed() { pair_tick; grep -q 'challenge eval failed for' "$JOURNEY_TMP/logs/status.log"; }
 if [[ "${JOURNEY_EVAL_NO_FAULT:-0}" != "1" ]]; then
   journey_wait_until "$ISSUE" 20 "eval harness fault detected" eval_failure_observed
