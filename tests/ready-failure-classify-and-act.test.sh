@@ -74,6 +74,7 @@ for fn in \
   native_coding_failure_handoff_reason \
   native_stage_failure_envelope_json \
   stage_failure_owned_by_bucket \
+  task_launch_model \
   stage_failure_decision \
   read_stage_result \
   phase_launch_head \
@@ -115,6 +116,7 @@ pass_task_field() {
     branch) printf 'task/hok-3371\n' ;;
     pr) printf '4041\n' ;;
     title) printf 'HOK-3371 fixture\n' ;;
+    model) printf 'gpt-5.6-terra\n' ;;
     *) printf '\n' ;;
   esac
 }
@@ -134,6 +136,27 @@ launch_ready_phase() {
   printf 'launch: %s\n' "$*" >> "$LAUNCH_CALLS_FILE"
   return "$READY_LAUNCH_RC"
 }
+
+# HOK-3517: Ready remediation is a Codex-capable launch. Its retirement
+# chooser must be rerouted through Hokusai before Ready tries another launch.
+mkdir -p "$WORKTREE/features/hok-3371"
+READY_REROUTE_LOG="$TMP_ROOT/ready-reroute.log"
+: > "$READY_REROUTE_LOG"
+ORIGINAL_WAVEMILL_RUN_TOOL="$(declare -f wavemill_run_tool)"
+wavemill_run_tool() {
+  if [[ "${1:-}" == "reroute-refused-coder.ts" ]]; then
+    printf '%s\n' "$*" >> "$READY_REROUTE_LOG"
+    printf '%s\n' '{"status":"rerouted","from":"gpt-5.6-terra","to":"claude-sonnet-5","agent":"claude","reason":"retirement-window"}'
+    return 0
+  fi
+  return 1
+}
+_stage_failure_ready_relaunch HOK-3371 "$STATE_DIR" win codex-model-retirement retryable 1 3 ""
+check_contains "Ready retirement reroutes the remediation coder through Hokusai" "$(cat "$READY_REROUTE_LOG")" "--reason retirement-window"
+check_contains "Ready retirement reroutes from the recorded model" "$(cat "$READY_REROUTE_LOG")" "--model gpt-5.6-terra"
+check_eq "Ready retirement reroutes before relaunching checks" "$(wc -l < "$LAUNCH_CALLS_FILE" | tr -d ' ')" "1"
+eval "$ORIGINAL_WAVEMILL_RUN_TOOL"
+: > "$LAUNCH_CALLS_FILE"
 
 UPDATE_CALLS_FILE="$TMP_ROOT/update-calls"
 : > "$UPDATE_CALLS_FILE"

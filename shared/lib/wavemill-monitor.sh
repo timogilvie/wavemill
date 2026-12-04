@@ -11908,6 +11908,26 @@ _stage_failure_ready_relaunch() {
     title="$(printf '%s' "$issue_json" | jq -r '.title // "Task"' 2>/dev/null || echo "Task")"
   fi
 
+  # Ready remediation is a coding-stage launch under the Ready umbrella.  A
+  # retirement chooser proves its persisted coder route cannot launch, so ask
+  # Hokusai for a replacement before Ready can launch it again.  Do not accept
+  # Codex's migration: reroute-refused-coder records the provider refusal and
+  # the Hokusai-selected override on the task's execution contract.
+  if [[ "$failure_kind" == "codex-model-retirement" ]]; then
+    local remediation_model route_feature_dir reroute_json reroute_status reroute_stderr
+    remediation_model="$(stage_result_field "$feature_dir" ready model)"
+    [[ -n "$remediation_model" ]] || remediation_model="$(task_launch_model "$issue")"
+    [[ -n "$remediation_model" ]] || return 1
+    route_feature_dir="$worktree/features/$slug"
+    [[ -d "$route_feature_dir" ]] || return 1
+    reroute_stderr="$(mktemp "${TMPDIR:-/tmp}/ready-remediation-reroute-stderr.XXXXXX" 2>/dev/null || echo /dev/null)"
+    reroute_json="$(cd "$REPO_DIR" 2>/dev/null && wavemill_run_tool reroute-refused-coder.ts \
+      --issue "$issue" --feature-dir "$route_feature_dir" --repo-dir "$REPO_DIR" --model "$remediation_model" --reason retirement-window --json 2>"$reroute_stderr")" || reroute_json=""
+    rm -f "$reroute_stderr" 2>/dev/null || true
+    reroute_status="$(jq -r '.status // empty' <<<"$reroute_json" 2>/dev/null || true)"
+    [[ "$reroute_status" == "rerouted" ]] || return 1
+  fi
+
   declare -F launch_ready_phase >/dev/null 2>&1 || return 1
   log "status" "♻ $issue → Ready failed (${failure_kind}, ${failure_class}), re-running Ready checks (attempt ${attempts}/${limit})${fresh}"
   launch_ready_phase "$issue" "$slug" "$title" "$worktree" "$branch" "$base" "$pr" || launch_rc=$?

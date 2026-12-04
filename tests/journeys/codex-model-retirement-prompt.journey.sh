@@ -14,7 +14,7 @@ ISSUE="JRN-3517"
 FIXTURE_DIR="$(cd "$(dirname "$0")/fixtures/codex-model-retirement" && pwd)"
 export WAVEMILL_PLANNER_MODEL="claude-sonnet-5"
 export WAVEMILL_CODER_MODEL="gpt-6.1-terra"
-export WAVEMILL_REVIEWER_MODEL="claude-sonnet-5"
+export WAVEMILL_REVIEWER_MODEL="gpt-6.1-terra"
 export FAKE_AGENT_SCRIPT_DIR="$(cd "$(dirname "$0")/fixtures/codex-model-retirement/fake-agent" && pwd)"
 journey_init codex-model-retirement-prompt
 CODEX_CONFIG="$HOME/.codex/config.toml"
@@ -44,16 +44,26 @@ journey_wait_until "$ISSUE" 15 "retirement chooser becomes a retryable harness f
 coding_relaunched() { [[ "$(journey_agent_launch_count "$ISSUE" coding)" -ge 2 ]]; }
 journey_wait_until "$ISSUE" 20 "Codex coding relaunches after bounded retry" coding_relaunched
 journey_wait_until "$ISSUE" 12 "coding completes after Hokusai replacement route" phase_is review
+review_retry_recorded() {
+  jq -e '.failureKind == "codex-model-retirement" and .class == "retryable"' \
+    "$FEATURE_DIR/.review-failure-decision.json" >/dev/null 2>&1
+}
+journey_wait_until "$ISSUE" 15 "Codex review chooser becomes a retryable harness failure" review_retry_recorded
+review_relaunched() { [[ "$(journey_agent_launch_count "$ISSUE" review)" -ge 2 ]]; }
+journey_wait_until "$ISSUE" 20 "Codex review relaunches after Hokusai replacement route" review_relaunched
 journey_wait_until "$ISSUE" 15 "PR merged" journey_pr_merged
-journey_wait_until "$ISSUE" 8 "task reaped" journey_task_reaped "$ISSUE"
 
 journey_assert "the chooser consumed exactly one bounded retry" test "$(journey_agent_launch_count "$ISSUE" coding)" = "2"
+journey_assert "the review chooser consumed exactly one bounded retry" test "$(journey_agent_launch_count "$ISSUE" review)" = "2"
 journey_assert "the chooser received no selection input" test ! -s "$FAKE_ROOT/logs/codex-retirement-input"
 journey_assert "Hokusai was re-asked without the retired runtime route" \
   journey_jq_true -s 'map(select(.inferenceLogId == "retirement-reask" and (.availableCoderModels | index("gpt-6.1-terra") | not))) | length >= 1' "$FAKE_HOKUSAI_LOG"
 journey_assert "the persisted coding route records the Hokusai replacement" \
   jq -e '.coding.model == "claude-sonnet-5"' "$FEATURE_DIR/.phase-config.json" >/dev/null
+journey_assert "the persisted reviewer route records the Hokusai replacement" \
+  jq -e '.review.model == "claude-sonnet-5"' "$FEATURE_DIR/.phase-config.json" >/dev/null
 journey_assert "the temporary Codex config is untouched" \
   bash -c 'test "$(cksum "$1")" = "$2"' _ "$CODEX_CONFIG" "$CODEX_CONFIG_CHECKSUM"
+journey_wait_until "$ISSUE" 8 "task reaped" journey_task_reaped "$ISSUE"
 journey_assert_landed "$ISSUE"
 journey_finish
