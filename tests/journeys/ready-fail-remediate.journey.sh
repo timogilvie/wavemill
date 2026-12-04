@@ -28,6 +28,7 @@ fi
 
 ISSUE="JRN-4"
 FIX_LINE="fixed: unit-tests green"
+RETIREMENT_FIXTURE_DIR="$(cd "$(dirname "$0")/fixtures/codex-model-retirement" && pwd)"
 # Before journey_init: the tmux server (and so every agent pane) inherits the
 # environment at init.
 export FAKE_AGENT_SCRIPT_DIR
@@ -38,7 +39,11 @@ journey_init ready-fail-remediate
 # coderModel only when a coder is chosen up front, so pin one the way an
 # operator's `--coder-model` does; without it remediation refuses with
 # "no model configured" and the task parks in failed-ready rechecks.
-export WAVEMILL_CODER_MODEL="claude-opus-4-7"
+export WAVEMILL_CODER_MODEL="gpt-6.1-terra"
+export FAKE_HOKUSAI_SCRIPT="$RETIREMENT_FIXTURE_DIR/hokusai-script.json"
+export FAKE_HOKUSAI_LOG="$JOURNEY_TMP/logs/hokusai.jsonl"
+: > "$FAKE_HOKUSAI_LOG"
+journey_write_config '{"router":{"enabled":true,"hokusai":{"endpoint":"https://hokusai.fake/api/v1/models/30/predict","apiKey":"journey-token","timeout":5000}}}'
 fakes_linear_add_issue "$ISSUE" "Change whose first push fails CI" Todo
 
 # ── fake CI ────────────────────────────────────────────────────────────────
@@ -105,7 +110,16 @@ journey_command "select 1"
 journey_wait_until "$ISSUE" 5  "task launched into planning"          phase_is planning
 journey_wait_until "$ISSUE" 8  "coding launched"                      phase_is coding
 journey_wait_until "$ISSUE" 8  "review launched"                      phase_is review
-journey_wait_until "$ISSUE" 10 "red CI made Ready launch remediation" remediation_launched
+journey_wait_until "$ISSUE" 20 "red CI made Ready launch remediation" remediation_launched
+ready_retirement_recorded() {
+  local ready_dir
+  ready_dir="$(journey_feature_dir "$ISSUE")/ready"
+  jq -e '.failureKind == "codex-model-retirement" and .class == "retryable"' \
+    "$ready_dir/.ready-failure-decision.json" >/dev/null 2>&1
+}
+journey_wait_until "$ISSUE" 25 "Ready remediation chooser becomes a retryable harness failure" ready_retirement_recorded
+ready_remediation_relaunched() { ci_tick; [[ "$(remediation_launches)" -ge 2 ]]; }
+journey_wait_until "$ISSUE" 30 "Ready remediation relaunches after Hokusai replacement route" ready_remediation_relaunched
 # HOK-3371: the failed-ready-recheck budget is retired — no legacy sentinel may
 # appear in the ready state dir (the feature dir itself, ready_state_dir) while
 # the mill drives a failed Ready phase.
@@ -126,8 +140,8 @@ journey_wait_until "$ISSUE" 8  "task reaped after merge"              journey_ta
 
 echo ""
 echo "assertions:"
-journey_assert "exactly one remediation launched (one budget unit for the red head)" \
-  test "$(remediation_launches)" = "1"
+journey_assert "the retirement chooser is retried through the Ready budget" \
+  test "$(remediation_launches)" = "2"
 journey_assert "the remediation prompt carried the failing check" \
   grep -q "unit-tests" "$FAKE_ROOT/remediation-prompt-2.txt"
 journey_assert "the retired failed-ready-recheck budget never reappears (HOK-3371)" \
@@ -135,7 +149,10 @@ journey_assert "the retired failed-ready-recheck budget never reappears (HOK-337
 journey_assert "no untyped github-api transition default ever reached the mill log (HOK-3371)" \
   test "$(mill_log_count "github-api transition failed")" = "0"
 journey_assert "Ready logged the remediation launch" \
-  bash -c '(( $1 >= 1 ))' _ "$(mill_log_count "Launched ready remediation (attempt 1/")"
+  bash -c '(( $1 >= 2 ))' _ "$(mill_log_count "Launched ready remediation (attempt 1/")"
+journey_assert "Ready asked Hokusai again without the retired remediation route" \
+  journey_jq_true -s 'map(select(.inferenceLogId == "retirement-reask" and (.availableCoderModels | index("gpt-6.1-terra") | not))) | length >= 1' "$FAKE_HOKUSAI_LOG"
+journey_assert "Ready never answered the retirement chooser" test ! -s "$FAKE_ROOT/logs/codex-retirement-input"
 journey_assert "no 'Ready remediation exhausted' at any point" \
   test "$(mill_log_count "Ready remediation exhausted")" = "0"
 journey_assert "the red head never merged (merge commit carries the fix)" \
