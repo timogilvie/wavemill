@@ -151,7 +151,11 @@ stage_agent_teardown() {
     target="$(_tmux_task_window_target "$session" "$issue" "$slug" "${STATE_FILE:-}" "$worktree" 2>/dev/null || true)"
   fi
   if [[ -n "$target" ]] && declare -F agent_terminate_in_pane >/dev/null 2>&1; then
-    agent_terminate_in_pane "$session" "$target" 10 || true
+    if [[ "$reason" == "codex-model-retirement" ]]; then
+      agent_terminate_in_pane "$session" "$target" 10 --no-input || true
+    else
+      agent_terminate_in_pane "$session" "$target" 10 || true
+    fi
   fi
 
   # --- Phase 3: record -------------------------------------------------------

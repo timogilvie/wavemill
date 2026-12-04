@@ -3282,11 +3282,13 @@ _pane_is_dead_or_idle() {
 #   $1 = tmux session name
 #   $2 = tmux window name
 #   $3 = max wait seconds (optional, default 15)
+#   $4 = --no-input (optional; terminate by process signal only)
 # Returns: 0 if shell is ready, 1 if timed out
 agent_terminate_in_pane() {
   local session="$1"
   local window="$2"
   local max_wait="${3:-15}"
+  local no_input="${4:-}"
   local target
   target="$(agent_tmux_target "$session" "$window")" || return 1
 
@@ -3295,53 +3297,62 @@ agent_terminate_in_pane() {
     return 0
   fi
 
-  # --- Phase 1: Polite exit ---
-  # Ctrl-C interrupts any in-progress generation in Claude Code
-  tmux send-keys -t "$target" Escape 2>/dev/null || true
-  sleep 0.1
-  tmux send-keys -t "$target" C-c 2>/dev/null || true
-  sleep 1
+  # A recognised interactive chooser must never receive a key from teardown:
+  # its default action can be a durable, provider-owned model migration.  Skip
+  # the polite TUI sequence and fall through to the process-signal fallback.
+  # This remains a termination, not an answer to the prompt.
+  if [[ "$no_input" == "--no-input" ]]; then
+    max_wait=0
+  else
 
-  if _pane_is_dead_or_idle "$target"; then return 0; fi
+    # --- Phase 1: Polite exit ---
+    # Ctrl-C interrupts any in-progress generation in Claude Code
+    tmux send-keys -t "$target" Escape 2>/dev/null || true
+    sleep 0.1
+    tmux send-keys -t "$target" C-c 2>/dev/null || true
+    sleep 1
 
-  # /exit is the canonical way to exit Claude Code
-  tmux send-keys -t "$target" "/exit" C-m 2>/dev/null || true
-  sleep 2
+    if _pane_is_dead_or_idle "$target"; then return 0; fi
 
-  if _pane_is_dead_or_idle "$target"; then return 0; fi
+    # /exit is the canonical way to exit Claude Code
+    tmux send-keys -t "$target" "/exit" C-m 2>/dev/null || true
+    sleep 2
 
-  # Ctrl-D (EOF) exits Codex and most other CLIs
-  # ONLY send if a foreground process is still running — Ctrl-D on an idle
-  # shell exits the shell itself, which (without remain-on-exit) destroys
-  # the tmux window and makes the pane unrecoverable.
-  tmux send-keys -t "$target" C-d 2>/dev/null || true
-  sleep 0.3
+    if _pane_is_dead_or_idle "$target"; then return 0; fi
 
-  # --- Phase 2: Poll for exit ---
-  local elapsed=0
-  while (( elapsed < max_wait )); do
+    # Ctrl-D (EOF) exits Codex and most other CLIs
+    # ONLY send if a foreground process is still running — Ctrl-D on an idle
+    # shell exits the shell itself, which (without remain-on-exit) destroys
+    # the tmux window and makes the pane unrecoverable.
+    tmux send-keys -t "$target" C-d 2>/dev/null || true
+    sleep 0.3
+
+    # --- Phase 2: Poll for exit ---
+    local elapsed=0
+    while (( elapsed < max_wait )); do
+      if _pane_is_dead_or_idle "$target"; then
+        return 0
+      fi
+      sleep 1
+      (( elapsed += 1 ))
+    done
+
+    # --- Phase 3: Escalate ---
+    # Double Ctrl-C (rapid) — some CLIs exit on repeated interrupt
+    tmux send-keys -t "$target" C-c C-c 2>/dev/null || true
+    sleep 1
+
     if _pane_is_dead_or_idle "$target"; then
       return 0
     fi
+
+    # Ctrl-\ sends SIGQUIT to the foreground process group
+    tmux send-keys -t "$target" C-\\ 2>/dev/null || true
     sleep 1
-    (( elapsed += 1 ))
-  done
 
-  # --- Phase 3: Escalate ---
-  # Double Ctrl-C (rapid) — some CLIs exit on repeated interrupt
-  tmux send-keys -t "$target" C-c C-c 2>/dev/null || true
-  sleep 1
-
-  if _pane_is_dead_or_idle "$target"; then
-    return 0
-  fi
-
-  # Ctrl-\ sends SIGQUIT to the foreground process group
-  tmux send-keys -t "$target" C-\\ 2>/dev/null || true
-  sleep 1
-
-  if _pane_is_dead_or_idle "$target"; then
-    return 0
+    if _pane_is_dead_or_idle "$target"; then
+      return 0
+    fi
   fi
 
   # Last resort: directly kill child processes of the pane shell

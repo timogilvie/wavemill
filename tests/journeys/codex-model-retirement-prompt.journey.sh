@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Golden journey (HOK-3517): a live Codex retirement chooser is a harness
+# failure, not a parked running stage or an input the mill may answer.
+set -euo pipefail
+source "$(dirname "$0")/harness.sh"
+
+reason="$(journey_skip_reason)"
+if [[ -n "$reason" ]]; then
+  echo "SKIP codex-model-retirement-prompt journey: $reason"
+  exit 0
+fi
+
+ISSUE="JRN-3517"
+export WAVEMILL_PLANNER_MODEL="claude-sonnet-5"
+export WAVEMILL_CODER_MODEL="gpt-6.1-terra"
+export WAVEMILL_REVIEWER_MODEL="claude-sonnet-5"
+export FAKE_AGENT_SCRIPT_DIR="$(cd "$(dirname "$0")/fixtures/codex-model-retirement/fake-agent" && pwd)"
+journey_init codex-model-retirement-prompt
+journey_set_tick_budget 80
+fakes_linear_add_issue "$ISSUE" "Recover a Codex retirement chooser without input" Todo
+journey_start_monitor
+journey_wait_until "$ISSUE" 5 "backlog offers task" journey_backlog_offers "$ISSUE"
+journey_command "select 1"
+
+phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
+journey_wait_until "$ISSUE" 5 "planning launched" phase_is planning
+journey_wait_until "$ISSUE" 8 "Codex coding launched" phase_is coding
+FEATURE_DIR="$(journey_feature_dir "$ISSUE")"
+retry_recorded() {
+  jq -e '.failureKind == "codex-model-retirement" and .class == "retryable"' \
+    "$FEATURE_DIR/.coding-failure-decision.json" >/dev/null 2>&1
+}
+journey_wait_until "$ISSUE" 15 "retirement chooser becomes a retryable harness failure" retry_recorded
+coding_relaunched() { [[ "$(journey_agent_launch_count "$ISSUE" coding)" -ge 2 ]]; }
+journey_wait_until "$ISSUE" 20 "Codex coding relaunches after bounded retry" coding_relaunched
+journey_wait_until "$ISSUE" 12 "coding completes after replacement route" phase_is review
+journey_wait_until "$ISSUE" 15 "PR merged" journey_pr_merged
+journey_wait_until "$ISSUE" 8 "task reaped" journey_task_reaped "$ISSUE"
+
+journey_assert "the chooser consumed exactly one bounded retry" test "$(journey_agent_launch_count "$ISSUE" coding)" = "2"
+journey_assert "the original retirement model was not silently migrated" \
+  bash -c '! grep -q "Try new model" "$1"' _ "$FAKE_AGENT_LOG"
+journey_assert_landed "$ISSUE"
+journey_finish

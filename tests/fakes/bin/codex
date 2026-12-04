@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# The journey agent contract is provider-neutral; reuse its scripted phase
+# implementation while preserving the production Codex launch argv.
+if [[ "${1:-}" == "--help" ]]; then
+  echo "  --no-daemon"
+  exit 0
+fi
+exec "$(dirname "$0")/claude" "$@"
