@@ -704,7 +704,10 @@ export function matchInteractivePromptSignature(paneText: string | undefined): I
     );
     if (!allRequiredPresent) continue;
     if (signature.id === 'codex_model_retirement'
-      && !/(?:^|\n)[A-Z0-9][^\n]*\bretires on\b[^\n]*\n\s*1\.?\s*Try new model\s*\n\s*2\.?\s*Use existing model[?.!]*$/i.test(retirementChooserAtPaneTail)) continue;
+      // Codex renders its selected option with the `›` selector. Requiring it
+      // keeps an agent quoting the three notice lines in ordinary output from
+      // being mistaken for the live interactive chooser.
+      && !/(?:^|\n)[A-Z0-9][^\n]*\bretires on\b[^\n]*\n\s*›\s*1\.?\s*Try new model\s*\n\s*2\.?\s*Use existing model[?.!]*$/i.test(retirementChooserAtPaneTail)) continue;
     const hasExclusion = (signature.exclusionTokens ?? []).some((token) =>
       normalized.includes(token.toLowerCase()),
     );

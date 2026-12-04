@@ -6,7 +6,7 @@
 # can complete the normal coding contract.
 if [[ ! -e "$FAKE_ROOT/logs/codex-retirement-emitted" ]]; then
   touch "$FAKE_ROOT/logs/codex-retirement-emitted"
-  printf 'GPT-5.6 Terra retires on December 23, 2026.\n1. Try new model\n2. Use existing model\n'
+  printf 'GPT-5.6 Terra retires on December 23, 2026.\n› 1. Try new model\n2. Use existing model\n'
   # Capture any chooser input separately from tmux's launch traffic.  The
   # journey must prove that teardown neither answers nor acknowledges it.
   while :; do

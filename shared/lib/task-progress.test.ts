@@ -488,7 +488,7 @@ test('codex_daemon_version_mismatch does not match source code with the same tok
 });
 
 test('codex_model_retirement matches the live two-choice chooser', () => {
-  const paneText = 'GPT-5.5 retires on October 14.\n1. Try new model\n2. Use existing model';
+  const paneText = 'GPT-5.5 retires on October 14.\n› 1. Try new model\n2. Use existing model';
   const sig = matchInteractivePromptSignature(paneText);
   assert.ok(sig);
   assert.equal(sig!.id, 'codex_model_retirement');
@@ -499,6 +499,7 @@ test('codex_model_retirement ignores quoted or incomplete notices', () => {
   assert.equal(matchInteractivePromptSignature('GPT-5.5 retires on October 14.\n1. Try new model'), undefined);
   assert.equal(matchInteractivePromptSignature('Task packet excerpt:\n> GPT-5.5 retires on October 14.\n> 1. Try new model\n> 2. Use existing model'), undefined);
   assert.equal(matchInteractivePromptSignature('GPT-5.5 retires on October 14.\n1. Try new model\n2. Use existing model\nQuoted in the task packet'), undefined);
+  assert.equal(matchInteractivePromptSignature('GPT-5.5 retires on October 14.\n1. Try new model\n2. Use existing model'), undefined);
 });
 
 // Pane text captured from Claude Code 2.1.322 launched under a fresh HOME.

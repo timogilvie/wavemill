@@ -8317,6 +8317,21 @@ _dispatch_failed_stage_recovery() {
   detail="$(jq -r '.detail' <<<"$decision")"
   next_action="$(jq -r '.nextAction' <<<"$decision")"
 
+  # Review has its own persisted stage contract. A live Codex retirement
+  # chooser must therefore re-ask Hokusai for the reviewer role before the
+  # ordinary failed-stage recovery returns through coding to launch review.
+  if [[ "$failure_kind" == "codex-model-retirement" && "$stage" == "review" ]]; then
+    local review_model review_reroute review_status review_stderr
+    review_model="$(stage_result_field "$feature_dir" review model)"
+    [[ -n "$review_model" ]] || return 1
+    review_stderr="$(mktemp "${TMPDIR:-/tmp}/reviewer-reroute-stderr.XXXXXX" 2>/dev/null || echo /dev/null)"
+    review_reroute="$(cd "$REPO_DIR" 2>/dev/null && wavemill_run_tool reroute-refused-reviewer.ts \
+      --issue "$issue" --feature-dir "$feature_dir" --repo-dir "$REPO_DIR" --model "$review_model" --reason retirement-window --json 2>"$review_stderr")" || review_reroute=""
+    rm -f "$review_stderr" 2>/dev/null || true
+    review_status="$(jq -r '.status // empty' <<<"$review_reroute" 2>/dev/null || true)"
+    [[ "$review_status" == "rerouted" ]] || return 1
+  fi
+
   head="$(phase_launch_head "$feature_dir")"
   retry_identity="$(stage_failure_retry_key "$issue" "$feature_dir" "$stage")"
   retry_key="$(jq -r .head <<<"$retry_identity")"
