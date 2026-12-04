@@ -281,9 +281,19 @@ function launchableModelsForRole(
   models: string[],
   options?: RouteWorkflowOptions,
 ): string[] {
-  if (!options?.repoDir) return models;
-  const launchable = createLaunchabilityChecker({ repoDir: options.repoDir, now: options.now });
-  return models.filter((modelId) => launchable(modelId, ROLE_TO_LAUNCH_STAGE[role]).ok);
+  if (options?.repoDir) {
+    const launchable = createLaunchabilityChecker({ repoDir: options.repoDir, now: options.now });
+    return models.filter((modelId) => launchable(modelId, ROLE_TO_LAUNCH_STAGE[role]).ok);
+  }
+  // Repo-local launchability facts (for example certification) are not
+  // available to callers without a repository. Retirement dates are global
+  // model metadata, however, so retain the existing pool semantics while
+  // never offering a retirement-window model to a router or Hokusai.
+  const launchable = createLaunchabilityChecker({ repoDir: process.cwd(), now: options?.now });
+  return models.filter((modelId) => {
+    const check = launchable(modelId, ROLE_TO_LAUNCH_STAGE[role]);
+    return !isStageLaunchRefusal(check) || check.reason !== 'retirement-window';
+  });
 }
 
 function describeRefusal(refusal: StageLaunchRefusal | null): string {
@@ -380,7 +390,8 @@ export function findLaunchableSubstitute(
  * model is kept and recorded in `launchabilityBlocked`, so the monitor's typed
  * refusal path terminalizes with the certify command instead of looping.
  *
- * No-op without `repoDir`, matching the native certification filter.
+ * Without `repoDir`, preserve existing repo-local launchability semantics but
+ * still refuse global retirement-window metadata.
  */
 export function enforceLaunchableRoute<T extends WorkflowRouteDecision>(
   decision: T,
@@ -388,7 +399,23 @@ export function enforceLaunchableRoute<T extends WorkflowRouteDecision>(
 ): T {
   const repoDir = options?.repoDir;
   if (!repoDir) {
-    return decision;
+    const launchable = createLaunchabilityChecker({ repoDir: process.cwd(), now: options?.now });
+    const retirementBlocked = (['planner', 'coder', 'reviewer'] as const)
+      .filter((role) => decision[role] && (role !== 'reviewer' || decision.reviewRecommended !== 'none'))
+      .map((role) => ({ role, model: decision[role], stage: ROLE_TO_LAUNCH_STAGE[role] }))
+      .map(({ role, model, stage }) => ({ role, model, check: launchable(model, stage) }))
+      .filter(({ check }) => isStageLaunchRefusal(check) && check.reason === 'retirement-window');
+    if (retirementBlocked.length === 0) return decision;
+    return {
+      ...decision,
+      reasoning: [...decision.reasoning, ...retirementBlocked.map(({ role, model }) => `No launchable ${role} remains (${model}: retirement-window); launch will be refused`)],
+      launchabilityBlocked: retirementBlocked.map(({ role, model, check }) => ({
+        role,
+        model,
+        reason: 'retirement-window',
+        diagnostic: (check as StageLaunchRefusal).diagnostic,
+      })),
+    };
   }
   const excluded = new Set(options?.excludeModels ?? []);
   const launchable = createLaunchabilityChecker({ repoDir, now: options?.now });
@@ -1271,9 +1298,7 @@ function resolveStagePool(
 
   return {
     ...providerFiltered,
-    ...(options?.repoDir ? {
-      models: launchableModelsForRole(role, providerFiltered.models, options),
-    } : {}),
+    models: launchableModelsForRole(role, providerFiltered.models, options),
     ...(exclusionFiltered.exclusions.length > 0
       ? { modelExclusions: exclusionFiltered.exclusions }
       : {}),

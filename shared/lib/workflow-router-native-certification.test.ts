@@ -317,7 +317,7 @@ await test('native-only ineligible pool is rejected fail-closed, not silently tr
   }
 });
 
-await test('repo-local openrouter-only model metadata is ignored by fallback routing', () => {
+await test('repo-local OpenRouter metadata without a native capability is not launchable', () => {
   const { repoDir, cleanup } = makeRepo({
     modelRegistry: {
       models: {
@@ -357,7 +357,7 @@ await test('repo-local openrouter-only model metadata is ignored by fallback rou
       skipDifficultyClassification: true,
     });
 
-    assert.equal(decision.planner, 'legacy-mistral-openrouter');
+    assert.equal(decision.planner, '');
     assert.equal(decision.nativeCertificationRejections?.length ?? 0, 0);
   } finally {
     if (originalKey === undefined) {
@@ -568,7 +568,7 @@ await test('HOK-3517: a router pool containing only retired models selects no re
   }
 });
 
-await test('HOK-3142: enforceLaunchableRoute is a no-op for launchable routes and without repoDir', () => {
+await test('HOK-3142: enforceLaunchableRoute is a no-op for a launchable route', () => {
   const { repoDir, cleanup } = makeRepo();
   try {
     const options = {
@@ -579,11 +579,20 @@ await test('HOK-3142: enforceLaunchableRoute is a no-op for launchable routes an
     const decision = routeAtStableLaunchDate('Implement a new feature with tests.', options);
     assert.deepEqual(decision.stageRoutes?.coder.overrides.filter((o) => o.source === 'launchability'), []);
     assert.equal(enforceLaunchableRoute(decision, options), decision);
-    const unlaunchable = { ...decision, coder: 'qwen-3-coder' };
-    assert.equal(enforceLaunchableRoute(unlaunchable, {}), unlaunchable, 'repo-less routing is untouched');
   } finally {
     cleanup();
   }
+});
+
+await test('HOK-3517: repo-less routing still excludes retirement-window models', () => {
+  const decision = routeWorkflow('Fix a small bug in the router.', {
+    modelsAvailable: ['gpt-5.6-terra'],
+    now: new Date('2026-11-25T00:00:00Z'),
+    skipDifficultyClassification: true,
+  });
+  assert.notEqual(decision.planner, 'gpt-5.6-terra');
+  assert.notEqual(decision.coder, 'gpt-5.6-terra');
+  assert.notEqual(decision.reviewer, 'gpt-5.6-terra');
 });
 
 await test('HOK-3142: excludeModels removes a refused coder from every routing pool', () => {
