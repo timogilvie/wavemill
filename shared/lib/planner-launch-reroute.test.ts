@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readMarker } from './transient-marker.ts';
 import { describe, it } from 'node:test';
 import { rerouteRefusedPlanner } from './planner-launch-reroute.ts';
 import { makeOpenRouterReadyRepo } from './workflow-router-test-helpers.ts';
@@ -23,6 +24,9 @@ describe('rerouteRefusedPlanner', () => {
       const route = async (): Promise<WorkflowRouteDecision> => ({ planner: 'claude-sonnet-4-5-20250929' } as WorkflowRouteDecision);
       const result = await rerouteRefusedPlanner({ repoDir, featureDir, issue: 'HOK-3517', refusedModels: ['gpt-5.6-terra'], refusal: { reason: 'retirement-window' }, route });
       assert.equal(result.status, 'rerouted');
+      const exclusions = readMarker({ path: join(featureDir, '.planner-launch-exclusions.json'), kind: 'planner-launch-exclusions' });
+      assert.equal(exclusions.status, 'present');
+      assert.deepEqual(exclusions.status === 'present' ? exclusions.payload.condition?.expiresOn : [], ['head', 'operator-event']);
       assert.equal(JSON.parse(readFileSync(join(featureDir, '.phase-config.json'), 'utf8')).planning.model, 'claude-sonnet-4-5-20250929');
       const unavailable = await rerouteRefusedPlanner({ repoDir, featureDir, issue: 'HOK-3517', refusedModels: ['gpt-5.6-terra'], refusal: { reason: 'retirement-window' }, route: async () => { throw new Error('down'); } });
       assert.equal(unavailable.status, 'no-eligible');

@@ -862,6 +862,14 @@ describe('model-registry', () => {
     assert.deepEqual(getLadder(merged, 'routing'), getLadder(DEFAULT_MODEL_REGISTRY, 'routing'));
     assert.deepEqual(Object.keys(merged.models).sort(), Object.keys(DEFAULT_MODEL_REGISTRY.models).sort());
     assert.notEqual(merged.models['claude-opus-4-7'], DEFAULT_MODEL_REGISTRY.models['claude-opus-4-7']);
+    assert.equal(
+      merged.models['gpt-5.6-terra'].excludeFromLaunchesOn,
+      DEFAULT_MODEL_REGISTRY.models['gpt-5.6-terra'].excludeFromLaunchesOn,
+    );
+    assert.equal(
+      merged.models['gpt-5.6-terra'].retiresOn,
+      DEFAULT_MODEL_REGISTRY.models['gpt-5.6-terra'].retiresOn,
+    );
   });
 
   it('mergeModelRegistry can add a new model ID', () => {
