@@ -361,15 +361,17 @@ test('a settled agent at a recognised blocking prompt escalates once', () => {
   assert.equal(d.escalationBasis?.kind, 'operator-decision');
 });
 
-test('Codex retirement chooser becomes retryable failed-stage recovery', () => {
-  const disposition: RecoveryDisposition = {
-    kind: 'settled', reason: 'blocking-prompt:codex_model_retirement', evidenceConfidence: 'low', waitingOn: null,
-    blockingPrompt: { id: 'codex_model_retirement', detail: 'Codex model chooser' } as RecoveryDisposition['blockingPrompt'],
-  };
-  const d = decideTaskRecovery(snapshot({ stageResult: { kind: 'running' }, disposition }));
-  assert.equal(d.action, 'retry-stage');
-  assert.equal(d.failureKind, 'codex-model-retirement');
-  assert.equal(d.escalationBasis, undefined);
+test('Codex retirement chooser becomes retryable failed-stage recovery for every stage', () => {
+  for (const stage of ['planning', 'coding', 'review', 'ready'] as const) {
+    const disposition: RecoveryDisposition = {
+      kind: 'settled', reason: 'blocking-prompt:codex_model_retirement', evidenceConfidence: 'low', waitingOn: null,
+      blockingPrompt: { id: 'codex_model_retirement', detail: 'Codex model chooser' } as RecoveryDisposition['blockingPrompt'],
+    };
+    const d = decideTaskRecovery(snapshot({ stage, stageResult: { kind: 'running' }, disposition }));
+    assert.equal(d.action, 'retry-stage', `${stage} must use failed-stage recovery`);
+    assert.equal(d.failureKind, 'codex-model-retirement', `${stage} must retain the typed failure`);
+    assert.equal(d.escalationBasis, undefined, `${stage} must not page as an operator decision`);
+  }
 });
 
 test('Claude custom-key prompt shares the terminal auth environment decision', () => {

@@ -26,6 +26,12 @@ interface Fixture {
 
 const HISTORICAL_FIXTURES: Fixture[] = [
   {
+    name: 'HOK-3517: Codex retirement chooser is a retryable harness failure',
+    evidence: { stage: 'review', detail: 'Interrupted: review agent settled without a result (codex-model-retirement)' },
+    expectedClass: 'retryable',
+    expectedKind: 'codex-model-retirement',
+  },
+  {
     name: 'HOK-3548: Claude Code environment key prompt',
     evidence: { stage: 'coding', detail: 'Detected a custom API key in your environment. Do you want to use this API key?' },
     expectedClass: 'terminal',

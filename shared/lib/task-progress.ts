@@ -688,13 +688,23 @@ export function normalizeInteractivePromptText(input: string | undefined): strin
 export function matchInteractivePromptSignature(paneText: string | undefined): InteractivePromptSignature | undefined {
   const normalized = normalizeInteractivePromptText(paneText);
   if (!normalized) return undefined;
+  // A retirement notice is actionable only when the captured live pane ends
+  // with Codex's three-line chooser. Keep the line structure here: flattening
+  // it first would also match a quoted issue/task-packet excerpt ending in the
+  // same words. The stage disposition separately requires a Codex launch.
+  const retirementChooserAtPaneTail = (paneText ?? '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, '')
+    .replace(/\r/g, '')
+    .slice(-INTERACTIVE_PROMPT_MATCH_INPUT_LIMIT)
+    .trimEnd();
   for (const signature of INTERACTIVE_PROMPT_SIGNATURES) {
     const allRequiredPresent = signature.requiredTokens.every((token) =>
       normalized.includes(token.toLowerCase()),
     );
     if (!allRequiredPresent) continue;
     if (signature.id === 'codex_model_retirement'
-      && !/(?:^|\s)1\.?\s*try new model\s+2\.?\s*use existing model[?.!]*$/i.test(normalized)) continue;
+      && !/(?:^|\n)[A-Z0-9][^\n]*\bretires on\b[^\n]*\n\s*1\.?\s*Try new model\s*\n\s*2\.?\s*Use existing model[?.!]*$/i.test(retirementChooserAtPaneTail)) continue;
     const hasExclusion = (signature.exclusionTokens ?? []).some((token) =>
       normalized.includes(token.toLowerCase()),
     );
