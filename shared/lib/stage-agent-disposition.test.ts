@@ -165,6 +165,20 @@ test('decision: Codex retirement chooser is ignored for a non-Codex stage launch
   assert.notEqual(d.reason, 'blocking-prompt:codex_model_retirement');
 });
 
+test('decision: Codex retirement chooser is ignored without a live Codex launch', () => {
+  const d = decideStageAgentDisposition(baseInput({
+    launch: undefined,
+    progress: {
+      agentRecord: null, agentState: null, agentIdle: false, agentExited: null,
+      agentBackgroundLive: null,
+      blockingPrompt: { id: 'codex_model_retirement', agent: 'codex', detail: 'stale chooser' },
+      stalled: false, ownedSessionIdleAt: null,
+    },
+  }));
+  assert.equal(d.blockingPrompt, null);
+  assert.notEqual(d.reason, 'blocking-prompt:codex_model_retirement');
+});
+
 // protects: HOK-3137 — an idle agent with a live background task being replaced instead of waited on.
 test('decision: agentBackgroundLive → in-flight background-work', () => {
   const d = decideStageAgentDisposition(baseInput({

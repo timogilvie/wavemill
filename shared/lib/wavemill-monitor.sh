@@ -6780,6 +6780,25 @@ coding_dirty_handoff_relaunch() {
   model="$(jq -r '.model' <<<"$contract_payload")"
   agent="$(jq -r '.agent' <<<"$contract_payload")"
 
+  # A live retirement chooser is provider evidence that this otherwise
+  # launchable route cannot run. Reuse the launch-refusal reroute seam so
+  # Hokusai selects and records the replacement; never relaunch or upgrade it
+  # locally. The replacement contract is then read through the normal seam.
+  if [[ "$failure_kind" == "codex-model-retirement" ]]; then
+    local reroute_json reroute_status reroute_stderr
+    reroute_stderr="$(mktemp "${TMPDIR:-/tmp}/coder-reroute-stderr.XXXXXX" 2>/dev/null || echo /dev/null)"
+    reroute_json="$(cd "$REPO_DIR" 2>/dev/null && wavemill_run_tool reroute-refused-coder.ts \
+      --issue "$issue" --feature-dir "$feature_dir" --model "$model" --reason retirement-window --json 2>"$reroute_stderr")" || reroute_json=""
+    rm -f "$reroute_stderr" 2>/dev/null || true
+    reroute_status="$(jq -r '.status // empty' <<<"$reroute_json" 2>/dev/null || true)"
+    [[ "$reroute_status" == "rerouted" ]] || return 1
+    launch_identity="$(recovery_contract_json "$issue" "$feature_dir" coding)"
+    jq -e '.ok == true' <<<"$launch_identity" >/dev/null 2>&1 || return 1
+    contract_payload="$(jq -c '.contract' <<<"$launch_identity")"
+    model="$(jq -r '.model' <<<"$contract_payload")"
+    agent="$(jq -r '.agent' <<<"$contract_payload")"
+  fi
+
   branch="$(pass_task_field "$issue" branch)"
   [[ -n "$branch" ]] || branch="task/${slug}"
   title="$(pass_task_field "$issue" title)"
