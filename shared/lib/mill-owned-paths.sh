@@ -3,6 +3,7 @@ MILL_OWNED_PATH_ROWS='.wavemill/observer-findings.jsonl|.wavemill/observer-findi
 .wavemill/task-size-estimates.jsonl|.wavemill/task-size-estimates.jsonl|telemetry|
 .wavemill/evals/prompt-registry.jsonl|.wavemill/evals/prompt-registry.jsonl|telemetry|
 prompt-registry.jsonl|.wavemill/evals/prompt-registry.jsonl|telemetry|
+.wavemill/challenge-intents/**||runtime|
 .wavemill/evals/**||runtime|
 .wavemill/audits/**||runtime|
 features/*/plan.md||evidence|

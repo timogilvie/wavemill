@@ -10,6 +10,7 @@ export const MILL_OWNED_PATHS: readonly MillOwnedPath[] = [
   { pattern: 'prompt-registry.jsonl', disposition: 'telemetry', destination: '.wavemill/evals/prompt-registry.jsonl' },
   // Existing eval output is disposable runtime state; the registry row above
   // wins first so its telemetry destination remains explicit.
+  { pattern: '.wavemill/challenge-intents/**', disposition: 'runtime', gitignore: true },
   { pattern: '.wavemill/evals/**', disposition: 'runtime', gitignore: true },
   { pattern: '.wavemill/audits/**', disposition: 'runtime', gitignore: true },
   ...TASK_EVIDENCE_NAMES.map(pattern => ({ pattern: `features/*/${pattern}`, disposition: 'evidence' as const, orphanSafe: isOrphanSafeTaskEvidence(pattern) })), { pattern: 'features/*/.*-result.attempt-*.json', disposition: 'evidence' }, { pattern: 'features/*/.*', disposition: 'runtime' },

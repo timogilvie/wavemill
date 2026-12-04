@@ -264,6 +264,7 @@ journey_assert "the pair was rolled as a challenge (role recorded on both arms)"
   test "$(grep -c "phase=coding issue=" "$FAKE_AGENT_LOG")" -ge 2
 journey_assert "both arms were evaluated before the comparison" \
   bash -c '(( $(grep -c "Challenge eval completed for" "$1") >= 2 ))' _ "$JOURNEY_TMP/logs/status.log"
+journey_assert "selection persisted the pair intent" jq -e --arg pair "$ISSUE" ' .schemaVersion == 1 and .pairId == $pair' "$REPO_DIR/.wavemill/challenge-intents/$ISSUE.json"
 journey_assert "both arm intents reached their eval records" both_eval_intents_recorded
 journey_assert "the pair was not rejected as missing challenge intent" no_missing_intent_rejection
 journey_assert "the comparison chose the scripted winner ($WINNER)" \
