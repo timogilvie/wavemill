@@ -20515,18 +20515,28 @@ handle_re_review_command() {
     fi
 
     if [[ -f "$feature_dir/.coding-complete" ]] && [[ "$commit_count" =~ ^[0-9]+$ ]] && (( commit_count > 0 )); then
+      local contract_payload reviewer_model reviewer_agent review_mode
+      if ! contract_payload="$(review_recovery_contract_payload "$issue" "$feature_dir")"; then
+        log_warn "$issue re-review launch refused: ${REVIEW_RECOVERY_CONTRACT_ERROR:-persisted review contract unavailable}"
+        MONITOR_COMMAND_STATUS="invalid"
+        return 0
+      fi
+      reviewer_model="$(jq -r '.model // empty' <<<"$contract_payload")"
+      reviewer_agent="$(jq -r '.agent // empty' <<<"$contract_payload")"
+      if [[ -z "$reviewer_model" || -z "$reviewer_agent" ]]; then
+        log_warn "$issue re-review launch refused: persisted review contract is missing model or resolved agent"
+        MONITOR_COMMAND_STATUS="invalid"
+        return 0
+      fi
+      review_mode="$(read_phase_config "$feature_dir" "review" "mode" 2>/dev/null || true)"
+      [[ -n "$review_mode" ]] || review_mode="static"
       log "status" "$issue -> re-review will open PR for $commit_count commit(s) over $base_branch"
       clear_stage_result "$feature_dir" "review" 2>/dev/null || true
       set_task_phase "$issue" "review"
       write_stage_result "$feature_dir" "review" "running" \
-        "$(pass_task_field "$issue" agent)" \
-        "$(pass_task_field "$issue" model)" \
+        "$reviewer_agent" \
+        "$reviewer_model" \
         "Manual re-review re-opens PR after review interruption"
-      local reviewer_model reviewer_agent review_mode
-      reviewer_model="$(pass_task_field "$issue" model)"
-      reviewer_agent="$(pass_task_field "$issue" agent)"
-      review_mode="$(read_phase_config "$feature_dir" "review" "mode" 2>/dev/null || true)"
-      [[ -n "$review_mode" ]] || review_mode="static"
       if _run_phase_launch review launch_review_phase "$issue" "$slug" "$title" "$worktree" "$branch" "$base_branch" \
           "$reviewer_model" "$reviewer_agent" "$review_mode"; then
         log "status" "$issue -> re-review launched (will open PR)"
