@@ -237,10 +237,15 @@ function answerHokusai(init) {
   const routing = request?.inputs?.routing ?? {};
   const objective = routing.objective ?? null;
   const { default: fallback, byObjective = {} } = JSON.parse(readFileSync(script, 'utf8'));
-  const configured = objective ? byObjective[objective] : undefined;
+  const configured = objective ? byObjective[objective] : (fallback?.initial ? fallback : undefined);
+  const availablePlannerModels = routing.available_planner_models;
   const availableCoderModels = routing.available_coder_models;
+  const plannerExcluded = Array.isArray(availablePlannerModels)
+    && !availablePlannerModels.includes('gpt-6.1-terra');
   const response = configured?.initial
-    ? (Array.isArray(availableCoderModels) && !availableCoderModels.some((model) => model.startsWith('claude-haiku-4-5'))
+    ? (plannerExcluded
+      ? configured.whenPlannerExcluded ?? configured.initial
+      : Array.isArray(availableCoderModels) && !availableCoderModels.some((model) => model.startsWith('claude-haiku-4-5'))
       ? configured.whenCoderExcluded ?? configured.initial
       : configured.initial)
     : configured || fallback;
@@ -249,6 +254,7 @@ function answerHokusai(init) {
     appendFileSync(log, `${JSON.stringify({
       at: new Date().toISOString(),
       objective,
+      availablePlannerModels: availablePlannerModels ?? null,
       availableCoderModels: availableCoderModels ?? null,
       inferenceLogId: response?.inference_log_id ?? null,
     })}\n`);

@@ -1,0 +1,12 @@
+# The planner has the same live Codex chooser as the coding and review
+# launchers.  It must be torn down and rerouted without selecting a migration.
+if [[ ! -e "$FAKE_ROOT/logs/codex-planner-retirement-emitted" ]]; then
+  touch "$FAKE_ROOT/logs/codex-planner-retirement-emitted"
+  printf 'Synthetic model retires on an unspecified date.\n› 1. Try new model\n2. Use existing model\n'
+  while :; do
+    if IFS= read -r -t 1 choice; then
+      printf '%q\n' "$choice" >> "$FAKE_ROOT/logs/codex-retirement-input"
+    fi
+  done
+fi
+default_planning
