@@ -16,12 +16,17 @@ journey_wait_until "$ISSUE" 5 "backlog offers $ISSUE" journey_backlog_offers "$I
 journey_command "select 1"
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 review_runs() { cat "$(journey_feature_dir "$ISSUE")/.journey-review-runs" 2>/dev/null || echo 0; }
-review_relaunched() { (( $(review_runs) >= 2 )); }
+review_relaunched() {
+  (( $(review_runs) >= 2 )) &&
+    [[ -f "$(journey_feature_dir "$ISSUE")/.journey-no-pr-recovery-audit-verified" ]]
+}
 monitor_logged() { grep -qF "$1" "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null; }
 journey_wait_until "$ISSUE" 5 "task launched into planning" phase_is planning
 journey_wait_until "$ISSUE" 8 "coding launched" phase_is coding
 journey_wait_until "$ISSUE" 8 "review launched without a PR" phase_is review
 journey_wait_until "$ISSUE" 20 "monitor automatically relaunched review" review_relaunched
+feature_dir="$(journey_feature_dir "$ISSUE")"
+journey_assert "launched recovery recorded no PR as JSON null" test -f "$feature_dir/.journey-no-pr-recovery-audit-verified"
 journey_wait_until "$ISSUE" 25 "PR merged by tend" journey_pr_merged
 journey_wait_until "$ISSUE" 8 "task reaped after merge" journey_task_reaped "$ISSUE"
 

@@ -216,13 +216,17 @@ async function main(): Promise<void> {
     if (existsSync(fixturePath)) {
       runs += 1;
       try {
+        const fixture = loadIncidentFixture(fixturePath);
+        if (fixture.journey !== 'review-error-no-pr-recovery') {
+          throw new Error(`expected the HOK-3591 fixture to bind its live monitor journey, got ${fixture.journey ?? 'none'}`);
+        }
+        execFileSync('bash', [JOURNEY_RUNNER, fixture.journey], { encoding: 'utf8', stdio: 'pipe' });
         const result = await runRealFixture(fixturePath);
         if (!result.ok || !result.recovery || result.recovery.outcome !== 'escalated') {
           const reason = !result.ok ? result.reason ?? 'assertion failed' : `expected recovery escalation, got ${result.recovery?.outcome ?? 'no recovery result'}`;
           failures.push({ fixture: 'hok3591-review-recovery-no-pr/incident.json', reason });
           console.error(`  FAIL  hok3591-review-recovery-no-pr/incident.json — ${reason}`);
         } else {
-          execFileSync('bash', [JOURNEY_RUNNER, 'review-error-no-pr-recovery'], { encoding: 'utf8', stdio: 'pipe' });
           passed += 1;
           console.log(`  PASS  hok3591-review-recovery-no-pr/incident.json — final=${result.cycle.finalLifecycle} recovery=${result.recovery.outcome}; live monitor journey converged`);
         }

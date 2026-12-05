@@ -7,8 +7,13 @@ runs_file="$feature_dir/.journey-review-runs"
 runs=$(( $(cat "$runs_file" 2>/dev/null || echo 0) + 1 ))
 printf '%s\n' "$runs" > "$runs_file"
 if (( runs == 1 )); then
-  artifacts="$(jq -cn '{type:"review",verdict:"error",failureCategory:"review-tool-error",reviewToolError:"simulated review tool output loss",codeReviewFindings:[]}')"
-  run_tool stage-result-cli.ts update "$feature_dir" review --status failed --notes "simulated review tool error" --artifacts "$artifacts"
+  artifacts="$(jq -cn '{type:"review",exitCode:2,verdict:"error",iterations:1,blockerCount:0,warningCount:0,failureCategory:"review-tool-error",reviewToolError:"simulated review tool output loss",codeReviewFindings:[]}')"
+  run_tool stage-result-cli.ts update "$feature_dir" review --status completed --notes "simulated review tool error" --artifacts "$artifacts"
   exit 0
 fi
+jq -e '.prNumber == null' "$feature_dir/.review-rerun-request.json" >/dev/null || {
+  echo "recovery audit did not record a null PR number" >&2
+  exit 1
+}
+printf '%s\n' '{"prNumber":null}' > "$feature_dir/.journey-no-pr-recovery-audit-verified"
 default_review
