@@ -7488,7 +7488,7 @@ auto_advance_blocked_completion() {
     AUTO_ADVANCE_BLOCKED_COMPLETION_HANDLED="waiting"
     return 1
   fi
-  if [[ -n "$(jq -r '.blockingPromptId // empty' <<<"$disposition" 2>/dev/null)" ]]; then
+  if [[ -n "$(jq -r '.blockingPrompt.id // empty' <<<"$disposition" 2>/dev/null)" ]]; then
     return 1
   fi
 

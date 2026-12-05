@@ -2294,7 +2294,7 @@ EOF
   local setup
   setup="$(cat <<'SETUP'
 CURRENT_PHASE="coding"
-stage_agent_disposition() { printf '%s\n' '{"kind":"settled","reason":"blocking-prompt:approval-needed","blockingPromptId":"approval-needed","blockingPromptDetail":"approval-needed"}'; }
+stage_agent_disposition() { printf '%s\n' '{"kind":"settled","reason":"blocking-prompt:approval-needed","blockingPrompt":{"id":"approval-needed","detail":"approval-needed"}}'; }
 SETUP
 )"
   tick="$(harness_run_tick "$repo" "$slug" "$issue" "$setup")"
