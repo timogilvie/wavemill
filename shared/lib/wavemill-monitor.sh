@@ -6385,31 +6385,6 @@ emit_blocked_completion_attention() {
   return 0
 }
 
-emit_blocked_completion_liveness_attention() {
-  local issue="$1" feature_dir="$2" win="$3" detail="$4" next_action="$5"
-  local artifact_record summary reason artifact_mtime
-  local hook_protocol="$LIB_DIR/../hooks/wavemill-hook-protocol.sh"
-
-  artifact_record="$(read_blocked_completion "$feature_dir")"
-  IFS=$'\001' read -r summary reason artifact_mtime <<< "$artifact_record"
-
-  if blocked_completion_should_announce "$feature_dir" "$artifact_mtime"; then
-    log "status" "$issue needs attention: $detail. $next_action"
-    mark_blocked_completion_announced "$feature_dir" "$artifact_mtime"
-  fi
-
-  if [[ -f "$hook_protocol" ]]; then
-    source "$hook_protocol" || true
-    WAVEMILL_SESSION="$SESSION" WAVEMILL_ISSUE="$issue" \
-      wavemill_hook_write "blocked" "blocked_completion_liveness" "$detail" "${current_agent:-unknown}" "$next_action" "monitor" || true
-  fi
-
-  set_window_attention_state "$win" "needs-user"
-  AUTO_ADVANCE_BLOCKED_COMPLETION_HANDLED="attention"
-  active_count=$((active_count + 1))
-  return 0
-}
-
 write_codex_capacity_blocked_completion() {
   local issue="$1" feature_dir="$2" model="${3:-}" source="${4:-unknown}" stage="${5:-coding}"
   local artifact recovery_marker artifact_tmp recovery_tmp slug timestamp recommended summary_text
@@ -7480,13 +7455,9 @@ complete_coding_advance() {
 }
 
 auto_advance_blocked_completion() {
-  local issue="$1" feature_dir="$2" win_target="${3:-}" win="${4:-$1-$(basename "$2")}"
-  local slug artifact_path artifact_record summary reason artifact_mtime decision_json
+  local issue="$1" feature_dir="$2"
+  local slug artifact_path artifact_record summary decision_json disposition
   local audit_path audit_timestamp passing_count blocking_count blocked_json
-  local pane_pid live_process_mode liveness_rc
-  local blocking_command next_action
-  local -a blocking_commands=()
-  local -a MILL_BLOCKING_PROCESS_PIDS=()
 
   AUTO_ADVANCE_BLOCKED_COMPLETION_REASON=""
   AUTO_ADVANCE_BLOCKED_COMPLETION_HANDLED=""
@@ -7500,23 +7471,24 @@ auto_advance_blocked_completion() {
   }
 
   artifact_record="$(read_blocked_completion "$feature_dir")"
-  IFS=$'\001' read -r summary reason artifact_mtime <<< "$artifact_record"
+  summary="${artifact_record%%$'\001'*}"
   audit_path="$feature_dir/.coding-auto-advance.json"
   audit_timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
   passing_count="$(jq -r '(.passingChecks // []) | length' "$artifact_path" 2>/dev/null || echo 0)"
   blocking_count="$(jq -r '(.blockingChecks // []) | length' "$artifact_path" 2>/dev/null || echo 0)"
   blocked_json="$(jq -c '[.]' "$artifact_path")"
-  pane_pid="$(tmux display-message -p -t "$win_target" '#{pane_pid}' 2>/dev/null || true)"
-  local progress
-  progress="$(task_progress_json "$issue" --feature-dir "$feature_dir" --phase coding --pane-pid "$pane_pid" --max-age 60 2>/dev/null || true)"
-  if ! jq -e '.agentBackgroundLive == true or .agentBackgroundLive == false' <<<"$progress" >/dev/null 2>&1; then
-    AUTO_ADVANCE_BLOCKED_COMPLETION_REASON="blocked-completion background-work evidence unavailable"
-    emit_blocked_completion_liveness_attention "$issue" "$feature_dir" "$win"       "blocked-completion auto-advance refused because background-work evidence is unavailable"       "Inspect the coding pane for $issue and resolve the blocked completion manually."
+  disposition="$(stage_agent_disposition "$issue" "$feature_dir" "${feature_dir%/features/*}" "$(blocked_completion_current_head "${feature_dir%/features/*}")" coding 2>/dev/null || true)"
+  if ! jq -e 'type == "object" and (.kind | IN("settled", "in-flight", "inactive", "advanced"))' <<<"$disposition" >/dev/null 2>&1; then
+    disposition='{"kind":"in-flight","reason":"progress-unavailable"}'
+  fi
+  if [[ "$(jq -r '.kind // "in-flight"' <<<"$disposition")" != "settled" ]]; then
+    if [[ "$(jq -r '.reason // empty' <<<"$disposition")" == "progress-unavailable" ]]; then
+      log "status" "$issue blocked-completion disposition unavailable; waiting for the next monitor pass"
+    fi
+    AUTO_ADVANCE_BLOCKED_COMPLETION_HANDLED="waiting"
     return 1
   fi
-  if jq -e '.agentBackgroundLive == true' <<<"$progress" >/dev/null 2>&1; then
-    AUTO_ADVANCE_BLOCKED_COMPLETION_REASON="agent-owned background work still running"
-    emit_blocked_completion_liveness_attention "$issue" "$feature_dir" "$win"       "blocked-completion auto-advance refused because agent-owned background work is still running"       "Wait for the coding agent's owned background work for $issue to finish, then retry review."
+  if [[ -n "$(jq -r '.blockingPromptId // empty' <<<"$disposition" 2>/dev/null)" ]]; then
     return 1
   fi
 
@@ -9632,8 +9604,8 @@ clear_coding_pane_replacement_intent() {
 #
 # Optional 4th arg --no-settle: the operator-advance / auto-advance callers
 # (complete_coding_advance) already proved the agent owns no live background
-# work (task-progress `agentBackgroundLive`) or are an explicit operator
-# override before reaching here, so there is nothing left to settle on.
+# work (the shared stage disposition) or are an explicit operator override
+# before reaching here, so there is nothing left to settle on.
 quarantine_completed_coding_pane() {
   local issue="$1" feature_dir="$2" worktree="${3:-}" settle_flag="${4:-}"
   local slug target teardown_rc=0
@@ -21937,7 +21909,7 @@ monitor_issue_state() {
               active_count=$((active_count + 1))
               return 0
             fi
-            if [[ "${AUTO_ADVANCE_BLOCKED_COMPLETION_HANDLED:-}" == "attention" ]]; then
+            if [[ "${AUTO_ADVANCE_BLOCKED_COMPLETION_HANDLED:-}" == "waiting" ]]; then
               return 0
             fi
             if emit_blocked_completion_attention "$ISSUE" "$FEATURE_DIR"; then
