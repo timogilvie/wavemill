@@ -208,8 +208,9 @@ async function main(): Promise<void> {
     }
   }
 
-  // HOK-3591: preserve the no-PR review recovery failure timeline as a real
-  // fixture and require the recorded failure to converge through escalation.
+  // HOK-3591: preserve the no-PR review recovery failure timeline and couple
+  // it to the live monitor journey. The generic lifecycle replay alone cannot
+  // catch regressions in review_recovery_write_audit or marker reconciliation.
   {
     const fixturePath = join(REAL_FIXTURES_DIR, 'hok3591-review-recovery-no-pr', 'incident.json');
     if (existsSync(fixturePath)) {
@@ -221,8 +222,9 @@ async function main(): Promise<void> {
           failures.push({ fixture: 'hok3591-review-recovery-no-pr/incident.json', reason });
           console.error(`  FAIL  hok3591-review-recovery-no-pr/incident.json — ${reason}`);
         } else {
+          execFileSync('bash', [JOURNEY_RUNNER, 'review-error-no-pr-recovery'], { encoding: 'utf8', stdio: 'pipe' });
           passed += 1;
-          console.log(`  PASS  hok3591-review-recovery-no-pr/incident.json — final=${result.cycle.finalLifecycle} recovery=${result.recovery.outcome}`);
+          console.log(`  PASS  hok3591-review-recovery-no-pr/incident.json — final=${result.cycle.finalLifecycle} recovery=${result.recovery.outcome}; live monitor journey converged`);
         }
       } catch (err: unknown) {
         const detail = err instanceof Error ? err.message : String(err);

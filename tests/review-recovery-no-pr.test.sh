@@ -26,6 +26,8 @@ for fn in review_recovery_pr_json review_recovery_write_audit review_recovery_ru
   printf '\n'
 done > "$TMP/functions.sh"
 source "$TMP/functions.sh"
+source "$ROOT/shared/lib/transient-marker.sh"
+source "$ROOT/shared/lib/condition-reconciler.sh"
 monitor_command_timestamp() { printf '2026-12-04T10:00:00Z'; }
 
 for value in '' 'abc' '#123' ' 123 '; do
@@ -51,7 +53,9 @@ review_recovery_restore_terminal_result() {
 }
 bounded_retry_mark_exhausted() { :; }
 escalate_operator_attention() {
-  local dir="$1"; jq -n --arg identity "$(jq -r '[.startedAt,.finishedAt]|join("|")' "$dir/.review-result.json")" '{condition:{reviewArtifact:$identity}}' > "$dir/.needs-attention"
+  local dir="$1"
+  marker_write "$dir/.needs-attention" --kind ready-attention --head "$(git -C "$dir" rev-parse HEAD)" \
+    --reason "recovery exhausted" --expires-on "head,operator-event,review-artifact" --review-artifact
 }
 bounded_retry_gate() { printf '%s\n' "$TEST_RETRY_DISPOSITION"; }
 bounded_retry_count() { printf '1'; }
@@ -65,15 +69,18 @@ _challenge_side_for_issue() { :; }
 
 reconcile_twice() {
   local dir="$1" expected
-  expected="$(jq -r '.condition.reviewArtifact' "$dir/.needs-attention")"
+  STATE_FILE="$TMP/state.json"
+  jq -n --arg issue HOK-3591 '{tasks:{($issue):{status:"active",phase:"review"}}}' > "$STATE_FILE"
   for _ in 1 2; do
-    [[ "$expected" == "$(jq -r '[.startedAt,.finishedAt]|join("|")' "$dir/.review-result.json")" ]] || return 1
+    condition_reconcile_task HOK-3591 "$dir" "$dir"
     [[ -f "$dir/.needs-attention" ]] || return 1
   done
 }
 for branch in policy repeat exhausted; do
   dir="$TMP/$branch"
   mkdir -p "$dir"
+  git -C "$dir" init -q
+  git -C "$dir" -c user.email=test@example.invalid -c user.name=test commit --allow-empty -qm fixture
   jq -n '{status:"failed",startedAt:"original",finishedAt:"original",artifacts:{type:"review",reviewToolError:"tool error"}}' > "$dir/.review-result.json"
   TEST_BRANCH="$branch" TEST_RETRY_DISPOSITION=exhausted
   TEST_POLICY_JSON='{"class":"terminal","nextAction":"manual re-review required"}'
