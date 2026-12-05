@@ -38,6 +38,7 @@ for fn in \
   review_recovery_claim_path \
   review_recovery_write_claim \
   review_recovery_settle_claim \
+  review_recovery_pr_json \
   review_recovery_write_audit \
   review_recovery_terminal_artifacts_json \
   review_recovery_restore_terminal_result \

@@ -12950,6 +12950,15 @@ review_recovery_settle_claim() {
   fi
 }
 
+review_recovery_pr_json() {
+  local pr_number="${1:-}"
+  if [[ "$pr_number" =~ ^[0-9]+$ ]]; then
+    printf '%s' "$pr_number"
+  else
+    printf 'null'
+  fi
+}
+
 review_recovery_write_audit() {
   local feature_dir="$1" issue="$2" pr_number="$3" reason="$4" source="$5" prior_json="$6" contract_payload="$7"
   local audit_path audit_tmp audit_timestamp
@@ -12959,7 +12968,7 @@ review_recovery_write_audit() {
   if jq -n \
     --arg timestamp "$audit_timestamp" \
     --arg issue "$issue" \
-    --argjson prNumber "$pr_number" \
+    --argjson prNumber "$(review_recovery_pr_json "$pr_number")" \
     --arg reason "$reason" \
     --arg source "$source" \
     --argjson prior "$prior_json" \
@@ -13008,7 +13017,7 @@ review_recovery_restore_terminal_result() {
 
 review_recovery_running_artifacts_json() {
   local prior_json="$1" pr_number="$2" source="$3" attempt="$4" contract_payload="$5"
-  jq -cn --argjson prNumber "$pr_number" --arg source "$source" --arg attempt "$attempt" --argjson contract "$contract_payload" --argjson prior "$prior_json" '
+  jq -cn --argjson prNumber "$(review_recovery_pr_json "$pr_number")" --arg source "$source" --arg attempt "$attempt" --argjson contract "$contract_payload" --argjson prior "$prior_json" '
     ($prior.artifacts // {type:"review"}) as $artifacts
     | (if ($artifacts | type) == "object" then $artifacts else {type:"review"} end)
     | .type = (.type // "review")
@@ -13120,11 +13129,11 @@ review_recovery_coordinator_locked() {
         "$feature_dir/.review-result.json" 2>/dev/null || true)")"
     if [[ "$(jq -r '.class // ""' <<<"$policy_json" 2>/dev/null)" == "terminal" ]]; then
       failure_reason="Review failed terminally (${category}) for PR #$pr_number; $(jq -r '.nextAction // "manual re-review required"' <<<"$policy_json")"
+      review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"
       bounded_retry_mark_exhausted "$feature_dir" "review-infra-recovery" "$failure_reason" \
         --head "$retry_identity" --expires-on "head,operator-event,review-artifact-substantive" --review-artifact || true
       escalate_operator_attention "$feature_dir" policy-terminal "$policy_json" "$failure_reason" \
         --head "$retry_identity" --expires-on "head,operator-event,review-artifact" --review-artifact || true
-      review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"
       return 1
     fi
     # HOK-3146 / HOK-3103: a repeat native-review-timeout at the same head is
@@ -13136,6 +13145,7 @@ review_recovery_coordinator_locked() {
       local _repeat_head
       _repeat_head="$(review_result_review_head_sha "$feature_dir")"
       failure_reason="Review infrastructure recovery exhausted: native-review-timeout repeated at head ${_repeat_head:-unknown} for PR #$pr_number; $(review_infra_recovery_next_action "$category")"
+      review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"
       bounded_retry_mark_exhausted "$feature_dir" "review-infra-recovery" "$failure_reason" \
         --head "${retry_identity:-$_repeat_head}" --expires-on "head,operator-event,review-artifact-substantive" --review-artifact || true
       escalate_operator_attention "$feature_dir" exhausted review-infra-recovery \
@@ -13156,7 +13166,6 @@ review_recovery_coordinator_locked() {
             "$reviewer_model" "$feature_dir" || true
         fi
       fi
-      review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"
       return 1
     fi
     disposition=$(bounded_retry_gate "$feature_dir" "review-infra-recovery" "$retry_identity" "$retry_limit")
@@ -13167,6 +13176,7 @@ review_recovery_coordinator_locked() {
         ;;
       exhausted)
         failure_reason="Review infrastructure recovery exhausted after $(bounded_retry_count "$feature_dir" "review-infra-recovery") attempt(s) for PR #$pr_number (category=${category}); $(review_infra_recovery_next_action "$category")"
+        review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"
         bounded_retry_mark_exhausted "$feature_dir" "review-infra-recovery" "$failure_reason" \
           --head "$retry_identity" --expires-on "head,operator-event,review-artifact-substantive" --review-artifact || true
         escalate_operator_attention "$feature_dir" exhausted review-infra-recovery \
@@ -13196,7 +13206,6 @@ review_recovery_coordinator_locked() {
               "$reviewer_model" "$feature_dir" || true
           fi
         fi
-        review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"
         return 1
         ;;
       exhausted-quiet)
