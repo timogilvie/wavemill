@@ -524,7 +524,7 @@ describe('resolve-challenge-task CLI', () => {
   it('finalizes expanded top-level implementation recommendations into native coder intent', () => {
     const repoDir = makeRepo([], {
       aliases: ['glm-5.3'],
-      primaryModels: ['gpt-5.6-terra'],
+      primaryModels: ['gpt-6.1-terra'],
       patchCodingEnabled: true,
       suiteVersion: DEFAULT_CERTIFICATION_SUITE_VERSION,
       certificationPhase: 'patch',
@@ -532,9 +532,9 @@ describe('resolve-challenge-task CLI', () => {
     const featureDir = join(repoDir, 'features', 'hok-2570-timing');
     mkdirSync(featureDir, { recursive: true });
     writeFileSync(join(featureDir, '.post-expansion-route.json'), JSON.stringify({
-      planner: 'gpt-5.6-terra',
-      coder: 'gpt-5.6-terra',
-      reviewer: 'gpt-5.6-terra',
+      planner: 'gpt-6.1-terra',
+      coder: 'gpt-6.1-terra',
+      reviewer: 'gpt-6.1-terra',
       planDepth: 'medium',
       codeDepth: 'medium',
       reviewMode: 'llm',
@@ -553,7 +553,7 @@ describe('resolve-challenge-task CLI', () => {
         '--issue', 'HOK-2570',
         '--slug', 'hok-2570-timing',
         '--title', 'Make registry reusable',
-        '--primary-model', 'gpt-5.6-terra',
+        '--primary-model', 'gpt-6.1-terra',
         '--remaining-slots', '2',
         '--repo-dir', repoDir,
         '--feature-dir', featureDir,
@@ -567,7 +567,7 @@ describe('resolve-challenge-task CLI', () => {
       const entries = result.entries as Array<Record<string, unknown>>;
       const primary = entries.find((entry) => entry.role === 'primary');
       const challenger = entries.find((entry) => entry.role === 'challenger');
-      assert.equal(primary?.model, 'gpt-5.6-terra');
+      assert.equal(primary?.model, 'gpt-6.1-terra');
       assert.equal(primary?.agent, 'codex');
       assert.equal(challenger?.model, 'glm-5.3');
       assert.equal(challenger?.agent, 'native-openrouter');
@@ -586,13 +586,13 @@ describe('resolve-challenge-task CLI', () => {
   it('uses expanded planner route for planner-stage challenge intent', () => {
     const repoDir = makeRepo([], {
       aliases: [],
-      primaryModels: ['gpt-5.6-terra', 'claude-opus-4-7', 'claude-haiku-4-5-20251001'],
+      primaryModels: ['gpt-6.1-terra', 'claude-opus-4-7', 'claude-haiku-4-5-20251001'],
     });
     const featureDir = join(repoDir, 'features', 'hok-2586-planner');
     mkdirSync(featureDir, { recursive: true });
     writeFileSync(join(featureDir, '.initial-route.json'), JSON.stringify({
       planner: 'claude-haiku-4-5-20251001',
-      coder: 'gpt-5.6-terra',
+      coder: 'gpt-6.1-terra',
       reviewer: 'claude-sonnet-4-6',
       planDepth: 'light',
       codeDepth: 'medium',
@@ -601,7 +601,7 @@ describe('resolve-challenge-task CLI', () => {
     }), 'utf-8');
     writeFileSync(join(featureDir, '.post-expansion-route.json'), JSON.stringify({
       planner: 'claude-opus-4-7',
-      coder: 'gpt-5.6-terra',
+      coder: 'gpt-6.1-terra',
       reviewer: 'claude-sonnet-4-6',
       planDepth: 'deep',
       codeDepth: 'medium',
@@ -621,7 +621,7 @@ describe('resolve-challenge-task CLI', () => {
         '--issue', 'HOK-2586',
         '--slug', 'hok-2586-planner',
         '--title', 'Publish certification matrix',
-        '--primary-model', 'gpt-5.6-terra',
+        '--primary-model', 'gpt-6.1-terra',
         '--remaining-slots', '2',
         '--repo-dir', repoDir,
         '--feature-dir', featureDir,
@@ -658,13 +658,13 @@ describe('resolve-challenge-task CLI', () => {
   function makePlannerRecommendationRepo() {
     const repoDir = makeRepo([], {
       aliases: [],
-      primaryModels: ['gpt-5.6-terra', 'claude-opus-4-7', 'claude-haiku-4-5-20251001'],
+      primaryModels: ['gpt-6.1-terra', 'claude-opus-4-7', 'claude-haiku-4-5-20251001'],
     });
     const featureDir = join(repoDir, 'features', 'pinned-stage');
     mkdirSync(featureDir, { recursive: true });
     writeFileSync(join(featureDir, '.initial-route.json'), JSON.stringify({
       planner: 'claude-haiku-4-5-20251001',
-      coder: 'gpt-5.6-terra',
+      coder: 'gpt-6.1-terra',
       reviewer: 'claude-sonnet-4-6',
       planDepth: 'light',
       codeDepth: 'medium',
@@ -673,7 +673,7 @@ describe('resolve-challenge-task CLI', () => {
     }), 'utf-8');
     writeFileSync(join(featureDir, '.post-expansion-route.json'), JSON.stringify({
       planner: 'claude-opus-4-7',
-      coder: 'gpt-5.6-terra',
+      coder: 'gpt-6.1-terra',
       reviewer: 'claude-sonnet-4-6',
       planDepth: 'deep',
       codeDepth: 'medium',
@@ -697,7 +697,7 @@ describe('resolve-challenge-task CLI', () => {
         '--issue', 'HOK-PIN-1',
         '--slug', 'pinned-stage',
         '--title', 'Publish certification matrix',
-        '--primary-model', 'gpt-5.6-terra',
+        '--primary-model', 'gpt-6.1-terra',
         '--remaining-slots', '2',
         '--repo-dir', repoDir,
         '--feature-dir', featureDir,
@@ -722,7 +722,7 @@ describe('resolve-challenge-task CLI', () => {
         '--issue', 'HOK-PIN-2',
         '--slug', 'pinned-stage',
         '--title', 'Publish certification matrix',
-        '--primary-model', 'gpt-5.6-terra',
+        '--primary-model', 'gpt-6.1-terra',
         '--remaining-slots', '2',
         '--repo-dir', repoDir,
         '--feature-dir', featureDir,
@@ -885,7 +885,7 @@ describe('resolve-challenge-task CLI', () => {
         '--issue', 'HOK-PIN-3',
         '--slug', 'pinned-stage',
         '--title', 'Publish certification matrix',
-        '--primary-model', 'gpt-5.6-terra',
+        '--primary-model', 'gpt-6.1-terra',
         '--remaining-slots', '2',
         '--repo-dir', repoDir,
         '--feature-dir', featureDir,

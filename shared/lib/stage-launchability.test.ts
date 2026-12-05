@@ -31,11 +31,12 @@ function withRepo(fn: (repoDir: string) => void): void {
 }
 
 describe('isLaunchableForStage', () => {
-  it('preserves Hokusai-selected executor routing during the retirement notice window', () => {
+  it('refuses gpt-5.6-terra across stages from its exclusion date', () => {
     withRepo((repoDir) => {
       for (const stage of ['planning', 'coding', 'review'] as const) {
         const result = isLaunchableForStage('gpt-5.6-terra', stage, { repoDir, now: new Date('2026-11-25T00:00:00Z') });
-        assert.equal(result.ok, true);
+        assert.ok(isStageLaunchRefusal(result));
+        assert.equal(result.reason, 'retirement-window');
       }
     });
   });

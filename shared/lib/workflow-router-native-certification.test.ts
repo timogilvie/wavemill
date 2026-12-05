@@ -520,7 +520,7 @@ await test('HOK-3142: enforceLaunchableRoute replaces an unlaunchable coder and 
   }
 });
 
-await test('HOK-3517: retirement notice metadata does not rewrite Hokusai routing', () => {
+await test('HOK-3517: retirement-window refusal remains Hokusai-visible without a local substitute', () => {
   const repoDir = mkdtempSync(join(tmpdir(), 'wavemill-retirement-route-'));
   try {
     const base = routeAtStableLaunchDate('Fix a small bug in the router.', { repoDir });
@@ -529,13 +529,13 @@ await test('HOK-3517: retirement notice metadata does not rewrite Hokusai routin
       { repoDir, now: new Date('2026-11-25T00:00:00Z') },
     );
     assert.equal(decision.coder, 'gpt-5.6-terra');
-    assert.equal(decision.launchabilityBlocked, undefined);
+    assert.equal(decision.launchabilityBlocked?.some((entry) => entry.reason === 'retirement-window'), true);
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
 });
 
-await test('HOK-3517: retirement notice metadata does not remove models from router pools', () => {
+await test('HOK-3517: retired models are removed from every router stage pool', () => {
   const { repoDir, cleanup } = makeOpenRouterReadyRepo();
   try {
     const decision = routeAtStableLaunchDate('Fix a small bug in the router.', {
@@ -544,15 +544,15 @@ await test('HOK-3517: retirement notice metadata does not remove models from rou
       now: new Date('2026-11-25T00:00:00Z'),
       skipDifficultyClassification: true,
     });
-    assert.ok(['gpt-5.6-terra', 'claude-sonnet-4-5-20250929'].includes(decision.planner));
-    assert.ok(['gpt-5.6-terra', 'claude-sonnet-4-5-20250929'].includes(decision.coder));
-    assert.ok(['gpt-5.6-terra', 'claude-sonnet-4-5-20250929'].includes(decision.reviewer));
+    assert.notEqual(decision.planner, 'gpt-5.6-terra');
+    assert.notEqual(decision.coder, 'gpt-5.6-terra');
+    assert.notEqual(decision.reviewer, 'gpt-5.6-terra');
   } finally {
     cleanup();
   }
 });
 
-await test('HOK-3517: a router pool containing a retirement-notice model does not pick its local successor', () => {
+await test('HOK-3517: a router pool containing only retired models selects no replacement', () => {
   const { repoDir, cleanup } = makeOpenRouterReadyRepo();
   try {
     const decision = routeAtStableLaunchDate('Fix a small bug in the router.', {
@@ -561,7 +561,7 @@ await test('HOK-3517: a router pool containing a retirement-notice model does no
       now: new Date('2026-11-25T00:00:00Z'),
       skipDifficultyClassification: true,
     });
-    assert.ok(decision.coder === '' || decision.coder === 'gpt-5.6-terra');
+    assert.equal(decision.coder, '');
     assert.notEqual(decision.coder, 'gpt-6.1-terra');
   } finally {
     cleanup();
@@ -584,15 +584,15 @@ await test('HOK-3142: enforceLaunchableRoute is a no-op for a launchable route',
   }
 });
 
-await test('HOK-3517: repo-less routing does not substitute for retirement notices', () => {
+await test('HOK-3517: repo-less routing still excludes retirement-window models', () => {
   const decision = routeWorkflow('Fix a small bug in the router.', {
     modelsAvailable: ['gpt-5.6-terra'],
     now: new Date('2026-11-25T00:00:00Z'),
     skipDifficultyClassification: true,
   });
-  assert.notEqual(decision.planner, 'gpt-6.1-terra');
-  assert.notEqual(decision.coder, 'gpt-6.1-terra');
-  assert.notEqual(decision.reviewer, 'gpt-6.1-terra');
+  assert.notEqual(decision.planner, 'gpt-5.6-terra');
+  assert.notEqual(decision.coder, 'gpt-5.6-terra');
+  assert.notEqual(decision.reviewer, 'gpt-5.6-terra');
 });
 
 await test('HOK-3142: excludeModels removes a refused coder from every routing pool', () => {
