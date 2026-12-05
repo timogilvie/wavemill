@@ -12953,6 +12953,9 @@ review_recovery_settle_claim() {
 review_recovery_pr_json() {
   local pr_number="${1:-}"
   if [[ "$pr_number" =~ ^[0-9]+$ ]]; then
+    while [[ "$pr_number" == 0* && ${#pr_number} -gt 1 ]]; do
+      pr_number="${pr_number#0}"
+    done
     printf '%s' "$pr_number"
   else
     printf 'null'
@@ -13133,7 +13136,7 @@ review_recovery_coordinator_locked() {
       bounded_retry_mark_exhausted "$feature_dir" "review-infra-recovery" "$failure_reason" \
         --head "$retry_identity" --expires-on "head,operator-event,review-artifact-substantive" --review-artifact || true
       escalate_operator_attention "$feature_dir" policy-terminal "$policy_json" "$failure_reason" \
-        --head "$retry_identity" --expires-on "head,operator-event,review-artifact" --review-artifact || true
+        --expires-on "head,operator-event,review-artifact" --review-artifact || true
       return 1
     fi
     # HOK-3146 / HOK-3103: a repeat native-review-timeout at the same head is
@@ -13150,7 +13153,7 @@ review_recovery_coordinator_locked() {
         --head "${retry_identity:-$_repeat_head}" --expires-on "head,operator-event,review-artifact-substantive" --review-artifact || true
       escalate_operator_attention "$feature_dir" exhausted review-infra-recovery \
         "Review failed on infrastructure (native-review-timeout) for PR #$pr_number, $(review_infra_recovery_next_action "$category")." \
-        --head "${retry_identity:-$_repeat_head}" --expires-on "head,operator-event,review-artifact" --review-artifact || true
+        --expires-on "head,operator-event,review-artifact" --review-artifact || true
       if [[ -n "$(_challenge_side_for_issue "$issue" 2>/dev/null || true)" ]]; then
         local _repeat_side
         _repeat_side="$(_challenge_side_for_issue "$issue" 2>/dev/null || true)"
@@ -13181,7 +13184,7 @@ review_recovery_coordinator_locked() {
           --head "$retry_identity" --expires-on "head,operator-event,review-artifact-substantive" --review-artifact || true
         escalate_operator_attention "$feature_dir" exhausted review-infra-recovery \
           "Review failed on infrastructure (${category}) for PR #$pr_number, $(review_infra_recovery_next_action "$category")." \
-          --head "$retry_identity" --expires-on "head,operator-event,review-artifact" --review-artifact || true
+          --expires-on "head,operator-event,review-artifact" --review-artifact || true
         if [[ "$category" == "native-review-timeout" ]]; then
           local review_timeout_side
           review_timeout_side="$(_challenge_side_for_issue "$issue" 2>/dev/null || true)"

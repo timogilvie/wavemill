@@ -16,4 +16,5 @@ jq -e '.prNumber == null' "$feature_dir/.review-rerun-request.json" >/dev/null |
   exit 1
 }
 printf '%s\n' '{"prNumber":null}' > "$feature_dir/.journey-no-pr-recovery-audit-verified"
-default_review
+artifacts="$(jq -cn '{type:"review",exitCode:2,verdict:"error",iterations:1,blockerCount:0,warningCount:0,failureCategory:"review-tool-error",reviewToolError:"simulated second review tool output loss",codeReviewFindings:[]}')"
+run_tool stage-result-cli.ts update "$feature_dir" review --status completed --notes "simulated second review tool error" --artifacts "$artifacts"

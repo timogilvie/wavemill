@@ -167,6 +167,9 @@ EOF
 
 echo "=== Review Recovery Coordinator ==="
 
+assert_eq "PR JSON normalizes leading zeroes" "12" "$(review_recovery_pr_json 0012)"
+assert_eq "zero PR JSON remains a valid number" "0" "$(review_recovery_pr_json 000)"
+
 setup_case "stale-prior"
 cat > "$FEATURE_DIR/.review-result.json" <<'EOF'
 {"stage":"review","status":"failed","agent":"codex","model":"gpt-5","notes":"old infra failure","artifacts":{"type":"review","prNumber":1378,"failureCategory":"review-tool-error","verdict":"error","history":["kept"]}}

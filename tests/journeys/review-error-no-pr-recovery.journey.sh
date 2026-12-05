@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# HOK-3591: infra review failure before PR creation is retried by the monitor.
+# HOK-3591: a no-PR review error relaunches automatically; after a second
+# error exhausts recovery, attention remains until its condition changes.
 set -euo pipefail
 source "$(dirname "$0")/harness.sh"
 
@@ -8,6 +9,7 @@ if [[ -n "$reason" ]]; then echo "SKIP review-error-no-pr-recovery journey: $rea
 
 ISSUE="JRN-1"
 export FAKE_AGENT_SCRIPT_DIR="$(cd "$(dirname "$0")/fixtures/review-error-no-pr-recovery/fake-agent" && pwd)"
+export WAVEMILL_REVIEW_INFRA_RETRY_MAX=1
 journey_init review-error-no-pr-recovery
 fakes_linear_add_issue "$ISSUE" "Recover review tool error without a PR" Todo
 journey_start_monitor
@@ -27,12 +29,22 @@ journey_wait_until "$ISSUE" 8 "review launched without a PR" phase_is review
 journey_wait_until "$ISSUE" 20 "monitor automatically relaunched review" review_relaunched
 feature_dir="$(journey_feature_dir "$ISSUE")"
 journey_assert "launched recovery recorded no PR as JSON null" test -f "$feature_dir/.journey-no-pr-recovery-audit-verified"
-journey_wait_until "$ISSUE" 25 "PR merged by tend" journey_pr_merged
-journey_wait_until "$ISSUE" 8 "task reaped after merge" journey_task_reaped "$ISSUE"
+attention_is_present() { [[ -f "$feature_dir/.needs-attention" ]]; }
+journey_wait_until "$ISSUE" 12 "repeated tool error exhausted recovery" attention_is_present
+attention_identity() { jq -c '.condition' "$feature_dir/.needs-attention"; }
+original_condition="$(attention_identity)"
+tick_advanced() { (( $(journey_tick) > PREVIOUS_TICK )); }
+for _ in 1 2; do
+  PREVIOUS_TICK="$(journey_tick)"
+  journey_wait_until "$ISSUE" 3 "monitor reconciled exhausted review attention" tick_advanced
+  journey_assert "attention remains for the same review condition" \
+    test "$(attention_identity)" = "$original_condition"
+done
 
 echo ""
 echo "assertions:"
-journey_assert_landed "$ISSUE"
 journey_assert "automatic recovery did not fail to record its request" bash -c '! grep -qF "could not record review recovery request" "$1" "$2" 2>/dev/null' _ "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log"
-journey_assert "no operator attention was needed" test "$JOURNEY_SAW_ATTENTION" = 0
+journey_assert "task has no PR while awaiting manual re-review" test -z "$(journey_task_field "$ISSUE" pr)"
+journey_assert "exhausted review remains in the attention inbox" test "$JOURNEY_SAW_ATTENTION" = 1
+journey_assert_no_unhandled_fake_calls
 journey_finish
