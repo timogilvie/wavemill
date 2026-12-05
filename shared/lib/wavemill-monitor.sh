@@ -13132,7 +13132,9 @@ review_recovery_coordinator_locked() {
         "$feature_dir/.review-result.json" 2>/dev/null || true)")"
     if [[ "$(jq -r '.class // ""' <<<"$policy_json" 2>/dev/null)" == "terminal" ]]; then
       failure_reason="Review failed terminally (${category}) for PR #$pr_number; $(jq -r '.nextAction // "manual re-review required"' <<<"$policy_json")"
-      review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"
+      if ! review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"; then
+        log_error "  $issue: failed to restore terminal review result before escalating attention"
+      fi
       bounded_retry_mark_exhausted "$feature_dir" "review-infra-recovery" "$failure_reason" \
         --head "$retry_identity" --expires-on "head,operator-event,review-artifact-substantive" --review-artifact || true
       escalate_operator_attention "$feature_dir" policy-terminal "$policy_json" "$failure_reason" \
@@ -13148,7 +13150,9 @@ review_recovery_coordinator_locked() {
       local _repeat_head
       _repeat_head="$(review_result_review_head_sha "$feature_dir")"
       failure_reason="Review infrastructure recovery exhausted: native-review-timeout repeated at head ${_repeat_head:-unknown} for PR #$pr_number; $(review_infra_recovery_next_action "$category")"
-      review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"
+      if ! review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"; then
+        log_error "  $issue: failed to restore terminal review result before escalating attention"
+      fi
       bounded_retry_mark_exhausted "$feature_dir" "review-infra-recovery" "$failure_reason" \
         --head "${retry_identity:-$_repeat_head}" --expires-on "head,operator-event,review-artifact-substantive" --review-artifact || true
       escalate_operator_attention "$feature_dir" exhausted review-infra-recovery \
@@ -13179,7 +13183,9 @@ review_recovery_coordinator_locked() {
         ;;
       exhausted)
         failure_reason="Review infrastructure recovery exhausted after $(bounded_retry_count "$feature_dir" "review-infra-recovery") attempt(s) for PR #$pr_number (category=${category}); $(review_infra_recovery_next_action "$category")"
-        review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"
+        if ! review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"; then
+          log_error "  $issue: failed to restore terminal review result before escalating attention"
+        fi
         bounded_retry_mark_exhausted "$feature_dir" "review-infra-recovery" "$failure_reason" \
           --head "$retry_identity" --expires-on "head,operator-event,review-artifact-substantive" --review-artifact || true
         escalate_operator_attention "$feature_dir" exhausted review-infra-recovery \
