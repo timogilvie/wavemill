@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# First review loses its output; the automatic no-PR recovery writes ready.
+# shellcheck shell=bash
+set -euo pipefail
+feature_dir="${WAVEMILL_FEATURE_DIR:-$FEATURE_DIR}"
+runs_file="$feature_dir/.journey-review-runs"
+runs=$(( $(cat "$runs_file" 2>/dev/null || echo 0) + 1 ))
+printf '%s\n' "$runs" > "$runs_file"
+if (( runs == 1 )); then
+  artifacts="$(jq -cn '{type:"review",exitCode:2,verdict:"error",iterations:1,blockerCount:0,warningCount:0,failureCategory:"review-tool-error",reviewToolError:"simulated review tool output loss",codeReviewFindings:[]}')"
+  run_tool stage-result-cli.ts update "$feature_dir" review --status completed --notes "simulated review tool error" --artifacts "$artifacts"
+  exit 0
+fi
+jq -e '.prNumber == null' "$feature_dir/.review-rerun-request.json" >/dev/null || {
+  echo "recovery audit did not record a null PR number" >&2
+  exit 1
+}
+printf '%s\n' '{"prNumber":null}' > "$feature_dir/.journey-no-pr-recovery-audit-verified"
+head="$(git -C "$WT" rev-parse HEAD)"
+artifacts="$(jq -cn --arg head "$head" '{type:"review",exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:0,reviewHeadSha:$head,prTitle:"Recovered no-PR review",prBody:"## Summary\n- Recovery succeeded\n\n## Changes\n- Journey fixture\n\n## Test plan\n- Automatic recovery"}')"
+run_tool stage-result-cli.ts update "$feature_dir" review --status completed --notes "automatic recovery succeeded" --artifacts "$artifacts"

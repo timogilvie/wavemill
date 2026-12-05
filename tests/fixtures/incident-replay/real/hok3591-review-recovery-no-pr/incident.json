@@ -1,7 +1,7 @@
 {
   "schemaVersion": "incident-fixture/1",
   "chain": "hok3591_review_recovery_no_pr",
-  "incidents": [],
+  "incidents": ["hok3591-hok3517-20261204-sanitized"],
   "initialState": {
     "task": {"issue": "HOK-FIXTURE-3591", "slug": "review-recovery-no-pr", "phase": "review", "status": "active"},
     "jobs": []
