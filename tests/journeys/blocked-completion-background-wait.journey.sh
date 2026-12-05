@@ -56,6 +56,7 @@ PROGRESS_CACHE="/tmp/wavemill-${SESSION}-${ISSUE}.progress.json"
 SAW_PROTECTED="$JOURNEY_TMP/saw-idle-background-protected"
 SAW_INTERRUPTED="$JOURNEY_TMP/saw-coding-interrupted"
 SAW_REVIEW="$JOURNEY_TMP/saw-review-after-blocked-completion"
+SAW_ATTENTION_WHILE_LIVE="$JOURNEY_TMP/saw-attention-while-background-live"
 
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 
@@ -76,6 +77,9 @@ sample_coding() {
       and ((.computedAt | epoch) - ((.lastProgressAt // $launch) | epoch)) > 1800' \
       "$PROGRESS_CACHE" >/dev/null 2>&1; then
     touch "$SAW_PROTECTED"
+    if [[ -f "$fd/.needs-attention" ]]; then
+      touch "$SAW_ATTENTION_WHILE_LIVE"
+    fi
   fi
   fd="$(journey_feature_dir "$ISSUE" 2>/dev/null)" || return 0
   if jq -e '.artifacts.terminationClass == "interrupted"' "$fd/.coding-result.json" >/dev/null 2>&1; then
@@ -117,6 +121,8 @@ journey_assert "the agent sat idle on its background job across >= $JOURNEY_IDLE
   bash -c '[[ -n "$1" && -n "$2" ]] && (( $2 - $1 >= $3 ))' _ "$idle_start" "$idle_end" "$JOURNEY_IDLE_TICKS"
 journey_assert "the mill waited while background work was live" \
   test -f "$SAW_PROTECTED"
+journey_assert "no needs-user attention appeared while background work was live" \
+  test ! -f "$SAW_ATTENTION_WHILE_LIVE"
 journey_assert "the coding stage was never stamped interrupted" test ! -f "$SAW_INTERRUPTED"
 journey_assert "no 'marked interrupted' at any point" \
   test "$(mill_log_count "Coding agent exited without a terminal result")" = "0"

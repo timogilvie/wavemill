@@ -2122,13 +2122,24 @@ printf "%s\n" "$review_win" > "$REPO_UNDER_TEST/review-window-target"
 }
 
 test_coding_blocked_completion_replay_idle_codex_advances_without_operator_touch() {
-  local slug="coding-blocked-codex-replay" issue="HOK-3544" repo tick commit hook_file fixture
+  local slug="coding-blocked-codex-replay" issue="HOK-3544" repo tick commit hook_file fixture setup
   repo="$(harness_init_repo "$slug")"; harness_setup_runtime_artifacts "$repo"; harness_setup_coding_state "$repo" "$slug" "running"
   commit="$(git -C "$repo" rev-parse --short HEAD)"
   fixture="$REPO_DIR/tests/fixtures/incident-replay/real/hok3586-blocked-completion-idle-codex/incident.json"
   jq --arg commit "$commit" '.blockedCompletion + {commit:$commit}' "$fixture" > "$repo/features/$slug/.coding-blocked-completion.json"
   hook_file="/tmp/wavemill-lifecycle-harness-${issue}.hook"
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$(harness_auto_advance_settled_disposition_setup)")"
+  setup="$(cat <<EOF
+CURRENT_PHASE="coding"
+stage_agent_disposition() {
+  if jq -e '.progress.ownedSession.idle == true and .progress.agentBackgroundLive == null' "$fixture" >/dev/null; then
+    printf '%s\\n' '{"kind":"settled","reason":"agent-idle-after-launch"}'
+  else
+    printf '%s\\n' '{"kind":"in-flight","reason":"background-work"}'
+  fi
+}
+EOF
+)"
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$setup")"
   check_eq "idle Codex replay: coding completion advances" "completed" "$(harness_read_stage_status "$repo" "$slug" coding)"
   check_file_exists "idle Codex replay: review handoff audit written" "$repo/features/$slug/.coding-auto-advance.json"
   check_file_absent "idle Codex replay: no operator hook written" "$hook_file"
