@@ -231,6 +231,42 @@ describe('applySettlementGate', () => {
     assert.deepEqual(applySettlementGate(taskRecordSnapshot({ tasks: { 'HOK-1': merged() } }), next), []);
   });
 
+  const ABORT = {
+    challengeAborted: 'terminal_stage_failure:cancelled', challengeAbortedDetail: 'harness fault', challengeAbortedStage: 'review',
+    abortedAt: '2026-12-02T21:22:20Z', abortedReason: 'harness fault',
+  };
+  const abortedOutcome = { status: 'aborted', phase: 'aborted', lifecycle: { schemaVersion: 1, workflowOutcome: 'aborted', resourceDisposition: 'reaping' } };
+
+  // protects: an older snapshot dropping a retired pair's abort from either row (HOK-3563).
+  for (const [name, stamped] of [['open', active(ABORT)], ['settled', active({ ...ABORT, ...abortedOutcome })]] as const) {
+    it(`keeps the abort stamp of an ${name} row when a later write drops it`, () => {
+      const { found, row } = gate(stamped, { ...active(), evalCompleted: true });
+      for (const [field, value] of Object.entries(ABORT)) assert.equal(row[field], value, field);
+      assert.equal(row.evalCompleted, true, 'the rest of the write lands');
+      assert.deepEqual(
+        found.filter((r) => r.reason === 'abort-removed').map((r) => r.field).sort(),
+        Object.keys(ABORT).sort(),
+      );
+    });
+  }
+
+  // protects: the append-only rule blocking the recorder's own restamp, which drops a stale detail.
+  it('accepts a restamp that replaces the abort', () => {
+    const restamped: Record<string, unknown> = { ...active(ABORT), challengeAborted: 'terminal_stage_failure:sibling-stalled' };
+    delete restamped.challengeAbortedDetail;
+    const { found, row } = gate(active(ABORT), restamped);
+    assert.deepEqual(found, []);
+    assert.equal(row.challengeAbortedDetail, undefined);
+  });
+
+  // protects: a relaunch inheriting the retired run's abort.
+  it('never carries an abort into a new run', () => {
+    const { found, row } = gate(active({ ...ABORT, ...abortedOutcome, runId: RUN_A }), active());
+    assert.deepEqual(found, []);
+    assert.equal(row.challengeAborted, undefined);
+    assert.deepEqual(gate(active({ ...ABORT, runId: RUN_A }), active()).found, []);
+  });
+
   // protects: error being treated as settled, which would block recovery relaunches.
   it('does not treat error as settled', () => {
     assert.equal(settledOutcome({ lifecycle: { workflowOutcome: 'error' } }), null);

@@ -14,7 +14,8 @@ export function processStartTime(pid: number): string {
 export function processAlive(pid: number, startTime: string): boolean {
   if (!startTime || !Number.isInteger(pid) || pid <= 0) return false;
   const current = processStartTime(pid);
-  if (current) return current === startTime;
+  // HOK-3563: shell stamps keep ps's trailing padding; it is not identity.
+  if (current) return current === startTime.trimEnd();
   // An empty ps result can mean a missing PID or a failed ps invocation.
   // Only ESRCH proves absence; all other failures keep the lock busy.
   try { process.kill(pid, 0); return true; }

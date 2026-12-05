@@ -104,6 +104,17 @@ if [[ "${JOURNEY_EVAL_NO_FAULT:-0}" != "1" ]]; then
   export JOURNEY_EVAL_FAULT="$JOURNEY_TMP/eval-fault"
   : > "$JOURNEY_EVAL_FAULT"
 fi
+# HOK-3559: move integration while the primary is still at its plan base.
+# The challenger must retain that older fork as its launch base.
+advance_integration_before_approval() {
+  [[ "$2" == "$ISSUE" ]] || return 0
+  fakes_repo_commit "$JOURNEY_INTEGRATION_BRANCH" integration-advance.txt advanced "advance integration during planning"
+  git -C "$REPO_DIR" fetch -q origin
+  JOURNEY_BEFORE_APPROVAL=""
+}
+if [[ "${JOURNEY_PAIR_STAGE:-implementation}" == "implementation" ]]; then
+  JOURNEY_BEFORE_APPROVAL=advance_integration_before_approval
+fi
 journey_start_monitor
 # Two arms run the whole plan→ready chain, each eval'd, then compared — about
 # twice a single-task journey's waits. A sourcing variant may raise this by
@@ -203,7 +214,40 @@ fi
 journey_wait_until "$ISSUE" 10 "challenger forked after the plan"   challenger_launched
 PRIMARY_SLUG="$(field "$ISSUE" slug)"
 CHALLENGER_SLUG="$(field "$CHALLENGER" slug)"
+if [[ "${JOURNEY_PAIR_STAGE:-implementation}" == "implementation" ]]; then
+  fork_commit="$(jq -r --arg id "$ISSUE" '.tasks[$id].challengeArms[0].planForkCommit' "$STATE_FILE")"
+  launch_base="$(jq -r --arg id "$CHALLENGER" '.tasks[$id].lifecycle.launchContract.baseSha // empty' "$STATE_FILE")"
+  journey_assert "challenger launch base is its plan fork" test "$launch_base" = "$fork_commit"
+  journey_assert "integration advanced beyond the fork" test "$launch_base" != "$(git -C "$REPO_DIR" rev-parse "origin/$JOURNEY_INTEGRATION_BRANCH")"
+  journey_assert "launch base is an ancestor of challenger HEAD" git -C "$WORKTREE_ROOT/$CHALLENGER_SLUG" merge-base --is-ancestor "$launch_base" HEAD
+  mkdir -p "$JOURNEY_TMP/baseline-check"
+  journey_assert "review baseline builds from the launch base" node --import tsx "$JOURNEY_INSTALL_DIR/tools/write-review-scope-baseline.ts" --repo-dir "$WORKTREE_ROOT/$CHALLENGER_SLUG" --feature-dir "$JOURNEY_TMP/baseline-check" --since-commit "$launch_base" --since-commit-source launch-base
+  journey_assert "baseline records launch-base provenance" jq -e --arg base "$launch_base" ' .sinceCommit == $base and .provenance == "launch-base"' "$JOURNEY_TMP/baseline-check/.review-scope-baseline.json"
+fi
 journey_wait_until "$ISSUE" 25 "both arms opened a PR"              both_prs_open
+if [[ "${JOURNEY_LOST_ABORT:-0}" == 1 ]]; then
+  # HOK-3563: retire the challenger with the operator's recorder, then replay
+  # the stale-snapshot write that dropped its stamp. The write seam now refuses
+  # that write, so the replay runs with the seam's kill switch on.
+  CHALLENGER_PR="$(arm_pr "$CHALLENGER")"
+  PRIMARY_PR="$(arm_pr "$ISSUE")"
+  (cd "$JOURNEY_INSTALL_DIR" && node --import tsx tools/record-arm-termination.ts \
+    --issue "$CHALLENGER" --kind cancelled --actor operator --scope single --stage eval \
+    --detail "harness fault" --repo-dir "$REPO_DIR" --state-file "$STATE_FILE" \
+    --feature-dir "$WORKTREE_ROOT/$CHALLENGER_SLUG/features/$CHALLENGER_SLUG") >/dev/null
+  WAVEMILL_SETTLEMENT_GATE_SHADOW=1 bash -c '
+    source "$1/shared/lib/wavemill-common.sh"
+    state_mutate "$2" "del(.tasks[].challengeAborted)"' _ "$JOURNEY_INSTALL_DIR" "$STATE_FILE" 2>/dev/null
+  journey_assert "the retired challenger's row has no abort stamp" test -z "$(field "$CHALLENGER" challengeAborted)"
+  primary_merged() { pair_tick; [[ "$(pr_state "$PRIMARY_PR")" == "MERGED" ]]; }
+  journey_wait_until "$ISSUE" 60 "green primary merged without a restamp" primary_merged
+  journey_assert "the pair resolved from the abort artifact" \
+    grep -q "resolved automatically via sibling-challenge-aborted" "$JOURNEY_TMP/logs/status.log"
+  journey_assert "the retired challenger did not merge" test "$(pr_state "$CHALLENGER_PR")" != "MERGED"
+  journey_assert_no_unhandled_fake_calls
+  journey_finish
+  exit 0
+fi
 eval_failure_observed() { pair_tick; grep -q 'challenge eval failed for' "$JOURNEY_TMP/logs/status.log"; }
 if [[ "${JOURNEY_EVAL_NO_FAULT:-0}" != "1" ]]; then
   journey_wait_until "$ISSUE" 20 "eval harness fault detected" eval_failure_observed
@@ -243,6 +287,7 @@ journey_assert "the pair was rolled as a challenge (role recorded on both arms)"
   test "$(grep -c "phase=coding issue=" "$FAKE_AGENT_LOG")" -ge 2
 journey_assert "both arms were evaluated before the comparison" \
   bash -c '(( $(grep -c "Challenge eval completed for" "$1") >= 2 ))' _ "$JOURNEY_TMP/logs/status.log"
+journey_assert "selection persisted the pair intent" jq -e --arg pair "$ISSUE" ' .schemaVersion == 1 and .pairId == $pair' "$REPO_DIR/.wavemill/challenge-intents/$ISSUE.json"
 journey_assert "both arm intents reached their eval records" both_eval_intents_recorded
 journey_assert "the pair was not rejected as missing challenge intent" no_missing_intent_rejection
 journey_assert "the comparison chose the scripted winner ($WINNER)" \

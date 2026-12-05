@@ -108,6 +108,36 @@ run_id="$(jq -r '.runId' <<<"$row")"
 save_task_state HOK-5 five task/five "$repo/wt/five" "" "" claude HOK-5 2>/dev/null
 assert_eq "$run_id" "$(jq -r '.tasks["HOK-5"].runId' "$STATE_FILE")" "a later save keeps the run id"
 
+echo "test_abort_survives_an_overlapping_shell_write"
+# protects: the HOK-3544_c incident (2026-12-02). state_mutate had read the pair
+# when the abort recorder took its live lock, stamped both rows and was then
+# overwritten by the older snapshot. The recorder must wait, and both writes land.
+state="$(new_state abort-race)"
+fixture_workflow_state "$state" HOK-7 slug=seven runId=HOK-7:e:1 lifecycle:="$ACTIVE_LIFECYCLE" \
+  -- HOK-7_c slug=seven-c runId=HOK-7_c:e:1 lifecycle:="$ACTIVE_LIFECYCLE"
+(
+  jq() {
+    command jq "$@" || return
+    if [[ "$*" == *evalCompleted* ]]; then : > "$TEST_DIR/snapshot-read"; sleep 2; fi
+  }
+  state_mutate "$state" '.tasks["HOK-7"].evalCompleted = true'
+) &
+race_pid=$!
+for _ in $(seq 1 100); do [[ -e "$TEST_DIR/snapshot-read" ]] && break; sleep 0.05; done
+node --experimental-strip-types --no-warnings --input-type=module -e "
+  const { mutateJsonStateSync } = await import('$MILL_REPO_DIR/shared/lib/state-mutex.ts');
+  mutateJsonStateSync(process.argv[1], (state) => {
+    for (const row of Object.values(state.tasks)) row.challengeAborted = 'terminal_stage_failure:cancelled';
+    return state;
+  }, { timeoutMs: 20000 });" "$state"
+wait "$race_pid"
+assert_eq "terminal_stage_failure:cancelled|terminal_stage_failure:cancelled|true" \
+  "$(jq -r '.tasks | [.["HOK-7"].challengeAborted, .["HOK-7_c"].challengeAborted, .["HOK-7"].evalCompleted] | join("|")' "$state")" \
+  "the abort of both rows and the overlapping write all land"
+state_mutate "$state" 'del(.tasks[].challengeAborted)' 2>/dev/null
+assert_eq "2" "$(jq '[.tasks[] | select(.challengeAborted == "terminal_stage_failure:cancelled")] | length' "$state")" \
+  "a later shell write cannot remove either row's abort"
+
 echo "test_save_task_state_refuses_to_relaunch_delivered_work"
 # protects: merged work relaunched and its merged PR re-adopted (HOK-2595).
 fixture_workflow_state "$STATE_FILE" HOK-6 slug=six branch=task/six pr=41 status=merged phase=done runId="HOK-6:e:1" lifecycle:="$MERGED_LIFECYCLE"

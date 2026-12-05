@@ -99,7 +99,9 @@ else
   fail "challenge_arm_json_build embeds canonical execution intent"
 fi
 
-challenge_intent_record_selection "HOK-1234" "HOK-1234_c" "$CANONICAL_INTENT"
+REPO_DIR="$TMP_ROOT" challenge_intent_record_selection "HOK-1234" "HOK-1234_c" "$CANONICAL_INTENT"
+check_eq "selection writes pair store" "HOK-1234" "$(jq -r .pairId "$TMP_ROOT/.wavemill/challenge-intents/HOK-1234.json")"
+REPO_DIR="$TMP_ROOT" STATE_FILE= challenge_intent_record_selection "HOK-1234" "" "$CANONICAL_INTENT"
 if jq -e '.tasks["HOK-1234"].challengeExecutionIntent.pairId == "HOK-1234" and .tasks["HOK-1234"].challengeStage == "review"' "$STATE_FILE" >/dev/null; then
   pass "challenge_intent_record_selection promotes canonical intent to state"
 else

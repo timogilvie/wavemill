@@ -81,6 +81,37 @@ for round in 1 2 3; do
   [[ -s "$wins" ]] || { echo "FAIL: round $round no waiter reclaimed the dead owner" >&2; exit 1; }
   command rm -rf "$lock_stress"
 done
+# HOK-3563: the two runtimes agree on a live owner. BSD ps pads lstart with
+# trailing spaces; a stamp only one twin trimmed made each runtime reclaim the
+# other's live lock, and the slower writer then installed its older snapshot
+# over the faster one's (the HOK-3544_c abort stamp, 2026-12-02).
+(
+  ps() { printf 'Wed Dec  2 16:22:14 2026    \n'; }
+  process_identity_alive "$$" 'Wed Dec  2 16:22:14 2026' && process_identity_alive "$$" 'Wed Dec  2 16:22:14 2026    ' \
+    && ! process_identity_alive "$$" 'Wed Dec  2 16:22:15 2026'
+) || { echo 'FAIL: ps padding changed the process identity' >&2; exit 1; }
+node_lock() {
+  node --experimental-strip-types --no-warnings --input-type=module -e "
+    const { acquireStateLockSync, releaseStateLock } = await import('$ROOT/shared/lib/state-lock.ts');
+    $1" "$TMP/cross.json"
+}
+lock_cross="$TMP/cross.json.lock"
+for pad in '' '    '; do
+  state_lock_acquire "$lock_cross" 1 0.01 shell-holder
+  owner_json="$(jq -c --arg pad "$pad" '.processStartTime += $pad' "$lock_cross/owner.json")"
+  printf '%s\n' "$owner_json" > "$lock_cross/owner.json"
+  if node_lock 'acquireStateLockSync(process.argv[1], { timeoutMs: 0 });' 2>/dev/null; then
+    echo "FAIL: TypeScript stole a live shell-held lock (padding='$pad')" >&2; exit 1
+  fi
+  command rm -rf "$lock_cross"
+done
+# The holder exits 0 only if its lock survived the shell waiter.
+node_lock "
+    const { spawnSync } = await import('node:child_process');
+    const held = acquireStateLockSync(process.argv[1], { timeoutMs: 0 });
+    const waiter = spawnSync('bash', ['-c', 'source \"\$1\"; state_lock_acquire \"\$2\" 1 0.01 waiter', '_', '$ROOT/shared/lib/state-lock.sh', held.lockPath]);
+    releaseStateLock(held);
+    process.exit(waiter.status === 0 ? 1 : 0);" || { echo 'FAIL: shell stole a live TypeScript-held lock' >&2; exit 1; }
 mkdir -p "$TMP/locks"
 printf '%s\n' 99999999 > "$TMP/locks/tend-test.lock"
 state_lock_reclaim_legacy "$TMP/locks/tend-test.lock" || { echo 'FAIL: dead legacy singleton not reclaimed at startup' >&2; exit 1; }

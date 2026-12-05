@@ -25,6 +25,7 @@ import {
   listRemoteTaskBranches,
   loadWorkflowStateChallengeData,
   pairHasPendingChallengeArm,
+  readArmAbortArtifact,
   type PairTaskState,
   type SiblingProgressProbe,
   type TaskEvalState,
@@ -104,7 +105,7 @@ export async function resolveUnresolvablePair(input: UnresolvablePairInput): Pro
   if (!trackedPairState) {
     return { status: 'skipped', reason: `Pair ${input.pairId} is not present in workflow state.` };
   }
-  const pairState = hydrateCleanedAbortedArm(input.pairId, evalsDir, trackedPairState);
+  const pairState = hydrateCleanedAbortedArm(input.pairId, input.repoDir, trackedPairState);
 
   // HOK-2813: a challenger nested on the primary as an awaiting_fork arm is
   // legitimately missing until the fork trigger materialises it. The pair is
@@ -218,16 +219,6 @@ export async function resolveUnresolvablePair(input: UnresolvablePairInput): Pro
   };
 }
 
-interface ArchivedChallengeAbort {
-  pairId?: unknown;
-  model?: unknown;
-  reason?: unknown;
-  detail?: unknown;
-  nextAction?: unknown;
-  stage?: unknown;
-  abortedAt?: unknown;
-}
-
 /**
  * Post-review cleanup can remove an aborted challenger from workflow state
  * while preserving its `.challenge-aborted.json` under eval artifacts. The
@@ -238,7 +229,7 @@ interface ArchivedChallengeAbort {
  */
 function hydrateCleanedAbortedArm(
   pairId: string,
-  evalsDir: string,
+  repoDir: string,
   pairState: PairTaskState,
 ): PairTaskState {
   if (pairState.primary && pairState.challenger) return pairState;
@@ -249,49 +240,37 @@ function hydrateCleanedAbortedArm(
     : [pairId];
 
   for (const taskKey of taskKeys) {
-    const artifactPath = join(evalsDir, 'artifacts', taskKey, '.challenge-aborted.json');
-    if (!existsSync(artifactPath)) continue;
-    try {
-      const artifact = JSON.parse(readFileSync(artifactPath, 'utf-8')) as ArchivedChallengeAbort;
-      if (typeof artifact.reason !== 'string' || !artifact.reason.trim()) continue;
-      if (typeof artifact.pairId === 'string' && artifact.pairId.trim() !== pairId) continue;
+    const artifact = readArmAbortArtifact({ repoDir, taskKey, pairId, role: missingRole });
+    if (!artifact) continue;
+    const restored: TaskEvalState = {
+      issueId: taskKey,
+      prNumber: null,
+      role: missingRole,
+      branch: null,
+      challengeStage: artifact.abort.challengeAbortedStage,
+      model: artifact.model,
+      updatedAt: artifact.abortedAt,
+      evalFailed: false,
+      evalCompleted: false,
+      evalHardFailureRetryCount: 0,
+      comparisonState: null,
+      ...artifact.abort,
+    };
 
-      const timestamp = typeof artifact.abortedAt === 'string' ? Date.parse(artifact.abortedAt) : NaN;
-      const restored: TaskEvalState = {
-        issueId: taskKey,
-        prNumber: null,
-        role: missingRole,
-        branch: null,
-        challengeStage: typeof artifact.stage === 'string' && artifact.stage.trim() ? artifact.stage.trim() : null,
-        model: typeof artifact.model === 'string' && artifact.model.trim() ? artifact.model.trim() : null,
-        updatedAt: Number.isFinite(timestamp) ? timestamp : null,
-        evalFailed: false,
-        evalCompleted: false,
-        evalHardFailureRetryCount: 0,
-        comparisonState: null,
-        challengeAborted: artifact.reason.trim(),
-        challengeAbortedDetail: typeof artifact.detail === 'string' && artifact.detail.trim() ? artifact.detail.trim() : null,
-        challengeAbortedNextAction: typeof artifact.nextAction === 'string' && artifact.nextAction.trim() ? artifact.nextAction.trim() : null,
-        challengeAbortedStage: typeof artifact.stage === 'string' && artifact.stage.trim() ? artifact.stage.trim() : null,
+    const hydrated: PairTaskState = { ...pairState, [missingRole]: restored };
+    const survivorRole = missingRole === 'challenger' ? 'primary' : 'challenger';
+    const survivor = hydrated[survivorRole];
+    if (survivor?.evalCompleted && survivor.challengeAborted === restored.challengeAborted
+      && survivor.challengeAbortedDetail === restored.challengeAbortedDetail) {
+      hydrated[survivorRole] = {
+        ...survivor,
+        challengeAborted: null,
+        challengeAbortedDetail: null,
+        challengeAbortedNextAction: null,
+        challengeAbortedStage: null,
       };
-
-      const hydrated: PairTaskState = { ...pairState, [missingRole]: restored };
-      const survivorRole = missingRole === 'challenger' ? 'primary' : 'challenger';
-      const survivor = hydrated[survivorRole];
-      if (survivor?.evalCompleted && survivor.challengeAborted === restored.challengeAborted
-        && survivor.challengeAbortedDetail === restored.challengeAbortedDetail) {
-        hydrated[survivorRole] = {
-          ...survivor,
-          challengeAborted: null,
-          challengeAbortedDetail: null,
-          challengeAbortedNextAction: null,
-          challengeAbortedStage: null,
-        };
-      }
-      return hydrated;
-    } catch {
-      // Try the next canonical artifact key; malformed evidence stays fail-closed.
     }
+    return hydrated;
   }
   return pairState;
 }
