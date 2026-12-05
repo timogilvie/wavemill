@@ -361,6 +361,31 @@ test('a settled agent at a recognised blocking prompt escalates once', () => {
   assert.equal(d.escalationBasis?.kind, 'operator-decision');
 });
 
+test('Codex retirement chooser becomes retryable failed-stage recovery for every stage', () => {
+  for (const stage of ['planning', 'coding', 'review', 'ready'] as const) {
+    const disposition: RecoveryDisposition = {
+      kind: 'settled', reason: 'blocking-prompt:codex_model_retirement', evidenceConfidence: 'low', waitingOn: null,
+      blockingPrompt: { id: 'codex_model_retirement', detail: 'Codex model chooser' } as RecoveryDisposition['blockingPrompt'],
+    };
+    const d = decideTaskRecovery(snapshot({ stage, stageResult: { kind: 'running' }, disposition }));
+    assert.equal(d.action, 'retry-stage', `${stage} must use failed-stage recovery`);
+    assert.equal(d.failureKind, 'codex-model-retirement', `${stage} must retain the typed failure`);
+    assert.equal(d.escalationBasis, undefined, `${stage} must not page as an operator decision`);
+  }
+});
+
+test('a Ready agent held in flight by the retirement chooser is recovered, other held prompts are not', () => {
+  const held = (id: string): RecoveryDisposition => ({
+    kind: 'in-flight', reason: `blocking-prompt:${id}`, evidenceConfidence: 'low', waitingOn: null,
+    blockingPrompt: { id, detail: 'prompt' } as RecoveryDisposition['blockingPrompt'],
+  });
+  const recovered = decideTaskRecovery(snapshot({ stage: 'ready', stageResult: { kind: 'running' }, disposition: held('codex_model_retirement') }));
+  assert.equal(recovered.action, 'retry-stage');
+  assert.equal(recovered.failureKind, 'codex-model-retirement');
+  const other = decideTaskRecovery(snapshot({ stage: 'ready', stageResult: { kind: 'running' }, disposition: held('claude_first_run_api_key') }));
+  assert.equal(other.action, 'no-action');
+});
+
 test('Claude custom-key prompt shares the terminal auth environment decision', () => {
   const disposition: RecoveryDisposition = {
     kind: 'settled', reason: 'blocking-prompt:claude_first_run_api_key', evidenceConfidence: 'high', waitingOn: null,

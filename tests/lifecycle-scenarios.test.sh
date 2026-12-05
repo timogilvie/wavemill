@@ -148,6 +148,8 @@ for fn in \
   conflict_remediation_awaiting_ready \
   conflict_remediation_exhausted_hold \
   ready_remediation_disposition \
+  ready_recover_retirement_chooser \
+  ready_recovery_running \
   inject_depends_on_pr_block \
   dispatch_queued_children_for_parent \
   review_result_passes_ready_gate \

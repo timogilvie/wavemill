@@ -138,6 +138,21 @@ function validateCatalogSemantics(catalog: ModelRegistryCatalog): void {
 
     const capabilities = entry.capabilities as unknown;
     assertObject(capabilities, `models.${entry.id}.capabilities`);
+    const retirement = capabilities as { excludeFromLaunchesOn?: unknown; retiresOn?: unknown };
+    const validDate = (value: unknown): value is string => typeof value === 'string'
+      && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+      && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+    for (const key of ['excludeFromLaunchesOn', 'retiresOn'] as const) {
+      const value = retirement[key];
+      if (value !== undefined && !validDate(value)) {
+        throw new ModelRegistryCatalogError(`Invalid model registry catalog: ${entry.id}.${key} must be a real YYYY-MM-DD date`);
+      }
+    }
+    if (validDate(retirement.excludeFromLaunchesOn) && validDate(retirement.retiresOn)
+      && retirement.excludeFromLaunchesOn > retirement.retiresOn) {
+      throw new ModelRegistryCatalogError(`Invalid model registry catalog: ${entry.id}.excludeFromLaunchesOn must not follow retiresOn`);
+    }
     const supportedModel = (capabilities as { supportedModel?: unknown }).supportedModel;
     const identity = (capabilities as { identity?: unknown }).identity;
     if (supportedModel !== undefined) {

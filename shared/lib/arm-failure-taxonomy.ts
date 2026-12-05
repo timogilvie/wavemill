@@ -22,6 +22,7 @@ export type ArmFailureKind =
   | 'tool-use-unsupported'
   | 'empty-model-turn'
   | 'native-provider-error'
+  | 'codex-model-retirement'
   // HOK-3358: harness-agnostic (`native-completion-protocol` was the pre-rename
   // spelling and is still accepted via `KIND_ALIASES`). "Completion artifact
   // contradicts the delivered work" — model-fault, regardless of harness.
@@ -274,6 +275,8 @@ export function classifyArmFault(input: {
   }
 
   switch (failureKind) {
+    case 'codex-model-retirement':
+      return 'harness-fault';
     case 'context-exhausted':
     case 'context-window-exceeded':
     case 'invalid-model-id':

@@ -115,7 +115,7 @@
       "protects": "re-running Ready behind an agent waiting on a menu choice",
       "shell": false,
       "readyStatus": "running",
-      "launch": { "remediation": "ci", "head": "current", "launchedAgoSec": 600 },
+      "launch": { "remediation": "ci", "head": "current", "harness": "codex", "launchedAgoSec": 600 },
       "agentRecord": { "state": "idle", "event": "Stop", "agoSec": 60 },
       "progress": { "blockingPrompt": { "id": "codex_model_retirement", "agent": "codex", "detail": "pick a model" } },
       "expected": { "kind": "in-flight", "reason": "blocking-prompt:codex_model_retirement" }

@@ -4150,6 +4150,27 @@ ready_remediation_disposition() {
   esac
 }
 
+# HOK-3517: a Ready agent parked at Codex's retirement chooser stays in flight
+# for every relaunch site, but the chooser never clears: hand it to the shared
+# stage recovery, which ends the launch and records the harness failure.
+ready_recover_retirement_chooser() {
+  local issue="$1" state_dir="$2" wt_dir="$3" win_target="$4" win="$5" stage="$6" reason="$7"
+  [[ "$reason" == "blocking-prompt:codex_model_retirement" ]] || return 0
+  _stage_disposition_act "$issue" "$state_dir" "$wt_dir" "$win_target" "$win" "$stage" || true
+}
+
+# True while such a recovery is ending the launch. The agent reads as exited
+# before its failure is recorded, and re-running Ready in between would relaunch
+# the refused route. Check this before reading the Ready status.
+ready_recovery_running() {
+  local issue="$1" dir
+  for dir in "${STATE_DIR:-/tmp/${SESSION:-wavemill}}/async-jobs/task-recovery-$(sanitize_job_token "$issue")-"{ready-remediation,conflict-resolution}-*; do
+    [[ -f "$dir/inflight" ]] || continue
+    monitor_async_job_running "$(basename "$dir")" && return 0
+  done
+  return 1
+}
+
 # HOK-3386: stage_agent_disposition <issue> <state_dir> <wt_dir> <current_head> <stage>
 # Prints JSON: {"kind":"...","reason":"...","blockingPromptId":"...","blockingPromptDetail":"..."}.
 # The one in-flight/settled decision for an agent stage (planning, coding,
@@ -4226,12 +4247,17 @@ _stage_stamp_settled_without_result() {
   # model identity to the stage result so `classifyFailure` can attribute
   # the stop to the model. The harness-hung branch (above, via
   # `harness_hold_json`) and non-`agent-idle-after-launch` reasons are
-  # screened out here on purpose.
+  # screened out here on purpose. A Codex retirement chooser is separate:
+  # it remains a harness failure, but it may have provider-reported identity
+  # evidence that must survive into the failed result for HOK-3143/HOK-3369.
   if [[ "$result_stage" == "coding" && "$reason" == "agent-idle-after-launch" \
         && -z "$harness_hold_json" \
         && ! -f "$feature_dir/.coding-complete" \
         && ! -f "$feature_dir/.coding-blocked-completion.json" ]]; then
     stopped_incomplete=true
+  fi
+
+  if [[ "$stopped_incomplete" == "true" || "$reason" == "codex-model-retirement" ]]; then
     local resolver_out=""
     if resolver_out="$(wavemill_run_tool stage-executed-model.ts --feature-dir="$feature_dir" --stage="$result_stage" 2>/dev/null)" \
         && [[ -n "$resolver_out" ]]; then
@@ -4408,7 +4434,9 @@ _stage_disposition_act_now() {
       hold_tool="$(jq -r '.reassessment.harnessHold.toolName // "unknown"' <<<"$recovery_outcome" 2>/dev/null || echo unknown)"
       # The process is alive and we are not waiting for it to settle: kill it
       # now through the one teardown seam (it also records the exit fact).
-      stage_agent_teardown "$issue" "$feature_dir" "harness-hung" \
+      local settle_reason="harness-hung"
+      [[ "$blocking_id" == "codex_model_retirement" ]] && settle_reason="codex-model-retirement"
+      stage_agent_teardown "$issue" "$feature_dir" "$settle_reason" \
         --phase "$stage" --worktree "$wt_dir" --no-settle || teardown_rc=$?
       if (( teardown_rc != 0 )); then
         # The old attempt may still own the window.  Do not make its running
@@ -4420,11 +4448,11 @@ _stage_disposition_act_now() {
         log_warn "$issue → ${stage} harness hung in ${hold_tool}, but teardown is incomplete — retaining running result for reassessment"
         return 0
       fi
-      _stage_stamp_settled_without_result "$issue" "$feature_dir" "$result_stage" "harness-hung" \
+      _stage_stamp_settled_without_result "$issue" "$feature_dir" "$result_stage" "$settle_reason" \
         "$current_head" "" "$hold_json"
       wavemill_run_tool task-recovery-controller.ts --state-dir "$feature_dir" \
         --ack "$recovery_claim" --outcome applied >/dev/null
-      log_warn "$issue → ${stage} harness hung in ${hold_tool} (no progress since $(jq -r '.reassessment.lastProgressAt // "launch"' <<<"$recovery_outcome" 2>/dev/null || echo launch)) - settled for stage-failure-${stage}"
+      log_warn "$issue → ${stage} ${settle_reason} (no progress since $(jq -r '.reassessment.lastProgressAt // "launch"' <<<"$recovery_outcome" 2>/dev/null || echo launch)) - settled for stage-failure-${stage}"
       return 1 ;;
   esac
 
@@ -8327,6 +8355,10 @@ _dispatch_failed_stage_recovery() {
   detail="$(jq -r '.detail' <<<"$decision")"
   next_action="$(jq -r '.nextAction' <<<"$decision")"
 
+  # Charge every recovery attempt before asking Hokusai for a replacement.
+  # An unavailable/no-eligible response is still a failed recovery attempt;
+  # returning before this shared bucket would retry the retirement chooser
+  # indefinitely instead of reaching its single exhaustion escalation.
   head="$(phase_launch_head "$feature_dir")"
   retry_identity="$(stage_failure_retry_key "$issue" "$feature_dir" "$stage")"
   retry_key="$(jq -r .head <<<"$retry_identity")"
@@ -8334,6 +8366,36 @@ _dispatch_failed_stage_recovery() {
   limit="${WAVEMILL_STAGE_FAILURE_MAX_ATTEMPTS:-3}"
   [[ "$limit" =~ ^[0-9]+$ ]] || limit=3
   attempts="$(bounded_retry_increment "$feature_dir" "$bucket" "$retry_key" "$base")"
+
+  # Review has its own persisted stage contract. A live Codex retirement
+  # chooser must therefore re-ask Hokusai for the reviewer role before the
+  # ordinary failed-stage recovery returns through coding to launch review.
+  if [[ "$failure_kind" == "codex-model-retirement" && "$stage" == "review" ]]; then
+    local review_model review_reroute review_status review_stderr
+    review_model="$(stage_result_field "$feature_dir" review model)"
+    [[ -n "$review_model" ]] || return 1
+    review_stderr="$(mktemp "${TMPDIR:-/tmp}/reviewer-reroute-stderr.XXXXXX" 2>/dev/null || echo /dev/null)"
+    review_reroute="$(cd "$REPO_DIR" 2>/dev/null && wavemill_run_tool reroute-refused-reviewer.ts \
+      --issue "$issue" --feature-dir "$feature_dir" --repo-dir "$REPO_DIR" --model "$review_model" --reason retirement-window --json 2>"$review_stderr")" || review_reroute=""
+    rm -f "$review_stderr" 2>/dev/null || true
+    review_status="$(jq -r '.status // empty' <<<"$review_reroute" 2>/dev/null || true)"
+    [[ "$review_status" == "rerouted" ]] || return 1
+  fi
+
+  # Planning returns through routing.  Replace its refused route before that
+  # transition so the next planner launch cannot replay the retirement chooser.
+  if [[ "$failure_kind" == "codex-model-retirement" && "$stage" == "planning" ]]; then
+    local planner_model planner_reroute planner_status planner_stderr
+    planner_model="$(stage_result_field "$feature_dir" planning model)"
+    [[ -n "$planner_model" ]] || return 1
+    planner_stderr="$(mktemp "${TMPDIR:-/tmp}/planner-reroute-stderr.XXXXXX" 2>/dev/null || echo /dev/null)"
+    planner_reroute="$(cd "$REPO_DIR" 2>/dev/null && wavemill_run_tool reroute-refused-planner.ts \
+      --issue "$issue" --feature-dir "$feature_dir" --repo-dir "$REPO_DIR" --model "$planner_model" --reason retirement-window --json 2>"$planner_stderr")" || planner_reroute=""
+    rm -f "$planner_stderr" 2>/dev/null || true
+    planner_status="$(jq -r '.status // empty' <<<"$planner_reroute" 2>/dev/null || true)"
+    [[ "$planner_status" == "rerouted" ]] || return 1
+  fi
+
   if (( attempts >= limit )); then
     fresh=" (fresh relaunch)"
     for artifact in ".${stage}-failure-envelope.json" ".coding-failure-handoff.json" ".${stage}-failure-decision.json"; do
@@ -8579,6 +8641,25 @@ _stage_failure_coding_relaunch() {
   contract_payload="$(jq -c '.contract' <<<"$launch_identity")"
   model="$(jq -r '.model' <<<"$contract_payload")"
   agent="$(jq -r '.agent' <<<"$contract_payload")"
+
+  # A live retirement chooser is provider evidence that this otherwise
+  # launchable route cannot run. Reuse the launch-refusal reroute seam so
+  # Hokusai selects and records the replacement; never relaunch or upgrade it
+  # locally. The replacement contract is then read through the normal seam.
+  if [[ "$failure_kind" == "codex-model-retirement" ]]; then
+    local reroute_json reroute_status reroute_stderr
+    reroute_stderr="$(mktemp "${TMPDIR:-/tmp}/coder-reroute-stderr.XXXXXX" 2>/dev/null || echo /dev/null)"
+    reroute_json="$(cd "$REPO_DIR" 2>/dev/null && wavemill_run_tool reroute-refused-coder.ts \
+      --issue "$issue" --feature-dir "$feature_dir" --repo-dir "$REPO_DIR" --model "$model" --reason retirement-window --json 2>"$reroute_stderr")" || reroute_json=""
+    rm -f "$reroute_stderr" 2>/dev/null || true
+    reroute_status="$(jq -r '.status // empty' <<<"$reroute_json" 2>/dev/null || true)"
+    [[ "$reroute_status" == "rerouted" ]] || return 1
+    launch_identity="$(recovery_contract_json "$issue" "$feature_dir" coding)"
+    jq -e '.ok == true' <<<"$launch_identity" >/dev/null 2>&1 || return 1
+    contract_payload="$(jq -c '.contract' <<<"$launch_identity")"
+    model="$(jq -r '.model' <<<"$contract_payload")"
+    agent="$(jq -r '.agent' <<<"$contract_payload")"
+  fi
 
   branch="$(pass_task_field "$issue" branch)"
   [[ -n "$branch" ]] || branch="task/${slug}"
@@ -11882,6 +11963,31 @@ _stage_failure_ready_relaunch() {
   if [[ -z "$title" ]]; then
     issue_json="$(cat "/tmp/${SESSION:-wavemill}-${issue}-issue.json" 2>/dev/null || echo "{}")"
     title="$(printf '%s' "$issue_json" | jq -r '.title // "Task"' 2>/dev/null || echo "Task")"
+  fi
+
+  # Ready remediation is a coding-stage launch under the Ready umbrella.  A
+  # retirement chooser proves its persisted coder route cannot launch, so ask
+  # Hokusai for a replacement before Ready can launch it again.  Do not accept
+  # Codex's migration: reroute-refused-coder records the provider refusal and
+  # the Hokusai-selected override on the task's execution contract.
+  if [[ "$failure_kind" == "codex-model-retirement" ]]; then
+    local remediation_model route_feature_dir reroute_json reroute_status reroute_stderr
+    remediation_model="$(stage_result_field "$feature_dir" ready model)"
+    [[ -n "$remediation_model" ]] || remediation_model="$(task_launch_model "$issue")"
+    [[ -n "$remediation_model" ]] || return 1
+    route_feature_dir="$worktree/features/$slug"
+    [[ -d "$route_feature_dir" ]] || return 1
+    reroute_stderr="$(mktemp "${TMPDIR:-/tmp}/ready-remediation-reroute-stderr.XXXXXX" 2>/dev/null || echo /dev/null)"
+    reroute_json="$(cd "$REPO_DIR" 2>/dev/null && wavemill_run_tool reroute-refused-coder.ts \
+      --issue "$issue" --feature-dir "$route_feature_dir" --repo-dir "$REPO_DIR" --model "$remediation_model" --reason retirement-window --json 2>"$reroute_stderr")" || reroute_json=""
+    rm -f "$reroute_stderr" 2>/dev/null || true
+    reroute_status="$(jq -r '.status // empty' <<<"$reroute_json" 2>/dev/null || true)"
+    [[ "$reroute_status" == "rerouted" ]] || return 1
+    # Ready launches from the task row (task_launch_model / agent), not the
+    # execution contract, so the replacement has to reach the row too.
+    task_state_mutate_existing "$issue" \
+      '.coderModel = $coder | .agent = $agent | (if (.model // "") != "" then .model = $coder else . end) | .updated = (now | todate)' \
+      --arg coder "$(jq -r '.to' <<<"$reroute_json")" --arg agent "$(jq -r '.agent' <<<"$reroute_json")" >/dev/null || return 1
   fi
 
   declare -F launch_ready_phase >/dev/null 2>&1 || return 1
@@ -22190,16 +22296,22 @@ monitor_issue_state() {
 
           local ready_state_dir_path
           ready_state_dir_path="$(ready_state_dir "${WORKTREE_ROOT}/${SLUG}" "$SLUG")"
+          if ready_recovery_running "$ISSUE"; then
+            set_window_attention_state "$WIN" "clear"
+            active_count=$((active_count + 1))
+            return 0
+          fi
 
           # HOK-3273: Ready launched a conflict resolver. Hold while it is in
           # flight at the launched head; once it pushes or settles (HOK-3322),
           # re-run Ready, which reads mergeability from GitHub afresh.
           if conflict_remediation_awaiting_ready "$ready_state_dir_path"; then
-            local current_head conflict_disposition
+            local current_head conflict_disposition conflict_disposition_reason
             current_head=$(git -C "${WORKTREE_ROOT}/${SLUG}" rev-parse HEAD 2>/dev/null || echo "")
-            read -r conflict_disposition _ < <(ready_remediation_disposition "$ISSUE" "$ready_state_dir_path" "${WORKTREE_ROOT}/${SLUG}" "$current_head")
+            read -r conflict_disposition conflict_disposition_reason < <(ready_remediation_disposition "$ISSUE" "$ready_state_dir_path" "${WORKTREE_ROOT}/${SLUG}" "$current_head")
 
             if [[ "$conflict_disposition" == "in-flight" ]]; then
+              ready_recover_retirement_chooser "$ISSUE" "$ready_state_dir_path" "${WORKTREE_ROOT}/${SLUG}" "$WIN_TARGET" "$WIN" conflict-resolution "$conflict_disposition_reason"
               set_window_attention_state "$WIN" "clear"
               active_count=$((active_count + 1))
               return 0
@@ -22759,6 +22871,11 @@ monitor_issue_state() {
     fi
 
     ready_state_dir_path="$(ready_state_dir "${WORKTREE_ROOT}/${SLUG}" "$SLUG")"
+    if ready_recovery_running "$ISSUE"; then
+      set_window_attention_state "$WIN" "clear"
+      active_count=$((active_count + 1))
+      return 0
+    fi
     # HOK-3273: Ready launched a conflict resolver. Hold while it is in flight
     # at the launched head; once it pushes or settles (HOK-3322), re-run Ready,
     # which reads mergeability from GitHub afresh and charges the one attempt
@@ -22768,6 +22885,7 @@ monitor_issue_state() {
       read -r remediation_disposition remediation_disposition_reason < <(ready_remediation_disposition "$ISSUE" "$ready_state_dir_path" "${WORKTREE_ROOT}/${SLUG}" "$current_head")
 
       if [[ "$remediation_disposition" == "in-flight" ]]; then
+        ready_recover_retirement_chooser "$ISSUE" "$ready_state_dir_path" "${WORKTREE_ROOT}/${SLUG}" "$WIN_TARGET" "$WIN" conflict-resolution "$remediation_disposition_reason"
         set_window_attention_state "$WIN" "clear"
         active_count=$((active_count + 1))
         return 0
@@ -22991,6 +23109,7 @@ monitor_issue_state() {
     # controller's Ready check below, which completes only on green checks.
     read -r remediation_disposition remediation_disposition_reason < <(ready_remediation_disposition "$ISSUE" "$ready_state_dir_path" "${WORKTREE_ROOT}/${SLUG}" "$current_head")
     if [[ "$remediation_disposition" == "in-flight" ]]; then
+      ready_recover_retirement_chooser "$ISSUE" "$ready_state_dir_path" "${WORKTREE_ROOT}/${SLUG}" "$WIN_TARGET" "$WIN" ready-remediation "$remediation_disposition_reason"
       set_window_attention_state "$WIN" "clear"
       active_count=$((active_count + 1))
       return 0

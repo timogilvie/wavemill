@@ -189,6 +189,43 @@ async function main(): Promise<void> {
     }
   }
 
+  // HOK-3517: nested evidence is a supplemental replay for the Codex
+  // retirement chooser, whose failure must remain visible to recovery.
+  {
+    const fixturePath = join(REAL_FIXTURES_DIR, 'hok3517-codex-model-retirement', 'incident.json');
+    if (existsSync(fixturePath)) {
+      runs += 1;
+      try {
+        const result = await runRealFixture(fixturePath);
+        if (!result.ok) throw new Error(result.reason ?? 'assertion failed');
+        passed += 1;
+        console.log(`  PASS  hok3517-codex-model-retirement/incident.json — final=${result.cycle.finalLifecycle}`);
+      } catch (err: unknown) {
+        const detail = err instanceof Error ? err.message : String(err);
+        failures.push({ fixture: 'hok3517-codex-model-retirement/incident.json', reason: detail });
+        console.error(`  FAIL  hok3517-codex-model-retirement/incident.json — ${detail}`);
+      }
+    }
+  }
+
+  // HOK-3517: the incident timeline captures lifecycle evidence, while its
+  // registered golden journey replays the live Codex pane chooser through the
+  // monitor (detection, no-input teardown, Hokusai reroute, and recovery).
+  // Keep the two coupled here so the recorded incident cannot pass merely by
+  // satisfying the generic incident lifecycle loop.
+  {
+    runs += 1;
+    try {
+      execFileSync('bash', [JOURNEY_RUNNER, 'codex-model-retirement-prompt'], { encoding: 'utf8', stdio: 'pipe' });
+      passed += 1;
+      console.log('  PASS  hok3517-codex-model-retirement/journey-replay — live chooser recovery converged');
+    } catch (err: unknown) {
+      const detail = err instanceof Error ? err.message : String(err);
+      failures.push({ fixture: 'hok3517-codex-model-retirement/journey-replay', reason: detail });
+      console.error(`  FAIL  hok3517-codex-model-retirement/journey-replay — ${detail}`);
+    }
+  }
+
   // HOK-3528: the converted monitor timeline verifies the recovery incident;
   // this companion replay executes the actual aborted-arm cleanup seam with a
   // dirty-tree archive case. It must retain on archive failure and must close

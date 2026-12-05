@@ -31,6 +31,15 @@ function withRepo(fn: (repoDir: string) => void): void {
 }
 
 describe('isLaunchableForStage', () => {
+  it('refuses gpt-5.6-terra across stages from its exclusion date', () => {
+    withRepo((repoDir) => {
+      for (const stage of ['planning', 'coding', 'review'] as const) {
+        const result = isLaunchableForStage('gpt-5.6-terra', stage, { repoDir, now: new Date('2026-11-25T00:00:00Z') });
+        assert.ok(isStageLaunchRefusal(result));
+        assert.equal(result.reason, 'retirement-window');
+      }
+    });
+  });
   it('refuses coding for a workflow-certified model without a live canary, with a canary certify command', () => {
     withRepo((repoDir) => {
       writeCertArtifact(repoDir, 'qwen', 'qwen3-coder', DEFAULT_CERTIFICATION_SUITE_VERSION, {

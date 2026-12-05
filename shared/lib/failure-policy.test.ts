@@ -184,6 +184,7 @@ test('formerly terminal kinds now retry (HOK-3176 removals)', () => {
 });
 
 test('detectFailureKind keeps the monitor ladder precedence', () => {
+  assert.equal(detectFailureKind('Interrupted: review agent settled without a result (codex-model-retirement)'), 'codex-model-retirement');
   assert.equal(detectFailureKind('Provider finish_reason: error', 'no_completion_artifact'), 'completion-protocol');
   assert.equal(detectFailureKind('anything', 'invalid_completion_artifact'), 'completion-protocol');
   assert.equal(detectFailureKind('who knows', 'provider_error'), 'native-provider-error');

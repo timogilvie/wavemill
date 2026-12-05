@@ -31,13 +31,14 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 # functions too), so the test never needs a real tmux server.
 DISPOSITION_KIND='in-flight'
 TERMINATE_CALLS=0
+TERMINATE_ARGS=""
 KILL_CALLS=0
 RECORD_CALLS=""
 KILL_SUCCEEDS=1
 HAVE_TARGET=1
 
 stage_agent_disposition() { printf '{"kind":"%s","reason":"fixture"}\n' "$DISPOSITION_KIND"; }
-agent_terminate_in_pane() { TERMINATE_CALLS=$((TERMINATE_CALLS + 1)); return 0; }
+agent_terminate_in_pane() { TERMINATE_CALLS=$((TERMINATE_CALLS + 1)); TERMINATE_ARGS="$*"; return 0; }
 _tmux_task_window_target() {
   [[ "$HAVE_TARGET" == "1" ]] || return 1
   printf 'win-target\n'
@@ -56,6 +57,7 @@ source "$REPO_DIR/shared/lib/stage-teardown.sh"
 reset_state() {
   DISPOSITION_KIND='in-flight'
   TERMINATE_CALLS=0
+  TERMINATE_ARGS=""
   KILL_CALLS=0
   RECORD_CALLS=""
   KILL_SUCCEEDS=1
@@ -78,6 +80,17 @@ if [[ "$TERMINATE_CALLS" -eq 0 && "$KILL_CALLS" -eq 0 && -z "$RECORD_CALLS" ]]; 
   pass "Case A: pending does not terminate, kill, or record"
 else
   fail "Case A: pending must not touch terminate/kill/record (terminate=$TERMINATE_CALLS kill=$KILL_CALLS record='$RECORD_CALLS')"
+fi
+
+# ── A blocking Codex retirement chooser receives no teardown input ─────────
+reset_state
+DISPOSITION_KIND='settled'
+rc=0
+stage_agent_teardown "HOK-3517" "$FEATURE_DIR" "codex-model-retirement" --phase coding --no-settle || rc=$?
+if [[ "$rc" -eq 0 && "$TERMINATE_ARGS" == *"--no-input"* ]]; then
+  pass "Codex retirement teardown requests signal-only termination"
+else
+  fail "Codex retirement teardown must suppress pane input (rc=$rc args='$TERMINATE_ARGS')"
 fi
 
 # ── Case B: agent already idle → terminate + record + kill immediately ─────

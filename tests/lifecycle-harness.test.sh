@@ -337,6 +337,8 @@ harness_extract_real_functions() {
     stage_result_is_in_progress \
     conflict_remediation_marker_path \
     ready_remediation_disposition \
+    ready_recover_retirement_chooser \
+    ready_recovery_running \
     conflict_remediation_awaiting_ready \
     conflict_remediation_exhausted_hold \
     _persist_phase \

@@ -70,6 +70,8 @@ export interface ReadyRemediationDisposition {
   launchHead: string | null;
   currentHead: string | null;
   launchedAt: string | null;
+  /** The recognised prompt holding the agent, for the recovery controller. */
+  blockingPrompt?: BlockingPrompt | null;
 }
 export type ReadyRemediationProgress = StageAgentProgress;
 const readyRemediationBucket = createStateDirRetry('ready-remediation', { maxAttempts: 1 });
@@ -120,6 +122,7 @@ export function readyDispositionFromStage(
     launchHead: launch.launchHead,
     currentHead,
     launchedAt: disposition.launch.launchedAt,
+    blockingPrompt: disposition.blockingPrompt,
   };
 }
 
@@ -311,12 +314,14 @@ function waitingFromAgentState(state: HookState | null): StageAgentWaitingOn | n
  * 13. Else → `in-flight` (`awaiting-agent-evidence`, unknown).
  */
 export function decideStageAgentDisposition(input: StageAgentDispositionInput): StageAgentDisposition {
+  const blockingPrompt = input.progress?.blockingPrompt?.id === 'codex_model_retirement'
+    && input.launch?.harness !== 'codex' ? null : input.progress?.blockingPrompt ?? null;
   const base = {
     stage: input.stage,
     stageStatus: input.stageStatus,
     hasCompletionArtifact: input.hasCompletionArtifact,
     hasResultVerdict: input.hasResultVerdict,
-    blockingPrompt: input.progress?.blockingPrompt ?? null,
+    blockingPrompt,
     launch: {
       launchedAt: input.launch?.launchedAt ?? null,
       attemptId: input.launch?.attemptId ?? null,
@@ -363,7 +368,7 @@ export function decideStageAgentDisposition(input: StageAgentDispositionInput): 
     return result('inactive', 'task-terminal', { evidenceConfidence: 'high' });
   }
 
-  const prompt = input.progress.blockingPrompt;
+  const prompt = blockingPrompt;
   if (prompt) {
     return result('settled', `blocking-prompt:${prompt.id}`, {
       waitingOn: { kind: 'operator', detail: prompt.detail },

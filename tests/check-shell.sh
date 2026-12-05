@@ -1913,7 +1913,7 @@ agent_verify_launch() {
 
 CODEX_PROMPT_FILE="$PROMPT_RENDER_DIR/interactive-codex-prompt.txt"
 printf 'planning prompt\n' > "$CODEX_PROMPT_FILE"
-WAVEMILL_CODEX_NO_DAEMON=1 agent_launch_interactive "wavemill-test" "planning" "$CODEX_PROMPT_FILE" "codex" "gpt-5.6-terra"
+WAVEMILL_CODEX_NO_DAEMON=1 agent_launch_interactive "wavemill-test" "planning" "$CODEX_PROMPT_FILE" "codex" "gpt-6.1-terra"
 
 CODEX_LAUNCHER_PATH=""
 for captured in "${TMUX_CAPTURE[@]}"; do
@@ -1925,7 +1925,7 @@ for captured in "${TMUX_CAPTURE[@]}"; do
 done
 
 if [[ -f "$CODEX_LAUNCHER_PATH" ]] \
-  && grep -q 'codex --model gpt-5\.6-terra --dangerously-bypass-approvals-and-sandbox --no-daemon --no-alt-screen "\$WM_LAUNCH_NONCE_LINE$' "$CODEX_LAUNCHER_PATH" \
+  && grep -q 'codex --model gpt-6\.1-terra --dangerously-bypass-approvals-and-sandbox --no-daemon --no-alt-screen "\$WM_LAUNCH_NONCE_LINE$' "$CODEX_LAUNCHER_PATH" \
   && grep -q '^\$(cat ' "$CODEX_LAUNCHER_PATH"; then
   pass "interactive Codex launcher uses interactive codex with bypass and no-daemon flags (prompt led by the launch nonce)"
 else
@@ -2074,7 +2074,7 @@ AGENT_LAUNCH_SETTLE_DELAY=0
 AGENT_LAUNCH_ENTER_DELAY=0
 AGENT_LAUNCH_RETRY_DELAY=0
 printf 'retry prompt\n' > "$CODEX_PROMPT_FILE"
-if agent_launch_interactive "wavemill-test" "planning" "$CODEX_PROMPT_FILE" "codex" "gpt-5.6-terra" ""; then
+if agent_launch_interactive "wavemill-test" "planning" "$CODEX_PROMPT_FILE" "codex" "gpt-6.1-terra" ""; then
   if [[ "$LAUNCH_VERIFY_INDEX" -eq 2 ]] && [[ "$LAUNCH_SEND_KEYS" -ge 5 ]]; then
     pass "agent_launch_interactive retries dispatch after a failed verification"
   else
@@ -2116,7 +2116,7 @@ agent_verify_launch() {
   return 0
 }
 AGENT_LAUNCH_MAX_RETRIES=1
-if agent_launch_interactive "wavemill-test" "@42" "$CODEX_PROMPT_FILE" "codex" "gpt-5.6-terra" ""; then
+if agent_launch_interactive "wavemill-test" "@42" "$CODEX_PROMPT_FILE" "codex" "gpt-6.1-terra" ""; then
   if printf '%s\n' "${LAUNCH_SEND_TARGETS[@]}" | grep -qx '@42' \
     && ! printf '%s\n' "${LAUNCH_SEND_TARGETS[@]}" | grep -qx 'wavemill-test:@42'; then
     pass "agent_launch_interactive dispatches directly to stable tmux window ids"
@@ -2142,7 +2142,7 @@ agent_verify_launch() {
   return "$result"
 }
 AGENT_LAUNCH_MAX_RETRIES=1
-if agent_launch_interactive "wavemill-test" "planning" "$CODEX_PROMPT_FILE" "codex" "gpt-5.6-terra" ""; then
+if agent_launch_interactive "wavemill-test" "planning" "$CODEX_PROMPT_FILE" "codex" "gpt-6.1-terra" ""; then
   fail "agent_launch_interactive succeeded even though verification never passed"
 else
   if [[ "$LAUNCH_VERIFY_INDEX" -eq 1 ]] && [[ "$LAUNCH_SEND_KEYS" -ge 3 ]]; then
@@ -2193,7 +2193,7 @@ agent_verify_launch() {
   return 0
 }
 AGENT_LAUNCH_MAX_RETRIES=1
-if agent_launch_interactive "wavemill-test" "planning" "$CODEX_PROMPT_FILE" "codex" "gpt-5.6-terra" ""; then
+if agent_launch_interactive "wavemill-test" "planning" "$CODEX_PROMPT_FILE" "codex" "gpt-6.1-terra" ""; then
   if [[ "$LAUNCH_RESPAWNS" -ge 2 ]] && [[ "$LAUNCH_SEND_KEYS" -ge 2 ]] && [[ "$LAUNCH_VERIFY_INDEX" -eq 1 ]]; then
     pass "agent_launch_interactive respawns before dispatch when pane prep or readiness fails"
   else
@@ -2521,23 +2521,17 @@ else
   printf 'test prompt\n' > "$prompt_file"
   rm -f "$launcher_file"
 
-  if agent_launch_interactive "$launch_session" "window" "$prompt_file" "codex" "deep" "" ""; then
-    if [[ -f "$launcher_file" ]] \
-      && grep -q 'codex --model gpt-5.6-terra' "$launcher_file" \
-      && grep -q "export WAVEMILL_SESSION='$launch_session'" "$launcher_file" \
-      && ! grep -q -- '--model deep' "$launcher_file"; then
-      pass "interactive launcher replaces depth tags with a valid codex model and exports status env"
-    else
-      fail "interactive launcher did not sanitize invalid codex model or export status env"
-    fi
+  if ! agent_launch_interactive "$launch_session" "window" "$prompt_file" "codex" "deep" "" "" \
+      && [[ ! -f "$launcher_file" ]]; then
+    pass "interactive launcher refuses an invalid Codex route without selecting a fallback"
   else
-    fail "interactive launcher failed for invalid model fallback test"
+    fail "interactive launcher silently replaced an invalid Codex route"
   fi
 
   rm -f "$launcher_file"
-  if agent_launch_interactive "$launch_session" "window" "$prompt_file" "codex" "gpt-5.6-terra" "" "" "HOK-1221"; then
+  if agent_launch_interactive "$launch_session" "window" "$prompt_file" "codex" "gpt-6.1-terra" "" "" "HOK-1221"; then
     if [[ -f "$launcher_file" ]] \
-      && grep -q 'codex --model gpt-5.6-terra' "$launcher_file" \
+      && grep -q 'codex --model gpt-6.1-terra' "$launcher_file" \
       && grep -q "export WAVEMILL_ISSUE='HOK-1221'" "$launcher_file" \
       && grep -q '/tmp/check-shell-.*-status.txt' "$launcher_file"; then
       pass "interactive launcher preserves valid codex models and writes initial status"

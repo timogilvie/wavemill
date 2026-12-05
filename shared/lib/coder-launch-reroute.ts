@@ -223,12 +223,13 @@ export async function rerouteRefusedCoder(opts: RerouteRefusedCoderOptions): Pro
   const at = (opts.now ?? new Date()).toISOString();
   const excluded = await recordExclusions(opts.featureDir, refused, opts.refusal, at);
   const excludedSet = new Set(excluded);
-  const launchable = createLaunchabilityChecker({ repoDir: opts.repoDir });
+  const launchable = createLaunchabilityChecker({ repoDir: opts.repoDir, now: opts.now });
   const routeOptions: RouteWorkflowOptions & { repoDir: string } = {
     ...opts.routeOptions,
     repoDir: opts.repoDir,
     issueId: opts.issue,
     excludeModels: excluded,
+    now: opts.now,
     // Keep the reroute deterministic and cheap: no LLM difficulty classifier.
     skipDifficultyClassification: true,
   };
@@ -245,7 +246,10 @@ export async function rerouteRefusedCoder(opts: RerouteRefusedCoderOptions): Pro
   } catch {
     // Routing failure is not a reason to stall; fall back below.
   }
-  if (!substitute) {
+  // A retirement notice is a Hokusai decision boundary: a locally-ranked
+  // substitute would silently change the provider identity Hokusai selected.
+  // Other launchability refusals retain the established offline fallback.
+  if (!substitute && opts.refusal.reason !== 'retirement-window') {
     source = 'deterministic';
     substitute = findLaunchableSubstitute('coder', from, routeOptions, launchable);
   }

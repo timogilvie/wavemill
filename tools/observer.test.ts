@@ -3714,8 +3714,8 @@ const CODEX_RETIREMENT_PANE_TEXT = [
   'wavemill mill running',
   '',
   '  GPT-5.5 retires on October 14, 2026',
-  '  Try new model',
-  '  Use existing model',
+  '  › 1. Try new model',
+  '    2. Use existing model',
   '',
 ].join('\n');
 
@@ -3729,9 +3729,9 @@ test('interactive prompt matcher requires the full retirement chooser layout', (
 test('interactive prompt matcher normalizes ANSI escapes and hard wraps', () => {
   const paneText = [
     '\u001b[1;32m  GPT-5.5 retires on\u001b[0m October 14, 2026',
-    '  Try new',
+    '  \u001b[36m› 1. Try new\u001b[0m',
     '   model',
-    '\u001b[36m  Use existing model\u001b[0m',
+    '\u001b[36m  2. Use existing model\u001b[0m',
   ].join('\n');
   const signature = matchInteractivePromptSignature(paneText);
   assert.ok(signature);

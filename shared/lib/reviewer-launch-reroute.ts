@@ -192,11 +192,12 @@ export async function rerouteRefusedReviewer(opts: RerouteRefusedReviewerOptions
   const at = (opts.now ?? new Date()).toISOString();
   const excluded = await recordExclusions(opts.featureDir, refused, opts.refusal, at);
   const excludedSet = new Set(excluded);
-  const launchable = createLaunchabilityChecker({ repoDir: opts.repoDir });
+  const launchable = createLaunchabilityChecker({ repoDir: opts.repoDir, now: opts.now });
   const routeOptions: RouteWorkflowOptions & { repoDir: string } = {
     ...opts.routeOptions,
     repoDir: opts.repoDir,
     excludeModels: excluded,
+    now: opts.now,
     skipDifficultyClassification: true,
   };
 
@@ -212,7 +213,9 @@ export async function rerouteRefusedReviewer(opts: RerouteRefusedReviewerOptions
   } catch {
     // Routing failure is not a reason to stall; fall back below.
   }
-  if (!substitute) {
+  // A retirement notice must be reselected by Hokusai.  The generic offline
+  // fallback remains correct for capacity and ordinary launchability refusals.
+  if (!substitute && opts.refusal.reason !== 'retirement-window') {
     source = 'deterministic';
     substitute = findLaunchableSubstitute('reviewer', from, routeOptions, launchable);
   }

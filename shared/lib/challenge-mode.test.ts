@@ -78,7 +78,7 @@ console.log('\n--- Challenge Mode Tests ---\n');
 test('challenge model pool ignores explicit repo-local challenge.models', () => {
   const pool = getChallengeModelPool(
     'implementation',
-    { models: ['claude-opus-4-6', 'gpt-5.6-terra', 'claude-opus-4-6'] },
+    { models: ['claude-opus-4-6', 'gpt-6.1-terra', 'claude-opus-4-6'] },
     { models: ['claude-sonnet-4-5-20250929'] },
   );
   assert.ok(pool.includes('qwen-3-coder'));
@@ -100,7 +100,7 @@ test('challenge model pool ignores router models when challenge.models is null',
   const pool = getChallengeModelPool(
     'implementation',
     { models: null },
-    { models: ['claude-sonnet-4-5-20250929', 'gpt-5.6-terra'] },
+    { models: ['claude-sonnet-4-5-20250929', 'gpt-6.1-terra'] },
   );
   assert.ok(pool.includes('qwen-3-coder'));
   assert.ok(pool.includes('claude-opus-4-6'));
@@ -121,7 +121,7 @@ test('challenge model pool excludes DeepSeek by default', () => {
   const pool = getChallengeModelPool(
     'implementation',
     { models: ['deepseek-v4-flash', 'claude-opus-4-6', 'deepseek-v4-pro'] },
-    { models: ['gpt-5.6-terra'] },
+    { models: ['gpt-6.1-terra'] },
   );
   assert.ok(pool.includes('claude-opus-4-6'));
   assert.ok(!pool.some((model) => model.includes('deepseek')));
@@ -131,7 +131,7 @@ test('challenge model pool includes DeepSeek when allowDeepseek is enabled', () 
   const pool = getChallengeModelPool(
     'implementation',
     { allowDeepseek: true, models: ['deepseek-v4-flash', 'claude-opus-4-6', 'deepseek-v4-flash'] },
-    { models: ['gpt-5.6-terra'] },
+    { models: ['gpt-6.1-terra'] },
   );
   assert.ok(pool.includes('deepseek-v4-flash'));
   assert.ok(pool.includes('claude-opus-4-6'));
@@ -184,7 +184,7 @@ test('filterDeepSeekChallengeModels returns a clear rationale when it removes ca
 
 test('canRunChallenge requires at least two distinct models', () => {
   assert.equal(canRunChallenge(['claude-opus-4-6']), false);
-  assert.equal(canRunChallenge(['claude-opus-4-6', 'claude-opus-4-6', 'gpt-5.6-terra']), true);
+  assert.equal(canRunChallenge(['claude-opus-4-6', 'claude-opus-4-6', 'gpt-6.1-terra']), true);
 });
 
 test('derive challenge identifiers and branches', () => {
@@ -196,7 +196,7 @@ test('derive challenge identifiers and branches', () => {
 
 test('chooseDistinctChallengerModel skips the primary model', () => {
   const challenger = chooseDistinctChallengerModel(
-    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-5.6-terra'],
+    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6.1-terra'],
     'claude-opus-4-6',
     () => 0,
   );
@@ -205,13 +205,13 @@ test('chooseDistinctChallengerModel skips the primary model', () => {
 
 test('pickChallengeModels uses the router-selected primary model', () => {
   const pair = pickChallengeModels(
-    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-5.6-terra'],
+    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6.1-terra'],
     {
       pairId: 'HOK-970',
       issueId: 'HOK-970',
       slug: 'challenge-mode',
       primaryModel: 'claude-opus-4-6',
-      agentMap: { 'gpt-5.6-terra': 'codex' },
+      agentMap: { 'gpt-6.1-terra': 'codex' },
       defaultAgent: 'claude',
       randomFn: () => 0.9,
     },
@@ -227,13 +227,13 @@ test('pickChallengeModels uses the router-selected primary model', () => {
 
 test('pickChallengeModels allows a router-selected primary model outside the configured pool', () => {
   const pair = pickChallengeModels(
-    ['claude-sonnet-4-5-20250929', 'gpt-5.6-terra'],
+    ['claude-sonnet-4-5-20250929', 'gpt-6.1-terra'],
     {
       pairId: 'HOK-971',
       issueId: 'HOK-971',
       slug: 'external-primary',
       primaryModel: 'claude-opus-4-6',
-      agentMap: { 'gpt-5.6-terra': 'codex' },
+      agentMap: { 'gpt-6.1-terra': 'codex' },
       defaultAgent: 'claude',
       randomFn: () => 0,
     },
@@ -277,7 +277,7 @@ test('repo-local all-DeepSeek pool does not remove global runnable models', () =
     issueId: 'HOK-982',
     slug: 'all-deepseek',
     primaryModel: 'claude-sonnet-5',
-    suggestedChallengerModel: 'gpt-5.6-terra',
+    suggestedChallengerModel: 'gpt-6.1-terra',
   });
   assert.ok(pair);
 });
@@ -403,14 +403,14 @@ function writeNativeChallengeRepo(options: {
 
 test('pickChallengeWorkflows populates routing fields for both sides', () => {
   const pair = pickChallengeWorkflows(
-    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-5.6-terra'],
+    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6.1-terra'],
     {
       pairId: 'HOK-973',
       issueId: 'HOK-973',
       slug: 'oauth-auth',
       prompt: 'Implement user authentication with OAuth2',
       primaryModel: 'claude-opus-4-6',
-      agentMap: { 'gpt-5.6-terra': 'codex' },
+      agentMap: { 'gpt-6.1-terra': 'codex' },
       defaultAgent: 'claude',
       randomFn: () => 0.9,
       routeFn: mockRouteFn,
@@ -446,19 +446,19 @@ test('review-stage challenge preserves native OpenRouter reviewer routing', () =
 
   try {
     const pair = pickChallengeWorkflows(
-      ['gpt-5.6-terra', 'qwen-3-coder'],
+      ['gpt-6.1-terra', 'qwen-3-coder'],
       {
         pairId: 'HOK-2512',
         issueId: 'HOK-2512',
         slug: 'native-review-stage',
         prompt: 'Review the implementation and prepare the PR.',
-        primaryModel: 'gpt-5.6-terra',
+        primaryModel: 'gpt-6.1-terra',
         challengeStage: 'review',
         repoDir,
         routeFn: () => ({
-          planner: 'gpt-5.6-terra',
-          coder: 'gpt-5.6-terra',
-          reviewer: 'gpt-5.6-terra',
+          planner: 'gpt-6.1-terra',
+          coder: 'gpt-6.1-terra',
+          reviewer: 'gpt-6.1-terra',
           planDepth: 'light',
           codeDepth: 'medium',
           reviewRecommended: 'llm',
@@ -474,7 +474,7 @@ test('review-stage challenge preserves native OpenRouter reviewer routing', () =
 
     assert.ok(pair);
     assert.equal(pair!.challengeStage, 'review');
-    assert.equal(pair!.challenger.model, 'gpt-5.6-terra');
+    assert.equal(pair!.challenger.model, 'gpt-6.1-terra');
     assert.equal(pair!.challenger.reviewer, 'qwen-3-coder');
     assert.equal(pair!.challenger.reviewerAgent, 'native-openrouter');
   } finally {
@@ -499,20 +499,20 @@ test('plan-stage challenge preserves native OpenRouter planner routing with work
 
   try {
     const result = pickChallengeWorkflowsWithReason(
-      ['gpt-5.6-terra', 'claude-opus-4-6', 'qwen-3-coder'],
+      ['gpt-6.1-terra', 'claude-opus-4-6', 'qwen-3-coder'],
       {
         pairId: 'HOK-2779-PLAN',
         issueId: 'HOK-2779-PLAN',
         slug: 'native-plan-stage',
         prompt: 'Plan the implementation.',
-        primaryModel: 'gpt-5.6-terra',
+        primaryModel: 'gpt-6.1-terra',
         challengeStage: 'plan',
         suggestedChallengerModel: 'qwen-3-coder',
         repoDir,
         routeFn: () => ({
-          planner: 'gpt-5.6-terra',
-          coder: 'gpt-5.6-terra',
-          reviewer: 'gpt-5.6-terra',
+          planner: 'gpt-6.1-terra',
+          coder: 'gpt-6.1-terra',
+          reviewer: 'gpt-6.1-terra',
           planDepth: 'light',
           codeDepth: 'medium',
           reviewRecommended: 'llm',
@@ -556,21 +556,21 @@ test('plan-stage challenge rejects qwen-3-coder when only patch-certified', () =
 
   try {
     const result = pickChallengeWorkflowsWithReason(
-      ['gpt-5.6-terra', 'claude-opus-4-6', 'qwen-3-coder'],
+      ['gpt-6.1-terra', 'claude-opus-4-6', 'qwen-3-coder'],
       {
         pairId: 'HOK-2779-PATCH',
         issueId: 'HOK-2779-PATCH',
         slug: 'native-plan-stage-patch',
         prompt: 'Plan the implementation.',
-        primaryModel: 'gpt-5.6-terra',
+        primaryModel: 'gpt-6.1-terra',
         challengeStage: 'plan',
         suggestedChallengerModel: 'qwen-3-coder',
         repoDir,
         randomFn: () => 0,
         routeFn: () => ({
-          planner: 'gpt-5.6-terra',
-          coder: 'gpt-5.6-terra',
-          reviewer: 'gpt-5.6-terra',
+          planner: 'gpt-6.1-terra',
+          coder: 'gpt-6.1-terra',
+          reviewer: 'gpt-6.1-terra',
           planDepth: 'light',
           codeDepth: 'medium',
           reviewRecommended: 'llm',
@@ -614,12 +614,12 @@ test('implementation-stage challenge retains native models with patch-coding opt
 
   try {
     const result = pickChallengeModelsWithReason(
-      ['gpt-5.6-terra', 'claude-opus-4-6', 'qwen-3-coder'],
+      ['gpt-6.1-terra', 'claude-opus-4-6', 'qwen-3-coder'],
       {
         pairId: 'HOK-2235',
         issueId: 'HOK-2235',
         slug: 'native-coding-stage',
-        primaryModel: 'gpt-5.6-terra',
+        primaryModel: 'gpt-6.1-terra',
         suggestedChallengerModel: 'qwen-3-coder',
         repoDir,
         randomFn: () => 0,
@@ -653,12 +653,12 @@ test('implementation-stage challenge rejects native models when repo patch-codin
 
   try {
     const result = pickChallengeModelsWithReason(
-      ['gpt-5.6-terra', 'claude-opus-4-6', 'qwen-3-coder'],
+      ['gpt-6.1-terra', 'claude-opus-4-6', 'qwen-3-coder'],
       {
         pairId: 'HOK-2235-OPT-OUT',
         issueId: 'HOK-2235-OPT-OUT',
         slug: 'native-coding-stage-opt-out',
-        primaryModel: 'gpt-5.6-terra',
+        primaryModel: 'gpt-6.1-terra',
         repoDir,
         randomFn: () => 0,
       },
@@ -746,7 +746,7 @@ test('routeChangedMaterially detects class and depth changes', () => {
     reviewMode: 'llm',
   };
   const expanded: RouteArtifactSnapshot = {
-    coder: 'gpt-5.6-terra',
+    coder: 'gpt-6.1-terra',
     reviewer: 'claude-opus-4-6',
     codeDepth: 'deep',
     reviewMode: 'llm',
@@ -780,7 +780,7 @@ test('routeChangedMaterially compares unknown models by exact id', () => {
 
 test('pickChallengeWorkflowsWithContext uses bootstrap route when expanded route is absent', () => {
   const bootstrap: RouteArtifactSnapshot = {
-    planner: 'gpt-5.6-terra',
+    planner: 'gpt-6.1-terra',
     coder: 'claude-sonnet-4-6',
     reviewer: 'claude-opus-4-6',
     planDepth: 'deep',
@@ -789,7 +789,7 @@ test('pickChallengeWorkflowsWithContext uses bootstrap route when expanded route
   };
 
   const pair = pickChallengeWorkflowsWithContext(
-    ['claude-sonnet-4-6', 'gpt-5.6-terra'],
+    ['claude-sonnet-4-6', 'gpt-6.1-terra'],
     {
       pairId: 'HOK-976',
       issueId: 'HOK-976',
@@ -803,21 +803,21 @@ test('pickChallengeWorkflowsWithContext uses bootstrap route when expanded route
 
   assert.ok(pair);
   assert.equal(pair!.routeContext.decisionSource, 'bootstrap');
-  assert.equal(pair!.primary.planner, 'gpt-5.6-terra');
+  assert.equal(pair!.primary.planner, 'gpt-6.1-terra');
   assert.equal(pair!.primary.planDepth, 'deep');
   assert.equal(pair!.primary.reviewer, 'claude-opus-4-6');
 });
 
 test('pickChallengeWorkflowsWithContext uses expanded route when bootstrap is unavailable', () => {
   const expanded: RouteArtifactSnapshot = {
-    coder: 'gpt-5.6-terra',
+    coder: 'gpt-6.1-terra',
     reviewer: 'claude-opus-4-6',
     codeDepth: 'deep',
     reviewMode: 'static',
   };
 
   const pair = pickChallengeWorkflowsWithContext(
-    ['gpt-5.6-terra', 'claude-sonnet-4-6'],
+    ['gpt-6.1-terra', 'claude-sonnet-4-6'],
     {
       pairId: 'HOK-977',
       issueId: 'HOK-977',
@@ -830,7 +830,7 @@ test('pickChallengeWorkflowsWithContext uses expanded route when bootstrap is un
 
   assert.ok(pair);
   assert.equal(pair!.routeContext.decisionSource, 'expanded');
-  assert.equal(pair!.primary.model, 'gpt-5.6-terra');
+  assert.equal(pair!.primary.model, 'gpt-6.1-terra');
   assert.equal(pair!.primary.codeDepth, 'deep');
 });
 
@@ -851,7 +851,7 @@ test('pickChallengeWorkflowsWithContext preserves bootstrap participants when ro
   };
 
   const pair = pickChallengeWorkflowsWithContext(
-    ['claude-sonnet-4-6', 'gpt-5.6-terra'],
+    ['claude-sonnet-4-6', 'gpt-6.1-terra'],
     {
       pairId: 'HOK-978',
       issueId: 'HOK-978',
@@ -879,14 +879,14 @@ test('pickChallengeWorkflowsWithContext refreshes participants when expanded rou
     reviewMode: 'llm',
   };
   const expanded: RouteArtifactSnapshot = {
-    coder: 'gpt-5.6-terra',
+    coder: 'gpt-6.1-terra',
     reviewer: 'claude-opus-4-6',
     codeDepth: 'deep',
     reviewMode: 'static',
   };
 
   const pair = pickChallengeWorkflowsWithContext(
-    ['gpt-5.6-terra', 'claude-sonnet-4-6'],
+    ['gpt-6.1-terra', 'claude-sonnet-4-6'],
     {
       pairId: 'HOK-979',
       issueId: 'HOK-979',
@@ -900,7 +900,7 @@ test('pickChallengeWorkflowsWithContext refreshes participants when expanded rou
 
   assert.ok(pair);
   assert.equal(pair!.routeContext.decisionSource, 'expanded');
-  assert.equal(pair!.primary.model, 'gpt-5.6-terra');
+  assert.equal(pair!.primary.model, 'gpt-6.1-terra');
   assert.equal(pair!.primary.codeDepth, 'deep');
   assert.equal(pair!.primary.planner, 'claude-opus-4-6');
   assert.equal(pair!.primary.planDepth, 'deep');
@@ -916,14 +916,14 @@ test('pickChallengeWorkflowsWithContext carries expanded route context to both c
     reviewMode: 'llm',
   };
   const expanded: RouteArtifactSnapshot = {
-    coder: 'gpt-5.6-terra',
+    coder: 'gpt-6.1-terra',
     reviewer: 'claude-sonnet-4-6',
     codeDepth: 'deep',
     reviewMode: 'static+llm',
   };
 
   const pair = pickChallengeWorkflowsWithContext(
-    ['gpt-5.6-terra', 'claude-sonnet-4-6'],
+    ['gpt-6.1-terra', 'claude-sonnet-4-6'],
     {
       pairId: 'HOK-980',
       issueId: 'HOK-980',
@@ -938,7 +938,7 @@ test('pickChallengeWorkflowsWithContext carries expanded route context to both c
   assert.ok(pair);
   assert.equal(pair!.routeContext.decisionSource, 'expanded');
   assert.equal(pair!.routeContext.expandedRoute, expanded);
-  assert.equal(pair!.primary.model, 'gpt-5.6-terra');
+  assert.equal(pair!.primary.model, 'gpt-6.1-terra');
   assert.equal(pair!.primary.codeDepth, 'deep');
   assert.equal(pair!.primary.reviewMode, 'static+llm');
   assert.equal(pair!.primary.planner, 'bootstrap-planner');
@@ -958,7 +958,7 @@ test('pickChallengeWorkflowsWithContext treats absent invalid expanded snapshot 
   };
 
   const pair = pickChallengeWorkflowsWithContext(
-    ['claude-sonnet-4-6', 'gpt-5.6-terra'],
+    ['claude-sonnet-4-6', 'gpt-6.1-terra'],
     {
       pairId: 'HOK-981',
       issueId: 'HOK-981',
@@ -998,7 +998,7 @@ test('extractChallengeRecommendation prefers the expanded artifact', () => {
     bootstrap: snapshotWithRecommendation({
       shouldChallenge: true,
       reason: 'low-confidence',
-      challengerModel: 'gpt-5.6-terra',
+      challengerModel: 'gpt-6.1-terra',
       priority: 300,
     }),
     expanded: snapshotWithRecommendation({
@@ -1099,20 +1099,20 @@ test('decideChallengeLaunch without recommendation is a plain random roll', () =
 
 test('decideChallengeLaunch fires exploration recommendations regardless of base rate', () => {
   const decision = decideChallengeLaunch({
-    pool: ['claude-sonnet-4-6', 'gpt-5.6-terra'],
+    pool: ['claude-sonnet-4-6', 'gpt-6.1-terra'],
     primaryModel: 'claude-sonnet-4-6',
     rate: 0.1,
     recommendation: {
       shouldChallenge: true,
       reason: 'new-model',
-      challengerModel: 'gpt-5.6-terra',
+      challengerModel: 'gpt-6.1-terra',
       priority: 200,
     },
     randomFn: () => 0.99,
   });
   assert.equal(decision.launch, true);
   assert.equal(decision.selectionPath, 'recommendation-driven');
-  assert.equal(decision.suggestedChallengerModel, 'gpt-5.6-terra');
+  assert.equal(decision.suggestedChallengerModel, 'gpt-6.1-terra');
 });
 
 test('decideChallengeLaunch honors a reduced recommendationRate', () => {
@@ -1134,24 +1134,24 @@ test('decideChallengeLaunch honors a reduced recommendationRate', () => {
 
 test('decideChallengeLaunch keeps the base rate for low-confidence recommendations', () => {
   const decision = decideChallengeLaunch({
-    pool: ['claude-sonnet-4-6', 'gpt-5.6-terra'],
+    pool: ['claude-sonnet-4-6', 'gpt-6.1-terra'],
     rate: 0.3,
     recommendation: {
       shouldChallenge: true,
       reason: 'low-confidence',
-      challengerModel: 'gpt-5.6-terra',
+      challengerModel: 'gpt-6.1-terra',
       priority: 300,
     },
     randomFn: () => 0.5,
   });
   assert.equal(decision.launch, false);
   assert.equal(decision.selectionPath, 'recommendation-driven');
-  assert.equal(decision.suggestedChallengerModel, 'gpt-5.6-terra');
+  assert.equal(decision.suggestedChallengerModel, 'gpt-6.1-terra');
 });
 
 test('decideChallengeLaunch drops unusable recommended challengers', () => {
   const notInPool = decideChallengeLaunch({
-    pool: ['claude-sonnet-4-6', 'gpt-5.6-terra'],
+    pool: ['claude-sonnet-4-6', 'gpt-6.1-terra'],
     rate: 0.1,
     recommendation: {
       shouldChallenge: true,
@@ -1165,13 +1165,13 @@ test('decideChallengeLaunch drops unusable recommended challengers', () => {
   assert.equal(notInPool.suggestedChallengerModel, undefined);
 
   const samePrimary = decideChallengeLaunch({
-    pool: ['claude-sonnet-4-6', 'gpt-5.6-terra'],
-    primaryModel: 'gpt-5.6-terra',
+    pool: ['claude-sonnet-4-6', 'gpt-6.1-terra'],
+    primaryModel: 'gpt-6.1-terra',
     rate: 0.1,
     recommendation: {
       shouldChallenge: true,
       reason: 'new-model',
-      challengerModel: 'gpt-5.6-terra',
+      challengerModel: 'gpt-6.1-terra',
       priority: 200,
     },
     randomFn: () => 0,
@@ -1179,7 +1179,7 @@ test('decideChallengeLaunch drops unusable recommended challengers', () => {
   assert.equal(samePrimary.suggestedChallengerModel, undefined);
 
   const disabled = decideChallengeLaunch({
-    pool: ['claude-sonnet-4-6', 'gpt-5.6-terra', 'gpt-5.3-codex'],
+    pool: ['claude-sonnet-4-6', 'gpt-6.1-terra', 'gpt-5.3-codex'],
     primaryModel: 'claude-sonnet-4-6',
     rate: 0.1,
     recommendation: {
@@ -1196,14 +1196,14 @@ test('decideChallengeLaunch drops unusable recommended challengers', () => {
 
 test('pickChallengeModels uses the forced challenger when usable', () => {
   const pair = pickChallengeModels(
-    ['claude-sonnet-4-6', 'gpt-5.6-terra', 'claude-opus-4-8'],
+    ['claude-sonnet-4-6', 'gpt-6.1-terra', 'claude-opus-4-8'],
     {
       pairId: 'HOK-990',
       issueId: 'HOK-990',
       slug: 'forced-challenger',
       primaryModel: 'claude-sonnet-4-6',
       suggestedChallengerModel: 'claude-opus-4-8',
-      randomFn: () => 0, // would otherwise pick gpt-5.6-terra
+      randomFn: () => 0, // would otherwise pick gpt-6.1-terra
     },
   );
   assert.equal(pair?.challenger.model, 'claude-opus-4-8');
@@ -1212,7 +1212,7 @@ test('pickChallengeModels uses the forced challenger when usable', () => {
 
 test('pickChallengeModels falls back to random when the forced challenger is unusable', () => {
   const equalsPrimary = pickChallengeModels(
-    ['claude-sonnet-4-6', 'gpt-5.6-terra'],
+    ['claude-sonnet-4-6', 'gpt-6.1-terra'],
     {
       pairId: 'HOK-991',
       issueId: 'HOK-991',
@@ -1222,10 +1222,10 @@ test('pickChallengeModels falls back to random when the forced challenger is unu
       randomFn: () => 0,
     },
   );
-  assert.equal(equalsPrimary?.challenger.model, 'gpt-5.6-terra');
+  assert.equal(equalsPrimary?.challenger.model, 'gpt-6.1-terra');
 
   const notInPool = pickChallengeModels(
-    ['claude-sonnet-4-6', 'gpt-5.6-terra'],
+    ['claude-sonnet-4-6', 'gpt-6.1-terra'],
     {
       pairId: 'HOK-992',
       issueId: 'HOK-992',
@@ -1235,10 +1235,10 @@ test('pickChallengeModels falls back to random when the forced challenger is unu
       randomFn: () => 0,
     },
   );
-  assert.equal(notInPool?.challenger.model, 'gpt-5.6-terra');
+  assert.equal(notInPool?.challenger.model, 'gpt-6.1-terra');
 
   const disabled = pickChallengeModels(
-    ['claude-sonnet-4-6', 'gpt-5.6-terra', 'gpt-5.3-codex'],
+    ['claude-sonnet-4-6', 'gpt-6.1-terra', 'gpt-5.3-codex'],
     {
       pairId: 'HOK-994',
       issueId: 'HOK-994',
@@ -1248,10 +1248,10 @@ test('pickChallengeModels falls back to random when the forced challenger is unu
       randomFn: () => 0,
     },
   );
-  assert.equal(disabled?.challenger.model, 'gpt-5.6-terra');
+  assert.equal(disabled?.challenger.model, 'gpt-6.1-terra');
 
   const disabledPrimary = pickChallengeModels(
-    ['claude-sonnet-4-6', 'gpt-5.6-terra', 'gpt-5.3-codex'],
+    ['claude-sonnet-4-6', 'gpt-6.1-terra', 'gpt-5.3-codex'],
     {
       pairId: 'HOK-995',
       issueId: 'HOK-995',
@@ -1275,14 +1275,14 @@ test('pickChallengeWorkflowsWithContext threads the forced challenger through ro
   };
 
   const pair = pickChallengeWorkflowsWithContext(
-    ['claude-sonnet-4-6', 'gpt-5.6-terra', 'claude-opus-4-8'],
+    ['claude-sonnet-4-6', 'gpt-6.1-terra', 'claude-opus-4-8'],
     {
       pairId: 'HOK-993',
       issueId: 'HOK-993',
       slug: 'forced-with-context',
       prompt: 'irrelevant',
       suggestedChallengerModel: 'claude-opus-4-8',
-      randomFn: () => 0, // would otherwise pick gpt-5.6-terra
+      randomFn: () => 0, // would otherwise pick gpt-6.1-terra
     },
     { bootstrap: null, expanded },
   );
@@ -1329,7 +1329,7 @@ test('variedModelForStage maps stage to the right entry field', () => {
 
 test('pickChallengeWorkflows varies only the planner for plan-stage challenges', () => {
   const pair = pickChallengeWorkflows(
-    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-5.6-terra'],
+    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6.1-terra'],
     {
       pairId: 'HOK-995',
       issueId: 'HOK-995',
@@ -1355,7 +1355,7 @@ test('pickChallengeWorkflows varies only the planner for plan-stage challenges',
 
 test('pickChallengeWorkflows varies only the reviewer for review-stage challenges', () => {
   const pair = pickChallengeWorkflows(
-    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-5.6-terra'],
+    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6.1-terra'],
     {
       pairId: 'HOK-996',
       issueId: 'HOK-996',
@@ -1363,7 +1363,7 @@ test('pickChallengeWorkflows varies only the reviewer for review-stage challenge
       prompt: 'Implement user authentication with OAuth2',
       primaryModel: 'claude-opus-4-6',
       challengeStage: 'review',
-      suggestedChallengerModel: 'gpt-5.6-terra',
+      suggestedChallengerModel: 'gpt-6.1-terra',
       randomFn: () => 0,
       routeFn: mockRouteFn,
     },
@@ -1375,7 +1375,7 @@ test('pickChallengeWorkflows varies only the reviewer for review-stage challenge
   assert.equal(pair!.primary.planner, pair!.challenger.planner);
   assert.equal(pair!.primary.reviewer, 'claude-sonnet-4-5-20250929');
   // Forced challenger applies to the varied stage
-  assert.equal(pair!.challenger.reviewer, 'gpt-5.6-terra');
+  assert.equal(pair!.challenger.reviewer, 'gpt-6.1-terra');
 });
 
 test('pickChallengeWorkflows falls back to coder variation when the route lacks the stage model', () => {
@@ -1404,22 +1404,22 @@ test('pickChallengeWorkflows falls back to coder variation when the route lacks 
 
 test('pickChallengeModels selects the least-used zero-record implementation challenger', () => {
   const selection = pickChallengeModelsWithReason(
-    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-5.6-terra'],
+    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6.1-terra'],
     {
       pairId: 'HOK-997A',
       issueId: 'HOK-997A',
       slug: 'least-used-implementation',
       primaryModel: 'claude-opus-4-6',
-      suggestedChallengerModel: 'gpt-5.6-terra',
-      recommendedChallengerModel: 'gpt-5.6-terra',
+      suggestedChallengerModel: 'gpt-6.1-terra',
+      recommendedChallengerModel: 'gpt-6.1-terra',
       agentMap: {
         'claude-sonnet-4-5-20250929': 'claude',
-        'gpt-5.6-terra': 'codex',
+        'gpt-6.1-terra': 'codex',
       },
       coverage: makeCoverage({
         implementation: {
           'claude-sonnet-4-5-20250929': 0,
-          'gpt-5.6-terra': 2,
+          'gpt-6.1-terra': 2,
         },
       }),
       rotationSeed: 'HOK-997A|implementation',
@@ -1472,7 +1472,7 @@ test('pickChallengeModels filters offered challengers through the implementation
 
 test('pickChallengeWorkflows varies only the planner and selects the least-used zero-record planner challenger', () => {
   const selection = pickChallengeWorkflowsWithReason(
-    ['claude-opus-4-6', 'claude-sonnet-4-6', 'gpt-5.6-terra'],
+    ['claude-opus-4-6', 'claude-sonnet-4-6', 'gpt-6.1-terra'],
     {
       pairId: 'HOK-997B',
       issueId: 'HOK-997B',
@@ -1482,12 +1482,12 @@ test('pickChallengeWorkflows varies only the planner and selects the least-used 
       challengeStage: 'plan',
       agentMap: {
         'claude-sonnet-4-6': 'claude',
-        'gpt-5.6-terra': 'codex',
+        'gpt-6.1-terra': 'codex',
       },
       coverage: makeCoverage({
         plan: {
           'claude-sonnet-4-6': 0,
-          'gpt-5.6-terra': 4,
+          'gpt-6.1-terra': 4,
         },
       }),
       rotationSeed: 'HOK-997B|plan',
@@ -1509,7 +1509,7 @@ test('pickChallengeWorkflows varies only the planner and selects the least-used 
 
 test('pickChallengeWorkflows varies only the reviewer and selects the least-used zero-record reviewer challenger', () => {
   const selection = pickChallengeWorkflowsWithReason(
-    ['claude-opus-4-6', 'claude-sonnet-4-6', 'gpt-5.6-terra'],
+    ['claude-opus-4-6', 'claude-sonnet-4-6', 'gpt-6.1-terra'],
     {
       pairId: 'HOK-997C',
       issueId: 'HOK-997C',
@@ -1519,12 +1519,12 @@ test('pickChallengeWorkflows varies only the reviewer and selects the least-used
       challengeStage: 'review',
       agentMap: {
         'claude-sonnet-4-6': 'claude',
-        'gpt-5.6-terra': 'codex',
+        'gpt-6.1-terra': 'codex',
       },
       coverage: makeCoverage({
         review: {
           'claude-sonnet-4-6': 0,
-          'gpt-5.6-terra': 5,
+          'gpt-6.1-terra': 5,
         },
       }),
       rotationSeed: 'HOK-997C|review',
@@ -1555,7 +1555,7 @@ test('pickChallengeWorkflowsWithContext uses the bootstrap route and least-used 
   };
 
   const selection = pickChallengeWorkflowsWithContextAndReason(
-    ['claude-sonnet-4-6', 'claude-sonnet-4-5-20250929', 'gpt-5.6-terra'],
+    ['claude-sonnet-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6.1-terra'],
     {
       pairId: 'HOK-997D',
       issueId: 'HOK-997D',
@@ -1564,12 +1564,12 @@ test('pickChallengeWorkflowsWithContext uses the bootstrap route and least-used 
       primaryModel: 'claude-sonnet-4-6',
       agentMap: {
         'claude-sonnet-4-5-20250929': 'claude',
-        'gpt-5.6-terra': 'codex',
+        'gpt-6.1-terra': 'codex',
       },
       coverage: makeCoverage({
         implementation: {
           'claude-sonnet-4-5-20250929': 0,
-          'gpt-5.6-terra': 2,
+          'gpt-6.1-terra': 2,
         },
       }),
       rotationSeed: 'HOK-997D|implementation',
@@ -1596,7 +1596,7 @@ test('pickChallengeWorkflowsWithContext uses the expanded route and least-used i
   };
 
   const selection = pickChallengeWorkflowsWithContextAndReason(
-    ['claude-sonnet-4-6', 'claude-sonnet-4-5-20250929', 'gpt-5.6-terra'],
+    ['claude-sonnet-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6.1-terra'],
     {
       pairId: 'HOK-997E',
       issueId: 'HOK-997E',
@@ -1604,12 +1604,12 @@ test('pickChallengeWorkflowsWithContext uses the expanded route and least-used i
       prompt: 'irrelevant',
       agentMap: {
         'claude-sonnet-4-5-20250929': 'claude',
-        'gpt-5.6-terra': 'codex',
+        'gpt-6.1-terra': 'codex',
       },
       coverage: makeCoverage({
         implementation: {
           'claude-sonnet-4-5-20250929': 0,
-          'gpt-5.6-terra': 3,
+          'gpt-6.1-terra': 3,
         },
       }),
       rotationSeed: 'HOK-997E|implementation',
@@ -1630,22 +1630,22 @@ test('pickChallengeWorkflowsWithContext uses the expanded route and least-used i
 
 test('coverage-aware selection falls forward when the recommended challenger is not least-used', () => {
   const selection = pickChallengeModelsWithReason(
-    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-5.6-terra'],
+    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6.1-terra'],
     {
       pairId: 'HOK-997F',
       issueId: 'HOK-997F',
       slug: 'fallforward',
       primaryModel: 'claude-opus-4-6',
-      suggestedChallengerModel: 'gpt-5.6-terra',
-      recommendedChallengerModel: 'gpt-5.6-terra',
+      suggestedChallengerModel: 'gpt-6.1-terra',
+      recommendedChallengerModel: 'gpt-6.1-terra',
       agentMap: {
         'claude-sonnet-4-5-20250929': 'claude',
-        'gpt-5.6-terra': 'codex',
+        'gpt-6.1-terra': 'codex',
       },
       coverage: makeCoverage({
         implementation: {
           'claude-sonnet-4-5-20250929': 2,
-          'gpt-5.6-terra': 5,
+          'gpt-6.1-terra': 5,
         },
       }),
       rotationSeed: 'HOK-997F|implementation',
@@ -1672,7 +1672,7 @@ test('pickChallengeWorkflowsWithContext varies the planner from a route snapshot
   };
 
   const pair = pickChallengeWorkflowsWithContext(
-    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-5.6-terra'],
+    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6.1-terra'],
     {
       pairId: 'HOK-998',
       issueId: 'HOK-998',
@@ -1727,7 +1727,7 @@ test('pickChallengeWorkflowsWithContext keeps coder variation by default', () =>
 
 test('implementation-stage pair remains unchanged when coder differs', () => {
   const pair = pickChallengeWorkflows(
-    ['claude-opus-4-6', 'gpt-5.6-terra', 'claude-sonnet-4-5-20250929'],
+    ['claude-opus-4-6', 'gpt-6.1-terra', 'claude-sonnet-4-5-20250929'],
     {
       pairId: 'HOK-2301-I',
       issueId: 'HOK-2301-I',
@@ -1735,7 +1735,7 @@ test('implementation-stage pair remains unchanged when coder differs', () => {
       prompt: 'irrelevant',
       primaryModel: 'claude-opus-4-6',
       challengeStage: 'implementation',
-      suggestedChallengerModel: 'gpt-5.6-terra',
+      suggestedChallengerModel: 'gpt-6.1-terra',
       randomFn: () => 0,
       routeFn: mockRouteFn,
     },
@@ -1744,7 +1744,7 @@ test('implementation-stage pair remains unchanged when coder differs', () => {
   assert.ok(pair);
   assert.equal(pair!.challengeStage, 'implementation');
   assert.equal(pair!.primary.model, 'claude-opus-4-6');
-  assert.equal(pair!.challenger.model, 'gpt-5.6-terra');
+  assert.equal(pair!.challenger.model, 'gpt-6.1-terra');
   assert.deepEqual(
     listVariedRoutingDimensions(
       routingMetaFromChallengeEntry(pair!.primary),
@@ -1756,7 +1756,7 @@ test('implementation-stage pair remains unchanged when coder differs', () => {
 
 test('already-varied plan and review pairs remain single-variable', () => {
   const planPair = pickChallengeWorkflows(
-    ['claude-opus-4-6', 'gpt-5.6-terra', 'claude-sonnet-4-5-20250929'],
+    ['claude-opus-4-6', 'gpt-6.1-terra', 'claude-sonnet-4-5-20250929'],
     {
       pairId: 'HOK-2301-P',
       issueId: 'HOK-2301-P',
@@ -1764,7 +1764,7 @@ test('already-varied plan and review pairs remain single-variable', () => {
       prompt: 'irrelevant',
       primaryModel: 'claude-opus-4-6',
       challengeStage: 'plan',
-      suggestedChallengerModel: 'gpt-5.6-terra',
+      suggestedChallengerModel: 'gpt-6.1-terra',
       randomFn: () => 0,
       routeFn: mockRouteFn,
     },
@@ -1781,7 +1781,7 @@ test('already-varied plan and review pairs remain single-variable', () => {
   );
 
   const reviewPair = pickChallengeWorkflows(
-    ['claude-opus-4-6', 'gpt-5.6-terra', 'claude-sonnet-4-5-20250929'],
+    ['claude-opus-4-6', 'gpt-6.1-terra', 'claude-sonnet-4-5-20250929'],
     {
       pairId: 'HOK-2301-R',
       issueId: 'HOK-2301-R',
@@ -1789,7 +1789,7 @@ test('already-varied plan and review pairs remain single-variable', () => {
       prompt: 'irrelevant',
       primaryModel: 'claude-opus-4-6',
       challengeStage: 'review',
-      suggestedChallengerModel: 'gpt-5.6-terra',
+      suggestedChallengerModel: 'gpt-6.1-terra',
       randomFn: () => 0,
       routeFn: mockRouteFn,
     },
@@ -1808,19 +1808,19 @@ test('already-varied plan and review pairs remain single-variable', () => {
 
 test('pickChallengeWorkflows repairs a forced review challenger that matches the primary reviewer', () => {
   const pair = pickChallengeWorkflows(
-    ['gpt-5.6-terra', 'claude-opus-4-7', 'claude-sonnet-4-6'],
+    ['gpt-6.1-terra', 'claude-opus-4-7', 'claude-sonnet-4-6'],
     {
       pairId: 'HOK-2301-A',
       issueId: 'HOK-2301-A',
       slug: 'repair-review-stage',
       prompt: 'irrelevant',
-      primaryModel: 'gpt-5.6-terra',
+      primaryModel: 'gpt-6.1-terra',
       challengeStage: 'review',
       suggestedChallengerModel: 'claude-opus-4-7',
       randomFn: () => 0,
       routeFn: () => ({
         planner: 'claude-opus-4-7',
-        coder: 'gpt-5.6-terra',
+        coder: 'gpt-6.1-terra',
         reviewer: 'claude-opus-4-7',
         planDepth: 'medium',
         codeDepth: 'medium',
@@ -1839,7 +1839,7 @@ test('pickChallengeWorkflows repairs a forced review challenger that matches the
   assert.equal(pair!.challengeStage, 'review');
   assert.equal(pair!.primary.reviewer, 'claude-opus-4-7');
   assert.notEqual(pair!.challenger.reviewer, pair!.primary.reviewer);
-  assert.equal(pair!.challenger.reviewer, 'gpt-5.6-terra');
+  assert.equal(pair!.challenger.reviewer, 'gpt-6.1-terra');
 });
 
 test('pickChallengeModels returns null when no routing divergence can be created', () => {
@@ -1861,7 +1861,7 @@ test('pickChallengeModels returns null when no routing divergence can be created
 test('pickChallengeWorkflowsWithContext preserves route context while repairing identical review dimensions', () => {
   const expanded: RouteArtifactSnapshot = {
     planner: 'claude-opus-4-7',
-    coder: 'gpt-5.6-terra',
+    coder: 'gpt-6.1-terra',
     reviewer: 'claude-opus-4-7',
     planDepth: 'medium',
     codeDepth: 'medium',
@@ -1869,7 +1869,7 @@ test('pickChallengeWorkflowsWithContext preserves route context while repairing 
   };
 
   const pair = pickChallengeWorkflowsWithContext(
-    ['gpt-5.6-terra', 'claude-opus-4-7', 'claude-sonnet-4-6'],
+    ['gpt-6.1-terra', 'claude-opus-4-7', 'claude-sonnet-4-6'],
     {
       pairId: 'HOK-2301-C',
       issueId: 'HOK-2301-C',
@@ -2965,9 +2965,9 @@ function intentEntry(role: 'primary' | 'challenger', overrides: Record<string, s
     role,
     model: 'gpt-5.5',
     agent: 'codex',
-    planner: 'gpt-5.6-terra',
+    planner: 'gpt-6.1-terra',
     plannerAgent: 'codex',
-    reviewer: 'gpt-5.6-terra',
+    reviewer: 'gpt-6.1-terra',
     reviewerAgent: 'codex',
     planDepth: 'light',
     codeDepth: 'light',

@@ -188,6 +188,9 @@ export interface ModelCapabilities {
    * scheduler prioritization. Unset means no recency treatment.
    */
   releasedAt?: string;
+  /** Explicit UTC calendar dates controlling prompt-free launch availability. */
+  excludeFromLaunchesOn?: string;
+  retiresOn?: string;
 }
 
 export interface ModelRegistry {
@@ -374,6 +377,8 @@ interface ModelCapabilitiesOverride {
   supportedModel?: Partial<SupportedModelMetadata>;
   identity?: ModelIdentityMetadata;
   releasedAt?: string;
+  excludeFromLaunchesOn?: string;
+  retiresOn?: string;
 }
 
 function openRouterSupportedModel(input: {
@@ -563,6 +568,8 @@ function cloneCapabilities(capabilities: ModelCapabilities): ModelCapabilities {
     supportedModel: cloneSupportedModelMetadata(capabilities.supportedModel),
     identity: capabilities.identity ? cloneIdentityMetadata(capabilities.identity) : undefined,
     releasedAt: capabilities.releasedAt,
+    excludeFromLaunchesOn: capabilities.excludeFromLaunchesOn,
+    retiresOn: capabilities.retiresOn,
   };
 }
 
@@ -747,6 +754,8 @@ function makeDefaultCapabilities(override?: ModelCapabilitiesOverride): ModelCap
       ? mergeCodexChatgptCapability(undefined, override.codexChatgptCapability)
       : undefined,
     releasedAt: override?.releasedAt,
+    excludeFromLaunchesOn: override?.excludeFromLaunchesOn,
+    retiresOn: override?.retiresOn,
   };
 }
 
@@ -791,6 +800,9 @@ function mergeCapabilities(
       ?? override.pricing?.outputCostPerMTok
       ?? seed.costPerMillionOutputTokensUsd,
     agent: override.agent ?? seed.agent,
+    releasedAt: override.releasedAt ?? seed.releasedAt,
+    excludeFromLaunchesOn: override.excludeFromLaunchesOn ?? seed.excludeFromLaunchesOn,
+    retiresOn: override.retiresOn ?? seed.retiresOn,
     codexChatgptCapability: mergeCodexChatgptCapability(seed.codexChatgptCapability, override.codexChatgptCapability),
     nativeCapability: override.nativeCapability
       ? mergeNativeCapability(seed.nativeCapability, override.nativeCapability)

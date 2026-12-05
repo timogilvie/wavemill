@@ -89,7 +89,7 @@ real_challenge_intent() {
   STATE_FILE="$root/workflow-state.json"
   printf '%s\n' '{"tasks":{"HOK-900":{"slug":"pair-slug"}}}' > "$STATE_FILE"
   intent="$(real_challenge_intent --stage review --pair-id HOK-900 --slug pair-slug \
-    --primary-reviewer gpt-5.6-terra --challenger-reviewer kimi-k2 --challenger-reviewer-agent native-openrouter)"
+    --primary-reviewer gpt-6.1-terra --challenger-reviewer kimi-k2 --challenger-reviewer-agent native-openrouter)"
   warning="$(persist_challenge_execution_intent "HOK-900" "HOK-900_c" "$root/not-created-yet" "$intent" 2>&1 || true)"
   if [[ "$warning" == *"challenge intent target dir missing"* ]] \
     && jq -e '.tasks["HOK-900"].challengeExecutionIntent.pairId == "HOK-900"' "$STATE_FILE" >/dev/null; then
@@ -235,10 +235,10 @@ for stage in plan implementation review; do
     if [[ "$side" == "challenger" ]]; then
       selected="kimi-k2"
     else
-      selected="gpt-5.6-terra"
+      selected="gpt-6.1-terra"
     fi
 
-    mapfile -t out < <(roundtrip "$stage" "$side" "gpt-5.6-terra" "$selected" "claude-opus-4-7")
+    mapfile -t out < <(roundtrip "$stage" "$side" "gpt-6.1-terra" "$selected" "claude-opus-4-7")
     root="${out[0]}"
     feature_dir="${out[1]}"
 
@@ -260,7 +260,7 @@ done
 # The stages the pair does NOT vary must take the expanded route, otherwise the
 # merge is over-preserving and the pair stops sharing its control variables.
 {
-  mapfile -t out < <(roundtrip "review" "challenger" "gpt-5.6-terra" "kimi-k2" "claude-opus-4-7")
+  mapfile -t out < <(roundtrip "review" "challenger" "gpt-6.1-terra" "kimi-k2" "claude-opus-4-7")
   root="${out[0]}"
   feature_dir="${out[1]}"
   if [[ "$(jq -r '.reviewer' "$feature_dir/.routing-complete")" == "kimi-k2" ]] \
@@ -277,7 +277,7 @@ done
 # the coding launch reads .phase-config.json, so a lost agent silently
 # downgrades the arm to the incumbent CLI.
 {
-  mapfile -t out < <(roundtrip "implementation" "challenger" "gpt-5.6-terra" "qwen-3-coder" "gpt-5.6-terra")
+  mapfile -t out < <(roundtrip "implementation" "challenger" "gpt-6.1-terra" "qwen-3-coder" "gpt-6.1-terra")
   root="${out[0]}"
   feature_dir="${out[1]}"
   coding_model="$(jq -r '.coding.model' "$feature_dir/.phase-config.json")"

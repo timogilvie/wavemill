@@ -116,6 +116,19 @@ describe('loadModelRegistryCatalog validation stamps (HOK-3205)', () => {
     assert.throws(() => loadModelRegistryCatalog(path), /duplicate model id/);
   });
 
+  it('rejects impossible retirement dates and exclusion dates after retirement', () => {
+    const invalidDate = JSON.parse(fixtureText);
+    const terra = invalidDate.models.find((entry: { id: string }) => entry.id === 'gpt-5.6-terra');
+    terra.capabilities.excludeFromLaunchesOn = '2026-02-30';
+    assert.throws(() => loadModelRegistryCatalog(writeCatalog('invalid-date.json', JSON.stringify(invalidDate))), /real YYYY-MM-DD/);
+
+    const backwards = JSON.parse(fixtureText);
+    const backwardsTerra = backwards.models.find((entry: { id: string }) => entry.id === 'gpt-5.6-terra');
+    backwardsTerra.capabilities.excludeFromLaunchesOn = '2026-12-24';
+    backwardsTerra.capabilities.retiresOn = '2026-12-23';
+    assert.throws(() => loadModelRegistryCatalog(writeCatalog('backwards-date.json', JSON.stringify(backwards))), /must not follow/);
+  });
+
   // protects: a malformed catalog is rejected regardless of stamp state —
   // JSON parsing happens before any stamp lookup.
   it('malformed JSON fails regardless of stamps', () => {

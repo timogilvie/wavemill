@@ -294,9 +294,9 @@ await test('auto mode logs frontier substitution without constrained banner when
     globalThis.fetch = async () => new Response(JSON.stringify({
       predictions: {
         recommended_strategy: {
-          planner_model: 'gpt-5.6-terra',
-          coder_model: 'gpt-5.6-terra',
-          reviewer_model: 'gpt-5.6-terra',
+          planner_model: 'gpt-6.1-terra',
+          coder_model: 'gpt-6.1-terra',
+          reviewer_model: 'gpt-6.1-terra',
           plan_depth: 'medium',
           code_depth: 'medium',
           review_mode: 'light',
@@ -342,9 +342,9 @@ await test('auto mode excludes retired frontier when anthropic frontier is exhau
       taskDifficulty: 'hard',
       skipDifficultyClassification: true,
     });
-    assert.equal(decision.planner, 'gpt-5.6-terra');
+    assert.equal(decision.planner, 'gpt-6.1-terra');
     assert.equal(decision.coder, 'claude-sonnet-5');
-    assert.equal(decision.reviewer, 'gpt-5.6-terra');
+    assert.equal(decision.reviewer, 'gpt-6.1-terra');
     assert.ok(![decision.planner, decision.coder, decision.reviewer].includes('gpt-5.5'));
     assert.doesNotMatch(decision.reasoning[0], /Constrained mode|Survival mode/);
   } finally {
@@ -375,9 +375,9 @@ await test('tryPolicyResolution pools exclude retired frontier for all three rol
       skipDifficultyClassification: true,
     });
     assert.equal(decision?.routingMode, 'policy');
-    assert.equal(decision?.planner, 'gpt-5.6-terra');
+    assert.equal(decision?.planner, 'gpt-6.1-terra');
     assert.equal(decision?.coder, 'claude-sonnet-5');
-    assert.equal(decision?.reviewer, 'gpt-5.6-terra');
+    assert.equal(decision?.reviewer, 'gpt-6.1-terra');
     assert.ok(![decision?.planner, decision?.coder, decision?.reviewer].includes('gpt-5.5'));
   } finally {
     cleanup();
@@ -408,10 +408,10 @@ await test('emits supported substitutions without selecting the retired frontier
         skipDifficultyClassification: true,
       })
     );
-    assert.equal(result.planner, 'gpt-5.6-terra');
+    assert.equal(result.planner, 'gpt-6.1-terra');
     assert.equal(result.coder, 'claude-sonnet-5');
-    assert.equal(result.reviewer, 'gpt-5.6-terra');
-    assert.match(stderr, /\[planner] policy adjustment: claude-opus-5-5 -> gpt-5\.6-terra \(quota=exhausted\)/);
+    assert.equal(result.reviewer, 'gpt-6.1-terra');
+    assert.match(stderr, /\[planner] policy adjustment: claude-opus-5-5 -> gpt-6\.1-terra \(quota=exhausted\)/);
     assert.match(stderr, /\[coder] policy adjustment: claude-opus-5-5 -> claude-sonnet-5 \(quota=exhausted\)/);
     assert.doesNotMatch(stderr, /gpt-5\.5/);
     assert.doesNotMatch(stderr, /\[router] (constrained|survival) mode:/);

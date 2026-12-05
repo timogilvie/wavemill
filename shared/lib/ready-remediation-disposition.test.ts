@@ -79,7 +79,7 @@ for (const c of cases) {
     const launch = c.launch && c.launch.launchedAgoSec !== null
       ? {
           sessionRef: 'fixture-session',
-          harness: 'claude-code' as const,
+          harness: (c.launch.harness ?? 'claude-code') as 'claude-code' | 'codex',
           launchedAt: new Date(ago(c.launch.launchedAgoSec)).toISOString(),
           attemptId: 'fixture-attempt',
           kind: STAGE[c.launch.remediation],

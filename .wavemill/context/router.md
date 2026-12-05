@@ -72,6 +72,12 @@ Individual command behavior now changes based on operating mode. In `constrained
 
 Launch-priority persistence is fail-closed for provisional observations. `certify-launch-priority-model --persist` refuses held aliases with `provisional-observation-only`, while planning output omits `--persist` from blocked certification commands and surfaces the blocker in preflight diagnostics.
 
+Model registry retirement dates are launchability facts: `excludeFromLaunchesOn`
+removes the model from every stage pool on that UTC date. Keep the route identity
+unchanged when refusing it so Hokusai can choose the next model and the mill can
+record the route override. Never upgrade a routed retirement model through
+lineage or a Codex launcher default.
+
 ## Native Certification Filtering
 
 Native model certification filtering is a Layer 3 policy constraint applied inside `resolveStagePool()` before final per-role candidate selection. It runs after provider availability and capability checks have already narrowed the pool.
