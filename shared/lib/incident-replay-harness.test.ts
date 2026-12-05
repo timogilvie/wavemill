@@ -208,6 +208,39 @@ async function main(): Promise<void> {
     }
   }
 
+  // HOK-3591: preserve the no-PR review recovery failure timeline and couple
+  // it to the live monitor journey. The generic lifecycle replay alone cannot
+  // catch regressions in review_recovery_write_audit or marker reconciliation.
+  {
+    const fixturePath = join(REAL_FIXTURES_DIR, 'hok3591-review-recovery-no-pr', 'incident.json');
+    if (existsSync(fixturePath)) {
+      runs += 1;
+      try {
+        const fixture = loadIncidentFixture(fixturePath);
+        if (fixture.journey !== 'review-error-no-pr-recovery') {
+          throw new Error(`expected the HOK-3591 fixture to bind its live monitor journey, got ${fixture.journey ?? 'none'}`);
+        }
+        execFileSync('bash', [JOURNEY_RUNNER, fixture.journey], { encoding: 'utf8', stdio: 'pipe' });
+        const result = await runRealFixture(fixturePath);
+        if (!result.ok || !result.recovery || result.recovery.outcome !== 'escalated') {
+          const reason = !result.ok ? result.reason ?? 'assertion failed' : `expected recovery escalation, got ${result.recovery?.outcome ?? 'no recovery result'}`;
+          failures.push({ fixture: 'hok3591-review-recovery-no-pr/incident.json', reason });
+          console.error(`  FAIL  hok3591-review-recovery-no-pr/incident.json — ${reason}`);
+        } else {
+          passed += 1;
+          console.log(`  PASS  hok3591-review-recovery-no-pr/incident.json — final=${result.cycle.finalLifecycle} recovery=${result.recovery.outcome}; live monitor journey converged`);
+        }
+        execFileSync('bash', [JOURNEY_RUNNER, 'review-error-no-pr-recovery-success'], { encoding: 'utf8', stdio: 'pipe' });
+        passed += 1;
+        console.log('  PASS  hok3591-review-recovery-no-pr/success-journey — automatic no-PR recovery completed review');
+      } catch (err: unknown) {
+        const detail = err instanceof Error ? err.message : String(err);
+        failures.push({ fixture: 'hok3591-review-recovery-no-pr/incident.json', reason: detail });
+        console.error(`  FAIL  hok3591-review-recovery-no-pr/incident.json — ${detail}`);
+      }
+    }
+  }
+
   // HOK-3517: the incident timeline captures lifecycle evidence, while its
   // registered golden journey replays the live Codex pane chooser through the
   // monitor (detection, no-input teardown, Hokusai reroute, and recovery).

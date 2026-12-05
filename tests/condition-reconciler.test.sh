@@ -111,6 +111,21 @@ assert_eq "retain: the re-decision is announced" "2" "$(warnings)"
 reconcile
 assert_eq "retain: the consumed operator event does not expire the new verdict" "yes" "$(held)"
 
+echo "=== HOK-3591: exhausted review attention survives restored result ==="
+new_fixture
+jq -n '{stage:"review",status:"failed",startedAt:"terminal",finishedAt:"terminal",artifacts:{type:"review",verdict:"error"}}' > "$STATE_DIR/.review-result.json"
+marker_write "$STATE_DIR/.needs-attention" --kind ready-attention --head "$HEAD_SHA" \
+  --reason "review recovery exhausted" --expires-on "head,operator-event,review-artifact" --review-artifact
+reconcile
+reconcile
+assert_eq "same restored review identity keeps attention after repeated reconciliation" "yes" \
+  "$(exists "$STATE_DIR/.needs-attention")"
+jq '.finishedAt = "new-review"' "$STATE_DIR/.review-result.json" > "$STATE_DIR/.review-result.next"
+mv "$STATE_DIR/.review-result.next" "$STATE_DIR/.review-result.json"
+reconcile
+assert_eq "a genuinely new review result expires attention" "no" \
+  "$(exists "$STATE_DIR/.needs-attention")"
+
 new_fixture
 # A frozen clock: the deadline is exact, however slow the host is.
 CLOCK=1800000000

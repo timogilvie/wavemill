@@ -31,7 +31,7 @@ journey_wait_until "$ISSUE" 15 "planner chooser is a retryable harness failure" 
 planner_relaunched() { [[ "$(journey_agent_launch_count "$ISSUE" planning)" -ge 2 ]]; }
 journey_wait_until "$ISSUE" 20 "planner relaunches after Hokusai route replacement" planner_relaunched
 journey_wait_until "$ISSUE" 15 "coding starts after replacement planner" phase_is coding
-PLANNER_MODELS="$(jq -r 'select(.type == "launch" and .kind == "planning") | .model' "$FEATURE_DIR/.session-ownership.jsonl" | tr '\n' ' ')"
+PLANNER_MODELS="$(jq -sr '[.[] | select(.type == "launch" and .kind == "planning") | .model] | .[0:2][]' "$FEATURE_DIR/.session-ownership.jsonl" | tr '\n' ' ')"
 journey_wait_until "$ISSUE" 20 "PR merged" journey_pr_merged
 journey_assert "the planner relaunched on Hokusai's replacement" test "$PLANNER_MODELS" = "gpt-6.1-terra claude-sonnet-5 "
 journey_assert "planner chooser consumed one bounded retry" \

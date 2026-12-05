@@ -38,6 +38,7 @@ for fn in \
   review_recovery_claim_path \
   review_recovery_write_claim \
   review_recovery_settle_claim \
+  review_recovery_pr_json \
   review_recovery_write_audit \
   review_recovery_terminal_artifacts_json \
   review_recovery_restore_terminal_result \
@@ -119,6 +120,14 @@ challenge_abort_pair() {
 challenge_selection_health_record_review_timeout() {
   printf '%s|%s|%s\n' "$1" "$2" "${3:-}" >> "$RECORD_OUTCOME_LOG"
 }
+failure_policy_decide() {
+  if [[ "${FORCE_TERMINAL_REVIEW_POLICY:-0}" == "1" ]]; then
+    printf '{"class":"terminal","nextAction":"manual review"}\n'
+  else
+    printf '{"class":"retryable","nextAction":"retry"}\n'
+  fi
+}
+review_recovery_native_timeout_repeat() { [[ "${FORCE_TIMEOUT_REPEAT:-0}" == "1" ]]; }
 read_stage_status() {
   local feature_dir="$1" stage="$2"
   jq -r '.status // empty' "$feature_dir/.${stage}-result.json" 2>/dev/null || true
@@ -165,6 +174,9 @@ EOF
 }
 
 echo "=== Review Recovery Coordinator ==="
+
+assert_eq "PR JSON normalizes leading zeroes" "12" "$(review_recovery_pr_json 0012)"
+assert_eq "zero PR JSON remains a valid number" "0" "$(review_recovery_pr_json 000)"
 
 setup_case "stale-prior"
 cat > "$FEATURE_DIR/.review-result.json" <<'EOF'
@@ -309,6 +321,36 @@ else
 fi
 assert_eq "timeout exhaustion aborts only challenger with typed reason" "HOK-2999_c|review|claude-sonnet-5|retry_exhausted:native-review-timeout|single" "$(cat "$CHALLENGE_ABORT_LOG")"
 assert_eq "challenger exhaustion does not double-record selection outcome" "" "$(cat "$RECORD_OUTCOME_LOG")"
+
+# Terminal policy and deterministic repeated-timeout paths must keep raising
+# attention even if restoring the terminal review result fails.
+setup_case "terminal-policy-restore-failure"
+cat > "$FEATURE_DIR/.review-result.json" <<'EOF'
+{"stage":"review","status":"failed","agent":"native","artifacts":{"type":"review","failureCategory":"review-scope-empty","verdict":"error","reviewToolError":"empty review input"}}
+EOF
+if FORCE_TERMINAL_REVIEW_POLICY=1 WRITE_STAGE_RESULT_FAIL=1 review_recovery_coordinator \
+  "HOK-2999" "slug" "Task" "$WT_DIR" "task/slug" "auto/integration" "1378" "$FEATURE_DIR" \
+  "test terminal recovery" "infra" "review-scope-empty" "head:terminal" 1 "false"; then
+  fail "terminal policy recovery returns failure when result restoration fails"
+else
+  pass "terminal policy recovery continues after result restoration failure"
+fi
+assert_eq "terminal policy still raises attention after restore failure" "present" \
+  "$([[ -f "$FEATURE_DIR/.needs-attention" ]] && printf present || printf missing)"
+
+setup_case "repeat-timeout-restore-failure"
+cat > "$FEATURE_DIR/.review-result.json" <<'EOF'
+{"stage":"review","status":"failed","agent":"native","model":"kimi-k3","artifacts":{"type":"review","failureCategory":"native-review-timeout","verdict":"error","reviewToolError":"timeout"}}
+EOF
+if FORCE_TIMEOUT_REPEAT=1 WRITE_STAGE_RESULT_FAIL=1 review_recovery_coordinator \
+  "HOK-2999" "slug" "Task" "$WT_DIR" "task/slug" "auto/integration" "1378" "$FEATURE_DIR" \
+  "test repeated timeout" "infra" "native-review-timeout" "head:timeout" 1 "false"; then
+  fail "repeated timeout recovery returns failure when result restoration fails"
+else
+  pass "repeated timeout recovery continues after result restoration failure"
+fi
+assert_eq "repeated timeout still raises attention after restore failure" "present" \
+  "$([[ -f "$FEATURE_DIR/.needs-attention" ]] && printf present || printf missing)"
 
 # Primary-side review-timeout exhaustion never aborts the pair, so it must feed
 # the terminal outcome to selection health directly (HOK-3064).
