@@ -2,13 +2,9 @@
 // allow-stage-agent-disposition: this guard definition carries the stage-agent patterns.
 import type { GuardSpec, StructuralMatch } from '../../tools/lib/source-guard.ts';
 
-// Settlement fields a private stage-agent in-flight decision reads. The
-// task-progress primitive's own answer, `.agentBackgroundLive` (HOK-3101), is
-// deliberately absent: reading it directly is the approved primitive read
-// (blocked-completion handling in wavemill-monitor.sh does exactly that).
-const SETTLEMENT_FIELD = /\.(?:agentIdle|stalled|agentProcessLive|terminalIdle|terminal|agentRecord\.state)\b/;
+const SETTLEMENT_FIELD = /\.(?:agentIdle|stalled|agentProcessLive|terminalIdle|terminal|agentRecord\.state|agentBackgroundLive)\b/;
 // One-line form, reported by the `private-task-progress-jq-filter` pattern.
-const SINGLE_LINE_JQ_FILTER = /jq\s+-e[^\n]*\.(?:agentIdle|stalled|agentRecord\.state|terminal|agentProcessLive)\b/;
+const SINGLE_LINE_JQ_FILTER = /jq\s+-e[^\n]*\.(?:agentIdle|stalled|agentRecord\.state|terminal|agentProcessLive|agentBackgroundLive)\b/;
 
 /**
  * The filter text a `jq -e` call actually evaluates: its quoted arguments (a

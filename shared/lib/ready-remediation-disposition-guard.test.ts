@@ -50,6 +50,10 @@ describe('ready-remediation-disposition guard — HOK-3386 stage-agent patterns'
       ['private-task-progress-jq-filter'],
     );
     assert.deepEqual(
+      patternsOf('a.sh', 'if jq -e ".agentBackgroundLive == true" <<<"$p" >/dev/null; then :; fi\n'),
+      ['private-task-progress-jq-filter'],
+    );
+    assert.deepEqual(
       patternsOf('a.sh', 'progress="$(task_progress_json "$i")"\nprintf %s "$progress" | jq -e \'\n  .agentIdle == true and\n  .agentProcessLive == false\n\'\n'),
       ['split-private-task-progress-jq-filter'],
     );
@@ -59,6 +63,10 @@ describe('ready-remediation-disposition guard — HOK-3386 stage-agent patterns'
     );
     assert.deepEqual(
       patternsOf('a.sh', 'progress="$(task_progress_json "$i")"\njq -e -n --argjson p "$progress" -f /dev/stdin <<\'JQ\'\n$p.agentIdle and ($p.stalled | not)\nJQ\n'),
+      ['split-private-task-progress-jq-filter'],
+    );
+    assert.deepEqual(
+      patternsOf('a.sh', 'progress="$(task_progress_json "$i")"\njq -e -n --argjson p "$progress" -f /dev/stdin <<\'JQ\'\n$p.agentBackgroundLive == true\nJQ\n'),
       ['split-private-task-progress-jq-filter'],
     );
   });
@@ -71,22 +79,15 @@ describe('ready-remediation-disposition guard — HOK-3386 stage-agent patterns'
 });
 
 describe('ready-remediation-disposition guard — clean shapes', () => {
-  // protects: the approved task-progress primitive read (HOK-3101) used by
-  // blocked-completion handling being rejected as a private settlement check.
-  it('allows a direct agentBackgroundLive read of task_progress_json output', () => {
+  // protects: blocked-completion handling from reintroducing its private liveness read.
+  it('flags a reintroduced agentBackgroundLive read in blocked-completion handling', () => {
     const blockedCompletion = [
       'progress="$(task_progress_json "$issue" --feature-dir "$d" --phase coding --pane-pid "$pid" --max-age 60 2>/dev/null || true)"',
       "if ! jq -e '.agentBackgroundLive == true or .agentBackgroundLive == false' <<<\"$progress\" >/dev/null 2>&1; then",
-      '  log "status" "evidence unavailable (not .agentProcessLive or .stalled)"',
       '  return 1',
       'fi',
-      "if jq -e '.agentBackgroundLive == true' <<<\"$progress\" >/dev/null 2>&1; then",
-      '  return 1',
-      'fi',
-      "state=\"$(jq -r '.agentIdle' <<<\"$progress\")\"",
-      '',
     ].join('\n');
-    assert.deepEqual(patternsOf('a.sh', blockedCompletion), []);
+    assert.deepEqual(patternsOf('a.sh', blockedCompletion), ['split-private-task-progress-jq-filter', 'private-task-progress-jq-filter']);
   });
 
   // protects: the guard firing on readers of the shared decision, mirror writes or prose.

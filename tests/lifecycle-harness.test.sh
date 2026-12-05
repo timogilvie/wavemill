@@ -209,7 +209,6 @@ harness_extract_real_functions() {
     blocked_completion_announce_marker \
     blocked_completion_should_announce \
     mark_blocked_completion_announced \
-    emit_blocked_completion_liveness_attention \
     seam_artifact_cli_path \
     seam_validate_artifact \
     seam_validation_error_summary \
@@ -524,11 +523,11 @@ harness_read_stage_status() {
   jq -r '.status // empty' "$repo/features/$slug/.${stage}-result.json" 2>/dev/null || true
 }
 
-harness_auto_advance_clear_liveness_setup() {
+harness_auto_advance_settled_disposition_setup() {
   cat <<'EOF'
 CURRENT_PHASE="coding"
-task_progress_json() {
-  printf '%s\n' '{"agentBackgroundLive":false}'
+stage_agent_disposition() {
+  printf '%s\n' '{"kind":"settled","reason":"agent-idle-after-launch"}'
 }
 EOF
 }
@@ -2081,7 +2080,7 @@ test_coding_blocked_completion_auto_advances_when_valid() {
 }
 EOF
 
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$(harness_auto_advance_clear_liveness_setup)
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$(harness_auto_advance_settled_disposition_setup)
 _tmux_task_window_target() { printf \"%s\\n\" \"@7\"; }
 tmux() { printf \"%s\\n\" \"\$*\" >> \"\$REPO_UNDER_TEST/tmux.log\"; return 0; }")"
 
@@ -2122,6 +2121,32 @@ printf "%s\n" "$review_win" > "$REPO_UNDER_TEST/review-window-target"
   check_file_absent "auto blocked completion review: replacement intent consumed" "$repo/features/$slug/.coding-pane-replacement-intent.json"
 }
 
+test_coding_blocked_completion_replay_idle_codex_advances_without_operator_touch() {
+  local slug="coding-blocked-codex-replay" issue="HOK-3544" repo tick commit hook_file fixture setup
+  repo="$(harness_init_repo "$slug")"; harness_setup_runtime_artifacts "$repo"; harness_setup_coding_state "$repo" "$slug" "running"
+  commit="$(git -C "$repo" rev-parse --short HEAD)"
+  fixture="$REPO_DIR/tests/fixtures/incident-replay/real/hok3586-blocked-completion-idle-codex/incident.json"
+  jq --arg commit "$commit" '.blockedCompletion + {commit:$commit}' "$fixture" > "$repo/features/$slug/.coding-blocked-completion.json"
+  hook_file="/tmp/wavemill-lifecycle-harness-${issue}.hook"
+  setup="$(cat <<EOF
+CURRENT_PHASE="coding"
+stage_agent_disposition() {
+  if jq -e '.progress.ownedSession.idle == true and .progress.agentBackgroundLive == null' "$fixture" >/dev/null; then
+    printf '%s\\n' '{"kind":"settled","reason":"agent-idle-after-launch"}'
+  else
+    printf '%s\\n' '{"kind":"in-flight","reason":"background-work"}'
+  fi
+}
+EOF
+)"
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$setup")"
+  check_eq "idle Codex replay: coding completion advances" "completed" "$(harness_read_stage_status "$repo" "$slug" coding)"
+  check_file_exists "idle Codex replay: review handoff audit written" "$repo/features/$slug/.coding-auto-advance.json"
+  check_file_absent "idle Codex replay: no operator hook written" "$hook_file"
+  check_not_contains "idle Codex replay: no needs-user attention" "$(kv_value "$tick" attention)" "needs-user"
+  check_file_absent "idle Codex replay: no attention dedupe marker" "$repo/features/$slug/.blocked-completion-announced"
+}
+
 test_coding_blocked_completion_auto_advances_with_wavemill_metadata_noise() {
   local slug="coding-blocked-metadata-noise"
   local issue="HOK-1758-METADATA"
@@ -2152,7 +2177,7 @@ EOF
   printf '{"issue":"%s"}\n' "$issue" > "$feature_dir/selected-task.json"
   printf '{"prompt":"registry"}\n' > "$repo/prompt-registry.jsonl"
 
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$(harness_auto_advance_clear_liveness_setup)")"
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$(harness_auto_advance_settled_disposition_setup)")"
 
   check_eq "metadata noise: phase remains coding for handoff" "coding" "$(kv_value "$tick" phase)"
   check_eq "metadata noise: coding stage becomes completed" "completed" "$(harness_read_stage_status "$repo" "$slug" coding)"
@@ -2163,102 +2188,29 @@ EOF
   check_file_absent "metadata noise: no dedupe marker written" "$feature_dir/.blocked-completion-announced"
 }
 
-test_coding_blocked_completion_live_background_work_needs_attention() {
-  local slug="coding-blocked-live-process"
-  local issue="HOK-2464-LIVE"
-  local repo tick commit hook_file overrides
-  repo="$(harness_init_repo "$slug")"
-  harness_setup_runtime_artifacts "$repo"
-  harness_setup_coding_state "$repo" "$slug" "running"
+test_coding_blocked_completion_live_background_work_waits_quietly() {
+  local slug="coding-blocked-live-process" issue="HOK-2464-LIVE" repo tick commit hook_file
+  repo="$(harness_init_repo "$slug")"; harness_setup_runtime_artifacts "$repo"; harness_setup_coding_state "$repo" "$slug" "running"
   commit="$(git -C "$repo" rev-parse --short HEAD)"
   hook_file="/tmp/wavemill-lifecycle-harness-${issue}.hook"
+  rm -f "$hook_file"
   cat > "$repo/features/$slug/.coding-blocked-completion.json" <<EOF
-{
-  "stage": "coding",
-  "implementationComplete": true,
-  "committed": true,
-  "commit": "$commit",
-  "passingChecks": ["bash tests/wavemill-mill-advance.test.sh"],
-  "blockingChecks": ["pytest -v"],
-  "blockingReason": "baseline_tests_failing",
-  "evidence": "Repo-level typecheck is failing outside this change.",
-  "recommendedAction": "advance_to_review"
-}
+{"stage":"coding","implementationComplete":true,"committed":true,"commit":"$commit","passingChecks":["focused"],"blockingChecks":["pytest -v --token=PRIVATE-ARGV {\"turn-ended\":\"prompt\"}"],"blockingReason":"baseline_tests_failing","evidence":"Verification blocked.","recommendedAction":"advance_to_review"}
 EOF
-
-  overrides="$(cat <<'EOF'
+  local setup
+  setup="$(cat <<'SETUP'
 CURRENT_PHASE="coding"
-task_progress_json() {
-  printf '%s\n' '{"agentBackgroundLive":true}'
-}
-EOF
+stage_agent_disposition() { printf '%s\n' '{"kind":"in-flight","reason":"background-work"}'; }
+SETUP
 )"
-
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$overrides")"
-
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$setup")"
   check_eq "live background work: coding stage stays running" "running" "$(harness_read_stage_status "$repo" "$slug" coding)"
-  check_eq "live background work: needs-user attention set" "needs-user" "$(kv_value "$tick" attention)"
-  check_contains "live background work: attention log names disposition" "$(kv_value "$tick" log_output)" "agent-owned background work is still running"
+  check_not_contains "live background work: no needs-user attention" "$(kv_value "$tick" attention)" "needs-user"
+  check_eq "live background work: no status log or private artifact data" "" "$(kv_value "$tick" log_output)"
+  check_file_absent "live background work: no hook written" "$hook_file"
   check_file_absent "live background work: no auto audit written" "$repo/features/$slug/.coding-auto-advance.json"
   check_file_absent "live background work: no coding complete marker" "$repo/features/$slug/.coding-complete"
-  check_eq "live background work: hook state blocked" "blocked" "$(jq -r '.state // empty' "$hook_file" 2>/dev/null || true)"
-  check_contains "live background work: hook next action names issue" "$(jq -r '.next_action // empty' "$hook_file" 2>/dev/null || true)" "$issue"
 }
-
-test_coding_blocked_completion_redacts_process_arguments() {
-  local slug="coding-blocked-redact-identity"
-  local issue="HOK-2579-REDACT"
-  local repo tick commit hook_file overrides log_output next_action detail
-  repo="$(harness_init_repo "$slug")"
-  harness_setup_runtime_artifacts "$repo"
-  harness_setup_coding_state "$repo" "$slug" "running"
-  commit="$(git -C "$repo" rev-parse --short HEAD)"
-  hook_file="/tmp/wavemill-lifecycle-harness-${issue}.hook"
-  cat > "$repo/features/$slug/.coding-blocked-completion.json" <<EOF
-{
-  "stage": "coding",
-  "implementationComplete": true,
-  "committed": true,
-  "commit": "$commit",
-  "passingChecks": ["bash tests/wavemill-mill-advance.test.sh"],
-  "blockingChecks": ["pytest -v --token=PRIVATE-ARGV {\"turn-ended\":\"prompt\"}"],
-  "blockingReason": "baseline_tests_failing",
-  "evidence": "Repo-level typecheck is failing outside this change.",
-  "recommendedAction": "advance_to_review"
-}
-EOF
-
-  # HOK-2579 + HOK-3461: the live-work hold is decided from the canonical
-  # agentBackgroundLive fact, which carries no process identity. The check
-  # command the agent recorded (argv, JSON payload) must never reach the
-  # attention log or the hook.
-  overrides="$(cat <<'EOF'
-CURRENT_PHASE="coding"
-task_progress_json() {
-  printf '%s\n' '{"agentBackgroundLive":true}'
-}
-EOF
-)"
-
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$overrides")"
-  log_output="$(kv_value "$tick" log_output)"
-  next_action="$(jq -r '.next_action // empty' "$hook_file" 2>/dev/null || true)"
-  detail="$(jq -r '.detail // empty' "$hook_file" 2>/dev/null || true)"
-
-  check_eq "redact identity: needs-user attention set" "needs-user" "$(kv_value "$tick" attention)"
-  check_contains "redact identity: attention log names generic disposition" "$log_output" "agent-owned background work is still running"
-  check_not_contains "redact identity: log has no check argv" "$log_output" "PRIVATE-ARGV"
-  check_not_contains "redact identity: log has no turn-ended text" "$log_output" "turn-ended"
-  check_eq "redact identity: hook state blocked" "blocked" "$(jq -r '.state // empty' "$hook_file" 2>/dev/null || true)"
-  check_contains "redact identity: hook next action names issue" "$next_action" "$issue"
-  check_not_contains "redact identity: hook next_action has no check argv" "$next_action" "PRIVATE-ARGV"
-  check_not_contains "redact identity: hook next_action has no JSON brace" "$next_action" "{"
-  check_not_contains "redact identity: hook detail has no check argv" "$detail" "PRIVATE-ARGV"
-  check_not_contains "redact identity: hook detail has no JSON brace" "$detail" "{"
-  check_file_absent "redact identity: no auto audit written" "$repo/features/$slug/.coding-auto-advance.json"
-  check_file_absent "redact identity: no coding complete marker" "$repo/features/$slug/.coding-complete"
-}
-
 test_coding_blocked_completion_redacts_malformed_mill_variable() {
   local slug="coding-blocked-redact-malformed"
   local issue="HOK-2579-MALFORMED"
@@ -2277,7 +2229,7 @@ test_coding_blocked_completion_redacts_malformed_mill_variable() {
 }
 EOF
 
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$(harness_auto_advance_clear_liveness_setup)")"
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$(harness_auto_advance_settled_disposition_setup)")"
 
   log_output="$(kv_value "$tick" log_output)"
   matched_line="$(printf '%s\n' "$log_output" | grep -F "live-child" || true)"
@@ -2289,44 +2241,72 @@ EOF
   check_file_absent "redact malformed: no coding complete marker" "$repo/features/$slug/.coding-complete"
 }
 
-test_coding_blocked_completion_indeterminate_liveness_needs_attention() {
-  local slug="coding-blocked-indeterminate"
-  local issue="HOK-2464-INDET"
-  local repo tick commit hook_file
-  repo="$(harness_init_repo "$slug")"
-  harness_setup_runtime_artifacts "$repo"
-  harness_setup_coding_state "$repo" "$slug" "running"
-  commit="$(git -C "$repo" rev-parse --short HEAD)"
-  hook_file="/tmp/wavemill-lifecycle-harness-${issue}.hook"
+test_coding_blocked_completion_indeterminate_liveness_waits_quietly() {
+  local slug="coding-blocked-indeterminate" issue="HOK-2464-INDET" repo tick commit hook_file
+  repo="$(harness_init_repo "$slug")"; harness_setup_runtime_artifacts "$repo"; harness_setup_coding_state "$repo" "$slug" "running"
+  commit="$(git -C "$repo" rev-parse --short HEAD)"; hook_file="/tmp/wavemill-lifecycle-harness-${issue}.hook"
+  rm -f "$hook_file"
   cat > "$repo/features/$slug/.coding-blocked-completion.json" <<EOF
-{
-  "stage": "coding",
-  "implementationComplete": true,
-  "committed": true,
-  "commit": "$commit",
-  "passingChecks": ["bash tests/wavemill-mill-advance.test.sh"],
-  "blockingChecks": ["pytest -v"],
-  "blockingReason": "baseline_tests_failing",
-  "evidence": "Repo-level typecheck is failing outside this change.",
-  "recommendedAction": "advance_to_review"
-}
+{"stage":"coding","implementationComplete":true,"committed":true,"commit":"$commit","passingChecks":["focused"],"blockingChecks":["pytest -v"],"blockingReason":"baseline_tests_failing","evidence":"Verification blocked.","recommendedAction":"advance_to_review"}
 EOF
-
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" '
-    CURRENT_PHASE="coding"
-    task_progress_json() {
-      printf "%s\\n" "{}"
-    }
-  ')"
-
-  check_eq "indeterminate liveness: coding stage stays running" "running" "$(harness_read_stage_status "$repo" "$slug" coding)"
-  check_eq "indeterminate liveness: needs-user attention set" "needs-user" "$(kv_value "$tick" attention)"
-  check_contains "indeterminate liveness: diagnostic log emitted" "$(kv_value "$tick" log_output)" "background-work evidence is unavailable"
-  check_file_absent "indeterminate liveness: no auto audit written" "$repo/features/$slug/.coding-auto-advance.json"
-  check_file_absent "indeterminate liveness: no coding complete marker" "$repo/features/$slug/.coding-complete"
-  check_eq "indeterminate liveness: hook state blocked" "blocked" "$(jq -r '.state // empty' "$hook_file" 2>/dev/null || true)"
+  local setup
+  setup="$(cat <<'SETUP'
+CURRENT_PHASE="coding"
+stage_agent_disposition() { printf '%s\n' '{"kind":"in-flight","reason":"progress-unavailable"}'; }
+SETUP
+)"
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$setup")"
+  check_eq "indeterminate disposition: coding stays running" "running" "$(harness_read_stage_status "$repo" "$slug" coding)"
+  check_not_contains "indeterminate disposition: no needs-user attention" "$(kv_value "$tick" attention)" "needs-user"
+  check_contains "indeterminate disposition: one diagnostic names issue" "$(kv_value "$tick" log_output)" "$issue blocked-completion disposition unavailable"
+  check_file_absent "indeterminate disposition: no hook written" "$hook_file"
+  check_file_absent "indeterminate disposition: no auto audit" "$repo/features/$slug/.coding-auto-advance.json"
+  check_file_absent "indeterminate disposition: no coding complete" "$repo/features/$slug/.coding-complete"
 }
-
+test_coding_blocked_completion_disposition_read_failure_waits_quietly() {
+  local slug="coding-blocked-read-failure" issue="HOK-3586-READ-FAIL" repo tick commit hook_file
+  repo="$(harness_init_repo "$slug")"; harness_setup_runtime_artifacts "$repo"; harness_setup_coding_state "$repo" "$slug" "running"
+  commit="$(git -C "$repo" rev-parse --short HEAD)"; hook_file="/tmp/wavemill-lifecycle-harness-${issue}.hook"
+  rm -f "$hook_file"
+  cat > "$repo/features/$slug/.coding-blocked-completion.json" <<EOF
+{"stage":"coding","implementationComplete":true,"committed":true,"commit":"$commit","passingChecks":["focused"],"blockingChecks":["pytest -v"],"blockingReason":"baseline_tests_failing","evidence":"Verification blocked.","recommendedAction":"advance_to_review"}
+EOF
+  local setup
+  setup="$(cat <<'SETUP'
+CURRENT_PHASE="coding"
+stage_agent_disposition() { return 1; }
+SETUP
+)"
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$setup")"
+  check_eq "disposition read failure: coding remains running" "running" "$(harness_read_stage_status "$repo" "$slug" coding)"
+  check_contains "disposition read failure: one diagnostic names issue" "$(kv_value "$tick" log_output)" "$issue blocked-completion disposition unavailable"
+  check_not_contains "disposition read failure: no needs-user attention" "$(kv_value "$tick" attention)" "needs-user"
+  check_file_absent "disposition read failure: no hook written" "$hook_file"
+  check_file_absent "disposition read failure: no auto audit" "$repo/features/$slug/.coding-auto-advance.json"
+}
+test_coding_blocked_completion_blocking_prompt_escalates_and_does_not_advance() {
+  local slug="coding-blocked-prompt" issue="HOK-3586-PROMPT" repo tick commit
+  repo="$(harness_init_repo "$slug")"; harness_setup_runtime_artifacts "$repo"; harness_setup_coding_state "$repo" "$slug" "running"
+  commit="$(git -C "$repo" rev-parse --short HEAD)"
+  cat > "$repo/features/$slug/.coding-blocked-completion.json" <<EOF
+{"stage":"coding","implementationComplete":true,"committed":true,"commit":"$commit","passingChecks":["focused"],"blockingChecks":["pytest -v"],"blockingReason":"baseline_tests_failing","evidence":"Verification blocked.","recommendedAction":"advance_to_review"}
+EOF
+  local setup
+  setup="$(cat <<'SETUP'
+CURRENT_PHASE="coding"
+stage_agent_disposition() { printf '%s\n' '{"kind":"settled","reason":"blocking-prompt:approval-needed","blockingPrompt":{"id":"approval-needed","detail":"approval-needed"}}'; }
+SETUP
+)"
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$setup")"
+  check_eq "blocking prompt: coding phase remains active" "coding" "$(kv_value "$tick" phase)"
+  check_eq "blocking prompt: needs-user attention set" "needs-user" "$(kv_value "$tick" attention)"
+  check_contains "blocking prompt: existing escalation emitted" "$(kv_value "$tick" log_output)" "needs attention"
+  check_file_absent "blocking prompt: no auto audit" "$repo/features/$slug/.coding-auto-advance.json"
+  check_file_absent "blocking prompt: no coding complete marker" "$repo/features/$slug/.coding-complete"
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$setup")"
+  check_eq "blocking prompt: repeated pass remains coding" "coding" "$(kv_value "$tick" phase)"
+  check_not_contains "blocking prompt: escalation is deduplicated" "$(kv_value "$tick" log_output)" "needs attention"
+}
 test_coding_blocked_completion_missing_blocking_checks_holds_when_nothing_is_live() {
   local slug="coding-blocked-missing-blocking-checks"
   local issue="HOK-2464-MISSING-CHECKS"
@@ -2351,7 +2331,7 @@ EOF
   # Nothing is live (agentBackgroundLive false — the pane-gone case), but an
   # artifact without blockingChecks is not eligible for auto-advance: it is
   # held for the operator instead of advancing.
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$(harness_auto_advance_clear_liveness_setup)")"
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$(harness_auto_advance_settled_disposition_setup)")"
 
   check_eq "missing blocking checks: coding stage stays running" "running" "$(harness_read_stage_status "$repo" "$slug" coding)"
   check_eq "missing blocking checks: needs-user attention set" "needs-user" "$(kv_value "$tick" attention)"
@@ -4094,9 +4074,30 @@ test_terminal_cleanup_queue_owned_closed_unmerged_preserves_unsafe_work() {
 echo "=== Mill Lifecycle: Planning to Coding Handoff ==="
 harness_extract_real_functions
 
+if [[ "${LIFECYCLE_HARNESS_ONLY:-}" == "blocked-completion" ]]; then
+  test_coding_blocked_completion_needs_user_without_advancing
+  test_coding_blocked_completion_auto_advances_when_valid
+  test_coding_blocked_completion_replay_idle_codex_advances_without_operator_touch
+  test_coding_blocked_completion_auto_advances_with_wavemill_metadata_noise
+  test_coding_blocked_completion_live_background_work_waits_quietly
+  test_coding_blocked_completion_redacts_malformed_mill_variable
+  test_coding_blocked_completion_indeterminate_liveness_waits_quietly
+  test_coding_blocked_completion_disposition_read_failure_waits_quietly
+  test_coding_blocked_completion_blocking_prompt_escalates_and_does_not_advance
+  test_coding_blocked_completion_missing_blocking_checks_holds_when_nothing_is_live
+  test_coding_blocked_completion_empty_blocking_checks_does_not_auto_advance
+  test_coding_blocked_completion_dedupes_same_artifact
+  test_coding_blocked_completion_reannounces_on_mtime_change
+  test_coding_complete_wins_over_blocked_completion
+  echo ""
+  if [[ "$FAIL" -eq 0 ]]; then echo "All $PASS blocked-completion tests passed"; else echo "$FAIL blocked-completion tests failed ($PASS passed)"; exit 1; fi
+  exit 0
+fi
+
 test_source_edit_blocks_handoff
 test_regression_without_wavemill_allowance
 test_mixed_artifacts_source_edit_wins
+
 test_claude_local_settings_allowed
 test_remote_probe_timeout_does_not_block_plan_approval
 test_coding_uses_expanded_route_over_bootstrap
@@ -4128,11 +4129,13 @@ test_merge_queue_preserved_merged_tasks_do_not_block_ready_pr
 test_merge_queue_closed_unmerged_pr_does_not_block_ready_pr
 test_coding_blocked_completion_needs_user_without_advancing
 test_coding_blocked_completion_auto_advances_when_valid
+test_coding_blocked_completion_replay_idle_codex_advances_without_operator_touch
 test_coding_blocked_completion_auto_advances_with_wavemill_metadata_noise
-test_coding_blocked_completion_live_background_work_needs_attention
-test_coding_blocked_completion_redacts_process_arguments
+test_coding_blocked_completion_live_background_work_waits_quietly
 test_coding_blocked_completion_redacts_malformed_mill_variable
-test_coding_blocked_completion_indeterminate_liveness_needs_attention
+test_coding_blocked_completion_indeterminate_liveness_waits_quietly
+test_coding_blocked_completion_disposition_read_failure_waits_quietly
+test_coding_blocked_completion_blocking_prompt_escalates_and_does_not_advance
 test_coding_blocked_completion_missing_blocking_checks_holds_when_nothing_is_live
 test_coding_blocked_completion_empty_blocking_checks_does_not_auto_advance
 test_coding_blocked_completion_dedupes_same_artifact
