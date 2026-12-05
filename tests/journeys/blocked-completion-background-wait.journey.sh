@@ -38,7 +38,6 @@ FIXTURE_DIR="$(cd "$(dirname "$0")/fixtures/blocked-completion-background-wait" 
 # environment at init.
 export FAKE_AGENT_SCRIPT_DIR="$FIXTURE_DIR/fake-agent"
 export JOURNEY_IDLE_TICKS=3
-export JOURNEY_IDLE_MIN_SECONDS=10
 journey_init blocked-completion-background-wait
 fakes_linear_add_issue "$ISSUE" "Change verified by a background test run" Todo
 

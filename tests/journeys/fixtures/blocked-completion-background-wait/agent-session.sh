@@ -20,7 +20,6 @@ HOOK_ADAPTER="$FAKE_AGENT_TOOLS_DIR/../shared/hooks/claude-status-hook.sh"
 # idle window as this many minutes long (past its 30-minute stall threshold).
 SKEW_FILE="$FAKE_ROOT/progress-clock-skew-minutes"
 IDLE_TICKS="${JOURNEY_IDLE_TICKS:-2}"
-IDLE_MIN_SECONDS="${JOURNEY_IDLE_MIN_SECONDS:-10}"
 
 claude_hook() {
   local payload
@@ -45,17 +44,16 @@ claude_hook PreToolUse Bash
 
 idle_start_tick="$(mill_tick)"
 idle_until_tick=$(( idle_start_tick + IDLE_TICKS ))
-idle_until_epoch=$(( $(date +%s) + IDLE_MIN_SECONDS ))
 
 # Agent-owned verification runs while the coder is idle. The artifact must be
 # durable before Stop so every waiting pass can read the same handoff.
 (
   exec -a fake-test-suite bash -c '
-    while (( $(read -r t _ < "$1" 2>/dev/null; echo "${t:-0}") < $2 || $(date +%s) < $3 )); do
+    while (( $(read -r t _ < "$1" 2>/dev/null; echo "${t:-0}") < $2 )); do
       sleep 0.5
     done
-    rm -f "$4"
-  ' _ "$WAVEMILL_TICK_CLOCK_FILE" "$idle_until_tick" "$idle_until_epoch" "$SKEW_FILE"
+    rm -f "$3"
+  ' _ "$WAVEMILL_TICK_CLOCK_FILE" "$idle_until_tick" "$SKEW_FILE"
 ) &
 suite_pid=$!
 
