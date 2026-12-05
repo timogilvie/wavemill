@@ -15,4 +15,17 @@ if [[ " ${FAKE_CODEX_RETIREMENT_STAGES:-} " == *" coding "* && ! -e "$FAKE_ROOT/
     fi
   done
 fi
-default_coding
+if [[ " ${FAKE_CODEX_RETIREMENT_STAGES:-} " != *" ready "* ]]; then
+  default_coding
+elif [[ -e "$FAKE_ROOT/coding-runs-$WAVEMILL_ISSUE" && ! -e "$FAKE_ROOT/logs/codex-ready-retirement-emitted" ]]; then
+  # The second coding launch is the first Ready remediation.
+  touch "$FAKE_ROOT/logs/codex-ready-retirement-emitted"
+  printf 'Synthetic model retires on an unspecified date.\n› 1. Try new model\n2. Use existing model\n'
+  while :; do
+    if IFS= read -r -t 1 choice; then
+      printf '%q\n' "$choice" >> "$FAKE_ROOT/logs/codex-retirement-input"
+    fi
+  done
+else
+  source "$READY_REMEDIATION_SCRIPT"
+fi

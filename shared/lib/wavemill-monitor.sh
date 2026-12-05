@@ -4150,6 +4150,27 @@ ready_remediation_disposition() {
   esac
 }
 
+# HOK-3517: a Ready agent parked at Codex's retirement chooser stays in flight
+# for every relaunch site, but the chooser never clears: hand it to the shared
+# stage recovery, which ends the launch and records the harness failure.
+ready_recover_retirement_chooser() {
+  local issue="$1" state_dir="$2" wt_dir="$3" win_target="$4" win="$5" stage="$6" reason="$7"
+  [[ "$reason" == "blocking-prompt:codex_model_retirement" ]] || return 0
+  _stage_disposition_act "$issue" "$state_dir" "$wt_dir" "$win_target" "$win" "$stage" || true
+}
+
+# True while such a recovery is ending the launch. The agent reads as exited
+# before its failure is recorded, and re-running Ready in between would relaunch
+# the refused route. Check this before reading the Ready status.
+ready_recovery_running() {
+  local issue="$1" dir
+  for dir in "${STATE_DIR:-/tmp/${SESSION:-wavemill}}/async-jobs/task-recovery-$(sanitize_job_token "$issue")-"{ready-remediation,conflict-resolution}-*; do
+    [[ -f "$dir/inflight" ]] || continue
+    monitor_async_job_running "$(basename "$dir")" && return 0
+  done
+  return 1
+}
+
 # HOK-3386: stage_agent_disposition <issue> <state_dir> <wt_dir> <current_head> <stage>
 # Prints JSON: {"kind":"...","reason":"...","blockingPromptId":"...","blockingPromptDetail":"..."}.
 # The one in-flight/settled decision for an agent stage (planning, coding,
@@ -11962,6 +11983,11 @@ _stage_failure_ready_relaunch() {
     rm -f "$reroute_stderr" 2>/dev/null || true
     reroute_status="$(jq -r '.status // empty' <<<"$reroute_json" 2>/dev/null || true)"
     [[ "$reroute_status" == "rerouted" ]] || return 1
+    # Ready launches from the task row (task_launch_model / agent), not the
+    # execution contract, so the replacement has to reach the row too.
+    task_state_mutate_existing "$issue" \
+      '.coderModel = $coder | .agent = $agent | (if (.model // "") != "" then .model = $coder else . end) | .updated = (now | todate)' \
+      --arg coder "$(jq -r '.to' <<<"$reroute_json")" --arg agent "$(jq -r '.agent' <<<"$reroute_json")" >/dev/null || return 1
   fi
 
   declare -F launch_ready_phase >/dev/null 2>&1 || return 1
@@ -22270,16 +22296,22 @@ monitor_issue_state() {
 
           local ready_state_dir_path
           ready_state_dir_path="$(ready_state_dir "${WORKTREE_ROOT}/${SLUG}" "$SLUG")"
+          if ready_recovery_running "$ISSUE"; then
+            set_window_attention_state "$WIN" "clear"
+            active_count=$((active_count + 1))
+            return 0
+          fi
 
           # HOK-3273: Ready launched a conflict resolver. Hold while it is in
           # flight at the launched head; once it pushes or settles (HOK-3322),
           # re-run Ready, which reads mergeability from GitHub afresh.
           if conflict_remediation_awaiting_ready "$ready_state_dir_path"; then
-            local current_head conflict_disposition
+            local current_head conflict_disposition conflict_disposition_reason
             current_head=$(git -C "${WORKTREE_ROOT}/${SLUG}" rev-parse HEAD 2>/dev/null || echo "")
-            read -r conflict_disposition _ < <(ready_remediation_disposition "$ISSUE" "$ready_state_dir_path" "${WORKTREE_ROOT}/${SLUG}" "$current_head")
+            read -r conflict_disposition conflict_disposition_reason < <(ready_remediation_disposition "$ISSUE" "$ready_state_dir_path" "${WORKTREE_ROOT}/${SLUG}" "$current_head")
 
             if [[ "$conflict_disposition" == "in-flight" ]]; then
+              ready_recover_retirement_chooser "$ISSUE" "$ready_state_dir_path" "${WORKTREE_ROOT}/${SLUG}" "$WIN_TARGET" "$WIN" conflict-resolution "$conflict_disposition_reason"
               set_window_attention_state "$WIN" "clear"
               active_count=$((active_count + 1))
               return 0
@@ -22839,6 +22871,11 @@ monitor_issue_state() {
     fi
 
     ready_state_dir_path="$(ready_state_dir "${WORKTREE_ROOT}/${SLUG}" "$SLUG")"
+    if ready_recovery_running "$ISSUE"; then
+      set_window_attention_state "$WIN" "clear"
+      active_count=$((active_count + 1))
+      return 0
+    fi
     # HOK-3273: Ready launched a conflict resolver. Hold while it is in flight
     # at the launched head; once it pushes or settles (HOK-3322), re-run Ready,
     # which reads mergeability from GitHub afresh and charges the one attempt
@@ -22848,6 +22885,7 @@ monitor_issue_state() {
       read -r remediation_disposition remediation_disposition_reason < <(ready_remediation_disposition "$ISSUE" "$ready_state_dir_path" "${WORKTREE_ROOT}/${SLUG}" "$current_head")
 
       if [[ "$remediation_disposition" == "in-flight" ]]; then
+        ready_recover_retirement_chooser "$ISSUE" "$ready_state_dir_path" "${WORKTREE_ROOT}/${SLUG}" "$WIN_TARGET" "$WIN" conflict-resolution "$remediation_disposition_reason"
         set_window_attention_state "$WIN" "clear"
         active_count=$((active_count + 1))
         return 0
@@ -23071,6 +23109,7 @@ monitor_issue_state() {
     # controller's Ready check below, which completes only on green checks.
     read -r remediation_disposition remediation_disposition_reason < <(ready_remediation_disposition "$ISSUE" "$ready_state_dir_path" "${WORKTREE_ROOT}/${SLUG}" "$current_head")
     if [[ "$remediation_disposition" == "in-flight" ]]; then
+      ready_recover_retirement_chooser "$ISSUE" "$ready_state_dir_path" "${WORKTREE_ROOT}/${SLUG}" "$WIN_TARGET" "$WIN" ready-remediation "$remediation_disposition_reason"
       set_window_attention_state "$WIN" "clear"
       active_count=$((active_count + 1))
       return 0

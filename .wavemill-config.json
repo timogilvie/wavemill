@@ -466,6 +466,7 @@
       "Golden Journey (monitor-supervisor-recovery)": "bash tests/journeys/run-journeys.sh monitor-supervisor-recovery",
       "Golden Journey (codex-model-retirement-prompt)": "bash tests/journeys/run-journeys.sh codex-model-retirement-prompt",
       "Golden Journey (codex-model-retirement-planner-prompt)": "bash tests/journeys/run-journeys.sh codex-model-retirement-planner-prompt",
+      "Golden Journey (codex-model-retirement-ready-prompt)": "bash tests/journeys/run-journeys.sh codex-model-retirement-ready-prompt",
       "Golden Journeys": "bash tests/run-related.sh"
     },
     "postPrReconciliation": {

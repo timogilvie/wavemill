@@ -8,7 +8,8 @@ if [[ -n "$reason" ]]; then echo "SKIP codex planner retirement journey: $reason
 
 ISSUE="JRN-3517"
 FIXTURE_DIR="$(cd "$(dirname "$0")/fixtures/codex-model-retirement" && pwd)"
-export WAVEMILL_PLANNER_MODEL="gpt-6.1-terra"
+# Hokusai's first answer is the retired planner. Pinning it here would be an
+# operator override, which routing re-applies over any replacement.
 export WAVEMILL_CODER_MODEL="claude-sonnet-5"
 export WAVEMILL_REVIEWER_MODEL="claude-sonnet-5"
 export FAKE_CODEX_RETIREMENT_STAGES="planning"
@@ -30,7 +31,9 @@ journey_wait_until "$ISSUE" 15 "planner chooser is a retryable harness failure" 
 planner_relaunched() { [[ "$(journey_agent_launch_count "$ISSUE" planning)" -ge 2 ]]; }
 journey_wait_until "$ISSUE" 20 "planner relaunches after Hokusai route replacement" planner_relaunched
 journey_wait_until "$ISSUE" 15 "coding starts after replacement planner" phase_is coding
+PLANNER_MODELS="$(jq -r 'select(.type == "launch" and .kind == "planning") | .model' "$FEATURE_DIR/.session-ownership.jsonl" | tr '\n' ' ')"
 journey_wait_until "$ISSUE" 20 "PR merged" journey_pr_merged
+journey_assert "the planner relaunched on Hokusai's replacement" test "$PLANNER_MODELS" = "gpt-6.1-terra claude-sonnet-5 "
 journey_assert "planner chooser consumed one bounded retry" \
   test "$(grep -c 'planning failed (codex-model-retirement, retryable), relaunch 1/3 via routing' "$JOURNEY_TMP/logs/status.log" || true)" = "1"
 journey_assert "planner chooser received no selection input" test ! -s "$FAKE_ROOT/logs/codex-retirement-input"

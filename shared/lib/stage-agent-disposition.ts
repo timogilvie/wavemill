@@ -70,6 +70,8 @@ export interface ReadyRemediationDisposition {
   launchHead: string | null;
   currentHead: string | null;
   launchedAt: string | null;
+  /** The recognised prompt holding the agent, for the recovery controller. */
+  blockingPrompt?: BlockingPrompt | null;
 }
 export type ReadyRemediationProgress = StageAgentProgress;
 const readyRemediationBucket = createStateDirRetry('ready-remediation', { maxAttempts: 1 });
@@ -120,6 +122,7 @@ export function readyDispositionFromStage(
     launchHead: launch.launchHead,
     currentHead,
     launchedAt: disposition.launch.launchedAt,
+    blockingPrompt: disposition.blockingPrompt,
   };
 }
 

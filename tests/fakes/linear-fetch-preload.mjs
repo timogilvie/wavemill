@@ -237,17 +237,17 @@ function answerHokusai(init) {
   const routing = request?.inputs?.routing ?? {};
   const objective = routing.objective ?? null;
   const { default: fallback, byObjective = {} } = JSON.parse(readFileSync(script, 'utf8'));
-  const configured = objective ? byObjective[objective] : (fallback?.initial ? fallback : undefined);
+  const configured = (objective ? byObjective[objective] : undefined) ?? (fallback?.initial ? fallback : undefined);
   const availablePlannerModels = routing.available_planner_models;
   const availableCoderModels = routing.available_coder_models;
-  const plannerExcluded = Array.isArray(availablePlannerModels)
-    && !availablePlannerModels.includes('gpt-6.1-terra');
+  // The initial answer stands while the request still offers its models; once
+  // one is excluded (in any dated spelling), the scripted re-ask answer applies.
+  const initial = configured?.initial?.predictions?.recommended_strategy;
+  const excluded = (pool, model) => Array.isArray(pool) && Boolean(model) && !pool.some((id) => id.startsWith(model));
   const response = configured?.initial
-    ? (plannerExcluded
-      ? configured.whenPlannerExcluded ?? configured.initial
-      : Array.isArray(availableCoderModels) && !availableCoderModels.some((model) => model.startsWith('claude-haiku-4-5'))
-      ? configured.whenCoderExcluded ?? configured.initial
-      : configured.initial)
+    ? (excluded(availablePlannerModels, initial?.planner_model) && configured.whenPlannerExcluded)
+      || (excluded(availableCoderModels, initial?.coder_model) && configured.whenCoderExcluded)
+      || configured.initial
     : configured || fallback;
   const log = process.env.FAKE_HOKUSAI_LOG;
   if (log) {
