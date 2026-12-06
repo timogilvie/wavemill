@@ -7013,16 +7013,19 @@ seam_validation_has_code() {
 
 write_coding_complete_marker() {
   local feature_dir="$1" confidence="$2" source="$3"
-  local marker_path tmp timestamp
+  local marker_path tmp timestamp worktree commit
 
   marker_path="$feature_dir/.coding-complete"
+  worktree="${feature_dir%/features/*}"
+  commit="$(blocked_completion_current_head "$worktree")"
   timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
   tmp="$(mktemp "$marker_path.tmp.XXXXXX" 2>/dev/null)" || return 1
   if ! jq -n \
     --arg confidence "$confidence" \
     --arg source "$source" \
     --arg createdAt "$timestamp" \
-    '{stage: "coding", confidence: $confidence, source: $source, createdAt: $createdAt}' > "$tmp"; then
+    --arg commit "$commit" \
+    '{stage: "coding", confidence: $confidence, source: $source, createdAt: $createdAt} + (if $commit != "" then {commit: $commit} else {} end)' > "$tmp"; then
     rm -f "$tmp"
     return 1
   fi
@@ -7290,9 +7293,8 @@ coding_complete_marker_condition_valid() {
   head="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)"
   [[ -n "$head" ]] || return 1
   marker_commit="$(jq -r '.commit // empty' "$marker" 2>/dev/null || true)"
-  if [[ -n "$marker_commit" ]]; then
-    blocked_completion_commit_matches_head "$marker_commit" "$head" || return 1
-  fi
+  [[ -n "$marker_commit" ]] || return 1
+  blocked_completion_commit_matches_head "$marker_commit" "$head" || return 1
 
   dirty_paths="$(coding_output_dirty_paths "$worktree" "$slug")"
   [[ -z "$dirty_paths" ]] || return 1
@@ -9334,15 +9336,6 @@ resolve_phase() {
   if check_stage_complete "$feature_dir" "review" && review_result_has_final_evidence "$feature_dir"; then
     _persist_phase "$feature_dir" "ready"
     echo "ready"
-    return 0
-  fi
-
-  local review_status
-  review_status=$(read_stage_status "$feature_dir" "review")
-  if [[ -n "$review_status" ]]; then
-    # Review stage exists (running/failed/etc) — we're in review
-    _persist_phase "$feature_dir" "review"
-    echo "review"
     return 0
   fi
 

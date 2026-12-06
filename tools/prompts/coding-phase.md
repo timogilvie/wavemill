@@ -45,13 +45,13 @@ This is a one-shot statement, not a running commentary.
    - When implementation is complete and tests pass
    - Create the marker: {{FEATURE_DIR}}/.coding-complete
    - The marker is a JSON object. It must contain `"stage": "coding"` and
-     `"confidence": "high" | "medium" | "low"`. Optional: `"commit"`, `"notes"`.
+     `"confidence": "high" | "medium" | "low"`, and always include `"commit"` with the current `git rev-parse HEAD`. Optional: `"notes"`.
      Example:
      `{"stage":"coding","confidence":"high","commit":"abc1234"}`
      Record your own confidence that the implementation is correct after validation.
      Use `low` if correctness is still uncertain.
    - Write it with, for example:
-     `printf '{"stage":"coding","confidence":"high"}\n' > "{{FEATURE_DIR}}/.coding-complete"`
+     `printf '{"stage":"coding","confidence":"high","commit":"%s"}\n' "$(git rev-parse HEAD)" > "{{FEATURE_DIR}}/.coding-complete"`
      Native harness: use `create_marker` with that JSON as content.
    - Any other format is rejected with a structured error and you will be asked to rewrite it.
    - Your work is done - the next phase (review) will be launched automatically

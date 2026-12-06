@@ -1,3 +1,9 @@
 # shellcheck shell=bash
-# Perform the usual coding contract after recording launch evidence.
+# Keep remediation coding alive across monitor passes to exercise the refusal
+# phase handoff window. Initial coding retains the normal fast path.
+launch_count="$(grep -c "phase=coding issue=$WAVEMILL_ISSUE " "$FAKE_AGENT_LOG" 2>/dev/null || true)"
+if [[ "$launch_count" -gt 1 ]]; then
+  sleep 12
+fi
 default_coding
+printf '%s coding-complete issue=%s head=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$(git rev-parse HEAD)" >> "$FAKE_AGENT_LOG"
