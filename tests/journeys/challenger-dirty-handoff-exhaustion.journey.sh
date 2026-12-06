@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# wavemill-test-suite: none
+# HOK-3602: this journey exercised the now-deleted coding-dirty-handoff path.
+# Replace with tests/journeys/stage-exit-settle.journey.sh (Phase 5).
+
 # Golden journey (HOK-3454): a challenger's coder leaves a dirty tree twice at
 # the same head, exhausting the coding-dirty-handoff bounded retry
 # (HOK-3128). The challenger is quarantined and terminalized through

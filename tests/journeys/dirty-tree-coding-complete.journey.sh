@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# wavemill-test-suite: none
+# HOK-3602: this journey exercised the now-deleted coding-dirty-handoff path.
+# Superseded by tests/journeys/stage-exit-settle.journey.sh (Phase 5).
+
 # Golden journey: a coder writes .coding-complete and exits with an
 # uncommitted change; the mill relaunches it once, the tree is cleaned, and the
 # task still merges with no operator touch (HOK-3128).

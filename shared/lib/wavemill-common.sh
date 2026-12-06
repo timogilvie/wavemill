@@ -374,6 +374,55 @@ publish_stage_head() {
   return $rc
 }
 
+
+# ── Stage-exit settle step (HOK-3602) ────────────────────────────────────────
+# Every stage that can commit (coding, review, Ready remediation, conflict
+# resolution) calls this AFTER stage_agent_teardown and BEFORE
+# publish_stage_head. It reconciles the agent's git state with the last
+# published head: rebuilds a diverged amend/squash/rebase as a mill commit,
+# archives uncommitted leftovers on give-up/failure/refusal, and signals when
+# the agent should be relaunched once to commit staged leftovers.
+#
+# Usage: settle_stage_exit <wt_dir> <state_dir> <repo_dir> <issue> <slug> \
+#          <branch> <base_branch> <stage> <kind> <stage_outcome> <agent_adapter>
+#   stage: coding|review|ready|tend
+#   kind:  coding|review-fix|remediation|conflict|base-merge|rebase
+#   stage_outcome: success|give-up|failure|refusal
+#   agent_adapter: claude|codex|native
+# Sets:  SETTLE_OUTCOME  (settled|applied|archived|relaunch-agent|conflict|failed)
+#        SETTLE_REASON   (typed failure reason; "" on success)
+#        SETTLE_SHA      (publishable SHA for settled|applied; "" otherwise)
+#        SETTLE_ARCHIVE  (archive path for archived; "" otherwise)
+# Returns:  0 settled|applied|archived
+#           2 relaunch-agent
+#          10 conflict (flows to base-merge path)
+#           1 failed
+settle_stage_exit() {
+  local wt_dir="$1" state_dir="$2" repo_dir="$3" issue="$4" slug="$5" \
+        branch="$6" base_branch="$7" stage="$8" kind="$9" \
+        stage_outcome="${10}" agent_adapter="${11}"
+  local out rc=0
+  SETTLE_OUTCOME="" SETTLE_REASON="" SETTLE_SHA="" SETTLE_ARCHIVE=""
+  out=$(wavemill_run_tool "settle-stage-exit.ts" \
+    --worktree="$wt_dir" --state-dir="$state_dir" --repo-dir="$repo_dir" \
+    --issue="$issue" --slug="$slug" --branch="$branch" \
+    --base-branch="$base_branch" --stage="$stage" --kind="$kind" \
+    --stage-outcome="$stage_outcome" --agent-adapter="$agent_adapter" \
+    2>/dev/null) || rc=$?
+  if [[ -n "$out" ]]; then
+    out=$(printf '%s\n' "$out" | tail -n 1)
+    SETTLE_OUTCOME=$(printf '%s' "$out" | jq -r '.status // empty' 2>/dev/null || true)
+    SETTLE_REASON=$(printf '%s' "$out" | jq -r '.detail // empty' 2>/dev/null || true)
+    SETTLE_SHA=$(printf '%s' "$out" | jq -r '.publishableSha // empty' 2>/dev/null || true)
+    SETTLE_ARCHIVE=$(printf '%s' "$out" | jq -r '.archivePath // empty' 2>/dev/null || true)
+  fi
+  if (( rc != 0 )) && [[ -z "$SETTLE_OUTCOME" ]]; then
+    SETTLE_OUTCOME="failed"
+    SETTLE_REASON="settle-stage-exit exited $rc with no JSON output"
+  fi
+  return $rc
+}
+
 # ── The one task-PR opener (HOK-3463) ───────────────────────────────────────
 # At review exit the mill publishes the head and opens the task PR. Agents
 # never run `gh pr create`: the review stage result carries the title and

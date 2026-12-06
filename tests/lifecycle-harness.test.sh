@@ -32,10 +32,7 @@ set -euo pipefail
 #
 # End-to-end chains belong in the golden journeys (tests/journeys/), not here
 # (HOK-3228). Retired in favour of a journey: the plan → coding two-tick
-# handoff (happy-path, inputs-ready-before-approval) and the exited-agent
-# dirty-tree relaunch plus the committed-and-dirty hold
-# (dirty-tree-coding-complete; tests/coding-dirty-handoff.test.sh keeps the
-# exhaustion and live-agent hold branches).
+# handoff (happy-path, inputs-ready-before-approval).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -238,14 +235,7 @@ harness_extract_real_functions() {
     coding_compare_commit_counts \
     try_update_branch_from_base \
     write_coding_uncommitted_output_artifact \
-    coding_recovery_instruction_path \
-    coding_dirty_handoff_path_is_planned \
-    coding_dirty_handoff_quarantine_scratch \
-    coding_dirty_handoff_write_recovery_instruction \
-    coding_dirty_handoff_relaunch \
-    coding_dirty_handoff_terminalize \
     _challenge_side_for_issue \
-    guard_coding_complete_handoff \
     blocked_completion_validate_for_advance \
     archive_stale_coding_artifacts \
     coding_complete_marker_condition_valid \
@@ -2811,7 +2801,7 @@ test_completed_coding_pane_is_quarantined_best_effort() {
 
   tick="$(harness_run_tick "$repo" "$slug" "$issue" '
     CURRENT_PHASE="coding"
-    WAVEMILL_CODING_DIRTY_HANDOFF_GRACE_SECONDS=0
+    WAVEMILL_STAGE_SETTLE_GRACE_SECONDS=0
     _tmux_task_window_target() { printf "%s\\n" "@7"; }
     # HOK-3359: logs outside the repo under test — teardown now runs (and
     # kills the window) BEFORE the dirty-tree guard checks git status, so a
@@ -3197,7 +3187,7 @@ test_coding_complete_wins_over_capacity_prompt() {
   tick="$(harness_run_tick "$repo" "$slug" "$issue" '
     CURRENT_PHASE="coding"
     WAVEMILL_CAPACITY_STALL_SECONDS=0
-    WAVEMILL_CODING_DIRTY_HANDOFF_GRACE_SECONDS=0
+    WAVEMILL_STAGE_SETTLE_GRACE_SECONDS=0
     _tmux_task_window_target() { printf "%s\n" "@7"; }
     tmux() {
       if [[ "${1:-}" == "capture-pane" ]]; then

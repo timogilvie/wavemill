@@ -1,7 +1,7 @@
 /**
- * HOK-3361 incident replay (HOK-3370, REQ-F5): the three head scenarios that
- * each cost an operator touch, exercised deterministically against the
- * publication seam and the freshness primitive on real temp repositories.
+ * HOK-3361 incident replay (HOK-3370, REQ-F5): head scenarios that each cost
+ * an operator touch, exercised against the publication seam and the freshness
+ * primitive on real temp repositories.
  *
  * 1. Remediation commit never pushed — Ready re-checked the same red head 4×
  *    and exhausted. Now: the seam publishes it; zero operator touches.
@@ -12,6 +12,10 @@
  *    work". Now: the seam fast-forwards the published ancestor; the
  *    code-changing move stales review evidence so review re-runs through
  *    the stage path instead of parking.
+ * 4. HOK-3593: agent amended a published commit (rewrote history). The old
+ *    behaviour refused with remote-divergence and cost three relaunches +
+ *    an operator rebuild. Now: settleStageExit applies the net diff as a
+ *    mill commit on the published head; zero operator touches.
  *
  * Evidence: .wavemill/evals/artifacts/HOK-3361/incident-2026-10-31/ (incident
  * 042069c5ffdd…, linked in tests/fixtures/incident-replay/real/inspection_required.json).
@@ -26,7 +30,8 @@ import os from 'node:os';
 
 import { publishStageHead } from './branch-publication.ts';
 import { isEvidenceFresh } from './change-identity.ts';
-import { readHeadMoves, summarizeHeadMovesByStage } from './head-move-record.ts';
+import { readHeadMoves, summarizeHeadMovesByStage, appendHeadMove } from './head-move-record.ts';
+import { settleStageExit, type StageExitSettleInput } from './stage-exit-settle.ts';
 
 function git(cwd: string, args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -199,5 +204,70 @@ describe('HOK-3361 replay — touch #3: reviewer committed and did not push', ()
     assert.deepEqual(summary.map((s) => s.stage), ['review']);
     assert.deepEqual(summary[0].kinds, ['review-fix']);
     assert.equal(summary[0].commits, 1);
+  });
+});
+
+describe('HOK-3593 replay — touch #4: agent amended a published commit (rewrote history)', () => {
+  it('applies the net diff as a mill commit on the published head — zero operator touches', () => {
+    // protects: Ready agent ran `git commit --amend --no-edit` on the published
+    // head (464bf531), producing 183cd71a with the same parent. publishStageHead
+    // refused with remote-divergence; three relaunches consumed the budget and
+    // the operator rebuilt the same tree as a new commit by hand.
+    // Now: settleStageExit detects the divergence, applies the net diff via
+    // `git apply -3`, commits as the mill, and publishStageHead fast-forwards.
+    const f = createIncidentFixture();
+    // The published head is what origin has. Record it as a prior head-move,
+    // so settleStageExit knows what was previously published.
+    const publishedHead = f.redHead;
+    appendHeadMove(f.stateDir, {
+      issue: 'HOK-3361_c',
+      from: f.baseSha,
+      to: publishedHead,
+      stage: 'ready',
+      actor: 'mill',
+      kind: 'remediation',
+    });
+
+    // Agent amends the published commit (simulates `git commit --amend --no-edit`
+    // with an extra two-line change as in the actual incident).
+    writeFileSync(join(f.repoDir, 'config.json'), '{"amended":true}\n', 'utf-8');
+    git(f.repoDir, ['add', 'config.json']);
+    git(f.repoDir, ['commit', '--amend', '--no-edit']);
+    const amendedHead = git(f.repoDir, ['rev-parse', 'HEAD']);
+    assert.notEqual(amendedHead, publishedHead);
+    // The amended head is not an ancestor of the published head (diverged history).
+    assert.throws(() => git(f.repoDir, ['merge-base', '--is-ancestor', amendedHead, publishedHead]));
+
+    const settled = settleStageExit({
+      worktreeDir: f.repoDir,
+      repoDir: f.repoDir,
+      branch: 'task/hok-3361-c',
+      stateDir: f.stateDir,
+      issue: 'HOK-3361_c',
+      slug: 'hok-3361-c',
+      stage: 'ready',
+      kind: 'remediation',
+      stageOutcome: 'success',
+      agentAdapter: 'claude',
+    } satisfies StageExitSettleInput);
+    assert.ok(settled.status === 'applied' || settled.status === 'settled', `expected applied, got ${settled.status}`);
+
+    // publishStageHead can now fast-forward (mill commit is on top of published head).
+    const result = publishStageHead({
+      worktreeDir: f.repoDir,
+      branch: 'task/hok-3361-c',
+      stateDir: f.stateDir,
+      issue: 'HOK-3361_c',
+      stage: 'ready',
+      actor: 'mill',
+      kind: 'remediation',
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.ok && result.outcome, 'pushed');
+
+    // The mill commit carries the agent's change as a head-move row.
+    const rows = readHeadMoves(f.stateDir);
+    assert.ok(rows.length >= 1);
+    assert.equal(rows[rows.length - 1].actor, 'mill');
   });
 });

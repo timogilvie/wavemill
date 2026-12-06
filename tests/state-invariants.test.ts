@@ -650,10 +650,10 @@ test('I6 fires when a task record violates the A1 schema', () => {
 test('I7 fires for exhausted sentinel without companion', () => {
   const sentinel: RetrySentinelInfo = {
     taskId: 'HOK-8',
-    bucket: 'coding-dirty-handoff',
-    exhaustedPath: '/tmp/x/.retry-coding-dirty-handoff-exhausted',
+    bucket: 'stage-exit-leftover',
+    exhaustedPath: '/tmp/x/.retry-stage-exit-leftover-exhausted',
     exhaustedExists: true,
-    conditionPath: '/tmp/x/.retry-coding-dirty-handoff-exhausted-condition.json',
+    conditionPath: '/tmp/x/.retry-stage-exit-leftover-exhausted-condition.json',
     conditionExists: false,
   };
   const inputs = makeInputs({ retrySentinels: [sentinel] });
@@ -667,10 +667,10 @@ test('I7 fires for exhausted sentinel without companion', () => {
 test('I7 does not fire when companion exists', () => {
   const sentinel: RetrySentinelInfo = {
     taskId: 'HOK-9',
-    bucket: 'coding-dirty-handoff',
-    exhaustedPath: '/tmp/x/.retry-coding-dirty-handoff-exhausted',
+    bucket: 'stage-exit-leftover',
+    exhaustedPath: '/tmp/x/.retry-stage-exit-leftover-exhausted',
     exhaustedExists: true,
-    conditionPath: '/tmp/x/.retry-coding-dirty-handoff-exhausted-condition.json',
+    conditionPath: '/tmp/x/.retry-stage-exit-leftover-exhausted-condition.json',
     conditionExists: true,
   };
   const inputs = makeInputs({ retrySentinels: [sentinel] });

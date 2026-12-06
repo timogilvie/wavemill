@@ -47,7 +47,7 @@ test('generated Bash matcher agrees with the TypeScript corpus', () => {
       '.wavemill/task-size-estimates.jsonl', './.wavemill/task-size-estimates.jsonl', '.wavemill/audits/report.json', '.wavemill/audits/deep/report.json',
       '.wavemill/evals/prompt-registry.jsonl', '.wavemill/evals/other.jsonl', '.wavemill/ledger.sqlite-wal', '.wavemill/cache/a/b', '.wavemill/context/task.md', '.wavemill/unknown',
       'features/a/.coding-complete', 'features/a/.review-result.json', 'features/a/plan.md', 'features/a/subdir/.env', 'features/a/subdir/plan.md', 'features/a/file.txt',
-      'prompt-registry.jsonl', '.claude/settings.local.json', '.wavemill-config.local.json', 'src/app.ts', 'features/a/.stale-artifacts/x', 'features/a/.retry-coding-dirty-handoff-1',
+      'prompt-registry.jsonl', '.claude/settings.local.json', '.wavemill-config.local.json', 'src/app.ts', 'features/a/.stale-artifacts/x', 'features/a/.retry-stage-exit-leftover-1',
       'features/a/.fork-snapshot/JRN-5_c/plan.md', 'features/a/sub/.hidden/notes.md', 'features/a/sub/.stale-artifacts/x', 'src/foo/plan.md', '?? features/a/.fork-snapshot/JRN-5_c/.plan-approved',
       'M  .wavemill/task-size-estimates.jsonl', ' M .wavemill/task-size-estimates.jsonl', '?? .wavemill/task-size-estimates.jsonl', '!! .wavemill/evals/prompt-registry.jsonl',
       '?? ./ .wavemill/task-size-estimates.jsonl', 'R  old.ts -> .wavemill/task-size-estimates.jsonl', '?? src/quoted name.ts', '?? features/a/subdir/.env', '?? features/a/.coding-complete',

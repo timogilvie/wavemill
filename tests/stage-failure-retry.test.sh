@@ -283,7 +283,7 @@ rc=0; _maybe_retry_failed_stage_now T-1 "$fd" coding win-o || rc=$?
 [[ "$rc" -eq 1 && ! -s "$PHASE_LOG" ]] \
   && pass "agentless failed result (monitor terminalization) is not retried" || fail "monitor terminalization retried"
 write_stage_result "$fd" coding failed native kimi-k2 "$unknown_detail"
-bounded_retry_mark_exhausted "$fd" coding-dirty-handoff "dirty handoff exhausted" || true
+bounded_retry_mark_exhausted "$fd" stage-exit-leftover "stage exit leftover exhausted" || true
 rc=0; _maybe_retry_failed_stage_now T-1 "$fd" coding win-o || rc=$?
 [[ "$rc" -eq 1 && ! -s "$PHASE_LOG" ]] \
   && pass "a stage whose own bucket is exhausted is not retried again" || fail "owned bucket retried"

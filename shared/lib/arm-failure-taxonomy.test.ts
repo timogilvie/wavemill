@@ -219,13 +219,7 @@ test('HOK-3531: coding-stopped-incomplete is unconditionally a model fault', () 
   );
 });
 
-test('classifies the HOK-3128 dirty-handoff and sibling-stalled kinds', () => {
-  // The model finished coding but left its own output uncommitted and did not
-  // repair it when relaunched: completion-protocol failure, model quality.
-  assert.equal(parseAbortFailureKind('terminal_stage_failure:coding-dirty-handoff'), 'coding-dirty-handoff');
-  assert.equal(classifyArmFault({ failureKind: 'coding-dirty-handoff' }), 'model-fault');
-  assert.equal(isModelQualitySignal(classifyArmFault({ failureKind: 'coding-dirty-handoff' })), true);
-
+test('classifies the sibling-stalled kind (HOK-3128 dirty-handoff removed by HOK-3602)', () => {
   // The mill lost track of a no-PR arm; never proof of model quality.
   assert.equal(parseAbortFailureKind('terminal_stage_failure:sibling-stalled'), 'sibling-stalled');
   assert.equal(classifyArmFault({ failureKind: 'sibling-stalled' }), 'harness-fault');

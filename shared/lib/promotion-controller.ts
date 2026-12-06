@@ -1,4 +1,5 @@
 import { writeFileSync } from 'fs';
+import { basename } from 'node:path';
 import { confirm } from './cli-prompt.ts';
 import { getIntegrationConfig, getPromotionConfig } from './config.ts';
 import { detectSurvivingChangeWarnings, type CrossPrRevertFinding } from './cross-pr-revert-detector.ts';
@@ -7,6 +8,7 @@ import { errorMessage } from './error-utils.ts';
 import { escapeShellArg, execShellCommand } from './shell-utils.ts';
 import { publishStageHead } from './branch-publication.ts';
 import type { HeadMoveKind, HeadMoveStage } from './head-move-record.ts';
+import { readTaskDirtyPaths } from './worktree-dirty-status.ts';
 import {
   defaultHealthChecker,
   waitForChecks,
@@ -1054,11 +1056,11 @@ export function updateBranchWithBase(
   headMoveContext?: BranchBaseUpdateHeadMoveContext,
   options?: BranchBaseUpdateOptions,
 ): BranchBaseUpdateResult {
-  const dirtyState = String(shellRunner(
-    'git status --porcelain --untracked-files=no',
-    { encoding: 'utf-8', cwd: repoDir },
-  )).trim();
-  if (dirtyState) {
+  // HOK-3602: use the shared dirty-paths reader so mill-owned runtime files
+  // (prompt-registry, observer findings) are not flagged as blockers.
+  const slug = headMoveContext?.stateDir ? basename(headMoveContext.stateDir) : '';
+  const dirty = readTaskDirtyPaths({ worktree: repoDir, slug });
+  if (dirty.state === 'unreadable' || dirty.paths.length > 0) {
     return {
       status: 'dirty-worktree',
       detail: `refusing to update ${branch} because the worktree has uncommitted changes`,
@@ -1214,6 +1216,7 @@ export function updateBranchWithBase(
   // HOK-3370: a task-branch head move publishes through the one seam so the
   // move is recorded (`head-move/v1`, kind base-merge).
   if (headMoveContext) {
+    // allow-stage-exit-settle: base-merge / promotion is a mill-driven rebase, not a stage exit.
     const published = publishStageHead({
       worktreeDir: repoDir,
       branch,

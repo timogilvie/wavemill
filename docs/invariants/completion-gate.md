@@ -4,7 +4,7 @@
 
 Native coding has one completion decision. `.coding-complete` is written only through `executeWholeFileWrite` in `shared/lib/native-agent/tools/mutation-tools.ts`, which calls `evaluateCodingCompletionGate` (`shared/lib/native-agent/completion-gate.ts`) with the task's dirty paths before the marker lands. Never add a second `create_marker` / `write_artifact` tool, and never write the marker on a path that skips the gate.
 
-Which dirty path the coder may commit or discard is decided by one authority, the intended-file tracker (`tools/intended-files.ts`): `git_add`, `git_commit` and `discard_owned_path` consult it. The dirty-handoff recovery guard narrows the tool menu only. It never parses a path list or a command argv of its own.
+Which dirty path the coder may commit or discard is decided by one authority, the intended-file tracker (`shared/lib/native-agent/tools/intended-files.ts`): `git_add`, `git_commit` and `discard_owned_path` consult it.
 
 ## Why
 

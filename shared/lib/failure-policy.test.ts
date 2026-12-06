@@ -100,7 +100,6 @@ for (const code of [
   'tool-use-unsupported',
   'varied_model_unresolvable',
   'operator-gate',
-  'coding-dirty-handoff',
   'task-budget-exhausted',
 ]) {
   test(`terminal:${code}`, () => {

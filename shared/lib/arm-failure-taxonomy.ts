@@ -37,9 +37,6 @@ export type ArmFailureKind =
   | 'policy-denied'
   | 'cancelled'
   | 'native-unclassified'
-  // HOK-3128: the coding agent wrote `.coding-complete` but exited leaving
-  // uncommitted output, and the bounded dirty-handoff relaunch was exhausted.
-  | 'coding-dirty-handoff'
   // HOK-3128: a tracked no-PR arm showed no agent progress past the stall
   // grace, so the tend gate / resolver retired it to release its sibling.
   | 'sibling-stalled'
@@ -319,11 +316,6 @@ export function classifyArmFault(input: {
     // HOK-3358: harness-agnostic (was `native-completion-protocol`).
     case 'completion-protocol':
       return 'model-fault';
-    // HOK-3128: the model finished coding but left its own output uncommitted
-    // and did not repair it when relaunched with a targeted instruction — the
-    // same completion-protocol failure, detected by the monitor instead.
-    case 'coding-dirty-handoff':
-      return 'model-fault';
     // HOK-3492: the task's one recorded spend budget was exhausted by the
     // model-driven work across its owned sessions. The authoritative fault
     // class for a cost-kind budget fact still comes from
@@ -337,8 +329,7 @@ export function classifyArmFault(input: {
     case 'sibling-stalled':
       return 'harness-fault';
     // HOK-3147: the arm's PR stayed red after Ready remediation and rechecks
-    // were exhausted — the model's own output failed CI, the same precedent
-    // as `coding-dirty-handoff`.
+    // were exhausted — the model's own output failed CI.
     case 'ready-exhausted':
       return 'model-fault';
     // HOK-3147: Ready's checks passed (or no typed red-check cause exists) but

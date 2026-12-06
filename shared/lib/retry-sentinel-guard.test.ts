@@ -43,7 +43,7 @@ describe('retry-sentinel guard — forbidden shapes', () => {
 describe('retry-sentinel guard — clean shapes', () => {
   it('ignores the helper API, unrelated dotfiles, and prose', () => {
     const source = [
-      'bounded_retry_increment "$state_dir" "coding-dirty-handoff"',
+      'bounded_retry_increment "$state_dir" "stage-exit-leftover"',
       'if bounded_retry_is_exhausted "$state_dir" "$bucket"; then',
       'cat "$state_dir/.retry-policy.json"',
       'max_attempts=3',
