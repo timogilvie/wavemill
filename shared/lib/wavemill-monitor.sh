@@ -9313,10 +9313,23 @@ handle_review_capacity_stop() {
 # Usage: resolve_phase <feature_dir>
 # Returns: prints one of: planning, coding, review, ready, aborted, awaiting_user, unknown
 coding_launch_after_review_refusal() {
-  local feature_dir="$1" coding_started review_finished
-  coding_started="$(jq -r '.startedAt // empty' "$feature_dir/.coding-result.json" 2>/dev/null || true)"
+  local feature_dir="$1" coding_launched_at review_finished coding_epoch review_epoch
   review_finished="$(jq -r '.finishedAt // empty' "$feature_dir/.review-result.json" 2>/dev/null || true)"
-  [[ -n "$coding_started" && -n "$review_finished" && "$coding_started" > "$review_finished" ]]
+  coding_launched_at="$(read_latest_coding_launch_at "$feature_dir" 2>/dev/null || true)"
+  coding_epoch="$(wavemill_iso8601_to_epoch "$coding_launched_at" 2>/dev/null || true)"
+  review_epoch="$(wavemill_iso8601_to_epoch "$review_finished" 2>/dev/null || true)"
+  [[ "$coding_epoch" =~ ^[0-9]+$ && "$review_epoch" =~ ^[0-9]+$ ]] \
+    && (( coding_epoch > review_epoch ))
+}
+
+read_latest_coding_launch_at() {
+  local feature_dir="$1"
+  (cd "$REPO_DIR" && node --import tsx --input-type=module - "$feature_dir" <<'TS'
+import { readLatestStageLaunch } from './shared/lib/session-ownership.ts';
+const [stateDir] = process.argv.slice(2);
+console.log(readLatestStageLaunch(stateDir, 'coding')?.launchedAt ?? '');
+TS
+  )
 }
 
 review_result_head_matches_current_head() {

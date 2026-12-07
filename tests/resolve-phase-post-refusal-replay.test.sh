@@ -5,6 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 MONITOR_SCRIPT_FILE="$REPO_DIR/shared/lib/wavemill-monitor.sh"
 source "$REPO_DIR/shared/lib/wavemill-common.sh"
+source "$REPO_DIR/shared/lib/session-ownership.sh"
 
 extract_function() {
   awk -v name="$1" '
@@ -13,7 +14,7 @@ extract_function() {
     capture { print; depth+=delta(); if (depth==0) exit }
   ' "$MONITOR_SCRIPT_FILE"
 }
-for fn in read_stage_status check_stage_complete check_stage_awaiting_user check_stage_aborted review_result_has_final_evidence blocked_completion_commit_matches_head coding_complete_marker_condition_valid coding_launch_after_review_refusal review_result_head_matches_current_head _persist_phase resolve_phase; do
+for fn in read_stage_status check_stage_complete check_stage_awaiting_user check_stage_aborted review_result_has_final_evidence blocked_completion_commit_matches_head coding_complete_marker_condition_valid coding_launch_after_review_refusal read_latest_coding_launch_at review_result_head_matches_current_head _persist_phase resolve_phase; do
   eval "$(extract_function "$fn")"
 done
 
@@ -47,6 +48,7 @@ jq -n --arg launchedAt "2026-12-03T22:03:00-05:00" \
 jq -n '{stage:"coding",confidence:"high"}' > "$fd/.coding-complete"
 jq -n --arg launchedAt "2026-12-03T22:04:19-05:00" \
   '{stage:"coding",status:"running",startedAt:$launchedAt,launch:{startedAt:$launchedAt,recovery:true}}' > "$fd/.coding-result.json"
+session_ownership_append "$fd" "replay-coding-launch" codex coding gpt-6-luna "" "$wt"
 [[ "$(resolve_phase "$fd")" == coding ]] || { echo 'expected active remediation phase coding' >&2; exit 1; }
 rm "$fd/.coding-complete"
 printf 'remediation commit\n' >> "$wt/file"
