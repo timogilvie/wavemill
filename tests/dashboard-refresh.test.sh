@@ -5,6 +5,11 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
+# HOK-3607: every `bash -c` below sources wavemill-status.sh and some call
+# render_dashboard. Export the skip flag once so none of those subshells
+# schedules a detached wavemill-reliability-refresh.sh that outlives the test.
+export WAVEMILL_SKIP_RELIABILITY_METRIC=1
+
 PASS=0
 FAIL=0
 

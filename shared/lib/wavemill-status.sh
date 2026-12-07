@@ -2125,10 +2125,12 @@ _reliability_fmt_rate() {
 }
 
 # HOK-3177: trigger a background refresh of the reliability cache at most
-# once per WAVEMILL_RELIABILITY_REFRESH_SECONDS (default 300). Throttled on the
-# shell's own SECONDS counter rather than `date`/`stat`, so a render never
-# consumes clock reads that other dashboard timers (tip refresh) depend on. The
-# refresher flock-guards concurrent runs and writes atomically.
+# once per WAVEMILL_RELIABILITY_REFRESH_SECONDS (default 300). A fast per-shell
+# `SECONDS` check runs first so a long-lived dashboard needs no `date`/`stat`
+# per frame; a cross-shell stamp file (HOK-3607) then guards concurrent spawns
+# from independent render subshells — otherwise each new subshell starts with
+# SECONDS=0 and spawns another detached refresh. The refresher flock-guards
+# concurrent runs and writes atomically.
 _RELIABILITY_LAST_REFRESH_AT=""
 reliability_schedule_refresh() {
   [[ "${WAVEMILL_SKIP_RELIABILITY_METRIC:-0}" != "1" ]] || return 0
@@ -2141,7 +2143,22 @@ reliability_schedule_refresh() {
     && (( SECONDS - _RELIABILITY_LAST_REFRESH_AT < max_age )); then
     return 0
   fi
+  # HOK-3607: cross-shell stamp guards concurrent spawns from independent
+  # subshells (e.g. test render invocations that each start SECONDS at 0).
+  # The stamp mtime is written synchronously before the refresh spawns so a
+  # second subshell reaching this check sees a recent stamp and returns early.
+  local stamp_file="/tmp/wavemill-${SESSION:-}-reliability-refresh.stamp"
+  local stamp_mtime=0 now
+  now=$(date +%s 2>/dev/null || printf '%s' "$SECONDS")
+  if [[ -e "$stamp_file" ]]; then
+    stamp_mtime=$(stat -f %m "$stamp_file" 2>/dev/null || stat -c %Y "$stamp_file" 2>/dev/null || echo 0)
+  fi
+  if (( now - stamp_mtime < max_age )); then
+    _RELIABILITY_LAST_REFRESH_AT=$SECONDS
+    return 0
+  fi
   _RELIABILITY_LAST_REFRESH_AT=$SECONDS
+  touch "$stamp_file" 2>/dev/null || true
   # HOK-3245: pass the repo env through unresolved — the refresher falls back
   # to the session repo cache before REPO_DIR/$PWD.
   (

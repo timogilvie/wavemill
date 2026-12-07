@@ -149,6 +149,11 @@ EOF
   export LINEAR_API_KEY="fake-linear-key"
   export NODE_OPTIONS="--import=$FAKES_DIR/linear-fetch-preload.mjs${NODE_OPTIONS:+ $NODE_OPTIONS}"
   export PATH="$FAKES_DIR/bin:$PATH"
+  # HOK-3607: never spawn a real reliability refresh from a test world. The
+  # refresh is throttled only by the shell's own SECONDS counter, so every
+  # new render subshell starts from zero and would double-background a
+  # `report-reliability.ts --since 14d` process that outlives the test.
+  export WAVEMILL_SKIP_RELIABILITY_METRIC=1
   unset TMUX TMUX_PANE GH_TOKEN GITHUB_TOKEN 2>/dev/null || true
 }
 
