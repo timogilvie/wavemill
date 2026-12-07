@@ -9339,22 +9339,16 @@ coding_launch_after_review_refusal() {
   [[ "$coding_fraction" > "$review_fraction" ]]
 }
 
-review_result_head_matches_current_head() {
-  local feature_dir="$1" worktree reviewed_head current_head
-  worktree="${feature_dir%/features/*}"
-  [[ -n "$worktree" && "$worktree" != "$feature_dir" && -d "$worktree" ]] || return 1
-  reviewed_head="$(jq -r '.artifacts.reviewHeadSha // empty' "$feature_dir/.review-result.json" 2>/dev/null || true)"
-  current_head="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)"
-  [[ -n "$reviewed_head" && -n "$current_head" && "$reviewed_head" == "$current_head" ]]
-}
-
 review_result_head_is_stale() {
-  local feature_dir="$1" worktree reviewed_head current_head
+  local feature_dir="$1" worktree reviewed_head current_head issue base_branch
   worktree="${feature_dir%/features/*}"
   [[ -n "$worktree" && "$worktree" != "$feature_dir" && -d "$worktree" ]] || return 1
   reviewed_head="$(jq -r '.artifacts.reviewHeadSha // empty' "$feature_dir/.review-result.json" 2>/dev/null || true)"
   current_head="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)"
-  [[ -n "$reviewed_head" && -n "$current_head" && "$reviewed_head" != "$current_head" ]]
+  [[ -n "$reviewed_head" && -n "$current_head" ]] || return 1
+  issue="$(basename "$feature_dir")"
+  base_branch="$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-auto/integration}")"
+  ! change_identity_fresh "$worktree" "$reviewed_head" "$current_head" "origin/$base_branch"
 }
 
 resolve_phase() {
