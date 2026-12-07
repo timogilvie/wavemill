@@ -9382,6 +9382,14 @@ resolve_phase() {
     return 0
   fi
 
+  # A live review owns the phase while its verdict is pending. This is stage
+  # progress, not a decision from the presence or outcome of a review result.
+  if stage_result_is_in_progress "$feature_dir" "review"; then
+    _persist_phase "$feature_dir" "review"
+    echo "review"
+    return 0
+  fi
+
   # Review
   if check_stage_complete "$feature_dir" "review" && review_result_has_final_evidence "$feature_dir"; then
     _persist_phase "$feature_dir" "ready"

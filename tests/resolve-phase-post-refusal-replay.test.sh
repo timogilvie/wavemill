@@ -65,6 +65,13 @@ git -C "$wt" add .
 git -C "$wt" commit -qm "refused head $refused_head_prefix"
 head="$(git -C "$wt" rev-parse HEAD)"
 fd="$wt/features/replay"
+mkdir -p "$fd"
+# An active review remains the current phase even when coding is not complete.
+jq -n '{stage:"review",status:"running",finishedAt:null}' > "$fd/.review-result.json"
+jq -n '{stage:"coding",status:"running",finishedAt:null}' > "$fd/.coding-result.json"
+[[ "$(resolve_phase "$fd")" == review ]] || { echo 'expected running review to remain the active phase' >&2; exit 1; }
+jq -n --arg head "$(git -C "$wt" rev-parse HEAD)" --arg refusedAt "$refused_at" \
+  '{stage:"review",status:"failed",finishedAt:$refusedAt,artifacts:{type:"review",reviewHeadSha:$head,exitCode:1,verdict:"not_ready",iterations:1,blockerCount:1,refusedAt:$refusedAt}}' > "$fd/.review-result.json"
 jq -n --arg head "$head" --arg refusedAt "$refused_at" \
   '{stage:"review",status:"failed",finishedAt:$refusedAt,artifacts:{type:"review",reviewHeadSha:$head,exitCode:1,verdict:"not_ready",iterations:1,blockerCount:1,refusedAt:$refusedAt}}' > "$fd/.review-result.json"
 jq -n --arg launchedAt "2026-12-03T22:03:00-05:00" \
