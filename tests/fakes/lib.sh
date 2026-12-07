@@ -298,7 +298,20 @@ fakes_teardown_world() {
     rm -f "$sock"
   fi
   if [[ "${JOURNEY_KEEP_TMP:-0}" != "1" && -n "$world" && -d "$world" ]]; then
-    rm -rf "$world"
+    # Shells reparented by the tmux kill-server above take a moment to finish
+    # their own exit traps (zsh writes .zsh_history, bash writes .bash_history,
+    # npm/tsx flush cache writes under $HOME). A race here used to leak files
+    # under world/home that rm -rf could not rmdir; retry a few times, and
+    # KILL anything still rooted in the world between passes (HOK-3607).
+    local attempt
+    for attempt in 1 2 3; do
+      rm -rf "$world" 2>/dev/null && break
+      pkill -KILL -f -- "$world/" 2>/dev/null || true
+      sleep 0.2
+    done
+    # Last-pass failures surface through stderr so run-journeys.sh's hygiene
+    # check still reports anything left behind.
+    [[ -d "$world" ]] && rm -rf "$world"
   fi
   rm -f "$record"
 }
