@@ -9313,11 +9313,16 @@ handle_review_capacity_stop() {
 # Usage: resolve_phase <feature_dir>
 # Returns: prints one of: planning, coding, review, ready, aborted, awaiting_user, unknown
 coding_launch_after_review_refusal() {
-  local feature_dir="$1" coding_launched_at review_finished coding_epoch review_epoch
+  local feature_dir="$1" coding_launched_at review_finished coding_epoch review_epoch worktree issue disposition
   review_finished="$(jq -r '.finishedAt // empty' "$feature_dir/.review-result.json" 2>/dev/null || true)"
-  coding_launched_at="$(read_latest_coding_launch_at "$feature_dir" 2>/dev/null || true)"
+  worktree="${feature_dir%/features/*}"
+  issue="$(basename "$feature_dir")"
+  disposition="$(stage_agent_disposition "$issue" "$feature_dir" "$worktree" "$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)" coding 2>/dev/null || true)"
+  coding_launched_at="$(jq -r '.launch.launchedAt // empty' <<<"$disposition" 2>/dev/null || true)"
   coding_epoch="$(wavemill_iso8601_to_epoch "$coding_launched_at" 2>/dev/null || true)"
   review_epoch="$(wavemill_iso8601_to_epoch "$review_finished" 2>/dev/null || true)"
+  [[ "$coding_epoch" =~ ^[0-9]+$ ]] || coding_epoch="$(node -e 'const n=Date.parse(process.argv[1]); if(Number.isFinite(n)) process.stdout.write(String(Math.floor(n/1000)) )' "$coding_launched_at" 2>/dev/null || true)"
+  [[ "$review_epoch" =~ ^[0-9]+$ ]] || review_epoch="$(node -e 'const n=Date.parse(process.argv[1]); if(Number.isFinite(n)) process.stdout.write(String(Math.floor(n/1000)) )' "$review_finished" 2>/dev/null || true)"
   [[ "$coding_epoch" =~ ^[0-9]+$ && "$review_epoch" =~ ^[0-9]+$ ]] || return 1
   (( coding_epoch > review_epoch )) && return 0
   (( coding_epoch < review_epoch )) && return 1
@@ -9329,13 +9334,6 @@ coding_launch_after_review_refusal() {
   printf -v coding_fraction '%-9s' "$coding_fraction"; coding_fraction="${coding_fraction// /0}"
   printf -v review_fraction '%-9s' "$review_fraction"; review_fraction="${review_fraction// /0}"
   [[ "$coding_fraction" > "$review_fraction" ]]
-}
-
-read_latest_coding_launch_at() {
-  local feature_dir="$1" ownership_file="$1/.session-ownership.jsonl"
-  [[ -f "$ownership_file" ]] || return 0
-  jq -sr '[.[] | select(.type == "launch" and .stage == "coding" and (.launchedAt | type == "string"))] | last | .launchedAt // empty' \
-    "$ownership_file" 2>/dev/null || true
 }
 
 review_result_head_matches_current_head() {
@@ -9381,6 +9379,13 @@ resolve_phase() {
 
   # Coding
   if check_stage_complete "$feature_dir" "coding"; then
+    if review_result_has_final_evidence "$feature_dir" \
+      && ! review_result_head_matches_current_head "$feature_dir" \
+      && ! coding_complete_marker_condition_valid "$feature_dir"; then
+      _persist_phase "$feature_dir" "coding"
+      echo "coding"
+      return 0
+    fi
     if coding_complete_marker_condition_valid "$feature_dir" \
       && ! review_result_head_matches_current_head "$feature_dir"; then
       _persist_phase "$feature_dir" "review"
