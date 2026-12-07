@@ -15,4 +15,8 @@ if [[ "$relaunch_count" -gt 0 ]]; then
   printf '%s remediation-commit issue=%s tick=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$finish_tick" >> "$FAKE_AGENT_LOG"
 fi
 default_coding
-printf '%s coding-complete issue=%s head=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$(git rev-parse HEAD)" >> "$FAKE_AGENT_LOG"
+head="$(git rev-parse HEAD)"
+jq -n --arg head "$head" \
+  '{schemaVersion:1,stage:"coding",confidence:"high",commit:$head,condition:{head:$head,expiresOn:["head"]}}' \
+  > "$FEATURE_DIR/.coding-complete"
+printf '%s coding-complete issue=%s head=%s condition-head=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$head" "$head" >> "$FAKE_AGENT_LOG"
