@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "hok3517_post_refusal_phase",
+  "incident": {
+    "category": "review_refusal_relaunched_coder_interrupted",
+    "rootCauseClass": "phase_derived_from_review_result_status",
+    "severity": "high",
+    "confidence": "high",
+    "summary": "A refused review result selected review again and interrupted the remediation coder before it could change the head.",
+    "metadata": {
+      "observedOn": "2026-12-03",
+      "refusedHeadPrefix": "a814ea83",
+      "reviewRefusedAt": "2026-12-03T22:03:48-05:00",
+      "coderLaunchedAt": "2026-12-03T22:04:19-05:00",
+      "coderInterruptedAt": "2026-12-03T22:04:58-05:00",
+      "taskId": "HOK-3517"
+    }
+  }
+}

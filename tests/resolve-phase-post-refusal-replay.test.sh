@@ -17,6 +17,9 @@ for fn in read_stage_status check_stage_complete check_stage_awaiting_user check
   eval "$(extract_function "$fn")"
 done
 
+fixture="$REPO_DIR/tests/fixtures/incident-replay/real/hok3517-post-refusal-phase/incident.json"
+jq -e '.incident.metadata.refusedHeadPrefix == "a814ea83" and .incident.metadata.coderLaunchedAt == "2026-12-03T22:04:19-05:00"' "$fixture" >/dev/null
+
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 wt="$tmp/worktree"

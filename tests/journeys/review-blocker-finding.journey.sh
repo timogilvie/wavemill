@@ -39,6 +39,14 @@ journey_set_tick_budget 60
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 review_launches() { local n; n="$(grep -c "review-launch issue=$ISSUE " "$FAKE_AGENT_LOG" 2>/dev/null)" || true; [[ "${n:-0}" -ge "$1" ]]; }
 
+remediation_tick_spans() {
+  awk -v issue="$ISSUE" '
+    $0 ~ "remediation-start issue=" issue " " { start=$NF; sub("tick=", "", start); waiting=1; next }
+    waiting && $0 ~ "remediation-commit issue=" issue " " { finish=$NF; sub("tick=", "", finish); if (finish-start < 3) exit 1; count++; waiting=0 }
+    END { if (count != 2 || waiting) exit 1 }
+  ' "$FAKE_AGENT_LOG"
+}
+
 remediation_heads_match_reviews() {
   local -a coding_heads=() review_heads=()
   local head
@@ -86,6 +94,8 @@ journey_assert "both refusals relaunched coding (two remediation launches)" \
   test "$(journey_agent_launch_count "$ISSUE" coding)" = "3"
 journey_assert "both remediation coders committed and the next review judged each new head" \
   remediation_heads_match_reviews
+journey_assert "each remediation coder survived at least three monitor passes" \
+  remediation_tick_spans
 journey_assert "both remediation coders' prompts named the recorded blocker" \
   remediation_prompts_name_blocker "$FAKE_AGENT_LOG"
 # The oracle itself refuses a remediation prompt that names no blocker or a

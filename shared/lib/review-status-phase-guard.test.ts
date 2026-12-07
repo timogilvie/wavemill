@@ -14,6 +14,13 @@ describe('post-refusal phase guard', () => {
     const source = ['if [[ "$review_status" == "running" ]]; then', 'if [[ "$review_status" == "completed" ]]; then', 'if [[ "$review_status" == "aborted" ]]; then'].join('\n');
     assert.deepEqual(checkGuardSource(REVIEW_STATUS_PHASE_GUARD, 'shared/lib/wavemill-monitor.sh', source), []);
   });
+  it('rejects a failed review status selecting review', () => {
+    assert.equal(checkGuardSource(
+      REVIEW_STATUS_PHASE_GUARD,
+      'shared/lib/wavemill-monitor.sh',
+      'resolve_phase() {\n if [[ "$review_status" == "failed" ]]; then echo review; fi\n}\n',
+    ).length, 1);
+  });
   it('passes at HEAD', () => {
     const result = runSourceGuard(REVIEW_STATUS_PHASE_GUARD, root);
     assert.deepEqual(result.findings, [], formatGuardResult(REVIEW_STATUS_PHASE_GUARD, result));

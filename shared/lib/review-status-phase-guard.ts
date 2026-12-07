@@ -22,5 +22,26 @@ export const REVIEW_STATUS_PHASE_GUARD: GuardSpec = {
       re: /(?:reviewResult|review_result)\??\.status\s*\?\s*['"]review['"]/i,
     },
   ],
+  structuralChecks: [{
+    name: 'resolve-phase-review-status',
+    description: 'resolve_phase cannot derive the phase from a review status field',
+    paths: ['shared/lib/wavemill-monitor.sh', 'tests/stage-state.test.sh'],
+    find(sourceText) {
+      const match = sourceText.match(/(?:^|\n)resolve_phase\(\)\s*\{/);
+      if (!match || match.index === undefined) return [];
+      const start = match.index + match[0].length;
+      let depth = 1;
+      let end = start;
+      for (; end < sourceText.length && depth > 0; end++) {
+        if (sourceText[end] === '{') depth++;
+        else if (sourceText[end] === '}') depth--;
+      }
+      const body = sourceText.slice(start, end);
+      const statusRead = /(?:review_status|review_result_status|\.review-result\.json)/i.exec(body);
+      if (!statusRead) return [];
+      const prefix = sourceText.slice(0, start + statusRead.index);
+      return [{ line: prefix.split('\n').length, detail: 'review status read inside resolve_phase' }];
+    },
+  }],
   remediation: ['resolve_phase is the single phase decision.', 'A refused verdict remains evidence; compare its reviewed head with the current head.'],
 };

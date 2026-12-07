@@ -67,7 +67,7 @@ This is a one-shot statement, not a running commentary.
 - [ ] `bash tests/run-related.sh` passes
 - [ ] Linting passes
 - [ ] No regressions in existing functionality
-- [ ] Completion marker created at {{FEATURE_DIR}}/.coding-complete, containing valid JSON with `"stage":"coding"` and `"confidence":"high|medium|low"`
+- [ ] Completion marker created at {{FEATURE_DIR}}/.coding-complete, containing valid JSON with `"stage":"coding"`, `"confidence":"high|medium|low"`, and `"commit"` equal to current HEAD
 
 ### Mill-Core Definition of Done (Golden Journeys)
 

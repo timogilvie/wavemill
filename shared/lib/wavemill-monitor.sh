@@ -7018,6 +7018,10 @@ write_coding_complete_marker() {
   marker_path="$feature_dir/.coding-complete"
   worktree="${feature_dir%/features/*}"
   commit="$(blocked_completion_current_head "$worktree")"
+  if [[ -z "$commit" ]]; then
+    log_warn "Cannot write .coding-complete: unable to resolve HEAD in $worktree"
+    return 1
+  fi
   timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
   tmp="$(mktemp "$marker_path.tmp.XXXXXX" 2>/dev/null)" || return 1
   if ! jq -n \
@@ -7220,7 +7224,7 @@ blocked_completion_validate_for_advance() {
 }
 
 archive_stale_coding_artifacts() {
-  local issue="$1" feature_dir="$2"
+  local issue="$1" feature_dir="$2" force_completion_archive="${3:-false}"
   local candidates=(
     ".coding-complete"
     ".coding-blocked-completion.json"
@@ -7251,7 +7255,7 @@ archive_stale_coding_artifacts() {
     # benefit from this defense-in-depth. In practice the dirty-handoff
     # callsite only runs when the tree is dirty, so the preservation
     # branch cannot fire there.
-    if [[ "$name" == ".coding-complete" ]] \
+    if [[ "$name" == ".coding-complete" && "$force_completion_archive" != "true" ]] \
       && coding_complete_marker_condition_valid "$feature_dir"; then
       preserved=1
       continue
@@ -9906,7 +9910,7 @@ _prepare_recovery_phase_launch() {
 
   # Every coding recovery consumes the prior attempt's handoff artifacts.
   # Durable mutation provenance is deliberately outside that archive set.
-  [[ "$phase" != coding ]] || archive_stale_coding_artifacts "$issue" "$feature_dir"
+  [[ "$phase" != coding ]] || archive_stale_coding_artifacts "$issue" "$feature_dir" true
 
   if [[ "$result_write_mode" != "defer-result" ]]; then
     if [[ -f "$feature_dir/.${phase}-result.json" ]]; then
