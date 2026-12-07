@@ -10,12 +10,6 @@ export const REVIEW_STATUS_PHASE_GUARD: GuardSpec = {
   invariantPaths: ['shared/lib/review-status-phase-guard.ts', 'docs/invariants/post-refusal-phase.md'],
   patterns: [
     {
-      name: 'review-status-truthiness',
-      description: 'a bare non-empty review status cannot select the phase; compare the judged head and active stage',
-      lang: 'sh',
-      re: /\[\[\s*-n\s+["']\$\{?\w*review\w*status\w*\}?['"]\s*\]\]/i,
-    },
-    {
       name: 'review-result-status-ternary',
       description: 'review-result status truthiness cannot select the phase',
       lang: 'ts',
@@ -44,6 +38,21 @@ export const REVIEW_STATUS_PHASE_GUARD: GuardSpec = {
       }
       if (!body.includes('review_result_head_matches_current_head') || !body.includes('coding_launch_after_review_refusal')) {
         return [{ line: sourceText.slice(0, start).split('\n').length, detail: 'phase decision must compare the reviewed head with current HEAD' }];
+      }
+      return [];
+    },
+  }, {
+    name: 'review-status-phase-outside-resolver',
+    description: 'no source file may select the review phase from a review status comparison',
+    find(sourceText) {
+      const lines = sourceText.split('\n');
+      for (let index = 0; index < lines.length; index++) {
+        if (!/\b\w*review\w*status\w*\b/i.test(lines[index])) continue;
+        if (!/(?:==|===|!=|=|\btest\b|\-n\s+|if\s*\()/.test(lines[index])) continue;
+        const branch = lines.slice(index, index + 6).join('\n');
+        if (/(?:echo|printf)\s+["']?review\b|(?:phase|resolved_phase)\s*=\s*["']review\b/i.test(branch)) {
+          return [{ line: index + 1, detail: 'review status comparison selects phase=review' }];
+        }
       }
       return [];
     },

@@ -45,14 +45,16 @@ This is a one-shot statement, not a running commentary.
    - When implementation is complete and tests pass
    - Create the marker: {{FEATURE_DIR}}/.coding-complete
    - The marker is a JSON object. It must contain `"stage": "coding"` and
-     `"confidence": "high" | "medium" | "low"`, and always include `"commit"` with the current `git rev-parse HEAD`. Optional: `"notes"`.
+     `"confidence": "high" | "medium" | "low"`, and always include `"commit"` with the current `git rev-parse HEAD`.
+     It must also include the head-keyed expiry condition so reconciliation removes it when HEAD changes:
+     `"condition": {"head":"<current HEAD>","expiresOn":["head"]}`. Optional: `"notes"`.
      Example:
-     `{"stage":"coding","confidence":"high","commit":"abc1234"}`
+     `{"schemaVersion":1,"stage":"coding","confidence":"high","commit":"abc1234","condition":{"head":"abc1234","expiresOn":["head"]}}`
      Record your own confidence that the implementation is correct after validation.
      Use `low` if correctness is still uncertain.
    - Write it with, for example:
-     `printf '{"stage":"coding","confidence":"high","commit":"%s"}\n' "$(git rev-parse HEAD)" > "{{FEATURE_DIR}}/.coding-complete"`
-     Native harness: use `create_marker` with that JSON as content.
+     `head="$(git rev-parse HEAD)"; jq -n --arg head "$head" '{schemaVersion:1,stage:"coding",confidence:"high",commit:$head,condition:{head:$head,expiresOn:["head"]}}' > "{{FEATURE_DIR}}/.coding-complete"`
+     Native harness: use `create_marker` with that JSON, including the condition, as content.
    - Any other format is rejected with a structured error and you will be asked to rewrite it.
    - Your work is done - the next phase (review) will be launched automatically
 
@@ -67,7 +69,7 @@ This is a one-shot statement, not a running commentary.
 - [ ] `bash tests/run-related.sh` passes
 - [ ] Linting passes
 - [ ] No regressions in existing functionality
-- [ ] Completion marker created at {{FEATURE_DIR}}/.coding-complete, containing valid JSON with `"stage":"coding"`, `"confidence":"high|medium|low"`, and `"commit"` equal to current HEAD
+- [ ] Completion marker created at {{FEATURE_DIR}}/.coding-complete, containing valid JSON with `"stage":"coding"`, `"confidence":"high|medium|low"`, `"commit"` equal to current HEAD, and `"condition":{"head":"<current HEAD>","expiresOn":["head"]}`
 
 ### Mill-Core Definition of Done (Golden Journeys)
 
