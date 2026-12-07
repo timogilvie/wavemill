@@ -21,6 +21,10 @@ describe('post-refusal phase guard', () => {
       'resolve_phase() {\n if [[ "$review_status" == "failed" ]]; then echo review; fi\n}\n',
     ).length, 1);
   });
+  it('rejects a phase decision without the reviewed-head comparison', () => {
+    const source = 'resolve_phase() {\n echo review\n}\n';
+    assert.equal(checkGuardSource(REVIEW_STATUS_PHASE_GUARD, 'shared/lib/wavemill-monitor.sh', source).length, 1);
+  });
   it('passes at HEAD', () => {
     const result = runSourceGuard(REVIEW_STATUS_PHASE_GUARD, root);
     assert.deepEqual(result.findings, [], formatGuardResult(REVIEW_STATUS_PHASE_GUARD, result));

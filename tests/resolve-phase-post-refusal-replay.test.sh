@@ -13,7 +13,7 @@ extract_function() {
     capture { print; depth+=delta(); if (depth==0) exit }
   ' "$MONITOR_SCRIPT_FILE"
 }
-for fn in read_stage_status check_stage_complete check_stage_awaiting_user check_stage_aborted review_result_has_final_evidence _persist_phase resolve_phase; do
+for fn in read_stage_status check_stage_complete check_stage_awaiting_user check_stage_aborted review_result_has_final_evidence blocked_completion_commit_matches_head coding_complete_marker_condition_valid review_result_head_matches_current_head _persist_phase resolve_phase; do
   eval "$(extract_function "$fn")"
 done
 
@@ -32,7 +32,19 @@ git -C "$wt" add .
 git -C "$wt" commit -qm 'refused head a814ea83'
 head="$(git -C "$wt" rev-parse HEAD)"
 fd="$wt/features/replay"
-jq -n --arg head "$head" '{stage:"review",status:"failed",artifacts:{reviewHeadSha:$head}}' > "$fd/.review-result.json"
-jq -n '{stage:"coding",status:"running"}' > "$fd/.coding-result.json"
+jq -n --arg head "$head" --arg refusedAt "2026-12-03T22:03:48-05:00" \
+  '{stage:"review",status:"failed",artifacts:{reviewHeadSha:$head,refusedAt:$refusedAt}}' > "$fd/.review-result.json"
+jq -n --arg launchedAt "2026-12-03T22:04:19-05:00" \
+  '{stage:"coding",status:"running",launch:{startedAt:$launchedAt,recovery:true}}' > "$fd/.coding-result.json"
+# Replay the legacy marker left at the refused head: it has no commit key and
+# must not complete the newly launched remediation coding stage.
+jq -n '{stage:"coding",confidence:"high"}' > "$fd/.coding-complete"
 [[ "$(resolve_phase "$fd")" == coding ]] || { echo 'expected active remediation phase coding' >&2; exit 1; }
-echo 'PASS HOK-3517 refused head with relaunch resolves to coding'
+rm "$fd/.coding-complete"
+printf 'remediation commit\n' >> "$wt/file"
+git -C "$wt" add file && git -C "$wt" commit -qm 'remediation commit'
+new_head="$(git -C "$wt" rev-parse HEAD)"
+jq -n --arg head "$new_head" '{stage:"coding",confidence:"high",commit:$head}' > "$fd/.coding-complete"
+jq -n '{stage:"coding",status:"completed"}' > "$fd/.coding-result.json"
+[[ "$(resolve_phase "$fd")" == review ]] || { echo 'expected new coding head to return phase to review' >&2; exit 1; }
+echo 'PASS HOK-3517 refusal, stale marker, remediation launch, and new-head review'

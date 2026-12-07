@@ -38,9 +38,14 @@ export const REVIEW_STATUS_PHASE_GUARD: GuardSpec = {
       }
       const body = sourceText.slice(start, end);
       const statusRead = /(?:review_status|review_result_status|\.review-result\.json)/i.exec(body);
-      if (!statusRead) return [];
-      const prefix = sourceText.slice(0, start + statusRead.index);
-      return [{ line: prefix.split('\n').length, detail: 'review status read inside resolve_phase' }];
+      if (statusRead) {
+        const prefix = sourceText.slice(0, start + statusRead.index);
+        return [{ line: prefix.split('\n').length, detail: 'review status read inside resolve_phase' }];
+      }
+      if (!body.includes('review_result_head_matches_current_head')) {
+        return [{ line: sourceText.slice(0, start).split('\n').length, detail: 'phase decision must compare the reviewed head with current HEAD' }];
+      }
+      return [];
     },
   }],
   remediation: ['resolve_phase is the single phase decision.', 'A refused verdict remains evidence; compare its reviewed head with the current head.'],

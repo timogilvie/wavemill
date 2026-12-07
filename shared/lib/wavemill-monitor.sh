@@ -4848,7 +4848,7 @@ coding_interrupted_late_completion_reconcile() {
   head="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)"
   marker_commit="$(jq -r '.commit // empty' "$feature_dir/.coding-complete" 2>/dev/null || true)"
   if [[ -n "$marker_commit" ]]; then
-    blocked_completion_commit_matches_head "$marker_commit" "$head" || return 1
+    [[ "$marker_commit" == "$head" ]] || return 1
   fi
 
   # Seam validation spawns tsx; cache the verdict keyed by marker mtime so a
@@ -7277,9 +7277,7 @@ archive_stale_coding_artifacts() {
 
 # HOK-3211: shared predicate used by the planning late-completion reconciler
 # and by archive_stale_coding_artifacts to recognise a .coding-complete whose
-# HOK-3172 condition still holds: the worktree is on the marker's commit (or
-# unspecified) and the tree is clean. Callers that also need "HEAD ahead of
-# base" check that separately.
+# HOK-3172 condition still holds: its full commit equals current HEAD.
 #
 # Returns 0 when the marker is condition-valid, 1 otherwise. Empty worktree,
 # missing marker, or a git failure returns 1 — a validity assertion must be
@@ -7298,10 +7296,7 @@ coding_complete_marker_condition_valid() {
   [[ -n "$head" ]] || return 1
   marker_commit="$(jq -r '.commit // empty' "$marker" 2>/dev/null || true)"
   [[ -n "$marker_commit" ]] || return 1
-  blocked_completion_commit_matches_head "$marker_commit" "$head" || return 1
-
-  dirty_paths="$(coding_output_dirty_paths "$worktree" "$slug")"
-  [[ -z "$dirty_paths" ]] || return 1
+  [[ "$marker_commit" == "$head" ]] || return 1
 
   return 0
 }
@@ -9311,6 +9306,15 @@ handle_review_capacity_stop() {
 #
 # Usage: resolve_phase <feature_dir>
 # Returns: prints one of: planning, coding, review, ready, aborted, awaiting_user, unknown
+review_result_head_matches_current_head() {
+  local feature_dir="$1" worktree reviewed_head current_head
+  worktree="${feature_dir%/features/*}"
+  [[ -n "$worktree" && "$worktree" != "$feature_dir" && -d "$worktree" ]] || return 1
+  reviewed_head="$(jq -r '.artifacts.reviewHeadSha // empty' "$feature_dir/.review-result.json" 2>/dev/null || true)"
+  current_head="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)"
+  [[ -n "$reviewed_head" && -n "$current_head" && "$reviewed_head" == "$current_head" ]]
+}
+
 resolve_phase() {
   local feature_dir="$1"
 
@@ -9345,8 +9349,14 @@ resolve_phase() {
 
   # Coding
   if check_stage_complete "$feature_dir" "coding"; then
-    _persist_phase "$feature_dir" "review"
-    echo "review"
+    if coding_complete_marker_condition_valid "$feature_dir" \
+      && ! review_result_head_matches_current_head "$feature_dir"; then
+      _persist_phase "$feature_dir" "review"
+      echo "review"
+      return 0
+    fi
+    _persist_phase "$feature_dir" "coding"
+    echo "coding"
     return 0
   fi
 
