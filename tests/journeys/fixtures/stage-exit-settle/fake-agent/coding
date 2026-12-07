@@ -1,0 +1,19 @@
+# shellcheck shell=bash
+# Fake coder for the stage-exit-settle journey (HOK-3602).
+#
+# Commits the main work via default_coding (which writes .coding-complete),
+# then appends a "leftover" line to journey-output.txt WITHOUT committing it.
+# This reproduces the incident shape: .coding-complete says done while tracked
+# output is still staged/modified in the working tree.
+#
+# Under HOK-3602, the settle step archives the leftover on the second monitor
+# tick (first tick: rc=2 "wait"; second tick: archive). The coder is never
+# relaunched. The journey asserts exactly one coding launch.
+fake_stop_hook() {
+  printf '{"hook_event_name":"Stop"}' | bash "$FAKE_AGENT_TOOLS_DIR/../shared/hooks/claude-status-hook.sh" || true
+}
+
+default_coding
+printf 'leftover %s: written after .coding-complete, never committed\n' "$WAVEMILL_ISSUE" >> journey-output.txt
+printf '%s phase=coding issue=%s fault=dirty-tree-after-complete\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+fake_stop_hook

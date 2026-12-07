@@ -273,15 +273,51 @@ export function applyChangeOnPublishedHead(options: ApplyChangeOptions): ApplyCh
   // leftover stash. We do this carefully to never lose data.
 
   // Step 1: Stash any staged/unstaged tracked changes so we can apply the patch cleanly.
-  const stashBefore = safeGit(['stash', 'list', '--max-count=1'], worktreeDir, runner)?.split('\n').shift() ?? '';
-
+  // Use a unique tag: refs/stash is SHARED across all worktrees and concurrent sessions.
+  // Bare `git stash pop` is unsafe because another session may have pushed its own entry
+  // between our push and our pop, shifting stash@{0} to something else. Instead we capture
+  // the SHA immediately after pushing (by tag match, since entry numbers shift) and restore
+  // with `git stash apply <sha>` + drop by re-finding the tag.
+  const stashTag = `wavemill-settle-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   let stashed = false;
+  let stashSha: string | null = null;
   try {
-    const stashOut = runner(['stash', 'push', '--include-untracked', '-m', 'wavemill-settle-step-tmp'], worktreeDir);
+    const stashOut = runner(['stash', 'push', '--include-untracked', '-m', stashTag], worktreeDir);
     stashed = !stashOut.includes('No local changes to save');
   } catch {
     // No stashable changes — that's fine
   }
+
+  if (stashed) {
+    // Capture the stash entry's object SHA by matching the unique tag in the reflog.
+    const stashList = safeGit(['stash', 'list', '--format=%H %gs'], worktreeDir, runner) ?? '';
+    for (const line of stashList.split('\n')) {
+      if (line.includes(stashTag)) {
+        stashSha = line.split(' ')[0];
+        break;
+      }
+    }
+    if (!stashSha) {
+      // Could not locate our entry — treat as not stashed to avoid a dangling entry.
+      stashed = false;
+    }
+  }
+
+  // Apply the stash (by SHA) and then drop it (by re-finding its current position by tag).
+  // This is safe even when other sessions push/pop concurrently: we never use a position
+  // number that could have shifted.
+  const applyStash = () => {
+    if (!stashed || !stashSha) return;
+    safeGit(['stash', 'apply', stashSha], worktreeDir, runner);
+    const list = safeGit(['stash', 'list', '--format=%gd %gs'], worktreeDir, runner) ?? '';
+    for (const line of list.split('\n')) {
+      if (line.includes(stashTag)) {
+        const ref = line.split(' ')[0]; // e.g. stash@{2}
+        safeGit(['stash', 'drop', ref], worktreeDir, runner);
+        break;
+      }
+    }
+  };
 
   try {
     // Step 2: Reset to publishedHead.
@@ -299,7 +335,7 @@ export function applyChangeOnPublishedHead(options: ApplyChangeOptions): ApplyCh
     } catch (err) {
       rmSync(patchTmpDir, { recursive: true, force: true });
       runner(['reset', '--hard', exitHead], worktreeDir);
-      if (stashed) safeGit(['stash', 'pop'], worktreeDir, runner);
+      applyStash();
       return { status: 'failed', reason: `could not write patch file: ${err instanceof Error ? err.message : String(err)}` };
     }
 
@@ -322,7 +358,7 @@ export function applyChangeOnPublishedHead(options: ApplyChangeOptions): ApplyCh
     if (applyFailed) {
       // Restore the original exit state.
       runner(['reset', '--hard', exitHead], worktreeDir);
-      if (stashed) safeGit(['stash', 'pop'], worktreeDir, runner);
+      applyStash();
       return { status: 'conflict', conflictPaths };
     }
 
@@ -333,25 +369,18 @@ export function applyChangeOnPublishedHead(options: ApplyChangeOptions): ApplyCh
       newSha = runner(['rev-parse', 'HEAD'], worktreeDir);
     } catch (err) {
       runner(['reset', '--hard', exitHead], worktreeDir);
-      if (stashed) safeGit(['stash', 'pop'], worktreeDir, runner);
+      applyStash();
       return { status: 'failed', reason: `commit failed: ${err instanceof Error ? err.message : String(err)}` };
     }
 
-    // Step 5: Pop stash on top of new commit if we stashed.
-    if (stashed) {
-      try {
-        runner(['stash', 'pop'], worktreeDir);
-      } catch {
-        // Stash pop conflict — this shouldn't happen since we saved before modifying,
-        // but we don't fail the whole settle step for this.
-      }
-    }
+    // Step 5: Restore stash on top of new commit if we stashed.
+    applyStash();
 
     return { status: 'applied', newSha };
   } catch (err) {
     // Restore to exit state on any unexpected error.
     safeGit(['reset', '--hard', exitHead], worktreeDir, runner);
-    if (stashed) safeGit(['stash', 'pop'], worktreeDir, runner);
+    applyStash();
     return { status: 'failed', reason: err instanceof Error ? err.message : String(err) };
   }
 }

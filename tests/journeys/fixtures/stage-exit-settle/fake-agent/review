@@ -1,0 +1,12 @@
+# shellcheck shell=bash
+# Fake reviewer for the stage-exit-settle journey (HOK-3602).
+#
+# Records whether the worktree is clean at review launch. Under HOK-3602,
+# the settle step must archive the coder's leftover before review is started,
+# so the journey can assert tree-at-launch=clean here.
+if [[ -z "$(git status --porcelain --untracked-files=all)" ]]; then
+  printf '%s phase=review issue=%s tree-at-launch=clean\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+else
+  printf '%s phase=review issue=%s tree-at-launch=dirty\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+fi
+default_review
