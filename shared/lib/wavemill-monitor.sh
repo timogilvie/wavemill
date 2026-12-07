@@ -7957,7 +7957,9 @@ emit_challenge_stage_failure_quarantine() {
 # for the default retry path to retry again.
 stage_failure_owned_by_bucket() {
   local feature_dir="$1" stage="$2" bucket
-  local -a buckets=("phase-launch-$stage")
+  # HOK-3602: stage-exit-leftover tracks settle-step relaunch; if exhausted, the
+  # settle step already gave the agent one more chance — don't retry again here.
+  local -a buckets=("phase-launch-$stage" "stage-exit-leftover")
   case "$stage" in
     coding) buckets+=(coding-launch-refused coding-launch-resolver) ;;
     review) buckets+=(review-infra-recovery) ;;
