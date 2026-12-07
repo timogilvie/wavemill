@@ -42,6 +42,14 @@ agent_log_count() { grep -c "$1" "$FAKE_AGENT_LOG" 2>/dev/null || true; }
 journey_wait_until "$ISSUE" 5  "task launched into planning" phase_is planning
 journey_wait_until "$ISSUE" 8  "coding launched"             phase_is coding
 journey_wait_until "$ISSUE" 10 "review launched"             phase_is review
+
+# Capture the feature dir while the worktree still exists (before reaping).
+FEAT_DIR="$(journey_feature_dir "$ISSUE")"
+STALE_CONTEXT_PRESENT=0
+[[ -f "$FEAT_DIR/.stale-artifacts-context.json" ]] && STALE_CONTEXT_PRESENT=1
+RECOVERY_INSTRUCTION_ABSENT=0
+[[ ! -f "$FEAT_DIR/.coding-recovery-instruction.md" ]] && RECOVERY_INSTRUCTION_ABSENT=1
+
 journey_wait_until "$ISSUE" 15 "PR merged by tend"           journey_pr_merged
 journey_wait_until "$ISSUE" 8  "task reaped after merge"     journey_task_reaped "$ISSUE"
 
@@ -54,13 +62,11 @@ journey_assert "exactly one coding launch (no dirty-handoff relaunch)" \
 journey_assert "coder left a dirty tree after .coding-complete" \
   test "$(agent_log_count "fault=dirty-tree-after-complete")" = "1"
 
-FEAT_DIR="$(journey_feature_dir "$ISSUE")"
-
 journey_assert "settle archived the leftover (stale-artifacts-context written)" \
-  test -f "$FEAT_DIR/.stale-artifacts-context.json"
+  test "$STALE_CONTEXT_PRESENT" = "1"
 
 journey_assert "no coding-recovery-instruction.md (old dirty-handoff path not taken)" \
-  bash -c '[[ ! -f "$1/.coding-recovery-instruction.md" ]]' _ "$FEAT_DIR"
+  test "$RECOVERY_INSTRUCTION_ABSENT" = "1"
 
 journey_assert "review saw a clean tree at launch" \
   test "$(agent_log_count "phase=review issue=$ISSUE tree-at-launch=clean")/$(agent_log_count "tree-at-launch=dirty")" = "1/0"
