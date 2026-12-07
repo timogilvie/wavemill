@@ -224,7 +224,9 @@ default_coding() {
   printf 'implemented %s\n' "$WAVEMILL_ISSUE" >> journey-output.txt
   git add journey-output.txt
   git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q -m "$WAVEMILL_ISSUE: implement"
-  jq -n --arg commit "$(git rev-parse HEAD)" '{stage:"coding",confidence:"high",commit:$commit}' > "$FEATURE_DIR/.coding-complete"
+  local head
+  head="$(git rev-parse HEAD)"
+  jq -n --arg head "$head" '{schemaVersion:1,stage:"coding",confidence:"high",commit:$head,condition:{head:$head,expiresOn:["head"]}}' > "$FEATURE_DIR/.coding-complete"
 }
 
 default_review() {

@@ -78,6 +78,7 @@ condition_reconcile_task() {
   if [[ -f "$state_dir/.needs-attention" ]] || \
      [[ -f "$state_dir/$eval_decision_marker" ]] || \
      [[ -f "$state_dir/.ready-waiting-on.json" ]] || \
+     [[ -f "$state_dir/.coding-complete" ]] || \
      [[ -f "$state_dir/.cross-pr-guard-result.json" ]] || \
      [[ -f "$state_dir/.pr-ci-status-result.json" ]] || \
      [[ -f "$state_dir/.workflow-decision-accept-pending" ]] || \
@@ -383,6 +384,17 @@ condition_reconcile_task() {
     if reason=$(_should_expire "$state_dir/.ready-waiting-on.json"); then
       _log_clear ".ready-waiting-on.json" "${reason%%:*}" "${reason#*:}"
       marker_clear "$state_dir/.ready-waiting-on.json"
+    fi
+  fi
+
+  # Coding completion is keyed to the commit it certifies. Keep the artifact
+  # available while HEAD matches; a head-triggered expiry removes stale
+  # completion before any reader can treat it as current.
+  if [[ -f "$state_dir/.coding-complete" ]]; then
+    local reason
+    if reason=$(_should_expire "$state_dir/.coding-complete"); then
+      _log_clear ".coding-complete" "${reason%%:*}" "${reason#*:}"
+      marker_clear "$state_dir/.coding-complete"
     fi
   fi
 

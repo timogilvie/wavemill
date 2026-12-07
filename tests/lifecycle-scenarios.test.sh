@@ -169,6 +169,11 @@ for fn in \
   task_inputs_prepare \
   task_inputs_demote_planning \
   ensure_task_inputs_ready \
+  coding_launch_after_review_refusal \
+  stage_result_is_in_progress \
+  planning_late_coding_complete_reconcile \
+  challenge_maybe_materialize_expanded_route_arms \
+  challenge_maybe_materialize_deferred_arms \
   recover_misplaced_coding_complete_marker \
   seam_artifact_cli_path \
   seam_validate_artifact \
@@ -242,6 +247,7 @@ for fn in \
   resolve_pair_on_primary_merge \
   cleanup_merged_primary_challenge_task \
   closed_pr_resource_policy \
+  settle_already_quarantined_coding_pane \
   coding_interrupted_late_completion_reconcile \
   blocked_completion_commit_matches_head \
   monitor_issue_state

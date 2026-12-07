@@ -4848,7 +4848,7 @@ coding_interrupted_late_completion_reconcile() {
   head="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)"
   marker_commit="$(jq -r '.commit // empty' "$feature_dir/.coding-complete" 2>/dev/null || true)"
   if [[ -n "$marker_commit" ]]; then
-    blocked_completion_commit_matches_head "$marker_commit" "$head" || return 1
+    [[ "$marker_commit" == "$head" ]] || return 1
   fi
 
   # Seam validation spawns tsx; cache the verdict keyed by marker mtime so a
@@ -7013,16 +7013,29 @@ seam_validation_has_code() {
 
 write_coding_complete_marker() {
   local feature_dir="$1" confidence="$2" source="$3"
-  local marker_path tmp timestamp
+  local marker_path tmp timestamp worktree commit
 
   marker_path="$feature_dir/.coding-complete"
+  worktree="${feature_dir%/features/*}"
+  commit="$(blocked_completion_current_head "$worktree")"
+  if [[ -z "$commit" ]]; then
+    log_warn "Cannot write .coding-complete: unable to resolve HEAD in $worktree"
+    return 1
+  fi
   timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
   tmp="$(mktemp "$marker_path.tmp.XXXXXX" 2>/dev/null)" || return 1
+  local condition_json
+  condition_json="$(marker_condition_json --head "$commit" --state-dir "$feature_dir" --expires-on head)" || {
+    rm -f "$tmp"
+    return 1
+  }
   if ! jq -n \
     --arg confidence "$confidence" \
     --arg source "$source" \
     --arg createdAt "$timestamp" \
-    '{stage: "coding", confidence: $confidence, source: $source, createdAt: $createdAt}' > "$tmp"; then
+    --arg commit "$commit" \
+    --argjson condition "$condition_json" \
+    '{schemaVersion: 1, stage: "coding", confidence: $confidence, source: $source, createdAt: $createdAt, commit: $commit, condition: $condition}' > "$tmp"; then
     rm -f "$tmp"
     return 1
   fi
@@ -7217,7 +7230,7 @@ blocked_completion_validate_for_advance() {
 }
 
 archive_stale_coding_artifacts() {
-  local issue="$1" feature_dir="$2"
+  local issue="$1" feature_dir="$2" force_completion_archive="${3:-false}"
   local candidates=(
     ".coding-complete"
     ".coding-blocked-completion.json"
@@ -7248,7 +7261,7 @@ archive_stale_coding_artifacts() {
     # benefit from this defense-in-depth. In practice the dirty-handoff
     # callsite only runs when the tree is dirty, so the preservation
     # branch cannot fire there.
-    if [[ "$name" == ".coding-complete" ]] \
+    if [[ "$name" == ".coding-complete" && "$force_completion_archive" != "true" ]] \
       && coding_complete_marker_condition_valid "$feature_dir"; then
       preserved=1
       continue
@@ -7270,9 +7283,7 @@ archive_stale_coding_artifacts() {
 
 # HOK-3211: shared predicate used by the planning late-completion reconciler
 # and by archive_stale_coding_artifacts to recognise a .coding-complete whose
-# HOK-3172 condition still holds: the worktree is on the marker's commit (or
-# unspecified) and the tree is clean. Callers that also need "HEAD ahead of
-# base" check that separately.
+# HOK-3172 condition still holds: its full commit equals current HEAD.
 #
 # Returns 0 when the marker is condition-valid, 1 otherwise. Empty worktree,
 # missing marker, or a git failure returns 1 — a validity assertion must be
@@ -7290,10 +7301,8 @@ coding_complete_marker_condition_valid() {
   head="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)"
   [[ -n "$head" ]] || return 1
   marker_commit="$(jq -r '.commit // empty' "$marker" 2>/dev/null || true)"
-  if [[ -n "$marker_commit" ]]; then
-    blocked_completion_commit_matches_head "$marker_commit" "$head" || return 1
-  fi
-
+  [[ -n "$marker_commit" ]] || return 1
+  [[ "$marker_commit" == "$head" ]] || return 1
   dirty_paths="$(coding_output_dirty_paths "$worktree" "$slug")"
   [[ -z "$dirty_paths" ]] || return 1
 
@@ -9305,6 +9314,49 @@ handle_review_capacity_stop() {
 #
 # Usage: resolve_phase <feature_dir>
 # Returns: prints one of: planning, coding, review, ready, aborted, awaiting_user, unknown
+coding_launch_after_review_refusal() {
+  local feature_dir="$1" coding_launched_at review_finished coding_epoch review_epoch worktree issue disposition review_status review_verdict review_file
+  issue="$(basename "$feature_dir")"
+  worktree="${feature_dir%/features/*}"
+  review_file="$(resolve_stage_artifact_path "$issue" "$issue" review "$worktree" 2>/dev/null || true)"
+  [[ -n "$review_file" ]] || return 1
+  review_status="$(jq -r '.status // empty' "$review_file" 2>/dev/null || true)"
+  review_verdict="$(jq -r '.artifacts.verdict // .artifacts.review.verdict // empty' "$review_file" 2>/dev/null || true)"
+  [[ "$review_status" == "failed" || "$review_verdict" == "not_ready" ]] || return 1
+  review_finished="$(jq -r '.finishedAt // empty' "$review_file" 2>/dev/null || true)"
+  disposition="$(stage_agent_disposition "$issue" "$feature_dir" "$worktree" "$(blocked_completion_current_head "$worktree")" coding 2>/dev/null || true)"
+  coding_launched_at="$(jq -r '.launch.launchedAt // empty' <<<"$disposition" 2>/dev/null || true)"
+  coding_epoch="$(wavemill_iso8601_to_epoch "$coding_launched_at" 2>/dev/null || true)"
+  review_epoch="$(wavemill_iso8601_to_epoch "$review_finished" 2>/dev/null || true)"
+  [[ "$coding_epoch" =~ ^[0-9]+$ ]] || coding_epoch="$(node -e 'const n=Date.parse(process.argv[1]); if(Number.isFinite(n)) process.stdout.write(String(Math.floor(n/1000)) )' "$coding_launched_at" 2>/dev/null || true)"
+  [[ "$review_epoch" =~ ^[0-9]+$ ]] || review_epoch="$(node -e 'const n=Date.parse(process.argv[1]); if(Number.isFinite(n)) process.stdout.write(String(Math.floor(n/1000)) )' "$review_finished" 2>/dev/null || true)"
+  [[ "$coding_epoch" =~ ^[0-9]+$ && "$review_epoch" =~ ^[0-9]+$ ]] || return 1
+  (( coding_epoch > review_epoch )) && return 0
+  (( coding_epoch < review_epoch )) && return 1
+  # Whole-second epochs tie for launches in the same second. Compare the
+  # fractional portion so a later millisecond launch remains remediation.
+  local coding_fraction review_fraction
+  coding_fraction="$(printf '%s' "$coding_launched_at" | sed -nE 's/^[^.]*\.([0-9]+).*/\1/p' | cut -c1-9)"
+  review_fraction="$(printf '%s' "$review_finished" | sed -nE 's/^[^.]*\.([0-9]+).*/\1/p' | cut -c1-9)"
+  printf -v coding_fraction '%-9s' "$coding_fraction"; coding_fraction="${coding_fraction// /0}"
+  printf -v review_fraction '%-9s' "$review_fraction"; review_fraction="${review_fraction// /0}"
+  [[ "$coding_fraction" > "$review_fraction" ]]
+}
+
+review_result_head_is_stale() {
+  local feature_dir="$1" worktree reviewed_head current_head issue base_branch review_file
+  worktree="${feature_dir%/features/*}"
+  [[ -n "$worktree" && "$worktree" != "$feature_dir" && -d "$worktree" ]] || return 1
+  issue="$(basename "$feature_dir")"
+  review_file="$(resolve_stage_artifact_path "$issue" "$issue" review "$worktree" 2>/dev/null || true)"
+  [[ -n "$review_file" ]] || return 1
+  reviewed_head="$(jq -r '.artifacts.reviewHeadSha // empty' "$review_file" 2>/dev/null || true)"
+  current_head="$(blocked_completion_current_head "$worktree")"
+  [[ -n "$reviewed_head" && -n "$current_head" ]] || return 1
+  base_branch="$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-auto/integration}")"
+  ! change_identity_fresh "$worktree" "$reviewed_head" "$current_head" "origin/$base_branch"
+}
+
 resolve_phase() {
   local feature_dir="$1"
 
@@ -9330,6 +9382,14 @@ resolve_phase() {
     return 0
   fi
 
+  # A live review owns the phase while its verdict is pending. This is stage
+  # progress, not a decision from the presence or outcome of a review result.
+  if stage_result_is_in_progress "$feature_dir" "review"; then
+    _persist_phase "$feature_dir" "review"
+    echo "review"
+    return 0
+  fi
+
   # Review
   if check_stage_complete "$feature_dir" "review" && review_result_has_final_evidence "$feature_dir"; then
     _persist_phase "$feature_dir" "ready"
@@ -9337,17 +9397,26 @@ resolve_phase() {
     return 0
   fi
 
-  local review_status
-  review_status=$(read_stage_status "$feature_dir" "review")
-  if [[ -n "$review_status" ]]; then
-    # Review stage exists (running/failed/etc) — we're in review
-    _persist_phase "$feature_dir" "review"
-    echo "review"
-    return 0
-  fi
-
   # Coding
   if check_stage_complete "$feature_dir" "coding"; then
+    if review_result_has_final_evidence "$feature_dir" \
+      && review_result_head_is_stale "$feature_dir" \
+      && ! coding_complete_marker_condition_valid "$feature_dir"; then
+      _persist_phase "$feature_dir" "coding"
+      echo "coding"
+      return 0
+    fi
+    if coding_complete_marker_condition_valid "$feature_dir" \
+      && review_result_head_is_stale "$feature_dir"; then
+      _persist_phase "$feature_dir" "review"
+      echo "review"
+      return 0
+    fi
+    if coding_launch_after_review_refusal "$feature_dir"; then
+      _persist_phase "$feature_dir" "coding"
+      echo "coding"
+      return 0
+    fi
     _persist_phase "$feature_dir" "review"
     echo "review"
     return 0
@@ -9356,6 +9425,12 @@ resolve_phase() {
   local coding_status
   coding_status=$(read_stage_status "$feature_dir" "coding")
   if [[ -n "$coding_status" ]]; then
+    if review_result_has_final_evidence "$feature_dir" \
+      && ! coding_launch_after_review_refusal "$feature_dir"; then
+      _persist_phase "$feature_dir" "review"
+      echo "review"
+      return 0
+    fi
     _persist_phase "$feature_dir" "coding"
     echo "coding"
     return 0
@@ -9913,7 +9988,7 @@ _prepare_recovery_phase_launch() {
 
   # Every coding recovery consumes the prior attempt's handoff artifacts.
   # Durable mutation provenance is deliberately outside that archive set.
-  [[ "$phase" != coding ]] || archive_stale_coding_artifacts "$issue" "$feature_dir"
+  [[ "$phase" != coding ]] || archive_stale_coding_artifacts "$issue" "$feature_dir" true
 
   if [[ "$result_write_mode" != "defer-result" ]]; then
     if [[ -f "$feature_dir/.${phase}-result.json" ]]; then

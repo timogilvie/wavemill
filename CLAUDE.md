@@ -15,7 +15,7 @@ Shared tooling for Claude and Codex workflows:
 - **`.wavemill/manifests/`** - Per-session resource manifests
 
 ### Key Principles
-1. **Single Source of Truth**: This repo is canonical — `shared/lib/` holds API logic, `tools/` the CLI tools; `wavemill` runs them from the repo, never from `~/.claude/tools/`. Install assets resolve via `shared/lib/native-agent/install-paths.ts` (TS) / `WAVEMILL_INSTALL_DIR` + `wavemill_tool_path` (shell); the milled repo is `WAVEMILL_MILLED_REPO_DIR`/`REPO_DIR`. Enforced by `tests/check-install-paths.test.sh` and `tests/check-common-guards.test.sh`.
+1. **Single Source of Truth**: `shared/lib/` owns APIs and `tools/` owns CLIs; `wavemill` runs this repo, not `~/.claude/tools/`. Install assets use `shared/lib/native-agent/install-paths.ts` and `WAVEMILL_INSTALL_DIR`/`wavemill_tool_path`; repo root is `WAVEMILL_MILLED_REPO_DIR`/`REPO_DIR`. Guards: `tests/check-install-paths.test.sh`, `tests/check-common-guards.test.sh`.
 2. **Config Schema**: Both `claude/config.json` and `codex/config.json` follow `claude/config.schema.json`; wavemill runtime config follows `wavemill-config.schema.json`
 3. **Shared Templates**: `tools/prompts/` serves both toolchains
 4. **State Separation**: Claude uses `features/`, `bugs/`, `epics/`; Codex uses `.codex/state/`
@@ -24,7 +24,7 @@ Shared tooling for Claude and Codex workflows:
 
 ### Shared Business Logic Modules
 
-**Guards cap invariants (HOK-3236).** Put enforceable rules in `docs/invariants/<name>.md`, indexed with guard and path. Add `tools/check-<name>.ts` using `tools/lib/source-guard.ts` and `invariantDocs` to `tools/preflight-guards.txt`. The guard scans tracked files, excludes invariant sources, skips whole-line comments and supports `// allow-<name>: <reason>` and ratcheting allowlists (`<path> [<count>]  # reason`).
+**Guards cap invariants (HOK-3236).** Document rules in `docs/invariants/<name>.md` and index each with its guard. Register `tools/check-<name>.ts` in `tools/preflight-guards.txt` using `source-guard.ts` and `invariantDocs`. Guards scan tracked files, skip comments, and support `// allow-<name>: <reason>` or ratcheting allowlists (`<path> [<count>] # reason`).
 
 All business logic lives in `shared/lib/`, reusable across CLI tools, commands and workflows:
 
@@ -100,6 +100,7 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Review result (HOK-3448)** — `claude-cli-output.ts` is the only interpreter of Claude CLI stdout; `review-engine.ts` never decides review completion from text shape. Guard: `tools/check-review-report-boundary.ts`. → [docs/invariants/review-result.md](docs/invariants/review-result.md)
 - **Release Readiness grammar (HOK-3499)** — `extractReleaseReadiness` in `task-packet-utils.ts` is the only parser; a missing field is reported, never defaulted. Guard: `tools/check-release-readiness-grammar.ts`. → [docs/invariants/release-readiness-grammar.md](docs/invariants/release-readiness-grammar.md)
 - **Completion gate (HOK-3514)** — Write `.coding-complete` only via the gate; the intended-file tracker decides dirty paths. Guard: `tools/check-completion-gate.ts`. → [docs/invariants/completion-gate.md](docs/invariants/completion-gate.md)
+- **Post-refusal phase (HOK-3601)** — Refusal persists through coding; a new coding head restores review. Guard: `tools/check-post-refusal-phase.ts`. → [details](docs/invariants/post-refusal-phase.md)
 - **NativePatch (HOK-3500)** — Schema validates; never hand-parse. Guard: `tools/check-native-patch-fields.ts`. → [docs/invariants/native-patch-fields.md](docs/invariants/native-patch-fields.md)
 - **Model transport (HOK-3460)** — Model CLI transport stays in `shared/lib/model-adapters/`. Guard: `tools/check-model-transport.ts`. → [docs/invariants/model-transport.md](docs/invariants/model-transport.md)
 - Supporting utilities include prompt, CLI, string, shell, Linear, config, model-registry, and resource modules.
