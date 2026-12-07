@@ -132,24 +132,11 @@ function safeGit(args: string[], cwd: string, runner: GitRunner): string | null 
 }
 
 /** Check if `ancestor` is an ancestor of `descendant`. */
-function isAncestor(worktreeDir: string, ancestor: string, descendant: string, runner: GitRunner): boolean {
-  if (ancestor === descendant) return true;
-  const result = safeGit(['merge-base', '--is-ancestor', ancestor, descendant], worktreeDir, runner);
-  // exit 0 = is ancestor; exit 1 = not ancestor; throws on other errors
-  return result !== null;
-}
-
-/** Check ancestry by trying the git command and catching the non-zero exit. */
 function checkAncestry(worktreeDir: string, ancestor: string, descendant: string, runner: GitRunner): boolean {
-  try {
-    execFileSync('git', ['merge-base', '--is-ancestor', ancestor, descendant], {
-      cwd: worktreeDir,
-      stdio: ['ignore', 'ignore', 'ignore'],
-    });
-    return true;
-  } catch {
-    return false;
-  }
+  if (ancestor === descendant) return true;
+  // safeGit returns '' on exit 0 (is ancestor), null on exit 1 (not ancestor) or error.
+  const result = safeGit(['merge-base', '--is-ancestor', ancestor, descendant], worktreeDir, runner);
+  return result !== null;
 }
 
 /**
