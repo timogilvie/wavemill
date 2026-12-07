@@ -49,6 +49,11 @@ DASHBOARD_AFTER="$JOURNEY_TMP/dashboard-after-approval.txt"
 # The real dashboard renderer, one frame, ANSI stripped.
 journey_render_dashboard() {
   (
+    # HOK-3607: the status renderer schedules a detached reliability refresh
+    # on every subshell (its throttle is the per-shell SECONDS counter). Skip
+    # the metric here so each journey frame never leaks a background process
+    # that outlives the test world.
+    export WAVEMILL_SKIP_RELIABILITY_METRIC=1
     set -- "$SESSION" "$WORKTREE_ROOT" "$STATE_FILE"
     source "$JOURNEY_INSTALL_DIR/shared/lib/wavemill-status.sh" >/dev/null 2>&1
     render_dashboard >/dev/null 2>&1
