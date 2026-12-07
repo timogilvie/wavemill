@@ -9323,13 +9323,10 @@ coding_launch_after_review_refusal() {
 }
 
 read_latest_coding_launch_at() {
-  local feature_dir="$1"
-  (cd "$REPO_DIR" && node --import tsx --input-type=module - "$feature_dir" <<'TS'
-import { readLatestStageLaunch } from './shared/lib/session-ownership.ts';
-const [stateDir] = process.argv.slice(2);
-console.log(readLatestStageLaunch(stateDir, 'coding')?.launchedAt ?? '');
-TS
-  )
+  local feature_dir="$1" ownership_file="$1/.session-ownership.jsonl"
+  [[ -f "$ownership_file" ]] || return 0
+  jq -sr '[.[] | select(.type == "launch" and .stage == "coding" and (.launchedAt | type == "string"))] | last | .launchedAt // empty' \
+    "$ownership_file" 2>/dev/null || true
 }
 
 review_result_head_matches_current_head() {
