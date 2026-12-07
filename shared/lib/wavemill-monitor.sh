@@ -9306,6 +9306,13 @@ handle_review_capacity_stop() {
 #
 # Usage: resolve_phase <feature_dir>
 # Returns: prints one of: planning, coding, review, ready, aborted, awaiting_user, unknown
+coding_launch_after_review_refusal() {
+  local feature_dir="$1" coding_started review_finished
+  coding_started="$(jq -r '.startedAt // empty' "$feature_dir/.coding-result.json" 2>/dev/null || true)"
+  review_finished="$(jq -r '.finishedAt // empty' "$feature_dir/.review-result.json" 2>/dev/null || true)"
+  [[ -n "$coding_started" && -n "$review_finished" && "$coding_started" > "$review_finished" ]]
+}
+
 review_result_head_matches_current_head() {
   local feature_dir="$1" worktree reviewed_head current_head
   worktree="${feature_dir%/features/*}"
@@ -9355,14 +9362,25 @@ resolve_phase() {
       echo "review"
       return 0
     fi
-    _persist_phase "$feature_dir" "coding"
-    echo "coding"
+    if coding_launch_after_review_refusal "$feature_dir"; then
+      _persist_phase "$feature_dir" "coding"
+      echo "coding"
+      return 0
+    fi
+    _persist_phase "$feature_dir" "review"
+    echo "review"
     return 0
   fi
 
   local coding_status
   coding_status=$(read_stage_status "$feature_dir" "coding")
   if [[ -n "$coding_status" ]]; then
+    if review_result_has_final_evidence "$feature_dir" \
+      && ! coding_launch_after_review_refusal "$feature_dir"; then
+      _persist_phase "$feature_dir" "review"
+      echo "review"
+      return 0
+    fi
     _persist_phase "$feature_dir" "coding"
     echo "coding"
     return 0

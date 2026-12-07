@@ -42,7 +42,7 @@ export const REVIEW_STATUS_PHASE_GUARD: GuardSpec = {
         const prefix = sourceText.slice(0, start + statusRead.index);
         return [{ line: prefix.split('\n').length, detail: 'review status read inside resolve_phase' }];
       }
-      if (!body.includes('review_result_head_matches_current_head')) {
+      if (!body.includes('review_result_head_matches_current_head') || !body.includes('coding_launch_after_review_refusal')) {
         return [{ line: sourceText.slice(0, start).split('\n').length, detail: 'phase decision must compare the reviewed head with current HEAD' }];
       }
       return [];

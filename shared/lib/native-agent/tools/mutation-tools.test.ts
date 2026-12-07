@@ -121,7 +121,10 @@ describe('native-agent mutation tools', () => {
     assert.equal(details.ok, true);
     if (details.ok) {
       assert.equal(details.resolvedPath, 'features/demo/.coding-complete');
-      assert.equal(readFileSync(path.join(repo, details.resolvedPath), 'utf-8'), '{\n  "stage": "coding",\n  "confidence": "high"\n}\n');
+      const marker = JSON.parse(readFileSync(path.join(repo, details.resolvedPath), 'utf-8'));
+      assert.equal(marker.stage, 'coding');
+      assert.equal(marker.confidence, 'high');
+      assert.equal(marker.commit, execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim());
     }
   });
 
@@ -414,5 +417,8 @@ function createRepo(prefix: string): string {
   const dir = mkdtempSync(path.join(tmpdir(), prefix));
   dirsToClean.add(dir);
   execFileSync('git', ['init', '-q'], { cwd: dir });
+  execFileSync('git', ['config', 'user.name', 'Test'], { cwd: dir });
+  execFileSync('git', ['config', 'user.email', 'test@example.invalid'], { cwd: dir });
+  execFileSync('git', ['commit', '--allow-empty', '-qm', 'initial'], { cwd: dir });
   return dir;
 }

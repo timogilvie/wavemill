@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # Keep remediation coding alive across monitor passes to exercise the refusal
 # phase handoff window. Initial coding retains the normal fast path.
-launch_count="$(grep -c "phase=coding issue=$WAVEMILL_ISSUE " "$FAKE_AGENT_LOG" 2>/dev/null || true)"
-if [[ "$launch_count" -gt 1 ]]; then
+relaunch_count="$(grep -c "phase=coding issue=$WAVEMILL_ISSUE relaunch=yes " "$FAKE_AGENT_LOG" 2>/dev/null || true)"
+if [[ "$relaunch_count" -gt 0 ]]; then
   read -r start_tick _ < "${WAVEMILL_TICK_CLOCK_FILE:?}"
   printf '%s remediation-start issue=%s tick=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$start_tick" >> "$FAKE_AGENT_LOG"
   target_tick=$((start_tick + 3))

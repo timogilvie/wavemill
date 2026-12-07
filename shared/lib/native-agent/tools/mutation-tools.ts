@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import {
   evaluateMutationWritePolicy,
@@ -290,6 +291,22 @@ async function executeWholeFileWrite(
       options.recorder?.recordMutation({ tool, status: 'failed', path: decision.resolvedPath, reason: refusal.message });
       return errorResult(tool, 'completion_blocked', refusal.message, refusal.retryHint, { dirtyPaths: refusal.dirtyPaths });
     }
+    let currentHead: string;
+    try {
+      currentHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: worktreePath, encoding: 'utf8' }).trim();
+    } catch {
+      options.recorder?.recordMutation({ tool, status: 'failed', path: decision.resolvedPath, reason: 'could not resolve HEAD' });
+      return errorResult(tool, 'completion_artifact_validation_failed',
+        '.coding-complete refused: current HEAD could not be resolved.',
+        'Commit the task changes, then write .coding-complete again.');
+    }
+    if (!/^[0-9a-f]{40,64}$/i.test(currentHead)) {
+      return errorResult(tool, 'completion_artifact_validation_failed',
+        '.coding-complete refused: current HEAD is not a full commit SHA.',
+        'Commit the task changes, then write .coding-complete again.');
+    }
+    const marker = JSON.parse(safeContent) as Record<string, unknown>;
+    safeContent = `${JSON.stringify({ ...marker, commit: currentHead }, null, 2)}\n`;
   }
 
   try {
