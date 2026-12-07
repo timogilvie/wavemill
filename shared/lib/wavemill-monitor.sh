@@ -9313,7 +9313,10 @@ handle_review_capacity_stop() {
 # Usage: resolve_phase <feature_dir>
 # Returns: prints one of: planning, coding, review, ready, aborted, awaiting_user, unknown
 coding_launch_after_review_refusal() {
-  local feature_dir="$1" coding_launched_at review_finished coding_epoch review_epoch worktree issue disposition
+  local feature_dir="$1" coding_launched_at review_finished coding_epoch review_epoch worktree issue disposition review_status review_verdict
+  review_status="$(jq -r '.status // empty' "$feature_dir/.review-result.json" 2>/dev/null || true)"
+  review_verdict="$(jq -r '.artifacts.verdict // .artifacts.review.verdict // empty' "$feature_dir/.review-result.json" 2>/dev/null || true)"
+  [[ "$review_status" == "failed" || "$review_verdict" == "not_ready" ]] || return 1
   review_finished="$(jq -r '.finishedAt // empty' "$feature_dir/.review-result.json" 2>/dev/null || true)"
   worktree="${feature_dir%/features/*}"
   issue="$(basename "$feature_dir")"
@@ -9343,6 +9346,15 @@ review_result_head_matches_current_head() {
   reviewed_head="$(jq -r '.artifacts.reviewHeadSha // empty' "$feature_dir/.review-result.json" 2>/dev/null || true)"
   current_head="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)"
   [[ -n "$reviewed_head" && -n "$current_head" && "$reviewed_head" == "$current_head" ]]
+}
+
+review_result_head_is_stale() {
+  local feature_dir="$1" worktree reviewed_head current_head
+  worktree="${feature_dir%/features/*}"
+  [[ -n "$worktree" && "$worktree" != "$feature_dir" && -d "$worktree" ]] || return 1
+  reviewed_head="$(jq -r '.artifacts.reviewHeadSha // empty' "$feature_dir/.review-result.json" 2>/dev/null || true)"
+  current_head="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)"
+  [[ -n "$reviewed_head" && -n "$current_head" && "$reviewed_head" != "$current_head" ]]
 }
 
 resolve_phase() {
@@ -9380,14 +9392,14 @@ resolve_phase() {
   # Coding
   if check_stage_complete "$feature_dir" "coding"; then
     if review_result_has_final_evidence "$feature_dir" \
-      && ! review_result_head_matches_current_head "$feature_dir" \
+      && review_result_head_is_stale "$feature_dir" \
       && ! coding_complete_marker_condition_valid "$feature_dir"; then
       _persist_phase "$feature_dir" "coding"
       echo "coding"
       return 0
     fi
     if coding_complete_marker_condition_valid "$feature_dir" \
-      && ! review_result_head_matches_current_head "$feature_dir"; then
+      && review_result_head_is_stale "$feature_dir"; then
       _persist_phase "$feature_dir" "review"
       echo "review"
       return 0

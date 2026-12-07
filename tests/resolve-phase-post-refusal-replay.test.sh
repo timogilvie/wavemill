@@ -69,6 +69,13 @@ jq -n --arg head "$head" --arg refusedAt "$refused_at" \
   '{stage:"review",status:"failed",finishedAt:$refusedAt,artifacts:{type:"review",reviewHeadSha:$head,exitCode:1,verdict:"not_ready",iterations:1,blockerCount:1,refusedAt:$refusedAt}}' > "$fd/.review-result.json"
 jq -n --arg launchedAt "2026-12-03T22:03:00-05:00" \
   '{stage:"coding",status:"completed",startedAt:$launchedAt}' > "$fd/.coding-result.json"
+# Legacy review evidence without a reviewed head falls back to launch timing:
+# no post-refusal coding launch means the completed coder remains review-ready.
+jq 'del(.artifacts.reviewHeadSha)' "$fd/.review-result.json" > "$fd/.review-result.legacy.json"
+mv "$fd/.review-result.legacy.json" "$fd/.review-result.json"
+[[ "$(resolve_phase "$fd")" == review ]] || { echo 'expected legacy refused review to remain review without a remediation launch' >&2; exit 1; }
+jq -n --arg head "$head" --arg refusedAt "$refused_at" \
+  '{stage:"review",status:"failed",finishedAt:$refusedAt,artifacts:{type:"review",reviewHeadSha:$head,exitCode:1,verdict:"not_ready",iterations:1,blockerCount:1,refusedAt:$refusedAt}}' > "$fd/.review-result.json"
 # Before a relaunch is recorded, the settled old coding result leaves the
 # refused review current so the failure controller can start remediation.
 jq -n --arg head "$head" '{stage:"coding",confidence:"high",commit:$head}' > "$fd/.coding-complete"
