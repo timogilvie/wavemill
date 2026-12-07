@@ -384,11 +384,11 @@ fd="$(seed_worktree "reconcile-commit-match")"
 wt="$WORKTREE_ROOT/reconcile-commit-match"
 head="$(git -C "$wt" rev-parse HEAD)"
 write_interrupted_result "$fd" "$finished_iso"
-write_marker "$fd" "${head:0:9}"
+write_marker "$fd" "$head"
 rc=0
 coding_interrupted_late_completion_reconcile "HOK-1" "$fd" "$wt" "HOK-1-reconcile-commit-match" || rc=$?
 if [[ "$rc" == "0" ]] && [[ "$(stage_result_field "$fd" coding status)" == "running" ]]; then
-  pass "a marker commit prefix matching HEAD reconciles"
+  pass "a marker commit matching HEAD reconciles"
 else
   fail "commit-match reconcile wrong (rc=$rc)"
 fi

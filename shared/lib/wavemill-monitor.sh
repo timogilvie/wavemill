@@ -7303,6 +7303,8 @@ coding_complete_marker_condition_valid() {
   marker_commit="$(jq -r '.commit // empty' "$marker" 2>/dev/null || true)"
   [[ -n "$marker_commit" ]] || return 1
   [[ "$marker_commit" == "$head" ]] || return 1
+  dirty_paths="$(coding_output_dirty_paths "$worktree" "$slug")"
+  [[ -z "$dirty_paths" ]] || return 1
 
   return 0
 }

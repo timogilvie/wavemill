@@ -42,6 +42,7 @@ eval "$(extract_function stage_launch_identity)"
 eval "$(extract_function emit_native_terminal_failure_attention)"
 eval "$(extract_function stage_failure_decision)"
 eval "$(extract_function native_stage_failure_envelope_json)"
+eval "$(extract_function review_scope_stop_evidence)"
 # HOK-3176: classification is the TS failure policy, reached through the
 # wavemill-common.sh bridge helpers.
 for fn in failure_policy_decide failure_policy_next_action _failure_policy_cli wavemill_run_tool; do
