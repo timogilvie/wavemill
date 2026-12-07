@@ -9318,8 +9318,17 @@ coding_launch_after_review_refusal() {
   coding_launched_at="$(read_latest_coding_launch_at "$feature_dir" 2>/dev/null || true)"
   coding_epoch="$(wavemill_iso8601_to_epoch "$coding_launched_at" 2>/dev/null || true)"
   review_epoch="$(wavemill_iso8601_to_epoch "$review_finished" 2>/dev/null || true)"
-  [[ "$coding_epoch" =~ ^[0-9]+$ && "$review_epoch" =~ ^[0-9]+$ ]] \
-    && (( coding_epoch > review_epoch ))
+  [[ "$coding_epoch" =~ ^[0-9]+$ && "$review_epoch" =~ ^[0-9]+$ ]] || return 1
+  (( coding_epoch > review_epoch )) && return 0
+  (( coding_epoch < review_epoch )) && return 1
+  # Whole-second epochs tie for launches in the same second. Compare the
+  # fractional portion so a later millisecond launch remains remediation.
+  local coding_fraction review_fraction
+  coding_fraction="$(printf '%s' "$coding_launched_at" | sed -nE 's/^[^.]*\.([0-9]+).*/\1/p' | cut -c1-9)"
+  review_fraction="$(printf '%s' "$review_finished" | sed -nE 's/^[^.]*\.([0-9]+).*/\1/p' | cut -c1-9)"
+  printf -v coding_fraction '%-9s' "$coding_fraction"; coding_fraction="${coding_fraction// /0}"
+  printf -v review_fraction '%-9s' "$review_fraction"; review_fraction="${review_fraction// /0}"
+  [[ "$coding_fraction" > "$review_fraction" ]]
 }
 
 read_latest_coding_launch_at() {
