@@ -7024,12 +7024,18 @@ write_coding_complete_marker() {
   fi
   timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
   tmp="$(mktemp "$marker_path.tmp.XXXXXX" 2>/dev/null)" || return 1
+  local condition_json
+  condition_json="$(marker_condition_json --head "$commit" --state-dir "$feature_dir" --expires-on head)" || {
+    rm -f "$tmp"
+    return 1
+  }
   if ! jq -n \
     --arg confidence "$confidence" \
     --arg source "$source" \
     --arg createdAt "$timestamp" \
     --arg commit "$commit" \
-    '{stage: "coding", confidence: $confidence, source: $source, createdAt: $createdAt} + (if $commit != "" then {commit: $commit} else {} end)' > "$tmp"; then
+    --argjson condition "$condition_json" \
+    '{schemaVersion: 1, stage: "coding", confidence: $confidence, source: $source, createdAt: $createdAt, commit: $commit, condition: $condition}' > "$tmp"; then
     rm -f "$tmp"
     return 1
   fi

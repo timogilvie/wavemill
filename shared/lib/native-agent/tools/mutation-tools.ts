@@ -306,7 +306,12 @@ async function executeWholeFileWrite(
         'Commit the task changes, then write .coding-complete again.');
     }
     const marker = JSON.parse(safeContent) as Record<string, unknown>;
-    safeContent = `${JSON.stringify({ ...marker, commit: currentHead }, null, 2)}\n`;
+    safeContent = `${JSON.stringify({
+      ...marker,
+      schemaVersion: 1,
+      commit: currentHead,
+      condition: { head: currentHead, expiresOn: ['head'] },
+    }, null, 2)}\n`;
   }
 
   try {
