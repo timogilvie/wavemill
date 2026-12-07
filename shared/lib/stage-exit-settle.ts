@@ -212,6 +212,9 @@ export function computeStageChange(options: {
   }
 
   // 6. Read uncommitted tracked and untracked paths.
+  // readTaskDirtyPaths.paths are bare file paths — the two-char porcelain status code
+  // has already been stripped via `field.slice(3)` in worktree-dirty-status.ts, so
+  // isUntracked receives the raw path string, not a 'M '-prefixed status line.
   const dirty = readTaskDirtyPaths({ worktree: options.worktreeDir, slug: options.slug, git: (a) => safeGit(a, options.worktreeDir, runner) ?? '' });
   const trackedLeftovers: string[] = [];
   const untrackedPaths: string[] = [];
@@ -272,7 +275,14 @@ export function applyChangeOnPublishedHead(options: ApplyChangeOptions): ApplyCh
   // We need to: reset to publishedHead, apply diff, commit, then handle any
   // leftover stash. We do this carefully to never lose data.
 
-  // Step 1: Stash any staged/unstaged tracked changes so we can apply the patch cleanly.
+  // Step 1: Stash any untracked files so we can apply the patch and commit cleanly.
+  //
+  // INVARIANT: this function is only called from step 5 of settleStageExit, which runs
+  // AFTER step 3 (trackedLeftovers check). Therefore trackedLeftovers.length === 0 when
+  // we arrive here: there are no staged/unstaged tracked modifications in the working tree.
+  // The stash will contain ONLY untracked files. We restore them after the new commit so
+  // they remain present in the final working tree state.
+  //
   // Use a unique tag: refs/stash is SHARED across all worktrees and concurrent sessions.
   // Bare `git stash pop` is unsafe because another session may have pushed its own entry
   // between our push and our pop, shifting stash@{0} to something else. Instead we capture

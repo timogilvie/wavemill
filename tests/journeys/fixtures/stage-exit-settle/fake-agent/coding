@@ -13,6 +13,11 @@ fake_stop_hook() {
   printf '{"hook_event_name":"Stop"}' | bash "$FAKE_AGENT_TOOLS_DIR/../shared/hooks/claude-status-hook.sh" || true
 }
 
+# default_coding tracks journey-output.txt: `git add journey-output.txt && git commit`.
+# Appending to it without staging produces a TRACKED MODIFICATION (' M' in git status
+# --porcelain), which isUntracked() classifies as a tracked leftover. This triggers
+# settleStageExit step 3 (trackedLeftovers > 0): relaunch-agent on tick 1, archive on
+# tick 2. The file is NOT an untracked file.
 default_coding
 printf 'leftover %s: written after .coding-complete, never committed\n' "$WAVEMILL_ISSUE" >> journey-output.txt
 printf '%s phase=coding issue=%s fault=dirty-tree-after-complete\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
