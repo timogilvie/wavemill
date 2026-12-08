@@ -423,6 +423,22 @@ settle_stage_exit() {
   return $rc
 }
 
+# HOK-3602: map an agent command to the settle-stage-exit adapter enum.
+# Returns "codex" when the agent command is or contains "codex", "native" for
+# native commands, and "claude" otherwise. The adapter is passed to settle_stage_exit.
+_resolve_agent_adapter() {
+  local agent_cmd="${1:-}" env_agent="${2:-}"
+  if declare -F agent_is_native_cmd >/dev/null 2>&1 && agent_is_native_cmd "$agent_cmd"; then
+    printf 'native'
+    return
+  fi
+  if [[ "$agent_cmd" == "codex" || "$env_agent" == "codex" ]]; then
+    printf 'codex'
+    return
+  fi
+  printf 'claude'
+}
+
 # ── The one task-PR opener (HOK-3463) ───────────────────────────────────────
 # At review exit the mill publishes the head and opens the task PR. Agents
 # never run `gh pr create`: the review stage result carries the title and

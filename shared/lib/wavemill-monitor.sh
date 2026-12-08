@@ -6675,23 +6675,6 @@ recovery_contract_json() {
 }
 
 
-# HOK-3602: map an agent command to the settle-stage-exit adapter enum.
-# Returns "codex" when the agent command is or contains "codex", "native" for
-# native commands, and "claude" otherwise. The adapter is passed to settle_stage_exit.
-_resolve_agent_adapter() {
-  local agent_cmd="${1:-}" env_agent="${2:-}"
-  if declare -F agent_is_native_cmd >/dev/null 2>&1 && agent_is_native_cmd "$agent_cmd"; then
-    printf 'native'
-    return
-  fi
-  if [[ "$agent_cmd" == "codex" || "$env_agent" == "codex" ]]; then
-    printf 'codex'
-    return
-  fi
-  printf 'claude'
-}
-
-
 seam_artifact_cli_path() {
   local candidate
   for candidate in \
