@@ -201,7 +201,7 @@ export interface IncidentCluster {
 
 /** Journey hints by class (D4, declarative). `null` → no end-to-end journey. */
 const JOURNEY_BY_CLASS: Partial<Record<IncidentRootCauseClass, string>> = {
-  arm_parked_awaiting_operator_commit: 'dirty-tree-coding-complete',
+  arm_parked_awaiting_operator_commit: 'stage-exit-settle',
   failed_background_job: 'incident-currentness',
   terminal_arm_parked_with_residue: 'terminal-delivered-reap',
   stage_marker_not_advanced: 'agent-killed-mid-stage',

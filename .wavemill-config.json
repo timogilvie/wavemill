@@ -441,7 +441,7 @@
       "Golden Journey (handoff-publish-refused)": "bash tests/journeys/run-journeys.sh handoff-publish-refused",
       "Golden Journey (controller-writes-dont-reset-stall)": "bash tests/journeys/run-journeys.sh controller-writes-dont-reset-stall",
       "Golden Journey (ready-remediation-same-head)": "bash tests/journeys/run-journeys.sh ready-remediation-same-head",
-      "Golden Journey (dirty-tree-coding-complete)": "bash tests/journeys/run-journeys.sh dirty-tree-coding-complete",
+      "Golden Journey (stage-exit-settle)": "bash tests/journeys/run-journeys.sh stage-exit-settle",
       "Golden Journey (terminal-delivered-reap)": "bash tests/journeys/run-journeys.sh terminal-delivered-reap",
       "Golden Journey (held-cleanup-verdict)": "bash tests/journeys/run-journeys.sh held-cleanup-verdict",
       "Golden Journey (review-scope-companion)": "bash tests/journeys/run-journeys.sh review-scope-companion",
