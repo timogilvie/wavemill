@@ -349,7 +349,6 @@
       "shared/lib/router-exploration.test.ts": 209,
       "shared/lib/rule-generator.test.ts": 215,
       "shared/lib/stage-aware-router.test.ts": 14027,
-      "shared/lib/stage-exit-settle.test.ts": 500,
       "shared/lib/subagent-economics-policy.test.ts": 423,
       "shared/lib/sync-config-classifier.test.ts": 251,
       "shared/lib/task-context-analyzer.test.ts": 207,
