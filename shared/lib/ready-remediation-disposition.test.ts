@@ -131,6 +131,21 @@ test('launch reader: CI remediation head comes from the ready-remediation bucket
   }
 });
 
+// protects: HOK-3603 input-keyed retries being misread as a git head by the
+// liveness decision, which would classify every completed remediation advanced.
+test('launch reader: input-keyed retry bucket does not replace the recorded launch head', () => {
+  const dir = stateDir();
+  try {
+    createStateDirRetry('ready-remediation', { maxAttempts: 3 }).increment(dir, 'input:run-1:base-1:checks');
+    const result = readyResult('running', '2026-10-26T19:00:00.000Z');
+    result.artifacts.remediationLaunchHead = CURRENT;
+    const launch = readReadyRemediationLaunch(dir, result);
+    assert.deepEqual(launch, { remediation: 'ci', stage: 'ready-remediation', launchHead: CURRENT });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // protects: a running Ready with no recorded launch being held as remediation.
 test('launch reader: nothing launched, or Ready not running, is no launch', () => {
   const dir = stateDir();
