@@ -1,0 +1,89 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "hok3600_ready_repair_uncommitted_changes",
+  "incidents": ["hok3600-hok3517-20261204-hand-built"],
+  "initialState": {
+    "task": {
+      "issue": "HOK-FIXTURE-3600",
+      "slug": "ready-repair-uncommitted-changes",
+      "phase": "ready",
+      "status": "working"
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "arm_parked_awaiting_operator_commit",
+    "severity": "high",
+    "confidence": "high",
+    "summary": "A Ready remediation agent gave up with eight uncommitted tracked files; every mill-side base merge then failed with dirty-worktree until the retries were exhausted and the task escalated.",
+    "operatorAction": "Settle the stage exit: archive the uncommitted repair attempt, restore the worktree to the published head, and surface the agent's last message to the next repair agent or the operator.",
+    "metadata": {
+      "observedOn": "2026-12-04",
+      "taskId": "HOK-3517",
+      "prNumber": 1946,
+      "remediationLaunchedAt": "2026-12-04T17:47:06-05:00",
+      "remediationGaveUpAt": "2026-12-04T18:47:54-05:00",
+      "settledHeadPrefix": "07b2c0d",
+      "baseMergeFirstFailedAt": "2026-12-04T18:49:09-05:00",
+      "retriesExhaustedAt": "2026-12-04T18:54:14-05:00",
+      "uncommittedFileCount": 8,
+      "uncommittedFilesTracked": true,
+      "stage": "ready",
+      "kind": "remediation",
+      "stageOutcome": "give-up"
+    }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "workflow_state",
+          "source": "sanitized monitor timeline",
+          "timestamp": "2026-12-04T23:47:54.000Z",
+          "redactedData": "Ready remediation settled at 07b2c0d (agent-idle-after-launch) with eight tracked files uncommitted; agent stopped: fix unverified, no commit made",
+          "key": "hok3600:settled-dirty:HOK-FIXTURE-3600"
+        },
+        {
+          "type": "workflow_state",
+          "source": "sanitized monitor timeline",
+          "timestamp": "2026-12-04T23:54:14.000Z",
+          "redactedData": "mill-side base merge failed (error:dirty-worktree) three times with the worktree unchanged; stage-failure-ready exhausted as native-unclassified and escalated to needs-user",
+          "key": "hok3600:merge-retries-exhausted:HOK-FIXTURE-3600"
+        }
+      ]
+    }
+  ],
+  "trailingAbsentCycles": 6,
+  "convergence": {
+    "mustMerge": true,
+    "maxTickCount": 15,
+    "tickIntervalSeconds": 30
+  },
+  "journey": null,
+  "journeyNullReason": "replayed by shared/lib/stage-exit-settle-incident-replay.test.ts, which drives settleStageExit on the recorded uncommitted state; the stage-exit-settle journey covers the live chain",
+  "expected": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "arm_parked_awaiting_operator_commit",
+    "occurrenceCount": 1,
+    "lifecycleWhilePresent": "observed",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "not re-observed",
+    "recurrences": 0
+  },
+  "source": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "arm_parked_awaiting_operator_commit",
+    "severity": "high",
+    "confidence": "high",
+    "recordedLifecycle": "resolved",
+    "recordedResolution": "operator_resolved",
+    "occurrenceCount": 1,
+    "firstObservedAt": "2026-12-04T23:47:54.000Z",
+    "lastObservedAt": "2026-12-04T23:54:14.000Z",
+    "stateSnapshot": null,
+    "convertedBy": "HOK-3608 hand-built from the HOK-3600 timeline (not recorded in .wavemill/incidents/)",
+    "observationsTruncated": false
+  }
+}
