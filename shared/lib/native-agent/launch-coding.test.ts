@@ -618,7 +618,15 @@ describe('launchNativeCoding', () => {
     });
 
     assert.equal(result.completion, 'complete');
-    assert.equal(readFileSync(join(featureDir, '.coding-complete'), 'utf-8'), '{\n  "stage": "coding",\n  "confidence": "high"\n}\n');
+    const completion = JSON.parse(readFileSync(join(featureDir, '.coding-complete'), 'utf-8')) as Record<string, unknown>;
+    const head = git(repoDir, ['rev-parse', 'HEAD']);
+    assert.deepEqual(completion, {
+      stage: 'coding',
+      confidence: 'high',
+      schemaVersion: 1,
+      commit: head,
+      condition: { head, expiresOn: ['head'] },
+    });
     assert.equal(readFileSync(join(featureDir, '.coding-complete.invalid-1'), 'utf-8'), 'not a valid marker\n');
   });
 

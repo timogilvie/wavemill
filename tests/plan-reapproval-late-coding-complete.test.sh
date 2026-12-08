@@ -59,6 +59,7 @@ for fn in \
   phase_launch_base \
   stage_failure_retry_key \
   coding_output_dirty_paths \
+  blocked_completion_current_head \
   blocked_completion_commit_matches_head \
   blocked_completion_auto_allowed_dirty_path \
   wavemill_owned_feature_artifact_path \
@@ -78,6 +79,7 @@ for fn in \
   stage_result_field \
   planning_late_coding_complete_reconcile \
   archive_stale_coding_artifacts \
+  write_coding_complete_marker \
   coding_complete_marker_condition_valid \
   maybe_log_planning_wait_coding_present \
   native_hook_terminal_failure_detail \
@@ -480,6 +482,13 @@ fd="$(seed_worktree "f9-condition-helper")"
 wt="$TMP_ROOT/f9-condition-helper"
 head="$(git -C "$wt" rev-parse HEAD)"
 
+if write_coding_complete_marker "$fd" high test \
+  && [[ "$(jq -r '.commit' "$fd/.coding-complete")" == "$head" ]]; then
+  pass "F9: writer keys completion marker to current HEAD"
+else
+  fail "F9: writer did not record current HEAD"
+fi
+
 # Valid: marker commit matches HEAD, tree clean.
 write_marker "$fd" "$head"
 if coding_complete_marker_condition_valid "$fd"; then
@@ -512,6 +521,14 @@ if ! coding_complete_marker_condition_valid "$fd"; then
   pass "F9d: missing marker is not condition-valid"
 else
   fail "F9d: missing marker wrongly accepted"
+fi
+
+# Unkeyed markers cannot be trusted across HEAD changes.
+write_marker "$fd"
+if ! coding_complete_marker_condition_valid "$fd"; then
+  pass "F9e: marker without commit is not condition-valid"
+else
+  fail "F9e: marker without commit wrongly accepted"
 fi
 
 echo ""

@@ -305,15 +305,6 @@ resolve_phase() {
     return 0
   fi
 
-  local review_status
-  review_status=$(read_stage_status "$feature_dir" "review")
-  if [[ -n "$review_status" ]]; then
-    # Review stage exists (running/failed/etc) — we're in review
-    _persist_phase "$feature_dir" "review"
-    echo "review"
-    return 0
-  fi
-
   # Coding
   if check_stage_complete "$feature_dir" "coding"; then
     _persist_phase "$feature_dir" "review"
@@ -1114,6 +1105,7 @@ check "coding transition writes completed" "completed" "$(read_stage_status "$FD
 # Test 56: Review keepalive is stage-result based
 FD56="$TEST_DIR/test56"
 mkdir -p "$FD56"
+write_stage_result "$FD56" "coding" "completed" "claude" "claude-opus-4-6"
 write_stage_result "$FD56" "review" "running" "claude" "claude-opus-4-6"
 check "review keepalive uses running stage result" "active" "$(simulate_review_keepalive "$FD56")"
 write_stage_result "$FD56" "review" "completed" "claude" "claude-opus-4-6"
@@ -1122,6 +1114,22 @@ jq '.artifacts = {"type":"review","prNumber":77,"exitCode":0,"verdict":"ready","
   "$FD56/.review-result.json" > "$FD56/.review-result.json.tmp"
 mv "$FD56/.review-result.json.tmp" "$FD56/.review-result.json"
 check "review completion resolves to ready" "ready" "$(resolve_phase "$FD56")"
+
+# A failed review remains evidence while a remediation coder is running.
+FD57="$TEST_DIR/test-post-refusal"
+mkdir -p "$FD57"
+write_stage_result "$FD57" "planning" "completed" "claude" "opus"
+write_stage_result "$FD57" "coding" "completed" "claude" "opus"
+write_stage_result "$FD57" "review" "failed" "claude" "opus"
+write_stage_result "$FD57" "coding" "running" "claude" "opus"
+check "review failed + coding relaunched → coding" "coding" "$(resolve_phase "$FD57")"
+
+FD58="$TEST_DIR/test-post-refusal-pending-relaunch"
+mkdir -p "$FD58"
+write_stage_result "$FD58" "planning" "completed" "claude" "opus"
+write_stage_result "$FD58" "coding" "completed" "claude" "opus"
+write_stage_result "$FD58" "review" "failed" "claude" "opus"
+check "review failed, coding not relaunched → review" "review" "$(resolve_phase "$FD58")"
 
 # Test 57: Regression - pane-alive state would not block coding completion
 FD57="$TEST_DIR/test57"

@@ -72,4 +72,5 @@ tools/check-native-harness-deadlines.ts
 tools/check-native-patch-fields.ts
 tools/check-scope-stop-record.ts
 tools/check-completion-gate.ts
+tools/check-post-refusal-phase.ts
 tools/check-attempt-lineage.ts

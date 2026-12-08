@@ -216,6 +216,7 @@ journey_write_monitor_env() {
     printf 'ENTER_LAUNCHES_WAVE=false\n'
     printf 'DASHBOARD_VERBOSITY=normal\n'
     printf 'DASHBOARD_LOG_TO_FILE=false\n'
+    printf 'WAVEMILL_SKIP_RELIABILITY_METRIC=1\n'
     printf 'WAVEMILL_DASHBOARD_PID=\n'
     printf 'WAVEMILL_MONITOR_PID=\n'
     printf 'MILL_LOG_FILE=%q\n' "$JOURNEY_TMP/logs/mill.log"

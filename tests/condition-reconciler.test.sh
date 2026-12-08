@@ -74,6 +74,16 @@ pr_cache() { # number headRefOid
 }
 set_task() { jq --arg i "$ISSUE" ".tasks[\$i] |= ($1)" "$STATE_FILE" > "$STATE_FILE.tmp" && mv "$STATE_FILE.tmp" "$STATE_FILE"; }
 
+echo "=== HOK-3601: coding completion expires when its head moves ==="
+new_fixture
+jq -n --arg head "$HEAD_SHA" '{schemaVersion:1,stage:"coding",confidence:"high",commit:$head,condition:{head:$head,expiresOn:["head"]}}' > "$STATE_DIR/.coding-complete"
+reconcile
+assert_eq "same-head completion remains available" "yes" "$(exists "$STATE_DIR/.coding-complete")"
+git -C "$WT" reset --hard -q "$OLD_HEAD"
+reconcile
+assert_eq "moved-head completion expires" "no" "$(exists "$STATE_DIR/.coding-complete")"
+assert_eq "head expiry is audited" "1" "$(jq -s '[.[] | select(.marker == ".coding-complete" and .trigger == "head")] | length' "$STATE_DIR/.condition-reconcile.jsonl")"
+
 echo "=== HOK-3167: re-review clears status=error ==="
 new_fixture
 set_task '.status = "error"'

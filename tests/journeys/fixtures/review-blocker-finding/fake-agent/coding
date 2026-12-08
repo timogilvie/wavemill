@@ -1,3 +1,22 @@
 # shellcheck shell=bash
-# Perform the usual coding contract after recording launch evidence.
+# Keep remediation coding alive across monitor passes to exercise the refusal
+# phase handoff window. Initial coding retains the normal fast path.
+relaunch_count="$(grep -c "phase=coding issue=$WAVEMILL_ISSUE relaunch=yes " "$FAKE_AGENT_LOG" 2>/dev/null || true)"
+if [[ "$relaunch_count" -gt 0 ]]; then
+  read -r start_tick _ < "${WAVEMILL_TICK_CLOCK_FILE:?}"
+  printf '%s remediation-start issue=%s tick=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$start_tick" >> "$FAKE_AGENT_LOG"
+  target_tick=$((start_tick + 3))
+  for _ in $(seq 1 1200); do
+    read -r current_tick _ < "$WAVEMILL_TICK_CLOCK_FILE"
+    (( current_tick >= target_tick )) && break
+    sleep 0.25
+  done
+  read -r finish_tick _ < "$WAVEMILL_TICK_CLOCK_FILE"
+  printf '%s remediation-commit issue=%s tick=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$finish_tick" >> "$FAKE_AGENT_LOG"
+fi
 default_coding
+head="$(git rev-parse HEAD)"
+jq -n --arg head "$head" \
+  '{schemaVersion:1,stage:"coding",confidence:"high",commit:$head,condition:{head:$head,expiresOn:["head"]}}' \
+  > "$FEATURE_DIR/.coding-complete"
+printf '%s coding-complete issue=%s head=%s condition-head=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$head" "$head" >> "$FAKE_AGENT_LOG"

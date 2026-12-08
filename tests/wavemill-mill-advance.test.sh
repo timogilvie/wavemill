@@ -86,6 +86,7 @@ assert_file_missing() {
 }
 
 source "$COMMON_SCRIPT"
+source "$REPO_DIR/shared/lib/transient-marker.sh"
 
 HEREDOC_CONTENT="$(cat "$MONITOR_SCRIPT_FILE")"
 
@@ -125,6 +126,7 @@ for fn in \
   review_recovery_coordinator_locked \
   blocked_completion_current_head \
   blocked_completion_commit_matches_head \
+  stage_result_is_in_progress \
   wavemill_owned_feature_artifact_path \
   wavemill_owned_dirty_path \
   blocked_completion_auto_allowed_dirty_path \

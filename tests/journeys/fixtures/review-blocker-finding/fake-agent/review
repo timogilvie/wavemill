@@ -10,9 +10,9 @@ count_file="$FEATURE_DIR/.journey-review-count"
 count=$(( $(cat "$count_file" 2>/dev/null || echo 0) + 1 ))
 printf '%s\n' "$count" > "$count_file"
 obligations="$(jq -c '[.obligations[]?.id]' "$FEATURE_DIR/.review-blocker-obligations.json" 2>/dev/null || echo '[]')"
-printf '%s review-launch issue=%s n=%s obligations=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$count" "$obligations" >> "$FAKE_AGENT_LOG"
-
 head_sha="$(git rev-parse HEAD)"
+printf '%s review-launch issue=%s n=%s obligations=%s head=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$count" "$obligations" "$head_sha" >> "$FAKE_AGENT_LOG"
+
 case "$count" in
   1)
     artifacts="$(jq -cn --arg head "$head_sha" \
