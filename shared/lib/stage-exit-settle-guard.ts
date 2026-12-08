@@ -28,7 +28,7 @@ const AUTHORISED_STATUS_READERS = new Set([
 const AUTHORISED_PUBLISH_FILES = new Set([
   'shared/lib/branch-publication.ts',
   'shared/lib/stage-exit-settle.ts',
-  'tools/publish-stage-head.ts',   // CLI wrapper; settle runs in the monitor before it
+  'tools/publish-stage-head.ts', // install-paths: allow authorised-publisher source path, not an argv target
 ]);
 
 function lineOf(source: string, index: number): number {
