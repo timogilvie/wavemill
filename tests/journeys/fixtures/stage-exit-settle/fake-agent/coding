@@ -1,0 +1,26 @@
+# shellcheck shell=bash
+# Fake coder for the stage-exit-settle journey (HOK-3602).
+#
+# Step 1: Explicitly create, stage, and COMMIT journey-output.txt so it is a
+#         TRACKED file in the working tree (not untracked).
+# Step 2: Write .coding-complete (signals successful completion).
+# Step 3: Append a leftover line to journey-output.txt WITHOUT staging or
+#         committing.  git status now shows ' M journey-output.txt' (tracked
+#         modification, XY=' M').  isUntracked() calls `git ls-files
+#         --error-unmatch` which succeeds (file is in the index) → returns
+#         false → path goes to trackedLeftovers, NOT untrackedPaths.
+#
+# settleStageExit step 3 (trackedLeftovers > 0, stageOutcome 'success'):
+#   tick 1 → rc=2 (relaunch-agent signal, monitor waits one tick)
+#   tick 2 → bucket exhausted → archive + settle (rc=0)
+# The coder is never relaunched.  The journey asserts coding_launches == 1.
+printf 'implemented %s\n' "$WAVEMILL_ISSUE" >> journey-output.txt
+git add journey-output.txt
+git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q \
+  -m "$WAVEMILL_ISSUE: implement"
+jq -n --arg commit "$(git rev-parse HEAD)" \
+  '{stage:"coding",confidence:"high",commit:$commit}' > "$FEATURE_DIR/.coding-complete"
+printf 'leftover %s: written after .coding-complete, never committed\n' "$WAVEMILL_ISSUE" >> journey-output.txt
+printf '%s phase=coding issue=%s fault=dirty-tree-after-complete\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+# Fire the Stop hook so the monitor detects exit.
+printf '{"hook_event_name":"Stop"}' | bash "$FAKE_AGENT_TOOLS_DIR/../shared/hooks/claude-status-hook.sh" || true

@@ -45,9 +45,8 @@ features/*/challenge-intent.json||runtime|
 features/*/selected-task.json||runtime|
 features/*/.phase-config.json||runtime|
 features/*/.coding-uncommitted-output*||runtime|
-features/*/.coding-recovery-instruction.md||runtime|
 features/*/.blocked-completion-announced||runtime|
-features/*/.retry-coding-dirty-handoff-*||runtime|
+features/*/.retry-stage-exit-leftover-*||runtime|
 features/*/.plan-approved||runtime|
 features/*/.stale-artifacts/**||runtime|
 features/*/ready-checked-head||runtime|

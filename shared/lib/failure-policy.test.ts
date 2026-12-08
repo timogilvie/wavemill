@@ -35,7 +35,7 @@ test('terminal-count-shrinks: fewer distinct terminal codes than before HOK-3176
     `allowlist grew to ${TERMINAL_ALLOWLIST.length} (was ${TERMINAL_CODES_BEFORE_HOK_3176})`,
   );
   const allStage = TERMINAL_ALLOWLIST.filter((cause) => !cause.challengeOnly);
-  assert.equal(allStage.length, 11, 'all-stage terminals changed — update this pin deliberately');
+  assert.equal(allStage.length, 10, 'all-stage terminals changed — update this pin deliberately');
 });
 
 // protects: the one escalation step accepting an operator-decision code that is
@@ -100,7 +100,6 @@ for (const code of [
   'tool-use-unsupported',
   'varied_model_unresolvable',
   'operator-gate',
-  'coding-dirty-handoff',
   'task-budget-exhausted',
 ]) {
   test(`terminal:${code}`, () => {

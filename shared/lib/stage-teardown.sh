@@ -8,9 +8,9 @@
 #
 #   1. Settle  — while the HOK-3101 task-progress primitive shows the agent
 #      still live, hold (non-blocking, HOK-3206) until either the agent's own
-#      idle/Stop record lands, or the shared dirty-handoff grace
-#      (WAVEMILL_CODING_DIRTY_HANDOFF_GRACE_SECONDS, default 120s) elapses
-#      since the completion marker that triggered this teardown. Skippable
+#      idle/Stop record lands, or the stage-settle grace
+#      (WAVEMILL_STAGE_SETTLE_GRACE_SECONDS, default 120s) elapses since the
+#      completion marker that triggered this teardown. Skippable
 #      with --no-settle for operator/terminal/challenge-cancel paths that
 #      have already proven the agent is done.
 #   2. Terminate — the existing graceful `agent_terminate_in_pane` escalation
@@ -56,16 +56,10 @@ if [[ -f "$(dirname "${BASH_SOURCE[0]}")/mill-clock.sh" ]]; then
 fi
 declare -F mill_clock_now >/dev/null 2>&1 || mill_clock_now() { date +%s; }
 
-# Grace seconds for the settle phase. Reuses the one dirty-handoff grace
-# constant (coding_dirty_handoff_grace_seconds, wavemill-monitor.sh) when it
-# is loaded; otherwise reads the same env var directly so stage-teardown.sh
-# never hard-depends on the monitor script having been sourced.
+# Grace seconds for the settle phase (HOK-3602). Reads the env var directly
+# so stage-teardown.sh never hard-depends on the monitor script.
 _stage_teardown_grace_seconds() {
-  if declare -F coding_dirty_handoff_grace_seconds >/dev/null 2>&1; then
-    coding_dirty_handoff_grace_seconds
-    return 0
-  fi
-  local grace="${WAVEMILL_CODING_DIRTY_HANDOFF_GRACE_SECONDS:-120}"
+  local grace="${WAVEMILL_STAGE_SETTLE_GRACE_SECONDS:-${WAVEMILL_CODING_DIRTY_HANDOFF_GRACE_SECONDS:-120}}"
   [[ "$grace" =~ ^[0-9]+$ ]] || grace=120
   printf '%s\n' "$grace"
 }

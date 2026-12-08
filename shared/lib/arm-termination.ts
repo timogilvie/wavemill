@@ -153,7 +153,6 @@ const VALID_KINDS: ReadonlySet<string> = new Set<string>([
   'policy-denied',
   'cancelled',
   'native-unclassified',
-  'coding-dirty-handoff',
   'sibling-stalled',
   'ready-exhausted',
   'ready-transition-failed',

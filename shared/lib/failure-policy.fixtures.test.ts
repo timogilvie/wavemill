@@ -460,7 +460,6 @@ const ABORT_REASON_FIXTURES: Array<{ abortReason: string; challengeArm: boolean;
   { abortReason: 'invalid_challenge:review-identity-mismatch', challengeArm: true, expectedClass: 'terminal' },
   { abortReason: 'invalid_challenge:ready-unattributed', challengeArm: true, expectedClass: 'terminal' },
   { abortReason: 'terminal_stage_failure:ready-exhausted', challengeArm: true, expectedClass: 'terminal' },
-  { abortReason: 'terminal_stage_failure:coding-dirty-handoff', challengeArm: true, expectedClass: 'terminal' },
   { abortReason: 'varied_model_unresolvable', challengeArm: true, expectedClass: 'terminal' },
 ];
 
@@ -625,7 +624,7 @@ test('HOK-3498: terminal model-fault causes keep model attribution with direct e
   assert.equal(classifyFailure({ ...fault, executionEvidence: { source: 'provider-response', model: 'verified-model' } }).attribution, 'model');
   assert.equal(classifyFailure({
     stage: 'coding',
-    failureKind: 'coding-dirty-handoff',
+    failureKind: 'completion-protocol',
     executionEvidence: { source: 'provider-response', model: 'verified-model' },
   }).attribution, 'model');
 });

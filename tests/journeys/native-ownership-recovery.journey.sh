@@ -9,7 +9,7 @@ reason="$(journey_skip_reason)"
 if [[ -n "$reason" ]]; then echo "SKIP native-ownership-recovery: $reason"; exit 0; fi
 ISSUE="JRN-4"
 export FAKE_AGENT_SCRIPT_DIR="$JOURNEY_INSTALL_DIR/tests/journeys/fixtures/native-ownership/fake-agent"
-export WAVEMILL_CODING_DIRTY_HANDOFF_GRACE_SECONDS=0
+export WAVEMILL_STAGE_SETTLE_GRACE_SECONDS=0
 journey_init native-ownership-recovery
 fakes_linear_add_issue "$ISSUE" "Recover native ownership" Todo
 journey_start_monitor
@@ -25,6 +25,6 @@ journey_assert "the native mutation landed" bash -c 'git --git-dir "$1" show "re
 journey_assert "command-created task output landed" bash -c 'git --git-dir "$1" cat-file -e "refs/heads/$2:command-fixture.txt"' _ "$FAKE_GH_ORIGIN" "$JOURNEY_INTEGRATION_BRANCH"
 journey_assert "command-created scratch was discarded, never landed" bash -c '! git --git-dir "$1" cat-file -e "refs/heads/$2:nested/scratch.txt" 2>/dev/null' _ "$FAKE_GH_ORIGIN" "$JOURNEY_INTEGRATION_BRANCH"
 journey_assert "the fresh process saw the marker refused, then finished clean" grep -q "marker-refused-then-clean" "$FAKE_AGENT_LOG"
-journey_assert "no dirty-handoff relaunch" bash -c '! sed "s/\x1b\[[0-9;]*[A-Za-z]//g" "$1/logs/monitor.out" "$1/logs/status.log" 2>/dev/null | grep -q "coding-dirty-handoff relaunch"' _ "$JOURNEY_TMP"
+journey_assert "no settle-stage-exit relaunch-agent" bash -c '! sed "s/\x1b\[[0-9;]*[A-Za-z]//g" "$1/logs/monitor.out" "$1/logs/status.log" 2>/dev/null | grep -q "settle.*relaunch-agent"' _ "$JOURNEY_TMP"
 journey_assert_landed "$ISSUE"
 journey_finish

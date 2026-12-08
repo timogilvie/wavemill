@@ -1,0 +1,13 @@
+# stage-exit-settle-allowlist.txt — justified exceptions to the stage-exit-settle (HOK-3602) guard (tools/check-stage-exit-settle.ts).
+#
+# Format (tools/lib/source-guard.ts): `<repo-relative path> <count>  # <reason>`.
+# Every entry needs a same-line `# reason`. Without a count the file is exempt
+# entirely; with a count the file is still scanned and fails once it has more
+# findings than that, so a new site in a listed file still fires. The list is a
+# ratchet: an entry that over-allows (fewer findings than its count, none, or a
+# missing file) fails until it is lowered or removed.
+#
+# Prefer a one-line `// allow-stage-exit-settle: <reason>` suppression where only a line or two is involved.
+shared/lib/head-publication-guard.ts 2  # publishStageHead appears in string literals describing the invariant, not as call sites
+shared/lib/worktree-manager.ts 2  # low-level worktree clone/checkout helper; reads status before any task starts, no agent output to settle
+shared/lib/git.ts 1  # generic git utility; called by test infrastructure, not stage publication paths

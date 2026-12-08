@@ -38,7 +38,7 @@ runTool({
   },
   examples: [
     'npx tsx tools/failure-policy-cli.ts --stage coding --detail="Native coding failed: 402 Payment Required"',
-    'npx tsx tools/failure-policy-cli.ts --next-action-only --failure-kind coding-dirty-handoff',
+    'npx tsx tools/failure-policy-cli.ts --next-action-only --failure-kind completion-protocol',
     'npx tsx tools/failure-policy-cli.ts --operator-decision merged-before-ready',
   ],
   run({ args }) {

@@ -72,7 +72,7 @@ reset_state
 rm -f "$FEATURE_DIR/.coding-complete"
 touch "$FEATURE_DIR/.coding-complete"
 DISPOSITION_KIND='in-flight'
-WAVEMILL_CODING_DIRTY_HANDOFF_GRACE_SECONDS=120
+WAVEMILL_STAGE_SETTLE_GRACE_SECONDS=120
 rc=0
 stage_agent_teardown "HOK-T1" "$FEATURE_DIR" "completed-coding-pane-quarantine" --phase coding || rc=$?
 if [[ "$rc" -eq 2 ]]; then pass "Case A: fresh marker + live agent returns pending (2)"; else fail "Case A: expected rc=2, got $rc"; fi
@@ -109,7 +109,7 @@ touch -t 202601010000 "$FEATURE_DIR/.coding-complete" 2>/dev/null \
   || touch -d '2026-01-01' "$FEATURE_DIR/.coding-complete" 2>/dev/null \
   || { touch "$FEATURE_DIR/.coding-complete"; }
 DISPOSITION_KIND='in-flight'
-WAVEMILL_CODING_DIRTY_HANDOFF_GRACE_SECONDS=1
+WAVEMILL_STAGE_SETTLE_GRACE_SECONDS=1
 rc=0
 stage_agent_teardown "HOK-T3" "$FEATURE_DIR" "completed-coding-pane-quarantine" --phase coding || rc=$?
 if [[ "$rc" -eq 0 ]]; then pass "Case C: grace elapsed terminates anyway (0)"; else fail "Case C: expected rc=0, got $rc"; fi
@@ -124,7 +124,7 @@ reset_state
 rm -f "$FEATURE_DIR/.coding-complete"
 touch "$FEATURE_DIR/.coding-complete"
 DISPOSITION_KIND='in-flight'
-WAVEMILL_CODING_DIRTY_HANDOFF_GRACE_SECONDS=120
+WAVEMILL_STAGE_SETTLE_GRACE_SECONDS=120
 rc=0
 stage_agent_teardown "HOK-T4" "$FEATURE_DIR" "operator-abort" --no-settle || rc=$?
 if [[ "$rc" -eq 0 ]]; then pass "Case D: --no-settle returns success (0) immediately"; else fail "Case D: expected rc=0, got $rc"; fi
@@ -166,7 +166,7 @@ fi
 reset_state
 rm -f "$FEATURE_DIR/.coding-complete"
 touch "$FEATURE_DIR/.coding-complete"
-WAVEMILL_CODING_DIRTY_HANDOFF_GRACE_SECONDS=120
+WAVEMILL_STAGE_SETTLE_GRACE_SECONDS=120
 DISPOSITION_KIND='in-flight'
 rc_t4=0
 stage_agent_teardown "HOK-3315" "$FEATURE_DIR" "completed-coding-pane-quarantine" --phase coding || rc_t4=$?

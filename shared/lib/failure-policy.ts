@@ -195,12 +195,6 @@ export const TERMINAL_ALLOWLIST: readonly TerminalCause[] = Object.freeze([
     testRef: 'failure-policy.test.ts:terminal:operator-gate',
   },
   {
-    code: 'coding-dirty-handoff',
-    reason: 'the HOK-3128 dirty-handoff relaunch budget is already spent; the agent will not commit its own output',
-    faultClass: 'model-fault',
-    testRef: 'failure-policy.test.ts:terminal:coding-dirty-handoff',
-  },
-  {
     // HOK-3492: a cost-kind stop is the task's recorded budget being spent
     // across its owned sessions. Another run cannot change the ceiling, so it
     // must not spend a bounded-retry attempt.
@@ -590,7 +584,6 @@ const NEXT_ACTIONS: Readonly<Record<string, string>> = {
   'review-not-ready': 'the reviewer returned a genuine not_ready verdict with undismissed blockers and Ready kept refusing to launch; the arm was retired (forfeit) so its green sibling proceeds. Inspect the review-result.json blockers on the closed PR',
   'review-identity-mismatch': "the review artifact's reviewer identity disagreed with the arm's assignment (or execution evidence was contradicted); the arm was retired as an invalid challenge (no model forfeit) so its green sibling proceeds. Inspect the review-result.json intendedModel/executedModel on the closed PR",
   'review-unattributed': 'Ready was refused by the review gate but the reviewer identity could not be proven; the arm was retired as an invalid challenge (no model forfeit) so its green sibling proceeds. Inspect the review-result.json executionEvidence on the closed PR',
-  'coding-dirty-handoff': 'the coding agent exited after writing .coding-complete with uncommitted output and did not repair it when relaunched (completion-protocol failure); a challenger is forfeited so the primary proceeds, and a primary keeps its hold so the delivered work can still be reviewed',
   'planning-artifact-invalid': 'the plan artifact failed structural validation after one repair turn. Inspect the recorded validationError; the model for the next attempt is Hokusai\'s decision',
   'review-no-output': 'the review model finished without emitting findings or a terminal verdict. Relaunch the review phase on a stronger reviewer',
   'coding-exited-without-result': 'the coding agent settled without recording a terminal result — either it exited, or a harness tool held the loop until the recovery controller settled it. Inspect the worktree before relaunching coding',

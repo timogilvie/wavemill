@@ -181,14 +181,6 @@ for fn in \
   seam_validation_has_code \
   write_coding_complete_marker \
   wavemill_run_tsx_tool \
-  guard_coding_complete_handoff \
-  coding_recovery_instruction_path \
-  coding_dirty_handoff_grace_seconds \
-  coding_dirty_handoff_path_is_planned \
-  coding_dirty_handoff_quarantine_scratch \
-  coding_dirty_handoff_write_recovery_instruction \
-  coding_dirty_handoff_relaunch \
-  coding_dirty_handoff_terminalize \
   archive_stale_coding_artifacts \
   coding_complete_marker_condition_valid \
   blocked_completion_commit_matches_head \

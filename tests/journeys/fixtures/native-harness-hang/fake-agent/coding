@@ -16,6 +16,10 @@
 # "now" (tests/journeys/fixtures/controller-writes-dont-reset-stall/progress-clock.mjs),
 # exactly as the existing stall journeys do.
 if [[ -f "$FEATURE_DIR/harness-hang-injected" ]]; then
+  # The skew models only the wedged first attempt. Left in place, it makes the
+  # relaunched coder read as 40 minutes stale too, so the stall settle can win
+  # the race against its own .coding-complete and burn extra retries.
+  rm -f "${FAKE_ROOT:?}/progress-clock-skew-minutes"
   default_coding
   return
 fi

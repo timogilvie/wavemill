@@ -189,6 +189,30 @@ async function main(): Promise<void> {
     }
   }
 
+  // HOK-3559: supplemental reliability-run evidence for the
+  // config_drift_base_branch class. It lives in its incident folder so it
+  // coexists with the canonical class fixture (classes are unique per file).
+  {
+    const label = 'hok3559-config-drift-base-branch/incident.json';
+    const fixturePath = join(REAL_FIXTURES_DIR, 'hok3559-config-drift-base-branch', 'incident.json');
+    if (existsSync(fixturePath)) {
+      runs += 1;
+      try {
+        const result = await runRealFixture(fixturePath);
+        if (!result.ok) {
+          failures.push({ fixture: label, reason: result.reason ?? 'assertion failed' });
+          console.error(`  FAIL  ${label} — ${result.reason ?? 'assertion failed'}`);
+        } else {
+          passed += 1;
+          console.log(`  PASS  ${label} — final=${result.cycle.finalLifecycle} occ=${result.cycle.occurrenceCount}`);
+        }
+      } catch (err: unknown) {
+        failures.push({ fixture: label, reason: err instanceof Error ? err.message : String(err) });
+        console.error(`  FAIL  ${label} — ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
+
   // HOK-3517: nested evidence is a supplemental replay for the Codex
   // retirement chooser, whose failure must remain visible to recovery.
   {

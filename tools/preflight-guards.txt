@@ -53,6 +53,7 @@ tools/check-command-parse.ts
 tools/check-review-gate-remediation.ts
 tools/check-install-verdict.ts
 tools/check-head-publication.ts
+tools/check-stage-exit-settle.ts
 tools/check-base-merge.ts
 tools/check-stage-teardown.ts
 tools/check-journey-wall-clock-budget.ts

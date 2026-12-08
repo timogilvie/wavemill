@@ -88,7 +88,7 @@
     "maxTickCount": 15,
     "tickIntervalSeconds": 30
   },
-  "journey": "dirty-tree-coding-complete",
+  "journey": "stage-exit-settle",
   "expected": {
     "category": "stale_orphaned_state",
     "rootCauseClass": "arm_parked_awaiting_operator_commit",

@@ -39,7 +39,6 @@ tests/challenge-job-monitor-loop.test.sh  # seeded from HOK-3223; migrate to bui
 tests/challenge-running-state.test.sh  # seeded from HOK-3223; migrate to buildTask / fixture_task
 tests/challenge-varied-model-abort.test.sh  # seeded from HOK-3223; migrate to buildTask / fixture_task
 tests/cleanup-episodes.test.sh  # seeded from HOK-3223; migrate to buildTask / fixture_task
-tests/coding-dirty-handoff.test.sh  # seeded from HOK-3223; migrate to buildTask / fixture_task
 tests/completed-task-cleanup.test.sh  # seeded from HOK-3223; migrate to buildTask / fixture_task
 tests/condition-reconciler.test.sh  # seeded from HOK-3223; migrate to buildTask / fixture_task
 tests/control-layout.test.sh  # seeded from HOK-3223; migrate to buildTask / fixture_task

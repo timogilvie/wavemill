@@ -203,8 +203,7 @@ task_progress_json() {
   # `--import tsx` / `npx tsx` resolve tsx from the cwd, and the monitor's cwd
   # is the milled repo, which need not have tsx installed. Run from the
   # wavemill install so the probe never silently degrades to `{}` ("live /
-  # unknown") on other repos (HOK-3228: the dirty-tree golden journey found
-  # coding-dirty-handoff could never fire there).
+  # unknown") on other repos (HOK-3228: the dirty-tree golden journey).
   local install_dir
   install_dir="$(cd "$tools_dir/.." 2>/dev/null && pwd)" || install_dir="$tools_dir/.."
   local out=""

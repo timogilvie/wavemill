@@ -31,8 +31,7 @@ FAIL=0
 pass() { echo "  PASS  $1"; PASS=$((PASS + 1)); }
 fail() { echo "  FAIL  $1"; FAIL=$((FAIL + 1)); }
 
-# Brace-depth-aware extraction so functions with nested braces survive intact
-# (same approach as tests/coding-dirty-handoff.test.sh).
+# Brace-depth-aware extraction so functions with nested braces survive intact.
 extract_function() {
   local function_name="$1"
   awk -v name="$function_name" '

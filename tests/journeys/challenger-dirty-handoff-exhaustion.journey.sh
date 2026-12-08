@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Golden journey (HOK-3454): a challenger's coder leaves a dirty tree twice at
-# the same head, exhausting the coding-dirty-handoff bounded retry
-# (HOK-3128). The challenger is quarantined and terminalized through
+# Golden journey (HOK-3454): a challenger's coder commits, then exits with a
+# dirty tree and no completion artifact on every run, exhausting the
+# stage-failure-coding bounded retry. (Before HOK-3602 the route here was the
+# deleted coding-dirty-handoff relaunch.) The challenger is quarantined and
+# terminalized through
 # `mark_task_aborted_for_cleanup` (shared/lib/wavemill-monitor.sh), the same
 # writer that stamped the real HOK-3424_c challenger row.
 #
@@ -47,11 +49,7 @@ CHALLENGER="$(task_identity_challenger_id "$ISSUE")"
 POOL_MODELS=(claude-sonnet-4-6 claude-haiku-4-5-20251001)
 
 # Before journey_init: the tmux server (and so every agent pane) inherits the
-# environment at init. The exit grace (default 120s) guards a live agent that
-# writes the marker and then commits; it is wall-clock, not tick-clock, and
-# the fake agent's exit is already final, so waiting it out would only burn
-# the journey budget.
-export WAVEMILL_CODING_DIRTY_HANDOFF_GRACE_SECONDS=0
+# environment at init.
 export FAKE_AGENT_SCRIPT_DIR="$FIXTURE_DIR/fake-agent"
 journey_init challenger-dirty-handoff-exhaustion
 fakes_linear_add_issue "$ISSUE" "Challenger leaves a dirty tree" Todo
@@ -107,9 +105,10 @@ mill_log_count() {
   sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
     | grep -c "$1" || true
 }
-dirty_handoff_relaunched() { [[ "$(mill_log_count "coding-dirty-handoff relaunch (agent exited")" -ge 1 ]]; }
-challenger_quarantined_count() { mill_log_count "coding-dirty-handoff exhausted: challenger quarantined"; }
-dirty_handoff_exhausted() { [[ "$(challenger_quarantined_count)" -ge 1 ]]; }
+challenger_coding_runs() { cat "$FAKE_ROOT/challenger-coding-runs-$CHALLENGER" 2>/dev/null || echo 0; }
+challenger_coding_retried() { (( $(challenger_coding_runs) >= 2 )); }
+challenger_quarantined_count() { mill_log_count "$CHALLENGER → challenge arm failed at coding"; }
+challenger_quarantined() { [[ "$(challenger_quarantined_count)" -ge 1 ]]; }
 challenger_lifecycle() { jq -c --arg c "$CHALLENGER" '.tasks[$c].lifecycle // {}' "$STATE_FILE" 2>/dev/null; }
 challenger_lifecycle_field() { challenger_lifecycle | jq -r "$1 // empty"; }
 challenger_retention_stamped() { [[ -n "$(challenger_lifecycle_field .retention.reason)" ]]; }
@@ -184,18 +183,17 @@ mill_log_line() {
 # Budgets are monitor ticks (passes), not seconds.
 journey_wait_until "$ISSUE" 5  "task launched into planning"          phase_is planning
 journey_wait_until "$ISSUE" 10 "challenger forked after the plan"     challenger_launched
-journey_wait_until "$ISSUE" 15 "dirty-handoff relaunched the coder"   dirty_handoff_relaunched
-journey_wait_until "$ISSUE" 15 "dirty-handoff exhausted on the challenger" dirty_handoff_exhausted
-# The exhaustion log line prints before mark_task_aborted_for_cleanup persists
+journey_wait_until "$ISSUE" 15 "failed challenger coding relaunched"  challenger_coding_retried
+journey_wait_until "$ISSUE" 20 "challenger quarantined after its coding retries" challenger_quarantined
+# The quarantine log line prints before mark_task_aborted_for_cleanup persists
 # the retention stamp, so settle on the write itself before asserting its shape.
 journey_wait_until "$ISSUE" 5  "challenger lifecycle.retention is persisted" challenger_retention_stamped
 journey_wait_until "$ISSUE" 5  "challenger worktree survives escalation pass" challenger_worktree_exists
 
 echo ""
 echo "assertions:"
-journey_assert "exactly one coding-dirty-handoff relaunch (ceiling 1, keyed on head)" \
-  test "$(mill_log_count "coding-dirty-handoff relaunch (agent exited")" = "1"
-journey_assert "exactly one dirty-handoff exhaustion (challenger quarantined, primary released)" \
+journey_assert "the failed challenger coding was retried before quarantine" challenger_coding_retried
+journey_assert "exactly one quarantine (challenger only, primary released)" \
   test "$(challenger_quarantined_count)" = "1"
 # HOK-3454: this is the exact invalid-pair precondition HOK-3424_c shadow-
 # logged -- a terminal workflowOutcome paired with a resourceDisposition that
@@ -231,7 +229,7 @@ RESIDUE_ARCHIVE="$(challenger_residue_archive)"
 CHALLENGER_WT="$(field "$CHALLENGER" worktree)"
 CHALLENGER_HEAD="$(jq -r '.localHead // empty' "$RESIDUE_ARCHIVE/index.json")"
 journey_assert "the archive holds the uncommitted coding output" \
-  grep -q "^+dirty $CHALLENGER: written after .coding-complete, never committed" "$RESIDUE_ARCHIVE/diff.patch"
+  grep -q "^+dirty $CHALLENGER: uncommitted output left by a failed coding run" "$RESIDUE_ARCHIVE/diff.patch"
 journey_assert "the archive bundles the arm's unpublished commits" test -s "$RESIDUE_ARCHIVE/unpublished.bundle"
 journey_assert "the archived output was released from the retained worktree" \
   bash -c '[[ -d "$1" && -z "$(git -C "$1" status --porcelain --untracked-files=no)" ]]' _ "$CHALLENGER_WT"
@@ -286,7 +284,7 @@ journey_assert "the challenger worktree was removed" test ! -e "$CHALLENGER_WT"
 journey_assert "the aborted-arm cleanup is what reaped the challenger" \
   test "$(mill_log_count "$CHALLENGER: Complete (aborted challenge cleanup)")" -ge 1
 journey_assert "the residue archive outlives the reaped worktree" \
-  grep -q "^+dirty $CHALLENGER: written after .coding-complete, never committed" "$RESIDUE_ARCHIVE/diff.patch"
+  grep -q "^+dirty $CHALLENGER: uncommitted output left by a failed coding run" "$RESIDUE_ARCHIVE/diff.patch"
 journey_assert_no_unhandled_fake_calls
 
 journey_finish

@@ -6588,19 +6588,12 @@ clear_coding_uncommitted_output_attention() {
     if [[ "$coding_complete_epoch" =~ ^[0-9]+$ ]]; then
       coding_complete_iso_arg="$(jq -n --argjson e "$coding_complete_epoch" '$e | todate' 2>/dev/null || echo "null")"
     fi
-    recovery_instruction_arg="false"
-    [[ -f "$(coding_recovery_instruction_path "$feature_dir")" ]] && recovery_instruction_arg="true"
     jq -c --arg resolvedAt "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" --argjson codingCompleteAt "$coding_complete_iso_arg" \
-      --argjson recoveryInstruction "$recovery_instruction_arg" \
-      '. + {resolvedAt: $resolvedAt, codingCompleteAt: $codingCompleteAt}
-       + (if $recoveryInstruction then {recoveryInstruction: true} else {} end)' \
+      '. + {resolvedAt: $resolvedAt, codingCompleteAt: $codingCompleteAt}' \
       "$artifact" >> "$resolved_log" 2>/dev/null || true
   fi
 
-  # HOK-3128: the dirty-handoff recovery instruction only lives until the tree
-  # is clean again.
-  rm -f "$artifact" "$(coding_uncommitted_output_announce_marker "$feature_dir")" \
-    "$(coding_recovery_instruction_path "$feature_dir")"
+  rm -f "$artifact" "$(coding_uncommitted_output_announce_marker "$feature_dir")"
 }
 
 coding_compare_commit_counts() {
@@ -6664,102 +6657,6 @@ write_coding_uncommitted_output_artifact() {
   }
 }
 
-# ── Agent-exited dirty-tree coding handoff (HOK-3128) ─────────────────────────
-#
-# `.coding-complete` + uncommitted output parks an arm at needs-user. While the
-# agent is alive that is right — it may still commit. Once the agent has
-# exited nobody will ever clean the tree, so an unguarded park is a permanent
-# hold (and, for a challenger, blocks its primary's green PR at the tend gate).
-# After the agent exits the guard:
-#   1. quarantines safe scratch residue (untracked, repo-root, unplanned files);
-#   2. relaunches the coding agent once per head with a targeted "commit or
-#      discard these paths" instruction, counted through bounded-retry.sh
-#      (bucket coding-dirty-handoff, keyed on head);
-#   3. on exhaustion writes the .retry-coding-dirty-handoff-exhausted sentinel
-#      and, for a challenger, aborts the arm (single scope) so the pair
-#      resolves as a forfeit and the primary is released. A primary stays
-#      needs-user with the recorded reason.
-# Liveness comes only from the HOK-3101 task-progress primitive.
-
-coding_recovery_instruction_path() {
-  printf '%s\n' "$1/.coding-recovery-instruction.md"
-}
-
-coding_dirty_handoff_path_is_planned() {
-  local feature_dir="$1" path="$2" doc
-
-  if [[ -f "$feature_dir/task-contract.json" ]] \
-    && jq -e --arg p "$path" '(.fields.allowedPaths.value // []) | any(.[]; . == $p)' \
-      "$feature_dir/task-contract.json" >/dev/null 2>&1; then
-    return 0
-  fi
-
-  for doc in "$feature_dir/plan.md" "$feature_dir"/task-packet*.md; do
-    [[ -f "$doc" ]] || continue
-    if grep -Fq -- "$path" "$doc" 2>/dev/null; then
-      return 0
-    fi
-  done
-  return 1
-}
-
-# coding_dirty_handoff_quarantine_scratch <issue> <worktree> <feature_dir> <slug>
-# Move safe scratch residue out of the tree: untracked (`??`) regular files at
-# the repo root that are not dotfiles, not Wavemill-owned, and not planned.
-# Files are moved (not deleted) into features/<slug>/.stale-artifacts/, which
-# is Wavemill-owned and therefore excluded from the dirty set. Exit 0 when
-# anything moved.
-coding_dirty_handoff_quarantine_scratch() {
-  local issue="$1" worktree="$2" feature_dir="$3" slug="$4"
-  local status_lines line code path archive_dir="" moved=0
-
-  status_lines="$(git -C "$worktree" status --porcelain --untracked-files=all 2>/dev/null || true)"
-  [[ -n "$status_lines" ]] || return 1
-
-  while IFS= read -r line; do
-    [[ -n "$line" ]] || continue
-    code="${line:0:2}"
-    path="${line:3}"
-    [[ "$code" == "??" ]] || continue
-    # Root-level, non-dotfile, unquoted (git quotes unusual names) only.
-    [[ "$path" != */* && "$path" != .* && "$path" != \"* ]] || continue
-    if wavemill_owned_dirty_path "$path" "$slug"; then
-      continue
-    fi
-    if coding_dirty_handoff_path_is_planned "$feature_dir" "$path"; then
-      continue
-    fi
-    [[ -f "$worktree/$path" && ! -L "$worktree/$path" ]] || continue
-
-    if [[ -z "$archive_dir" ]]; then
-      archive_dir="$feature_dir/.stale-artifacts/dirty-handoff-$(date -u +%Y%m%dT%H%M%SZ)"
-      mkdir -p "$archive_dir" 2>/dev/null || return 1
-    fi
-    if mv "$worktree/$path" "$archive_dir/$path" 2>/dev/null; then
-      moved=1
-      log "status" "♻ $issue → quarantined scratch residue $path (moved to ${archive_dir#"$worktree"/})"
-    fi
-  done <<< "$status_lines"
-
-  (( moved == 1 ))
-}
-
-coding_dirty_handoff_write_recovery_instruction() {
-  local feature_dir="$1" dirty_paths="$2"
-  local file tmp dirty_path
-
-  file="$(coding_recovery_instruction_path "$feature_dir")"
-  tmp="$(mktemp "$file.tmp.XXXXXX" 2>/dev/null)" || return 1
-  {
-    printf 'Your previous coding run wrote `.coding-complete` but left these paths uncommitted:\n\n'
-    while IFS= read -r dirty_path; do
-      [[ -n "$dirty_path" ]] && printf -- '- `%s`\n' "$dirty_path"
-    done <<< "$dirty_paths"
-    printf '\nFor each path, either commit it when it belongs to the task, or discard it. The native harness: commit with git_add + git_commit and discard with discard_owned_path (it restores a tracked file and deletes an untracked one), never shell git or rm. Other coders: restore a tracked file from HEAD or delete an untracked scratch file. Do not make any other changes. Then re-write `.coding-complete`.\n'
-  } > "$tmp" && mv "$tmp" "$file" 2>/dev/null && return 0
-  rm -f "$tmp"
-  return 1
-}
 
 # One recovery identity read: all stages and both arms replay the canonical
 # persisted contract through execution-contract.ts, never re-route a model.
@@ -6777,199 +6674,6 @@ recovery_contract_json() {
   fi
 }
 
-# Relaunch coding with the persisted identity, retaining implementation and plan.
-coding_dirty_handoff_relaunch() {
-  local issue="$1" feature_dir="$2" worktree="$3" win="$4" dirty_paths="$5"
-  local slug launch_identity agent="" model="" branch title issue_json depth
-  local contract_payload path_count rc=0
-
-  slug="$(basename "$feature_dir")"
-  launch_identity="$(recovery_contract_json "$issue" "$feature_dir" coding)"
-  if ! jq -e '.ok == true' <<<"$launch_identity" >/dev/null 2>&1; then
-    log_warn "$issue → coding recovery contract unavailable: $(jq -r '.detail // .reason' <<<"$launch_identity")"
-    return 1
-  fi
-  contract_payload="$(jq -c '.contract' <<<"$launch_identity")"
-  model="$(jq -r '.model' <<<"$contract_payload")"
-  agent="$(jq -r '.agent' <<<"$contract_payload")"
-
-  branch="$(pass_task_field "$issue" branch)"
-  [[ -n "$branch" ]] || branch="task/${slug}"
-  title="$(pass_task_field "$issue" title)"
-  if [[ -z "$title" ]]; then
-    issue_json="$(cat "/tmp/${SESSION}-${issue}-issue.json" 2>/dev/null || echo "{}")"
-    title="$(printf '%s' "$issue_json" | jq -r '.title // "Task"' 2>/dev/null || echo "Task")"
-  fi
-  depth="$(read_phase_config "$feature_dir" "coding" "depth")"
-  [[ -n "$depth" ]] || depth="$(get_task_meta "$issue" "codeDepth" 2>/dev/null || true)"
-  [[ -n "$depth" ]] || depth="medium"
-
-  coding_dirty_handoff_write_recovery_instruction "$feature_dir" "$dirty_paths" || {
-    log_warn "$issue → coding-dirty-handoff relaunch: could not write recovery instruction"
-    return 1
-  }
-  # The stale process_exit hook would make the new agent look exited.
-  rm -f "/tmp/wavemill-${SESSION}-${issue}.hook" 2>/dev/null || true
-
-  if ! _prepare_recovery_phase_launch "$issue" "$slug" "coding" "$feature_dir" "$worktree" "$agent" "$model" "$contract_payload"; then
-    return 1
-  fi
-  launch_coding_phase "$issue" "$slug" "$title" "$worktree" "$branch" "$BASE_BRANCH" \
-    "$model" "$agent" "$depth" || rc=$?
-  if [[ "$rc" -ne 0 ]]; then
-    log_warn "$issue → coding-dirty-handoff relaunch failed (rc=$rc)"
-    return 1
-  fi
-
-  path_count="$(printf '%s\n' "$dirty_paths" | grep -c . || true)"
-  set_window_attention_state "$win" "clear"
-  log "status" "♻ $issue → coding-dirty-handoff relaunch (agent exited with ${path_count} dirty path(s); adapter=${agent} model=${model})"
-  return 0
-}
-
-# coding_dirty_handoff_terminalize <issue> <feature_dir> <win> <head> <dirty_paths> [detail]
-# Record the greppable exhaustion sentinel for both roles. A challenger is
-# additionally aborted (scope single) so the pair classifies as
-# sibling-challenge-aborted and resolves as a forfeit to the primary; returns 0
-# in that case. A primary (HOK-3514) records the same typed failure-policy
-# outcome through the arm-termination recorder — executed model and fault
-# class reach Hokusai once, when the sentinel is first written — but keeps its
-# needs-user hold (`--retain-arm`) so the delivered work can still be reviewed;
-# returns 1. An already-aborted challenger also returns 1.
-coding_dirty_handoff_terminalize() {
-  local issue="$1" feature_dir="$2" win="$3" head="$4" dirty_paths="$5" detail="${6:-}"
-  local attempts path_count first_paths reason role is_challenge existing model next_action newly_exhausted=0
-
-  attempts="$(bounded_retry_count "$feature_dir" coding-dirty-handoff)"
-  path_count="$(printf '%s\n' "$dirty_paths" | grep -c . || true)"
-  first_paths="$(printf '%s\n' "$dirty_paths" | grep . | head -3 | tr '\n' ',' | sed 's/,$//; s/,/, /g')"
-  reason="Coding handoff left ${path_count} uncommitted path(s) after the agent exited; dirty-handoff relaunch exhausted after ${attempts} attempt(s) at head ${head:-unknown}${detail:+ (${detail})}: ${first_paths}"
-
-  if bounded_retry_mark_exhausted "$feature_dir" coding-dirty-handoff "$reason"; then
-    newly_exhausted=1
-    log "status" "⛔ $issue → $reason"
-  fi
-
-  role="$(_challenge_side_for_issue "$issue" 2>/dev/null || true)"
-  is_challenge="$(get_task_meta "$issue" "challenge" 2>/dev/null || true)"
-  existing="$(get_task_meta "$issue" "challengeAborted" 2>/dev/null || true)"
-  model="$(stage_result_field "$feature_dir" "coding" "model")"
-  next_action="$(native_terminal_failure_next_action "coding-dirty-handoff")"
-  if [[ "$is_challenge" != "true" || "$role" != "challenger" ]]; then
-    if (( newly_exhausted == 1 )); then
-      arm_termination_record "$issue" "$feature_dir" "coding" "$model" "coding-dirty-handoff" \
-        "$reason" "$next_action" --scope single --retain-arm
-    fi
-    return 1
-  fi
-  [[ -z "$existing" ]] || return 1
-
-  challenge_abort_pair "$issue" "$feature_dir" "$win" "coding" "$model" \
-    "terminal_stage_failure:coding-dirty-handoff" "$reason" "$next_action" "single" || return 1
-  log_warn "$issue → coding-dirty-handoff exhausted: challenger quarantined, primary released"
-  cleanup_quarantined_no_pr_challenge_arm "$issue" "$feature_dir" "coding" "terminal_stage_failure:coding-dirty-handoff" || true
-  return 0
-}
-
-guard_coding_complete_handoff() {
-  local issue="$1" feature_dir="$2" worktree="$3" base_branch="$4"
-  local slug dirty_paths compare_counts behind_count ahead_count artifact_record summary reason action artifact_mtime
-  local handoff_summary handoff_action handoff_reason
-  local win head disposition
-
-  slug="$(basename "$feature_dir")"
-  win="$issue-$slug"
-  dirty_paths="$(coding_output_dirty_paths "$worktree" "$slug")"
-  if [[ -z "$dirty_paths" ]]; then
-    clear_coding_uncommitted_output_attention "$feature_dir"
-    bounded_retry_clear "$feature_dir" coding-dirty-handoff
-    return 1
-  fi
-
-  compare_counts="$(coding_compare_commit_counts "$worktree" "$base_branch")"
-  behind_count="${compare_counts%%[[:space:]]*}"
-  ahead_count="${compare_counts##*[[:space:]]}"
-  [[ "$behind_count" =~ ^[0-9]+$ ]] || behind_count=0
-  [[ "$ahead_count" =~ ^[0-9]+$ ]] || ahead_count=0
-
-  if [[ "$ahead_count" == "0" ]]; then
-    handoff_reason="coding_output_not_committed"
-    handoff_summary="coding completed marker detected, but branch has no commits beyond $base_branch and worktree still contains uncommitted coding output"
-    handoff_action="Commit the coding output, then retry review."
-  else
-    handoff_reason="coding_output_dirty_tree"
-    handoff_summary="coding completed marker detected, but worktree still contains uncommitted coding output"
-    handoff_action="Clean the dirty paths, then retry review."
-  fi
-
-  write_coding_uncommitted_output_artifact "$issue" "$feature_dir" "$base_branch" "$ahead_count" "$behind_count" "$dirty_paths" "$handoff_summary" "$handoff_action" "$handoff_reason" || true
-
-  # HOK-3386: settle and dirty-handoff decisions share the canonical result.
-  if [[ "$(stage_agent_disposition_kind "$issue" "$feature_dir" "$worktree" coding)" == "settled" ]]; then
-    if coding_dirty_handoff_quarantine_scratch "$issue" "$worktree" "$feature_dir" "$slug"; then
-      dirty_paths="$(coding_output_dirty_paths "$worktree" "$slug")"
-      if [[ -z "$dirty_paths" ]]; then
-        clear_coding_uncommitted_output_attention "$feature_dir"
-        bounded_retry_clear "$feature_dir" coding-dirty-handoff
-        return 1
-      fi
-    fi
-
-    head="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)"
-    # Ceiling 1 ("relaunch once"), keyed on head: a relaunched agent that makes
-    # a new commit but still leaves dirt earns one more attempt, so every extra
-    # attempt requires real forward progress.
-    disposition="$(bounded_retry_gate "$feature_dir" coding-dirty-handoff "${head:-none}" 1)"
-    case "$disposition" in
-      proceed)
-        bounded_retry_increment "$feature_dir" coding-dirty-handoff "${head:-none}" >/dev/null
-        if coding_dirty_handoff_relaunch "$issue" "$feature_dir" "$worktree" "$win" "$dirty_paths"; then
-          active_count=$((active_count + 1))
-          return 0
-        fi
-        if coding_dirty_handoff_terminalize "$issue" "$feature_dir" "$win" "${head:-}" "$dirty_paths" "relaunch failed"; then
-          active_count=$((active_count + 1))
-          return 0
-        fi
-        ;;
-      exhausted)
-        if coding_dirty_handoff_terminalize "$issue" "$feature_dir" "$win" "${head:-}" "$dirty_paths"; then
-          active_count=$((active_count + 1))
-          return 0
-        fi
-        ;;
-      exhausted-quiet)
-        # Already terminal. An aborted challenger's stage is failed and its
-        # arm is being reaped; never re-mark it running/needs-user.
-        if [[ -n "$(get_task_meta "$issue" "challengeAborted" 2>/dev/null || true)" ]]; then
-          active_count=$((active_count + 1))
-          return 0
-        fi
-        ;;
-      *)
-        # backoff: hold below until the next attempt is due.
-        ;;
-    esac
-
-    if bounded_retry_is_exhausted "$feature_dir" coding-dirty-handoff; then
-      handoff_action="${handoff_action} Automatic dirty-handoff relaunch exhausted (see .retry-coding-dirty-handoff-exhausted)."
-      write_coding_uncommitted_output_artifact "$issue" "$feature_dir" "$base_branch" "$ahead_count" "$behind_count" "$dirty_paths" "$handoff_summary" "$handoff_action" "$handoff_reason" || true
-    fi
-  fi
-
-  artifact_record="$(read_coding_uncommitted_output "$feature_dir")"
-  IFS=$'\001' read -r summary reason action artifact_mtime <<< "$artifact_record"
-
-  if coding_uncommitted_output_should_announce "$feature_dir" "$artifact_mtime"; then
-    log "status" "$issue needs attention: $summary. $action"
-    mark_coding_uncommitted_output_announced "$feature_dir" "$artifact_mtime"
-  fi
-
-  write_stage_result "$feature_dir" "coding" "running" "${current_agent:-}" "$(resolve_stage_result_model "$feature_dir" "coding" "claude-opus-4-7")" "Awaiting committed coding output before review"
-  set_window_attention_state "$win" "needs-user"
-  active_count=$((active_count + 1))
-  return 0
-}
 
 seam_artifact_cli_path() {
   local candidate
@@ -8245,9 +7949,11 @@ emit_challenge_stage_failure_quarantine() {
 # for the default retry path to retry again.
 stage_failure_owned_by_bucket() {
   local feature_dir="$1" stage="$2" bucket
-  local -a buckets=("phase-launch-$stage")
+  # HOK-3602: stage-exit-leftover tracks settle-step relaunch; if exhausted, the
+  # settle step already gave the agent one more chance — don't retry again here.
+  local -a buckets=("phase-launch-$stage" "stage-exit-leftover")
   case "$stage" in
-    coding) buckets+=(coding-dirty-handoff coding-launch-refused coding-launch-resolver) ;;
+    coding) buckets+=(coding-launch-refused coding-launch-resolver) ;;
     review) buckets+=(review-infra-recovery) ;;
   esac
   for bucket in "${buckets[@]}"; do
@@ -8596,10 +8302,8 @@ _monitor_recover_failed_stage() {
 }
 
 # HOK-3211: direct coding relaunch for a retryable coding stage failure.
-# Mirrors coding_dirty_handoff_relaunch's launch identity resolution (which
-# is itself the challenger-aware launcher pattern) so the planning overreach
-# guard never runs on a coding retry. Returns 0 on successful launch, 1
-# otherwise (caller falls back to generic retry_phase handling).
+# Returns 0 on successful launch, 1 otherwise (caller falls back to generic
+# retry_phase handling).
 _stage_failure_coding_relaunch() {
   local issue="$1" feature_dir="$2" win="$3" failure_kind="$4" failure_class="$5"
   local attempts="$6" limit="$7" fresh="$8" remediation="${9:-}"
@@ -8981,7 +8685,7 @@ handle_phase_launch_result() {
 #                            spent. An implementation-stage challenger is never
 #                            re-routed: its varied coder is the experiment, so
 #                            the arm is quarantined and the pair forfeits to the
-#                            primary (coding-dirty-handoff precedent, HOK-3128).
+#                            primary.
 #   coding-launch-resolver — transient resolver failures (missing tsx, mktemp,
 #                            resolver crash, malformed JSON). Same revert-and-
 #                            retry as before, now with backoff and a ceiling.
@@ -9707,13 +9411,10 @@ quarantine_completed_coding_pane() {
 # point coding was already marked completed, which means
 # quarantine_completed_coding_pane already ran (and recorded the HOK-2571
 # replacement-intent marker) on the tick that detected completion. This
-# re-checks for a live tmux target before guard_coding_complete_handoff
-# runs — covering the rare case where that first teardown did not fully
-# tear the pane down — without re-stamping the intent marker, which nothing
-# would be left to consume if it ran again here. Mirrors
-# quarantine_completed_coding_pane's own no-op short-circuit: a pure no-op
-# (rc 0) when there is no live target, so the common "already gone" case
-# never touches the HOK-3101 settle check at all.
+# re-checks for a live tmux target — covering the rare case where that first
+# teardown did not fully tear the pane down — without re-stamping the intent
+# marker. Mirrors quarantine_completed_coding_pane's own no-op short-circuit:
+# a pure no-op (rc 0) when there is no live target.
 settle_already_quarantined_coding_pane() {
   local issue="$1" feature_dir="$2" worktree="${3:-}"
   local slug target teardown_rc=0
@@ -10392,16 +10093,6 @@ launch_coding_phase() {
   issue_context="Issue Description:
 $issue_desc
 "
-  # HOK-3128: a dirty-handoff relaunch carries a targeted "commit or discard
-  # these paths" instruction ahead of the issue context.
-  local recovery_instruction_file
-  recovery_instruction_file="$(coding_recovery_instruction_path "$wt_dir/features/$slug")"
-  if [[ -s "$recovery_instruction_file" ]]; then
-    issue_context="## Recovery instruction
-$(cat "$recovery_instruction_file" 2>/dev/null)
-
-$issue_context"
-  fi
   # HOK-3558: a code-remediation relaunch (review refusal) names what to fix.
   if [[ -n "$remediation" ]]; then
     issue_context="## Remediation
@@ -21087,6 +20778,11 @@ monitor_issue_state() {
         if [[ "${WAVEMILL_TERMINAL_RECONCILER_LOADED:-0}" == "1" ]]; then
           wavemill_reconcile_terminal "$SESSION" "$ISSUE" "review_complete" "$PR" || true
         fi
+        # HOK-3602: settle review exit before publishing (handles amend/squash).
+        settle_stage_exit "${WORKTREE_ROOT}/${SLUG}" "$FEATURE_DIR" "$REPO_DIR" \
+          "$ISSUE" "$SLUG" "$BRANCH" "$BASE_BRANCH" "review" "review-fix" "success" \
+          "$(_resolve_agent_adapter "${current_agent:-}" "${AGENT_CMD:-}")" \
+          || log_warn "$ISSUE → review settle deferred (rc=$?): ${SETTLE_REASON:-no detail}"
         # HOK-3370: publish any reviewer "fix blockers" commits through the
         # one seam before Ready reads GitHub (a no-op `reused` when the
         # reviewer did not commit). A failure defers to Ready's own
@@ -21836,7 +21532,24 @@ monitor_issue_state() {
               active_count=$((active_count + 1))
               return 0
             fi
-            if guard_coding_complete_handoff "$ISSUE" "$FEATURE_DIR" "${WORKTREE_ROOT}/${SLUG}" "$BASE_BRANCH"; then
+            # HOK-3602: settle the coding exit before publishing. Rebuilds
+            # a diverged (amend/squash/rebase) head as one mill commit on the
+            # published head, archives tracked leftovers on give-up/failure, or
+            # relaunches the coder once to commit staged leftovers on success.
+            local coding_settle_rc=0
+            settle_stage_exit "${WORKTREE_ROOT}/${SLUG}" "$FEATURE_DIR" "$REPO_DIR" \
+              "$ISSUE" "$SLUG" "$BRANCH" "$BASE_BRANCH" "coding" "coding" "success" \
+              "$(_resolve_agent_adapter "${current_agent:-}" "${AGENT_CMD:-}")" || coding_settle_rc=$?
+            if (( coding_settle_rc == 2 )); then
+              # Relaunch the coder to commit the leftover tracked files.
+              active_count=$((active_count + 1))
+              return 0
+            elif (( coding_settle_rc != 0 )); then
+              write_stage_result "$FEATURE_DIR" "coding" "failed" "$current_agent" \
+                "$(resolve_stage_result_model "$FEATURE_DIR" "coding" "claude-opus-4-7")" \
+                "Stage settle failed: ${SETTLE_REASON:-settle-stage-exit rc=$coding_settle_rc}"
+              _monitor_recover_failed_stage "$ISSUE" "$FEATURE_DIR" "$WIN" "coding"
+              active_count=$((active_count + 1))
               return 0
             fi
             validate_coding_phase_output "$BRANCH"
@@ -21977,7 +21690,20 @@ monitor_issue_state() {
                 active_count=$((active_count + 1))
                 return 0
               fi
-              if guard_coding_complete_handoff "$ISSUE" "$FEATURE_DIR" "${WORKTREE_ROOT}/${SLUG}" "$BASE_BRANCH"; then
+              # HOK-3602: settle the coding exit before publishing.
+              local coding_settle2_rc=0
+              settle_stage_exit "${WORKTREE_ROOT}/${SLUG}" "$FEATURE_DIR" "$REPO_DIR" \
+                "$ISSUE" "$SLUG" "$BRANCH" "$BASE_BRANCH" "coding" "coding" "success" \
+                "$(_resolve_agent_adapter "${current_agent:-}" "${AGENT_CMD:-}")" || coding_settle2_rc=$?
+              if (( coding_settle2_rc == 2 )); then
+                active_count=$((active_count + 1))
+                return 0
+              elif (( coding_settle2_rc != 0 )); then
+                write_stage_result "$FEATURE_DIR" "coding" "failed" "$current_agent" \
+                  "$(resolve_stage_result_model "$FEATURE_DIR" "coding" "claude-opus-4-7")" \
+                  "Stage settle failed: ${SETTLE_REASON:-settle-stage-exit rc=$coding_settle2_rc}"
+                _monitor_recover_failed_stage "$ISSUE" "$FEATURE_DIR" "$WIN" "coding"
+                active_count=$((active_count + 1))
                 return 0
               fi
               validate_coding_phase_output "$BRANCH"
@@ -22275,6 +22001,11 @@ monitor_issue_state() {
               active_count=$((active_count + 1))
               return 0
             fi
+            # HOK-3602: settle review exit before publishing (handles amend/squash).
+            settle_stage_exit "${WORKTREE_ROOT}/${SLUG}" "$FEATURE_DIR" "$REPO_DIR" \
+              "$ISSUE" "$SLUG" "$BRANCH" "$BASE_BRANCH" "review" "review-fix" "success" \
+              "$(_resolve_agent_adapter "${current_agent:-}" "${AGENT_CMD:-}")" \
+              || log_warn "$ISSUE → review settle deferred (rc=$?): ${SETTLE_REASON:-no detail}"
             # HOK-3370: publish any reviewer "fix blockers" commits through
             # the one seam before Ready reads GitHub (a no-op `reused` when
             # the reviewer did not commit). A failure here defers to Ready's
@@ -22382,6 +22113,11 @@ monitor_issue_state() {
               return 0
             fi
 
+            # HOK-3602: settle conflict-resolution exit before publishing.
+            settle_stage_exit "${WORKTREE_ROOT}/${SLUG}" "$ready_state_dir_path" "$REPO_DIR" \
+              "$ISSUE" "$SLUG" "$BRANCH" "$BASE_BRANCH" "ready" "conflict" "success" \
+              "$(_resolve_agent_adapter "${current_agent:-}" "${AGENT_CMD:-}")" \
+              || log_warn "$ISSUE → conflict-resolution settle deferred (rc=$?): ${SETTLE_REASON:-no detail}"
             # HOK-3370: the conflict resolver settled (or the head advanced) —
             # publish its commits through the one seam before Ready re-runs,
             # so the re-check reads the resolved head, never the stale one.
@@ -23198,6 +22934,11 @@ monitor_issue_state() {
       # sync-path publication and the HOK-3371 disposition.
       local remediation_publish_kind="remediation"
       [[ -f "$ready_state_dir_path/.conflict-remediation.json" ]] && remediation_publish_kind="conflict"
+      # HOK-3602: settle the remediation exit before publishing.
+      settle_stage_exit "${WORKTREE_ROOT}/${SLUG}" "$ready_state_dir_path" "$REPO_DIR" \
+        "$ISSUE" "$SLUG" "$BRANCH" "$BASE_BRANCH" "ready" "$remediation_publish_kind" "success" \
+        "$(_resolve_agent_adapter "${current_agent:-}" "${AGENT_CMD:-}")" \
+        || log_warn "$ISSUE → remediation settle deferred (rc=$?): ${SETTLE_REASON:-no detail}"
       publish_stage_head "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$ready_state_dir_path" "$ISSUE" "ready" "$remediation_publish_kind" \
         || log_warn "$ISSUE → remediation head publication deferred to Ready: ${PUBLISH_STAGE_HEAD_DETAIL:-no detail}"
     fi
