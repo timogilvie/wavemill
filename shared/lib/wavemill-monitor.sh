@@ -8537,7 +8537,7 @@ stage_failure_retry_key() {
       if [[ -n "$checks" ]]; then
         digest="$(printf '%s\n' "$checks" | shasum -a 256 | awk '{print substr($1,1,16)}')"
       else
-        digest="unknown-checks"
+        digest="$(printf '%s\n' unknown-checks | shasum -a 256 | awk '{print substr($1,1,16)}')"
       fi
       jq -cn --arg key "$key:$digest" '{head:$key,base:""}'
       ;;
