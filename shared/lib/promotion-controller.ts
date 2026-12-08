@@ -8,7 +8,7 @@ import { errorMessage } from './error-utils.ts';
 import { escapeShellArg, execShellCommand } from './shell-utils.ts';
 import { publishStageHead } from './branch-publication.ts';
 import type { HeadMoveKind, HeadMoveStage } from './head-move-record.ts';
-import { readTaskDirtyPaths } from './worktree-dirty-status.ts';
+import { isWavemillOwnedDirtyPath, readWorktreeStatusEntries } from './worktree-dirty-status.ts';
 import {
   defaultHealthChecker,
   waitForChecks,
@@ -1056,11 +1056,21 @@ export function updateBranchWithBase(
   headMoveContext?: BranchBaseUpdateHeadMoveContext,
   options?: BranchBaseUpdateOptions,
 ): BranchBaseUpdateResult {
-  // HOK-3602: use the shared dirty-paths reader so mill-owned runtime files
-  // (prompt-registry, observer findings) are not flagged as blockers.
+  // HOK-3602: read status through the shared dirty-status reader (run via the
+  // injected shell runner) so mill-owned runtime files are not blockers.
+  // Untracked files never block a base update: only tracked changes do.
   const slug = headMoveContext?.stateDir ? basename(headMoveContext.stateDir) : '';
-  const dirty = readTaskDirtyPaths({ worktree: repoDir, slug });
-  if (dirty.state === 'unreadable' || dirty.paths.length > 0) {
+  const statusGit = (args: string[], cwd: string): string | undefined => {
+    try {
+      return String(shellRunner(`git ${args.map(escapeShellArg).join(' ')}`, { encoding: 'utf-8', cwd }));
+    } catch {
+      return undefined;
+    }
+  };
+  const entries = readWorktreeStatusEntries(repoDir, statusGit);
+  const blocking = entries?.filter((entry) => entry.code !== '??'
+    && !isWavemillOwnedDirtyPath(entry.path.replace(/\/$/, ''), slug));
+  if (!blocking || blocking.length > 0) {
     return {
       status: 'dirty-worktree',
       detail: `refusing to update ${branch} because the worktree has uncommitted changes`,
