@@ -501,7 +501,10 @@ const REPLAY_FAULT_DETAILS: Record<string, { evidence: FailureEvidence; expected
   // HOK-3531: a coding agent that ended its own turn alive with no terminal
   // result is the one voluntary-stop fault class — the fixture mirrors the
   // HOK-3504 / HOK-3529 sessions that first exposed the misclassification.
-  // HOK-3603: recorded Ready kinds beat incidental failure prose.
+  // HOK-3603 provenance: hand-authored cases derived from the sanitized
+  // HOK-3517 incident descriptions; these are policy-boundary fixtures, not
+  // raw production traces. Incidental prose must not override the recorded
+  // typed kind, including when it contains merge-conflict wording.
   base_merge_failed: {
     evidence: { stage: 'ready', failureKind: 'base-merge-failed', detail: 'Mill-side base merge failed (dirty-worktree)' },
     expectedClass: 'retryable', expectedKind: 'base-merge-failed',
