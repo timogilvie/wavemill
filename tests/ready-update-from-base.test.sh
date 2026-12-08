@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Unit tests for the update-from-base wiring:
 #   - ready_failure_base_drift (HOK-3371) gates the head move on real drift
-#     evidence: a CONFLICT signature, a base-drift signature in the recorded
-#     detail, or red CI with no transition failure and an observably behind
+#     evidence: a CONFLICT signature or red CI with no transition failure and an observably behind
 #     branch. Any other Ready failure skips the update entirely.
 #   - try_update_branch_from_base translates the CLI's exit codes into the
 #     `not-behind` / `updated` / `conflict:<paths>` / `error:*` protocol the
@@ -114,8 +113,8 @@ check_eq "a CONFLICT mergeConflict signature warrants the update" \
 
 dir="$TEST_TMP/drift-signature"
 write_ready_fixture "$dir" '{"artifacts":{"transitionFailure":{"stage":"ready-label","detail":"remote rejected (fetch first)"}}}'
-check_eq "a base-drift signature in the detail warrants the update" \
-  "$(ready_failure_base_drift "$dir" "$TEST_TMP" main)" "yes"
+check_eq "free-text base-drift detail no longer warrants the update" \
+  "$(ready_failure_base_drift "$dir" "$TEST_TMP" main)" "no"
 
 dir="$TEST_TMP/drift-transition-error"
 write_ready_fixture "$dir" '{"artifacts":{"transitionFailure":{"stage":"route-stamp","detail":"Expected resolved_model for planner inherited"}}}'
