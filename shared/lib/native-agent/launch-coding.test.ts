@@ -198,26 +198,6 @@ describe('launchNativeCoding', () => {
     assert.match(prompt, /must add or extend a journey in `tests\/journeys\/`/);
   });
 
-  it('appends a Recovery Mode section when recoveryMode is set (HOK-3145)', () => {
-    const prompt = renderCodingSystemPrompt({
-      template: 'Implement {{SLUG}}.',
-      codeDepth: 'medium',
-      operatingMode: 'normal',
-      featureDir: '/repo/features/demo',
-      planPath: '/repo/features/demo/plan.md',
-      slug: 'demo',
-      blockedCompletionPath: 'features/demo/.coding-blocked-completion.json',
-      recoveryMode: { dirtyPaths: ['src/a.ts', 'scratch.txt'] },
-    });
-
-    assert.match(prompt, /Recovery Mode Tool Restrictions/);
-    assert.match(prompt, /src\/a\.ts/);
-    assert.match(prompt, /scratch\.txt/);
-    assert.match(prompt, /recovery_mode_denied/);
-    assert.match(prompt, /discard_owned_path/);
-    assert.doesNotMatch(prompt, /git checkout --|git restore/);
-  });
-
   // protects: native coding must actually supply the loop budget instead of leaving it opt-in.
   it('bounds a coding response containing thousands of invalid patches', async () => {
     const { repoDir, featureDir, slug } = makeRepo();

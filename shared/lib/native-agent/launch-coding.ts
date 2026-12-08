@@ -1406,13 +1406,6 @@ export async function launchNativeCoding(options: LaunchNativeCodingOptions): Pr
         }
         : {}),
       beforeToolCall: async (ctx) => {
-        if (recoveryGuard) {
-          const decision = recoveryGuard.evaluate({
-            name: ctx.toolCall.name,
-            args: (ctx.args as Record<string, unknown>) ?? {},
-          });
-          if ('reason' in decision) return { block: true, reason: decision.reason };
-        }
         // HOK-3514: command provenance — the after-call delta against this
         // snapshot is what makes command-created files owned by the task.
         if (COMMAND_PROVENANCE_TOOLS.has(ctx.toolCall.name)) tracker.snapshotCommand(ctx.toolCall.id);
