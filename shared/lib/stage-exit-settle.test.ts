@@ -357,6 +357,40 @@ describe('tracked leftovers on success — relaunch-agent', () => {
   });
 });
 
+// ─── First publication: no published head yet ────────────────────────────────
+
+describe('tracked leftovers at the first publication', () => {
+  // The first coding exit has no head-move record yet. A dirty tree there must
+  // get the same relaunch-then-archive treatment, never reach review dirty.
+  function firstPublicationRepo(): TestRepo {
+    const repo = makeTaskRepo();
+    rmSync(join(repo.stateDir, '.head-moves.jsonl'), { force: true });
+    return repo;
+  }
+
+  it('waits once, then archives the leftover and keeps the agent\'s commits', () => {
+    const repo = firstPublicationRepo();
+    const agentHead = git(repo.worktreeDir, ['rev-parse', 'HEAD']);
+    writeFileSync(join(repo.worktreeDir, 'feature.ts'), 'export const v = 1; // leftover\n');
+
+    const first = settleStageExit(baseInput(repo));
+    assert.equal(first.status, 'relaunch-agent', `${first.status}: ${first.detail}`);
+
+    const second = settleStageExit(baseInput(repo));
+    assert.equal(second.status, 'archived', `${second.status}: ${second.detail}`);
+    assert.ok(existsSync(join(repo.stateDir, '.stale-artifacts-context.json')));
+    assert.equal(git(repo.worktreeDir, ['rev-parse', 'HEAD']), agentHead, 'the agent commits are kept');
+    assert.equal(git(repo.worktreeDir, ['status', '--porcelain', '--untracked-files=no']), '');
+  });
+
+  it('settles a clean first publication without touching the tree', () => {
+    const repo = firstPublicationRepo();
+    const result = settleStageExit(baseInput(repo));
+    assert.equal(result.status, 'settled', `${result.status}: ${result.detail}`);
+    assert.equal(result.publishableSha, git(repo.worktreeDir, ['rev-parse', 'HEAD']));
+  });
+});
+
 // ─── Apply-conflict path ───────────────────────────────────────────────────────
 
 describe('applyChangeOnPublishedHead — conflict path', () => {

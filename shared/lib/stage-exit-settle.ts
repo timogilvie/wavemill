@@ -151,6 +151,14 @@ export function computeStageChange(options: {
 }): StageChangeInfo {
   const runner = options.git ?? defaultGit;
 
+  // Porcelain output must reach the dirty reader untrimmed: the default runner
+  // trims, which eats the leading space of an unstaged entry (" M path") and
+  // shifts its path by one character, so a tracked leftover read as untracked.
+  // Without an injected runner, use the reader's own (untrimmed) git.
+  const dirtyStatusGit = options.git
+    ? (args: string[]) => safeGit(args, options.worktreeDir, runner) ?? ''
+    : undefined;
+
   // 1. Get the published head from the head-move record.
   const publishedHead = lastRecordedHead(options.stateDir);
 
@@ -169,7 +177,7 @@ export function computeStageChange(options: {
 
   // 3. If no published head exists (first publication), treat as ancestor.
   if (!publishedHead) {
-    const dirty = readTaskDirtyPaths({ worktree: options.worktreeDir, slug: options.slug, git: (a) => safeGit(a, options.worktreeDir, runner) ?? '' });
+    const dirty = readTaskDirtyPaths({ worktree: options.worktreeDir, slug: options.slug, git: dirtyStatusGit });
     const trackedLeftovers = dirty.state === 'readable' ? dirty.paths.filter((p) => !isUntracked(options.worktreeDir, p, runner)) : [];
     const untrackedPaths = dirty.state === 'readable' ? dirty.paths.filter((p) => isUntracked(options.worktreeDir, p, runner)) : [];
     return {
@@ -202,7 +210,7 @@ export function computeStageChange(options: {
   // readTaskDirtyPaths.paths are bare file paths — the two-char porcelain status code
   // has already been stripped via `field.slice(3)` in worktree-dirty-status.ts, so
   // isUntracked receives the raw path string, not a 'M '-prefixed status line.
-  const dirty = readTaskDirtyPaths({ worktree: options.worktreeDir, slug: options.slug, git: (a) => safeGit(a, options.worktreeDir, runner) ?? '' });
+  const dirty = readTaskDirtyPaths({ worktree: options.worktreeDir, slug: options.slug, git: dirtyStatusGit });
   const trackedLeftovers: string[] = [];
   const untrackedPaths: string[] = [];
 
@@ -479,7 +487,7 @@ export function settleStageExit(input: StageExitSettleInput): StageExitSettleRes
       worktreeDir: input.worktreeDir,
       stateDir: input.stateDir,
       slug: input.slug,
-      git: runner,
+      git: input.git,
     });
   } catch (err) {
     return {
@@ -490,8 +498,14 @@ export function settleStageExit(input: StageExitSettleInput): StageExitSettleRes
 
   const { ancestry, committedDiff, trackedLeftovers, untrackedPaths, publishedHead, exitHead } = changeInfo;
 
-  // 2. If no published head exists, we're at the first publication. Let publishStageHead handle it.
-  if (ancestry === 'no-published-head' || !publishedHead) {
+  // The head the worktree is restored to when leftovers are archived: the last
+  // published head, or — at the first publication — the agent's own exit head
+  // (its commits are kept; only the uncommitted leftovers are archived).
+  const restoreHead = publishedHead ?? exitHead;
+
+  // 2. If no published head exists, we're at the first publication. With no
+  //    tracked leftovers, let publishStageHead handle it.
+  if ((ancestry === 'no-published-head' || !publishedHead) && (trackedLeftovers.length === 0 || !exitHead)) {
     // Archive untracked files if any (they're not tracked, so they'd stay if we don't)
     if (untrackedPaths.length > 0 && input.stageOutcome !== 'success') {
       archiveAndRestoreLeftovers({
@@ -514,7 +528,8 @@ export function settleStageExit(input: StageExitSettleInput): StageExitSettleRes
     };
   }
 
-  // 3. Handle tracked leftovers (staged/unstaged modifications).
+  // 3. Handle tracked leftovers (staged/unstaged modifications), at the first
+  //    publication too: a dirty first coding exit must not reach review.
   if (trackedLeftovers.length > 0) {
     // Only the coding stage relaunches the agent to commit leftovers. Review and
     // ready agents have already produced their verdict/result; relaunching them
@@ -542,7 +557,7 @@ export function settleStageExit(input: StageExitSettleInput): StageExitSettleRes
       issue: input.issue,
       branch: input.branch,
       baseBranch: input.baseBranch,
-      publishedHead,
+      publishedHead: restoreHead,
       slug: input.slug,
       now: input.now,
       git: runner,
@@ -563,7 +578,15 @@ export function settleStageExit(input: StageExitSettleInput): StageExitSettleRes
     return {
       status: 'archived',
       archivePath: archiveResult.archivePath,
-      detail: `${trackedLeftovers.length} tracked leftover(s) archived; worktree restored to ${publishedHead.slice(0, 8)}`,
+      detail: `${trackedLeftovers.length} tracked leftover(s) archived; worktree restored to ${restoreHead.slice(0, 8)}`,
+    };
+  }
+
+  if (!publishedHead) {
+    return {
+      status: 'settled',
+      publishableSha: exitHead || undefined,
+      detail: 'no published head; delegating to publishStageHead',
     };
   }
 
