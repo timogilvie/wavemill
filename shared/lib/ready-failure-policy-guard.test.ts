@@ -134,3 +134,15 @@ test('prose that names a conflict and a park never fires', () => {
   ].join('\n');
   assert.deepEqual(checkGuardSource(READY_FAILURE_POLICY_GUARD, 'shared/lib/wavemill-monitor.sh', prose), []);
 });
+// protects: HOK-3603 — Ready must use typed failure kinds for drift signals.
+test('Ready free-text drift matching is forbidden and suppressible with a reason', () => {
+  const bad = `grep -Eqi 'non-fast-forward' "$detail"`;
+  const finding = checkGuardSource(READY_FAILURE_POLICY_GUARD, 'shared/lib/wavemill-monitor.sh', bad);
+  assert.ok(finding.length >= 1);
+  assert.equal(finding[0].pattern, 'ready-free-text-drift-classification');
+  const suppressed = `# allow-ready-failure-kind: legacy compatibility\n${bad}`;
+  assert.deepEqual(checkGuardSource(READY_FAILURE_POLICY_GUARD, 'shared/lib/wavemill-monitor.sh', suppressed), []);
+  const watchdog = 'const drift = /diverg/.test(detail);';
+  const watchdogFinding = checkGuardSource(READY_FAILURE_POLICY_GUARD, 'shared/lib/ready-watchdog.ts', watchdog);
+  assert.equal(watchdogFinding[0].pattern, 'ready-free-text-drift-classification');
+});

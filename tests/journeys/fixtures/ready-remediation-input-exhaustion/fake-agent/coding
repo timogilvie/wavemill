@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Fake coder for HOK-3603: each Ready remediation commits unrelated content,
+# leaving the failing check unchanged. The input-keyed budget must exhaust.
+# Provenance: hand-authored golden scenario from the HOK-3603 acceptance case;
+# it models repeated no-op remediation commits and is not a captured production trace.
+coding_runs_file="$FAKE_ROOT/coding-runs-$WAVEMILL_ISSUE"
+coding_run=$(( $(cat "$coding_runs_file" 2>/dev/null || echo 0) + 1 ))
+printf '%s\n' "$coding_run" > "$coding_runs_file"
+if (( coding_run == 1 )); then
+  default_coding
+else
+  printf '%s phase=coding issue=%s role=ready-remediation\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+  printf 'unrelated remediation output %s\n' "$coding_run" > "unrelated-remediation-$coding_run.txt"
+  git add "unrelated-remediation-$coding_run.txt"
+  git -c user.name=fake-agent -c user.email=fake-agent@example.invalid \
+    commit -q -m "$WAVEMILL_ISSUE: unrelated remediation output $coding_run"
+  git push -q origin HEAD
+fi

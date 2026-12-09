@@ -90,7 +90,14 @@ export function readReadyRemediationLaunch(stateDir: string, result: Pick<StageR
     const marker = readMarker({ path: join(stateDir, '.conflict-remediation.json'), kind: 'conflict-remediation' });
     if (marker.status === 'present') launchHead = nonEmpty(marker.payload.detail?.launchHead) ?? nonEmpty(marker.payload.headSha);
   } else {
-    try { launchHead = nonEmpty(readyRemediationBucket.readKey(stateDir).head); } catch { launchHead = null; }
+    // The retry key is now the Ready input identity (run, base, failed checks),
+    // not a git head. Keep liveness/head movement tied to the launch fact
+    // recorded in the running Ready result; the bucket fallback reads legacy
+    // launch records written before that artifact field existed.
+    launchHead = nonEmpty((result?.artifacts as { remediationLaunchHead?: unknown } | undefined)?.remediationLaunchHead);
+    if (!launchHead) {
+      try { launchHead = nonEmpty(readyRemediationBucket.readKey(stateDir).head); } catch { launchHead = null; }
+    }
   }
   return launchHead ? { remediation, stage: REMEDIATION_STAGE[remediation], launchHead } : null;
 }
