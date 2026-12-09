@@ -22272,7 +22272,7 @@ monitor_issue_state() {
       # remediation to review, even when the remediation made no commit.
       # Defer this fallthrough so resolve_phase can perform that transition.
       if coding_complete_marker_condition_valid "$FEATURE_DIR"; then
-        log_warn "$ISSUE → .coding-complete valid at current head; deferring no-PR terminalization"
+        log_warn "$ISSUE → .coding-complete valid at current head, postponing no-PR terminalization"
         set_window_attention_state "$WIN" "clear"
         active_count=$((active_count + 1))
         return 0
