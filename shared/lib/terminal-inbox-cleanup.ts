@@ -38,15 +38,24 @@ function hasPendingRemediationEvidence(worktree: string, slug: string, issueId: 
   if (!worktree || !slug) return false;
   const codingArtifact = resolveTaskArtifact({ issueId, slug, artifactName: stageResultArtifactName('coding'), worktreeDir: worktree, repoDir });
   const codingResult = codingArtifact ? readJsonFile(codingArtifact.path) : undefined;
-  if (taskString(codingResult, 'status') === 'completed') return true;
   const reviewArtifact = resolveTaskArtifact({ issueId, slug, artifactName: stageResultArtifactName('review'), worktreeDir: worktree, repoDir });
   const reviewResult = reviewArtifact ? readJsonFile(reviewArtifact.path) : undefined;
-  if (!reviewResult) return false;
+  const codingCompleted = taskString(codingResult, 'status') === 'completed';
+  if (!reviewResult) return codingCompleted;
   const artifacts = reviewResult.artifacts;
   const review = artifacts && typeof artifacts === 'object' && !Array.isArray(artifacts)
     ? ((artifacts as JsonRecord).type === 'review' ? artifacts as JsonRecord : ((artifacts as JsonRecord).review as JsonRecord | undefined) ?? {})
     : {};
-  return taskString(reviewResult, 'status') === 'failed' || taskString(review, 'verdict') === 'not_ready';
+  const reviewRefused = taskString(reviewResult, 'status') === 'failed' || taskString(review, 'verdict') === 'not_ready';
+  if (!codingCompleted) return reviewRefused;
+
+  const codingFinished = Date.parse(taskString(codingResult, 'finishedAt'));
+  const reviewFinished = Date.parse(taskString(reviewResult, 'finishedAt'));
+  if (Number.isFinite(codingFinished) && Number.isFinite(reviewFinished)) {
+    return codingFinished >= reviewFinished || reviewRefused;
+  }
+  // Older artifacts may omit timestamps; the latest review result takes precedence.
+  return reviewRefused;
 }
 
 /**

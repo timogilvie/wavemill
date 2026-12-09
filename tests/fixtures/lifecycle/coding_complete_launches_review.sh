@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash disable=SC2034,SC2153,SC2154
+# Fixture provenance: hand-authored HOK-3630 incident replay from the issue timeline.
 
 register_lifecycle_scenario coding_complete_launches_review
 register_lifecycle_scenario post_refusal_no_new_head_returns_to_review

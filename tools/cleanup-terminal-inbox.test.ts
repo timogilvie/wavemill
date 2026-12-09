@@ -220,6 +220,21 @@ test('PR-less error with pending remediation evidence is refused (HOK-3630)', ()
   }
 });
 
+test('PR-less error after a successful later review is not held by stale coding evidence', () => {
+  const root = mkdtempSync(join(tmpdir(), 'cleanup-remediation-resolved-'));
+  try {
+    const featureDir = join(root, 'features', 'demo');
+    mkdirSync(featureDir, { recursive: true });
+    writeFileSync(join(featureDir, '.coding-result.json'), JSON.stringify({ stage: 'coding', status: 'completed', finishedAt: '2026-12-08T08:50:26.000Z' }));
+    writeFileSync(join(featureDir, '.review-result.json'), JSON.stringify({ stage: 'review', status: 'completed', finishedAt: '2026-12-08T09:10:00.000Z', artifacts: { type: 'review', verdict: 'ready' } }));
+    const task = { pr: '', worktree: root, status: 'error', phase: 'error', lifecycle: { workflowOutcome: 'error' } };
+    const decision = decideTerminalTask(state(task), 'HOK-3005', process.cwd(), 'auto/integration', deps({ git: prLessGit({ published: true }) }));
+    assert.notEqual(decision.refusalReason, 'remediation_pending_review');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('PR-less aborted arm with a dirty worktree is refused even with abandon (HOK-3089)', () => {
   const root = mkdtempSync(join(tmpdir(), 'cleanup-pr-less-dirty-'));
   try {
