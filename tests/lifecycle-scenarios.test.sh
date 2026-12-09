@@ -184,6 +184,7 @@ for fn in \
   archive_stale_coding_artifacts \
   coding_complete_marker_condition_valid \
   blocked_completion_commit_matches_head \
+  blocked_completion_current_head \
   clear_coding_uncommitted_output_attention \
   coding_output_dirty_paths \
   wavemill_owned_feature_artifact_path \

@@ -201,6 +201,25 @@ test('PR-less aborted arm whose head is published reaps without abandon (HOK-308
   assert.ok(!decision.intendedActions.includes('archive-unpublished-head'));
 });
 
+test('PR-less error with pending remediation evidence is refused (HOK-3630)', () => {
+  const root = mkdtempSync(join(tmpdir(), 'cleanup-remediation-pending-'));
+  try {
+    const featureDir = join(root, 'features', 'demo');
+    mkdirSync(featureDir, { recursive: true });
+    writeFileSync(join(featureDir, '.coding-result.json'), JSON.stringify({ stage: 'coding', status: 'completed' }));
+    writeFileSync(join(featureDir, '.review-result.json'), JSON.stringify({ stage: 'review', status: 'failed', artifacts: { type: 'review', verdict: 'not_ready' } }));
+    const task = {
+      pr: '', worktree: root, status: 'error', phase: 'error',
+      lifecycle: { workflowOutcome: 'error' },
+    };
+    const decision = decideTerminalTask(state(task), 'HOK-3005', process.cwd(), 'auto/integration', deps({ git: prLessGit({ published: true }) }));
+    assert.equal(decision.status, 'refused');
+    assert.equal(decision.refusalReason, 'remediation_pending_review');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('PR-less aborted arm with a dirty worktree is refused even with abandon (HOK-3089)', () => {
   const root = mkdtempSync(join(tmpdir(), 'cleanup-pr-less-dirty-'));
   try {
