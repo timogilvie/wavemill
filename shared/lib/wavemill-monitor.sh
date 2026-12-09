@@ -9122,8 +9122,7 @@ resolve_phase() {
       echo "coding"
       return 0
     fi
-    if coding_complete_marker_condition_valid "$feature_dir" \
-      && review_result_head_is_stale "$feature_dir"; then
+    if coding_complete_marker_condition_valid "$feature_dir"; then
       _persist_phase "$feature_dir" "review"
       echo "review"
       return 0
@@ -22266,6 +22265,16 @@ monitor_issue_state() {
           return 0
         fi
         monitor_recreate_missing_task_window "$ISSUE" "$WIN" "$WT_DIR" "$FEATURE_DIR" "$current_phase"
+        return 0
+      fi
+
+      # HOK-3630: a valid completion at the current head is enough to advance
+      # remediation to review, even when the remediation made no commit.
+      # Defer this fallthrough so resolve_phase can perform that transition.
+      if coding_complete_marker_condition_valid "$FEATURE_DIR"; then
+        log_warn "$ISSUE → .coding-complete valid at current head, postponing no-PR terminalization"
+        set_window_attention_state "$WIN" "clear"
+        active_count=$((active_count + 1))
         return 0
       fi
 

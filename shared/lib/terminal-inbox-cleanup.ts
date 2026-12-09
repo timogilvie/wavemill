@@ -1,11 +1,12 @@
 import { TASK_ID_RE } from './task-identity.ts';
 import { findHistoricalTask, findSiblingPr, resolveSiblingIdentity } from './challenge-sibling.ts';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { archiveTaskResidue, type ArchiveTaskResidueResult } from './task-residue-archive.ts';
 import { filterWorktreeDirtyStatus } from './worktree-dirty-status.ts';
+import { resolveTaskArtifact } from './task-artifact-lookup.ts';
 import {
   appendTombstoneToArchive,
   compactHotRecord,
@@ -19,6 +20,43 @@ import {
 } from './workflow-state.ts';
 
 export type { WorkflowState };
+
+function readJsonFile(path: string): JsonRecord | undefined {
+  if (!existsSync(path)) return undefined;
+  try {
+    return JSON.parse(readFileSync(path, 'utf-8')) as JsonRecord;
+  } catch {
+    return undefined;
+  }
+}
+
+function stageResultArtifactName(stage: 'coding' | 'review'): string {
+  return `.${stage}-result.json`;
+}
+
+function hasPendingRemediationEvidence(worktree: string, slug: string, issueId: string, repoDir: string): boolean {
+  if (!worktree || !slug) return false;
+  const codingArtifact = resolveTaskArtifact({ issueId, slug, artifactName: stageResultArtifactName('coding'), worktreeDir: worktree, repoDir });
+  const codingResult = codingArtifact ? readJsonFile(codingArtifact.path) : undefined;
+  const reviewArtifact = resolveTaskArtifact({ issueId, slug, artifactName: stageResultArtifactName('review'), worktreeDir: worktree, repoDir });
+  const reviewResult = reviewArtifact ? readJsonFile(reviewArtifact.path) : undefined;
+  const codingCompleted = taskString(codingResult, 'status') === 'completed';
+  if (!reviewResult) return codingCompleted;
+  const artifacts = reviewResult.artifacts;
+  const review = artifacts && typeof artifacts === 'object' && !Array.isArray(artifacts)
+    ? ((artifacts as JsonRecord).type === 'review' ? artifacts as JsonRecord : ((artifacts as JsonRecord).review as JsonRecord | undefined) ?? {})
+    : {};
+  const reviewRefused = taskString(reviewResult, 'status') === 'failed' || taskString(review, 'verdict') === 'not_ready';
+  if (!codingCompleted) return reviewRefused;
+
+  const codingFinished = Date.parse(taskString(codingResult, 'finishedAt'));
+  const reviewFinished = Date.parse(taskString(reviewResult, 'finishedAt'));
+  if (Number.isFinite(codingFinished) && Number.isFinite(reviewFinished)) {
+    return codingFinished >= reviewFinished || reviewRefused;
+  }
+  // Older artifacts may omit timestamps; the latest review result takes precedence.
+  return reviewRefused;
+}
 
 /**
  * Wavemill's own shell libraries. These ship with the wavemill install, so
@@ -797,6 +835,10 @@ export function decideTerminalTask(
       return decision;
     }
     decision.refusalReason = git.worktreeDirty === 'unknown' ? 'worktree_status_unreadable' : 'dirty_worktree';
+    return decision;
+  }
+  if (!prNumber && outcome === 'error' && hasPendingRemediationEvidence(worktree, slug, issue, repoDir)) {
+    decision.refusalReason = 'remediation_pending_review';
     return decision;
   }
   if (!prNumber && (outcome === 'aborted' || outcome === 'error')) {

@@ -1,6 +1,16 @@
 # shellcheck shell=bash
+# Fixture provenance: hand-authored HOK-3630 no-commit remediation replay.
 # Fake coder for the review-scope-finding journey (HOK-3545): the default
 # coder, recording whether the coding launch is the remediation relaunch.
 printf '%s phase=coding issue=%s relaunch=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" \
   "$([[ -f "$FEATURE_DIR/.journey-review-refused" ]] && echo yes || echo no)" >> "$FAKE_AGENT_LOG"
+if [[ -f "$FEATURE_DIR/.journey-review-refused" ]]; then
+  # HOK-3630: this remediation is a scope/dispute-only completion. It makes
+  # no commit and must still return to review at the refused head.
+  head="$(git rev-parse HEAD)"
+  printf '%s no-commit-remediation issue=%s head=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$head" >> "$FAKE_AGENT_LOG"
+  jq -n --arg head "$head" '{schemaVersion:1,stage:"coding",confidence:"high",commit:$head,condition:{head:$head,expiresOn:["head"]}}' > "$FEATURE_DIR/.coding-complete"
+  run_tool stage-result-cli.ts update "$FEATURE_DIR" coding --status completed --notes "No-commit remediation completed" --artifacts "$(jq -cn --arg head "$head" '{remediationHead:$head}')"
+  exit 0
+fi
 default_coding

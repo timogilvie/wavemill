@@ -15,6 +15,8 @@
 #     review stage on it and relaunched coding through code-failure
 #     (failure kind review-scope-finding), with no review settling without a
 #     result;
+#   - the remediation completed at the refused head without a commit, review
+#     relaunched, and the task was not treated as a no-PR terminal error;
 #   - the refused file never landed and no operator was needed.
 set -euo pipefail
 source "$(dirname "$0")/harness.sh"
@@ -66,6 +68,10 @@ journey_assert "no review settled without a result" \
   bash -c '! grep -q "settled without a result" "$1"' _ "$JOURNEY_TMP/logs/status.log"
 journey_assert "the agent CLI got exactly two review launches (one per coding head)" \
   test "$(journey_agent_launch_count "$ISSUE" review)" = "2"
+journey_assert "coding remediation completed without a new commit" \
+  grep -q "no-commit-remediation issue=$ISSUE head=" "$FAKE_AGENT_LOG"
+journey_assert "no-PR error was not raised after same-head remediation" \
+  bash -c '! grep -q "Agent exited without creating PR\|No PR created" "$1"' _ "$JOURNEY_TMP/logs/status.log"
 journey_assert "the refused file never landed on integration" \
   bash -c '! git --git-dir "$1" cat-file -e "refs/heads/$2:docs/workflow-definitions.md" 2>/dev/null' \
     _ "$FAKE_GH_ORIGIN" "$JOURNEY_INTEGRATION_BRANCH"
