@@ -12864,6 +12864,26 @@ review_recovery_coordinator() {
     review_recovery_coordinator_locked "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$pr_number" "$feature_dir" "$reason" "$source" "$category" "$retry_identity" "$retry_limit"
 }
 
+review_infra_recovery_categories_path() {
+  bounded_retry_companion_file "$1" "review-infra-recovery" "categories"
+}
+
+review_infra_recovery_record_category() {
+  local state_dir="$1" category="$2" path
+  path="$(review_infra_recovery_categories_path "$state_dir")"
+  [[ -n "$category" ]] || return 0
+  if ! grep -qxF "$category" "$path" 2>/dev/null; then
+    printf '%s\n' "$category" >> "$path"
+  fi
+}
+
+review_infra_recovery_categories_seen() {
+  local state_dir="$1" current_category="$2" path categories
+  path="$(review_infra_recovery_categories_path "$state_dir")"
+  categories="$(paste -sd, "$path" 2>/dev/null || true)"
+  printf '%s\n' "${categories:-$current_category}"
+}
+
 review_recovery_coordinator_locked() {
   local issue="$1" slug="$2" title="$3" wt_dir="$4" branch="$5" base_branch="$6" pr_number="$7" feature_dir="$8" reason="$9" source="${10}" category="${11}" retry_identity="${12}" retry_limit="${13}"
   local prior_json="null" review_status contract_payload reviewer_model reviewer_agent provider review_mode
@@ -12948,20 +12968,24 @@ review_recovery_coordinator_locked() {
       return 1
     fi
     disposition=$(bounded_retry_gate "$feature_dir" "review-infra-recovery" "$retry_identity" "$retry_limit")
+    review_infra_recovery_record_category "$feature_dir" "$category"
     case "$disposition" in
       backoff)
         log "debug" "  $issue: holding review recovery for PR #$pr_number (backoff, category=${category})"
         return 8
         ;;
       exhausted)
-        failure_reason="Review infrastructure recovery exhausted after $(bounded_retry_count "$feature_dir" "review-infra-recovery") attempt(s) for PR #$pr_number (category=${category}); $(review_infra_recovery_next_action "$category")"
+        local exhausted_head exhausted_categories
+        exhausted_head="${retry_identity%%:*}"
+        exhausted_categories="$(review_infra_recovery_categories_seen "$feature_dir" "$category")"
+        failure_reason="Review infrastructure recovery exhausted after $(bounded_retry_count "$feature_dir" "review-infra-recovery") attempt(s) at head ${exhausted_head:0:7} for PR #$pr_number (categories=${exhausted_categories}); $(review_infra_recovery_next_action "$category")"
         if ! review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"; then
           log_error "  $issue: failed to restore terminal review result before escalating attention"
         fi
         bounded_retry_mark_exhausted "$feature_dir" "review-infra-recovery" "$failure_reason" \
           --head "$retry_identity" --expires-on "head,operator-event,review-artifact-substantive" --review-artifact || true
         escalate_operator_attention "$feature_dir" exhausted review-infra-recovery \
-          "Review failed on infrastructure (${category}) for PR #$pr_number, $(review_infra_recovery_next_action "$category")." \
+          "Review failed on infrastructure at head ${exhausted_head:0:7} (${exhausted_categories}) for PR #$pr_number, $(review_infra_recovery_next_action "$category")." \
           --expires-on "head,operator-event,review-artifact" --review-artifact || true
         if [[ "$category" == "native-review-timeout" ]]; then
           local review_timeout_side
@@ -13064,10 +13088,8 @@ relaunch_review_after_infra_recovery() {
   local retry_limit rc=0
   local scope_note=""
 
-  # Bounded-retry identity (HOK-2964 REQ-F2/F4): keyed to the current head and
-  # the failure category, not a path-specific counter. A new commit or a
-  # different failure category resets the budget; an unchanged condition at
-  # an unchanged head is bounded and eventually terminalizes.
+  # Bounded-retry identity (HOK-3631): non-native infrastructure categories
+  # share one head-keyed budget; category history is recorded separately.
   category="$(review_infra_recovery_category_label "$state_dir")"
   recorded_head="$(review_result_review_head_sha "$state_dir")"
   current_head="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || echo "")"
@@ -13079,7 +13101,7 @@ relaunch_review_after_infra_recovery() {
     timeout_identity="$(review_result_native_timeout_identity "$state_dir")"
     identity="${current_head}:${recorded_head}:${category}:${reviewer_identity}:${timeout_identity}"
   else
-    identity="${current_head}:${category}"
+    identity="${current_head}"
   fi
 
   retry_limit="${WAVEMILL_REVIEW_INFRA_RETRY_MAX:-2}"

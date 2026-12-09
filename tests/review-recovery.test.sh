@@ -49,6 +49,9 @@ for fn in \
   review_result_failure_category \
   review_result_review_head_sha \
   review_infra_recovery_category_label \
+  review_infra_recovery_categories_path \
+  review_infra_recovery_record_category \
+  review_infra_recovery_categories_seen \
   review_infra_recovery_next_action \
   review_result_native_timeout_identity \
   review_recovery_timeout_state_path \
@@ -59,13 +62,15 @@ for fn in \
   native_terminal_failure_kind \
   native_stage_failure_envelope_json \
   review_recovery_coordinator \
-  review_recovery_coordinator_locked
+  review_recovery_coordinator_locked \
+  relaunch_review_after_infra_recovery
 do
   extract_function "$fn" >> "$FUNCS_FILE"
   printf '\n' >> "$FUNCS_FILE"
 done
 
 source "$COMMON_SCRIPT"
+source "$REPO_DIR/shared/lib/bounded-retry.sh"
 source "$FUNCS_FILE"
 
 PASS=0
@@ -87,6 +92,7 @@ mkdir -p "$REPO_DIR" "$TOOLS_DIR"
 log() { :; }
 log_warn() { :; }
 log_error() { :; }
+marker_clear() { rm -f "$1"; }
 monitor_command_timestamp() { printf '2026-09-11T00:00:00Z\n'; }
 read_phase_config() { printf 'static\n'; }
 agent_validate_phase_launch() { return 0; }
@@ -397,6 +403,37 @@ ENVELOPE_JSON="$(TOOLS_DIR="$REAL_TOOLS_DIR" native_stage_failure_envelope_json 
 assert_eq "review envelope yields typed native-stage-timeout kind" "native-stage-timeout" "$(printf '%s' "$ENVELOPE_JSON" | jq -r '.failureKind')"
 assert_eq "review envelope carries canonical provider identity" "openrouter" "$(printf '%s' "$ENVELOPE_JSON" | jq -r '.provider')"
 assert_eq "review envelope carries canonical model identity" "kimi-k2" "$(printf '%s' "$ENVELOPE_JSON" | jq -r '.model')"
+
+echo "=== Cross-category review recovery budget (HOK-3631) ==="
+setup_case "cross-category-recovery"
+git -C "$WT_DIR" init -q
+git -C "$WT_DIR" config user.email test@example.com
+git -C "$WT_DIR" config user.name Test
+echo baseline > "$WT_DIR/file.txt"
+git -C "$WT_DIR" add file.txt
+git -C "$WT_DIR" commit -qm baseline
+RECOVERY_HEAD="$(git -C "$WT_DIR" rev-parse HEAD)"
+TICK_FILE="$CASE_DIR/tick-clock"
+export WAVEMILL_TICK_CLOCK_FILE="$TICK_FILE"
+export WAVEMILL_TICK_CLOCK_EPOCH=1000000000
+for tick in 0 100 200; do
+  printf '%s 1000000000\n' "$tick" > "$TICK_FILE"
+  category=""
+  case "$tick" in
+    0) category=review-tool-timeout ;;
+    100) category=review-tool-error ;;
+    200) category=review-infrastructure-timeout ;;
+  esac
+  jq -n --arg category "$category" '{stage:"review",status:"failed",artifacts:{type:"review",failureCategory:$category,verdict:"error",reviewToolError:"transient"}}' > "$FEATURE_DIR/.review-result.json"
+  relaunch_review_after_infra_recovery "HOK-2999" "slug" "Task" "$WT_DIR" "task/slug" "auto/integration" "1378" "$FEATURE_DIR" || true
+done
+assert_eq "mixed categories launch twice before limit" "2" "$(wc -l < "$LAUNCH_LOG" | tr -d ' ')"
+if bounded_retry_is_exhausted "$FEATURE_DIR" "review-infra-recovery"; then pass "mixed categories exhaust one head-keyed budget"; else fail "mixed categories did not exhaust shared budget"; fi
+ATTENTION="$(cat "$FEATURE_DIR/.needs-attention")"
+for expected in "${RECOVERY_HEAD:0:7}" review-tool-timeout review-tool-error review-infrastructure-timeout; do
+  if [[ "$ATTENTION" == *"$expected"* ]]; then pass "attention names $expected"; else fail "attention omits $expected"; fi
+done
+unset WAVEMILL_TICK_CLOCK_FILE WAVEMILL_TICK_CLOCK_EPOCH
 
 echo ""
 echo "Passed: $PASS"

@@ -1700,6 +1700,12 @@ function resolveRepoDir(repoDir?: string): string {
   return resolve(repoDir || process.cwd());
 }
 
+/** Resolve the checkout that owns the gitignored local overlay (HOK-3631). */
+function resolveLocalConfigDir(absRepoDir: string): string {
+  const milledRepoDir = process.env.WAVEMILL_MILLED_REPO_DIR || process.env.REPO_DIR;
+  return milledRepoDir ? resolve(milledRepoDir) : absRepoDir;
+}
+
 // ────────────────────────────────────────────────────────────────
 // Public API
 // ────────────────────────────────────────────────────────────────
@@ -1771,8 +1777,9 @@ export function loadWavemillBaseConfig(repoDir?: string): WavemillConfig {
 }
 
 /**
- * Load the runtime config by overlaying `.wavemill-config.local.json` on top of
- * `.wavemill-config.json`, with local values winning.
+ * Load runtime config. HOK-3631: the local overlay resolves from
+ * WAVEMILL_MILLED_REPO_DIR, then REPO_DIR, falling back to repoDir; the tracked
+ * base config always resolves from repoDir.
  */
 export function loadWavemillConfig(repoDir?: string): WavemillConfig {
   const absRepoDir = resolveRepoDir(repoDir);
@@ -1782,7 +1789,7 @@ export function loadWavemillConfig(repoDir?: string): WavemillConfig {
     return cached;
   }
 
-  const localConfigPath = resolve(absRepoDir, '.wavemill-config.local.json');
+  const localConfigPath = resolve(resolveLocalConfigDir(absRepoDir), '.wavemill-config.local.json');
 
   // Missing base file is not an error (all fields are optional). A `.local.json`
   // alone with no base is also valid — it acts as the entire config.
@@ -1889,7 +1896,7 @@ export function getRouterConfig(repoDir?: string): RouterConfig {
 export function getEffectiveModelExclusions(repoDir?: string): EffectiveModelExclusion[] {
   const absRepoDir = resolveRepoDir(repoDir);
   const base = loadWavemillBaseConfig(absRepoDir).modelExclusions ?? [];
-  const localConfigPath = resolve(absRepoDir, '.wavemill-config.local.json');
+  const localConfigPath = resolve(resolveLocalConfigDir(absRepoDir), '.wavemill-config.local.json');
   const local = existsSync(localConfigPath)
     ? ((readAndParseConfig(localConfigPath) as WavemillConfig).modelExclusions ?? [])
     : [];
@@ -1917,7 +1924,7 @@ export interface HokusaiSubmissionEnableSources {
 export function getHokusaiSubmissionEnableSources(repoDir?: string): HokusaiSubmissionEnableSources {
   const absRepoDir = resolveRepoDir(repoDir);
   const baseEnabled = loadWavemillBaseConfig(absRepoDir).hokusai?.dataSubmission?.enabled;
-  const localConfigPath = resolve(absRepoDir, '.wavemill-config.local.json');
+  const localConfigPath = resolve(resolveLocalConfigDir(absRepoDir), '.wavemill-config.local.json');
   const localEnabled = existsSync(localConfigPath)
     ? (readAndParseConfig(localConfigPath) as WavemillConfig).hokusai?.dataSubmission?.enabled
     : undefined;
@@ -2604,7 +2611,7 @@ export function getMaxCostUsd(repoDir?: string): number | undefined {
 export function isDefaultMaxCostUsdExplicitlyConfigured(repoDir?: string): boolean {
   const absRepoDir = resolveRepoDir(repoDir);
   const basePath = resolve(absRepoDir, '.wavemill-config.json');
-  const localPath = resolve(absRepoDir, '.wavemill-config.local.json');
+  const localPath = resolve(resolveLocalConfigDir(absRepoDir), '.wavemill-config.local.json');
 
   const checkFile = (path: string): boolean => {
     if (!existsSync(path)) return false;

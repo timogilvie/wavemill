@@ -400,6 +400,25 @@ describe('review-engine per-model dispatch (HOK-3247)', () => {
     assert.equal(calls[0]?.timeout, 300_000);
   });
 
+  it('loads review.cliTimeoutMs from the milled root when reviewing a worktree', async () => {
+    const { calls } = setup({ agents: { 'claude-opus-5-5': 'claude' } });
+    const milledRoot = mkdtempSync(join(tmpdir(), 'review-milled-root-'));
+    const worktree = mkdtempSync(join(tmpdir(), 'review-worktree-'));
+    const previous = process.env.WAVEMILL_MILLED_REPO_DIR;
+    try {
+      writeFileSync(join(milledRoot, '.wavemill-config.local.json'), JSON.stringify({ review: { cliTimeoutMs: 1_200_000 } }));
+      process.env.WAVEMILL_MILLED_REPO_DIR = milledRoot;
+      const { runReview } = await import('./review-engine.ts');
+      await runReview(makeReviewContext(), worktree, { skipClaudePreflight: true, model: 'claude-opus-5-5' });
+      assert.equal(calls[0]?.timeout, 1_200_000);
+    } finally {
+      if (previous === undefined) delete process.env.WAVEMILL_MILLED_REPO_DIR;
+      else process.env.WAVEMILL_MILLED_REPO_DIR = previous;
+      rmSync(milledRoot, { recursive: true, force: true });
+      rmSync(worktree, { recursive: true, force: true });
+    }
+  });
+
   it('uses review.cliTimeoutMs as the per-call cap for CLI review calls', async () => {
     const { calls } = setup({ agents: { 'claude-opus-5-5': 'claude' } });
     await review('claude-opus-5-5', { review: { cliTimeoutMs: 1_200_000 } });

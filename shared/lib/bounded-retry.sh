@@ -21,6 +21,7 @@
 #   .retry-<bucket>-exhausted           terminal sentinel; contents = terminal reason
 #   .retry-<bucket>-exhausted-condition.json  condition companion (HOK-3172); JSON marker
 #                                       with expiry triggers for the reconciler
+#   .retry-<bucket>-<suffix>              caller-owned companion state cleared with bucket
 #
 # The failed-ready-recheck bucket keeps its pre-HOK-2924 file names
 # (.failed-ready-recheck-*) so an in-flight session upgrading to this code
@@ -56,6 +57,13 @@ _bounded_retry_file() {
 }
 
 # Env-var fragment for a bucket: upper-cased, dashes to underscores.
+# Return a path for small bucket-scoped companion state. bounded_retry_clear
+# removes it with the bucket's other files.
+bounded_retry_companion_file() {
+  local state_dir="$1" bucket="$2" suffix="$3"
+  _bounded_retry_file "$state_dir" "$bucket" "$suffix"
+}
+
 _bounded_retry_env_bucket() {
   local bucket="$1"
   printf '%s' "$bucket" | tr 'a-z-' 'A-Z_'

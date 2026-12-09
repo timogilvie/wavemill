@@ -3425,6 +3425,39 @@ test('local overlay deep-merges objects onto base', () => {
   }
 });
 
+test('local overlay resolves from the milled repo when repoDir is a worktree', () => {
+  const worktree = makeTempRepo();
+  const milledRoot = makeTempRepo();
+  const previousMilled = process.env.WAVEMILL_MILLED_REPO_DIR;
+  const previousRepo = process.env.REPO_DIR;
+  try {
+    clearConfigCache();
+    writeConfig(worktree, JSON.stringify({ mill: { maxParallel: 2 } }));
+    writeLocalConfig(milledRoot, JSON.stringify({ mill: { maxParallel: 17 } }));
+    process.env.WAVEMILL_MILLED_REPO_DIR = milledRoot;
+    delete process.env.REPO_DIR;
+    assert.equal(loadWavemillConfig(worktree).mill?.maxParallel, 17);
+
+    clearConfigCache();
+    delete process.env.WAVEMILL_MILLED_REPO_DIR;
+    process.env.REPO_DIR = milledRoot;
+    assert.equal(loadWavemillConfig(worktree).mill?.maxParallel, 17);
+
+    clearConfigCache();
+    delete process.env.REPO_DIR;
+    writeLocalConfig(worktree, JSON.stringify({ mill: { maxParallel: 23 } }));
+    assert.equal(loadWavemillConfig(worktree).mill?.maxParallel, 23);
+  } finally {
+    if (previousMilled === undefined) delete process.env.WAVEMILL_MILLED_REPO_DIR;
+    else process.env.WAVEMILL_MILLED_REPO_DIR = previousMilled;
+    if (previousRepo === undefined) delete process.env.REPO_DIR;
+    else process.env.REPO_DIR = previousRepo;
+    clearConfigCache();
+    cleanUp(worktree);
+    cleanUp(milledRoot);
+  }
+});
+
 test('base-only loader ignores local overlay values', () => {
   const tmp = makeTempRepo();
   try {
