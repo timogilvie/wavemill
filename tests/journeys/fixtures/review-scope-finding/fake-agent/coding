@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+# Fixture provenance: hand-authored HOK-3630 no-commit remediation replay.
 # Fake coder for the review-scope-finding journey (HOK-3545): the default
 # coder, recording whether the coding launch is the remediation relaunch.
 printf '%s phase=coding issue=%s relaunch=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" \
