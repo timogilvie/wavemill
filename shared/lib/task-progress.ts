@@ -76,14 +76,12 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import {
-  isPendingSessionRef,
   latestStageLaunch,
   readOwnershipRowsResolved,
   type OwnershipKind,
   type OwnershipStage,
 } from './session-ownership.ts';
-import { codexSessionsRoot } from './codex-rollout-resolver.ts';
-import { resolveProjectsDirs } from './wavemill-session-paths.ts';
+import { ownedSessionCandidatePaths } from './session-adapters.ts';
 import { termIsDead, termWindowPresent } from './terminal-backend.ts';
 import type { TaskRecord } from './workflow-state.ts';
 
@@ -1547,51 +1545,22 @@ export function readOwnedStageLaunch(stateDir: string, stage: StageAgentStage): 
 }
 
 /**
- * Candidate transcript paths for a launch. For Claude Code, the path depends
- * on the cwd slug plus the sessionRef; for Codex, the rollout is named by
- * its (resolved) thread id, nested under a date tree.
+ * The launch's live transcript: a path pick over the one owned-session
+ * discovery (`ownedSessionCandidatePaths`, HOK-3635), live roots first. A
+ * compressed retained copy is never live; a file older than the launch is a
+ * previous session's. The launch arrives with its Codex pending ref already
+ * resolved by readOwnershipRowsResolved (HOK-3554).
  */
 export function resolveOwnedSessionTranscriptPath(launch: OwnedStageLaunch): string | null {
-  if (launch.harness === 'claude-code') {
-    if (!launch.cwd) return null;
-    const dirs = resolveProjectsDirs(launch.cwd);
-    for (const dir of dirs) {
-      const candidate = join(dir, `${launch.sessionRef}.jsonl`);
-      if (existsSync(candidate)) return candidate;
-    }
-    return null;
-  }
-  // codex — the launch arrives with its pending nonce already resolved by
-  // readOwnershipRowsResolved (HOK-3554); a still-pending ref has no rollout.
-  if (isPendingSessionRef(launch.sessionRef)) return null;
-  const threadId = launch.sessionRef;
-  const root = codexSessionsRoot();
-  if (!existsSync(root)) return null;
-  // Rollout name: `rollout-<date>-<threadId>.jsonl`, nested by year/month/day.
-  const stack: string[] = [root];
+  if (launch.harness === 'claude-code' && !launch.cwd) return null;
   const launchMs = Date.parse(launch.launchedAt);
   const minMtimeMs = Number.isFinite(launchMs) ? launchMs - OWNED_SESSION_MTIME_SLACK_MS : -Infinity;
-  let depth = 0;
-  while (stack.length > 0 && depth < 2000) {
-    depth += 1;
-    const dir = stack.shift()!;
-    let entries;
+  for (const path of ownedSessionCandidatePaths(launch, {})) {
+    if (path.endsWith('.zst')) continue;
     try {
-      entries = readdirSync(dir, { withFileTypes: true });
+      if (statSync(path).mtimeMs >= minMtimeMs) return path;
     } catch {
-      continue;
-    }
-    for (const entry of entries) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        stack.push(full);
-      } else if (entry.isFile() && entry.name.startsWith('rollout-') && entry.name.endsWith('.jsonl') && entry.name.includes(threadId)) {
-        try {
-          if (statSync(full).mtimeMs >= minMtimeMs) return full;
-        } catch {
-          // skip
-        }
-      }
+      // vanished between listing and stat
     }
   }
   return null;

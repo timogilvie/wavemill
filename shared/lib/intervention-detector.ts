@@ -11,7 +11,7 @@
 
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { resolveClaudeProjectsDirsFor } from './session-adapters.ts';
+import { ownedSessionEndTimes, resolveClaudeProjectsDirsFor, resolveCodexSessionRoots } from './session-adapters.ts';
 import { loadWavemillConfig } from './config.ts';
 import { errorMessage } from './error-utils.ts';
 import { fetchPrReviews, resolveOwnerRepo } from './github.ts';
@@ -28,7 +28,7 @@ import {
   type OperatorInterventionSeverity,
 } from './operator-intervention.ts';
 import {
-  locateOwnershipRows,
+  locateOwnershipRowsResolved,
   ownedSessionWindows,
   indexBySessionRef,
   type OwnedSessionWindow,
@@ -648,23 +648,20 @@ function readSessionUserMessages(worktreePath: string, branchName: string, repoD
   return { messages, filesRead };
 }
 
-function findTranscriptEndMs(row: SessionOwnershipRow, worktreePath: string, repoDir?: string, issueId?: string): number | undefined {
-  const dirs = resolveClaudeProjectsDirsFor([worktreePath], repoDir, issueId).filter((d) => existsSync(d));
-  for (const dir of dirs) {
-    const file = join(dir, `${row.sessionRef}.jsonl`);
-    if (!existsSync(file)) continue;
-    try {
-      let lastMs: number | undefined;
-      for (const entry of readJsonlFile<{ timestamp?: string | number }>(file)) {
-        const ts = typeof entry.timestamp === 'number' ? entry.timestamp : Date.parse(entry.timestamp ?? '');
-        if (Number.isFinite(ts)) lastMs = ts;
-      }
-      return lastMs;
-    } catch {
-      continue;
-    }
-  }
-  return undefined;
+interface OwnedSessions {
+  rows: SessionOwnershipRow[];
+  windows: OwnedSessionWindow[];
+}
+
+/**
+ * The task's owned sessions and their windows (HOK-3635): rows from the
+ * resolved ownership read, ends from the one owned-session discovery. A row
+ * whose transcript is not found has no window.
+ */
+function readOwnedSessions(input: { repoDir?: string; issueId?: string; slug?: string | null; worktreePath: string }): OwnedSessions {
+  const rows = locateOwnershipRowsResolved(input, resolveCodexSessionRoots(input.repoDir, input.issueId)).rows;
+  const ends = ownedSessionEndTimes(rows, { repoDir: input.repoDir ?? input.worktreePath, worktreePath: input.worktreePath, issueId: input.issueId });
+  return { rows, windows: ownedSessionWindows(rows, (row) => ends.get(row.sessionRef)) };
 }
 
 /**
@@ -697,7 +694,7 @@ export function detectSessionRedirects(
 
   // Resolve ownership for this branch/worktree.
   const slug = branchName.match(/^(?:task|feature|bugfix|bug)\/(.+)$/)?.[1];
-  const ownership = locateOwnershipRows({ repoDir, issueId, slug, worktreePath });
+  const ownership = readOwnedSessions({ repoDir, issueId, slug, worktreePath });
   const byRef = indexBySessionRef(ownership.rows);
 
   // Group messages by session file and mark first string message per session.
@@ -714,9 +711,7 @@ export function detectSessionRedirects(
     if (row) result.ownedSessionFiles.add(file);
   }
 
-  result.ownedWindows = ownedSessionWindows(ownership.rows, (row) =>
-    findTranscriptEndMs(row, worktreePath, repoDir, issueId),
-  );
+  result.ownedWindows = ownership.windows;
 
   const redirections: SessionUserMessage[] = [];
   for (const [file, list] of byFile) {
@@ -1053,19 +1048,34 @@ function isInOwnedSession(commitDateMs: number, windows: OwnedSessionWindow[]): 
 
 function ownedSessionLaunchedDuringHandoff(
   commitDateMs: number,
-  ownershipRows: SessionOwnershipRow[],
+  ownership: OwnedSessions,
   intervals: OperatorHandoffInterval[],
 ): boolean {
-  for (const row of ownershipRows) {
+  for (const row of ownership.rows) {
     const launched = Date.parse(row.launchedAt);
     if (!Number.isFinite(launched)) continue;
     if (launched > commitDateMs) continue;
     if (!isDuringHandoffEpisode(launched, intervals)) continue;
     // A session launched during a handoff and still active at commit time
     // is the mill recovering itself (HOK-3128).
-    if (isInOwnedSession(commitDateMs, ownedSessionWindows([row], () => undefined))) return true;
+    if (isInOwnedSession(commitDateMs, ownership.windows.filter((w) => w.sessionRef === row.sessionRef))) return true;
   }
   return false;
+}
+
+/**
+ * True when the session most recently launched before the commit has no
+ * transcript window: nothing says whether it was still running, so the
+ * commit cannot be called the operator's (HOK-3635).
+ */
+function inUntranscriptedSession(commitDateMs: number, ownership: OwnedSessions): boolean {
+  let latest: SessionOwnershipRow | undefined;
+  for (const row of ownership.rows) {
+    const launched = Date.parse(row.launchedAt);
+    if (!Number.isFinite(launched) || launched > commitDateMs) continue;
+    if (!latest || launched >= Date.parse(latest.launchedAt)) latest = row;
+  }
+  return latest !== undefined && !ownership.windows.some((w) => w.sessionRef === latest.sessionRef);
 }
 
 /**
@@ -1075,7 +1085,8 @@ function ownedSessionLaunchedDuringHandoff(
  * 1. Commit inside an owned session launched during a handoff episode → agent.
  * 2. Commit inside any handoff interval → operator handoff.
  * 3. Commit inside an owned session window → agent.
- * 4. Task has ownership rows, commit outside them → operator.
+ * 4. Task has ownership rows, the latest session launched before the commit
+ *    has no transcript → unattributed (HOK-3635); otherwise → operator.
  * 5. No ownership rows, commit inside a stage window → agent.
  * 6. No ownership rows, outside all windows → unattributed.
  */
@@ -1084,9 +1095,9 @@ export function classifyCommitAttribution(
   windows: AgentActivityWindow[],
   intervals: OperatorHandoffInterval[],
   hasAttributionData: boolean,
-  ownership?: { rows: SessionOwnershipRow[]; windows: OwnedSessionWindow[]; hasRows: boolean },
+  ownership?: OwnedSessions & { hasRows: boolean },
 ): CommitAttribution {
-  if (ownership && ownedSessionLaunchedDuringHandoff(commitDateMs, ownership.rows, intervals)) {
+  if (ownership && ownedSessionLaunchedDuringHandoff(commitDateMs, ownership, intervals)) {
     return 'agent';
   }
 
@@ -1098,7 +1109,7 @@ export function classifyCommitAttribution(
 
   if (ownership) {
     if (isInOwnedSession(commitDateMs, ownership.windows)) return 'agent';
-    if (ownership.hasRows) return 'operator_out_of_window';
+    if (ownership.hasRows) return inUntranscriptedSession(commitDateMs, ownership) ? 'unattributed' : 'operator_out_of_window';
   }
 
   for (const window of windows) {
@@ -1178,19 +1189,15 @@ export function detectManualEdits(opts: DetectOptions): ManualEditsResult {
   let windows: AgentActivityWindow[] = [];
   let intervals: OperatorHandoffInterval[] = [];
   let hasAttributionData = false;
-  let ownership: { rows: SessionOwnershipRow[]; windows: OwnedSessionWindow[]; hasRows: boolean } | undefined;
+  let ownership: (OwnedSessions & { hasRows: boolean }) | undefined;
   if (useAttribution) {
     const dirs = resolveTaskArtifactDirs({ ...opts, branchName, baseBranch });
     windows = deriveAgentActivityWindows(dirs);
     intervals = readOperatorHandoffIntervals(dirs);
     hasAttributionData = windows.length > 0 || intervals.length > 0;
-    const ownershipRead = locateOwnershipRows({ repoDir: opts.repoDir, issueId: opts.issueId, slug: branchSlug(branchName), worktreePath: opts.worktreePath });
-    const exactRows = ownershipRead.rows.filter((row) => !row.kind.startsWith('helper:'));
-    ownership = {
-      rows: exactRows,
-      windows: ownedSessionWindows(exactRows, (row) => findTranscriptEndMs(row, opts.worktreePath ?? cwd, opts.repoDir, opts.issueId)),
-      hasRows: exactRows.length > 0,
-    };
+    const owned = readOwnedSessions({ repoDir: opts.repoDir, issueId: opts.issueId, slug: branchSlug(branchName), worktreePath: opts.worktreePath ?? cwd });
+    const rows = owned.rows.filter((row) => !row.kind.startsWith('helper:'));
+    ownership = { rows, windows: owned.windows, hasRows: rows.length > 0 };
   }
 
   try {

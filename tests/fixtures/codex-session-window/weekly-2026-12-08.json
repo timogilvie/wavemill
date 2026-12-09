@@ -1,0 +1,1992 @@
+{
+ "source": ".wavemill/weekly-reviews/evidence/2026-12-08-codex-session-window (weekly loop review 2026-12-08); sibling operator base merges from .wavemill/evals/artifacts/<issue>/. Transcript spans are first/last recorded timestamps of each owned session file; worktree paths are rewritten under /fixture/worktrees.",
+ "tasks": [
+  {
+   "issue": "HOK-3601",
+   "slug": "one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch",
+   "ownership": [
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "7b5e5af3-3dc7-4cbf-9650-1cdf20839f95",
+     "harness": "claude-code",
+     "kind": "planning",
+     "stage": "planning",
+     "model": "claude-sonnet-5",
+     "launchedAt": "2026-12-06T15:00:43.000Z",
+     "attemptId": "planning@65508a0#1796569243",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:93e53c39-a0d5-4ba2-ae0e-9c00c2bcfbf6",
+     "harness": "codex",
+     "kind": "coding",
+     "stage": "coding",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-06T16:01:10.000Z",
+     "attemptId": "coding@65508a0#1796572870",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:93e53c39-a0d5-4ba2-ae0e-9c00c2bcfbf6",
+     "sessionRef": "01a24c16-906b-7f50-bf42-6aa0c87d79a2",
+     "resolvedAt": "2026-12-06T16:02:44.508Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:9601c320-440b-4803-a50f-5e0ceb8f14c7",
+     "harness": "codex",
+     "kind": "review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-06T21:08:17.000Z",
+     "attemptId": "review@6abd523#1796591297",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:9601c320-440b-4803-a50f-5e0ceb8f14c7",
+     "sessionRef": "01a24d2f-abd5-7f51-b796-12e76930dca6",
+     "resolvedAt": "2026-12-06T21:12:07.767Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:c0890242-c968-4a46-a794-d8918616678b",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-06T21:21:13.368Z",
+     "attemptId": "helper:json-code-review@nohead#1796592073",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:ed134d99-a44a-4bb3-8b2c-950409131c1d",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-06T21:27:51.186Z",
+     "attemptId": "helper:json-code-review@nohead#1796592471",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:374842fa-aff2-434c-b7a3-e9ee244728ac",
+     "harness": "codex",
+     "kind": "coding",
+     "stage": "coding",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T00:24:26.000Z",
+     "attemptId": "coding@6abd523#1796603066",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:2aa19dbb-9056-43b4-8f75-b2a79f0b4a5c",
+     "harness": "codex",
+     "kind": "review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T00:52:58.000Z",
+     "attemptId": "review@6abd523#1796604778",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:2aa19dbb-9056-43b4-8f75-b2a79f0b4a5c",
+     "sessionRef": "01a24dfd-5f97-7410-933b-9da2b26c7cd7",
+     "resolvedAt": "2026-12-07T01:25:16.515Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:461c9feb-4aae-457a-b1e3-aafb1e2154f4",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T02:00:46.342Z",
+     "attemptId": "helper:json-code-review@nohead#1796608846",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:3bac171e-94fb-4283-a858-cab1253f430d",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T02:19:11.836Z",
+     "attemptId": "helper:json-code-review@nohead#1796609951",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:3bac171e-94fb-4283-a858-cab1253f430d",
+     "sessionRef": "01a24e4c-4c4c-7793-a14b-eb3e412801f5",
+     "resolvedAt": "2026-12-07T02:19:36.272Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:e9f34d7d-c0a1-499e-b0e6-a1ae30f61fe5",
+     "harness": "codex",
+     "kind": "review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T06:31:37.000Z",
+     "attemptId": "review@6abd523#1796625097",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:e9f34d7d-c0a1-499e-b0e6-a1ae30f61fe5",
+     "sessionRef": "01a24f33-68c1-7be1-b1f3-fa111eefc8e9",
+     "resolvedAt": "2026-12-07T09:16:23.123Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:00d97486-399b-4d91-a3ef-6b0e103d9cf3",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T14:59:47.435Z",
+     "attemptId": "helper:json-code-review@nohead#1796655587",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:00d97486-399b-4d91-a3ef-6b0e103d9cf3",
+     "sessionRef": "01a25104-a1f8-7432-8e0c-fdbf10f1d149",
+     "resolvedAt": "2026-12-07T15:00:15.980Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:0f5271d7-dd18-4425-9101-1f09e2d5ce3d",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T15:17:02.281Z",
+     "attemptId": "helper:json-code-review@nohead#1796656622",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:0f5271d7-dd18-4425-9101-1f09e2d5ce3d",
+     "sessionRef": "01a25114-6cdb-7bb3-aa49-87dddfea2357",
+     "resolvedAt": "2026-12-07T15:17:33.398Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:45a3a1ba-b5ef-4a74-b33f-ac140c0d5eb8",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T15:23:25.461Z",
+     "attemptId": "helper:json-code-review@nohead#1796657005",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:45a3a1ba-b5ef-4a74-b33f-ac140c0d5eb8",
+     "sessionRef": "01a2511a-474e-7d10-b104-f3fa09b1e400",
+     "resolvedAt": "2026-12-07T15:24:06.628Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:78e31794-f798-4159-b2d5-b0e654a6e2f1",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T15:57:55.250Z",
+     "attemptId": "helper:json-code-review@nohead#1796659075",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:78e31794-f798-4159-b2d5-b0e654a6e2f1",
+     "sessionRef": "01a25139-dbaf-7ac0-8240-d1e0869a9c25",
+     "resolvedAt": "2026-12-07T15:58:34.616Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:4ffe97bd-f70a-4256-9004-7498ead1c94c",
+     "harness": "codex",
+     "kind": "coding",
+     "stage": "coding",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T16:03:33.000Z",
+     "attemptId": "coding@a33dfa6#1796659413",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:4ffe97bd-f70a-4256-9004-7498ead1c94c",
+     "sessionRef": "01a2513f-0f19-7d32-955d-21516dc5706e",
+     "resolvedAt": "2026-12-07T16:04:01.067Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:e3917cd9-eb9f-46f8-ac58-44683cbe1032",
+     "harness": "codex",
+     "kind": "coding",
+     "stage": "coding",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T16:04:54.000Z",
+     "attemptId": "coding@a33dfa6#1796659494",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:e3917cd9-eb9f-46f8-ac58-44683cbe1032",
+     "sessionRef": "01a25140-4aa3-7542-a47f-6b7633c37a19",
+     "resolvedAt": "2026-12-07T16:06:19.303Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:f4f18713-db39-4b74-b10f-7c5fe56be657",
+     "harness": "codex",
+     "kind": "review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T16:07:36.000Z",
+     "attemptId": "review@a33dfa6#1796659656",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:f4f18713-db39-4b74-b10f-7c5fe56be657",
+     "sessionRef": "01a25142-c6e9-7a03-8098-8e2b577307af",
+     "resolvedAt": "2026-12-07T16:08:45.887Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:d7ee5c2b-7b1d-49d4-9dd4-f8c09513bbe0",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T16:11:18.112Z",
+     "attemptId": "helper:json-code-review@nohead#1796659878",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:d7ee5c2b-7b1d-49d4-9dd4-f8c09513bbe0",
+     "sessionRef": "01a25146-1b86-74a1-ac25-bf414f021ef3",
+     "resolvedAt": "2026-12-07T16:12:05.860Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:03dc08dc-f756-4460-9c21-d712db3c147d",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T16:18:14.727Z",
+     "attemptId": "helper:json-code-review@nohead#1796660294",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:03dc08dc-f756-4460-9c21-d712db3c147d",
+     "sessionRef": "01a2514c-7753-79e3-9703-7751eb0bafdd",
+     "resolvedAt": "2026-12-07T16:18:55.092Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:6e3ae802-3999-4c68-956c-949b8323d3b4",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T16:28:43.596Z",
+     "attemptId": "helper:json-code-review@nohead#1796660923",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:6e3ae802-3999-4c68-956c-949b8323d3b4",
+     "sessionRef": "01a25156-0f7b-7272-bba5-0970526fafee",
+     "resolvedAt": "2026-12-07T16:29:27.264Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:db1a9b3b-81d5-4014-bc53-149f03cd7f56",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T16:40:16.002Z",
+     "attemptId": "helper:json-code-review@nohead#1796661616",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:db1a9b3b-81d5-4014-bc53-149f03cd7f56",
+     "sessionRef": "01a25160-a04d-7582-af20-bca424f03a09",
+     "resolvedAt": "2026-12-07T16:40:32.742Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:68fc4995-30d8-4a91-82a6-ff3a79832683",
+     "harness": "codex",
+     "kind": "coding",
+     "stage": "coding",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T16:48:18.000Z",
+     "attemptId": "coding@72b09b8#1796662098",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:68fc4995-30d8-4a91-82a6-ff3a79832683",
+     "sessionRef": "01a25168-09d8-7092-9f75-3ac76ea22cdd",
+     "resolvedAt": "2026-12-07T16:48:42.436Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:586d8862-f11f-4c4e-99a0-38bb2f959340",
+     "harness": "codex",
+     "kind": "review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T16:49:41.000Z",
+     "attemptId": "review@72b09b8#1796662181",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:586d8862-f11f-4c4e-99a0-38bb2f959340",
+     "sessionRef": "01a25169-4744-7940-a91d-0d5d31caf0fe",
+     "resolvedAt": "2026-12-07T16:50:33.243Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:f4666863-fc05-46bb-a638-ebd95d72a0b6",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T16:52:52.930Z",
+     "attemptId": "helper:json-code-review@nohead#1796662372",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:f4666863-fc05-46bb-a638-ebd95d72a0b6",
+     "sessionRef": "01a2516c-2ea8-7033-99f0-5d913dbe9880",
+     "resolvedAt": "2026-12-07T16:53:23.663Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:69ec9ab0-cbd9-4062-b359-745191a943e4",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T16:59:05.859Z",
+     "attemptId": "helper:json-code-review@nohead#1796662745",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:69ec9ab0-cbd9-4062-b359-745191a943e4",
+     "sessionRef": "01a25171-dca3-7672-a372-2c7581cbe7b5",
+     "resolvedAt": "2026-12-07T16:59:36.182Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:a82d04fd-8b1a-4321-b126-199bee1c19c4",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T17:06:24.454Z",
+     "attemptId": "helper:json-code-review@nohead#1796663184",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:a82d04fd-8b1a-4321-b126-199bee1c19c4",
+     "sessionRef": "01a25178-8dc4-7a60-9368-cb5792663fed",
+     "resolvedAt": "2026-12-07T17:07:02.461Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:d33f4f7f-7b9a-4490-b2ab-57ac35ac9e00",
+     "harness": "codex",
+     "kind": "coding",
+     "stage": "coding",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T17:22:24.000Z",
+     "attemptId": "coding@f7a3d51#1796664144",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:d33f4f7f-7b9a-4490-b2ab-57ac35ac9e00",
+     "sessionRef": "01a25187-3e84-7142-bb75-2b60a4629ee4",
+     "resolvedAt": "2026-12-07T17:22:30.963Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:fd22aefc-a4ae-46b6-99ae-b590fe5e3b2b",
+     "harness": "codex",
+     "kind": "review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T17:23:36.000Z",
+     "attemptId": "review@f7a3d51#1796664216",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:fd22aefc-a4ae-46b6-99ae-b590fe5e3b2b",
+     "sessionRef": "01a25188-5729-7613-8e09-a91c8aaa7107",
+     "resolvedAt": "2026-12-07T17:24:40.332Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:c6049444-bce3-4def-bdfc-e2f1c879a772",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T17:27:02.729Z",
+     "attemptId": "helper:json-code-review@nohead#1796664422",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:c6049444-bce3-4def-bdfc-e2f1c879a772",
+     "sessionRef": "01a2518b-74df-7620-8a6f-7ced7b051a0a",
+     "resolvedAt": "2026-12-07T17:27:55.070Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:b57abe7d-9d2f-4d98-80ae-7d714e7548e9",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T17:39:28.635Z",
+     "attemptId": "helper:json-code-review@nohead#1796665168",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:b57abe7d-9d2f-4d98-80ae-7d714e7548e9",
+     "sessionRef": "01a25196-d62d-7780-8837-57dcda5e80a8",
+     "resolvedAt": "2026-12-07T17:40:12.464Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:b22ccca5-5e62-4eb7-b92f-6e050e1cc8ab",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T17:46:04.241Z",
+     "attemptId": "helper:json-code-review@nohead#1796665564",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:b22ccca5-5e62-4eb7-b92f-6e050e1cc8ab",
+     "sessionRef": "01a2519c-dfbf-7bf0-91d7-0b71836f7d3c",
+     "resolvedAt": "2026-12-07T17:46:33.862Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:24134705-4ef2-4f91-8377-523c5b0ad394",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T17:59:23.842Z",
+     "attemptId": "helper:json-code-review@nohead#1796666363",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:24134705-4ef2-4f91-8377-523c5b0ad394",
+     "sessionRef": "01a251a9-11ba-7171-b8e7-7504d95288be",
+     "resolvedAt": "2026-12-07T18:00:02.507Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:24ee1818-14c2-4698-97bd-c8693b930723",
+     "harness": "codex",
+     "kind": "coding",
+     "stage": "coding",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T18:02:36.000Z",
+     "attemptId": "coding@39367fb#1796666556",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:24ee1818-14c2-4698-97bd-c8693b930723",
+     "sessionRef": "01a251ac-0a1f-7253-9688-558093712030",
+     "resolvedAt": "2026-12-07T18:02:55.875Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:b363e68d-1d59-4f1c-91a4-3e3dcfa72369",
+     "harness": "codex",
+     "kind": "review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T18:03:24.000Z",
+     "attemptId": "review@39367fb#1796666604",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:b363e68d-1d59-4f1c-91a4-3e3dcfa72369",
+     "sessionRef": "01a251ac-c40a-7542-baaa-57f31233e822",
+     "resolvedAt": "2026-12-07T18:04:03.710Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:2663f58d-e23f-4dbe-bde0-ae9eccd47f97",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T18:05:57.474Z",
+     "attemptId": "helper:json-code-review@nohead#1796666757",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:2663f58d-e23f-4dbe-bde0-ae9eccd47f97",
+     "sessionRef": "01a251af-1423-7ba0-acf3-4768ae88c0ad",
+     "resolvedAt": "2026-12-07T18:06:39.711Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:c72467de-df47-4f0f-943d-8daafe9bbb60",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T18:22:11.457Z",
+     "attemptId": "helper:json-code-review@nohead#1796667731",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:c72467de-df47-4f0f-943d-8daafe9bbb60",
+     "sessionRef": "01a251bd-f03e-77f3-9eab-2f897d1f5e51",
+     "resolvedAt": "2026-12-07T18:22:42.959Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:1df64220-28f7-49d1-ac5b-ea15e4396de4",
+     "harness": "codex",
+     "kind": "coding",
+     "stage": "coding",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T18:27:39.000Z",
+     "attemptId": "coding@9766546#1796668059",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:1df64220-28f7-49d1-ac5b-ea15e4396de4",
+     "sessionRef": "01a251c2-f5de-7e11-932a-1236295127e4",
+     "resolvedAt": "2026-12-07T18:28:02.109Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:8d92b643-e11b-4e7d-aee0-9bf141ffddf9",
+     "harness": "codex",
+     "kind": "review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T18:28:23.000Z",
+     "attemptId": "review@9766546#1796668103",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:8d92b643-e11b-4e7d-aee0-9bf141ffddf9",
+     "sessionRef": "01a251c3-a1ea-7b51-b3af-874e70f34fe4",
+     "resolvedAt": "2026-12-07T18:29:13.163Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:2969f15c-fd86-4798-9042-c5a3faed54a3",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T18:31:15.623Z",
+     "attemptId": "helper:json-code-review@nohead#1796668275",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:2969f15c-fd86-4798-9042-c5a3faed54a3",
+     "sessionRef": "01a251c6-3e75-75c3-af6d-5e04f26f4ef8",
+     "resolvedAt": "2026-12-07T18:31:50.467Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:d48f5dca-f344-491a-9ee8-8e0f28ab8595",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T18:37:14.003Z",
+     "attemptId": "helper:json-code-review@nohead#1796668634",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:d48f5dca-f344-491a-9ee8-8e0f28ab8595",
+     "sessionRef": "01a251cb-b6b2-7253-81cf-be1346904b90",
+     "resolvedAt": "2026-12-07T18:37:55.381Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:8abb6157-b638-4cc3-a8a4-c979c7342673",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T18:41:51.560Z",
+     "attemptId": "helper:json-code-review@nohead#1796668911",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:8abb6157-b638-4cc3-a8a4-c979c7342673",
+     "sessionRef": "01a251cf-f286-7062-99bc-a0c580f95902",
+     "resolvedAt": "2026-12-07T18:42:20.131Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:45d94e6d-1a85-4415-bfca-18ea5e363325",
+     "harness": "codex",
+     "kind": "ready-remediation",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T18:46:15.000Z",
+     "attemptId": "ready-remediation@bfb0ab0#1796669175",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:45d94e6d-1a85-4415-bfca-18ea5e363325",
+     "sessionRef": "01a251d3-fa84-7602-861e-b27242edad14",
+     "resolvedAt": "2026-12-07T18:46:53.506Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "c902fc38-837c-47ab-8725-b0c8a8db8f5f",
+     "harness": "claude-code",
+     "kind": "review",
+     "stage": "review",
+     "model": "deepseek-v4-pro",
+     "launchedAt": "2026-12-07T19:10:21.000Z",
+     "attemptId": "review@bfb0ab0#1796670621",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "3d79cb32-8282-4f86-b6fd-086d5896f9be",
+     "harness": "claude-code",
+     "kind": "review",
+     "stage": "review",
+     "model": "deepseek-v4-pro",
+     "launchedAt": "2026-12-07T19:10:44.000Z",
+     "attemptId": "review@bfb0ab0#1796670644",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "695742e5-5a6a-4e66-9801-ad936b61e94e",
+     "harness": "claude-code",
+     "kind": "review",
+     "stage": "review",
+     "model": "deepseek-v4-flash",
+     "launchedAt": "2026-12-07T19:10:47.000Z",
+     "attemptId": "review@bfb0ab0#1796670647",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:a0173869-7c7d-4203-bdfe-89f0cbb76c08",
+     "harness": "codex",
+     "kind": "ready-remediation",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-07T19:58:34.000Z",
+     "attemptId": "ready-remediation@277f6d0#1796673514",
+     "cwd": "/fixture/worktrees/one-post-refusal-phase-head-keyed-coding-completion-delete-resolve-phase-s-status-branch"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:a0173869-7c7d-4203-bdfe-89f0cbb76c08",
+     "sessionRef": "01a25216-361e-7073-9eab-6b6584247575",
+     "resolvedAt": "2026-12-07T19:59:14.968Z"
+    }
+   ],
+   "sessions": [
+    {
+     "harness": "claude-code",
+     "sessionRef": "7b5e5af3-3dc7-4cbf-9650-1cdf20839f95",
+     "first": "2026-12-06T15:00:47.252Z",
+     "last": "2026-12-06T15:58:09.340Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a24c16-906b-7f50-bf42-6aa0c87d79a2",
+     "first": "2026-12-06T16:01:20.515Z",
+     "last": "2026-12-06T20:51:07.452Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a24d2f-abd5-7f51-b796-12e76930dca6",
+     "first": "2026-12-06T21:08:20.403Z",
+     "last": "2026-12-06T23:53:34.301Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a24dfd-5f97-7410-933b-9da2b26c7cd7",
+     "first": "2026-12-07T00:53:00.815Z",
+     "last": "2026-12-07T06:13:26.610Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a24e4c-4c4c-7793-a14b-eb3e412801f5",
+     "first": "2026-12-07T02:19:14.880Z",
+     "last": "2026-12-07T02:19:34.624Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a24f33-68c1-7be1-b1f3-fa111eefc8e9",
+     "first": "2026-12-07T06:31:39.273Z",
+     "last": "2026-12-07T16:00:18.916Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a25104-a1f8-7432-8e0c-fdbf10f1d149",
+     "first": "2026-12-07T14:59:49.535Z",
+     "last": "2026-12-07T15:00:13.598Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a25114-6cdb-7bb3-aa49-87dddfea2357",
+     "first": "2026-12-07T15:17:04.062Z",
+     "last": "2026-12-07T15:17:30.895Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a2511a-474e-7d10-b104-f3fa09b1e400",
+     "first": "2026-12-07T15:23:27.186Z",
+     "last": "2026-12-07T15:24:05.232Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a25139-dbaf-7ac0-8240-d1e0869a9c25",
+     "first": "2026-12-07T15:57:56.821Z",
+     "last": "2026-12-07T15:58:33.102Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a2513f-0f19-7d32-955d-21516dc5706e",
+     "first": "2026-12-07T16:03:37.625Z",
+     "last": "2026-12-07T16:04:23.031Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a25140-4aa3-7542-a47f-6b7633c37a19",
+     "first": "2026-12-07T16:04:59.102Z",
+     "last": "2026-12-07T16:07:00.301Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a25142-c6e9-7a03-8098-8e2b577307af",
+     "first": "2026-12-07T16:07:41.490Z",
+     "last": "2026-12-07T16:45:25.958Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a25146-1b86-74a1-ac25-bf414f021ef3",
+     "first": "2026-12-07T16:11:19.607Z",
+     "last": "2026-12-07T16:12:04.208Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a2514c-7753-79e3-9703-7751eb0bafdd",
+     "first": "2026-12-07T16:18:16.419Z",
+     "last": "2026-12-07T16:18:52.495Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a25156-0f7b-7272-bba5-0970526fafee",
+     "first": "2026-12-07T16:28:45.099Z",
+     "last": "2026-12-07T16:29:25.202Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a25160-a04d-7582-af20-bca424f03a09",
+     "first": "2026-12-07T16:40:17.492Z",
+     "last": "2026-12-07T16:40:31.044Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a25168-09d8-7092-9f75-3ac76ea22cdd",
+     "first": "2026-12-07T16:48:24.286Z",
+     "last": "2026-12-07T16:49:12.013Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a25169-4744-7940-a91d-0d5d31caf0fe",
+     "first": "2026-12-07T16:49:45.495Z",
+     "last": "2026-12-07T17:20:13.915Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a2516c-2ea8-7033-99f0-5d913dbe9880",
+     "first": "2026-12-07T16:52:54.988Z",
+     "last": "2026-12-07T16:53:22.113Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a25171-dca3-7672-a372-2c7581cbe7b5",
+     "first": "2026-12-07T16:59:07.493Z",
+     "last": "2026-12-07T16:59:33.726Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a25178-8dc4-7a60-9368-cb5792663fed",
+     "first": "2026-12-07T17:06:26.223Z",
+     "last": "2026-12-07T17:07:00.869Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a25187-3e84-7142-bb75-2b60a4629ee4",
+     "first": "2026-12-07T17:22:28.568Z",
+     "last": "2026-12-07T17:23:10.506Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a25188-5729-7613-8e09-a91c8aaa7107",
+     "first": "2026-12-07T17:23:41.002Z",
+     "last": "2026-12-07T18:01:18.732Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a2518b-74df-7620-8a6f-7ced7b051a0a",
+     "first": "2026-12-07T17:27:04.432Z",
+     "last": "2026-12-07T17:27:53.470Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a25196-d62d-7780-8837-57dcda5e80a8",
+     "first": "2026-12-07T17:39:30.217Z",
+     "last": "2026-12-07T17:40:10.197Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a2519c-dfbf-7bf0-91d7-0b71836f7d3c",
+     "first": "2026-12-07T17:46:05.891Z",
+     "last": "2026-12-07T17:46:32.081Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a251a9-11ba-7171-b8e7-7504d95288be",
+     "first": "2026-12-07T17:59:25.183Z",
+     "last": "2026-12-07T18:00:00.472Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a251ac-0a1f-7253-9688-558093712030",
+     "first": "2026-12-07T18:02:39.594Z",
+     "last": "2026-12-07T18:03:03.397Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a251ac-c40a-7542-baaa-57f31233e822",
+     "first": "2026-12-07T18:03:27.110Z",
+     "last": "2026-12-07T18:26:35.930Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a251af-1423-7ba0-acf3-4768ae88c0ad",
+     "first": "2026-12-07T18:05:58.859Z",
+     "last": "2026-12-07T18:06:37.870Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a251bd-f03e-77f3-9eab-2f897d1f5e51",
+     "first": "2026-12-07T18:22:12.921Z",
+     "last": "2026-12-07T18:22:41.362Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a251c2-f5de-7e11-932a-1236295127e4",
+     "first": "2026-12-07T18:27:41.539Z",
+     "last": "2026-12-07T18:28:02.373Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a251c3-a1ea-7b51-b3af-874e70f34fe4",
+     "first": "2026-12-07T18:28:25.637Z",
+     "last": "2026-12-07T18:44:21.494Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a251c6-3e75-75c3-af6d-5e04f26f4ef8",
+     "first": "2026-12-07T18:31:18.367Z",
+     "last": "2026-12-07T18:31:48.596Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a251cb-b6b2-7253-81cf-be1346904b90",
+     "first": "2026-12-07T18:37:15.518Z",
+     "last": "2026-12-07T18:37:52.613Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a251cf-f286-7062-99bc-a0c580f95902",
+     "first": "2026-12-07T18:41:53.333Z",
+     "last": "2026-12-07T18:42:16.698Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a251d3-fa84-7602-861e-b27242edad14",
+     "first": "2026-12-07T18:46:16.899Z",
+     "last": "2026-12-07T19:54:28.418Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a25216-361e-7073-9eab-6b6584247575",
+     "first": "2026-12-07T19:58:38.011Z",
+     "last": "2026-12-07T20:02:31.140Z"
+    }
+   ],
+   "commits": [
+    {
+     "sha": "6abd523",
+     "date": "2026-12-06T20:49:18Z",
+     "subject": "fix: key post-refusal coding phase to active head"
+    }
+   ],
+   "expected": "agent"
+  },
+  {
+   "issue": "HOK-3591",
+   "slug": "hotfix-review-recovery-fails-before-a-task-has-a-pr-empty-argjson-prnumber-",
+   "ownership": [
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "e0ec3f2e-1cdd-4d06-83be-6b316211aa44",
+     "harness": "claude-code",
+     "kind": "planning",
+     "stage": "planning",
+     "model": "claude-sonnet-5",
+     "launchedAt": "2026-12-05T13:51:26.000Z",
+     "attemptId": "planning@0150a07#1796478686",
+     "cwd": "/fixture/worktrees/hotfix-review-recovery-fails-before-a-task-has-a-pr-empty-argjson-prnumber-"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:95598ab0-bfc6-4413-ae6a-85016c8f810b",
+     "harness": "codex",
+     "kind": "coding",
+     "stage": "coding",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T14:09:12.000Z",
+     "attemptId": "coding@0150a07#1796479752",
+     "cwd": "/fixture/worktrees/hotfix-review-recovery-fails-before-a-task-has-a-pr-empty-argjson-prnumber-"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:95598ab0-bfc6-4413-ae6a-85016c8f810b",
+     "sessionRef": "01a24689-b796-7e50-8ea5-b3b24202dadc",
+     "resolvedAt": "2026-12-05T14:09:59.803Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:83d0ec63-8e25-4acc-a2c5-21cdaa87888d",
+     "harness": "codex",
+     "kind": "review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T20:58:47.000Z",
+     "attemptId": "review@758fa13#1796504327",
+     "cwd": "/fixture/worktrees/hotfix-review-recovery-fails-before-a-task-has-a-pr-empty-argjson-prnumber-"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:83d0ec63-8e25-4acc-a2c5-21cdaa87888d",
+     "sessionRef": "01a24800-a4fd-7af1-bc2b-27e02fee1dc5",
+     "resolvedAt": "2026-12-05T20:59:54.028Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:8b24fc7e-b458-402a-b1b5-107861214d6c",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T21:03:41.147Z",
+     "attemptId": "helper:json-code-review@nohead#1796504621",
+     "cwd": "/fixture/worktrees/hotfix-review-recovery-fails-before-a-task-has-a-pr-empty-argjson-prnumber-"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:8b24fc7e-b458-402a-b1b5-107861214d6c",
+     "sessionRef": "01a24805-1372-7781-872d-3b81ad0d5f1d",
+     "resolvedAt": "2026-12-05T21:04:15.448Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:b5cfa027-d846-4b5b-b3e3-80da75ccb6fd",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T21:24:28.975Z",
+     "attemptId": "helper:json-code-review@nohead#1796505868",
+     "cwd": "/fixture/worktrees/hotfix-review-recovery-fails-before-a-task-has-a-pr-empty-argjson-prnumber-"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:b5cfa027-d846-4b5b-b3e3-80da75ccb6fd",
+     "sessionRef": "01a24818-1ed3-7293-a140-46888c6fda1e",
+     "resolvedAt": "2026-12-05T21:24:59.279Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:9cdc77b2-3f56-49ba-8c33-58fc195dc105",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T22:04:53.694Z",
+     "attemptId": "helper:json-code-review@nohead#1796508293",
+     "cwd": "/fixture/worktrees/hotfix-review-recovery-fails-before-a-task-has-a-pr-empty-argjson-prnumber-"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:9cdc77b2-3f56-49ba-8c33-58fc195dc105",
+     "sessionRef": "01a2483d-1d0e-7402-b8df-df11f57d3bec",
+     "resolvedAt": "2026-12-05T22:05:11.125Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:53ab8677-978c-4c44-8afb-863147dbe085",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T22:32:16.136Z",
+     "attemptId": "helper:json-code-review@nohead#1796509936",
+     "cwd": "/fixture/worktrees/hotfix-review-recovery-fails-before-a-task-has-a-pr-empty-argjson-prnumber-"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:53ab8677-978c-4c44-8afb-863147dbe085",
+     "sessionRef": "01a24856-2cd5-7171-baf1-138325331740",
+     "resolvedAt": "2026-12-05T22:33:05.197Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:9c788204-87db-4e83-985f-a9000f7e5a65",
+     "harness": "codex",
+     "kind": "coding",
+     "stage": "coding",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T22:36:44.000Z",
+     "attemptId": "coding@6ded402#1796510204",
+     "cwd": "/fixture/worktrees/hotfix-review-recovery-fails-before-a-task-has-a-pr-empty-argjson-prnumber-"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:9c788204-87db-4e83-985f-a9000f7e5a65",
+     "sessionRef": "01a2485a-4ea4-7472-a09e-237c52c458f0",
+     "resolvedAt": "2026-12-05T22:37:04.884Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:a7e62242-f7e3-4adb-b221-ac5b2075f9ed",
+     "harness": "codex",
+     "kind": "review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T22:37:40.000Z",
+     "attemptId": "review@6ded402#1796510260",
+     "cwd": "/fixture/worktrees/hotfix-review-recovery-fails-before-a-task-has-a-pr-empty-argjson-prnumber-"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:a7e62242-f7e3-4adb-b221-ac5b2075f9ed",
+     "sessionRef": "01a2485b-2841-7062-8ff5-267685aab0de",
+     "resolvedAt": "2026-12-05T22:38:45.396Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:e20f7cc7-8676-4e9b-9f6e-210659d983be",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T22:42:15.161Z",
+     "attemptId": "helper:json-code-review@nohead#1796510535",
+     "cwd": "/fixture/worktrees/hotfix-review-recovery-fails-before-a-task-has-a-pr-empty-argjson-prnumber-"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:e20f7cc7-8676-4e9b-9f6e-210659d983be",
+     "sessionRef": "01a2485f-51b2-7643-bf9d-7864d734ce93",
+     "resolvedAt": "2026-12-05T22:42:54.062Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:abdf6fde-f7b4-4e41-bb00-bf2adb601c1c",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T22:50:59.122Z",
+     "attemptId": "helper:json-code-review@nohead#1796511059",
+     "cwd": "/fixture/worktrees/hotfix-review-recovery-fails-before-a-task-has-a-pr-empty-argjson-prnumber-"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:abdf6fde-f7b4-4e41-bb00-bf2adb601c1c",
+     "sessionRef": "01a24867-4fda-7293-b6a5-99b679eff6a3",
+     "resolvedAt": "2026-12-05T22:51:39.648Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:142dac04-d1d5-4acc-b8a8-5c1a2deeb3c4",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T23:20:00.350Z",
+     "attemptId": "helper:json-code-review@nohead#1796512800",
+     "cwd": "/fixture/worktrees/hotfix-review-recovery-fails-before-a-task-has-a-pr-empty-argjson-prnumber-"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:142dac04-d1d5-4acc-b8a8-5c1a2deeb3c4",
+     "sessionRef": "01a24881-e3e1-7f10-9f1b-88f32b08ab11",
+     "resolvedAt": "2026-12-05T23:20:37.500Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:28347e56-d0f6-4025-93b2-5fd95becf009",
+     "harness": "codex",
+     "kind": "ready-remediation",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T23:29:31.000Z",
+     "attemptId": "ready-remediation@e3899ff#1796513371",
+     "cwd": "/fixture/worktrees/hotfix-review-recovery-fails-before-a-task-has-a-pr-empty-argjson-prnumber-"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:28347e56-d0f6-4025-93b2-5fd95becf009",
+     "sessionRef": "01a2488a-9ba0-7b71-872d-36706ec1a473",
+     "resolvedAt": "2026-12-05T23:30:18.933Z"
+    }
+   ],
+   "sessions": [
+    {
+     "harness": "claude-code",
+     "sessionRef": "e0ec3f2e-1cdd-4d06-83be-6b316211aa44",
+     "first": "2026-12-05T13:51:30.626Z",
+     "last": "2026-12-05T13:59:05.696Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a24689-b796-7e50-8ea5-b3b24202dadc",
+     "first": "2026-12-05T14:09:24.516Z",
+     "last": "2026-12-05T18:10:51.602Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a24800-a4fd-7af1-bc2b-27e02fee1dc5",
+     "first": "2026-12-05T20:58:53.272Z",
+     "last": "2026-12-05T22:35:04.691Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a24805-1372-7781-872d-3b81ad0d5f1d",
+     "first": "2026-12-05T21:03:43.461Z",
+     "last": "2026-12-05T21:04:14.066Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a24818-1ed3-7293-a140-46888c6fda1e",
+     "first": "2026-12-05T21:24:31.331Z",
+     "last": "2026-12-05T21:24:58.174Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a2483d-1d0e-7402-b8df-df11f57d3bec",
+     "first": "2026-12-05T22:04:55.387Z",
+     "last": "2026-12-05T22:05:09.993Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a24856-2cd5-7171-baf1-138325331740",
+     "first": "2026-12-05T22:32:18.267Z",
+     "last": "2026-12-05T22:33:04.031Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a2485a-4ea4-7472-a09e-237c52c458f0",
+     "first": "2026-12-05T22:36:48.166Z",
+     "last": "2026-12-05T22:37:16.333Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a2485b-2841-7062-8ff5-267685aab0de",
+     "first": "2026-12-05T22:37:44.224Z",
+     "last": "2026-12-05T23:22:07.770Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a2485f-51b2-7643-bf9d-7864d734ce93",
+     "first": "2026-12-05T22:42:16.793Z",
+     "last": "2026-12-05T22:42:52.848Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a24867-4fda-7293-b6a5-99b679eff6a3",
+     "first": "2026-12-05T22:51:01.018Z",
+     "last": "2026-12-05T22:51:38.535Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a24881-e3e1-7f10-9f1b-88f32b08ab11",
+     "first": "2026-12-05T23:20:02.885Z",
+     "last": "2026-12-05T23:20:36.201Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a2488a-9ba0-7b71-872d-36706ec1a473",
+     "first": "2026-12-05T23:29:33.680Z",
+     "last": "2026-12-05T23:39:32.157Z"
+    }
+   ],
+   "commits": [
+    {
+     "sha": "dd1f9af",
+     "date": "2026-12-05T18:09:46Z",
+     "subject": "fix: recover review errors without a PR"
+    }
+   ],
+   "expected": "agent"
+  },
+  {
+   "issue": "HOK-3586",
+   "slug": "one-blocked-completion-wait-read-the-stage-disposition-delete-the-private-liveness-check",
+   "ownership": [
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "805f224b-6fc9-40dc-8c5c-ec4eaf0207f9",
+     "harness": "claude-code",
+     "kind": "planning",
+     "stage": "planning",
+     "model": "claude-sonnet-5",
+     "launchedAt": "2026-12-05T13:51:30.000Z",
+     "attemptId": "planning@0150a07#1796478690",
+     "cwd": "/fixture/worktrees/one-blocked-completion-wait-read-the-stage-disposition-delete-the-private-liveness-check"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:2aab79df-18c7-4f8d-973d-15bdd52ee84a",
+     "harness": "codex",
+     "kind": "coding",
+     "stage": "coding",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T14:29:12.000Z",
+     "attemptId": "coding@0150a07#1796480952",
+     "cwd": "/fixture/worktrees/one-blocked-completion-wait-read-the-stage-disposition-delete-the-private-liveness-check"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:2aab79df-18c7-4f8d-973d-15bdd52ee84a",
+     "sessionRef": "01a2469c-145f-7990-b3d2-600e8291a3d1",
+     "resolvedAt": "2026-12-05T14:30:45.260Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:85b5c93f-3958-4891-8177-4144daeac003",
+     "harness": "codex",
+     "kind": "review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T18:37:53.000Z",
+     "attemptId": "review@978eac6#1796495873",
+     "cwd": "/fixture/worktrees/one-blocked-completion-wait-read-the-stage-disposition-delete-the-private-liveness-check"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:85b5c93f-3958-4891-8177-4144daeac003",
+     "sessionRef": "01a2477f-a3c7-7e40-8285-9b1512ee6ca4",
+     "resolvedAt": "2026-12-05T18:38:34.844Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:2cee0bb1-a98f-4008-9e7b-e7565e0d2f28",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T18:41:02.638Z",
+     "attemptId": "helper:json-code-review@nohead#1796496062",
+     "cwd": "/fixture/worktrees/one-blocked-completion-wait-read-the-stage-disposition-delete-the-private-liveness-check"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:2cee0bb1-a98f-4008-9e7b-e7565e0d2f28",
+     "sessionRef": "01a24782-7b3b-79d3-992b-04b0dfb52837",
+     "resolvedAt": "2026-12-05T18:41:31.304Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:3c713f19-1134-4123-bbf1-ebc10ab52263",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T18:54:20.184Z",
+     "attemptId": "helper:json-code-review@nohead#1796496860",
+     "cwd": "/fixture/worktrees/one-blocked-completion-wait-read-the-stage-disposition-delete-the-private-liveness-check"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:3c713f19-1134-4123-bbf1-ebc10ab52263",
+     "sessionRef": "01a2478e-a7af-7a91-bbfe-92e2e4a1f696",
+     "resolvedAt": "2026-12-05T18:54:38.155Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:ff9b4330-36b8-4fc2-b0c8-39cf5282cb08",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T19:04:37.150Z",
+     "attemptId": "helper:json-code-review@nohead#1796497477",
+     "cwd": "/fixture/worktrees/one-blocked-completion-wait-read-the-stage-disposition-delete-the-private-liveness-check"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:ff9b4330-36b8-4fc2-b0c8-39cf5282cb08",
+     "sessionRef": "01a24798-11b3-7d83-a8f7-a95c72fd5e59",
+     "resolvedAt": "2026-12-05T19:04:57.402Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:c27fcff6-082f-47f0-ad8c-d5268f8b0f7b",
+     "harness": "codex",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-05T19:10:36.461Z",
+     "attemptId": "helper:json-code-review@nohead#1796497836",
+     "cwd": "/fixture/worktrees/one-blocked-completion-wait-read-the-stage-disposition-delete-the-private-liveness-check"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:c27fcff6-082f-47f0-ad8c-d5268f8b0f7b",
+     "sessionRef": "01a2479d-8c74-74d3-accc-1d3dad294430",
+     "resolvedAt": "2026-12-05T19:11:09.203Z"
+    }
+   ],
+   "sessions": [
+    {
+     "harness": "claude-code",
+     "sessionRef": "805f224b-6fc9-40dc-8c5c-ec4eaf0207f9",
+     "first": "2026-12-05T13:51:34.221Z",
+     "last": "2026-12-05T14:23:28.220Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a2469c-145f-7990-b3d2-600e8291a3d1",
+     "first": "2026-12-05T14:29:28.487Z",
+     "last": "2026-12-05T18:35:56.601Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a2477f-a3c7-7e40-8285-9b1512ee6ca4",
+     "first": "2026-12-05T18:37:58.301Z",
+     "last": "2026-12-05T19:12:50.770Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a24782-7b3b-79d3-992b-04b0dfb52837",
+     "first": "2026-12-05T18:41:04.628Z",
+     "last": "2026-12-05T18:41:29.698Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a2478e-a7af-7a91-bbfe-92e2e4a1f696",
+     "first": "2026-12-05T18:54:22.252Z",
+     "last": "2026-12-05T18:54:37.097Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a24798-11b3-7d83-a8f7-a95c72fd5e59",
+     "first": "2026-12-05T19:04:39.008Z",
+     "last": "2026-12-05T19:04:56.294Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a2479d-8c74-74d3-accc-1d3dad294430",
+     "first": "2026-12-05T19:10:37.763Z",
+     "last": "2026-12-05T19:11:07.971Z"
+    }
+   ],
+   "commits": [
+    {
+     "sha": "978eac6",
+     "date": "2026-12-05T18:35:10Z",
+     "subject": "fix: use stage disposition for blocked completion waits"
+    }
+   ],
+   "expected": "agent"
+  },
+  {
+   "issue": "HOK-3559",
+   "slug": "challenger-arm-records-the-integration-tip-as-its-launch-base-instead-of-its-fork-commit",
+   "ownership": [
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "a7ce7c65-4bc2-439b-abbe-82403d0f0e17",
+     "harness": "claude-code",
+     "kind": "planning",
+     "stage": "planning",
+     "model": "claude-opus-4-7",
+     "launchedAt": "2026-12-04T04:37:13.000Z",
+     "attemptId": "planning@9027d8b#1796359033",
+     "cwd": "/fixture/worktrees/challenger-arm-records-the-integration-tip-as-its-launch-base-instead-of-its-fork-commit"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:9a16b517-123c-47ea-837d-195b471f9411",
+     "harness": "codex",
+     "kind": "coding",
+     "stage": "coding",
+     "model": "gpt-6.1-terra",
+     "launchedAt": "2026-12-04T19:43:22.000Z",
+     "attemptId": "coding@9027d8b#1796413402",
+     "cwd": "/fixture/worktrees/challenger-arm-records-the-integration-tip-as-its-launch-base-instead-of-its-fork-commit"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:9a16b517-123c-47ea-837d-195b471f9411",
+     "sessionRef": "01a24295-354b-71e3-8ded-450ec5895671",
+     "resolvedAt": "2026-12-04T19:43:48.458Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "4feb9be2-ecd6-4966-8111-5b3b063ff262",
+     "harness": "claude-code",
+     "kind": "review",
+     "stage": "review",
+     "model": "claude-haiku-4-5-20251001",
+     "launchedAt": "2026-12-04T20:14:51.000Z",
+     "attemptId": "review@3e361ef#1796415291",
+     "cwd": "/fixture/worktrees/challenger-arm-records-the-integration-tip-as-its-launch-base-instead-of-its-fork-commit"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "1270aef3-cfaa-4967-ad41-f2145ae689b5",
+     "harness": "claude-code",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "claude-haiku-4-5-20251001",
+     "launchedAt": "2026-12-04T20:18:03.360Z",
+     "attemptId": "helper:json-code-review@nohead#1796415483",
+     "cwd": "/fixture/worktrees/challenger-arm-records-the-integration-tip-as-its-launch-base-instead-of-its-fork-commit"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:8ed1f28b-95de-4c00-b4ed-1981e3d73ea1",
+     "harness": "codex",
+     "kind": "ready-remediation",
+     "model": "gpt-6.1-terra",
+     "launchedAt": "2026-12-04T22:06:24.000Z",
+     "attemptId": "ready-remediation@53a3388#1796421984",
+     "cwd": "/fixture/worktrees/challenger-arm-records-the-integration-tip-as-its-launch-base-instead-of-its-fork-commit"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:8ed1f28b-95de-4c00-b4ed-1981e3d73ea1",
+     "sessionRef": "01a24318-2779-7501-9e7c-9b21f22a7dd7",
+     "resolvedAt": "2026-12-04T22:06:46.369Z"
+    }
+   ],
+   "sessions": [
+    {
+     "harness": "claude-code",
+     "sessionRef": "a7ce7c65-4bc2-439b-abbe-82403d0f0e17",
+     "first": "2026-12-04T04:37:15.015Z",
+     "last": "2026-12-04T19:41:46.327Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a24295-354b-71e3-8ded-450ec5895671",
+     "first": "2026-12-04T19:43:25.204Z",
+     "last": "2026-12-04T20:13:05.011Z"
+    },
+    {
+     "harness": "claude-code",
+     "sessionRef": "4feb9be2-ecd6-4966-8111-5b3b063ff262",
+     "first": "2026-12-04T20:14:57.028Z",
+     "last": "2026-12-04T20:21:17.712Z"
+    },
+    {
+     "harness": "claude-code",
+     "sessionRef": "1270aef3-cfaa-4967-ad41-f2145ae689b5",
+     "first": "2026-12-04T20:18:05.388Z",
+     "last": "2026-12-04T20:19:49.790Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a24318-2779-7501-9e7c-9b21f22a7dd7",
+     "first": "2026-12-04T22:06:26.632Z",
+     "last": "2026-12-04T22:13:01.445Z"
+    }
+   ],
+   "commits": [
+    {
+     "sha": "53a3388",
+     "date": "2026-12-04T21:56:33Z",
+     "subject": "Merge remote-tracking branch 'origin/auto/integration' into task/challenger-arm-records-the-integration-tip-as-its-launch-base-instead-of-its-fork-commit"
+    }
+   ],
+   "expected": "operator_out_of_window"
+  },
+  {
+   "issue": "HOK-3554",
+   "slug": "one-executed-model-answer-per-stage-submission-reads-the-stage-result-delete-re-resolution",
+   "ownership": [
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:c8c93ac6-fc1d-4c22-b29e-935826d61e7a",
+     "harness": "codex",
+     "kind": "planning",
+     "stage": "planning",
+     "model": "gpt-5.6-terra",
+     "launchedAt": "2026-12-02T22:14:02.000Z",
+     "attemptId": "planning@ed3c0ae#1796249642",
+     "cwd": "/fixture/worktrees/one-executed-model-answer-per-stage-submission-reads-the-stage-result-delete-re-resolution"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "bdc357d1-96e2-4cb1-a984-89122744614b",
+     "harness": "claude-code",
+     "kind": "coding",
+     "stage": "coding",
+     "model": "claude-opus-4-7",
+     "launchedAt": "2026-12-03T13:36:03.000Z",
+     "attemptId": "coding@ed3c0ae#1796304963",
+     "cwd": "/fixture/worktrees/one-executed-model-answer-per-stage-submission-reads-the-stage-result-delete-re-resolution"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "203b7673-43d8-4217-ad51-46ccf378c3ad",
+     "harness": "claude-code",
+     "kind": "review",
+     "stage": "review",
+     "model": "claude-haiku-4-5-20251001",
+     "launchedAt": "2026-12-03T14:17:43.000Z",
+     "attemptId": "review@e5166fc#1796307463",
+     "cwd": "/fixture/worktrees/one-executed-model-answer-per-stage-submission-reads-the-stage-result-delete-re-resolution"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "9783bbf3-b06f-46da-b8df-49f8632cfb92",
+     "harness": "claude-code",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "claude-haiku-4-5-20251001",
+     "launchedAt": "2026-12-03T14:21:08.695Z",
+     "attemptId": "helper:json-code-review@nohead#1796307668",
+     "cwd": "/fixture/worktrees/one-executed-model-answer-per-stage-submission-reads-the-stage-result-delete-re-resolution"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "e18d2016-e909-498c-8240-dd8cb8777daa",
+     "harness": "claude-code",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "claude-haiku-4-5-20251001",
+     "launchedAt": "2026-12-03T14:27:13.248Z",
+     "attemptId": "helper:json-code-review@nohead#1796308033",
+     "cwd": "/fixture/worktrees/one-executed-model-answer-per-stage-submission-reads-the-stage-result-delete-re-resolution"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "25f3d688-a643-4450-b2aa-30e9ad7ebfa7",
+     "harness": "claude-code",
+     "kind": "ready-remediation",
+     "model": "claude-opus-4-7",
+     "launchedAt": "2026-12-03T14:51:40.000Z",
+     "attemptId": "ready-remediation@5f385bd#1796309500",
+     "cwd": "/fixture/worktrees/one-executed-model-answer-per-stage-submission-reads-the-stage-result-delete-re-resolution"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:c8c93ac6-fc1d-4c22-b29e-935826d61e7a",
+     "sessionRef": "01a238d2-7250-76f1-81f3-58c923f8fb63",
+     "resolvedAt": "2026-12-03T15:28:52.068Z"
+    }
+   ],
+   "sessions": [
+    {
+     "harness": "codex",
+     "sessionRef": "01a238d2-7250-76f1-81f3-58c923f8fb63",
+     "first": "2026-12-02T22:14:06.463Z",
+     "last": "2026-12-03T13:34:13.278Z"
+    },
+    {
+     "harness": "claude-code",
+     "sessionRef": "bdc357d1-96e2-4cb1-a984-89122744614b",
+     "first": "2026-12-03T13:36:13.733Z",
+     "last": "2026-12-03T14:14:55.151Z"
+    },
+    {
+     "harness": "claude-code",
+     "sessionRef": "203b7673-43d8-4217-ad51-46ccf378c3ad",
+     "first": "2026-12-03T14:17:47.278Z",
+     "last": "2026-12-03T14:30:28.666Z"
+    },
+    {
+     "harness": "claude-code",
+     "sessionRef": "9783bbf3-b06f-46da-b8df-49f8632cfb92",
+     "first": "2026-12-03T14:21:10.902Z",
+     "last": "2026-12-03T14:22:40.717Z"
+    },
+    {
+     "harness": "claude-code",
+     "sessionRef": "e18d2016-e909-498c-8240-dd8cb8777daa",
+     "first": "2026-12-03T14:27:14.709Z",
+     "last": "2026-12-03T14:28:07.691Z"
+    },
+    {
+     "harness": "claude-code",
+     "sessionRef": "25f3d688-a643-4450-b2aa-30e9ad7ebfa7",
+     "first": "2026-12-03T14:51:42.810Z",
+     "last": "2026-12-03T15:15:30.835Z"
+    }
+   ],
+   "commits": [
+    {
+     "sha": "5f385bd",
+     "date": "2026-12-03T14:42:54Z",
+     "subject": "Merge remote-tracking branch 'origin/auto/integration' into task/one-executed-model-answer-per-stage-submission-reads-the-stage-result-delete-re-resolution"
+    }
+   ],
+   "expected": "operator_out_of_window"
+  },
+  {
+   "issue": "HOK-3544",
+   "slug": "restarting-the-mill-costs-30-minutes-a-leftover-test-session-blocks-startup-then-resumed-tasks-wait-out-the-stall-window",
+   "ownership": [
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:148029ef-5f69-4af8-98e1-6296bf317c95",
+     "harness": "codex",
+     "kind": "planning",
+     "stage": "planning",
+     "model": "gpt-5.6-terra",
+     "launchedAt": "2026-12-02T13:57:38.000Z",
+     "attemptId": "planning@f3b5baf#1796219858",
+     "cwd": "/fixture/worktrees/restarting-the-mill-costs-30-minutes-a-leftover-test-session-blocks-startup-then-resumed-tasks-wait-out-the-stall-window"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:d0b2759b-9c8a-4616-884d-284becdbad53",
+     "harness": "codex",
+     "kind": "coding",
+     "stage": "coding",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-02T15:07:02.000Z",
+     "attemptId": "coding@f3b5baf#1796224022",
+     "cwd": "/fixture/worktrees/restarting-the-mill-costs-30-minutes-a-leftover-test-session-blocks-startup-then-resumed-tasks-wait-out-the-stall-window"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "b1b77267-dd47-4950-b508-281ffecbd2b5",
+     "harness": "claude-code",
+     "kind": "review",
+     "stage": "review",
+     "model": "claude-haiku-4-5-20251001",
+     "launchedAt": "2026-12-02T16:09:21.000Z",
+     "attemptId": "review@98af9ee#1796227761",
+     "cwd": "/fixture/worktrees/restarting-the-mill-costs-30-minutes-a-leftover-test-session-blocks-startup-then-resumed-tasks-wait-out-the-stall-window"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "e8944253-10f1-4a63-9030-f1a953354c71",
+     "harness": "claude-code",
+     "kind": "helper:json-code-review",
+     "stage": "review",
+     "model": "claude-haiku-4-5-20251001",
+     "launchedAt": "2026-12-02T16:13:44.144Z",
+     "attemptId": "helper:json-code-review@nohead#1796228024",
+     "cwd": "/fixture/worktrees/restarting-the-mill-costs-30-minutes-a-leftover-test-session-blocks-startup-then-resumed-tasks-wait-out-the-stall-window"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:a0bf56b5-b9b0-42a4-87b7-8a6ee4fcb76c",
+     "harness": "codex",
+     "kind": "ready-remediation",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-02T16:37:20.000Z",
+     "attemptId": "ready-remediation@ea1bf7c#1796229440",
+     "cwd": "/fixture/worktrees/restarting-the-mill-costs-30-minutes-a-leftover-test-session-blocks-startup-then-resumed-tasks-wait-out-the-stall-window"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "launch",
+     "sessionRef": "pending:d5f1787a-8d94-4465-8f42-f39cdf338255",
+     "harness": "codex",
+     "kind": "ready-remediation",
+     "model": "gpt-6-luna",
+     "launchedAt": "2026-12-02T17:15:18.000Z",
+     "attemptId": "ready-remediation@8384d9b#1796231718",
+     "cwd": "/fixture/worktrees/restarting-the-mill-costs-30-minutes-a-leftover-test-session-blocks-startup-then-resumed-tasks-wait-out-the-stall-window"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:148029ef-5f69-4af8-98e1-6296bf317c95",
+     "sessionRef": "01a2370b-fc82-7452-b7cc-4ad063158953",
+     "resolvedAt": "2026-12-02T21:19:34.905Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:d0b2759b-9c8a-4616-884d-284becdbad53",
+     "sessionRef": "01a2374b-7fa5-71a1-a851-4e4f0661a64d",
+     "resolvedAt": "2026-12-02T21:19:34.905Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:a0bf56b5-b9b0-42a4-87b7-8a6ee4fcb76c",
+     "sessionRef": "01a2379e-2a88-7dc1-a9ed-8201ed7f5b5a",
+     "resolvedAt": "2026-12-02T21:19:34.905Z"
+    },
+    {
+     "schemaVersion": 1,
+     "type": "resolution",
+     "pendingRef": "pending:d5f1787a-8d94-4465-8f42-f39cdf338255",
+     "sessionRef": "01a237c0-f41f-78c3-8bc3-8d4158ca941f",
+     "resolvedAt": "2026-12-02T21:19:34.905Z"
+    }
+   ],
+   "sessions": [
+    {
+     "harness": "codex",
+     "sessionRef": "01a2370b-fc82-7452-b7cc-4ad063158953",
+     "first": "2026-12-02T13:57:42.886Z",
+     "last": "2026-12-02T15:04:49.675Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a2374b-7fa5-71a1-a851-4e4f0661a64d",
+     "first": "2026-12-02T15:07:05.015Z",
+     "last": "2026-12-02T16:05:21.514Z"
+    },
+    {
+     "harness": "claude-code",
+     "sessionRef": "b1b77267-dd47-4950-b508-281ffecbd2b5",
+     "first": "2026-12-02T16:09:23.903Z",
+     "last": "2026-12-02T16:37:10.852Z"
+    },
+    {
+     "harness": "claude-code",
+     "sessionRef": "e8944253-10f1-4a63-9030-f1a953354c71",
+     "first": "2026-12-02T16:13:48.984Z",
+     "last": "2026-12-02T16:15:40.751Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a2379e-2a88-7dc1-a9ed-8201ed7f5b5a",
+     "first": "2026-12-02T16:37:22.765Z",
+     "last": "2026-12-02T16:43:14.194Z"
+    },
+    {
+     "harness": "codex",
+     "sessionRef": "01a237c0-f41f-78c3-8bc3-8d4158ca941f",
+     "first": "2026-12-02T17:15:24.252Z",
+     "last": "2026-12-02T17:39:46.508Z"
+    }
+   ],
+   "commits": [
+    {
+     "sha": "26ae84a",
+     "date": "2026-12-02T21:30:54Z",
+     "subject": "Merge remote-tracking branch 'origin/auto/integration' into task/restarting-the-mill-costs-30-minutes-a-leftover-test-session-blocks-startup-then-resumed-tasks-wait-out-the-stall-window"
+    },
+    {
+     "sha": "d12c8c1",
+     "date": "2026-12-02T21:58:22Z",
+     "subject": "Merge remote-tracking branch 'origin/auto/integration' into task/restarting-the-mill-costs-30-minutes-a-leftover-test-session-blocks-startup-then-resumed-tasks-wait-out-the-stall-window"
+    }
+   ],
+   "expected": "operator_out_of_window"
+  }
+ ]
+}
