@@ -213,6 +213,33 @@ async function main(): Promise<void> {
     }
   }
 
+  // HOK-3608: the HOK-3600 and HOK-3590 stage-exit incidents were never
+  // recorded in .wavemill/incidents/, so their fixtures are hand-built from
+  // the Linear timelines. Each lives in its incident folder so it can coexist
+  // with the canonical class fixtures (classes are unique per file). The
+  // settle-step replay itself runs in the unit suite
+  // (shared/lib/stage-exit-settle-incident-replay.test.ts); this block
+  // validates the fixture shape and its incident lifecycle oracle.
+  for (const dir of ['hok3600-ready-repair-uncommitted-changes', 'hok3590-reviewer-uncommitted-fix-discarded']) {
+    const label = `${dir}/incident.json`;
+    const fixturePath = join(REAL_FIXTURES_DIR, dir, 'incident.json');
+    if (!existsSync(fixturePath)) continue;
+    runs += 1;
+    try {
+      const result = await runRealFixture(fixturePath);
+      if (!result.ok) {
+        failures.push({ fixture: label, reason: result.reason ?? 'assertion failed' });
+        console.error(`  FAIL  ${label} — ${result.reason ?? 'assertion failed'}`);
+      } else {
+        passed += 1;
+        console.log(`  PASS  ${label} — final=${result.cycle.finalLifecycle} occ=${result.cycle.occurrenceCount}`);
+      }
+    } catch (err: unknown) {
+      failures.push({ fixture: label, reason: err instanceof Error ? err.message : String(err) });
+      console.error(`  FAIL  ${label} — ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
   // HOK-3517: nested evidence is a supplemental replay for the Codex
   // retirement chooser, whose failure must remain visible to recovery.
   {
