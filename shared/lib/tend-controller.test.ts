@@ -2249,6 +2249,33 @@ describe('executeMerge', () => {
     assert.equal(onPollCalls, 4, 'expected one liveness callback per poll, including after a callback throw');
   });
 
+  it('waitForChecks verifies the head when gh pr view appends its event-listen hint', async () => {
+    // gh 2.105 writes a multi-line "hint: … gh event listen …" block to stderr
+    // after `gh pr view` on an open PR; tend folds stderr in (2>&1). Before the
+    // fix every head read was unverifiable and tend waited out its deadline.
+    const hint = [
+      'hint: if you need to wait for this pull request to be reviewed, merged, or closed before continuing, use this instead of polling:',
+      '    gh event listen --resource https://github.com/o/r/pull/42 --event com.github.pull_request.state.changed.v1',
+      '  - Event subscriptions are in preview and may not be enabled for your account.',
+    ].join('\n');
+    const result = await waitForChecks(
+      42,
+      '/tmp/repo',
+      (cmd) => {
+        if (cmd.includes('--json headRefOid')) return `${JSON.stringify({ headRefOid: 'new000' })}\n${hint}\n`;
+        return JSON.stringify([{ name: 'Shell and Unit Tests', state: 'SUCCESS', bucket: 'pass' }]);
+      },
+      {
+        timeoutMs: 0,
+        pollIntervalMs: 0,
+        expectedHeadSha: 'new000',
+        requiredChecks: ['Shell and Unit Tests'],
+      },
+    );
+
+    assert.equal(result.outcome, 'pass');
+  });
+
   it('waitForChecks passes when the head matches on every poll (regression)', async () => {
     const calls: string[] = [];
     const result = await waitForChecks(

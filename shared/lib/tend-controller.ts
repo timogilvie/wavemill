@@ -1,3 +1,4 @@
+import { parseGhJsonOutput } from './gh-json-output.ts';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -2386,7 +2387,7 @@ async function readPrHeadSha(
           { encoding: 'utf-8', cwd: repoDir, timeout: GH_COMMAND_TIMEOUT_MS },
         ));
         try {
-          JSON.parse(raw);
+          parseGhJsonOutput(raw);
         } catch (error) {
           if (isTransientErrorText(raw)) {
             throw new TransientError(raw, { cause: error });
@@ -2402,7 +2403,7 @@ async function readPrHeadSha(
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(output);
+    parsed = parseGhJsonOutput(output);
   } catch {
     return null;
   }
