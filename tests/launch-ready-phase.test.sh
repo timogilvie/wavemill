@@ -427,7 +427,7 @@ EOF
         ;;
       infra_retry_capped)
         printf "%s\n" "2" > "$STATE_DIR/.retry-review-infra-recovery-count"
-        printf "%s\n" "abc123:native-runtime-unavailable" > "$STATE_DIR/.retry-review-infra-recovery-head"
+        printf "%s\n" "abc123" > "$STATE_DIR/.retry-review-infra-recovery-head"
         cat > "$STATE_DIR/.review-result.json" <<EOF
 {"stage":"review","status":"completed","agent":"native-openrouter","model":"qwen-3-coder","artifacts":{"type":"review","prNumber":304,"exitCode":0,"verdict":"not_ready","iterations":1,"blockerCount":1,"warningCount":0,"failureCategory":"native-runtime-unavailable"}}
 EOF
@@ -450,7 +450,7 @@ EOF
       # Ready blocked and leaves an actionable terminal diagnostic.
       infra_retry_provider_credit_exhausted_capped)
         printf "%s\n" "2" > "$STATE_DIR/.retry-review-infra-recovery-count"
-        printf "%s\n" "abc123:provider-credit-exhausted" > "$STATE_DIR/.retry-review-infra-recovery-head"
+        printf "%s\n" "abc123" > "$STATE_DIR/.retry-review-infra-recovery-head"
         cat > "$STATE_DIR/.review-result.json" <<EOF
 {"stage":"review","status":"completed","agent":"native-openrouter","model":"qwen-3-coder","artifacts":{"type":"review","prNumber":304,"exitCode":0,"verdict":"not_ready","iterations":1,"blockerCount":1,"warningCount":0,"failureCategory":"provider-credit-exhausted"}}
 EOF

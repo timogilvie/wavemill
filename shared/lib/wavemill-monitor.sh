@@ -12878,9 +12878,15 @@ review_infra_recovery_record_category() {
 }
 
 review_infra_recovery_categories_seen() {
-  local state_dir="$1" current_category="$2" path categories
+  local state_dir="$1" current_category="$2" path categories="" category
   path="$(review_infra_recovery_categories_path "$state_dir")"
-  categories="$(paste -sd, "$path" 2>/dev/null || true)"
+  if [[ -f "$path" ]]; then
+    while IFS= read -r category; do
+      [[ -n "$category" ]] || continue
+      [[ -z "$categories" ]] || categories+=","
+      categories+="$category"
+    done < "$path"
+  fi
   printf '%s\n' "${categories:-$current_category}"
 }
 

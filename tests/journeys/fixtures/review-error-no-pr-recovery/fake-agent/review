@@ -1,20 +1,26 @@
 #!/usr/bin/env bash
-# First invocation emits an infrastructure error; monitor recovery emits ready.
+# Each invocation emits a different infrastructure category. Recovery must
+# count all three against the same head-keyed budget.
 # shellcheck shell=bash
 set -euo pipefail
 feature_dir="${WAVEMILL_FEATURE_DIR:-$FEATURE_DIR}"
 runs_file="$feature_dir/.journey-review-runs"
 runs=$(( $(cat "$runs_file" 2>/dev/null || echo 0) + 1 ))
 printf '%s\n' "$runs" > "$runs_file"
-if (( runs == 1 )); then
-  artifacts="$(jq -cn '{type:"review",exitCode:2,verdict:"error",iterations:1,blockerCount:0,warningCount:0,failureCategory:"review-tool-error",reviewToolError:"simulated review tool output loss",codeReviewFindings:[]}')"
-  run_tool stage-result-cli.ts update "$feature_dir" review --status completed --notes "simulated review tool error" --artifacts "$artifacts"
-  exit 0
+if (( runs > 1 )); then
+  jq -e '.prNumber == null' "$feature_dir/.review-rerun-request.json" >/dev/null || {
+    echo "recovery audit did not record a null PR number" >&2
+    exit 1
+  }
+  printf '%s\n' '{"prNumber":null}' > "$feature_dir/.journey-no-pr-recovery-audit-verified"
 fi
-jq -e '.prNumber == null' "$feature_dir/.review-rerun-request.json" >/dev/null || {
-  echo "recovery audit did not record a null PR number" >&2
-  exit 1
-}
-printf '%s\n' '{"prNumber":null}' > "$feature_dir/.journey-no-pr-recovery-audit-verified"
-artifacts="$(jq -cn '{type:"review",exitCode:2,verdict:"error",iterations:1,blockerCount:0,warningCount:0,failureCategory:"review-tool-error",reviewToolError:"simulated second review tool output loss",codeReviewFindings:[]}')"
-run_tool stage-result-cli.ts update "$feature_dir" review --status completed --notes "simulated second review tool error" --artifacts "$artifacts"
+head_sha="$(git rev-parse HEAD)"
+case "$runs" in
+  1) category=review-tool-timeout ;;
+  2) category=review-tool-error ;;
+  *) category=review-infrastructure-timeout ;;
+esac
+artifacts="$(jq -cn --arg category "$category" --arg head "$head_sha" \
+  '{type:"review",exitCode:2,verdict:"error",iterations:1,blockerCount:0,warningCount:0,failureCategory:$category,reviewHeadSha:$head,reviewToolError:"simulated review infrastructure failure",codeReviewFindings:[]}')"
+run_tool stage-result-cli.ts update "$feature_dir" review --status completed \
+  --notes "simulated review infrastructure failure: $category" --artifacts "$artifacts"

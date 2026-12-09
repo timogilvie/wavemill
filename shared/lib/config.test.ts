@@ -85,6 +85,12 @@ import {
   resolveSessionCapabilities,
 } from './config.ts';
 
+// Config tests model explicit repo paths unless a case sets overlay ownership.
+// Mill launch environments export REPO_DIR, so prevent that ambient value from
+// making temporary repos inherit the developer checkout's local overlay.
+delete process.env.WAVEMILL_MILLED_REPO_DIR;
+delete process.env.REPO_DIR;
+
 // ────────────────────────────────────────────────────────────────
 // Test Harness
 // ────────────────────────────────────────────────────────────────

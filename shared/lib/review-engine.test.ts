@@ -10,6 +10,11 @@ import type { ReviewToolReport } from './model-adapters/transport-adapter.ts';
 
 const HOK3325_FIXTURE = join(process.cwd(), 'tests/fixtures/claude-cli/hok3325-report-findings.verbose.json');
 
+// Review tests pass explicit repository paths; the mill exports REPO_DIR, so
+// keep that ambient overlay owner from leaking into unrelated fixtures.
+delete process.env.WAVEMILL_MILLED_REPO_DIR;
+delete process.env.REPO_DIR;
+
 describe('review-engine scoped mode', () => {
   afterEach(() => {
     reviewEngineTestUtils.resetDeps();
