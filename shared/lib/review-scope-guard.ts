@@ -1,3 +1,4 @@
+import { parseGhJsonOutput } from './gh-json-output.ts';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { buildTaskContract, type TaskContractField } from './task-contract.ts';
@@ -825,7 +826,7 @@ function lookupBranchPr(repoDir: string, shellRunner: ShellRunner): BranchPrLook
       'gh pr view --json number,title,body 2>&1',
       { cwd: repoDir, encoding: 'utf-8' },
     ));
-    const parsed = JSON.parse(output) as { number?: unknown; title?: unknown; body?: unknown };
+    const parsed = parseGhJsonOutput(output) as { number?: unknown; title?: unknown; body?: unknown };
     if (typeof parsed.number !== 'number') {
       return { lookup: 'unavailable', prNumber: null };
     }
