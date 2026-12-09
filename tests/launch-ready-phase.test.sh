@@ -77,6 +77,7 @@ cat "$REPO_DIR/tests/lib/inline-ready-checks.sh" >> "$LAUNCH_FUNC_FILE"
 # HOK-3371: the failed-ready-recheck wrappers are retired; Ready relaunches
 # through the shared stage-failure-ready bucket (see
 # tests/ready-failure-classify-and-act.test.sh).
+extract_function "$MONITOR_SCRIPT_FILE" "stage_failure_retry_key" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_failure_reason" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_transition_redact" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "log_ready_failure_result" >> "$LAUNCH_FUNC_FILE"
@@ -128,7 +129,6 @@ extract_function "$MONITOR_SCRIPT_FILE" "post_pr_reconciliation_enabled" >> "$LA
 extract_function "$MONITOR_SCRIPT_FILE" "reconciliation_feature_task_packet" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "reconciliation_capsule_refresh" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "reconciliation_project_prompt" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "reconciliation_reset_retry_if_new_fingerprint" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "reconciliation_record_attempt" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "reconciliation_review_invalidated_by_commit" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "reconciliation_mark_review_stale" >> "$LAUNCH_FUNC_FILE"
@@ -388,21 +388,21 @@ EOF
         ;;
       remediation_backoff_hold)
         printf "%s\n" "1" > "$STATE_DIR/.retry-ready-remediation-count"
-        printf "%s\n" "abc123" > "$STATE_DIR/.retry-ready-remediation-head"
+        stage_failure_retry_key HOK-1300 "$STATE_DIR" ready ready-remediation "[\"ci-status\"]" | jq -r .head > "$STATE_DIR/.retry-ready-remediation-head"
         printf "%s\n" "$(date +%s)" > "$STATE_DIR/.retry-ready-remediation-last-at"
         ;;
       # HOK-3322: the remediation agent settled at the launch head and CI is
       # still red: the bounded bucket decides (backoff, then a charged relaunch).
       settled_same_head_backoff)
-        bounded_retry_increment "$STATE_DIR" "ready-remediation" "abc123" >/dev/null
+        bounded_retry_increment "$STATE_DIR" "ready-remediation" "$(stage_failure_retry_key HOK-1300 "$STATE_DIR" ready ready-remediation "[\"ci-status\"]" | jq -r .head)" >/dev/null
         ;;
       settled_same_head_due)
-        bounded_retry_increment "$STATE_DIR" "ready-remediation" "abc123" >/dev/null
+        bounded_retry_increment "$STATE_DIR" "ready-remediation" "$(stage_failure_retry_key HOK-1300 "$STATE_DIR" ready ready-remediation "[\"ci-status\"]" | jq -r .head)" >/dev/null
         printf "%s\n" "0" > "$STATE_DIR/.retry-ready-remediation-last-at"
         ;;
       remediation_head_reset)
         printf "%s\n" "2" > "$STATE_DIR/.retry-ready-remediation-count"
-        printf "%s\n" "oldsha" > "$STATE_DIR/.retry-ready-remediation-head"
+        stage_failure_retry_key HOK-1300 "$STATE_DIR" ready ready-remediation "[\"ci-status\"]" | jq -r .head > "$STATE_DIR/.retry-ready-remediation-head"
         printf "%s\n" "$(date +%s)" > "$STATE_DIR/.retry-ready-remediation-last-at"
         ;;
       clean_after_unknown)
@@ -1091,7 +1091,7 @@ run_watchdog_launch_case() {
 
     if [[ "$TEST_CASE" == "remote_head_changed" ]]; then
       printf "%s\n" "1"      > "$STATE_DIR/.retry-ready-remediation-count"
-      printf "%s\n" "abc123" > "$STATE_DIR/.retry-ready-remediation-head"
+      stage_failure_retry_key HOK-1300 "$STATE_DIR" ready ready-remediation "[\"Alembic Check\"]" | jq -r .head > "$STATE_DIR/.retry-ready-remediation-head"
       printf "%s\n" "$(date +%s)" > "$STATE_DIR/.retry-ready-remediation-last-at"
       printf "%s\n" "1"      > "$STATE_DIR/.retry-pending-ready-recheck-count"
       printf "%s\n" "abc123" > "$STATE_DIR/.retry-pending-ready-recheck-head"
@@ -1358,9 +1358,9 @@ check_contains "settled agent relaunch charges the same-head bucket" "$output" "
 check_not_contains "settled agent with red checks never completes Ready" "$output" "|ready|completed|"
 
 output="$(run_launch_case remediation_head_reset)"
-check_contains "new head re-enables remediation launch" "$output" "launch_calls=1"
-check_contains "new head restarts the attempt counter" "$output" "remediation_retry_count=1"
-check_contains "new head remediation returns in-progress" "$output" "rc=5"
+check_contains "new head alone does not relaunch inside backoff" "$output" "launch_calls=0"
+check_contains "new head alone preserves prior attempts" "$output" "remediation_retry_count=2"
+check_contains "new head alone retains the backoff hold" "$output" "rc=5"
 
 output="$(run_launch_case remediation_disabled)"
 check_contains "disabled remediation falls back to ready failure" "$output" "rc=1"
@@ -1710,14 +1710,14 @@ check_contains "watchdog remote head match invokes agent" "$output" "launch_call
 check_contains "watchdog remote head match returns success" "$output" "rc=0"
 
 # HOK-3051 acceptance: non-empty remote head differing from current_head reports
-# head-changed without launching agents and resets both retry buckets.
+# head-changed without launching agents; only the pending re-check key follows the remote head.
 output="$(run_watchdog_launch_case remote_head_changed)"
 check_contains "watchdog remote head change returns head-changed" "$output" "rc=4"
 check_contains "watchdog remote head change does not launch agent" "$output" "launch_calls=0"
 check_contains "watchdog remote head change writes running stage" "$output" "|ready|running|"
 check_contains "watchdog remote head change records remote sha" "$output" '"readyHeadSha":"def456"'
 check_contains "watchdog remote head change records pending reason" "$output" '"pendingReason":"head-changed"'
-check_contains "watchdog remote head change resets remediation bucket" "$output" "remediation_head_after=cleared"
+check_not_contains "watchdog remote head change preserves remediation input key" "$output" "remediation_head_after=cleared"
 check_contains "watchdog remote head change resets pending recheck bucket" "$output" "pending_head_after=cleared"
 
 # HOK-3051: remote head unavailable (gh fails) must preserve pre-fix behavior.
@@ -1884,14 +1884,15 @@ run_recon_case() {
         printf "%s\n" "{\"ready\":{\"postPrReconciliation\":{\"enabled\":true}}}" > "$WT_DIR/.wavemill-config.json"
         HOME="$CASE_DIR" echo "repo_enabled=$(post_pr_reconciliation_enabled "$WT_DIR")"
         ;;
-      fingerprint_reset)
-        printf "%s\n" "2" > "$STATE_DIR/.retry-ready-remediation-count"
-        reconciliation_reset_retry_if_new_fingerprint "$STATE_DIR" "ready-remediation" "fp-one"
+      input_key_reset)
+        key_one=$(stage_failure_retry_key HOK-1 "$STATE_DIR" ready ready-remediation "[\"lint\",\"unit\"]" | jq -r .head)
+        key_same=$(stage_failure_retry_key HOK-1 "$STATE_DIR" ready ready-remediation "[\"unit\",\"lint\",\"lint\"]" | jq -r .head)
+        key_changed=$(stage_failure_retry_key HOK-1 "$STATE_DIR" ready ready-remediation "[\"lint\"]" | jq -r .head)
+        bounded_retry_increment "$STATE_DIR" "ready-remediation" "$key_one" >/dev/null
+        bounded_retry_reset_if_new_key "$STATE_DIR" "ready-remediation" "$key_same" ""
         echo "same_count=$(bounded_retry_count "$STATE_DIR" "ready-remediation")"
-        reconciliation_reset_retry_if_new_fingerprint "$STATE_DIR" "ready-remediation" "fp-one"
-        echo "repeat_count=$(bounded_retry_count "$STATE_DIR" "ready-remediation")"
-        reconciliation_reset_retry_if_new_fingerprint "$STATE_DIR" "ready-remediation" "fp-two"
-        echo "new_fp_count=$(bounded_retry_count "$STATE_DIR" "ready-remediation")"
+        bounded_retry_reset_if_new_key "$STATE_DIR" "ready-remediation" "$key_changed" ""
+        echo "changed_count=$(bounded_retry_count "$STATE_DIR" "ready-remediation")"
         ;;
       capsule_gate)
         git -C "$CASE_DIR" init -q
@@ -1960,10 +1961,9 @@ output="$(run_recon_case flag_default_off)"
 check_contains "reconciliation flag defaults off" "$output" "default_enabled=false"
 check_contains "reconciliation flag honors repo config" "$output" "repo_enabled=true"
 
-output="$(run_recon_case fingerprint_reset)"
-check_contains "same fingerprint keeps retry budget" "$output" "same_count=2"
-check_contains "repeat fingerprint keeps retry budget" "$output" "repeat_count=2"
-check_contains "new fingerprint starts a new episode" "$output" "new_fp_count=0"
+output="$(run_recon_case input_key_reset)"
+check_contains "same failing checks keep the retry budget" "$output" "same_count=1"
+check_contains "changed failing checks start a new retry allowance" "$output" "changed_count=0"
 
 output="$(run_recon_case capsule_gate)"
 check_contains "malformed capsule refuses projection" "$output" "malformed_rc=1"

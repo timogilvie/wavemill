@@ -670,7 +670,9 @@ export function classifyFailure(evidence: FailureEvidence): FailureDecision {
   if (!transient) {
     const ciDeterministic = evidence.ciCategory === 'deterministic-local';
     const codeKind = CODE_FAILURE_KINDS.has(canonicalFailureKind(failureKind));
-    const signature = firstMatchingLine(detail, CODE_FAILURE_SIGNATURES);
+    const signature = (!evidence.failureKind?.trim() || codeKind)
+      ? firstMatchingLine(detail, CODE_FAILURE_SIGNATURES)
+      : undefined;
     if (ciDeterministic || signature || (codeKind && evidence.ciCategory !== 'transient-infra')) {
       return {
         class: 'code-failure',

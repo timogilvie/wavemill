@@ -127,6 +127,21 @@ STATE_FILE="$TMP_ROOT/workflow-state.json"
 TOOLS_DIR="$REPO_DIR/tools"
 fixture_workflow_state "$STATE_FILE" HOK-3371 status=active phase=ready worktree="$WORKTREE" slug=hok-3371 pr=4041
 fixture_real_state_accessors
+REAL_FAILURE_POLICY_CLI="$(declare -f _failure_policy_cli)"
+REAL_READY_FAILURE_EVIDENCE_DETAIL="$(declare -f ready_failure_evidence_detail)"
+ready_failure_evidence_detail() { jq -r '.notes // "ready failure"' "$1/.ready-result.json"; }
+task_spend_remaining_usd() { :; }
+_failure_policy_cli() {
+  printf '{"class":"retryable","failureKind":"base-merge-failed","retryBucket":"stage-failure-ready","attribution":"unattributed"}\n'
+}
+mkdir -p "$STATE_DIR"
+printf '%s\n' '{"stage":"ready","status":"failed","notes":"Mill-side base merge failed (dirty-worktree)","artifacts":{"failureKind":"base-merge-failed"}}' > "$STATE_DIR/.ready-result.json"
+rm -f "$STATE_DIR/.ready-failure-decision.json"
+decision="$(stage_failure_decision HOK-3371 "$STATE_DIR" ready)"
+check_eq "stage_failure_decision passes the Ready result's typed kind" "$(jq -r .failureKind <<<"$decision")" "base-merge-failed"
+check_eq "typed Ready base merge failure stays retryable" "$(jq -r .class <<<"$decision")" "retryable"
+eval "$REAL_FAILURE_POLICY_CLI"
+eval "$REAL_READY_FAILURE_EVIDENCE_DETAIL"
 check_stage_aborted() { return 1; }
 
 LAUNCH_CALLS_FILE="$TMP_ROOT/launch-calls"

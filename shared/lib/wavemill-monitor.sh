@@ -5367,18 +5367,6 @@ reconciliation_project_prompt() {
 # lives in the shared bounded-retry bucket (HOK-2924); the fingerprint
 # companion file shares the bucket's file prefix so bounded_retry_clear
 # removes it symmetrically. A changed fingerprint starts a new episode.
-reconciliation_reset_retry_if_new_fingerprint() {
-  local state_dir="$1" bucket="$2" fingerprint="$3"
-  local fp_file="$state_dir/.retry-${bucket}-fingerprint" stored=""
-  [[ -n "$fingerprint" ]] || return 0
-  [[ -f "$fp_file" ]] && stored=$(cat "$fp_file" 2>/dev/null || echo "")
-  if [[ -n "$stored" && "$stored" != "$fingerprint" ]]; then
-    bounded_retry_clear "$state_dir" "$bucket"
-  fi
-  mkdir -p "$state_dir"
-  printf '%s\n' "$fingerprint" > "$fp_file"
-  return 0
-}
 
 # Record one bounded attempt per launch (REQ-F7). Best-effort telemetry.
 reconciliation_record_attempt() {
@@ -7720,9 +7708,10 @@ stage_failure_decision() {
   cache="$feature_dir/.${stage}-failure-decision.json"
   # Include evidence in the fingerprint so a late resolution (identity learned
   # on tick N+1) regenerates the cached decision.
-  fingerprint="$(printf '%s|%s|%s|%s|%s|%s' "$detail" "$is_challenge" \
+  fingerprint="$(printf '%s|%s|%s|%s|%s|%s|%s' "$detail" "$is_challenge" \
     "$(cat "$feature_dir/.${stage}-failure-envelope.json" 2>/dev/null || true)" \
     "$(cat "$feature_dir/.coding-failure-handoff.json" 2>/dev/null || true)" \
+    "$(jq -r '.artifacts.failureKind // empty' "$stage_result_file" 2>/dev/null || true)" \
     "$evidence_source" "$evidence_model" | cksum | awk '{print $1}')"
 
   # Review-specific early branch for scope stop classification
@@ -7771,6 +7760,9 @@ stage_failure_decision() {
     envelope_model="$(jq -r '.model // empty' <<<"$envelope_json" 2>/dev/null || true)"
     budget_exhausted="$(jq -c '.budgetExhausted // empty' <<<"$envelope_json" 2>/dev/null || true)"
     budget_kind="$(jq -r '.budgetExhausted.kind // empty' <<<"$envelope_json" 2>/dev/null || true)"
+  fi
+  if [[ -z "$failure_kind" && "$stage" == "ready" ]]; then
+    failure_kind="$(jq -r '.artifacts.failureKind // empty' "$stage_result_file" 2>/dev/null || true)"
   fi
   if [[ -z "$failure_kind" && "$stage" == "coding" ]]; then
     handoff_reason="$(native_coding_failure_handoff_reason "$feature_dir" 2>/dev/null || true)"
@@ -8527,9 +8519,29 @@ check_stage_aborted() {
 # Review/Ready keep separate head/base arguments so bounded-retry preserves its
 # existing "missing git information never resets" behavior.
 stage_failure_retry_key() {
-  local issue="$1" feature_dir="$2" stage="$3" key
-  case "$stage" in
-    planning|coding)
+  local issue="$1" feature_dir="$2" stage="$3" bucket="${4:-}" checks_input="${5:-}" key state_file="${STATE_FILE:-/dev/null}"
+  case "$stage:$bucket" in
+    ready:ready-remediation)
+      key="$(jq -r --arg issue "$issue" '
+        .tasks[$issue] | "input:\(.runId // "legacy"):\(.lifecycle.launchContract.baseSha // "unknown")"
+      ' "$state_file" 2>/dev/null || echo "input:legacy:unknown")"
+      [[ -n "$key" ]] || key="input:legacy:unknown"
+      local checks digest ready_result_file wt_dir
+      if [[ -n "$checks_input" ]]; then
+        checks="$(jq -r '.[]? // empty' <<<"$checks_input" 2>/dev/null | LC_ALL=C sort -u)"
+      else
+        wt_dir="${feature_dir%/features/*}"
+        ready_result_file="$(resolve_stage_artifact_path "$issue" "$(basename "$feature_dir")" ready "$wt_dir" 2>/dev/null || true)"
+        checks="$(jq -r '.artifacts.remediationFailures[]?' "$ready_result_file" 2>/dev/null | LC_ALL=C sort -u)"
+      fi
+      if [[ -n "$checks" ]]; then
+        digest="$(printf '%s\n' "$checks" | shasum -a 256 | awk '{print substr($1,1,16)}')"
+      else
+        digest="$(printf '%s\n' unknown-checks | shasum -a 256 | awk '{print substr($1,1,16)}')"
+      fi
+      jq -cn --arg key "$key:$digest" '{head:$key,base:""}'
+      ;;
+    planning:*|coding:*)
       key="$(jq -r --arg issue "$issue" '
         .tasks[$issue] | "input:\(.runId // "legacy"):\(.lifecycle.launchContract.baseSha // "unknown")"
       ' "$STATE_FILE" 2>/dev/null || true)"
@@ -11647,19 +11659,14 @@ ready_failure_evidence_detail() {
 ready_failure_base_drift() {
   local state_dir="$1" wt_dir="$2" base_branch="$3"
   local result_file="$state_dir/.ready-result.json"
-  local conflict="" detail="" ci_conclusion=""
+  local conflict="" ci_conclusion=""
 
   if [[ -f "$result_file" ]]; then
     conflict=$(jq -r '("" + (.artifacts.mergeConflict // "") | ascii_upcase)' "$result_file" 2>/dev/null || echo "")
     ci_conclusion=$(jq -r '("" + (.artifacts.ciConclusion // "") | ascii_upcase)' "$result_file" 2>/dev/null || echo "")
-    detail=$(ready_failure_evidence_detail "$state_dir")
   fi
 
   if [[ "$conflict" == CONFLICT* ]]; then
-    echo "yes"
-    return 0
-  fi
-  if printf '%s' "$detail" | grep -Eqi -e 'cannot push, remote has new work' -e 'rejected [(]fetch first[)]' -e 'non-fast-forward'; then
     echo "yes"
     return 0
   fi
@@ -13508,6 +13515,7 @@ ready_sync_worktree_to_github_head() {
   local gh_head local_head pre_fetch_origin current_branch tend_marker tend_pushed tend_previous sync_reason
   READY_SYNC_HEAD=""
   READY_SYNC_DETAIL=""
+  READY_SYNC_FAILURE_KIND=""
   READY_SYNC_OBSERVED_PR_HEAD=""
   READY_SYNC_LOCAL_HEAD=""
 
@@ -13599,6 +13607,7 @@ ready_sync_worktree_to_github_head() {
         READY_SYNC_DETAIL="published unpushed local head ${local_head:0:7} ($sync_publish_kind) through the stage-head seam; PR #$pr_number head catching up"
         return 3
       fi
+      READY_SYNC_FAILURE_KIND="${PUBLISH_STAGE_HEAD_REASON:-}"
       READY_SYNC_DETAIL="stage head publication failed for local head ${local_head:0:7}: ${PUBLISH_STAGE_HEAD_DETAIL:-publish-stage-head rc=$sync_publish_rc}"
       return 2
     fi
@@ -13678,7 +13687,9 @@ _launch_ready_remediation_attempt() {
   local remediation_attempt_number="${16}" remediation_max_attempts="${17}"
   local failed_check_names_json="${18}" failed_check_summary="${19}" ready_result_file="${20}"
   local remediation_agent prompt_file launch_rc remediation_artifacts_json remediation_failed_artifacts_json
-  local resolved_model recon_enabled recon_incident_out recon_fingerprint recon_checks_json
+  local resolved_model recon_enabled recon_incident_out recon_checks_json retry_identity
+
+  retry_identity="$(stage_failure_retry_key "$issue" "$state_dir" ready ready-remediation "$failed_check_names_json" | jq -r .head)"
 
   # Post-PR reconciliation capsule gate (HOK-2936): update the incident and
   # validate the capsule before consuming any retry budget. An invalid capsule
@@ -13711,8 +13722,6 @@ _launch_ready_remediation_attempt() {
       log_error "  $issue: reconciliation capsule unavailable - refusing ready remediation launch for PR #$pr_number"
       return 1
     }
-    recon_fingerprint=$(jq -r '.failureFingerprint // empty' <<< "$recon_incident_out" 2>/dev/null || echo "")
-    reconciliation_reset_retry_if_new_fingerprint "$state_dir" "ready-remediation" "$recon_fingerprint"
   fi
 
   remediation_agent=$(ready_remediation_agent_cmd "$wt_dir")
@@ -13732,7 +13741,7 @@ _launch_ready_remediation_attempt() {
     # HOK-3360: the failed stage result is recorded; stage-failure-ready owns
     # retries. No page on the first occurrence.
     log_error "  Failed to launch ready remediation agent for $issue (no model configured)"
-    bounded_retry_increment "$state_dir" "ready-remediation" "$current_head" >/dev/null
+    bounded_retry_increment "$state_dir" "ready-remediation" "$retry_identity" >/dev/null
     return 1
   fi
 
@@ -13753,7 +13762,7 @@ _launch_ready_remediation_attempt() {
     # incident), followed by the narrow remediation process instructions.
     if ! reconciliation_project_prompt "$state_dir" "$pr_number" "$prompt_file.capsule"; then
       log_error "  $issue: reconciliation capsule projection failed - refusing ready remediation launch for PR #$pr_number"
-      bounded_retry_increment "$state_dir" "ready-remediation" "$current_head" >/dev/null
+      bounded_retry_increment "$state_dir" "ready-remediation" "$retry_identity" >/dev/null
       return 1
     fi
     cat "$prompt_file" >> "$prompt_file.capsule"
@@ -13767,7 +13776,7 @@ _launch_ready_remediation_attempt() {
   # head it launched from; the JSON remediationAttempts mirror below stays for
   # dashboards and downstream tools. A refused route (rc 3) never ran the arm's
   # model, so it is not an attempt (HOK-3272).
-  (( launch_rc == 3 )) || bounded_retry_increment "$state_dir" "ready-remediation" "$current_head" >/dev/null
+  (( launch_rc == 3 )) || bounded_retry_increment "$state_dir" "ready-remediation" "$retry_identity" >/dev/null
 
   if [[ "$launch_rc" -eq 0 ]]; then
     if [[ "$recon_enabled" == "true" ]]; then
@@ -13848,7 +13857,8 @@ launch_ready_watchdog_remediation() {
   remote_ready_head=$(ready_current_github_head "$wt_dir" "$pr_number")
   if [[ -n "$remote_ready_head" ]]; then
     if [[ -n "$current_head" && "$current_head" != "$remote_ready_head" ]]; then
-      bounded_retry_reset_if_new_head "$state_dir" "ready-remediation" "$remote_ready_head"
+      retry_identity="$(stage_failure_retry_key "$issue" "$state_dir" ready ready-remediation "$failed_check_names_json" | jq -r .head)"
+      bounded_retry_reset_if_new_key "$state_dir" "ready-remediation" "$retry_identity" ""
       bounded_retry_reset_if_new_head "$state_dir" "pending-ready-recheck" "$remote_ready_head"
       write_stage_result "$state_dir" "ready" "running" "$current_agent" "$current_model" \
         "PR #$pr_number changed head while Ready was finalizing, rechecking current GitHub head" \
@@ -13870,7 +13880,8 @@ launch_ready_watchdog_remediation() {
   # Bounded-retry bucket shared with launch_ready_phase (HOK-2924): a fresh
   # commit restores the budget; the ceiling terminalizes with a recorded
   # reason; attempts inside the backoff window hold instead of relaunching.
-  bounded_retry_reset_if_new_head "$state_dir" "ready-remediation" "$current_head"
+  retry_identity="$(stage_failure_retry_key "$issue" "$state_dir" ready ready-remediation "$failed_check_names_json" | jq -r .head)"
+  bounded_retry_reset_if_new_key "$state_dir" "ready-remediation" "$retry_identity" ""
   remediation_attempts=$(ready_remediation_attempts "$state_dir")
 
   if (( remediation_attempts >= max_attempts )); then
@@ -13946,7 +13957,7 @@ launch_ready_phase() {
   local remediation_attempts remediation_disposition remediation_enabled remediation_max_attempts
   local remediation_agent failed_check_names failed_check_summary current_head ready_status
   local remediation_artifacts_json failed_check_names_json ready_result_file ready_stderr_file
-  local prior_ready_status prior_ready_verdict pending_log_level
+  local prior_ready_status prior_ready_verdict pending_log_level retry_identity
 
   win=""
   if [[ "$(get_task_pane_state "$issue")" != "released" ]]; then
@@ -14078,14 +14089,14 @@ launch_ready_phase() {
       # that budget's exhaustion pages an operator.
       write_stage_result "$state_dir" "ready" "failed" "$current_agent" "$current_model" \
         "Task worktree does not match PR #$pr_number head and cannot be synced: $READY_SYNC_DETAIL" \
-        "$(jq -cn --argjson pr "$pr_number" '{type:"ready",verdict:"fail",prNumber:$pr,failureKind:"ready-worktree-sync"}')"
+        "$(jq -cn --argjson pr "$pr_number" --arg kind "${READY_SYNC_FAILURE_KIND:-ready-worktree-sync}" '{type:"ready",verdict:"fail",prNumber:$pr,failureKind:$kind}')"
       log_error "  $issue: refusing ready phase for PR #$pr_number; $READY_SYNC_DETAIL"
       return 1
       ;;
     *)
       write_stage_result "$state_dir" "ready" "failed" "$current_agent" "$current_model" \
         "Task worktree does not match PR #$pr_number head and cannot be synced: $READY_SYNC_DETAIL" \
-        "$(jq -cn --argjson pr "$pr_number" '{type:"ready",verdict:"fail",prNumber:$pr,failureKind:"ready-worktree-sync"}')"
+        "$(jq -cn --argjson pr "$pr_number" --arg kind "${READY_SYNC_FAILURE_KIND:-ready-worktree-sync}" '{type:"ready",verdict:"fail",prNumber:$pr,failureKind:$kind}')"
       log_error "  $issue: refusing ready phase for PR #$pr_number; $READY_SYNC_DETAIL"
       return 1
       ;;
@@ -14223,7 +14234,7 @@ launch_ready_phase() {
       # (HOK-2936): stable foundation projection first, current incident and
       # narrow conflict instructions after. An invalid capsule refuses the
       # launch with a typed needs-user reason instead of guessing context.
-      local recon_head recon_base_sha recon_incident_out recon_fingerprint recon_classification
+      local recon_head recon_base_sha recon_incident_out recon_classification
       recon_head=$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || echo "")
       recon_base_sha=$(git -C "$wt_dir" rev-parse "origin/$base_branch" 2>/dev/null || echo "")
       recon_classification=$(classify_for_reconciliation "$merge_status" "" "0" "0")
@@ -14243,8 +14254,6 @@ launch_ready_phase() {
         log_error "  $issue: reconciliation capsule unavailable - refusing conflict launch for PR #$pr_number"
         return 1
       }
-      recon_fingerprint=$(jq -r '.failureFingerprint // empty' <<< "$recon_incident_out" 2>/dev/null || echo "")
-      reconciliation_reset_retry_if_new_fingerprint "$state_dir" "ready-remediation" "$recon_fingerprint"
       if ! reconciliation_project_prompt "$state_dir" "$pr_number" "$prompt_file.capsule"; then
         # HOK-3360: retryable by default; record a failed ready result so
         # stage-failure-ready owns retries. No page on the first occurrence.
@@ -14553,7 +14562,8 @@ launch_ready_phase() {
 
     # A fresh commit is genuine new information: give the new head a full
     # remediation budget (HOK-2924).
-    bounded_retry_reset_if_new_head "$state_dir" "ready-remediation" "$current_head"
+    retry_identity="$(stage_failure_retry_key "$issue" "$state_dir" ready ready-remediation "$failed_check_names_json" | jq -r .head)"
+    bounded_retry_reset_if_new_key "$state_dir" "ready-remediation" "$retry_identity" ""
     remediation_attempts=$(ready_remediation_attempts "$state_dir")
 
     if (( remediation_attempts >= remediation_max_attempts )); then

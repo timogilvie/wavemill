@@ -267,3 +267,15 @@ test('retry buckets and attempts are shared constants', () => {
   assert.equal(retryBucketFor('tend'), 'tend-transient-recovery');
   assert.equal(DEFAULT_RETRY_ATTEMPTS, 3);
 });
+
+// protects: HOK-3603 — text signatures may classify untyped evidence, but a
+// supplied non-code failure kind is the authoritative signal.
+test('HOK-3603: typed Ready kind takes precedence over code-failure prose', () => {
+  const detail = 'refusing to overwrite the remote branch';
+  const untyped = classifyFailure({ stage: 'ready', detail });
+  assert.equal(untyped.class, 'code-failure');
+
+  const typed = classifyFailure({ stage: 'ready', failureKind: 'remote-divergence', detail });
+  assert.equal(typed.class, 'retryable');
+  assert.equal(typed.failureKind, 'remote-divergence');
+});
