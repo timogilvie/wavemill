@@ -16,14 +16,14 @@ fi
 # must still admit its allowlist when the target file is in scope. Exercise
 # the real scope guard before the unrelated refusal below, then discard these
 # probe edits so the journey's existing assertions remain isolated.
-printf '\n# HOK-3632 journey probe\n' >> "$WT/shared/lib/wavemill-monitor.sh"
-sed -i.bak 's/shared\/lib\/wavemill-monitor.sh 4  #/shared\/lib\/wavemill-monitor.sh 3  #/' "$WT/tools/retry-sentinel-allowlist.txt"
+printf '\n# HOK-3632 journey probe\n' >> "$WT/journey-output.txt"
+sed -i.bak 's/journey-output.txt 4  #/journey-output.txt 3  #/' "$WT/tools/retry-sentinel-allowlist.txt"
 rm -f "$WT/tools/retry-sentinel-allowlist.txt.bak"
 ratchet_rc=0
 ratchet_out="$(run_tool check-review-scope.ts --repo-dir "$WT" --feature-dir "$FEATURE_DIR" 2>&1)" || ratchet_rc=$?
 printf '%s review-ratchet-guard issue=%s rc=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$ratchet_rc" >> "$FAKE_AGENT_LOG"
 printf '%s\n' "$ratchet_out" | sed 's/^/ratchet-guard: /' >> "$FAKE_AGENT_LOG"
-git -C "$WT" restore --worktree -- shared/lib/wavemill-monitor.sh tools/retry-sentinel-allowlist.txt
+git -C "$WT" restore --worktree -- journey-output.txt tools/retry-sentinel-allowlist.txt
 
 mkdir -p docs
 printf 'workflow: held\n' > docs/workflow-definitions.md

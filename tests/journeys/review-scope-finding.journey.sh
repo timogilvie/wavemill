@@ -32,6 +32,21 @@ export FAKE_AGENT_SCRIPT_DIR
 FAKE_AGENT_SCRIPT_DIR="$(cd "$(dirname "$0")/fixtures/review-scope-finding/fake-agent" && pwd)"
 journey_init review-scope-finding
 journey_set_approval_budget 1
+# The journey repo is intentionally minimal. Seed a tracked ratchet entry in
+# integration so the reviewer can lower it after its launch baseline, while
+# the coding stage puts journey-output.txt in task scope.
+(
+  cd "$REPO_DIR"
+  git checkout -q "$JOURNEY_INTEGRATION_BRANCH"
+  mkdir -p tools
+  printf 'journey-output.txt 4  # review-scope-finding ratchet probe\n' > tools/retry-sentinel-allowlist.txt
+  git add tools/retry-sentinel-allowlist.txt
+  git -c user.name=journey -c user.email=journey@example.invalid commit -q -m 'seed ratchet allowlist for scope journey'
+  git push -q origin "$JOURNEY_INTEGRATION_BRANCH"
+  git checkout -q main
+  git merge -q --ff-only "origin/$JOURNEY_INTEGRATION_BRANCH"
+  git push -q origin main
+)
 fakes_linear_add_issue "$ISSUE" "Record journey output" Todo
 
 journey_start_monitor
