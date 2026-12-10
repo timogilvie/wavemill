@@ -5,11 +5,20 @@ import {
   admitCompanionPaths,
   mergeAddedLines,
   parseAddedLines,
+  parseRemovedLines,
   type ScopeCompanionContext,
 } from './scope-companion-rules.ts';
 
-function ctx(changedPaths: string[], added: Record<string, string[]> = {}): ScopeCompanionContext {
-  return { changedPaths, addedLines: new Map(Object.entries(added)) };
+function ctx(
+  changedPaths: string[],
+  added: Record<string, string[]> = {},
+  removed: Record<string, string[]> = {},
+): ScopeCompanionContext {
+  return {
+    changedPaths,
+    addedLines: new Map(Object.entries(added)),
+    removedLines: new Map(Object.entries(removed)),
+  };
 }
 
 const ALL_COMPANIONS = [
@@ -21,6 +30,7 @@ const ALL_COMPANIONS = [
   'shared/lib/condition-reconciler.sh',
   'tests/marker-clear-allowlist.txt',
   'shared/lib/job-tracker.ts',
+  'tools/retry-sentinel-allowlist.txt',
   'docs/workflow-definitions.md',
 ];
 
@@ -72,6 +82,48 @@ describe('SCOPE_COMPANION_RULES', () => {
     assert.deepEqual(admitted, [{ path: 'shared/lib/job-tracker.ts', ruleId: 'tracked-job-kinds' }]);
   });
 
+  it('ratchet-allowlist: a lowered count for a changed file admits the allowlist after the baseline', () => {
+    const changedFile = 'shared/lib/wavemill-monitor.sh';
+    const allowlist = 'tools/retry-sentinel-allowlist.txt';
+    const admitted = admitCompanionPaths([allowlist], ctx([changedFile, allowlist], {
+      [allowlist]: [`${changedFile} 5  # bounded retry increments`],
+    }, {
+      [allowlist]: [`${changedFile} 6  # bounded retry increments`],
+    }));
+    assert.deepEqual(admitted, [{ path: allowlist, ruleId: 'ratchet-allowlist' }]);
+  });
+
+  it('ratchet-allowlist: does not admit a count for a file the task did not change', () => {
+    const allowlist = 'tools/retry-sentinel-allowlist.txt';
+    const admitted = admitCompanionPaths([allowlist], ctx([allowlist], {
+      [allowlist]: ['shared/lib/unrelated.sh 5  # bounded retry increments'],
+    }));
+    assert.deepEqual(admitted, []);
+  });
+
+  it('ratchet-allowlist: does not admit a count unless a removed count was higher', () => {
+    const changedFile = 'shared/lib/wavemill-monitor.sh';
+    const allowlist = 'tools/nested-retry-allowlist.txt';
+    const admitted = admitCompanionPaths([allowlist], ctx([changedFile, allowlist], {
+      [allowlist]: [`${changedFile} 7  # bounded retry increments`],
+    }, {
+      [allowlist]: [`${changedFile} 6  # bounded retry increments`],
+    }));
+    assert.deepEqual(admitted, []);
+  });
+
+  it('ratchet-allowlist: a decrease in another allowlist cannot admit this file', () => {
+    const changedFile = 'shared/lib/wavemill-monitor.sh';
+    const sourceAllowlist = 'tools/retry-sentinel-allowlist.txt';
+    const candidateAllowlist = 'tools/settled-attempt-allowlist.txt';
+    const admitted = admitCompanionPaths([candidateAllowlist], ctx([changedFile, sourceAllowlist, candidateAllowlist], {
+      [candidateAllowlist]: [`${changedFile} 5  # settled attempts`],
+    }, {
+      [sourceAllowlist]: [`${changedFile} 6  # retry sentinels`],
+    }));
+    assert.deepEqual(admitted, []);
+  });
+
   it('a companion never admits itself from its own added lines', () => {
     const admitted = admitCompanionPaths(['shared/lib/condition-reconciler.sh'], ctx(['shared/lib/condition-reconciler.sh'], {
       'shared/lib/condition-reconciler.sh': ['  marker_write "$x" --expires-on head'],
@@ -100,5 +152,27 @@ describe('parseAddedLines', () => {
   it('mergeAddedLines concatenates per path', () => {
     const merged = mergeAddedLines(new Map([['a', ['1']]]), new Map([['a', ['2']], ['b', ['3']]]));
     assert.deepEqual([...merged], [['a', ['1', '2']], ['b', ['3']]]);
+  });
+});
+
+describe('parseRemovedLines', () => {
+  it('keys removed rows by source path and drops added files', () => {
+    const diff = [
+      'diff --git a/tools/retry-sentinel-allowlist.txt b/tools/retry-sentinel-allowlist.txt',
+      '--- a/tools/retry-sentinel-allowlist.txt',
+      '+++ b/tools/retry-sentinel-allowlist.txt',
+      '@@ -1 +1 @@',
+      '-shared/lib/wavemill-monitor.sh 6 # bounded retry increments',
+      '+shared/lib/wavemill-monitor.sh 5 # bounded retry increments',
+      'diff --git a/tools/new-allowlist.txt b/tools/new-allowlist.txt',
+      '--- /dev/null',
+      '+++ b/tools/new-allowlist.txt',
+      '@@ -0,0 +1 @@',
+      '+shared/lib/foo.sh 1 # reason',
+    ].join('\n');
+    assert.deepEqual([...parseRemovedLines(diff)], [[
+      'tools/retry-sentinel-allowlist.txt',
+      ['shared/lib/wavemill-monitor.sh 6 # bounded retry increments'],
+    ]]);
   });
 });
