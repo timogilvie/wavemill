@@ -21,6 +21,7 @@ const ALL_COMPANIONS = [
   'shared/lib/condition-reconciler.sh',
   'tests/marker-clear-allowlist.txt',
   'shared/lib/job-tracker.ts',
+  'tools/retry-sentinel-allowlist.txt',
   'docs/workflow-definitions.md',
 ];
 
@@ -70,6 +71,23 @@ describe('SCOPE_COMPANION_RULES', () => {
       'shared/lib/wavemill-monitor.sh': ['  launch_tracked_job workflow-classifier "$issue" -- npx tsx tools/x.ts'],
     }));
     assert.deepEqual(admitted, [{ path: 'shared/lib/job-tracker.ts', ruleId: 'tracked-job-kinds' }]);
+  });
+
+  it('ratchet-allowlist: a lowered count for a changed file admits the allowlist after the baseline', () => {
+    const changedFile = 'shared/lib/wavemill-monitor.sh';
+    const allowlist = 'tools/retry-sentinel-allowlist.txt';
+    const admitted = admitCompanionPaths([allowlist], ctx([changedFile, allowlist], {
+      [allowlist]: [`${changedFile} 5  # bounded retry increments`],
+    }));
+    assert.deepEqual(admitted, [{ path: allowlist, ruleId: 'ratchet-allowlist' }]);
+  });
+
+  it('ratchet-allowlist: does not admit a count for a file the task did not change', () => {
+    const allowlist = 'tools/retry-sentinel-allowlist.txt';
+    const admitted = admitCompanionPaths([allowlist], ctx([allowlist], {
+      [allowlist]: ['shared/lib/unrelated.sh 5  # bounded retry increments'],
+    }));
+    assert.deepEqual(admitted, []);
   });
 
   it('a companion never admits itself from its own added lines', () => {
