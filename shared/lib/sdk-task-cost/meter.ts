@@ -258,7 +258,7 @@ export async function meterWorkflowCost(input: MeterWorkflowCostInput): Promise<
       const bound = row.stage ? boundAttempts.get(row.stage) : undefined;
       return bound
         ? ref.task_id === bound.task_id && ref.run_id === bound.run_id && ref.stage_attempt_id === bound.stage_attempt_id
-        : boundAttempts.size === 0;
+        : false;
     })
     : owned;
   const measured = exactRows(getSdkMeteringProjection(costRows));

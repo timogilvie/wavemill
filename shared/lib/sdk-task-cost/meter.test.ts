@@ -94,6 +94,7 @@ describe('meterWorkflowCost over owned sessions (HOK-3328)', () => {
     writeClaudeSession(claudeDir, liveId, 10_000);
     writeClaudeSession(claudeDir, strayId, 900_000);
     const liveRef = { task_id: 'HOK-1', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c217' };
+    writeFileSync(join(featureDir, '.coding-result.json'), JSON.stringify({ attemptRef: liveRef }));
     const metered = await meterWorkflowCost({
       repoDir, worktreePath, featureDir, issueId: 'HOK-1', branchName: 'task/live',
       ownership: [
