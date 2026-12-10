@@ -22,6 +22,8 @@ export interface ScopeCompanionContext {
   changedPaths: readonly string[];
   /** Added diff lines, without the leading `+`, keyed by the file they were added to. */
   addedLines: ReadonlyMap<string, readonly string[]>;
+  /** Removed diff lines, without the leading `-`, keyed by their source file. */
+  removedLines: ReadonlyMap<string, readonly string[]>;
 }
 
 export interface ScopeCompanionRule {
@@ -59,19 +61,29 @@ const FEATURE_FLAG_COMPANIONS = ['tools/feature-flags-baseline.txt', 'docs/featu
 const CONDITION_MARKER_COMPANIONS = ['shared/lib/condition-reconciler.sh', 'tests/marker-clear-allowlist.txt'];
 const TRACKED_JOB_COMPANIONS = ['shared/lib/job-tracker.ts'];
 
-function ratchetCountTarget(line: string): string | null {
+function ratchetCountEntry(line: string): { target: string; count: number } | null {
   const body = line.split('#', 1)[0].trim();
-  const match = /^(\S+)\s+\d+$/.exec(body);
-  return match ? match[1] : null;
+  const match = /^(\S+)\s+(\d+)$/.exec(body);
+  return match ? { target: match[1], count: Number(match[2]) } : null;
 }
 
 function ratchetAllowlistCompanions(ctx: ScopeCompanionContext): string[] {
+  const removedCounts = new Map<string, number[]>();
+  for (const [path, lines] of ctx.removedLines) {
+    if (!RATCHET_ALLOWLIST_FILE.test(path)) continue;
+    for (const line of lines) {
+      const entry = ratchetCountEntry(line);
+      if (entry) removedCounts.set(entry.target, [...(removedCounts.get(entry.target) ?? []), entry.count]);
+    }
+  }
   const admitted: string[] = [];
   for (const [path, lines] of ctx.addedLines) {
     if (!RATCHET_ALLOWLIST_FILE.test(path)) continue;
     const targetsChangedFile = lines.some((line) => {
-      const target = ratchetCountTarget(line);
-      return target !== null && ctx.changedPaths.includes(target);
+      const entry = ratchetCountEntry(line);
+      if (!entry || !ctx.changedPaths.includes(entry.target)) return false;
+      const removed = removedCounts.get(entry.target) ?? [];
+      return removed.some((count) => entry.count < count);
     });
     if (targetsChangedFile) admitted.push(path);
   }
@@ -162,6 +174,29 @@ export function parseAddedLines(diffOutput: string): Map<string, string[]> {
     }
   }
   return added;
+}
+
+/** Parse `git diff -U0` output into removed lines keyed by source path. */
+export function parseRemovedLines(diffOutput: string): Map<string, string[]> {
+  const removed = new Map<string, string[]>();
+  let current: string | null = null;
+  for (const line of diffOutput.split('\n')) {
+    if (line.startsWith('--- ')) {
+      const source = line.slice(4).trim();
+      current = source === '/dev/null' ? null : source.replace(/^a\//, '');
+      continue;
+    }
+    if (line.startsWith('diff --git ')) {
+      current = null;
+      continue;
+    }
+    if (current && line.startsWith('-')) {
+      const list = removed.get(current) ?? [];
+      list.push(line.slice(1));
+      removed.set(current, list);
+    }
+  }
+  return removed;
 }
 
 /** Merge several added-line maps (committed, staged, working tree). */

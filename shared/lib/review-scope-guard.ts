@@ -21,6 +21,7 @@ import {
   admitCompanionPaths,
   mergeAddedLines,
   parseAddedLines,
+  parseRemovedLines,
   type RuleAdmittedPath,
 } from './scope-companion-rules.ts';
 
@@ -558,6 +559,13 @@ export function validateReviewScope(options: ReviewScopeGuardOptions): ReviewSco
           headRef,
           includeWorkingTree,
           uncommittedEntries,
+          shellRunner,
+        }),
+        removedLines: collectRemovedLines({
+          repoDir,
+          baseRef,
+          headRef,
+          includeWorkingTree,
           shellRunner,
         }),
       },
@@ -1623,6 +1631,29 @@ function collectAddedLines(input: {
     }
     maps.push(untracked);
   }
+  return mergeAddedLines(...maps);
+}
+
+function collectRemovedLines(input: {
+  repoDir: string;
+  baseRef: string | null;
+  headRef: string;
+  includeWorkingTree: boolean;
+  shellRunner: ShellRunner;
+}): Map<string, string[]> {
+  const { repoDir, baseRef, headRef, shellRunner } = input;
+  const diff = (command: string): Map<string, string[]> => {
+    try {
+      return parseRemovedLines(runGit(shellRunner, repoDir, command));
+    } catch {
+      return new Map();
+    }
+  };
+  const maps: Map<string, string[]>[] = [diff('git diff -U0 --no-color --no-ext-diff --cached')];
+  if (baseRef) {
+    maps.push(diff(`git diff -U0 --no-color --no-ext-diff ${escapeShellArg(baseRef)} ${escapeShellArg(headRef)}`));
+  }
+  if (input.includeWorkingTree) maps.push(diff('git diff -U0 --no-color --no-ext-diff'));
   return mergeAddedLines(...maps);
 }
 

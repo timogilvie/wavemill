@@ -67,6 +67,7 @@ for (const round of rounds) {
     const admitted = admitCompanionPaths(round.refused, {
       changedPaths: [...round.changedPaths, ...round.refused],
       addedLines: new Map(Object.entries(round.addedLines)),
+      removedLines: new Map(),
     });
     if (round.expect === 'finding') {
       assert.deepEqual(admitted, []);
