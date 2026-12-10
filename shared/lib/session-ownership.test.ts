@@ -22,6 +22,7 @@ import {
   launchNonceLine,
   locateOwnershipRows,
   nativeLaunchKind,
+  ownedSessionWindows,
   ownershipStageRole,
   pendingSessionRef,
   readLatestStageLaunch,
@@ -444,4 +445,19 @@ it('SDK lineage is minted once per launch and survives ownership reads', () => {
     assert.notEqual(first.attemptRef?.stage_attempt_id, second.attemptRef?.stage_attempt_id);
     assert.deepEqual(readOwnershipRows(dir).map(row => row.attemptRef), [first.attemptRef, second.attemptRef]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// protects: a session with no transcript guessed into a launch + 4 h window (HOK-3635)
+it('ownedSessionWindows draws a window only from a recorded transcript end', () => {
+  const base = { schemaVersion: 1 as const, type: 'launch' as const, model: 'm', attemptId: 'a' };
+  const rows: SessionOwnershipRow[] = [
+    { ...base, sessionRef: 'codex-thread', harness: 'codex', kind: 'coding', stage: 'coding', launchedAt: '2026-12-05T14:29:12.000Z' },
+    { ...base, sessionRef: 'pending:no-rollout', harness: 'codex', kind: 'review', stage: 'review', launchedAt: '2026-12-05T18:37:53.000Z' },
+    { ...base, sessionRef: 'helper', harness: 'claude-code', kind: 'helper:json-code-review', launchedAt: '2026-12-05T18:40:00.000Z' },
+  ] as SessionOwnershipRow[];
+  const ends = new Map([['codex-thread', Date.parse('2026-12-05T18:35:56.601Z')], ['helper', Date.parse('2026-12-05T18:41:00.000Z')]]);
+  assert.deepEqual(ownedSessionWindows(rows, (row) => ends.get(row.sessionRef)), [{
+    sessionRef: 'codex-thread', kind: 'coding', harness: 'codex',
+    fromMs: Date.parse('2026-12-05T14:29:12.000Z'), toMs: Date.parse('2026-12-05T18:35:56.601Z'),
+  }]);
 });

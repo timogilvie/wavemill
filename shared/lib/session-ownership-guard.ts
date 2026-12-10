@@ -17,6 +17,8 @@
  *    the window machinery (`session-window-overlap`).
  * 3. Selecting one harness's summary as a task's cost, or adding summaries'
  *    totals up in Wavemill (`single-harness-pick`, `summary-total-sum`).
+ * 4. Reading ownership rows raw (pending Codex refs unresolved) in commit
+ *    attribution (`raw-attribution-ownership-read`, HOK-3635).
  */
 import type { GuardSpec } from '../../tools/lib/source-guard.ts';
 
@@ -78,6 +80,13 @@ export const SESSION_OWNERSHIP_GUARD: GuardSpec = {
         'shared/lib/session-ownership.ts',
         'shared/lib/codex-rollout-resolver.ts',
       ],
+    },
+    {
+      name: 'raw-attribution-ownership-read',
+      description: 'raw ownership read in commit/redirect attribution (HOK-3635) — use locateOwnershipRowsResolved so Codex pending refs are resolved before windows are drawn',
+      lang: 'ts',
+      re: /\blocateOwnershipRows\b/,
+      scopedPaths: ['shared/lib/intervention-detector.ts'],
     },
   ],
   remediation: [

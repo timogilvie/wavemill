@@ -7,4 +7,30 @@ if [[ "${1:-}" == "--help" ]]; then
   echo "  --no-daemon"
   exit 0
 fi
-exec "$(dirname "$0")/claude" "$@"
+if [[ "${FAKE_CODEX_ROLLOUT:-0}" != "1" ]]; then
+  exec "$(dirname "$0")/claude" "$@"
+fi
+
+# FAKE_CODEX_ROLLOUT=1 (HOK-3635): like the real CLI, pick a thread id and
+# write its rollout under $CODEX_HOME/sessions/YYYY/MM/DD/ — session_meta, the
+# launch prompt carrying the mill's launch nonce, and a final event when the
+# session ends. A phase script may append its own final event to
+# $FAKE_CODEX_ROLLOUT_FILE (e.g. to stand in for a long session); the wrapper
+# then leaves the rollout's end alone.
+nonce_line="$(printf '%s\n' "$@" | grep -o '<!-- wavemill-launch-nonce: [0-9a-f-]* -->' | head -1 || true)"
+thread_id="$(node -e 'process.stdout.write(require("node:crypto").randomUUID())')"
+rollout_dir="${CODEX_HOME:-$HOME/.codex}/sessions/$(date -u +%Y/%m/%d)"
+rollout="$rollout_dir/rollout-$(date -u +%Y-%m-%dT%H-%M-%S)-$thread_id.jsonl"
+mkdir -p "$rollout_dir"
+started_at="$(date -u +%FT%TZ)"
+jq -cn --arg ts "$started_at" --arg id "$thread_id" --arg cwd "$PWD" \
+  '{timestamp:$ts, type:"session_meta", payload:{id:$id, cwd:$cwd, originator:"fake_codex"}}' >> "$rollout"
+jq -cn --arg ts "$started_at" --arg text "$nonce_line" \
+  '{timestamp:$ts, type:"response_item", payload:{type:"message", role:"user", content:[{type:"input_text", text:$text}]}}' >> "$rollout"
+export FAKE_CODEX_ROLLOUT_FILE="$rollout"
+status=0
+"$(dirname "$0")/claude" "$@" || status=$?
+if ! tail -n 1 "$rollout" | jq -e '.payload.type == "task_complete"' >/dev/null 2>&1; then
+  jq -cn --arg ts "$(date -u +%FT%TZ)" '{timestamp:$ts, type:"event_msg", payload:{type:"task_complete"}}' >> "$rollout"
+fi
+exit "$status"

@@ -87,6 +87,28 @@ export const COST_OWNERSHIP_GUARD: GuardSpec = {
       lang: 'ts',
       re: /\b(?:cache_read_input_tokens|cache_creation_input_tokens|cached_input_tokens|reasoning_output_tokens)\b/,
     },
+    {
+      name: 'transcript-by-session-ref',
+      description:
+        'transcript looked up by sessionRef outside session-adapters.ts (HOK-3635) — use discoverOwnedSessionEvidence, ' +
+        'ownedSessionEndTimes or ownedSessionCandidatePaths, the one owned-session discovery',
+      lang: 'ts',
+      re: /\$\{[^}]*\bsessionRef\b[^}]*\}\.jsonl\b|\bsessionRef\s*\+\s*['"]\.jsonl/,
+      excludePaths: ['shared/lib/session-adapters.ts'],
+    },
+    {
+      name: 'private-codex-session-walk',
+      description:
+        'Codex sessions root read outside the discovery sites (HOK-3635) — walk Codex rollouts through ' +
+        'resolveCodexSessionRoots / ownedSessionCandidatePaths in session-adapters.ts',
+      lang: 'ts',
+      re: /\bcodexSessionsRoot\b/,
+      excludePaths: [
+        'shared/lib/session-adapters.ts',
+        'shared/lib/session-ownership.ts',
+        'shared/lib/codex-rollout-resolver.ts',
+      ],
+    },
   ],
   remediation: [
     'Wavemill has one cost engine: @hokusai/costs over the task\'s owned sessions (HOK-3077,',
