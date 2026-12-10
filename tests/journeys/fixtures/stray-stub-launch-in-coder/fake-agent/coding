@@ -1,6 +1,8 @@
 # shellcheck shell=bash
 # HOK-3605 regression: a coder runs test-like stub agents that append foreign
 # launch and anonymous exit evidence while inheriting the live task environment.
+# Provenance: hand-authored deterministic harness fixture based on the
+# production incident replay in tests/fixtures/incident-replay/real/hok3605-stray-launch-settles-coder/.
 set -euo pipefail
 ownership="$FEATURE_DIR/.session-ownership.jsonl"
 history="$FEATURE_DIR/.terminal-history.jsonl"
