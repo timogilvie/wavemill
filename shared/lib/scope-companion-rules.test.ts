@@ -112,6 +112,18 @@ describe('SCOPE_COMPANION_RULES', () => {
     assert.deepEqual(admitted, []);
   });
 
+  it('ratchet-allowlist: a decrease in another allowlist cannot admit this file', () => {
+    const changedFile = 'shared/lib/wavemill-monitor.sh';
+    const sourceAllowlist = 'tools/retry-sentinel-allowlist.txt';
+    const candidateAllowlist = 'tools/settled-attempt-allowlist.txt';
+    const admitted = admitCompanionPaths([candidateAllowlist], ctx([changedFile, sourceAllowlist, candidateAllowlist], {
+      [candidateAllowlist]: [`${changedFile} 5  # settled attempts`],
+    }, {
+      [sourceAllowlist]: [`${changedFile} 6  # retry sentinels`],
+    }));
+    assert.deepEqual(admitted, []);
+  });
+
   it('a companion never admits itself from its own added lines', () => {
     const admitted = admitCompanionPaths(['shared/lib/condition-reconciler.sh'], ctx(['shared/lib/condition-reconciler.sh'], {
       'shared/lib/condition-reconciler.sh': ['  marker_write "$x" --expires-on head'],

@@ -73,7 +73,9 @@ function ratchetAllowlistCompanions(ctx: ScopeCompanionContext): string[] {
     if (!RATCHET_ALLOWLIST_FILE.test(path)) continue;
     for (const line of lines) {
       const entry = ratchetCountEntry(line);
-      if (entry) removedCounts.set(entry.target, [...(removedCounts.get(entry.target) ?? []), entry.count]);
+      if (!entry) continue;
+      const key = `${path}\0${entry.target}`;
+      removedCounts.set(key, [...(removedCounts.get(key) ?? []), entry.count]);
     }
   }
   const admitted: string[] = [];
@@ -82,7 +84,7 @@ function ratchetAllowlistCompanions(ctx: ScopeCompanionContext): string[] {
     const targetsChangedFile = lines.some((line) => {
       const entry = ratchetCountEntry(line);
       if (!entry || !ctx.changedPaths.includes(entry.target)) return false;
-      const removed = removedCounts.get(entry.target) ?? [];
+      const removed = removedCounts.get(`${path}\0${entry.target}`) ?? [];
       return removed.some((count) => entry.count < count);
     });
     if (targetsChangedFile) admitted.push(path);
