@@ -22,22 +22,17 @@ wavemill_terminal_marker_key() {
 }
 
 wavemill_terminal_feature_dir() {
-  local issue="$1" slug="" worktree=""
-  if [[ -n "${STATE_FILE:-}" && -r "${STATE_FILE:-}" ]] && command -v jq >/dev/null 2>&1; then
-    slug="$(jq -r --arg issue "$issue" '.tasks[$issue].slug // empty' "$STATE_FILE" 2>/dev/null || true)"
-    worktree="$(jq -r --arg issue "$issue" '.tasks[$issue].worktree // empty' "$STATE_FILE" 2>/dev/null || true)"
+  local issue="$1" repo_dir="${REPO_DIR:-}" state_file="${STATE_FILE:-}" resolved resolver
+  if [[ -z "$repo_dir" ]]; then
+    repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd -P)" || return 1
   fi
-  [[ -n "$slug" ]] || slug="${SLUG:-${WAVEMILL_SLUG:-${WAVEMILL_FEATURE_SLUG:-}}}"
-  [[ -n "$worktree" ]] || worktree="${WT_DIR:-${WAVEMILL_WT_DIR:-}}"
-  [[ -z "$worktree" && -n "${WORKTREE_ROOT:-}" && -n "$slug" ]] && worktree="${WORKTREE_ROOT%/}/$slug"
-  if [[ -n "$worktree" && -n "$slug" ]]; then
-    for kind in features bugs; do
-      [[ -d "${worktree%/}/$kind/$slug" ]] && { printf '%s\n' "${worktree%/}/$kind/$slug"; return 0; }
-    done
-    printf '%s\n' "${worktree%/}/features/$slug"
-    return 0
-  fi
-  return 1
+  [[ -n "$state_file" ]] || state_file="$repo_dir/.wavemill/workflow-state.json"
+  resolver="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P)/task-worktree-resolver.sh"
+  # shellcheck source=task-worktree-resolver.sh
+  source "$resolver" || return 1
+  resolved="$(task_feature_dir_resolve "$issue" "$state_file" "$repo_dir")" || return 1
+  [[ "${resolved%%$'\t'*}" == registered ]] || return 1
+  printf '%s\n' "${resolved#*$'\t'}"
 }
 
 wavemill_pr_live_state() {
@@ -218,7 +213,7 @@ wavemill_terminalize_hook_for_issue() {
   hook_state="$(wavemill_terminal_hook_state "$reason")"
   detail="$(wavemill_terminal_detail "$reason" "$pr_number")"
   agent="${CURRENT_AGENT:-${AGENT_CMD:-wavemill}}"
-  WAVEMILL_SESSION="$session" WAVEMILL_ISSUE="$issue" WAVEMILL_FEATURE_DIR="$feature_dir" \
+  WAVEMILL_SESSION="$session" WAVEMILL_ISSUE="$issue" \
     wavemill_hook_terminalize "$hook_state" "$reason" "$detail" "$agent" || true
 }
 
@@ -228,7 +223,6 @@ wavemill_reconcile_pane_terminal() {
     slug="$(jq -r --arg issue "$issue" '.tasks[$issue].slug // empty' "$STATE_FILE" 2>/dev/null || true)"
     target="$(jq -r --arg issue "$issue" '.tasks[$issue].windowId // empty' "$STATE_FILE" 2>/dev/null || true)"
   fi
-  [[ -n "$slug" ]] || slug="${SLUG:-}"
   win="$issue-$slug"
   [[ -n "$target" ]] || target="$session:$win"
   declare -F set_window_attention_state >/dev/null 2>&1 && [[ -n "$slug" ]] && set_window_attention_state "$win" "clear" || true
@@ -378,7 +372,7 @@ wavemill_release_terminal_pane() {
     source "$hook_protocol" 2>/dev/null || true
     feature_dir="$(wavemill_terminal_feature_dir "$issue" 2>/dev/null || true)"
     if declare -F wavemill_hook_archive_current >/dev/null 2>&1; then
-      WAVEMILL_SESSION="$session" WAVEMILL_ISSUE="$issue" WAVEMILL_FEATURE_DIR="$feature_dir" \
+      WAVEMILL_SESSION="$session" WAVEMILL_ISSUE="$issue" \
         wavemill_hook_archive_current "$session" "$issue" "pane-release-${reason_slug}" || true
     fi
   fi

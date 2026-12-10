@@ -1,0 +1,16 @@
+# shellcheck shell=bash
+# HOK-3605 regression: a coder runs test-like stub agents that append foreign
+# launch and anonymous exit evidence while inheriting the live task environment.
+set -euo pipefail
+ownership="$FEATURE_DIR/.session-ownership.jsonl"
+history="$FEATURE_DIR/.terminal-history.jsonl"
+jq -cn --arg at "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" \
+  '{schemaVersion:1,type:"launch",sessionRef:"stub-AUTO-1",harness:"codex",kind:"coding",stage:"coding",model:"deepseek",launchedAt:$at,attemptId:"coding@stub#1",attemptRef:{task_id:"AUTO-1",run_id:"foreign",stage_attempt_id:"foreign"}}' >> "$ownership"
+jq -cn --argjson ts "$(date +%s)" \
+  '{archivedAt:(now|todate),reason:"agent-exit",payload:{state:"error",event:"agent_exit",writer:"launcher",kind:"agent-exit",phase:"coding",timestamp:$ts,exitCode:1}}' >> "$history"
+printf 'coder wrote foreign launch and anonymous exit evidence\n' >> "$FAKE_AGENT_LOG"
+printf 'implemented %s\n' "$WAVEMILL_ISSUE" >> journey-output.txt
+git add journey-output.txt
+git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q -m "$WAVEMILL_ISSUE: implement"
+jq -n --arg commit "$(git rev-parse HEAD)" '{stage:"coding",confidence:"high",commit:$commit}' > "$FEATURE_DIR/.coding-complete"
+printf '{"hook_event_name":"Stop"}' | bash "$FAKE_AGENT_TOOLS_DIR/../shared/hooks/claude-status-hook.sh" || true

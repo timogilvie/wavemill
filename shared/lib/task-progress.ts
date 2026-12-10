@@ -75,6 +75,7 @@ import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, s
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { projectTaskAttemptRef } from './attempt-identity.ts';
 import {
   latestStageLaunch,
   readOwnershipRowsResolved,
@@ -84,6 +85,7 @@ import {
 import { ownedSessionCandidatePaths } from './session-adapters.ts';
 import { termIsDead, termWindowPresent } from './terminal-backend.ts';
 import type { TaskRecord } from './workflow-state.ts';
+import type { TaskAttemptRef } from './sdk-task-cost/contract.ts';
 
 // ── Hook contract ────────────────────────────────────────────────────────────
 
@@ -332,6 +334,8 @@ export interface TaskProgressGatherOptions {
    * HOK-3206 hot-pass callers leave this unset and never pay for the probe.
    */
   agentExitSince?: string | null;
+  /** Immutable stage identity; exit evidence is matched only by this ref. */
+  boundAttemptRef?: TaskAttemptRef | null;
   /** Optional pane-process liveness fact; not a progress source. */
   agentProcessLive?: boolean | null;
   /**
@@ -1393,9 +1397,10 @@ function readTerminalHistoryIdleAt(historyPath: string): string | null {
 function readExitRecordAt(
   historyPath: string,
   match: { writer: string; kind: string },
-  opts: { phase?: string | null; since?: string | null },
+  phase: string | null | undefined,
+  attemptRef: TaskAttemptRef | null,
 ): string | null {
-  if (opts.since === null) return null;
+  if (!attemptRef) return null;
   if (!existsSync(historyPath)) return null;
   let content: string;
   try {
@@ -1403,7 +1408,6 @@ function readExitRecordAt(
   } catch {
     return null;
   }
-  const sinceMs = opts.since ? parseIsoToMs(opts.since) : null;
   const lines = content.split('\n').filter((l) => l.length > 0);
   let bestMs: number | null = null;
   for (const line of lines) {
@@ -1417,18 +1421,14 @@ function readExitRecordAt(
     if (!payload) continue;
     if (stringField(payload.writer) !== match.writer) continue;
     if (stringField(payload.kind) !== match.kind) continue;
+    const ref = objectField(payload.attemptRef);
+    if (!ref || ref.task_id !== attemptRef.task_id || ref.run_id !== attemptRef.run_id
+      || ref.stage_attempt_id !== attemptRef.stage_attempt_id) continue;
     const entryPhase = stringField(payload.phase) ?? null;
-    if (opts.phase !== undefined && entryPhase !== null && entryPhase !== opts.phase) continue;
+    if (phase !== undefined && entryPhase !== null && entryPhase !== phase) continue;
     const ts = numberField(payload.timestamp);
     if (ts === undefined) continue;
     const ms = ts * 1000;
-    // `payload.timestamp` has second precision (the hook protocol writes epoch
-    // seconds) while `since` carries milliseconds: a record in the launch's own
-    // second must still settle that attempt, otherwise an agent that exits
-    // sub-second after launch is missed until the stall clock. The 999 ms slack
-    // can only admit a same-second record; a same-phase relaunch never starts
-    // that fast.
-    if (sinceMs !== null && ms + 999 < sinceMs) continue;
     if (bestMs === null || ms > bestMs) bestMs = ms;
   }
   if (bestMs === null) return null;
@@ -1524,14 +1524,15 @@ export interface OwnedStageLaunch {
  * Reads through the resolved-ownership primitive (HOK-3554), so a pending
  * Codex ref arrives already substituted with its thread id.
  */
-export function readOwnedStageLaunch(stateDir: string, stage: StageAgentStage): OwnedStageLaunch | null {
+export function readOwnedStageLaunch(stateDir: string, stage: StageAgentStage, boundAttemptRef: TaskAttemptRef | null): OwnedStageLaunch | null {
+  if (!boundAttemptRef) return null;
   let rows;
   try {
     rows = readOwnershipRowsResolved(stateDir).rows;
   } catch {
     return null;
   }
-  const best = latestStageLaunch(rows, stage, { harnesses: OWNED_TRANSCRIPT_HARNESSES });
+  const best = latestStageLaunch(rows, stage, boundAttemptRef, { harnesses: OWNED_TRANSCRIPT_HARNESSES });
   if (!best) return null;
   return {
     sessionRef: best.sessionRef,
@@ -1644,8 +1645,9 @@ export function readOwnedSessionTail(path: string, harness: 'claude-code' | 'cod
 export function readOwnedStageTranscript(
   stateDir: string,
   stage: StageAgentStage,
+  boundAttemptRef: TaskAttemptRef | null,
 ): { lastEventAtMs: number | null; agentIdleAtMs: number | null; harness: 'claude-code' | 'codex' } | null {
-  const launch = readOwnedStageLaunch(stateDir, stage);
+  const launch = readOwnedStageLaunch(stateDir, stage, boundAttemptRef);
   if (!launch) return null;
   const path = resolveOwnedSessionTranscriptPath(launch);
   if (!path) return null;
@@ -1733,7 +1735,7 @@ export function gatherTaskProgressInputs(opts: TaskProgressGatherOptions): TaskP
   }
   const ownershipDir = opts.ownershipStateDir ?? featureDir;
   const ownedSession = ownedSessionStage && ownershipDir
-    ? readOwnedStageTranscript(ownershipDir, ownedSessionStage)
+    ? readOwnedStageTranscript(ownershipDir, ownedSessionStage, opts.boundAttemptRef ?? null)
     : null;
 
   // HOK-3422: controller-authored transition timestamps feed only
@@ -1793,13 +1795,18 @@ export function gatherTaskProgressInputs(opts: TaskProgressGatherOptions): TaskP
   // `failed` in the reported 2026-11-05 stall (no retained production record;
   // the attribution comes from reproducing it against the base-branch rule).
   const exitPhase = opts.agentExitPhase !== undefined ? opts.agentExitPhase : opts.phase;
-  const exitScope = { phase: exitPhase, since: opts.agentExitSince };
+  const boundAttemptRef = opts.boundAttemptRef;
+  const exitAttemptRef = boundAttemptRef ? projectTaskAttemptRef({
+      taskId: boundAttemptRef.task_id,
+      sdkRunId: boundAttemptRef.run_id,
+      stageAttemptId: boundAttemptRef.stage_attempt_id,
+    }) : null;
   const historyPath = featureDir ? join(featureDir, '.terminal-history.jsonl') : null;
   const controllerTerminationAt = historyPath
-    ? readExitRecordAt(historyPath, { writer: 'controller', kind: 'controller-termination' }, exitScope)
+    ? readExitRecordAt(historyPath, { writer: 'controller', kind: 'controller-termination' }, exitPhase, exitAttemptRef)
     : null;
   const launcherExitAt = historyPath
-    ? readExitRecordAt(historyPath, { writer: 'launcher', kind: 'agent-exit' }, exitScope)
+    ? readExitRecordAt(historyPath, { writer: 'launcher', kind: 'agent-exit' }, exitPhase, exitAttemptRef)
     : null;
   const windowId = opts.task?.windowId;
   // Only probe the slot when no record already answered AND an explicit,
@@ -1811,10 +1818,10 @@ export function gatherTaskProgressInputs(opts: TaskProgressGatherOptions): TaskP
   // handle (a reaped or recreated window id) is unreadable, and
   // `termIsDead` reports `null` for an unreadable target — never `true` — so a
   // replaced window cannot fake an exit.
-  const slotDead = typeof opts.agentExitSince === 'string' && opts.agentExitSince.length > 0
+  const slotDead = !!opts.boundAttemptRef
     && !controllerTerminationAt && !launcherExitAt
     && !!windowId && termIsDead(windowId, { timeoutMs: 3000 }) === true;
-  const slotMissing = typeof opts.agentExitSince === 'string' && opts.agentExitSince.length > 0
+  const slotMissing = !!opts.boundAttemptRef
     && !controllerTerminationAt && !launcherExitAt && !slotDead && !!windowId
     && termWindowPresent(opts.session, windowId, { timeoutMs: 3000 }) === false;
   const agentExited: AgentExitedFact | null = controllerTerminationAt

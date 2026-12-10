@@ -481,13 +481,27 @@ export function getSdkMeteringProjection(rows: readonly SessionOwnershipRow[]): 
 export function latestStageLaunch(
   rows: readonly SessionOwnershipRow[],
   stage: ExecutionStage,
+  boundAttemptRef: TaskAttemptRef | null,
   query: StageLaunchQuery = {},
+): SessionOwnershipRow | null {
+  if (!boundAttemptRef) return null;
+  return latestStageLaunchForBinding(rows, stage, query, boundAttemptRef);
+}
+
+function latestStageLaunchForBinding(
+  rows: readonly SessionOwnershipRow[],
+  stage: ExecutionStage,
+  query: StageLaunchQuery = {},
+  boundAttemptRef?: TaskAttemptRef,
 ): SessionOwnershipRow | null {
   const harnesses = query.harnesses ? new Set(query.harnesses) : null;
   let best: SessionOwnershipRow | null = null;
   let bestMs = Number.NEGATIVE_INFINITY;
   for (const row of rows) {
     if (stageLaunchForRow(row) !== stage) continue;
+    if (boundAttemptRef && (!row.attemptRef || row.attemptRef.task_id !== boundAttemptRef.task_id
+      || row.attemptRef.run_id !== boundAttemptRef.run_id
+      || row.attemptRef.stage_attempt_id !== boundAttemptRef.stage_attempt_id)) continue;
     if (harnesses && !harnesses.has(row.harness)) continue;
     const ms = Date.parse(row.launchedAt);
     if (!Number.isFinite(ms)) continue;
@@ -508,9 +522,16 @@ export interface StageLaunchQuery {
 export function readLatestStageLaunch(
   stateDir: string,
   stage: ExecutionStage,
+  boundAttemptRef: TaskAttemptRef | null,
   query: StageLaunchQuery = {},
 ): SessionOwnershipRow | null {
-  return latestStageLaunch(readLaunchHistory([join(stateDir, SESSION_OWNERSHIP_FILE)]).rows, stage, query);
+  return latestStageLaunch(readLaunchHistory([join(stateDir, SESSION_OWNERSHIP_FILE)]).rows, stage, boundAttemptRef, query);
+}
+
+/** Identity-establishing read used only before bindStageAttempt writes the immutable ref. */
+export function readLatestStageLaunchForBinding(stateDir: string, stage: ExecutionStage): SessionOwnershipRow | null {
+  const rows = readLaunchHistory([join(stateDir, SESSION_OWNERSHIP_FILE)]).rows;
+  return latestStageLaunchForBinding(rows, stage);
 }
 
 /**

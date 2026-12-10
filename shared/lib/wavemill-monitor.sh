@@ -10039,8 +10039,6 @@ _launch_agent_in_pane() {
   tmux send-keys -t "$target" \
     "export WAVEMILL_SESSION='$esc_session' WAVEMILL_ISSUE='$esc_issue' WAVEMILL_LINEAR_ISSUE='$esc_linear_issue' WAVEMILL_SLUG='$esc_slug' WAVEMILL_FEATURE_SLUG='$esc_slug' WAVEMILL_FEATURE_DIR='$feature_dir' WAVEMILL_CHALLENGE_VARIED_STAGE='$esc_varied_stage' WAVEMILL_CHALLENGE_VARIED_MODEL='$esc_varied_model'" C-m
 
-  export WAVEMILL_FEATURE_SLUG="$slug"
-  export WAVEMILL_FEATURE_DIR="$feature_dir"
   export WAVEMILL_LINEAR_ISSUE="$linear_issue"
   export WAVEMILL_CHALLENGE_VARIED_STAGE="$varied_launch_stage"
   export WAVEMILL_CHALLENGE_VARIED_MODEL="$varied_launch_model"

@@ -283,11 +283,12 @@ function selectHarness(
   ownership: readonly SessionOwnershipRow[],
   stage: OwnershipStage,
   agentHint: string | undefined,
+  boundAttemptRef: SessionOwnershipRow['attemptRef'] | null,
 ): SessionHarness | null {
   // The canonical selector answers "which launch is this?" from lossless
   // history: a repair that reused a legacy sessionRef is still the newest
   // attempt, and a helper call that did the stage's work is never the launch.
-  const latest = latestStageLaunch(ownership, stage);
+  const latest = latestStageLaunch(ownership, stage, boundAttemptRef);
   if (latest) return latest.harness;
   if (agentHint === 'claude') return 'claude-code';
   if (agentHint === 'codex') return 'codex';
@@ -318,7 +319,7 @@ export function resolveStageExecutedModel(
   input: ResolveStageExecutedModelInput,
 ): ResolvedStageExecutedModel {
   const ownership = readOwnershipRowsSafe(input.featureDir, input.repoDir);
-  const harness = selectHarness(ownership, input.stage, input.agentHint);
+  const harness = selectHarness(ownership, input.stage, input.agentHint, input.existing?.attemptRef ?? null);
 
   if (harness === 'native') {
     return resolveNativeExecutedModel({ ...input, ownership });
@@ -560,7 +561,13 @@ function resolveNativeExecutedModel(input: ResolveStageExecutedModelInput & {
     const ms = Date.parse(row.launchedAt);
     return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY;
   };
-  const latestLaunch = latestStageLaunch(ownedRows, input.stage) ?? ownedRows[ownedRows.length - 1];
+  const latestLaunch = latestStageLaunch(ownedRows, input.stage, input.existing?.attemptRef ?? null);
+  if (!latestLaunch) return {
+    executedModel: null,
+    evidenceStatus: 'missing',
+    evidenceSource: 'session-stream',
+    evidenceDetail: `no launch bound to stage attempt=${input.stage}`,
+  };
   const latestAttemptRows = ownedRows.filter((row) => row.attemptId === latestLaunch.attemptId);
   const ownedRefs = new Set(latestAttemptRows.map((row) => row.sessionRef));
   const latestLaunchMs = Math.max(...latestAttemptRows.map(launchMs));
@@ -746,11 +753,12 @@ function resolveNativeExecutedModel(input: ResolveStageExecutedModelInput & {
 export function latestLaunchAtForStage(
   featureDir: string,
   stage: OwnershipStage,
+  boundAttemptRef: StageResult['attemptRef'] | null,
 ): string | null {
   try {
     // HOK-3447: the canonical selector over lossless history — a repair that
     // reused a legacy sessionRef is still a newer attempt.
-    return readLatestStageLaunch(featureDir, stage)?.launchedAt ?? null;
+    return readLatestStageLaunch(featureDir, stage, boundAttemptRef)?.launchedAt ?? null;
   } catch {
     return null;
   }
@@ -862,7 +870,7 @@ export function resolveStageExecutionTruth(
     flags,
     existing: input.existing ?? null,
     now,
-    latestLaunchAt: latestLaunchAtForStage(input.featureDir, input.stage),
+    latestLaunchAt: latestLaunchAtForStage(input.featureDir, input.stage, input.existing?.attemptRef ?? null),
     ...(input.newAttempt !== undefined ? { newAttempt: input.newAttempt } : {}),
     ...(input.repoDir !== undefined ? { repoDir: input.repoDir } : {}),
   });

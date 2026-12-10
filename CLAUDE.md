@@ -54,6 +54,7 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - `outcome-collectors.ts` - Collect CI, test, review outcomes
 
 #### Utilities
+- **Stage attempt anchor (HOK-3605)** — Launch and exit evidence must match the stage result's bound attempt; resolve task write targets from the explicit issue. Guard: `tools/check-stage-attempt-anchor.ts`. → [docs/invariants/stage-attempt-anchor.md](docs/invariants/stage-attempt-anchor.md)
 - **Attempt lineage (HOK-3476)** — Construct SDK references through the attempt-identity projection. Guard: `tools/check-attempt-lineage.ts`. → [docs/invariants/attempt-lineage.md](docs/invariants/attempt-lineage.md)
 - **Bounded retry (HOK-2924)** — New relaunch paths must use this helper — never implement a private retry counter. Guard: `tools/check-retry-sentinel.ts`. → [docs/invariants/bounded-retry.md](docs/invariants/bounded-retry.md)
 - **Install-health verdict (HOK-3315)** — Never compare lockfile bytes or hand-roll a `.packages` diff outside this file. Guard: `tools/check-install-verdict.ts`. → [details](docs/invariants/install-health-verdict.md)

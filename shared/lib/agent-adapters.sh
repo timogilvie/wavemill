@@ -13,6 +13,8 @@ source "$script_dir/terminal-backend.sh"
 source "$script_dir/task-identity.sh"
 # shellcheck source=session-ownership.sh
 source "$script_dir/session-ownership.sh"
+# shellcheck source=task-worktree-resolver.sh
+source "$script_dir/task-worktree-resolver.sh"
 
 agent_tmux_target() {
   local session="$1" window="$2"
@@ -611,8 +613,6 @@ export WAVEMILL_PHASE='$phase'
 export WAVEMILL_RESOLVED_MODEL='$model'
 export WAVEMILL_MILLED_REPO_DIR='$repo_dir'
 export WAVEMILL_WT_DIR='$worktree_dir'
-export WAVEMILL_FEATURE_SLUG='$feature_slug'
-export WAVEMILL_SLUG='$feature_slug'
 export WAVEMILL_SESSION_KIND='${WAVEMILL_SESSION_KIND:-}'
 ${phase_exports}
 export WAVEMILL_BRANCH='${WAVEMILL_BRANCH:-}'
@@ -1213,7 +1213,7 @@ agent_supersede_terminal_hook() {
   # shellcheck source=/dev/null
   source "$hooks_dir/wavemill-hook-protocol.sh" 2>/dev/null || return 0
   declare -F wavemill_hook_supersede >/dev/null 2>&1 || return 0
-  WAVEMILL_SESSION="$session" WAVEMILL_ISSUE="$issue" WAVEMILL_FEATURE_DIR="$feature_dir" \
+  WAVEMILL_SESSION="$session" WAVEMILL_ISSUE="$issue" \
     wavemill_hook_supersede "$session" "$issue" "replacement_process_started" || true
 }
 
@@ -2313,10 +2313,7 @@ agent_launch_autonomous() {
   local role feature_dir launch_phase phase_env
   launch_phase="$(agent_normalize_launch_phase "$window" "$instr_file" 2>/dev/null || true)"
   role="$(agent_role_from_phase "$launch_phase" 2>/dev/null || true)"
-  feature_dir="${WAVEMILL_FEATURE_DIR:-}"
-  if [[ -z "$feature_dir" && -n "${WAVEMILL_FEATURE_SLUG:-}" ]]; then
-    feature_dir="$repo_dir/features/$WAVEMILL_FEATURE_SLUG"
-  fi
+  feature_dir="$(task_feature_dir_resolve "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" "$repo_dir" | awk -F '\t' '$1 == "registered" {print $2}')"
   phase_env="${launch_phase:-$window}"
   local ownership_kind
   ownership_kind="$(session_ownership_kind_for_launch "$launch_phase")"
@@ -2354,8 +2351,10 @@ agent_launch_autonomous() {
   local native_model=""
   local linear_issue
   linear_issue="$(task_identity_linear_id "$issue" 2>/dev/null || printf '%s\n' "$issue")"
-  local worktree_dir="${feature_dir%/features/*}"
-  local feature_slug="${WAVEMILL_FEATURE_SLUG:-${WAVEMILL_SLUG:-}}"
+  local state_file="${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}"
+  local worktree_dir feature_slug
+  worktree_dir="$(task_worktree_resolve "$issue" "$state_file" | awk -F '\t' '$1 == "registered" {print $2}')"
+  feature_slug="$(task_feature_slug_resolve "$issue" "$state_file" 2>/dev/null || true)"
   if agent_is_native_cmd "$agent_cmd"; then
     if ! agent_native_launch_preflight "$issue" "$agent_cmd" "$native_phase" "$model" "$repo_dir"; then
       return 1
@@ -2445,6 +2444,7 @@ cat '$instr_file' | claude${effective_model_flag} --session-id "\$WM_SESSION_REF
 echo "[wavemill] Agent exited (\$?)"
 LAUNCHEOF
       chmod +x "$launcher"
+      agent_launch_exit_trap_inject "$launcher" "$issue" "$feature_dir" "${ownership_kind:-${phase_env:-}}"
       local launcher_cmd
       printf -v launcher_cmd '%q' "$launcher"
       agent_send_tmux_guarded_command "$target" "$launcher_cmd" "$tmux_guard_exports"
@@ -2508,6 +2508,7 @@ cat '$instr_file' | claude${model_flag} --session-id "\$WM_SESSION_REF" --danger
 echo "[wavemill] Agent exited (\$?)"
 LAUNCHEOF
         chmod +x "$launcher"
+        agent_launch_exit_trap_inject "$launcher" "$issue" "$feature_dir" "${ownership_kind:-${phase_env:-}}"
         local launcher_cmd
         printf -v launcher_cmd '%q' "$launcher"
         agent_send_tmux_guarded_command "$target" "$launcher_cmd" "$tmux_guard_exports"
@@ -2525,6 +2526,7 @@ cat '$instr_file' | env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN claude${mod
 echo "[wavemill] Agent exited (\$?)"
 LAUNCHEOF
         chmod +x "$launcher"
+        agent_launch_exit_trap_inject "$launcher" "$issue" "$feature_dir" "${ownership_kind:-${phase_env:-}}"
         local launcher_cmd
         printf -v launcher_cmd '%q' "$launcher"
         agent_send_tmux_guarded_command "$target" "$launcher_cmd" "$tmux_guard_exports"
@@ -2560,6 +2562,7 @@ fi
 echo "[wavemill] Agent exited (codex=\${codex_rc})"
 LAUNCHEOF
       chmod +x "$launcher"
+      agent_launch_exit_trap_inject "$launcher" "$issue" "$feature_dir" "${ownership_kind:-${phase_env:-}}"
       printf -v launcher_cmd '%q' "$launcher"
       agent_send_tmux_guarded_command "$target" "$launcher_cmd" "$tmux_guard_exports"
       ;;
@@ -2719,9 +2722,10 @@ agent_launch_exit_trap_inject() {
     printf '#!/bin/bash\n'
     printf '# HOK-3426 generated launcher exit record. Do not edit.\n'
     printf 'wm_launch_rc="${1:-0}"\n'
+    printf 'wm_attempt_ref="${2:-}"\n'
     printf 'source %q >/dev/null 2>&1 || exit 0\n' "$hooks_dir/wavemill-hook-protocol.sh"
     printf 'declare -F wavemill_hook_write_agent_exit >/dev/null 2>&1 || exit 0\n'
-    printf 'wavemill_hook_write_agent_exit %q %q %q "$wm_launch_rc"\n' \
+    printf 'wavemill_hook_write_agent_exit %q %q %q "$wm_launch_rc" "$wm_attempt_ref"\n' \
       "$issue" "$feature_dir" "$phase"
   } > "$helper" 2>/dev/null || return 0
   chmod +x "$helper" 2>/dev/null || return 0
@@ -2731,7 +2735,7 @@ agent_launch_exit_trap_inject() {
     IFS= read -r first || true
     printf '%s\n' "$first"
     printf '_WM_LAUNCH_EXIT_RECORD=%q\n' "$helper"
-    printf "trap '\$_WM_LAUNCH_EXIT_RECORD \$?' EXIT\n"
+    printf "trap '\$_WM_LAUNCH_EXIT_RECORD \$? \${WM_ATTEMPT_REF:-}' EXIT\n"
     cat
   } < "$launcher" > "$tmp" 2>/dev/null || { rm -f "$tmp" 2>/dev/null; return 0; }
   mv "$tmp" "$launcher" && chmod +x "$launcher" || return 0
@@ -2780,10 +2784,7 @@ agent_launch_interactive() {
     launch_phase="$(agent_normalize_launch_phase "$window" "$prompt_file" 2>/dev/null || true)"
   fi
   role="$(agent_role_from_phase "$launch_phase" 2>/dev/null || true)"
-  feature_dir="${WAVEMILL_FEATURE_DIR:-}"
-  if [[ -z "$feature_dir" && -n "${WAVEMILL_FEATURE_SLUG:-}" ]]; then
-    feature_dir="$repo_dir/features/$WAVEMILL_FEATURE_SLUG"
-  fi
+  feature_dir="$(task_feature_dir_resolve "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" "$repo_dir" | awk -F '\t' '$1 == "registered" {print $2}')"
   phase_env="${launch_phase:-$window}"
   local ownership_kind
   ownership_kind="$(session_ownership_kind_for_launch "$launch_phase")"
@@ -2886,8 +2887,10 @@ agent_launch_interactive() {
   local native_model=""
   local linear_issue
   linear_issue="$(task_identity_linear_id "$issue" 2>/dev/null || printf '%s\n' "$issue")"
-  local worktree_dir="${feature_dir%/features/*}"
-  local feature_slug="${WAVEMILL_FEATURE_SLUG:-${WAVEMILL_SLUG:-}}"
+  local state_file="${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}"
+  local worktree_dir feature_slug
+  worktree_dir="$(task_worktree_resolve "$issue" "$state_file" | awk -F '\t' '$1 == "registered" {print $2}')"
+  feature_slug="$(task_feature_slug_resolve "$issue" "$state_file" 2>/dev/null || true)"
 
   if agent_is_native_cmd "$agent_cmd"; then
     if ! agent_native_launch_preflight "$issue" "$agent_cmd" "$native_phase" "$model" "$repo_dir"; then

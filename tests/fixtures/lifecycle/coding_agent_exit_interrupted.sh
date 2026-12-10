@@ -33,7 +33,9 @@ setup_coding_agent_exit_interrupted() {
   local started_at
   started_at="$(date -u -v-30M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
     || date -u -d "30 minutes ago" +%Y-%m-%dT%H:%M:%SZ)"
-  printf '{"stage":"coding","status":"running","startedAt":"%s","agent":"claude"}\n' "$started_at" \
+  local attempt_ref='{"task_id":"HOK-1294","run_id":"019b4a65-7b3a-7e28-b671-47f6f431c216","stage_attempt_id":"019b4a65-7b3a-7e28-b671-47f6f431c217"}'
+  jq -cn --arg startedAt "$started_at" --argjson attemptRef "$attempt_ref" \
+    '{stage:"coding",status:"running",startedAt:$startedAt,finishedAt:null,agent:"claude",model:"claude-opus-4-6",notes:"",attemptRef:$attemptRef}' \
     > "$FEATURE_DIR/.coding-result.json"
 
   # HOK-3426: a hard exit is a launcher-recorded, launch-scoped fact. The
@@ -41,11 +43,11 @@ setup_coding_agent_exit_interrupted() {
   # a surviving pane is deliberately irrelevant.
   # shellcheck source=../../../shared/lib/session-ownership.sh
   source "$(dirname "$COMMON_LIB")/session-ownership.sh"
-  session_ownership_append "$FEATURE_DIR" "coding-exit-1" "claude-code" "coding" "claude-opus-4-6" "" "$WT_DIR"
+  session_ownership_append "$FEATURE_DIR" "coding-exit-1" "claude-code" "coding" "claude-opus-4-6" "" "$WT_DIR" "$attempt_ref"
   local exited_at
   exited_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  jq -cn --arg at "$exited_at" \
-    '{archivedAt:$at,reason:"agent-exit",payload:{state:"error",event:"agent_exit",writer:"launcher",kind:"agent-exit",phase:"coding",timestamp:($at|fromdateiso8601),exitCode:143,recordedAt:$at}}' \
+  jq -cn --arg at "$exited_at" --argjson attemptRef "$attempt_ref" \
+    '{archivedAt:$at,reason:"agent-exit",payload:{state:"error",event:"agent_exit",writer:"launcher",kind:"agent-exit",phase:"coding",timestamp:($at|fromdateiso8601),exitCode:143,recordedAt:$at,attemptRef:$attemptRef}}' \
     > "$FEATURE_DIR/.terminal-history.jsonl"
   # The lifecycle harness extracts only the monitor loop adapters. Keep the
   # one resulting stage write observable while the real disposition supplies

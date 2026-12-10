@@ -238,8 +238,14 @@ export async function meterWorkflowCost(input: MeterWorkflowCostInput): Promise<
     return { ...empty, owned: [], outcome: failure('adapter_error', `Session ownership unreadable: ${message}`, input), reason: 'collection_failed' };
   }
 
-  const measured = exactRows(getSdkMeteringProjection(owned));
-  const pending = owned.length - exactRows(owned).length;
+  // Stage/cost decisions may not attribute an unbound or foreign task row.
+  // Preserve the lossless `owned` history for evidence, but only project rows
+  // stamped for this explicit issue when the caller names its task directory.
+  const costRows = input.featureDir && input.issueId
+    ? owned.filter((row) => row.attemptRef?.task_id === input.issueId)
+    : owned;
+  const measured = exactRows(getSdkMeteringProjection(costRows));
+  const pending = costRows.length - exactRows(costRows).length;
   if (pending > 0) {
     logger.warn(`${input.label}: ${pending} owned Codex session(s) never resolved to a thread id; not costed`);
   }

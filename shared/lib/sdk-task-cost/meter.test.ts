@@ -83,6 +83,30 @@ function hok3237(claudeDir: string): SessionOwnershipRow[] {
 }
 
 describe('meterWorkflowCost over owned sessions (HOK-3328)', () => {
+  it('does not meter rows stamped for another issue when selecting task costs', async () => {
+    const repoDir = tempDir();
+    const featureDir = join(repoDir, 'features', 'live');
+    mkdirSync(featureDir, { recursive: true });
+    const worktreePath = join(repoDir, 'worktrees', 'live');
+    const claudeDir = tempDir();
+    const liveId = '11111111-1111-4111-8111-111111111111';
+    const strayId = '22222222-2222-4222-8222-222222222222';
+    writeClaudeSession(claudeDir, liveId, 10_000);
+    writeClaudeSession(claudeDir, strayId, 900_000);
+    const liveRef = { task_id: 'HOK-1', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c217' };
+    const metered = await meterWorkflowCost({
+      repoDir, worktreePath, featureDir, issueId: 'HOK-1', branchName: 'task/live',
+      ownership: [
+        { ...row(liveId, 'claude-code', 'coding', 'coding'), cwd: worktreePath, attemptRef: liveRef },
+        { ...row(strayId, 'claude-code', 'coding', 'coding'), cwd: worktreePath, attemptRef: { ...liveRef, task_id: 'AUTO-1' } },
+      ],
+      roots: { claude: [claudeDir], codex: [] }, pricingTable: PRICING, label: 'test', now: NOW, logger: silent,
+    });
+    assert.equal(metered.outcome.status, 'success');
+    assert.equal(metered.outcome.status === 'success' && metered.outcome.sessionCount, 1);
+    assert.deepEqual(metered.owned.map(entry => entry.sessionRef), [liveId, strayId], 'foreign rows remain lossless evidence');
+  });
+
   it('meters an owned transcript in the repo provider home after the worktree is gone', async () => {
     const repoDir = tempDir();
     const worktreePath = join(repoDir, 'worktrees', 'reaped');

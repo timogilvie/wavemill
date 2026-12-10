@@ -20,16 +20,18 @@ setup_ready_conflict_resolver_in_flight_holds() {
   ready_dir="$(ready_state_dir "${WORKTREE_ROOT}/${SLUG}" "$SLUG")"
   mkdir -p "$ready_dir"
   current_head="$(git -C "$WT_DIR" rev-parse HEAD)"
-  cat > "$ready_dir/.ready-result.json" <<JSON
-{"stage":"ready","status":"running","artifacts":{"type":"ready","prNumber":528,"mergeConflict":"CONFLICTED","launchHead":"$current_head"}}
-JSON
+  local attempt_ref
+  attempt_ref="$(jq -cn --arg task "$ISSUE" '{task_id:$task,run_id:"019b4a65-7b3a-7e28-b671-47f6f431c216",stage_attempt_id:"019b4a65-7b3a-7e28-b671-47f6f431c217"}')"
+  jq -cn --arg head "$current_head" --argjson attemptRef "$attempt_ref" \
+    '{stage:"ready",status:"running",startedAt:"2026-12-01T00:00:00.000Z",finishedAt:null,agent:"claude",model:"m",notes:"",attemptRef:$attemptRef,artifacts:{type:"ready",prNumber:528,mergeConflict:"CONFLICTED",launchHead:$head}}' \
+    > "$ready_dir/.ready-result.json"
   detail="$(jq -cn --arg h "$current_head" '{head:$h,base:"main",launchHead:$h,prNumber:528}')"
   marker_write "$ready_dir/.conflict-remediation.json" --kind conflict-remediation \
     --head "$current_head" --expires-on "head,remote,operator-event" --detail-json "$detail"
   # The resolver launch records its ownership row before the child starts (HOK-3328).
   # shellcheck source=../../../shared/lib/session-ownership.sh
   source "$(dirname "$COMMON_LIB")/session-ownership.sh"
-  session_ownership_append "$ready_dir" "resolver-1" "claude-code" "conflict-resolution" "m" "" "$WT_DIR"
+  session_ownership_append "$ready_dir" "resolver-1" "claude-code" "conflict-resolution" "m" "" "$WT_DIR" "$attempt_ref"
 }
 
 assert_ready_conflict_resolver_in_flight_holds() {

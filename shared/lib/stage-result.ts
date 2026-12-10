@@ -38,7 +38,7 @@ import { acquireStateLockSync, releaseStateLock } from './state-lock.ts';
 import { readWorkflowState } from './workflow-state.ts';
 import { resolveBranchTask } from './pr-task-resolver.ts';
 import { archiveLateStageEvidence } from './task-evidence-archive.ts';
-import { readLatestStageLaunch } from './session-ownership.ts';
+import { readLatestStageLaunchForBinding } from './session-ownership.ts';
 
 // ────────────────────────────────────────────────────────────────
 // Types
@@ -1361,7 +1361,9 @@ export async function writeStageResult(
 /** Bind a running result only to the launch that still owns the stage. */
 export async function bindStageAttempt(featureDir: string, stage: StageName, attemptRef: TaskAttemptRef): Promise<boolean> {
   if (stage === 'ready') return false;
-  const launch = readLatestStageLaunch(featureDir, stage);
+  // This read establishes the identity before the result is bound; all later
+  // stage decisions select only the launch matching this immutable ref.
+  const launch = readLatestStageLaunchForBinding(featureDir, stage);
   const existing = await readStageResult({ featureDir, stage });
   if (!existing || existing.status !== 'running' || existing.attemptRef
       || launch?.attemptRef?.stage_attempt_id !== attemptRef.stage_attempt_id

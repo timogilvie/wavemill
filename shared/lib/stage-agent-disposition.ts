@@ -257,7 +257,9 @@ function exitFactBeatsRecord(exit: { at: string } | null, recordEpochSeconds: nu
  * launch happened outside the recorded path, or the stage has not run yet).
  */
 export function readStageAgentLaunch(stateDir: string, stage: StageAgentStage): StageAgentLaunch | null {
-  const row = readLatestStageLaunch(stateDir, stage);
+  const stageResultName = stage === 'ready-remediation' || stage === 'conflict-resolution' ? 'ready' : stage;
+  const boundAttemptRef = readStageResultSync(stateDir, stageResultName as StageName)?.attemptRef ?? null;
+  const row = readLatestStageLaunch(stateDir, stage, boundAttemptRef);
   if (!row) return null;
   return {
     sessionRef: row.sessionRef,
@@ -511,6 +513,8 @@ export function evaluateStageAgentDisposition(
 ): StageAgentDisposition {
   const launch = readStageAgentLaunch(opts.stateDir, opts.stage);
   const stageStatus = opts.stageResult?.status ?? null;
+  const stageResultName = opts.stage === 'ready-remediation' || opts.stage === 'conflict-resolution' ? 'ready' : opts.stage;
+  const boundAttemptRef = readStageResultSync(opts.stateDir, stageResultName as StageName)?.attemptRef ?? null;
   const hasCompletionArtifact = stageHasCompletionArtifact(opts.stateDir, opts.stage, opts.stageResult, opts.completionMarkerPath);
   const hasResultVerdict = stageHasResultVerdict(opts.stageResult);
   const launchHead = opts.launchHead ?? null;
@@ -526,6 +530,17 @@ export function evaluateStageAgentDisposition(
     progress: null,
   };
   const withoutProgress = decideStageAgentDisposition(input);
+  // A running result with no launch selected is not proof that the stage has
+  // no launch: it may be legacy/unbound or its matching ownership row may be
+  // missing. Hold the stage until it can be tied to the immutable attempt.
+  if (stageStatus === 'running' && !launch) {
+    return {
+      ...withoutProgress,
+      kind: 'in-flight',
+      reason: boundAttemptRef ? 'bound-launch-unavailable' : 'attempt-unbound',
+      evidenceConfidence: 'unknown',
+    };
+  }
   if (withoutProgress.reason !== 'progress-unavailable') return withoutProgress;
   try {
     const progress = opts.getProgress();
@@ -628,6 +643,8 @@ export function gatherStageTaskProgress(opts: GatherStageTaskProgressOptions): T
   // So those two sub-stages pass `launchAtOverride: null` when no ownership
   // row exists, leaving the stall clock with no anchor and `stalled: false`.
   const stageLaunch = readStageAgentLaunch(opts.stateDir, opts.stage);
+  const resultStageName = opts.stage === 'ready-remediation' || opts.stage === 'conflict-resolution' ? 'ready' : opts.stage;
+  const boundAttemptRef = readStageResultSync(opts.stateDir, resultStageName as StageName)?.attemptRef ?? null;
   const isReadySubStage = opts.stage === 'ready-remediation' || opts.stage === 'conflict-resolution';
   let launchAtOverride: string | null | undefined;
   if (stageLaunch?.launchedAt) {
@@ -662,6 +679,7 @@ export function gatherStageTaskProgress(opts: GatherStageTaskProgressOptions): T
     ...(launchAtOverride !== undefined ? { launchAtOverride } : {}),
     agentExitPhase: exitPhase,
     agentExitSince: exitSince,
+    boundAttemptRef,
     paneText: opts.paneText,
     panePid: opts.panePid,
     now: opts.now,

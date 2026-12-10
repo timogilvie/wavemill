@@ -347,6 +347,7 @@ describe('one launch identity (HOK-3447)', () => {
     model: 'm',
     launchedAt,
     attemptId: `${kind}@nohead#1`,
+    attemptRef: { task_id: 'HOK-1', run_id: 'run-1', stage_attempt_id: kind },
     ...extra,
   });
 
@@ -358,9 +359,9 @@ describe('one launch identity (HOK-3447)', () => {
       row('wm-coding-HOK-1', 'ready-remediation', '2026-11-16T10:05:00.000Z', { model: 'repair-1' }),
       row('wm-coding-HOK-1', 'ready-remediation', '2026-11-16T10:10:00.000Z', { model: 'repair-2' }),
     ];
-    assert.equal(latestStageLaunch(history, 'ready-remediation')?.model, 'repair-2');
-    assert.equal(latestStageLaunch(history, 'coding')?.model, 'initial');
-    assert.equal(latestStageLaunch(history, 'review'), null);
+    assert.equal(latestStageLaunch(history, 'ready-remediation', history[2]!.attemptRef!)?.model, 'repair-2');
+    assert.equal(latestStageLaunch(history, 'coding', history[0]!.attemptRef!)?.model, 'initial');
+    assert.equal(latestStageLaunch(history, 'review', history[0]!.attemptRef!), null);
   });
 
   // protects: interleaved stages picking the wrong launch, two launches in one
@@ -372,26 +373,38 @@ describe('one launch identity (HOK-3447)', () => {
       row('c', 'coding', '2026-11-16T10:01:00.000Z', { model: 'same-second-second-launch' }),
       row('d', 'helper:json-code-review', '2026-11-16T10:02:00.000Z'),
     ];
-    assert.equal(latestStageLaunch(history, 'planning')?.sessionRef, 'a');
-    assert.equal(latestStageLaunch(history, 'coding')?.model, 'same-second-second-launch');
-    assert.equal(latestStageLaunch(history, 'review'), null, 'a helper review call is not the review launch');
+    assert.equal(latestStageLaunch(history, 'planning', history[0]!.attemptRef!)?.sessionRef, 'a');
+    assert.equal(latestStageLaunch(history, 'coding', history[1]!.attemptRef!)?.model, 'same-second-second-launch');
+    assert.equal(latestStageLaunch(history, 'review', history[0]!.attemptRef!), null, 'a helper review call is not the review launch');
   });
 
   // protects: a native arm's stage being ignored by the one selector.
   it('latestStageLaunch classifies a native arm by its recorded stage', () => {
     const history = [row('arm', 'native-arm', '2026-11-16T10:00:00.000Z')];
-    assert.equal(latestStageLaunch(history, 'coding')?.sessionRef, 'arm');
-    assert.equal(latestStageLaunch(history, 'coding', { harnesses: ['claude-code', 'codex'] }), null);
+    assert.equal(latestStageLaunch(history, 'coding', history[0]!.attemptRef!)?.sessionRef, 'arm');
+    assert.equal(latestStageLaunch(history, 'coding', history[0]!.attemptRef!, { harnesses: ['claude-code', 'codex'] }), null);
+  });
+
+  it('filters foreign and unbound rows before choosing the bound stage attempt', () => {
+    const live = { task_id: 'HOK-1', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c217' };
+    const history = [
+      row('live', 'coding', '2026-11-16T10:00:00.000Z', { attemptRef: live }),
+      row('foreign', 'coding', '2026-11-16T10:05:00.000Z', { attemptRef: { ...live, task_id: 'AUTO-1' } }),
+      row('legacy', 'coding', '2026-11-16T10:06:00.000Z', { attemptRef: undefined }),
+    ];
+    assert.equal(latestStageLaunch(history, 'coding', live)?.sessionRef, 'live');
+    assert.equal(latestStageLaunch(history, 'coding', null), null);
   });
 
   // protects: the reader silently re-deduplicating a legacy file it shares with
   // the metering path.
   it('readLatestStageLaunch reads full on-disk history (legacy shared refs included)', () => {
     const dir = tempDir();
-    appendOwnershipRow(dir, { sessionRef: 'legacy', harness: 'native', kind: 'ready-remediation', model: 'one', launchedAt: '2026-11-16T10:00:00.000Z' });
-    appendOwnershipRow(dir, { sessionRef: 'legacy', harness: 'native', kind: 'ready-remediation', model: 'two', launchedAt: '2026-11-16T10:05:00.000Z' });
-    assert.equal(readLatestStageLaunch(dir, 'ready-remediation')?.model, 'two');
-    assert.equal(readLatestStageLaunch(tempDir(), 'ready-remediation'), null, 'empty history is null');
+    const bound = { task_id: 'HOK-1', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c217' };
+    appendOwnershipRow(dir, { sessionRef: 'legacy', harness: 'native', kind: 'ready-remediation', model: 'one', launchedAt: '2026-11-16T10:00:00.000Z', attemptRef: bound });
+    appendOwnershipRow(dir, { sessionRef: 'legacy', harness: 'native', kind: 'ready-remediation', model: 'two', launchedAt: '2026-11-16T10:05:00.000Z', attemptRef: bound });
+    assert.equal(readLatestStageLaunch(dir, 'ready-remediation', bound)?.model, 'two');
+    assert.equal(readLatestStageLaunch(tempDir(), 'ready-remediation', bound), null, 'empty history is null');
   });
 
   // protects: legacy shared sessions being double-charged (REQ-F4).
@@ -415,10 +428,9 @@ describe('one launch identity (HOK-3447)', () => {
     const fixture = join(dirname(fileURLToPath(import.meta.url)), '../../tests/fixtures/incident-replay/real/hok3325-ready-stall/ownership.jsonl');
     const { rows } = readLaunchHistory([fixture]);
     assert.equal(rows.length, 3, 'all three launches survive');
-    const repair = latestStageLaunch(rows, 'ready-remediation');
-    assert.equal(repair?.attemptId, 'ready-remediation@nohead#1794303600');
-    assert.equal(repair?.launchedAt, '2026-11-10T09:40:00.000Z');
-    assert.equal(latestStageLaunch(rows, 'coding')?.kind, 'native-arm');
+    const repair = latestStageLaunch(rows, 'ready-remediation', rows[2]!.attemptRef ?? null);
+    assert.equal(repair, null, 'legacy rows without a bound attempt remain evidence, never a decision');
+    assert.equal(latestStageLaunch(rows, 'coding', null), null);
     assert.deepEqual(getSdkMeteringProjection(rows).map((entry) => entry.attemptId), ['native-arm@nohead#1794301200'],
       'the legacy shared session is billed once, at its earliest launch');
   });

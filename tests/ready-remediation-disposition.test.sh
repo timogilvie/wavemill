@@ -93,17 +93,23 @@ new_task() {
 }
 
 write_ready_result() {
-  local state="$1" status="$2" artifacts="$3"
-  jq -cn --arg status "$status" --arg started "$(iso_ago 3600)" --argjson artifacts "$artifacts" \
-    '{stage:"ready", status:$status, startedAt:$started, finishedAt:null, agent:"claude", model:"m", notes:null, artifacts:$artifacts}' \
+  local state="$1" status="$2" artifacts="$3" attempt_ref="${4:-null}"
+  jq -cn --arg status "$status" --arg started "$(iso_ago 3600)" --argjson artifacts "$artifacts" --argjson attemptRef "$attempt_ref" \
+    '{stage:"ready", status:$status, startedAt:$started, finishedAt:null, agent:"claude", model:"m", notes:null, artifacts:$artifacts} + (if $attemptRef == null then {} else {attemptRef:$attemptRef} end)' \
     > "$state/.ready-result.json"
 }
 
 write_ownership_row() {
-  local state="$1" kind="$2" ago="$3"
-  jq -cn --arg kind "$kind" --arg at "$(iso_ago "$ago")" \
-    '{schemaVersion:1, type:"launch", sessionRef:("s-" + $kind), harness:"claude-code", kind:$kind, model:"m", launchedAt:$at, attemptId:($kind + "@nohead#0")}' \
+  local state="$1" kind="$2" ago="$3" attempt_ref="${4:-null}"
+  jq -cn --arg kind "$kind" --arg at "$(iso_ago "$ago")" --argjson attemptRef "$attempt_ref" \
+    '{schemaVersion:1, type:"launch", sessionRef:("s-" + $kind), harness:"claude-code", kind:$kind, model:"m", launchedAt:$at, attemptId:($kind + "@nohead#0")} + (if $attemptRef == null then {} else {attemptRef:$attemptRef} end)' \
     >> "$state/.session-ownership.jsonl"
+}
+
+new_attempt_ref() {
+  local issue="$1" state="$2" run_id="019b4a65-7b3a-7e28-b671-47f6f431c216" stage_attempt_id
+  stage_attempt_id="$(node -e 'process.stdout.write(require("node:crypto").randomUUID())')"
+  jq -cn --arg task "$issue" --arg run "$run_id" --arg stage "$stage_attempt_id" '{task_id:$task,run_id:$run,stage_attempt_id:$stage}'
 }
 
 # The agent's own record, as shared/hooks/claude-status-hook.sh writes it.
@@ -126,9 +132,11 @@ for (( i = 0; i < case_count; i++ )); do
   read -r wt state head < <(new_task "$dir" "$issue")
 
   remediation="$(jq -r '.launch.remediation // empty' <<< "$row")"
+  attempt_ref="null"
+  if [[ -n "$remediation" ]]; then attempt_ref="$(new_attempt_ref "$issue" "$state")"; fi
   artifacts='{"type":"ready","verdict":"fail","prNumber":1720}'
   [[ "$remediation" == "conflict" ]] && artifacts='{"type":"ready","verdict":"pending","prNumber":1720,"mergeConflict":"CONFLICTED"}'
-  write_ready_result "$state" "$(jq -r '.readyStatus' <<< "$row")" "$artifacts"
+  write_ready_result "$state" "$(jq -r '.readyStatus' <<< "$row")" "$artifacts" "$attempt_ref"
 
   if [[ -n "$remediation" ]]; then
     launch_head="$head"
@@ -137,10 +145,10 @@ for (( i = 0; i < case_count; i++ )); do
       marker_write "$state/.conflict-remediation.json" --kind conflict-remediation --head "$launch_head" \
         --expires-on "head,remote,operator-event" \
         --detail-json "$(jq -cn --arg h "$launch_head" '{head:$h, base:"main", launchHead:$h, prNumber:1720}')"
-      write_ownership_row "$state" conflict-resolution "$(jq -r '.launch.launchedAgoSec' <<< "$row")"
+      write_ownership_row "$state" conflict-resolution "$(jq -r '.launch.launchedAgoSec' <<< "$row")" "$attempt_ref"
     else
       bounded_retry_increment "$state" "ready-remediation" "$launch_head" >/dev/null
-      write_ownership_row "$state" ready-remediation "$(jq -r '.launch.launchedAgoSec' <<< "$row")"
+      write_ownership_row "$state" ready-remediation "$(jq -r '.launch.launchedAgoSec' <<< "$row")" "$attempt_ref"
     fi
   fi
   if [[ "$(jq -r '.agentRecord != null' <<< "$row")" == "true" ]]; then
@@ -161,12 +169,14 @@ replay_case() {
   local label="$1" agent_state="$2" agent_event="$3" expected="$4" issue="$5"
   local dir="$TEST_TMP/replay-$issue" wt state head
   read -r wt state head < <(new_task "$dir" "$issue")
+  local attempt_ref
+  attempt_ref="$(new_attempt_ref "$issue" "$state")"
   # The record _launch_ready_remediation_attempt wrote: running, verdict fail.
   write_ready_result "$state" running "$(jq -cn --arg h "$head" \
     '{type:"ready", verdict:"fail", checksRun:28, checksPassed:27, mergeConflict:"MERGEABLE", prNumber:1720,
-      remediationAttempts:1, remediationLaunchHead:$h, remediationFailures:["unit-tests"]}')"
+      remediationAttempts:1, remediationLaunchHead:$h, remediationFailures:["unit-tests"]}')" "$attempt_ref"
   bounded_retry_increment "$state" "ready-remediation" "$head" >/dev/null
-  write_ownership_row "$state" ready-remediation 1500
+  write_ownership_row "$state" ready-remediation 1500 "$attempt_ref"
   write_agent_hook "$issue" "$agent_state" "$agent_event" 420
   check_eq "$label" "$(ready_remediation_disposition "$issue" "$state" "$wt" "$head")" "$expected"
   [[ ! -e "$state/.ready-tend-handoff.json" ]] || fail "$label: replay must start with no handoff"
