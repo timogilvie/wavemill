@@ -1913,7 +1913,16 @@ agent_verify_launch() {
 
 CODEX_PROMPT_FILE="$PROMPT_RENDER_DIR/interactive-codex-prompt.txt"
 printf 'planning prompt\n' > "$CODEX_PROMPT_FILE"
-WAVEMILL_CODEX_NO_DAEMON=1 agent_launch_interactive "wavemill-test" "planning" "$CODEX_PROMPT_FILE" "codex" "gpt-6.1-terra"
+# The interactive launcher now derives task paths from registered task state.
+# Give this adapter guard a minimal registered worktree instead of relying on
+# ambient feature-path environment variables.
+INTERACTIVE_WORKTREE="$PROMPT_RENDER_DIR/worktree"
+mkdir -p "$INTERACTIVE_WORKTREE/features/test-slug"
+git -C "$INTERACTIVE_WORKTREE" init -q
+STATE_FILE="$PROMPT_RENDER_DIR/workflow-state.json"
+jq -n --arg worktree "$INTERACTIVE_WORKTREE" \
+  '{tasks:{"wavemill-test":{worktree:$worktree,slug:"test-slug"}}}' > "$STATE_FILE"
+WAVEMILL_CODEX_NO_DAEMON=1 agent_launch_interactive "wavemill-test" "planning" "$CODEX_PROMPT_FILE" "codex" "gpt-6.1-terra" "" "" "wavemill-test"
 
 CODEX_LAUNCHER_PATH=""
 for captured in "${TMUX_CAPTURE[@]}"; do
