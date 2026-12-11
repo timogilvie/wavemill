@@ -1920,8 +1920,9 @@ INTERACTIVE_WORKTREE="$PROMPT_RENDER_DIR/worktree"
 mkdir -p "$INTERACTIVE_WORKTREE/features/test-slug"
 git -C "$INTERACTIVE_WORKTREE" init -q
 STATE_FILE="$PROMPT_RENDER_DIR/workflow-state.json"
-jq -n --arg worktree "$INTERACTIVE_WORKTREE" \
-  '{tasks:{"wavemill-test":{worktree:$worktree,slug:"test-slug"}}}' > "$STATE_FILE"
+source "$REPO_DIR/tests/lib/state-fixtures.sh"
+fixture_workflow_state "$STATE_FILE" wavemill-test \
+  worktree="$INTERACTIVE_WORKTREE" slug=test-slug
 WAVEMILL_CODEX_NO_DAEMON=1 agent_launch_interactive "wavemill-test" "planning" "$CODEX_PROMPT_FILE" "codex" "gpt-6.1-terra" "" "" "wavemill-test"
 
 CODEX_LAUNCHER_PATH=""
