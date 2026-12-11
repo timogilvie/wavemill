@@ -80,14 +80,14 @@ function makeTruth(overrides: Partial<GitHubPRTruth> = {}): GitHubPRTruth {
 // The in-flight conflict resolver record the monitor writes through
 // marker_write after a resolver launches (HOK-3273).
 const CONFLICT_REMEDIATION_MARKER = '.conflict-remediation.json';
-function writeConflictRemediationMarker(featureDir: string, head = 'head-1', prNumber = 2268): void {
+function writeConflictRemediationMarker(featureDir: string, head = 'head-1', prNumber = 2268, attemptRef?: { task_id: string; run_id: string; stage_attempt_id: string }): void {
   writeFileSync(path.join(featureDir, CONFLICT_REMEDIATION_MARKER), JSON.stringify({
     schemaVersion: 1,
     kind: 'conflict-remediation',
     headSha: head,
     writtenAt: '2026-05-05T11:55:00Z',
     reason: `Conflict remediation in flight for PR #${prNumber}`,
-    detail: { head, base: 'main', launchHead: head, prNumber },
+    detail: { head, base: 'main', launchHead: head, prNumber, ...(attemptRef ? { attemptRef } : {}) },
     condition: { head, expiresOn: ['head', 'remote', 'operator-event'], operatorEventSeq: 0 },
   }, null, 2));
 }
@@ -802,7 +802,8 @@ test('tick auto-recovers stale local state for clean green PRs', async () => {
 
 test('tick completes disconnected resolved conflict remediation', async () => {
   const { repoDir, stateDir, stateFile, featureDir } = setupReadyTask('HOK-2268', 2268);
-  writeConflictRemediationMarker(featureDir);
+  const attemptRef = { task_id: 'HOK-2268', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c217' };
+  writeConflictRemediationMarker(featureDir, 'head-1', 2268, attemptRef);
   writeFileSync(path.join(featureDir, '.needs-attention'), 'stale conflict detail\n');
   writeFileSync(path.join(featureDir, '.ready-result.json'), JSON.stringify({
     stage: 'ready',
@@ -815,13 +816,14 @@ test('tick completes disconnected resolved conflict remediation', async () => {
     artifacts: {
       type: 'ready',
       verdict: 'pending',
+      remediationAttemptRef: attemptRef,
       prNumber: 2268,
       mergeConflict: 'CONFLICTED',
       launchHead: 'head-1',
     },
   }, null, 2));
   // The resolver launch records its ownership row before the child starts (HOK-3328).
-  appendOwnershipRow(featureDir, { sessionRef: 'resolver-HOK-2268', harness: 'codex', kind: 'conflict-resolution', model: 'gpt-5.5', launchedAt: '2026-05-05T11:55:00.000Z' });
+  appendOwnershipRow(featureDir, { sessionRef: 'resolver-HOK-2268', harness: 'codex', kind: 'conflict-resolution', model: 'gpt-5.5', attemptRef, launchedAt: '2026-05-05T11:55:00.000Z' });
   let resumed = false;
 
   try {
@@ -1286,6 +1288,7 @@ test('tick retries transient CI failures without launching remediation and then 
 });
 
 function seedSameHeadRemediation(featureDir: string, stateDir: string, issueId: string, prNumber: number, head: string): void {
+  const attemptRef = { task_id: issueId, run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c217' };
   writeFileSync(path.join(featureDir, '.ready-result.json'), JSON.stringify({
     stage: 'ready',
     status: 'running',
@@ -1294,12 +1297,12 @@ function seedSameHeadRemediation(featureDir: string, stateDir: string, issueId: 
     agent: 'codex',
     model: 'gpt-5.5',
     notes: null,
-    artifacts: { type: 'ready', verdict: 'fail', prNumber, remediationAttempts: 1, remediationLaunchHead: head },
+    artifacts: { type: 'ready', verdict: 'fail', prNumber, remediationAttempts: 1, remediationLaunchHead: head, remediationAttemptRef: attemptRef },
   }, null, 2));
   // The bucket head is the launch identity (HOK-2924); the JSON mirror is not read.
   createStateDirRetry('ready-remediation', { maxAttempts: 3 }).increment(featureDir, head);
   // Every launch records its ownership row before the child starts (HOK-3328).
-  appendOwnershipRow(featureDir, { sessionRef: `fix-${issueId}`, harness: 'codex', kind: 'ready-remediation', model: 'gpt-5.5', launchedAt: '2026-05-05T11:55:00.000Z' });
+  appendOwnershipRow(featureDir, { sessionRef: `fix-${issueId}`, harness: 'codex', kind: 'ready-remediation', model: 'gpt-5.5', attemptRef, launchedAt: '2026-05-05T11:55:00.000Z' });
   writeFileSync(path.join(stateDir, 'ready-watchdog-state.json'), JSON.stringify({
     updatedAt: '2030-05-05T12:00:00.000Z',
     // allow-task-literal: ready-watchdog-state.json records, not workflow-state task rows
@@ -1467,6 +1470,7 @@ test('tick hands a settled same-head remediation back to the bounded launch path
 
 test('tick waits for a fresh verification artifact after remediation push when protocol is present', async () => {
   const { repoDir, stateFile, featureDir } = setupReadyTask('HOK-2604', 2604);
+  const attemptRef = { task_id: 'HOK-2604', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c217' };
   writeFileSync(path.join(featureDir, '.ready-result.json'), JSON.stringify({
     stage: 'ready',
     status: 'running',
@@ -1475,10 +1479,10 @@ test('tick waits for a fresh verification artifact after remediation push when p
     agent: 'codex',
     model: 'gpt-5.5',
     notes: null,
-    artifacts: { type: 'ready', verdict: 'fail', prNumber: 2604, remediationAttempts: 1, remediationLaunchHead: 'aaaa0001' },
+    artifacts: { type: 'ready', verdict: 'fail', prNumber: 2604, remediationAttempts: 1, remediationLaunchHead: 'aaaa0001', remediationAttemptRef: attemptRef },
   }, null, 2));
   createStateDirRetry('ready-remediation', { maxAttempts: 3 }).increment(featureDir, 'aaaa0001');
-  appendOwnershipRow(featureDir, { sessionRef: 'fix-HOK-2604', harness: 'codex', kind: 'ready-remediation', model: 'gpt-5.5', launchedAt: '2030-05-05T12:00:00.000Z' });
+  appendOwnershipRow(featureDir, { sessionRef: 'fix-HOK-2604', harness: 'codex', kind: 'ready-remediation', model: 'gpt-5.5', attemptRef, launchedAt: '2030-05-05T12:00:00.000Z' });
   writeFileSync(path.join(featureDir, '.verification-artifact-aaaa0001.json'), JSON.stringify({
     headSha: 'aaaa0001',
     timestamp: '2030-05-05T11:59:00.000Z',

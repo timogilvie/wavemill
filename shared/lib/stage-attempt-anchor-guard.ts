@@ -18,7 +18,7 @@ export const STAGE_ATTEMPT_ANCHOR_GUARD: GuardSpec = {
   structuralChecks: [{
     name: 'direct-stage-evidence-read',
     description: 'stage decisions must use the attempt-filtered ownership and exit readers',
-    paths: ['shared/lib/stage-agent-disposition.ts', 'shared/lib/task-progress.ts', 'tools/stage-result-cli.ts'],
+    paths: ['shared/lib/stage-agent-disposition.ts', 'shared/lib/task-progress.ts', 'tools/stage-result-cli.ts'], // install-paths: allow guard inspection targets
     find(sourceText) {
       const code = sourceText.replace(/^\s*(?:\/\/|\/\*|\*)[^\n]*$/gm, '');
       const findings: Array<{ line: number; detail: string }> = [];
