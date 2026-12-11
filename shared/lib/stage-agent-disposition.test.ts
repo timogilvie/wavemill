@@ -32,6 +32,13 @@ function stateDir(): string {
   return mkdtempSync(join(os.tmpdir(), 'stage-agent-disposition-'));
 }
 
+function writeBoundStageResult(dir: string, stage: 'planning' | 'coding' | 'review' | 'ready', attemptRef: { task_id: string; run_id: string; stage_attempt_id: string }, startedAt = LAUNCH_ISO): void {
+  writeFileSync(join(dir, `.${stage}-result.json`), JSON.stringify({
+    schemaVersion: '1.0', stage, status: 'running', agent: 'codex', model: 'test', startedAt, attemptRef,
+    ...(stage === 'ready' ? { artifacts: { type: 'ready' } } : {}),
+  }));
+}
+
 /**
  * A real git worktree with one commit at `commitIso` — exercises
  * `readLatestCommitAt` for real, unlike a bare `mkdtempSync` directory (where
@@ -532,10 +539,12 @@ test('HOK-3277: approval-needed → in-flight waitingOn.approval', () => {
 test('readStageAgentLaunch: picks newest launch row for the stage (review only)', () => {
   const dir = stateDir();
   try {
+    const bound = { task_id: 'HOK-TEST', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c217' };
     appendOwnershipRow(dir, { sessionRef: 'old', harness: 'claude-code', kind: 'review', model: 'm', launchedAt: '2026-11-02T08:00:00.000Z' });
-    appendOwnershipRow(dir, { sessionRef: 'new', harness: 'codex', kind: 'review', model: 'm', launchedAt: '2026-11-02T09:00:00.000Z' });
+    appendOwnershipRow(dir, { sessionRef: 'new', harness: 'codex', kind: 'review', model: 'm', launchedAt: '2026-11-02T09:00:00.000Z', attemptRef: bound });
     appendOwnershipRow(dir, { sessionRef: 'coding', harness: 'claude-code', kind: 'coding', model: 'm', launchedAt: '2026-11-02T09:30:00.000Z' });
-    const launch = readStageAgentLaunch(dir, 'review');
+    writeBoundStageResult(dir, 'review', bound);
+    const launch = readStageAgentLaunch(dir, 'review', bound);
     assert.ok(launch);
     assert.equal(launch!.sessionRef, 'new');
     assert.equal(launch!.harness, 'codex');
@@ -549,7 +558,7 @@ test('readStageAgentLaunch: picks newest launch row for the stage (review only)'
 test('readStageAgentLaunch: returns null when no row matches', () => {
   const dir = stateDir();
   try {
-    assert.equal(readStageAgentLaunch(dir, 'review'), null);
+    assert.equal(readStageAgentLaunch(dir, 'review', null), null);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -561,9 +570,11 @@ test('readStageAgentLaunch: returns null when no row matches', () => {
 test('readStageAgentLaunch: a repair sharing a sessionRef is still the newest launch', () => {
   const dir = stateDir();
   try {
+    const bound = { task_id: 'HOK-1', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c218' };
     appendOwnershipRow(dir, { sessionRef: 'wm-coding-HOK-1', harness: 'native', kind: 'native-arm', stage: 'coding', model: 'm', launchedAt: '2026-11-16T10:00:00.000Z' });
-    appendOwnershipRow(dir, { sessionRef: 'wm-coding-HOK-1', harness: 'native', kind: 'ready-remediation', model: 'm', launchedAt: '2026-11-16T10:10:00.000Z' });
-    const launch = readStageAgentLaunch(dir, 'ready-remediation');
+    appendOwnershipRow(dir, { sessionRef: 'wm-coding-HOK-1', harness: 'native', kind: 'ready-remediation', model: 'm', launchedAt: '2026-11-16T10:10:00.000Z', attemptRef: bound });
+    writeBoundStageResult(dir, 'ready', bound);
+    const launch = readStageAgentLaunch(dir, 'ready-remediation', bound);
     assert.ok(launch);
     assert.equal(launch!.sessionRef, 'wm-coding-HOK-1');
     assert.equal(launch!.launchedAt, '2026-11-16T10:10:00.000Z');
@@ -588,6 +599,7 @@ test('HOK-3422: gatherStageTaskProgress — per-tick stage-result rewrite withou
     // Launch happened 45 minutes before "now".
     const launchIso = '2026-11-05T12:00:00.000Z';
     const now = new Date('2026-11-05T12:45:00.000Z');
+    const bound = { task_id: 'HOK-TEST-3422', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c219' };
     appendOwnershipRow(dir, {
       sessionRef: 'remediation-sess',
       harness: 'claude-code',
@@ -595,13 +607,16 @@ test('HOK-3422: gatherStageTaskProgress — per-tick stage-result rewrite withou
       model: 'claude-sonnet-5',
       launchedAt: launchIso,
       cwd: '/tmp/nonexistent-cwd',
+      attemptRef: bound,
     });
+    writeBoundStageResult(dir, 'ready', bound, launchIso);
     const progress = gatherStageTaskProgress({
       issue: 'HOK-TEST-3422',
       session: 'wavemill',
       worktree: dir,
       stateDir: dir,
       stage: 'ready-remediation',
+      boundAttemptRef: bound,
       // Stage result status is 'running'. Its finishedAt is pushed forward
       // on every tick by the controller's CI refresh — exactly the incident.
       stageResult: {
@@ -636,6 +651,7 @@ test('HOK-3422: gatherStageTaskProgress — no launch row + no agent evidence �
       stateDir: dir,
       stage: 'ready-remediation',
       stageResult: null,
+      boundAttemptRef: null,
       now,
     });
     assert.equal(progress.stalled, false,
@@ -663,6 +679,7 @@ test('HOK-3422: gatherStageTaskProgress — stale coding-phase commit in the rea
       stateDir: dir,
       stage: 'ready-remediation',
       stageResult: null,
+      boundAttemptRef: null,
       now,
     });
     assert.equal(progress.lastProgressAt, null,
@@ -686,6 +703,7 @@ test('HOK-3426: gatherStageTaskProgress scopes the exit fact to the stage and at
   try {
     const launchIso = '2026-11-05T12:03:00.000Z';
     const now = new Date('2026-11-05T12:03:21.000Z');
+    const bound = { task_id: 'HOK-TEST-3426', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c220' };
     appendOwnershipRow(dir, {
       sessionRef: 'review-sess',
       harness: 'claude-code',
@@ -693,7 +711,9 @@ test('HOK-3426: gatherStageTaskProgress scopes the exit fact to the stage and at
       model: 'claude-sonnet-5',
       launchedAt: launchIso,
       cwd: '/tmp/nonexistent-cwd',
+      attemptRef: bound,
     });
+    writeBoundStageResult(dir, 'review', bound, launchIso);
     // The coding pane was quarantined one minute BEFORE the review launch.
     const codingTs = Math.floor(Date.parse('2026-11-05T12:02:00.000Z') / 1000);
     writeFileSync(join(dir, '.terminal-history.jsonl'), JSON.stringify({
@@ -714,7 +734,7 @@ test('HOK-3426: gatherStageTaskProgress scopes the exit fact to the stage and at
 
     const live = gatherStageTaskProgress({
       issue: 'HOK-TEST-3426', session: 'wavemill', worktree: dir, stateDir: dir,
-      stage: 'review', stageResult: null, now,
+      stage: 'review', stageResult: null, boundAttemptRef: bound, now,
       task: { windowId: '@review-live' } as never,
     });
     assert.equal(live.agentExited, null,
@@ -734,7 +754,7 @@ test('HOK-3426: gatherStageTaskProgress scopes the exit fact to the stage and at
     });
     const dead = gatherStageTaskProgress({
       issue: 'HOK-TEST-3426', session: 'wavemill', worktree: dir, stateDir: dir,
-      stage: 'review', stageResult: null, now,
+      stage: 'review', stageResult: null, boundAttemptRef: bound, now,
       task: { windowId: '@review-dead' } as never,
     });
     assert.equal(dead.agentExited?.source, 'terminal-backend');
@@ -752,7 +772,7 @@ test('HOK-3426: gatherStageTaskProgress scopes the exit fact to the stage and at
     });
     const missing = gatherStageTaskProgress({
       issue: 'HOK-TEST-3426', session: 'wavemill', worktree: dir, stateDir: dir,
-      stage: 'review', stageResult: null, now,
+      stage: 'review', stageResult: null, boundAttemptRef: bound, now,
       task: { windowId: '@review-gone' } as never,
     });
     assert.equal(missing.agentExited?.source, 'terminal-backend',
@@ -766,10 +786,38 @@ test('HOK-3426: gatherStageTaskProgress scopes the exit fact to the stage and at
 // protects: an agent that writes its completion marker and exits while the
 // (slow) progress gather is running being read as "exited with no result" and
 // relaunched over finished work — the agent-idle-background-job CI failure.
+test('running stages without a bound launch stay held instead of being treated as no-launch', () => {
+  const dir = stateDir();
+  try {
+    const live = { task_id: 'HOK-TEST', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c221' };
+    const foreign = { ...live, task_id: 'AUTO-1', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c218', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c219' };
+    appendOwnershipRow(dir, { sessionRef: 'foreign', harness: 'codex', kind: 'coding', model: 'm', launchedAt: LAUNCH_ISO, attemptRef: foreign });
+    writeFileSync(join(dir, '.coding-result.json'), JSON.stringify({
+      stage: 'coding', status: 'running', startedAt: LAUNCH_ISO, finishedAt: null, agent: 'codex', model: 'm', notes: '',
+    }));
+    const noBoundAttempt = evaluateStageAgentDisposition({
+      stateDir: dir, stage: 'coding', stageResult: { status: 'running', startedAt: LAUNCH_ISO, artifacts: {} },
+      currentHead: CURRENT, launchHead: CURRENT, boundAttemptRef: null, getProgress: () => { throw new Error('must not gather unanchored evidence'); },
+    });
+    assert.equal(noBoundAttempt.kind, 'in-flight');
+    assert.equal(noBoundAttempt.reason, 'attempt-unbound');
+
+    writeBoundStageResult(dir, 'coding', live);
+    const missingBoundLaunch = evaluateStageAgentDisposition({
+      stateDir: dir, stage: 'coding', stageResult: { status: 'running', startedAt: LAUNCH_ISO, artifacts: {} },
+      currentHead: CURRENT, launchHead: CURRENT, boundAttemptRef: live, getProgress: () => { throw new Error('must not gather without the bound launch'); },
+    });
+    assert.equal(missingBoundLaunch.kind, 'in-flight');
+    assert.equal(missingBoundLaunch.reason, 'bound-launch-unavailable');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('evaluateStageAgentDisposition judges the exit against a completion marker read after the gather', () => {
   const dir = stateDir();
   try {
-    appendOwnershipRow(dir, { sessionRef: 'coding-sess', harness: 'claude-code', kind: 'coding', model: 'm', launchedAt: LAUNCH_ISO });
+    const bound = { task_id: 'HOK-TEST', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c221' };
+    appendOwnershipRow(dir, { sessionRef: 'coding-sess', harness: 'claude-code', kind: 'coding', model: 'm', launchedAt: LAUNCH_ISO, attemptRef: bound });
+    writeBoundStageResult(dir, 'coding', bound);
     const marker = join(dir, '.coding-complete');
     const exitedProgress: StageAgentProgress = {
       ...baseInput().progress!,
@@ -783,6 +831,7 @@ test('evaluateStageAgentDisposition judges the exit against a completion marker 
       stageResult: { status: 'running', startedAt: LAUNCH_ISO, artifacts: {} },
       currentHead: CURRENT,
       launchHead: CURRENT,
+      boundAttemptRef: bound,
       completionMarkerPath: marker,
       getProgress: () => {
         writeFileSync(marker, '{}');
@@ -801,6 +850,7 @@ test('evaluateStageAgentDisposition judges the exit against a completion marker 
       stageResult: { status: 'running', startedAt: LAUNCH_ISO, artifacts: {} },
       currentHead: CURRENT,
       launchHead: CURRENT,
+      boundAttemptRef: bound,
       completionMarkerPath: marker,
       getProgress: () => exitedProgress,
     });
@@ -816,10 +866,15 @@ test('evaluateStageAgentDisposition judges the exit against a completion marker 
 test('rechecks validated review JSON after progress gathering before judging agent exit', () => {
   const dir = stateDir();
   try {
-    appendOwnershipRow(dir, { sessionRef: 'review-sess', harness: 'claude-code', kind: 'review', model: 'm', launchedAt: replay.reviewCompletionRace.startedAt });
+    const bound = { task_id: 'HOK-TEST', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c222' };
+    appendOwnershipRow(dir, { sessionRef: 'review-sess', harness: 'claude-code', kind: 'review', model: 'm', launchedAt: replay.reviewCompletionRace.startedAt, attemptRef: bound });
+    writeBoundStageResult(dir, 'review', bound, replay.reviewCompletionRace.startedAt);
+    assert.ok(readStageAgentLaunch(dir, 'review', bound), 'the fixture has a schema-valid bound launch');
     for (const valid of [true, false]) {
+      writeBoundStageResult(dir, 'review', bound, replay.reviewCompletionRace.startedAt);
       const disposition = evaluateStageAgentDisposition({
         stateDir: dir, stage: 'review', currentHead: CURRENT, launchHead: CURRENT,
+        boundAttemptRef: bound,
         stageResult: { status: 'running', startedAt: replay.reviewCompletionRace.startedAt, artifacts: {} },
         getProgress: () => {
           writeFileSync(join(dir, '.review-result.json'), JSON.stringify(valid ? {

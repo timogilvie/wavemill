@@ -1,0 +1,17 @@
+{
+  "incident": "HOK-3517",
+  "stage": "coding",
+  "boundAttemptRef": {
+    "task_id": "HOK-3605",
+    "run_id": "019b4a65-7b3a-7e28-b671-47f6f431c216",
+    "stage_attempt_id": "019b4a65-7b3a-7e28-b671-47f6f431c217"
+  },
+  "ownershipRows": [
+    { "sessionRef": "live-coder", "harness": "codex", "kind": "coding", "stage": "coding", "model": "codex", "launchedAt": "2026-12-03T21:25:25.000Z", "attemptId": "coding@live#1", "attemptRef": { "task_id": "HOK-3605", "run_id": "019b4a65-7b3a-7e28-b671-47f6f431c216", "stage_attempt_id": "019b4a65-7b3a-7e28-b671-47f6f431c217" } },
+    { "sessionRef": "stub-auto-1", "harness": "codex", "kind": "coding", "stage": "coding", "model": "deepseek", "launchedAt": "2026-12-03T21:37:11.000Z", "attemptId": "coding@stray1#1" },
+    { "sessionRef": "stub-auto-2", "harness": "codex", "kind": "coding", "stage": "coding", "model": "deepseek", "launchedAt": "2026-12-03T21:37:36.000Z", "attemptId": "coding@stray2#1" }
+  ],
+  "terminalRows": [
+    { "archivedAt": "2026-12-03T21:37:36Z", "reason": "agent-exit", "payload": { "state": "error", "event": "agent_exit", "writer": "launcher", "kind": "agent-exit", "phase": "coding", "timestamp": 1796333856, "exitCode": 1 } }
+  ]
+}

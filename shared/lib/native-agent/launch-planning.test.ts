@@ -16,6 +16,8 @@ import {
 } from './planning-approval.ts';
 import type { ToolDescriptor } from './tools/types.ts';
 import type { ReadyNativeProviderEntry } from './providers.ts';
+import { buildWorkflowState } from '../../../tests/lib/task-builder.ts';
+import { writeStageResult } from '../stage-result.ts';
 
 let apiSeq = 0;
 function uniqueApi(label: string): string {
@@ -45,6 +47,21 @@ function setupWorktree(): { wtDir: string; featureDir: string; packetPath: strin
   execFileSync('git', ['-C', wtDir, 'commit', '-m', 'fixture'], { stdio: 'pipe' });
 
   return { wtDir, featureDir, packetPath, sourcePath };
+}
+
+function seedSdkRun(wtDir: string, issue: string): void {
+  const stateDir = join(wtDir, '.wavemill');
+  mkdirSync(stateDir, { recursive: true });
+  writeFileSync(join(stateDir, 'workflow-state.json'), JSON.stringify(buildWorkflowState({
+    [issue]: { slug: 'demo', worktree: wtDir, sdkRunId: '019b4a65-7b3a-7e28-b671-47f6f431c216' },
+  })));
+}
+
+async function seedRunningPlanning(featureDir: string): Promise<void> {
+  await writeStageResult(featureDir, {
+    stage: 'planning', status: 'running', startedAt: new Date().toISOString(), finishedAt: null,
+    agent: 'native', model: 'scripted', notes: 'test launch', artifacts: {},
+  });
 }
 
 function cleanup(path: string): void {
@@ -1396,6 +1413,8 @@ describe('native planning terminal synthesis (HOK-3465)', () => {
   for (const boundary of ['turn', 'tool'] as const) {
     it(`synthesizes from gathered evidence at the ${boundary} boundary`, async () => {
       const { wtDir, featureDir } = setupWorktree();
+      seedSdkRun(wtDir, 'HOK-3465');
+      await seedRunningPlanning(featureDir);
       const api = uniqueApi(`synthesis-${boundary}`);
       const requests: ScriptedProviderContext[] = [];
       writeNativeConfig(wtDir, { nativeAgent: { planning: {
@@ -1448,6 +1467,8 @@ describe('native planning terminal synthesis (HOK-3465)', () => {
 
   it('rejects an invalid synthesized artifact without approving it', async () => {
     const { wtDir, featureDir } = setupWorktree();
+    seedSdkRun(wtDir, 'HOK-3465');
+    await seedRunningPlanning(featureDir);
     const api = uniqueApi('invalid-synthesis');
     writeNativeConfig(wtDir, { nativeAgent: { planning: { maxTurns: 2 } } });
     let calls = 0;
@@ -1469,6 +1490,8 @@ describe('native planning terminal synthesis (HOK-3465)', () => {
 describe('native planning failure evidence (HOK-3498)', () => {
   it('records direct provider-response evidence when the final artifact fails validation', async () => {
     const { wtDir, featureDir } = setupWorktree();
+    seedSdkRun(wtDir, 'HOK-3498');
+    await seedRunningPlanning(featureDir);
     const api = uniqueApi('validation-failure');
     // A complete-looking plan with no Release Readiness block: the exact
     // shape class of HOK-3406's `missing_release_readiness_*` rejection.

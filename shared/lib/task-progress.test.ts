@@ -725,14 +725,16 @@ test('gather: controller-termination is agentExited only for its own phase and a
     mkdirSync(featureDir, { recursive: true });
     const codingTs = Math.floor(Date.parse('2026-11-05T12:01:00Z') / 1000);
     const reviewTs = Math.floor(Date.parse('2026-11-05T12:10:00Z') / 1000);
+    const codingRef = { task_id: 'TEST-3426', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c220' };
+    const reviewRef = { ...codingRef, stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c221' };
     const lines = [
       {
         archivedAt: '2026-11-05T12:01:00Z', reason: 'completed-coding-pane-quarantine', session: 'sess', issue: 'TEST-3426',
-        payload: { state: 'idle', event: 'controller_termination', writer: 'controller', kind: 'controller-termination', reason: 'completed-coding-pane-quarantine', phase: 'coding', timestamp: codingTs },
+        payload: { state: 'idle', event: 'controller_termination', writer: 'controller', kind: 'controller-termination', reason: 'completed-coding-pane-quarantine', phase: 'coding', timestamp: codingTs, attemptRef: codingRef },
       },
       {
         archivedAt: '2026-11-05T12:10:00Z', reason: 'review-reroute', session: 'sess', issue: 'TEST-3426',
-        payload: { state: 'idle', event: 'controller_termination', writer: 'controller', kind: 'controller-termination', reason: 'review-reroute', phase: 'review', timestamp: reviewTs },
+        payload: { state: 'idle', event: 'controller_termination', writer: 'controller', kind: 'controller-termination', reason: 'review-reroute', phase: 'review', timestamp: reviewTs, attemptRef: reviewRef },
       },
     ];
     writeFileSync(join(featureDir, '.terminal-history.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
@@ -740,7 +742,7 @@ test('gather: controller-termination is agentExited only for its own phase and a
     // Review, launched before the termination: the review record is the fact.
     const review = gatherTaskProgressInputs({
       issue: 'TEST-3426', session: 'sess', featureDir,
-      agentExitPhase: 'review', agentExitSince: '2026-11-05T12:03:00Z',
+      agentExitPhase: 'review', boundAttemptRef: reviewRef,
     });
     assert.deepEqual(review.agentExited, {
       at: new Date(reviewTs * 1000).toISOString(), source: 'controller-termination',
@@ -753,7 +755,7 @@ test('gather: controller-termination is agentExited only for its own phase and a
     writeFileSync(join(codingOnlyDir, '.terminal-history.jsonl'), JSON.stringify(lines[0]) + '\n');
     const reviewWithCodingOnly = gatherTaskProgressInputs({
       issue: 'TEST-3426', session: 'sess', featureDir: codingOnlyDir,
-      agentExitPhase: 'review', agentExitSince: '2026-11-05T12:03:00Z',
+      agentExitPhase: 'review', boundAttemptRef: reviewRef,
     });
     assert.equal(reviewWithCodingOnly.agentExited, null,
       'the coding pane quarantine must never be the review stage exit fact');
@@ -761,14 +763,14 @@ test('gather: controller-termination is agentExited only for its own phase and a
     // A terminated attempt followed by a relaunch: the older record is stale.
     const relaunched = gatherTaskProgressInputs({
       issue: 'TEST-3426', session: 'sess', featureDir,
-      agentExitPhase: 'review', agentExitSince: '2026-11-05T12:11:00Z',
+      agentExitPhase: 'review', boundAttemptRef: { ...reviewRef, stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c222' },
     });
     assert.equal(relaunched.agentExited, null);
 
     // A coding-stage gather sees only its own record.
     const coding = gatherTaskProgressInputs({
       issue: 'TEST-3426', session: 'sess', featureDir,
-      agentExitPhase: 'coding', agentExitSince: '2026-11-05T12:00:00Z',
+      agentExitPhase: 'coding', boundAttemptRef: codingRef,
     });
     assert.deepEqual(coding.agentExited, {
       at: new Date(codingTs * 1000).toISOString(), source: 'controller-termination',
@@ -777,7 +779,7 @@ test('gather: controller-termination is agentExited only for its own phase and a
     // No launch recorded → no agent was launched → no termination is an exit.
     const notLaunched = gatherTaskProgressInputs({
       issue: 'TEST-3426', session: 'sess', featureDir,
-      agentExitPhase: 'review', agentExitSince: null,
+      agentExitPhase: 'review', boundAttemptRef: null,
     });
     assert.equal(notLaunched.agentExited, null);
   } finally {
@@ -795,12 +797,15 @@ test('gather: a launcher agent-exit record is agentExited, phase- and attempt-sc
     const featureDir = join(tmp, 'features', 'testslug');
     mkdirSync(featureDir, { recursive: true });
     const ts = (iso: string) => Math.floor(Date.parse(iso) / 1000);
+    const codingRef = { task_id: 'TEST-3426', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c223' };
+    const reviewRef = { ...codingRef, stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c224' };
     const launcherExit = (phase: string, iso: string, exitCode: number) => ({
       archivedAt: iso,
       reason: 'agent-exit',
       payload: {
         state: exitCode === 0 ? 'idle' : 'error', event: 'agent_exit', writer: 'launcher',
         kind: 'agent-exit', phase, timestamp: ts(iso), exitCode, recordedAt: iso,
+        attemptRef: phase === 'coding' ? codingRef : reviewRef,
       },
     });
     const codingTs = ts('2026-11-05T12:02:00Z');
@@ -815,7 +820,7 @@ test('gather: a launcher agent-exit record is agentExited, phase- and attempt-sc
     );
     assert.equal(gatherTaskProgressInputs({
       issue: 'TEST-3426', session: 'sess', featureDir: codingOnlyDir,
-      agentExitPhase: 'review', agentExitSince: '2026-11-05T12:03:00Z',
+      agentExitPhase: 'review', boundAttemptRef: reviewRef,
     }).agentExited, null, 'another phase\'s agent-exit is never this stage\'s exit');
 
     // The review attempt launched at 12:03 exited at 12:05.
@@ -828,30 +833,30 @@ test('gather: a launcher agent-exit record is agentExited, phase- and attempt-sc
     );
     assert.deepEqual(gatherTaskProgressInputs({
       issue: 'TEST-3426', session: 'sess', featureDir,
-      agentExitPhase: 'review', agentExitSince: '2026-11-05T12:03:00Z',
+      agentExitPhase: 'review', boundAttemptRef: reviewRef,
     }).agentExited, { at: new Date(reviewTs * 1000).toISOString(), source: 'launcher' });
 
     // A relaunch after that exit has no exit fact of its own yet.
     assert.equal(gatherTaskProgressInputs({
       issue: 'TEST-3426', session: 'sess', featureDir,
-      agentExitPhase: 'review', agentExitSince: '2026-11-05T12:06:00Z',
+      agentExitPhase: 'review', boundAttemptRef: { ...reviewRef, stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c225' },
     }).agentExited, null);
 
-    // Exit records carry second precision: an agent that exits in the launch's
-    // own second is still this attempt's exit, while a later second is not.
+    // The bound identity is decisive even when the exit timestamp predates
+    // the call's wall-clock observation; time is no longer an identity check.
     assert.deepEqual(gatherTaskProgressInputs({
       issue: 'TEST-3426', session: 'sess', featureDir,
-      agentExitPhase: 'review', agentExitSince: '2026-11-05T12:05:00.800Z',
+      agentExitPhase: 'review', boundAttemptRef: reviewRef,
     }).agentExited, { at: new Date(reviewTs * 1000).toISOString(), source: 'launcher' });
-    assert.equal(gatherTaskProgressInputs({
+    assert.deepEqual(gatherTaskProgressInputs({
       issue: 'TEST-3426', session: 'sess', featureDir,
-      agentExitPhase: 'review', agentExitSince: '2026-11-05T12:05:01.500Z',
-    }).agentExited, null);
+      agentExitPhase: 'review', boundAttemptRef: reviewRef,
+    }).agentExited, { at: new Date(reviewTs * 1000).toISOString(), source: 'launcher' });
 
     // The coding stage gathers its own launcher exit.
     assert.deepEqual(gatherTaskProgressInputs({
       issue: 'TEST-3426', session: 'sess', featureDir,
-      agentExitPhase: 'coding', agentExitSince: '2026-11-05T12:00:00Z',
+      agentExitPhase: 'coding', boundAttemptRef: codingRef,
     }).agentExited, { at: new Date(codingTs * 1000).toISOString(), source: 'launcher' });
 
     // A controller termination for the same stage is the preferred source.
@@ -860,7 +865,7 @@ test('gather: a launcher agent-exit record is agentExited, phase- and attempt-sc
       payload: {
         state: 'idle', event: 'controller_termination', writer: 'controller',
         kind: 'controller-termination', reason: 'review-reroute', phase: 'review',
-        timestamp: ts('2026-11-05T12:07:00Z'),
+        timestamp: ts('2026-11-05T12:07:00Z'), attemptRef: reviewRef,
       },
     };
     writeFileSync(
@@ -872,7 +877,7 @@ test('gather: a launcher agent-exit record is agentExited, phase- and attempt-sc
     );
     const preferred = gatherTaskProgressInputs({
       issue: 'TEST-3426', session: 'sess', featureDir,
-      agentExitPhase: 'review', agentExitSince: '2026-11-05T12:03:00Z',
+      agentExitPhase: 'review', boundAttemptRef: reviewRef,
     });
     assert.equal(preferred.agentExited?.source, 'controller-termination');
   } finally {
@@ -890,6 +895,7 @@ test("gather: term_is_dead on the task row's recorded windowId is agentExited", 
   try {
     const featureDir = join(tmp, 'features', 'testslug');
     mkdirSync(featureDir, { recursive: true });
+    const boundAttemptRef = { task_id: 'TEST-3426', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c226' };
     setTerminalExecForTest({
       sync(args) {
         calls.push([...args]);
@@ -904,6 +910,7 @@ test("gather: term_is_dead on the task row's recorded windowId is agentExited", 
       issue: 'TEST-3426', session: 'sess', featureDir,
       task: { windowId: '@7' } as never,
       agentExitSince: '2026-11-05T12:03:00Z',
+      boundAttemptRef,
     });
     assert.equal(dead.agentExited?.source, 'terminal-backend');
     assert.ok(calls.some((args) => args.includes('@7')), 'probed the task row surface');
@@ -950,6 +957,7 @@ test("gather: term_is_dead on the task row's recorded windowId is agentExited", 
       issue: 'TEST-3426', session: 'sess', featureDir,
       task: { windowId: '@8' } as never,
       agentExitSince: '2026-11-05T12:03:00Z',
+      boundAttemptRef,
     });
     assert.equal(live.agentExited, null);
 
@@ -970,6 +978,7 @@ test("gather: term_is_dead on the task row's recorded windowId is agentExited", 
       issue: 'TEST-3426', session: 'sess', featureDir,
       task: { windowId: '@gone' } as never,
       agentExitSince: '2026-11-05T12:03:00Z',
+      boundAttemptRef,
     });
     assert.equal(missing.agentExited, null, 'a missing window is not an exit');
   } finally {
@@ -1632,8 +1641,9 @@ test('(HOK-3386) readOwnedStageLaunch: honours the stage selection (review not c
   try {
     appendOwnershipRow(dir, { sessionRef: 'sess-coding', harness: 'claude-code', kind: 'coding', model: 'm', launchedAt: '2026-11-02T08:00:00.000Z' });
     appendOwnershipRow(dir, { sessionRef: 'sess-review-old', harness: 'codex', kind: 'review', model: 'm', launchedAt: '2026-11-02T09:00:00.000Z' });
-    appendOwnershipRow(dir, { sessionRef: 'sess-review-new', harness: 'codex', kind: 'review', model: 'm', launchedAt: '2026-11-02T09:39:13.000Z' });
-    const launch = readOwnedStageLaunch(dir, 'review');
+    const bound = { task_id: 'TEST-1', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c217' };
+    appendOwnershipRow(dir, { sessionRef: 'sess-review-new', harness: 'codex', kind: 'review', model: 'm', launchedAt: '2026-11-02T09:39:13.000Z', attemptRef: bound });
+    const launch = readOwnedStageLaunch(dir, 'review', bound);
     assert.ok(launch);
     assert.equal(launch!.sessionRef, 'sess-review-new');
     assert.equal(launch!.harness, 'codex');
@@ -1650,7 +1660,7 @@ test('(HOK-3386) readOwnedStageLaunch: returns null when no row names the stage'
   const dir = mkdtempSync(join(tmpdir(), 'hok3386-ownership-'));
   try {
     appendOwnershipRow(dir, { sessionRef: 'sess-coding', harness: 'claude-code', kind: 'coding', model: 'm', launchedAt: '2026-11-02T08:00:00.000Z' });
-    assert.equal(readOwnedStageLaunch(dir, 'review'), null);
+    assert.equal(readOwnedStageLaunch(dir, 'review', null), null);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1661,7 +1671,7 @@ test('(HOK-3386) readOwnedStageLaunch: native rows are skipped (native-session r
   const dir = mkdtempSync(join(tmpdir(), 'hok3386-ownership-'));
   try {
     appendOwnershipRow(dir, { sessionRef: 'native-sess', harness: 'native', kind: 'native-arm', stage: 'review', model: 'm', launchedAt: '2026-11-02T09:00:00.000Z' });
-    assert.equal(readOwnedStageLaunch(dir, 'review'), null);
+    assert.equal(readOwnedStageLaunch(dir, 'review', null), null);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1673,8 +1683,9 @@ test('(HOK-3447) readOwnedStageLaunch: a repair sharing a sessionRef is still th
   const dir = mkdtempSync(join(tmpdir(), 'hok3447-ownership-'));
   try {
     appendOwnershipRow(dir, { sessionRef: 'legacy-ref', harness: 'claude-code', kind: 'ready-remediation', model: 'm', launchedAt: '2026-11-16T10:00:00.000Z' });
-    appendOwnershipRow(dir, { sessionRef: 'legacy-ref', harness: 'codex', kind: 'ready-remediation', model: 'm', launchedAt: '2026-11-16T10:10:00.000Z' });
-    const launch = readOwnedStageLaunch(dir, 'ready-remediation');
+    const bound = { task_id: 'TEST-1', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c218' };
+    appendOwnershipRow(dir, { sessionRef: 'legacy-ref', harness: 'codex', kind: 'ready-remediation', model: 'm', launchedAt: '2026-11-16T10:10:00.000Z', attemptRef: bound });
+    const launch = readOwnedStageLaunch(dir, 'ready-remediation', bound);
     assert.ok(launch);
     assert.equal(launch!.harness, 'codex');
     assert.equal(launch!.launchedAt, '2026-11-16T10:10:00.000Z');
@@ -1764,6 +1775,7 @@ test('gather reads agent hook state after slow liveness probes', () => {
       issue: 'TEST-WAKEUP', session: 'sess', hookFilePath,
       task: { windowId: '@7' } as never,
       agentExitSince: new Date((at - 60) * 1000).toISOString(),
+      boundAttemptRef: { task_id: 'TEST-WAKEUP', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c219' },
     });
     assert.equal(inputs.hookFile?.agentRecord?.state, 'working');
     assert.equal(deriveTaskProgress(inputs, { now: new Date(at * 1000) }).agentState, 'working');

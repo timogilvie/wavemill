@@ -547,23 +547,19 @@ wavemill_hook_write() {
 }
 
 _wavemill_hook_feature_dir() {
-  if [[ -n "${WAVEMILL_FEATURE_DIR:-}" && -d "${WAVEMILL_FEATURE_DIR:-}" ]]; then
-    printf '%s\n' "$WAVEMILL_FEATURE_DIR"
-    return 0
+  local issue="${1:-${WAVEMILL_ISSUE:-}}" repo_dir="${WAVEMILL_MILLED_REPO_DIR:-${REPO_DIR:-}}" resolver state_file result
+  if [[ -z "$repo_dir" ]]; then
+    repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd -P)"
   fi
-
-  local slug="${WAVEMILL_FEATURE_SLUG:-${WAVEMILL_SLUG:-}}"
-  local wt_dir="${WAVEMILL_WT_DIR:-}"
-  if [[ -n "$slug" && -n "$wt_dir" ]]; then
-    for kind in features bugs; do
-      if [[ -d "${wt_dir%/}/$kind/$slug" ]]; then
-        printf '%s\n' "${wt_dir%/}/$kind/$slug"
-        return 0
-      fi
-    done
-  fi
-
-  return 1
+  [[ -n "$issue" && -n "$repo_dir" ]] || return 1
+  resolver="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" 2>/dev/null && pwd -P)/task-worktree-resolver.sh"
+  [[ -f "$resolver" ]] || return 1
+  # shellcheck source=/dev/null
+  source "$resolver"
+  state_file="${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}"
+  result="$(task_feature_dir_resolve "$issue" "$state_file" "$repo_dir")" || return 1
+  [[ "${result%%$'\t'*}" == registered ]] || return 1
+  printf '%s\n' "${result#*$'\t'}"
 }
 
 wavemill_hook_archive_current() {
@@ -576,7 +572,7 @@ wavemill_hook_archive_current() {
   [[ -n "$session" && -n "$issue" && -f "$hook_file" ]] || return 0
   command -v jq >/dev/null 2>&1 || return 0
   jq -e . "$hook_file" >/dev/null 2>&1 || return 0
-  feature_dir="$(_wavemill_hook_feature_dir 2>/dev/null || true)"
+  feature_dir="$(_wavemill_hook_feature_dir "$issue" 2>/dev/null || true)"
   [[ -n "$feature_dir" ]] || return 0
 
   mkdir -p "$feature_dir" 2>/dev/null || return 0
@@ -641,11 +637,18 @@ wavemill_hook_write_controller_termination() {
         else null end
       )' "$hook_file" 2>/dev/null || printf 'null')"
     [[ -n "$agent_record" ]] || agent_record="null"
-    WAVEMILL_SESSION="$session" WAVEMILL_ISSUE="$issue" WAVEMILL_FEATURE_DIR="$feature_dir" \
+    WAVEMILL_SESSION="$session" WAVEMILL_ISSUE="$issue" \
       wavemill_hook_archive_current "$session" "$issue" "$reason" || true
   fi
 
-  local torndown_at timestamp payload
+  local torndown_at timestamp payload attempt_ref="" result_stage=""
+  case "$phase" in
+    planning|coding|review) result_stage="$phase" ;;
+    ready-remediation|conflict-resolution|ready) result_stage="ready" ;;
+  esac
+  if [[ -n "$result_stage" && -r "$feature_dir/.${result_stage}-result.json" ]]; then
+    attempt_ref="$(jq -c '.attemptRef // empty' "$feature_dir/.${result_stage}-result.json" 2>/dev/null || true)"
+  fi
   torndown_at="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
   timestamp="$(date +%s)"
 
@@ -656,13 +659,16 @@ wavemill_hook_write_controller_termination() {
     --arg kind "controller-termination" \
     --arg reason "$reason" \
     --arg phase "$phase" \
+    --arg attemptRef "$attempt_ref" \
     --arg agent "wavemill" \
     --arg torndownAt "$torndown_at" \
     --argjson timestamp "$timestamp" \
     --argjson agentRecord "$agent_record" \
-    '{state: $state, event: $event, writer: $writer, kind: $kind, reason: $reason,
+    '($attemptRef | fromjson? // null) as $ref |
+    {state: $state, event: $event, writer: $writer, kind: $kind, reason: $reason,
       phase: (if $phase == "" then null else $phase end), agent: $agent,
-      timestamp: $timestamp, torndownAt: $torndownAt, agentRecord: $agentRecord}' 2>/dev/null)" || return 0
+      timestamp: $timestamp, torndownAt: $torndownAt, agentRecord: $agentRecord}
+      + (if $ref == null then {} else {attemptRef: $ref} end)' 2>/dev/null)" || return 0
   [[ -n "$payload" ]] || return 0
 
   jq -cn --arg archivedAt "$torndown_at" --arg reason "$reason" --arg session "$session" \
@@ -671,7 +677,7 @@ wavemill_hook_write_controller_termination() {
     >> "$history_file" 2>/dev/null || true
 }
 
-# wavemill_hook_write_agent_exit <issue> <feature_dir> <phase> <exit_code>
+# wavemill_hook_write_agent_exit <issue> <feature_dir> <phase> <exit_code> <attempt_ref>
 #
 # HOK-3426: the LAUNCHER's own record that the agent process it started has
 # ended. The launcher is the only surface that observes the agent's real exit
@@ -684,7 +690,7 @@ wavemill_hook_write_controller_termination() {
 # never `lastProgressAt`, never a `sources[]` entry, and never agent-liveness
 # evidence. Readers scope it to the phase and launch attempt.
 wavemill_hook_write_agent_exit() {
-  local issue="$1" feature_dir="$2" phase="${3:-}" exit_code="${4:-0}"
+  local issue="$1" feature_dir="$2" phase="${3:-}" exit_code="${4:-0}" attempt_ref="${5:-}"
   [[ -n "$issue" && -n "$feature_dir" ]] || return 0
   command -v jq >/dev/null 2>&1 || return 0
   [[ -d "$feature_dir" ]] || return 0
@@ -701,12 +707,15 @@ wavemill_hook_write_agent_exit() {
     --arg writer "launcher" \
     --arg kind "agent-exit" \
     --arg phase "$phase" \
+    --arg attemptRef "$attempt_ref" \
     --arg recordedAt "$recorded_at" \
     --argjson timestamp "$timestamp" \
     --argjson exitCode "$exit_code" \
-    '{state: $state, event: $event, writer: $writer, kind: $kind,
+    '($attemptRef | fromjson? // null) as $ref |
+    {state: $state, event: $event, writer: $writer, kind: $kind,
       phase: (if $phase == "" then null else $phase end),
-      timestamp: $timestamp, exitCode: $exitCode, recordedAt: $recordedAt}' 2>/dev/null)" || return 0
+      timestamp: $timestamp, exitCode: $exitCode, recordedAt: $recordedAt}
+      + (if $ref == null then {} else {attemptRef: $ref} end)' 2>/dev/null)" || return 0
   [[ -n "$payload" ]] || return 0
 
   jq -cn --arg archivedAt "$recorded_at" --arg reason "agent-exit" \

@@ -1128,16 +1128,10 @@ function bestEffortFetch(repoDir: string, branch: string, shellRunner: ShellRunn
  * 1. `explicit` — returned as-is (resolved to an absolute path) with no
  *    existence check, preserving the historical semantics for callers that
  *    already know the directory.
- * 2. `WAVEMILL_FEATURE_DIR` env var, when it points at an existing directory.
- * 3. `WAVEMILL_FEATURE_SLUG` / `WAVEMILL_SLUG` env vars (exported by the mill
- *    into every agent shell), joined under `features/` then `bugs/` in
- *    `repoDir`; the first existing candidate wins. This keeps scope resolvable
- *    on detached HEAD (e.g. mid-rebase) where branch derivation fails.
- * 4. Branch-name derivation: `task|feature|bugfix|bug/<slug>` mapped to
+ * 2. Branch-name derivation: `task|feature|bugfix|bug/<slug>` mapped to
  *    `features/<slug>` then `bugs/<slug>` under `repoDir`.
  *
- * Every derived (non-explicit) candidate must exist on disk, so stale env vars
- * from another task cannot resolve to a directory this worktree does not have.
+ * Every derived candidate must exist on disk.
  *
  * @returns Absolute path to the feature directory, or null when none resolves.
  */
@@ -1149,26 +1143,6 @@ export function resolveTaskFeatureDir(
   const resolvedRepoDir = resolve(repoDir);
   if (explicit) {
     return resolve(explicit);
-  }
-
-  const envDir = process.env.WAVEMILL_FEATURE_DIR;
-  if (envDir) {
-    const candidate = resolve(envDir);
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
-
-  for (const slug of [process.env.WAVEMILL_FEATURE_SLUG, process.env.WAVEMILL_SLUG]) {
-    if (!slug) {
-      continue;
-    }
-    for (const root of ['features', 'bugs']) {
-      const candidate = join(resolvedRepoDir, root, slug);
-      if (existsSync(candidate)) {
-        return candidate;
-      }
-    }
   }
 
   let branch = '';

@@ -33,6 +33,8 @@ check_not_contains() {
 
 TEST_TMP="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMP"' EXIT
+READY_ATTEMPT_REF='{"task_id":"HOK-2348","run_id":"019b4a65-7b3a-7e28-b671-47f6a431c216","stage_attempt_id":"019b4a65-7b3a-7e28-b671-47f6a431c217"}'
+export READY_ATTEMPT_REF
 
 extract_function() {
   local source_file="$1"
@@ -212,13 +214,14 @@ JSON
       ready_conflict_in_flight)
         CURRENT_PHASE="ready"
         READY_STATUS="running"
-        printf "%s\n" "{\"stage\":\"ready\",\"status\":\"running\",\"artifacts\":{\"mergeConflict\":\"CONFLICTED\",\"launchHead\":\"current-head\"}}" > "$READY_DIR/.ready-result.json"
+        jq -cn --argjson ref "$READY_ATTEMPT_REF" "{stage:\"ready\",status:\"running\",artifacts:{mergeConflict:\"CONFLICTED\",launchHead:\"current-head\",remediationAttemptRef:\$ref}}" > "$READY_DIR/.ready-result.json"
         marker_write "$READY_DIR/.conflict-remediation.json" --kind conflict-remediation --head current-head \
-          --expires-on "head,remote,operator-event" --detail-json "{\"launchHead\":\"current-head\"}"
+          --expires-on "head,remote,operator-event" --detail-json "$(jq -cn --argjson ref "$READY_ATTEMPT_REF" "{launchHead:\"current-head\",attemptRef:\$ref}")"
         # Every launch records its ownership row before the child starts (HOK-3328).
         launched_epoch=$(( $(date +%s) - 60 ))
-        printf "{\"schemaVersion\":1,\"type\":\"launch\",\"sessionRef\":\"resolver-1\",\"harness\":\"claude-code\",\"kind\":\"conflict-resolution\",\"model\":\"m\",\"launchedAt\":\"%s\",\"attemptId\":\"conflict-resolution@nohead#%s\"}\n" \
+        printf "{\"schemaVersion\":1,\"type\":\"launch\",\"sessionRef\":\"resolver-1\",\"harness\":\"claude-code\",\"kind\":\"conflict-resolution\",\"model\":\"m\",\"launchedAt\":\"%s\",\"attemptId\":\"conflict-resolution@nohead#%s\",\"attemptRef\":%s}\n" \
           "$(date -u -r "$launched_epoch" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d "@$launched_epoch" +%Y-%m-%dT%H:%M:%S.000Z)" "$launched_epoch" \
+          "$READY_ATTEMPT_REF" \
           > "$READY_DIR/.session-ownership.jsonl"
         ;;
       ready_conflict_exhausted)
@@ -308,16 +311,15 @@ JSON
       ready_remediation_inflight_same_head)
         CURRENT_PHASE="ready"
         READY_STATUS="running"
-        cat > "$READY_DIR/.ready-result.json" <<JSON
-{"stage":"ready","status":"running","artifacts":{"verdict":"fail","remediationAttempts":1,"remediationLaunchHead":"current-head"}}
-JSON
+        jq -cn --argjson ref "$READY_ATTEMPT_REF" "{stage:\"ready\",status:\"running\",artifacts:{verdict:\"fail\",remediationAttempts:1,remediationLaunchHead:\"current-head\",remediationAttemptRef:\$ref}}" > "$READY_DIR/.ready-result.json"
         printf "%s\n" "1" > "$READY_DIR/.retry-ready-remediation-count"
         printf "%s\n" "current-head" > "$READY_DIR/.retry-ready-remediation-head"
         printf "%s\n" "0" > "$READY_DIR/.retry-ready-remediation-last-at"
         # Every launch records its ownership row before the child starts (HOK-3328).
         launched_epoch=$(( $(date +%s) - 60 ))
-        printf "{\"schemaVersion\":1,\"type\":\"launch\",\"sessionRef\":\"fix-1\",\"harness\":\"claude-code\",\"kind\":\"ready-remediation\",\"model\":\"m\",\"launchedAt\":\"%s\",\"attemptId\":\"ready-remediation@nohead#%s\"}\n" \
+        printf "{\"schemaVersion\":1,\"type\":\"launch\",\"sessionRef\":\"fix-1\",\"harness\":\"claude-code\",\"kind\":\"ready-remediation\",\"model\":\"m\",\"launchedAt\":\"%s\",\"attemptId\":\"ready-remediation@nohead#%s\",\"attemptRef\":%s}\n" \
           "$(date -u -r "$launched_epoch" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d "@$launched_epoch" +%Y-%m-%dT%H:%M:%S.000Z)" "$launched_epoch" \
+          "$READY_ATTEMPT_REF" \
           > "$READY_DIR/.session-ownership.jsonl"
         ;;
       # HOK-3322 incident: the remediation agent reran flaky CI without a
@@ -326,15 +328,14 @@ JSON
         CURRENT_PHASE="ready"
         READY_STATUS="running"
         READY_LAUNCH_RC=0
-        cat > "$READY_DIR/.ready-result.json" <<JSON
-{"stage":"ready","status":"running","artifacts":{"verdict":"fail","remediationAttempts":1,"remediationLaunchHead":"current-head"}}
-JSON
+        jq -cn --argjson ref "$READY_ATTEMPT_REF" "{stage:\"ready\",status:\"running\",artifacts:{verdict:\"fail\",remediationAttempts:1,remediationLaunchHead:\"current-head\",remediationAttemptRef:\$ref}}" > "$READY_DIR/.ready-result.json"
         printf "%s\n" "1" > "$READY_DIR/.retry-ready-remediation-count"
         printf "%s\n" "current-head" > "$READY_DIR/.retry-ready-remediation-head"
         printf "%s\n" "0" > "$READY_DIR/.retry-ready-remediation-last-at"
         launched_epoch=$(( $(date +%s) - 600 ))
-        printf "{\"schemaVersion\":1,\"type\":\"launch\",\"sessionRef\":\"fix-1\",\"harness\":\"claude-code\",\"kind\":\"ready-remediation\",\"model\":\"m\",\"launchedAt\":\"%s\",\"attemptId\":\"ready-remediation@nohead#%s\"}\n" \
+        printf "{\"schemaVersion\":1,\"type\":\"launch\",\"sessionRef\":\"fix-1\",\"harness\":\"claude-code\",\"kind\":\"ready-remediation\",\"model\":\"m\",\"launchedAt\":\"%s\",\"attemptId\":\"ready-remediation@nohead#%s\",\"attemptRef\":%s}\n" \
           "$(date -u -r "$launched_epoch" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d "@$launched_epoch" +%Y-%m-%dT%H:%M:%S.000Z)" "$launched_epoch" \
+          "$READY_ATTEMPT_REF" \
           > "$READY_DIR/.session-ownership.jsonl"
         idle_epoch=$(( $(date +%s) - 60 ))
         printf "{\"state\":\"idle\",\"event\":\"Stop\",\"agent\":\"claude\",\"timestamp\":%s,\"writer\":\"agent\",\"agentRecord\":{\"state\":\"idle\",\"event\":\"Stop\",\"agent\":\"claude\",\"timestamp\":%s}}\n" \

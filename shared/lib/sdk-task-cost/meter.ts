@@ -27,6 +27,8 @@
  */
 
 import { dirname } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { projectTaskAttemptRef } from '../attempt-identity.ts';
 import type { IngestUsageInput } from '@hokusai/costs';
 import { errorMessage } from '../error-utils.ts';
 import { getEffectiveRegistry, resolveModelRegistryKey } from '../model-registry.ts';
@@ -238,8 +240,37 @@ export async function meterWorkflowCost(input: MeterWorkflowCostInput): Promise<
     return { ...empty, owned: [], outcome: failure('adapter_error', `Session ownership unreadable: ${message}`, input), reason: 'collection_failed' };
   }
 
-  const measured = exactRows(getSdkMeteringProjection(owned));
-  const pending = owned.length - exactRows(owned).length;
+  // Stage/cost decisions may not attribute an unbound or foreign task row.
+  // Preserve the lossless `owned` history for evidence, but only project rows
+  // stamped for this explicit issue when the caller names its task directory.
+  const boundAttempts = new Map<string, NonNullable<SessionOwnershipRow['attemptRef']>>();
+  if (input.featureDir) {
+    for (const stage of ['planning', 'coding', 'review'] as const) {
+      try {
+        const result = JSON.parse(readFileSync(`${input.featureDir}/.${stage}-result.json`, 'utf8')) as { attemptRef?: SessionOwnershipRow['attemptRef'] };
+        if (result.attemptRef) boundAttempts.set(stage, result.attemptRef);
+      } catch { /* Missing or malformed stage results do not create an attribution anchor. */ }
+    }
+  }
+  const costRows = input.featureDir && input.issueId
+    ? owned.filter((row) => {
+      if (!row.stage) return true;
+      const ref = row.attemptRef;
+      if (!ref || ref.task_id !== input.issueId) return false;
+      const bound = row.stage ? boundAttempts.get(row.stage) : undefined;
+      if (!bound) return false;
+      let rowRef: ReturnType<typeof projectTaskAttemptRef>;
+      let boundRef: ReturnType<typeof projectTaskAttemptRef>;
+      try {
+        rowRef = projectTaskAttemptRef({ taskId: ref.task_id, sdkRunId: ref.run_id, stageAttemptId: ref.stage_attempt_id });
+        boundRef = projectTaskAttemptRef({ taskId: bound.task_id, sdkRunId: bound.run_id, stageAttemptId: bound.stage_attempt_id });
+      } catch { return false; }
+      return !!rowRef && !!boundRef && rowRef.task_id === boundRef.task_id
+        && rowRef.run_id === boundRef.run_id && rowRef.stage_attempt_id === boundRef.stage_attempt_id;
+    })
+    : owned;
+  const measured = exactRows(getSdkMeteringProjection(costRows));
+  const pending = costRows.length - exactRows(costRows).length;
   if (pending > 0) {
     logger.warn(`${input.label}: ${pending} owned Codex session(s) never resolved to a thread id; not costed`);
   }

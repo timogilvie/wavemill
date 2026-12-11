@@ -122,7 +122,8 @@ TMUX_CALL_LOG="$TMP_DIR/tmux.log"
 LINEAR_CALLS="$TMP_DIR/linear.log"
 STAGE_CALLS="$TMP_DIR/stage.log"
 ATTENTION_CALLS="$TMP_DIR/attention.log"
-export SESSION STATE_FILE WORKTREE_ROOT LIB_DIR GH_PR_VIEW_DIR TMUX_CALL_LOG
+export SESSION STATE_FILE WORKTREE_ROOT LIB_DIR GH_PR_VIEW_DIR TMUX_CALL_LOG REPO_DIR
+export WAVEMILL_MILLED_REPO_DIR="$REPO_DIR"
 mkdir -p "$GH_PR_VIEW_DIR" "$WORKTREE_ROOT"
 
 write_stage_result() {
@@ -150,6 +151,7 @@ reset_case() {
   local issue="$1" slug="$2" pr="$3"
   rm -f "$LINEAR_CALLS" "$STAGE_CALLS" "$ATTENTION_CALLS" "$TMUX_CALL_LOG" "/tmp/wavemill-${SESSION}-${issue}.hook"
   mkdir -p "$WORKTREE_ROOT/$slug/features/$slug"
+  git -C "$WORKTREE_ROOT/$slug" init -q
   jq -cn --arg issue "$issue" --arg slug "$slug" --arg wt "$WORKTREE_ROOT/$slug" --arg pr "$pr" \
     '{tasks:{($issue):{slug:$slug, branch:("task/"+$slug), worktree:$wt, pr:$pr, status:"", phase:"review", agent:"codex", linearIssueId:$issue}}}' > "$STATE_FILE"
 }

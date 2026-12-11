@@ -481,13 +481,26 @@ export function getSdkMeteringProjection(rows: readonly SessionOwnershipRow[]): 
 export function latestStageLaunch(
   rows: readonly SessionOwnershipRow[],
   stage: ExecutionStage,
+  boundAttemptRefOrQuery?: TaskAttemptRef | StageLaunchQuery | null,
   query: StageLaunchQuery = {},
 ): SessionOwnershipRow | null {
+  const isRef = boundAttemptRefOrQuery === null || (boundAttemptRefOrQuery !== undefined && 'task_id' in boundAttemptRefOrQuery);
+  const boundAttemptRef = isRef ? boundAttemptRefOrQuery as TaskAttemptRef | null : undefined;
+  if (!isRef && boundAttemptRefOrQuery) query = boundAttemptRefOrQuery as StageLaunchQuery;
+  return latestStageLaunchInternal(rows, stage, query, boundAttemptRef);
+}
+
+function latestStageLaunchInternal(
+  rows: readonly SessionOwnershipRow[], stage: ExecutionStage, query: StageLaunchQuery,
+  boundAttemptRef?: TaskAttemptRef | null,
+): SessionOwnershipRow | null {
+  if (boundAttemptRef === null) return null;
   const harnesses = query.harnesses ? new Set(query.harnesses) : null;
   let best: SessionOwnershipRow | null = null;
   let bestMs = Number.NEGATIVE_INFINITY;
   for (const row of rows) {
     if (stageLaunchForRow(row) !== stage) continue;
+    if (boundAttemptRef && (!row.attemptRef || !sameTaskAttemptRef(row.attemptRef, boundAttemptRef))) continue;
     if (harnesses && !harnesses.has(row.harness)) continue;
     const ms = Date.parse(row.launchedAt);
     if (!Number.isFinite(ms)) continue;
@@ -496,6 +509,14 @@ export function latestStageLaunch(
     bestMs = ms;
   }
   return best;
+}
+
+function sameTaskAttemptRef(left: TaskAttemptRef, right: TaskAttemptRef): boolean {
+  try {
+    const a = projectTaskAttemptRef({ taskId: left.task_id, sdkRunId: left.run_id, stageAttemptId: left.stage_attempt_id });
+    const b = projectTaskAttemptRef({ taskId: right.task_id, sdkRunId: right.run_id, stageAttemptId: right.stage_attempt_id });
+    return !!a && !!b && a.task_id === b.task_id && a.run_id === b.run_id && a.stage_attempt_id === b.stage_attempt_id;
+  } catch { return false; }
 }
 
 /** Narrowing for {@link latestStageLaunch}. */
@@ -508,9 +529,15 @@ export interface StageLaunchQuery {
 export function readLatestStageLaunch(
   stateDir: string,
   stage: ExecutionStage,
+  boundAttemptRefOrQuery?: TaskAttemptRef | StageLaunchQuery | null,
   query: StageLaunchQuery = {},
 ): SessionOwnershipRow | null {
-  return latestStageLaunch(readLaunchHistory([join(stateDir, SESSION_OWNERSHIP_FILE)]).rows, stage, query);
+  return latestStageLaunch(readLaunchHistory([join(stateDir, SESSION_OWNERSHIP_FILE)]).rows, stage, boundAttemptRefOrQuery, query);
+}
+
+/** Identity-establishing read used only before bindStageAttempt writes the immutable ref. */
+export function readLatestStageLaunchForBinding(stateDir: string, stage: ExecutionStage): SessionOwnershipRow | null {
+  return latestStageLaunchInternal(readLaunchHistory([join(stateDir, SESSION_OWNERSHIP_FILE)]).rows, stage, {});
 }
 
 /**

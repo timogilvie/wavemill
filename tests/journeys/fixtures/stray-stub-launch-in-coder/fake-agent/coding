@@ -1,0 +1,22 @@
+# shellcheck shell=bash
+# HOK-3605 regression: a coder runs test-like stub agents that append foreign
+# launch and anonymous exit evidence while inheriting the live task environment.
+# Provenance: hand-authored deterministic harness fixture based on the
+# production incident replay in tests/fixtures/incident-replay/real/hok3605-stray-launch-settles-coder/.
+set -euo pipefail
+ownership="$FEATURE_DIR/.session-ownership.jsonl"
+history="$FEATURE_DIR/.terminal-history.jsonl"
+# Exercise the real launcher while the task environment is inherited. The
+# shell regression creates its own isolated live/foreign tasks and stub CLI.
+bash "$FAKE_AGENT_TOOLS_DIR/../tests/stage-attempt-anchor-stray-launch.test.sh"
+jq -cn --arg at "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" \
+  '{schemaVersion:1,type:"launch",sessionRef:"stub-AUTO-1",harness:"codex",kind:"coding",stage:"coding",model:"deepseek",launchedAt:$at,attemptId:"coding@stub#1"}' >> "$ownership"
+jq -cn --argjson ts "$(date +%s)" \
+  '{archivedAt:(now|todate),reason:"agent-exit",payload:{state:"error",event:"agent_exit",writer:"launcher",kind:"agent-exit",phase:"coding",timestamp:$ts,exitCode:1}}' >> "$history"
+printf 'coder wrote foreign launch and anonymous exit evidence\n' >> "$FAKE_AGENT_LOG"
+printf 'implemented %s\n' "$WAVEMILL_ISSUE" >> journey-output.txt
+git add journey-output.txt
+git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q -m "$WAVEMILL_ISSUE: implement"
+commit="$(git rev-parse HEAD)"
+jq -n --arg commit "$commit" '{schemaVersion:1,stage:"coding",confidence:"high",commit:$commit,condition:{head:$commit,expiresOn:["head"]}}' > "$FEATURE_DIR/.coding-complete"
+printf '{"hook_event_name":"Stop"}' | bash "$FAKE_AGENT_TOOLS_DIR/../shared/hooks/claude-status-hook.sh" || true
