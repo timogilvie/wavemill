@@ -4768,8 +4768,9 @@ fresh_hook_state_for_issue() {
   # HOK-3101: thin wrapper over the shared accessor. Keeps existing callers
   # (`pane_release_preflight` :4097) working while sharing the one TTL check
   # and controller/agent classification. Reads the TOP-LEVEL hook state
-  # regardless of writer, so a monitor `working` still protects here — the
-  # `coding_stage_owner_lost` check below uses `--agent-only` to defeat that.
+  # regardless of writer, so a monitor `working` still protects here. The
+  # agent's own record is read only through the task-progress primitive's
+  # session-bound `.agentRecord` (HOK-3642).
   if declare -F wavemill_hook_read >/dev/null 2>&1; then
     local state
     state="$(wavemill_hook_read "$SESSION" "$1" state --fresh 2>/dev/null || true)"

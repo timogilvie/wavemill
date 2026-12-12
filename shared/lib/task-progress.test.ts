@@ -44,6 +44,7 @@ import {
 import { appendOwnershipRow } from './session-ownership.ts';
 import { setTerminalExecForTest } from './terminal-backend.ts';
 import replay from '../../tests/fixtures/incidents/hok3475-evidence-retention.json' with { type: 'json' };
+import hok3631 from '../../tests/fixtures/incidents/hok-3631-foreign-claude-child.json' with { type: 'json' };
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -1783,4 +1784,82 @@ test('gather reads agent hook state after slow liveness probes', () => {
     setTerminalExecForTest(null);
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ── HOK-3642: session-ref filter ──────────────────────────────────────────────
+// These tests cover the incident replayed in
+// tests/fixtures/incidents/hok-3631-foreign-claude-child.json.
+// A `claude -p` child process spawned by a Codex test suite wrote an idle
+// agentRecord to the hook file.  `deriveTaskProgress` must silently drop it
+// when the record's sessionRef does not match the stage launch's sessionRef.
+
+test('HOK-3642: foreign-process agentRecord is dropped when sessionRef mismatches (hok-3631 replay)', () => {
+  // Reproduce: a Codex stage is running (launchedSessionRef = Codex thread id).
+  // A foreign claude -p child writes an idle agentRecord stamped with its own session id.
+  const at = Date.parse(hok3631.foreignStopEventAt) / 1000;
+  const inputs = emptyInputs({
+    hookFile: makeHookFile({
+      writer: 'agent',
+      agentRecord: {
+        state: 'idle',
+        event: 'Stop',
+        agent: 'claude',
+        timestamp: at,
+        sessionRef: hok3631.foreignClaudeChildSessionId,
+      },
+      topTimestamp: at,
+    }),
+    launchAt: hok3631.codexCodingStageAt,
+    launchedSessionRef: hok3631.codexThreadId,
+  });
+  const progress = deriveTaskProgress(inputs, { now: new Date(at * 1000 + 5000) });
+  // The idle record from the foreign process must be filtered; agentState should be null.
+  assert.equal(progress.agentRecord, null, 'foreign agentRecord must be dropped');
+  assert.equal(progress.agentState, null, 'agentState must not be set from foreign record');
+});
+
+test('HOK-3642: own-agent agentRecord is admitted when sessionRef matches', () => {
+  const at = Date.parse(hok3631.codexCodingStageAt) / 1000 + 300;
+  const inputs = emptyInputs({
+    hookFile: makeHookFile({
+      writer: 'agent',
+      agentRecord: {
+        state: 'working',
+        event: 'PreToolUse',
+        agent: 'codex',
+        timestamp: at,
+        sessionRef: hok3631.codexThreadId,
+      },
+      topTimestamp: at,
+    }),
+    launchAt: hok3631.codexCodingStageAt,
+    launchedSessionRef: hok3631.codexThreadId,
+  });
+  const progress = deriveTaskProgress(inputs, { now: new Date(at * 1000 + 5000) });
+  assert.equal(progress.agentRecord?.state, 'working', 'own-agent agentRecord must be admitted');
+  assert.equal(progress.agentState, 'working');
+});
+
+test('HOK-3642: unstamped legacy agentRecord passes through when launchedSessionRef is null', () => {
+  // Pre-HOK-3642 hook records have no sessionRef. When no bound launch is known
+  // (launchedSessionRef = null/undefined), the record must pass through unchanged
+  // so pre-anchor tasks continue to work.
+  const at = Date.parse(hok3631.codexCodingStageAt) / 1000 + 300;
+  const inputs = emptyInputs({
+    hookFile: makeHookFile({
+      writer: 'agent',
+      agentRecord: {
+        state: 'idle',
+        event: 'Stop',
+        agent: 'codex',
+        timestamp: at,
+        // No sessionRef — legacy record
+      },
+      topTimestamp: at,
+    }),
+    launchAt: hok3631.codexCodingStageAt,
+    launchedSessionRef: null, // no bound launch known
+  });
+  const progress = deriveTaskProgress(inputs, { now: new Date(at * 1000 + 5000) });
+  assert.equal(progress.agentRecord?.state, 'idle', 'legacy unstamped record passes through when no launch known');
 });

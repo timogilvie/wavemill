@@ -14,6 +14,15 @@ export const STAGE_ATTEMPT_ANCHOR_GUARD: GuardSpec = {
     lang: 'both',
     re: /(?:process\.env\.(?:WAVEMILL_FEATURE_DIR|WAVEMILL_FEATURE_SLUG|FEATURE_SLUG)|\$\{?(?:WAVEMILL_FEATURE_DIR|WAVEMILL_FEATURE_SLUG|FEATURE_SLUG)(?:[-}:]|\b))/,
     excludePaths: ['shared/lib/task-worktree-resolver.ts', 'shared/lib/task-worktree-resolver.sh'],
+  }, {
+    // HOK-3642: selectAgentRecord must only be called inside task-progress.ts
+    // (the admission site that filters by sessionRef). Calling it elsewhere
+    // bypasses the filter and can admit a foreign process's hook record.
+    name: 'direct-agent-record-read',
+    description: 'selectAgentRecord must only be called in task-progress.ts (the admission site)',
+    lang: 'ts',
+    re: /\bselectAgentRecord\s*\(/,
+    excludePaths: ['shared/lib/task-progress.ts'],
   }],
   structuralChecks: [{
     name: 'direct-stage-evidence-read',
@@ -34,6 +43,28 @@ export const STAGE_ATTEMPT_ANCHOR_GUARD: GuardSpec = {
       }
       return findings;
     },
+  }, {
+    // HOK-3642: agentRecord must not be read directly from the raw hook JSON in
+    // shell scripts. The filtered record is exposed through the TS primitive
+    // (task-progress.ts) and its cached JSON snapshot. Direct reads bypass the
+    // session-identity filter and can admit a foreign process's record.
+    name: 'direct-agent-record-read',
+    description: 'shell scripts must not read .agentRecord from the hook file directly',
+    paths: [
+      'shared/lib/agent-remediation-delivery.sh',
+      'shared/lib/task-progress.sh',
+    ],
+    find(sourceText, file) {
+      const code = sourceText.replace(/^\s*#[^\n]*$/gm, '');
+      const findings: Array<{ line: number; detail: string }> = [];
+      for (const match of code.matchAll(/\.agentRecord/g)) {
+        findings.push({
+          line: code.slice(0, match.index ?? 0).split('\n').length,
+          detail: `direct .agentRecord read in ${file}; use task_progress_cached_json | jq '.agentRecord.state'`,
+        });
+      }
+      return findings;
+    },
   }],
-  remediation: ['Bind a stage result to its TaskAttemptRef before selecting launch or exit evidence.', 'Resolve task directories from the explicit issue through task-worktree-resolver.'],
+  remediation: ['Bind a stage result to its TaskAttemptRef before selecting launch or exit evidence.', 'Resolve task directories from the explicit issue through task-worktree-resolver.', 'For agentRecord: use task_progress_cached_json | jq \'.agentRecord.state\' — the TS primitive (task-progress.ts) session-filters the record.'],
 };

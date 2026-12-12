@@ -408,6 +408,8 @@ export function decideStageAgentDisposition(input: StageAgentDispositionInput): 
     });
   }
 
+  // HOK-3642: agentRecord is already filtered by sessionRef in task-progress.ts
+  // (the admission site). A foreign process's record is null here.
   const record = input.progress.agentRecord;
   const launchedEpoch = isoToEpochSeconds(input.launch.launchedAt);
   if (record?.state && launchedEpoch !== null && record.timestamp >= launchedEpoch) {

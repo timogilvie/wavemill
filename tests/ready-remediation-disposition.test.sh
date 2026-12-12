@@ -112,12 +112,14 @@ new_attempt_ref() {
   jq -cn --arg task "$issue" --arg run "$run_id" --arg stage "$stage_attempt_id" '{task_id:$task,run_id:$run,stage_attempt_id:$stage}'
 }
 
-# The agent's own record, as shared/hooks/claude-status-hook.sh writes it.
+# The agent's own record, as shared/hooks/claude-status-hook.sh writes it: the
+# launch passes --session-id <ownership sessionRef>, so every record carries it
+# (HOK-3642; an unstamped record is not admitted once the launch is bound).
 write_agent_hook() {
-  local issue="$1" state_name="$2" event="$3" ago="$4" ts
+  local issue="$1" state_name="$2" event="$3" ago="$4" session_ref="$5" ts
   ts=$(( $(date +%s) - ago ))
-  jq -cn --arg s "$state_name" --arg e "$event" --argjson ts "$ts" \
-    '{state:$s, event:$e, agent:"claude", timestamp:$ts, writer:"agent", agentRecord:{state:$s, event:$e, agent:"claude", timestamp:$ts}}' \
+  jq -cn --arg s "$state_name" --arg e "$event" --argjson ts "$ts" --arg ref "$session_ref" \
+    '{state:$s, event:$e, agent:"claude", timestamp:$ts, writer:"agent", sessionRef:$ref, agentRecord:{state:$s, event:$e, agent:"claude", timestamp:$ts, sessionRef:$ref}}' \
     > "/tmp/wavemill-${SESSION}-${issue}.hook"
 }
 
@@ -152,8 +154,10 @@ for (( i = 0; i < case_count; i++ )); do
     fi
   fi
   if [[ "$(jq -r '.agentRecord != null' <<< "$row")" == "true" ]]; then
+    hook_session_ref="s-ready-remediation"
+    [[ "$remediation" == "conflict" ]] && hook_session_ref="s-conflict-resolution"
     write_agent_hook "$issue" "$(jq -r '.agentRecord.state' <<< "$row")" \
-      "$(jq -r '.agentRecord.event' <<< "$row")" "$(jq -r '.agentRecord.agoSec' <<< "$row")"
+      "$(jq -r '.agentRecord.event' <<< "$row")" "$(jq -r '.agentRecord.agoSec' <<< "$row")" "$hook_session_ref"
   fi
 
   actual="$(ready_remediation_disposition "$issue" "$state" "$wt" "$head")"
@@ -177,7 +181,7 @@ replay_case() {
       remediationAttempts:1, remediationLaunchHead:$h, remediationFailures:["unit-tests"]}')" "$attempt_ref"
   bounded_retry_increment "$state" "ready-remediation" "$head" >/dev/null
   write_ownership_row "$state" ready-remediation 1500 "$attempt_ref"
-  write_agent_hook "$issue" "$agent_state" "$agent_event" 420
+  write_agent_hook "$issue" "$agent_state" "$agent_event" 420 s-ready-remediation
   check_eq "$label" "$(ready_remediation_disposition "$issue" "$state" "$wt" "$head")" "$expected"
   [[ ! -e "$state/.ready-tend-handoff.json" ]] || fail "$label: replay must start with no handoff"
 }

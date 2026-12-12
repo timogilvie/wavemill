@@ -116,6 +116,14 @@ export interface HookRecord {
   detail?: string;
   agent: string;
   timestamp: number;
+  /**
+   * HOK-3642: session id written by the hook itself (Claude stdin `.session_id`,
+   * Codex `.thread_id` from the event stream). Absent on legacy records (pre-HOK-3642)
+   * and on process-monitor writes. `task-progress.ts` uses this to filter the record
+   * to the launched stage — an absent sessionRef is treated as unbound and filtered
+   * out when a stage launch is known.
+   */
+  sessionRef?: string;
 }
 
 /** Read-only view of the raw hook file JSON, tolerant of missing fields. */
@@ -438,6 +446,14 @@ export interface TaskProgressInputs {
   /** HOK-3137: background-work probe result, or `null` when not probed. */
   backgroundWork: AgentBackgroundWorkResult | null;
   blockingPrompt: BlockingPrompt | null;
+  /**
+   * HOK-3642: sessionRef of the stage's current bound launch. When non-null,
+   * `deriveTaskProgress` only admits `hookFile.agentRecord` when its own
+   * `sessionRef` matches. A missing or mismatched `agentRecord.sessionRef`
+   * (foreign process or legacy unstamped record) is silently dropped and never
+   * settles a stage. `null` = no bound launch known → pass through unchanged.
+   */
+  launchedSessionRef?: string | null;
 }
 
 // ── Tolerant JSON reader ─────────────────────────────────────────────────────
@@ -556,6 +572,8 @@ export function readHookFile(hookPath: string): HookFile | null {
         agent: stringField(agentRecordObj.agent) ?? '',
         timestamp: ts,
         ...(stringField(agentRecordObj.detail) ? { detail: stringField(agentRecordObj.detail)! } : {}),
+        // HOK-3642: preserve sessionRef written by the hook; absent on legacy records.
+        ...(stringField(agentRecordObj.sessionRef) ? { sessionRef: stringField(agentRecordObj.sessionRef)! } : {}),
       };
     }
   }
@@ -1025,7 +1043,23 @@ export function deriveTaskProgress(
 
   // (1) hook. Only the agent's own last record counts, and only when it is not
   //     `idle` — an idle record is the agent's settled state, not progress.
-  const agentRec = inputs.hookFile ? selectAgentRecord(inputs.hookFile) : null;
+  //
+  //     HOK-3642: when the stage's launch sessionRef is known, admit only the
+  //     record whose own sessionRef matches. A foreign process (e.g. a `claude -p`
+  //     child started by a Codex test run) writes a record stamped with its own
+  //     session id, which never equals the launched Codex thread id.
+  //     An unstamped legacy record (no sessionRef field) is also filtered when a
+  //     launch is known — it cannot be verified as the stage's own agent.
+  //     When no launch is known (pre-anchor or unresolvable), the record passes
+  //     through unchanged (backward-compatible with pre-HOK-3642 behaviour).
+  const rawAgentRec = inputs.hookFile ? selectAgentRecord(inputs.hookFile) : null;
+  const agentRec = (() => {
+    if (rawAgentRec === null) return null;
+    const ref = inputs.launchedSessionRef ?? null;
+    if (ref === null) return rawAgentRec; // no bound launch — admit as-is
+    if (!rawAgentRec.sessionRef || rawAgentRec.sessionRef !== ref) return null; // mismatch or unstamped
+    return rawAgentRec;
+  })();
   if (agentRec && agentRec.state && agentRec.state !== 'idle' && agentRec.timestamp > 0) {
     sources.push({
       kind: 'hook',
@@ -1746,6 +1780,14 @@ export function gatherTaskProgressInputs(opts: TaskProgressGatherOptions): TaskP
     ? readOwnedStageTranscript(ownershipDir, ownedSessionStage, opts.boundAttemptRef ?? null)
     : null;
 
+  // HOK-3642: resolve the stage launch's sessionRef so deriveTaskProgress can
+  // filter the hook agentRecord to the agent that was actually launched.
+  // readOwnedStageLaunch returns null when no boundAttemptRef is known (pre-
+  // anchor tasks), in which case the filter falls through to admit-unchanged.
+  const launchedSessionRef: string | null = ownedSessionStage && ownershipDir && opts.boundAttemptRef
+    ? (readOwnedStageLaunch(ownershipDir, ownedSessionStage, opts.boundAttemptRef)?.sessionRef ?? null)
+    : null;
+
   // HOK-3422: controller-authored transition timestamps feed only
   // `lastTransitionAt`. They never land in `sources[]` / `lastProgressAt`
   // (invariant 2: controller writes are never agent evidence).
@@ -1857,6 +1899,7 @@ export function gatherTaskProgressInputs(opts: TaskProgressGatherOptions): TaskP
     statusFileMtimeAt,
     nativeSessionLastEventAt,
     ownedSession,
+    launchedSessionRef,
     transitionInputs,
     terminal: {
       prState,

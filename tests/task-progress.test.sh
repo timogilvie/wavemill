@@ -5,7 +5,8 @@
 #   - wavemill_hook_write with writer=agent then writer=monitor preserves
 #     .agentRecord (HOK-3089 pt 3);
 #   - a subsequent agent write REPLACES agentRecord;
-#   - wavemill_hook_read --agent-only skips a monitor top-level;
+#   - the task-progress CLI's agentRecord skips a monitor top-level
+#     (wavemill_hook_read reads the top level only, HOK-3642);
 #   - task_progress_cached_json returns {} for a stale cache and the
 #     payload for a fresh one;
 #   - CLI output on the same hook fixture agrees with the shell accessor.
@@ -65,31 +66,33 @@ else
   _fail "agentRecord=$rec_state:$rec_event"
 fi
 
-_case "wavemill_hook_read --agent-only returns the agentRecord fields"
-# Set up a monitor top-level with an agent Stop record
+_case "a monitor pr_merged over an agent Stop: top level is the monitor's, CLI agentRecord is the agent's"
+# HOK-3642: the agent's own record is read only through the task-progress
+# primitive; the raw accessor reads the top level.
 rm -f "$hook_file"
 wavemill_hook_write "idle" "Stop" "" "claude" "" "agent"
 sleep 1
 wavemill_hook_write "idle" "pr_merged" "" "claude" "" "monitor"
-top_state_read="$(wavemill_hook_read hok3101test TP-1 state 2>/dev/null || true)"
-agent_state_read="$(wavemill_hook_read hok3101test TP-1 state --agent-only 2>/dev/null || true)"
-agent_event_read="$(wavemill_hook_read hok3101test TP-1 event --agent-only 2>/dev/null || true)"
-if [[ "$top_state_read" == "idle" && "$agent_state_read" == "idle" && "$agent_event_read" == "Stop" ]]; then
+top_event_read="$(wavemill_hook_read hok3101test TP-1 event 2>/dev/null || true)"
+cli_json="$(cd "$REPO_DIR" && node tools/task-progress.ts --issue TP-1 --session hok3101test 2>/dev/null || true)"
+cli_agent_state="$(printf '%s' "$cli_json" | jq -r '.agentRecord.state // empty' 2>/dev/null || true)"
+cli_agent_event="$(printf '%s' "$cli_json" | jq -r '.agentRecord.event // empty' 2>/dev/null || true)"
+if [[ "$top_event_read" == "pr_merged" && "$cli_agent_state" == "idle" && "$cli_agent_event" == "Stop" ]]; then
   _pass
 else
-  _fail "top=$top_state_read agent=$agent_state_read:$agent_event_read"
+  _fail "top=$top_event_read cli agentRecord=$cli_agent_state:$cli_agent_event"
 fi
 
-_case "wavemill_hook_read --agent-only --fresh skips a stale record"
+_case "wavemill_hook_read --fresh skips a stale record"
 # Timestamp is now; skip by TTL=0
-WAVEMILL_HOOK_TTL_SECONDS=0 result="$(wavemill_hook_read hok3101test TP-1 state --fresh --agent-only 2>/dev/null || true)"
+WAVEMILL_HOOK_TTL_SECONDS=0 result="$(wavemill_hook_read hok3101test TP-1 state --fresh 2>/dev/null || true)"
 if [[ -z "$result" ]]; then
   _pass
 else
   _fail "got '$result'"
 fi
 
-_case "wavemill_hook_read on a legacy monitor pr_merged (no writer field) is skipped by --agent-only"
+_case "a legacy monitor pr_merged (no writer field) yields no CLI agentRecord"
 # Build a legacy hook by hand
 cat > "$hook_file" <<JSON
 {
@@ -100,12 +103,14 @@ cat > "$hook_file" <<JSON
   "detail": "PR closed"
 }
 JSON
-agent_state_read="$(wavemill_hook_read hok3101test TP-1 state --agent-only 2>/dev/null || true)"
+cli_json="$(cd "$REPO_DIR" && node tools/task-progress.ts --issue TP-1 --session hok3101test 2>/dev/null || true)"
+cli_agent_record="$(printf '%s' "$cli_json" | jq -c '.agentRecord // null' 2>/dev/null || true)"
+cli_agent_idle="$(printf '%s' "$cli_json" | jq -r '.agentIdle' 2>/dev/null || true)"
 top_state_read="$(wavemill_hook_read hok3101test TP-1 state 2>/dev/null || true)"
-if [[ -z "$agent_state_read" && "$top_state_read" == "idle" ]]; then
+if [[ "$cli_agent_record" == "null" && "$cli_agent_idle" != "true" && "$top_state_read" == "idle" ]]; then
   _pass
 else
-  _fail "agent-only='$agent_state_read' top='$top_state_read'"
+  _fail "cli agentRecord='$cli_agent_record' agentIdle='$cli_agent_idle' top='$top_state_read'"
 fi
 
 _case "task_progress_cached_json returns {} on missing cache"
@@ -137,18 +142,20 @@ else
   _fail "got '$result'"
 fi
 
-_case "shell accessor and TS CLI agree on agent record for a monitor pr_merged fixture"
+_case "task_progress_json (shell) and the TS CLI agree on agent record for a monitor pr_merged fixture"
 # Fresh: agent Stop then monitor pr_merged
 rm -f "$hook_file"
 wavemill_hook_write "idle" "Stop" "" "claude" "" "agent"
 sleep 1
 wavemill_hook_write "idle" "pr_merged" "" "claude" "" "monitor"
-shell_agent_state="$(wavemill_hook_read hok3101test TP-1 state --agent-only 2>/dev/null || true)"
-shell_agent_event="$(wavemill_hook_read hok3101test TP-1 event --agent-only 2>/dev/null || true)"
+shell_json="$(task_progress_json TP-1 --session hok3101test 2>/dev/null || true)"
+shell_agent_state="$(printf '%s' "$shell_json" | jq -r '.agentRecord.state // empty' 2>/dev/null || true)"
+shell_agent_event="$(printf '%s' "$shell_json" | jq -r '.agentRecord.event // empty' 2>/dev/null || true)"
 cli_json="$(cd "$REPO_DIR" && node tools/task-progress.ts --issue TP-1 --session hok3101test 2>&1 || true)"
 cli_agent_state="$(printf '%s' "$cli_json" | jq -r '.agentRecord.state // empty' 2>/dev/null || true)"
 cli_agent_event="$(printf '%s' "$cli_json" | jq -r '.agentRecord.event // empty' 2>/dev/null || true)"
-if [[ "$shell_agent_state" == "$cli_agent_state" && "$shell_agent_event" == "$cli_agent_event" ]]; then
+if [[ "$shell_agent_state" == "idle" && "$shell_agent_event" == "Stop" \
+   && "$shell_agent_state" == "$cli_agent_state" && "$shell_agent_event" == "$cli_agent_event" ]]; then
   _pass "shell=$shell_agent_state:$shell_agent_event cli=$cli_agent_state:$cli_agent_event"
 else
   _fail "shell=$shell_agent_state:$shell_agent_event cli=$cli_agent_state:$cli_agent_event"
