@@ -718,8 +718,7 @@ agent_status() {
   # Use the session-filtered agentRecord from the cached task-progress snapshot
   # (task-progress.ts is the admission site; direct hook reads bypass the filter).
   if declare -F task_progress_cached_json >/dev/null 2>&1; then
-    local agent_state
-    local progress_json_early
+    local agent_state progress_json_early
     progress_json_early="$(task_progress_cached_json "$SESSION" "$issue" 2>/dev/null || echo '{}')"
     agent_state="$(printf '%s\n' "$progress_json_early" | jq -r '.agentRecord.state // empty' 2>/dev/null || true)"
     if [[ -n "$agent_state" ]]; then
