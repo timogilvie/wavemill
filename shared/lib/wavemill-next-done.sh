@@ -44,15 +44,17 @@ hook_is_fresh_idle() {
   local now="$2"
   local session issue payload state timestamp age
 
-  # HOK-3101: prefer the shared accessor so the agent record is consulted,
-  # not just the top level (a monitor pr_merged write hides the agent's
-  # idle:Stop otherwise).
-  if declare -F wavemill_hook_read >/dev/null 2>&1; then
+  # HOK-3642: use the session-filtered agentRecord from the cached
+  # task-progress snapshot (the admission site in task-progress.ts ensures the
+  # record belongs to the launched agent). Direct hook reads bypass that filter.
+  if declare -F task_progress_cached_json >/dev/null 2>&1; then
     local hook_re="/tmp/wavemill-([^/]+)-(${TASK_IDENTITY_ISSUE_ID_RE}[A-Za-z0-9_-]*)\.hook$"
     if [[ "$hook_file" =~ $hook_re ]]; then
       session="${BASH_REMATCH[1]}"
       issue="${BASH_REMATCH[2]}"
-      state="$(wavemill_hook_read "$session" "$issue" state --fresh --agent-only 2>/dev/null || true)"
+      local progress_json
+      progress_json="$(task_progress_cached_json "$session" "$issue" 2>/dev/null || echo '{}')"
+      state="$(printf '%s\n' "$progress_json" | jq -r '.agentRecord.state // empty' 2>/dev/null || true)"
       [[ "$state" == "idle" ]] && return 0
       return 1
     fi

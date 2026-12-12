@@ -713,15 +713,22 @@ agent_status() {
     return
   fi
 
-  # HOK-3101: check the agent's own fresh state first, so a monitor `working`
-  # or `blocked` hook does not shadow the agent's true state or ex-Stop.
-  if declare -F wavemill_hook_read >/dev/null 2>&1; then
-    local agent_state controller_state
-    agent_state="$(wavemill_hook_read "$SESSION" "$issue" state --fresh --agent-only 2>/dev/null || true)"
+  # HOK-3101/HOK-3642: check the agent's own filtered state first, so a monitor
+  # `working` or `blocked` hook does not shadow the agent's true state or Stop.
+  # Use the session-filtered agentRecord from the cached task-progress snapshot
+  # (task-progress.ts is the admission site; direct hook reads bypass the filter).
+  if declare -F task_progress_cached_json >/dev/null 2>&1; then
+    local agent_state
+    local progress_json_early
+    progress_json_early="$(task_progress_cached_json "$SESSION" "$issue" 2>/dev/null || echo '{}')"
+    agent_state="$(printf '%s\n' "$progress_json_early" | jq -r '.agentRecord.state // empty' 2>/dev/null || true)"
     if [[ -n "$agent_state" ]]; then
       _agent_status_map_state "$agent_state"
       return
     fi
+  fi
+  if declare -F wavemill_hook_read >/dev/null 2>&1; then
+    local controller_state
     # Fall through to a fresh controller state (blocked/waiting attention)
     # but ignore a controller-written `working` — that is not the agent
     # doing work, it is a recovery replay.

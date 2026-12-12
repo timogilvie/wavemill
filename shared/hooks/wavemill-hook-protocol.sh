@@ -440,6 +440,10 @@ wavemill_hook_write() {
   local agent="$4"
   local next_action="${5:-}"
   local writer="${6:-agent}"
+  # HOK-3642: explicit session id from the hook's own evidence (Claude stdin,
+  # Codex event stream). Never read from $WAVEMILL_SESSION: child processes
+  # inherit the env and would appear to belong to the stage's own session.
+  local session="${7:-}"
 
   case "$writer" in
     agent|monitor) ;;
@@ -508,11 +512,13 @@ wavemill_hook_write() {
     --arg agent "$agent" \
     --arg next_action "$next_action" \
     --arg writer "$writer" \
+    --arg session "$session" \
     --argjson timestamp "$timestamp" \
     "$controller_events_filter"'
     def new_agent_record:
       {state: $state, event: $event, agent: $agent, timestamp: $timestamp}
-      + (if $detail != "" then {detail: $detail} else {} end);
+      + (if $detail != "" then {detail: $detail} else {} end)
+      + (if $session != "" then {sessionRef: $session} else {} end);
     def preserved_agent_record($base):
       if ($base.agentRecord? // null) != null then $base.agentRecord
       elif base_writer($base) == "agent"
@@ -526,6 +532,7 @@ wavemill_hook_write() {
      + {state: $state, event: $event, agent: $agent, timestamp: $timestamp, writer: $writer}
      + (if $detail != "" then {detail: $detail} else {} end)
      + (if $next_action != "" then {next_action: $next_action} else {} end)
+     + (if $writer == "agent" and $session != "" then {sessionRef: $session} else {} end)
      + (if $writer == "agent" then {agentRecord: new_agent_record}
         else
           (preserved_agent_record($base) as $rec

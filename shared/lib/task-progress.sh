@@ -61,25 +61,24 @@ _wavemill_controller_event() {
 
 # Read one field from a hook file.
 #
-# Usage: wavemill_hook_read <session> <issue> <field> [--fresh] [--agent-only]
+# Usage: wavemill_hook_read <session> <issue> <field> [--fresh]
 #   field: state|event|detail|agent|writer|timestamp|next_action
-#   --fresh:      only return a value when the timestamp is < WAVEMILL_HOOK_TTL_SECONDS old.
-#   --agent-only: read from the preserved agentRecord (or, for legacy hooks,
-#                 fall back to the top level iff it is an agent write).
-#                 --agent-only also implies "state/event/agent/timestamp are
-#                 sourced from the agent record" so a monitor `pr_merged`
-#                 top-level does not overwrite the agent's `idle:Stop` (HOK-3101).
+#   --fresh: only return a value when the timestamp is < WAVEMILL_HOOK_TTL_SECONDS old.
+#
+# HOK-3642: --agent-only is accepted but ignored; the agentRecord filter moved
+# to task-progress.ts. Shell callers that need the filtered agent state should
+# use: task_progress_cached_json | jq '.agentRecord.state'
 #
 # Prints an empty string when the file is missing/malformed, or when the
 # requested field is not present. Never fails the shell.
 wavemill_hook_read() {
   local session="$1" issue="$2" field="$3"
   shift 3
-  local fresh_only=0 agent_only=0
+  local fresh_only=0
   while (( $# > 0 )); do
     case "$1" in
       --fresh) fresh_only=1 ;;
-      --agent-only) agent_only=1 ;;
+      --agent-only) : ;; # HOK-3642: ignored; agentRecord filter is in task-progress.ts
       *) ;;
     esac
     shift
@@ -90,37 +89,10 @@ wavemill_hook_read() {
   command -v jq >/dev/null 2>&1 || return 0
   jq -e . "$hook_file" >/dev/null 2>&1 || return 0
 
-  local now ts source_json
+  local now ts source_json=''
   now=$(date +%s)
   ts=$(jq -r '.timestamp // 0' "$hook_file" 2>/dev/null || echo 0)
   [[ "$ts" =~ ^[0-9]+$ ]] || ts=0
-
-  if (( agent_only == 1 )); then
-    # Prefer .agentRecord; else, if the top-level is an agent write (writer=agent,
-    # or missing writer with a non-controller event), fall back to it.
-    local writer top_event top_state
-    writer=$(jq -r '.writer // ""' "$hook_file" 2>/dev/null || echo "")
-    top_event=$(jq -r '.event // ""' "$hook_file" 2>/dev/null || echo "")
-    top_state=$(jq -r '.state // ""' "$hook_file" 2>/dev/null || echo "")
-    if jq -e '.agentRecord != null' "$hook_file" >/dev/null 2>&1; then
-      source_json='.agentRecord'
-      ts=$(jq -r '.agentRecord.timestamp // 0' "$hook_file" 2>/dev/null || echo 0)
-    else
-      # Legacy classification.
-      if [[ "$writer" == "monitor" ]]; then
-        return 0
-      elif [[ -z "$writer" ]] && _wavemill_controller_event "$top_event"; then
-        return 0
-      elif [[ -z "$writer" ]] && [[ -z "$top_event" ]] && [[ "$top_state" == "working" ]]; then
-        # Monitor recovery-replay `working` write with an empty event.
-        return 0
-      fi
-      source_json=''
-    fi
-    [[ "$ts" =~ ^[0-9]+$ ]] || ts=0
-  else
-    source_json=''
-  fi
 
   if (( fresh_only == 1 )); then
     (( ts > 0 )) || return 0

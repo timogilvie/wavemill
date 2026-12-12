@@ -68,33 +68,39 @@ payload=$(cat 2>/dev/null || true)
 event=$(printf '%s' "$payload" | jq -r '.hook_event_name // .hookEventName // .event // empty' 2>/dev/null || true)
 [[ -n "$event" ]] || exit 0
 
+# HOK-3642: extract session id from the payload (never from WAVEMILL_SESSION;
+# children inherit the env and cannot be distinguished by it). An unparsable
+# payload or a missing field produces an empty string — the hook write omits
+# the sessionRef and the reader treats the record as unbound.
+session_id=$(printf '%s' "$payload" | jq -r '.session_id // .sessionId // empty' 2>/dev/null || true)
+
 case "$event" in
   UserPromptSubmit)
-    wavemill_hook_write "working" "$event" "" "claude"
+    wavemill_hook_write "working" "$event" "" "claude" "" "" "$session_id"
     ;;
   PreToolUse)
     detail=$(printf '%s' "$payload" | jq -r '.tool_name // .toolName // .tool.name // empty' 2>/dev/null || true)
-    wavemill_hook_write "working" "$event" "$detail" "claude"
+    wavemill_hook_write "working" "$event" "$detail" "claude" "" "" "$session_id"
     if [[ "$detail" == "Bash" ]]; then
       command_text=$(printf '%s' "$payload" | jq -r '.tool_input.command // .toolInput.command // empty' 2>/dev/null || true)
       if [[ -n "$command_text" ]] && wavemill_tmux_kill_server_uses_implicit_socket "$command_text"; then
         # allow-world-lifetime: deny-reason prose, not an invocation.
         deny_reason="Blocked tmux kill-server without an explicit server target: Wavemill agents inherit the controller socket, and TMUX_TMPDIR does not override TMUX. Use tmux -S <private-socket> kill-server or tmux -L <private-name> kill-server."
-        wavemill_hook_write "policy-denied" "$event" "$deny_reason" "claude"
+        wavemill_hook_write "policy-denied" "$event" "$deny_reason" "claude" "" "" "$session_id"
         jq -nc --arg reason "$deny_reason" '{decision:"deny", reason:$reason}' >&2
         exit 2
       fi
     fi
     ;;
   Stop)
-    wavemill_hook_write "idle" "$event" "" "claude"
+    wavemill_hook_write "idle" "$event" "" "claude" "" "" "$session_id"
     ;;
   StopFailure)
     detail=$(printf '%s' "$payload" | jq -r '.error.message // .message // .error_type // .errorType // .error.type // empty' 2>/dev/null || true)
     if [[ -z "$detail" ]]; then
       detail=$(printf '%s' "$payload" | jq -r '. | tostring' 2>/dev/null | head -c 200 || true)
     fi
-    wavemill_hook_write "error" "$event" "$detail" "claude"
+    wavemill_hook_write "error" "$event" "$detail" "claude" "" "" "$session_id"
     ;;
   Notification)
     # Claude Code SDK sends Notification events with a free-form `.message`
@@ -122,7 +128,7 @@ case "$event" in
         ;;
     esac
 
-    wavemill_hook_write "$hook_state" "$event" "$detail" "claude"
+    wavemill_hook_write "$hook_state" "$event" "$detail" "claude" "" "" "$session_id"
     ;;
   *)
     ;;
