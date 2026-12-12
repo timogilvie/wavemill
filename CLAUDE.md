@@ -15,16 +15,16 @@ Shared tooling for Claude and Codex workflows:
 - **`.wavemill/manifests/`** - Per-session resource manifests
 
 ### Key Principles
-1. **Single Source of Truth**: `shared/lib/` owns APIs and `tools/` owns CLIs; `wavemill` runs this repo, not `~/.claude/tools/`. Install assets use `shared/lib/native-agent/install-paths.ts` and `WAVEMILL_INSTALL_DIR`/`wavemill_tool_path`; repo root is `WAVEMILL_MILLED_REPO_DIR`/`REPO_DIR`. Guards: `tests/check-install-paths.test.sh`, `tests/check-common-guards.test.sh`.
+1. **Single Source of Truth**: `shared/lib/` owns APIs and `tools/` owns CLIs; `wavemill` runs this repo, not `~/.claude/tools/`. Install paths use `native-agent/install-paths.ts`; repo root uses `WAVEMILL_MILLED_REPO_DIR`/`REPO_DIR`. Guards: install-paths and common-guards tests.
 2. **Config Schema**: Both `claude/config.json` and `codex/config.json` follow `claude/config.schema.json`; wavemill runtime config follows `wavemill-config.schema.json`
 3. **Shared Templates**: `tools/prompts/` serves both toolchains
 4. **State Separation**: Claude uses `features/`, `bugs/`, `epics/`; Codex uses `.codex/state/`
 5. **Thin tools**: Keep `tools/` wrappers under 150 lines; put reusable, tested business logic in `shared/lib/`.
-6. **Model selection belongs to Hokusai**: Hokusai chooses each stage model and its cost/risk tradeoff. Report failures with attribution, fault class, cost and outcome; never change local coder policy to avoid them. See `AGENTS.md`.
+6. **Model selection belongs to Hokusai**: Hokusai chooses each stage model and tradeoff. Report attributed failures, fault class, cost and outcome; never change coder policy. See `AGENTS.md`.
 
 ### Shared Business Logic Modules
 
-**Guards cap invariants (HOK-3236).** Document rules in `docs/invariants/<name>.md` and index each with its guard. Register `tools/check-<name>.ts` in `tools/preflight-guards.txt` using `source-guard.ts` and `invariantDocs`. Guards scan tracked files, skip comments, and support `// allow-<name>: <reason>` or ratcheting allowlists (`<path> [<count>] # reason`).
+**Guards cap invariants (HOK-3236).** Document rules in `docs/invariants/<name>.md`, index the guard, and register `tools/check-<name>.ts` in `tools/preflight-guards.txt` with `source-guard.ts`. Guards scan tracked files, skip comments, and support `// allow-<name>: <reason>` or ratcheting allowlists.
 
 All business logic lives in `shared/lib/`, reusable across CLI tools, commands and workflows:
 
@@ -54,6 +54,7 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - `outcome-collectors.ts` - Collect CI, test, review outcomes
 
 #### Utilities
+- **Stage attempt anchor (HOK-3605)** — Bind launch and exit evidence; resolve write targets from issue. Guard: `tools/check-stage-attempt-anchor.ts`. → [invariant](docs/invariants/stage-attempt-anchor.md)
 - **Attempt lineage (HOK-3476)** — Construct SDK references through the attempt-identity projection. Guard: `tools/check-attempt-lineage.ts`. → [docs/invariants/attempt-lineage.md](docs/invariants/attempt-lineage.md)
 - **Bounded retry (HOK-2924)** — New relaunch paths must use this helper — never implement a private retry counter. Guard: `tools/check-retry-sentinel.ts`. → [docs/invariants/bounded-retry.md](docs/invariants/bounded-retry.md)
 - **Install-health verdict (HOK-3315)** — Never compare lockfile bytes or hand-roll a `.packages` diff outside this file. Guard: `tools/check-install-verdict.ts`. → [details](docs/invariants/install-health-verdict.md)
@@ -104,7 +105,7 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Post-refusal phase (HOK-3601)** — Refusal persists through coding; a new coding head restores review. Guard: `tools/check-post-refusal-phase.ts`. → [details](docs/invariants/post-refusal-phase.md)
 - **NativePatch (HOK-3500)** — Schema validates; never hand-parse. Guard: `tools/check-native-patch-fields.ts`. → [docs/invariants/native-patch-fields.md](docs/invariants/native-patch-fields.md)
 - **Model transport (HOK-3460)** — Model CLI transport stays in `shared/lib/model-adapters/`. Guard: `tools/check-model-transport.ts`. → [docs/invariants/model-transport.md](docs/invariants/model-transport.md)
-- Supporting utilities include prompt, CLI, string, shell, Linear, config, model-registry, and resource modules.
+- Supporting utilities include prompt, CLI, string, shell, Linear, config, registry, and resource modules.
 
 ### Refactoring Pattern
 

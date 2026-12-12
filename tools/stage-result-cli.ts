@@ -24,6 +24,7 @@ import {
   writeStageResult,
   writeStageResultWithHistory,
   readStageResult,
+  readStageResultSync,
   updateStageResult,
   isValidStage,
   isValidStatus,
@@ -150,7 +151,8 @@ function latestLaunchAtFor(featureDir: string, stage: StageName): string | null 
   if (!(OWNERSHIP_STAGES as readonly string[]).includes(stage)) return null;
   try {
     // HOK-3447: canonical selector over lossless launch history.
-    return readLatestStageLaunch(featureDir, stage as OwnershipStage)?.launchedAt ?? null;
+    const attemptRef = readStageResultSync(featureDir, stage)?.attemptRef ?? null;
+    return readLatestStageLaunch(featureDir, stage as OwnershipStage, attemptRef)?.launchedAt ?? null;
   } catch {
     return null;
   }

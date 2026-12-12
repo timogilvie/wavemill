@@ -38,7 +38,7 @@ import { acquireStateLockSync, releaseStateLock } from './state-lock.ts';
 import { readWorkflowState } from './workflow-state.ts';
 import { resolveBranchTask } from './pr-task-resolver.ts';
 import { archiveLateStageEvidence } from './task-evidence-archive.ts';
-import { readLatestStageLaunch } from './session-ownership.ts';
+import { readLatestStageLaunchForBinding } from './session-ownership.ts';
 
 // ────────────────────────────────────────────────────────────────
 // Types
@@ -1361,7 +1361,9 @@ export async function writeStageResult(
 /** Bind a running result only to the launch that still owns the stage. */
 export async function bindStageAttempt(featureDir: string, stage: StageName, attemptRef: TaskAttemptRef): Promise<boolean> {
   if (stage === 'ready') return false;
-  const launch = readLatestStageLaunch(featureDir, stage);
+  // This read establishes the identity before the result is bound; all later
+  // stage decisions select only the launch matching this immutable ref.
+  const launch = readLatestStageLaunchForBinding(featureDir, stage);
   const existing = await readStageResult({ featureDir, stage });
   if (!existing || existing.status !== 'running' || existing.attemptRef
       || launch?.attemptRef?.stage_attempt_id !== attemptRef.stage_attempt_id
@@ -1384,7 +1386,6 @@ export async function updateStageResult(
         || existing.attemptRef.task_id !== patch.attemptRef.task_id)) return;
 
   const merged: StageResult = {
-    stage,
     status: 'running',
     startedAt: new Date().toISOString(),
     finishedAt: null,
@@ -1428,18 +1429,14 @@ export async function writeStageResultWithHistory(
     : [];
 
   const result: StageResult = {
-    stage,
-    status: 'running',
-    startedAt: now,
-    finishedAt: null,
+    status: patch.status ?? 'running',
+    startedAt: patch.startedAt ?? now,
+    finishedAt: patch.finishedAt ?? null,
     agent: '',
     model: '',
     notes: '',
     ...patch,
     stage,
-    status: patch.status ?? 'running',
-    startedAt: patch.startedAt ?? now,
-    finishedAt: patch.finishedAt ?? null,
     history: [...existingHistory, ...historyEntry],
   };
 

@@ -44,7 +44,9 @@
 import { basename, join } from 'node:path';
 import { statSync } from 'node:fs';
 import { createStateDirRetry } from './bounded-retry.ts';
+import { projectTaskAttemptRef } from './attempt-identity.ts';
 import { readLatestStageLaunch, type OwnershipKind, type OwnershipStage } from './session-ownership.ts';
+import type { TaskAttemptRef } from './sdk-task-cost/contract.ts';
 import { resolveTaskArtifact } from './task-artifact-lookup.ts';
 import {
   getTaskProgress,
@@ -62,7 +64,7 @@ export type { StageAgentStage };
 
 export type ReadyRemediationKind = 'ci' | 'conflict';
 export type ReadyRemediationStage = 'ready-remediation' | 'conflict-resolution';
-export interface ReadyRemediationLaunch { remediation: ReadyRemediationKind; stage: ReadyRemediationStage; launchHead: string }
+export interface ReadyRemediationLaunch { remediation: ReadyRemediationKind; stage: ReadyRemediationStage; launchHead: string; attemptRef: TaskAttemptRef | null }
 export interface ReadyRemediationDisposition {
   kind: StageAgentDispositionKind;
   reason: string;
@@ -79,6 +81,15 @@ const REMEDIATION_STAGE = { ci: 'ready-remediation', conflict: 'conflict-resolut
 function nonEmpty(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
+function projectedAttemptRef(value: unknown): TaskAttemptRef | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  const taskId = nonEmpty(record.task_id);
+  const sdkRunId = nonEmpty(record.run_id);
+  const stageAttemptId = nonEmpty(record.stage_attempt_id);
+  if (!taskId || !sdkRunId || !stageAttemptId) return null;
+  try { return projectTaskAttemptRef({ taskId, sdkRunId, stageAttemptId }); } catch { return null; }
+}
 function remediationKind(result: Pick<StageResult, 'artifacts'> | null): ReadyRemediationKind {
   return (result?.artifacts as { mergeConflict?: unknown } | undefined)?.mergeConflict === 'CONFLICTED' ? 'conflict' : 'ci';
 }
@@ -86,9 +97,13 @@ export function readReadyRemediationLaunch(stateDir: string, result: Pick<StageR
   if (result?.status !== 'running') return null;
   const remediation = remediationKind(result);
   let launchHead: string | null = null;
+  let attemptRef: TaskAttemptRef | null = null;
   if (remediation === 'conflict') {
     const marker = readMarker({ path: join(stateDir, '.conflict-remediation.json'), kind: 'conflict-remediation' });
-    if (marker.status === 'present') launchHead = nonEmpty(marker.payload.detail?.launchHead) ?? nonEmpty(marker.payload.headSha);
+    if (marker.status === 'present') {
+      launchHead = nonEmpty(marker.payload.detail?.launchHead) ?? nonEmpty(marker.payload.headSha);
+      attemptRef = projectedAttemptRef(marker.payload.detail?.attemptRef);
+    }
   } else {
     // The retry key is now the Ready input identity (run, base, failed checks),
     // not a git head. Keep liveness/head movement tied to the launch fact
@@ -98,8 +113,9 @@ export function readReadyRemediationLaunch(stateDir: string, result: Pick<StageR
     if (!launchHead) {
       try { launchHead = nonEmpty(readyRemediationBucket.readKey(stateDir).head); } catch { launchHead = null; }
     }
+    attemptRef = projectedAttemptRef((result?.artifacts as { remediationAttemptRef?: unknown } | undefined)?.remediationAttemptRef);
   }
-  return launchHead ? { remediation, stage: REMEDIATION_STAGE[remediation], launchHead } : null;
+  return launchHead ? { remediation, stage: REMEDIATION_STAGE[remediation], launchHead, attemptRef } : null; // allow-attempt-lineage: preserve the projected launch identity
 }
 
 export function evaluateReadyRemediationDisposition(opts: {
@@ -109,7 +125,7 @@ export function evaluateReadyRemediationDisposition(opts: {
   const launch = readReadyRemediationLaunch(opts.stateDir, opts.readyResult);
   if (!launch) return { kind: 'inactive', reason: opts.readyResult?.status === 'running' ? 'no-launch' : 'not-running', remediation: null, launchHead: null, currentHead: opts.currentHead, launchedAt: null };
   const disposition = evaluateStageAgentDisposition({ stateDir: opts.stateDir, stage: launch.stage, stageResult: opts.readyResult,
-    currentHead: opts.currentHead, launchHead: launch.launchHead, getProgress: opts.getProgress });
+    currentHead: opts.currentHead, launchHead: launch.launchHead, boundAttemptRef: launch.attemptRef, getProgress: opts.getProgress });
   return readyDispositionFromStage(disposition, launch, opts.currentHead);
 }
 
@@ -136,12 +152,14 @@ export function readyDispositionFromStage(
 export function gatherReadyTaskProgress(opts: {
   issue: string; session: string; worktree: string; stateDir: string;
   task?: Pick<TaskRecord, 'updated' | 'branch' | 'slug' | 'worktree' | 'status' | 'phase' | 'lifecycle' | 'windowId'>;
-  readyResult: Pick<StageResult, 'startedAt' | 'finishedAt' | 'artifacts'> | null; paneText?: string; panePid?: number | null; now?: Date;
+  readyResult: Pick<StageResult, 'status' | 'startedAt' | 'finishedAt' | 'artifacts'> | null; paneText?: string; panePid?: number | null; now?: Date;
 }): TaskProgress {
+  const launch = readReadyRemediationLaunch(opts.stateDir, opts.readyResult);
   return gatherStageTaskProgress({
     ...opts,
     stage: REMEDIATION_STAGE[remediationKind(opts.readyResult)],
     stageResult: opts.readyResult,
+    boundAttemptRef: launch?.attemptRef ?? null,
   });
 }
 
@@ -256,8 +274,8 @@ function exitFactBeatsRecord(exit: { at: string } | null, recordEpochSeconds: nu
  * is still the newest attempt. Returns null when no such row exists (the
  * launch happened outside the recorded path, or the stage has not run yet).
  */
-export function readStageAgentLaunch(stateDir: string, stage: StageAgentStage): StageAgentLaunch | null {
-  const row = readLatestStageLaunch(stateDir, stage);
+export function readStageAgentLaunch(stateDir: string, stage: StageAgentStage, boundAttemptRef: TaskAttemptRef | null): StageAgentLaunch | null {
+  const row = readLatestStageLaunch(stateDir, stage, boundAttemptRef);
   if (!row) return null;
   return {
     sessionRef: row.sessionRef,
@@ -444,6 +462,7 @@ export interface EvaluateStageAgentDispositionOptions {
   currentHead: string | null;
   /** Launch head from the caller's launch reader (Ready wraps this). */
   launchHead?: string | null;
+  boundAttemptRef: TaskAttemptRef | null;
   /** Called only when liveness decides the outcome. */
   getProgress: () => StageAgentProgress | null;
   /** The feature dir completion marker; defaults to `<stateDir>/.<stage>-complete`. */
@@ -509,7 +528,7 @@ function stageHasResultVerdict(stageResult: Pick<StageResult, 'status'> | null):
 export function evaluateStageAgentDisposition(
   opts: EvaluateStageAgentDispositionOptions,
 ): StageAgentDisposition {
-  const launch = readStageAgentLaunch(opts.stateDir, opts.stage);
+  const launch = readStageAgentLaunch(opts.stateDir, opts.stage, opts.boundAttemptRef);
   const stageStatus = opts.stageResult?.status ?? null;
   const hasCompletionArtifact = stageHasCompletionArtifact(opts.stateDir, opts.stage, opts.stageResult, opts.completionMarkerPath);
   const hasResultVerdict = stageHasResultVerdict(opts.stageResult);
@@ -526,6 +545,27 @@ export function evaluateStageAgentDisposition(
     progress: null,
   };
   const withoutProgress = decideStageAgentDisposition(input);
+  if (stageStatus === 'running' && opts.boundAttemptRef && !launch) {
+    return { ...withoutProgress, kind: 'in-flight', reason: 'bound-launch-unavailable', evidenceConfidence: 'unknown' };
+  }
+  if (stageStatus === 'running' && !opts.boundAttemptRef && !launch
+      && (opts.stage === 'ready-remediation' || opts.stage === 'conflict-resolution')
+      && !launchHead) {
+    return withoutProgress;
+  }
+  if (stageStatus === 'running' && !opts.boundAttemptRef && !launch
+      && opts.stage !== 'ready-remediation' && opts.stage !== 'conflict-resolution') {
+    try {
+      const progress = opts.getProgress();
+      if (progress?.agentExited) {
+        return { ...withoutProgress, kind: 'settled', reason: 'agent-exited', evidenceConfidence: 'high' };
+      }
+    } catch {
+      // Without a bound ref, a failed probe cannot turn an unrelated row into
+      // exit evidence; retain the explicit unbound hold for recovery.
+    }
+    return { ...withoutProgress, kind: 'in-flight', reason: 'attempt-unbound', evidenceConfidence: 'unknown' };
+  }
   if (withoutProgress.reason !== 'progress-unavailable') return withoutProgress;
   try {
     const progress = opts.getProgress();
@@ -559,6 +599,7 @@ export interface GatherStageTaskProgressOptions {
   stage: StageAgentStage;
   task?: Pick<TaskRecord, 'updated' | 'branch' | 'slug' | 'worktree' | 'status' | 'phase' | 'lifecycle' | 'windowId'>;
   stageResult: Pick<StageResult, 'startedAt' | 'finishedAt'> | null;
+  boundAttemptRef: TaskAttemptRef | null;
   paneText?: string;
   panePid?: number | null;
   now?: Date;
@@ -627,7 +668,7 @@ export function gatherStageTaskProgress(opts: GatherStageTaskProgressOptions): T
   // agent's — and would silently trip the stall clock on a healthy CI wait.
   // So those two sub-stages pass `launchAtOverride: null` when no ownership
   // row exists, leaving the stall clock with no anchor and `stalled: false`.
-  const stageLaunch = readStageAgentLaunch(opts.stateDir, opts.stage);
+  const stageLaunch = readStageAgentLaunch(opts.stateDir, opts.stage, opts.boundAttemptRef);
   const isReadySubStage = opts.stage === 'ready-remediation' || opts.stage === 'conflict-resolution';
   let launchAtOverride: string | null | undefined;
   if (stageLaunch?.launchedAt) {
@@ -647,7 +688,8 @@ export function gatherStageTaskProgress(opts: GatherStageTaskProgressOptions): T
   // teardown paths (terminal cleanup, pane release, challenge cancel) do not
   // stamp one.
   const exitPhase: string = opts.stage;
-  const exitSince = stageLaunch?.launchedAt ?? null;
+  const exitSince = stageLaunch?.launchedAt
+    ?? (isReadySubStage ? null : opts.stageResult?.startedAt ?? null);
 
   return getTaskProgress({
     issue: opts.issue,
@@ -662,6 +704,7 @@ export function gatherStageTaskProgress(opts: GatherStageTaskProgressOptions): T
     ...(launchAtOverride !== undefined ? { launchAtOverride } : {}),
     agentExitPhase: exitPhase,
     agentExitSince: exitSince,
+    boundAttemptRef: opts.boundAttemptRef,
     paneText: opts.paneText,
     panePid: opts.panePid,
     now: opts.now,

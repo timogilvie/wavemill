@@ -92,15 +92,17 @@ jq -n --arg launchedAt "2026-12-03T22:03:00-05:00" \
 # Replay the legacy marker left at the refused head: it has no commit key and
 # must not complete the newly launched remediation coding stage.
 jq -n '{stage:"coding",confidence:"high"}' > "$fd/.coding-complete"
-jq -n --arg launchedAt "$coder_launched_at" \
-  '{stage:"coding",status:"running",startedAt:$launchedAt,launch:{startedAt:$launchedAt,recovery:true}}' > "$fd/.coding-result.json"
-session_ownership_append "$fd" "replay-coding-launch" codex coding gpt-6-luna "" "$wt"
+attempt_ref='{"task_id":"HOK-3517","run_id":"019b4a65-7b3a-7e28-b671-47f6f431c216","stage_attempt_id":"019b4a65-7b3a-7e28-b671-47f6f431c217"}'
+jq -n --arg launchedAt "$coder_launched_at" --argjson attemptRef "$attempt_ref" \
+  '{stage:"coding",status:"running",startedAt:$launchedAt,launch:{startedAt:$launchedAt,recovery:true},attemptRef:$attemptRef}' > "$fd/.coding-result.json"
+session_ownership_append "$fd" "replay-coding-launch" codex coding gpt-6-luna "" "$wt" "$attempt_ref"
 [[ "$(resolve_phase "$fd")" == coding ]] || { echo 'expected active remediation phase coding' >&2; exit 1; }
 rm "$fd/.coding-complete"
 printf 'remediation commit\n' >> "$wt/file"
 git -C "$wt" add file && git -C "$wt" commit -qm 'remediation commit'
 new_head="$(git -C "$wt" rev-parse HEAD)"
-jq -n --arg launchedAt "$coder_launched_at" '{stage:"coding",status:"completed",startedAt:$launchedAt}' > "$fd/.coding-result.json"
+jq -n --arg launchedAt "$coder_launched_at" --argjson attemptRef "$attempt_ref" \
+  '{stage:"coding",status:"completed",startedAt:$launchedAt,attemptRef:$attemptRef}' > "$fd/.coding-result.json"
 [[ "$(resolve_phase "$fd")" == coding ]] || { echo 'expected unmarked remediation head to remain coding' >&2; exit 1; }
 jq -n --arg head "$new_head" '{stage:"coding",confidence:"high",commit:$head}' > "$fd/.coding-complete"
 [[ "$(resolve_phase "$fd")" == review ]] || { echo 'expected new coding head to return phase to review' >&2; exit 1; }

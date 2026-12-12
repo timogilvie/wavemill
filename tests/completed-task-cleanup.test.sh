@@ -156,6 +156,9 @@ extract_function "$COMMON_SCRIPT" "cleanup_remote_task_branch" > "$REMOTE_CLEANU
 # is exercised rather than stubbed.
 RECONCILER_SCRIPT="$REPO_DIR/shared/lib/terminal-reconciler.sh"
 RELEASE_FILE="$TEST_TMP/release_terminal_pane.sh"
+# The extracted production helper resolves the bash resolver next to its
+# defining file; mirror that adjacency in this temp harness.
+cp "$REPO_DIR/shared/lib/task-worktree-resolver.sh" "$TEST_TMP/task-worktree-resolver.sh"
 # HOK-3312: `wavemill_terminal_agent_idle_evidence` is deleted; the release
 # primitive is unconditional for terminal tasks (lifecycle decides release,
 # not pane liveness).
@@ -174,7 +177,8 @@ extract_function "$MILL_SCRIPT" "execute" > "$EXECUTE_FILE"
 run_target_resolution_case() {
   local test_case="$1"
   local case_dir="$TEST_TMP/target-$test_case"
-  mkdir -p "$case_dir/worktrees/task-slug"
+  mkdir -p "$case_dir/worktrees/task-slug/features/task-slug"
+  git -C "$case_dir/worktrees/task-slug" init -q
 
   CASE_DIR="$case_dir" HELPERS_FILE="$HELPERS_FILE" TEST_CASE="$test_case" bash -lc '
     set -euo pipefail
@@ -187,7 +191,7 @@ run_target_resolution_case() {
     WT_DIR="$CASE_DIR/worktrees/$SLUG"
 
     cat > "$STATE_FILE" <<EOF
-{"tasks":{"$ISSUE":{"windowId":"@31"}}}
+{"tasks":{"$ISSUE":{"windowId":"@31","slug":"$SLUG","worktree":"$WT_DIR"}}}
 EOF
 
     tmux() {
@@ -226,7 +230,8 @@ EOF
 run_cleanup_case() {
   local test_case="$1"
   local case_dir="$TEST_TMP/cleanup-$test_case"
-  mkdir -p "$case_dir/repo" "$case_dir/worktrees/task-slug"
+  mkdir -p "$case_dir/repo" "$case_dir/worktrees/task-slug/features/task-slug"
+  git -C "$case_dir/worktrees/task-slug" init -q
 
   CASE_DIR="$case_dir" HELPERS_FILE="$HELPERS_FILE" CLEANUP_FILE="$CLEANUP_FILE" REMOTE_CLEANUP_FILE="$REMOTE_CLEANUP_FILE" RELEASE_FILE="$RELEASE_FILE" TEST_CASE="$test_case" bash -lc '
     set -euo pipefail
@@ -275,7 +280,7 @@ run_cleanup_case() {
       workflow_outcome="aborted"
     fi
     cat > "$STATE_FILE" <<EOF
-{"tasks":{"$ISSUE":{"windowId":"@31"$state_pr_json,"lifecycle":{"schemaVersion":1,"workflowOutcome":"$workflow_outcome","resourceDisposition":"reaping","launchContract":{"remoteBranchDeletionPolicy":{"allowed":true,"mode":"merged-pr-task-branch","source":"test"}}}}}}
+{"tasks":{"$ISSUE":{"windowId":"@31","slug":"$SLUG","worktree":"$WORKTREE_ROOT/$SLUG"$state_pr_json,"lifecycle":{"schemaVersion":1,"workflowOutcome":"$workflow_outcome","resourceDisposition":"reaping","launchContract":{"remoteBranchDeletionPolicy":{"allowed":true,"mode":"merged-pr-task-branch","source":"test"}}}}}}
 EOF
     : > "$MILL_LOG_FILE"
 
@@ -557,7 +562,8 @@ EOF
 
 run_common_dry_run_case() {
   local case_dir="$TEST_TMP/common-dry-run"
-  mkdir -p "$case_dir/repo" "$case_dir/worktrees/task-slug"
+  mkdir -p "$case_dir/repo" "$case_dir/worktrees/task-slug/features/task-slug"
+  git -C "$case_dir/worktrees/task-slug" init -q
 
   CASE_DIR="$case_dir" HELPERS_FILE="$HELPERS_FILE" CLEANUP_FILE="$CLEANUP_FILE" REMOTE_CLEANUP_FILE="$REMOTE_CLEANUP_FILE" EXECUTE_FILE="$EXECUTE_FILE" bash -lc '
     set -euo pipefail
@@ -579,7 +585,7 @@ run_common_dry_run_case() {
     printf "%s\n" "{\"cleanup\":{\"branchDeletion\":{\"enabled\":true}}}" > "$REPO_DIR/.wavemill-config.json"
 
     cat > "$STATE_FILE" <<EOF
-{"tasks":{"$ISSUE":{"windowId":"@31","pr":4242,"lifecycle":{"schemaVersion":1,"workflowOutcome":"merged","resourceDisposition":"reaping","launchContract":{"remoteBranchDeletionPolicy":{"allowed":true,"mode":"merged-pr-task-branch","source":"test"}}}}}}
+{"tasks":{"$ISSUE":{"windowId":"@31","pr":4242,"slug":"$SLUG","worktree":"$WORKTREE_ROOT/$SLUG","lifecycle":{"schemaVersion":1,"workflowOutcome":"merged","resourceDisposition":"reaping","launchContract":{"remoteBranchDeletionPolicy":{"allowed":true,"mode":"merged-pr-task-branch","source":"test"}}}}}}
 EOF
     : > "$MILL_LOG_FILE"
 

@@ -1782,7 +1782,7 @@ check_contains "native conflict: passes --prompt-file" "$output" "arg=--prompt-f
 check_contains "native conflict: launcher receives the conflict prompt" "$output" "native_prompt_seen=RESOLVE CONFLICT on PR #304 against main: shared/lib/merge-labels.ts"
 check_contains "native conflict: no needs-user written" "$output" "needs_attention=absent"
 check_contains "native conflict: in-flight marker recorded" "$output" "conflict_marker=present"
-check_contains "native conflict: marker carries head, base, launchHead and PR" "$output" '"detail":{"head":"abc123","base":"main","launchHead":"abc123","prNumber":304}'
+check_contains "native conflict: marker carries head, base, launchHead, PR and nullable attempt" "$output" '"detail":{"head":"abc123","base":"main","launchHead":"abc123","prNumber":304,"attemptRef":null}'
 check_contains "native conflict: marker is condition-keyed" "$output" '"expiresOn":["head","remote","operator-event"]'
 check_contains "native conflict: launch charges exactly one attempt" "$output" "conflict_retry_count=1"$'\n'
 check_contains "native conflict: attempt keyed on (head, base)" "$output" "conflict_retry_key=abc123 main456 "

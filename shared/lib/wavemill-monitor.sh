@@ -10039,8 +10039,6 @@ _launch_agent_in_pane() {
   tmux send-keys -t "$target" \
     "export WAVEMILL_SESSION='$esc_session' WAVEMILL_ISSUE='$esc_issue' WAVEMILL_LINEAR_ISSUE='$esc_linear_issue' WAVEMILL_SLUG='$esc_slug' WAVEMILL_FEATURE_SLUG='$esc_slug' WAVEMILL_FEATURE_DIR='$feature_dir' WAVEMILL_CHALLENGE_VARIED_STAGE='$esc_varied_stage' WAVEMILL_CHALLENGE_VARIED_MODEL='$esc_varied_model'" C-m
 
-  export WAVEMILL_FEATURE_SLUG="$slug"
-  export WAVEMILL_FEATURE_DIR="$feature_dir"
   export WAVEMILL_LINEAR_ISSUE="$linear_issue"
   export WAVEMILL_CHALLENGE_VARIED_STAGE="$varied_launch_stage"
   export WAVEMILL_CHALLENGE_VARIED_MODEL="$varied_launch_model"
@@ -13806,12 +13804,15 @@ _launch_ready_remediation_attempt() {
   (( launch_rc == 3 )) || bounded_retry_increment "$state_dir" "ready-remediation" "$retry_identity" >/dev/null
 
   if [[ "$launch_rc" -eq 0 ]]; then
+    local remediation_attempt_ref
+    remediation_attempt_ref=$(jq -sc '[.[] | select(.kind == "ready-remediation") | .attemptRef // empty] | last // empty' "$state_dir/.session-ownership.jsonl" 2>/dev/null || true)
     if [[ "$recon_enabled" == "true" ]]; then
       reconciliation_record_attempt "$state_dir" "$remediation_agent" "$resolved_model" "$current_head"
     fi
     remediation_artifacts_json=$(jq -cn \
       --arg merge_status "${merge_status:-UNKNOWN}" \
       --arg launch_head "$current_head" \
+      --arg remediation_attempt_ref "$remediation_attempt_ref" \
       --argjson pr_number "${pr_number}" \
       --argjson checks_run "${checks_run:-0}" \
       --argjson checks_passed "${checks_passed:-0}" \
@@ -13826,6 +13827,7 @@ _launch_ready_remediation_attempt() {
         prNumber: $pr_number,
         remediationAttempts: $attempts,
         remediationLaunchHead: $launch_head,
+        remediationAttemptRef: ($remediation_attempt_ref | fromjson? // null),
         remediationFailures: $remediation_failures
       }')
     remediation_artifacts_json=$(merge_queue_enrich_ready_artifacts "$state_dir" "$remediation_artifacts_json" "candidate-progress")
@@ -14304,13 +14306,15 @@ launch_ready_phase() {
     launch_rc=$?
 
     if [[ "$launch_rc" -eq 0 ]]; then
+      local conflict_attempt_ref
+      conflict_attempt_ref=$(jq -sc '[.[] | select(.kind == "conflict-resolution") | .attemptRef // empty] | last // empty' "$state_dir/.session-ownership.jsonl" 2>/dev/null || true)
       launch_head=$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || echo "")
       if [[ "$(post_pr_reconciliation_enabled "$wt_dir")" == "true" ]]; then
         reconciliation_record_attempt "$state_dir" "$current_agent" "$current_model" "$launch_head"
       fi
       local conflict_artifacts_json
       conflict_artifacts_json=$(merge_queue_enrich_ready_artifacts "$state_dir" \
-        "{\"type\":\"ready\",\"prNumber\":$pr_number,\"mergeConflict\":\"CONFLICTED\",\"launchHead\":\"$launch_head\"}" \
+        "$(jq -cn --arg head "$launch_head" --argjson pr "$pr_number" --arg ref "$conflict_attempt_ref" '{type:"ready",prNumber:$pr,mergeConflict:"CONFLICTED",launchHead:$head,remediationAttemptRef:($ref|fromjson? // null)}')" \
         "candidate-progress")
       write_stage_result "$state_dir" "ready" "running" "$current_agent" "$current_model" \
         "Conflict remediation in progress for PR #$pr_number" \
@@ -14324,8 +14328,9 @@ launch_ready_phase() {
         --arg head "$current_head" \
         --arg base "$base_branch" \
         --arg launchHead "$launch_head" \
+        --arg attemptRef "$conflict_attempt_ref" \
         --argjson prNumber "$pr_number" \
-        '{head: $head, base: $base, launchHead: $launchHead, prNumber: $prNumber}')
+        '{head: $head, base: $base, launchHead: $launchHead, prNumber: $prNumber, attemptRef: ($attemptRef | fromjson? // null)}')
       marker_write "$(conflict_remediation_marker_path "$state_dir")" \
         --kind conflict-remediation \
         --head "$launch_head" \
