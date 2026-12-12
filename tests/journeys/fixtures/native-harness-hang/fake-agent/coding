@@ -52,7 +52,14 @@ append_event "$(jq -cn --argjson seq "$seq" --arg sid "$session_id" --argjson ts
   '{seq:$seq, sessionId:$sid, timestamp:$ts, type:"tool_started", toolCallId:"call-hang-1", toolName:"run_tests", args:{}}')"
 
 # Agent-owned in-flight record (never refreshed: a wedged tool writes nothing).
-printf '{"state":"working","event":"PreToolUse","writer":"agent","agent":"native","timestamp":%s}\n' "$now_s" \
+# The journey's coder is the fake claude CLI, so its stage launch is bound to
+# the --session-id it was given; like every bound agent write (HOK-3642), the
+# record names that session, or task-progress would not admit it as the
+# stage's own agent.
+jq -cn --argjson ts "$now_s" --arg ref "${FAKE_SESSION_ID:-}" \
+  '{state:"working", event:"PreToolUse", writer:"agent", agent:"native", timestamp:$ts}
+   + (if $ref != "" then {sessionRef:$ref} else {} end)
+   | . + {agentRecord: (del(.writer))}' \
   > "/tmp/wavemill-${WAVEMILL_SESSION:-wavemill}-${WAVEMILL_ISSUE}.hook"
 
 # Move only the progress readers past the 30-minute stall threshold.
