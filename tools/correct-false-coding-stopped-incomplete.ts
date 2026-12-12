@@ -23,6 +23,7 @@
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { runTool } from '../shared/lib/tool-runner.ts';
 
 interface EvalRecord {
@@ -112,10 +113,13 @@ function processFile(filePath: string, dryRun: boolean, issueFilter?: string): {
   return { total: lines.filter((l) => l.trim()).length, changed };
 }
 
-const DEFAULT_TARGETS = [
-  '/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/evals.jsonl',
-  '/Users/timothyogilvie/Dropbox/wavemill/.wavemill/evals/aggregated-evals.jsonl',
-];
+const wavemillRoot = process.env.WAVEMILL_MILLED_REPO_DIR ?? process.env.REPO_DIR;
+const DEFAULT_TARGETS = wavemillRoot
+  ? [
+      join(wavemillRoot, '.wavemill', 'evals', 'evals.jsonl'),
+      join(wavemillRoot, '.wavemill', 'evals', 'aggregated-evals.jsonl'),
+    ]
+  : [];
 
 await runTool({
   name: 'correct-false-coding-stopped-incomplete',
