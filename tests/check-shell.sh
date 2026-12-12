@@ -2900,7 +2900,7 @@ else
     TEST_HOME=$(mktemp -d)
     IDX_FILE="/tmp/wavemill-${TEST_SESSION}-next-done-idx"
     LOG_FILE="$TEST_HOME/tmux.log"
-    trap '\''rm -rf "$TEST_BIN" "$TEST_HOME"; rm -f /tmp/wavemill-"${TEST_SESSION}"-*.hook "$IDX_FILE"'\'' EXIT
+    trap '\''rm -rf "$TEST_BIN" "$TEST_HOME"; rm -f /tmp/wavemill-"${TEST_SESSION}"-*.hook /tmp/wavemill-"${TEST_SESSION}"-*.progress.json "$IDX_FILE"'\'' EXIT
 
     cat > "$TEST_BIN/tmux" <<'\''EOF'\''
 #!/usr/bin/env bash
@@ -2931,6 +2931,14 @@ EOF
 EOF
     cat > "/tmp/wavemill-${TEST_SESSION}-HOK-5.hook" <<EOF
 {"state":"idle","timestamp":$now}
+EOF
+
+    computed_at="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+    cat > "/tmp/wavemill-${TEST_SESSION}-HOK-1.progress.json" <<EOF
+{"computedAt":"$computed_at","agentRecord":{"state":"idle"}}
+EOF
+    cat > "/tmp/wavemill-${TEST_SESSION}-HOK-5.progress.json" <<EOF
+{"computedAt":"$computed_at","agentRecord":{"state":"idle"}}
 EOF
 
     export PATH="$TEST_BIN:$PATH"
