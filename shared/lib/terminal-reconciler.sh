@@ -22,7 +22,7 @@ wavemill_terminal_marker_key() {
 }
 
 wavemill_terminal_feature_dir() {
-  local issue="$1" repo_dir="${REPO_DIR:-}" state_file="${STATE_FILE:-}" resolved resolver
+  local issue="$1" repo_dir="${REPO_DIR:-}" state_file="${STATE_FILE:-}" resolved resolver status worktree slug
   if [[ -z "$repo_dir" ]]; then
     repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd -P)" || return 1
   fi
@@ -30,8 +30,22 @@ wavemill_terminal_feature_dir() {
   resolver="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P)/task-worktree-resolver.sh"
   # shellcheck source=task-worktree-resolver.sh
   source "$resolver" || return 1
-  resolved="$(task_feature_dir_resolve "$issue" "$state_file" "$repo_dir")" || return 1
-  [[ "${resolved%%$'\t'*}" == registered ]] || return 1
+  resolved="$(task_feature_dir_resolve "$issue" "$state_file" "$repo_dir" 2>/dev/null || true)"
+  status="${resolved%%$'\t'*}"
+  if [[ "$status" == registered ]]; then
+    printf '%s\n' "${resolved#*$'\t'}"
+    return 0
+  fi
+
+  # Terminal teardown also needs a stable feature path when a task never
+  # created its feature directory. Permit that path only under a verified
+  # registered worktree; stage_agent_teardown uses it for the teardown call,
+  # which must still release the task's tmux window.
+  [[ "$status" == missing ]] || return 1
+  worktree="$(jq -r --arg issue "$issue" '.tasks[$issue].worktree // empty' "$state_file" 2>/dev/null || true)"
+  slug="$(jq -r --arg issue "$issue" '.tasks[$issue].slug // empty' "$state_file" 2>/dev/null || true)"
+  [[ -n "$worktree" && -n "$slug" ]] || return 1
+  [[ "$(task_worktree_path_status "$worktree" "$repo_dir" 2>/dev/null || true)" == registered ]] || return 1
   printf '%s\n' "${resolved#*$'\t'}"
 }
 

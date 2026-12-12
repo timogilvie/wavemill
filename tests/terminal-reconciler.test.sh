@@ -113,6 +113,27 @@ source "$SRC_ROOT/shared/lib/terminal-reconciler.sh"
 REPO_DIR="$TMP_DIR/repo"
 mkdir -p "$REPO_DIR"
 
+# A terminal task may have a registered worktree but no feature directory.
+# Its pane still needs to be released, while invalid paths remain denied.
+resolver_repo="$TMP_DIR/resolver-repo"
+resolver_wt="$TMP_DIR/resolver-task-wt"
+mkdir -p "$resolver_repo"
+git -C "$resolver_repo" init -q
+git -C "$resolver_repo" -c user.name=Test -c user.email=test@example.com commit --allow-empty -m base -q
+git -C "$resolver_repo" worktree add -qb task/resolver "$resolver_wt"
+resolver_state="$TMP_DIR/resolver-state.json"
+jq -n --arg wt "$resolver_wt" --arg issue HOK-3605 '{tasks:{($issue):{slug:"missing-feature",worktree:$wt}}}' > "$resolver_state"
+REPO_DIR="$resolver_repo" STATE_FILE="$resolver_state"
+check_eq "registered worktree without feature dir resolves teardown path" \
+  "$resolver_wt/features/missing-feature" "$(wavemill_terminal_feature_dir HOK-3605)"
+invalid_wt="$TMP_DIR/invalid-task-wt"
+mkdir -p "$invalid_wt"
+jq -n --arg wt "$invalid_wt" --arg issue HOK-3605 '{tasks:{($issue):{slug:"missing-feature",worktree:$wt}}}' > "$resolver_state"
+check_eq "invalid worktree without feature dir is rejected" \
+  "" "$(wavemill_terminal_feature_dir HOK-3605 2>/dev/null || true)"
+REPO_DIR="$TMP_DIR/repo"
+STATE_FILE="$TMP_DIR/workflow-state.json"
+
 SESSION="terminal-test"
 STATE_FILE="$TMP_DIR/workflow-state.json"
 WORKTREE_ROOT="$TMP_DIR/worktrees"
