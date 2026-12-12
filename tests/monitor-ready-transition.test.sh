@@ -337,8 +337,11 @@ JSON
           "$(date -u -r "$launched_epoch" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d "@$launched_epoch" +%Y-%m-%dT%H:%M:%S.000Z)" "$launched_epoch" \
           "$READY_ATTEMPT_REF" \
           > "$READY_DIR/.session-ownership.jsonl"
+        # The remediation agent Stop record, stamped with its Claude session id
+        # (launched with --session-id fix-1) as claude-status-hook.sh writes it.
+        # HOK-3642: an unstamped record is not admitted once the launch is bound.
         idle_epoch=$(( $(date +%s) - 60 ))
-        printf "{\"state\":\"idle\",\"event\":\"Stop\",\"agent\":\"claude\",\"timestamp\":%s,\"writer\":\"agent\",\"agentRecord\":{\"state\":\"idle\",\"event\":\"Stop\",\"agent\":\"claude\",\"timestamp\":%s}}\n" \
+        printf "{\"state\":\"idle\",\"event\":\"Stop\",\"agent\":\"claude\",\"timestamp\":%s,\"writer\":\"agent\",\"sessionRef\":\"fix-1\",\"agentRecord\":{\"state\":\"idle\",\"event\":\"Stop\",\"agent\":\"claude\",\"timestamp\":%s,\"sessionRef\":\"fix-1\"}}\n" \
           "$idle_epoch" "$idle_epoch" > "/tmp/wavemill-${SESSION}-${ISSUE}.hook"
         ;;
       pending_recheck_backoff_holds)
