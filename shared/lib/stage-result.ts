@@ -1125,6 +1125,15 @@ export function extractReviewOutcome(result: StageResult | null | undefined, hea
     };
   }
 
+  // Once a head is selected, only the review tool's iteration for that head
+  // can establish a substantive verdict. Keep the agent's error record as an
+  // infrastructure signal when the tool could not append an iteration, but
+  // never let copied ready/not_ready fields decide the gate.
+  if (selectedHead) {
+    const flat = artifacts.type === 'review' ? artifacts : objectRecord(artifacts.review);
+    if (reviewVerdict(flat?.verdict) !== 'error') return null;
+  }
+
   if (artifacts.type === 'review') {
     const blockerCount = finiteNumber(artifacts.blockerCount) ?? finiteNumber(artifacts.blockingIssues);
     const warningCount = finiteNumber(artifacts.warningCount);

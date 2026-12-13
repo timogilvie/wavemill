@@ -1253,6 +1253,18 @@ describe('tool-authoritative review iterations', () => {
     assert.equal(isInfrastructureReviewFailure(extractReviewOutcome(result, head)), false);
   });
 
+  it('does not accept copied substantive verdicts without a tool iteration at the selected head', () => {
+    for (const verdict of ['ready', 'not_ready'] as const) {
+      const result = makeResult({ artifacts: {
+        type: 'review', reviewHeadSha: head, exitCode: verdict === 'ready' ? 0 : 1,
+        verdict, iterations: 1, blockerCount: verdict === 'ready' ? 0 : 1,
+        reviewIterations: [],
+      } as ReviewArtifacts });
+      assert.equal(extractReviewOutcome(result, head), null);
+      assert.equal(reviewOutcomePassesReadyGate(extractReviewOutcome(result, head)), false);
+    }
+  });
+
   it('validates tool iteration head and verdict', () => {
     assert.throws(() => appendToolReviewIteration(undefined, makeIteration({ headSha: 'abc' })), /40-character headSha/);
     assert.throws(() => appendToolReviewIteration(undefined, makeIteration({ headSha: head, verdict: undefined })), /valid verdict/);

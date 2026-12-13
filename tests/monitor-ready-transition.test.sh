@@ -193,9 +193,8 @@ run_monitor_case() {
     READY_DIR="$FEATURE_DIR/ready"
     fixture_workflow_state "$STATE_FILE" "$ISSUE" status=active phase=ready slug="$SLUG" worktree="$WORKTREE_ROOT/$SLUG"
     mkdir -p "$READY_DIR"
-    cat > "$FEATURE_DIR/.review-result.json" <<JSON
-{"stage":"review","status":"completed","artifacts":{"type":"review","prNumber":321,"exitCode":0,"verdict":"ready","iterations":1,"blockerCount":0}}
-JSON
+    review_head="$(git -C "$WORKTREE_ROOT/$SLUG" rev-parse HEAD 2>/dev/null || printf '%s' 'current-head')"
+    jq -cn --arg head "$review_head" "{stage:\"review\",status:\"completed\",artifacts:{type:\"review\",prNumber:321,exitCode:0,verdict:\"ready\",iterations:1,blockerCount:0,reviewHeadSha:\$head,reviewIterations:[{source:\"tool\",headSha:\$head,iteration:1,recordedAt:\"2026-12-01T00:00:00Z\",verdict:\"ready\",findings:[]}]}}" > "$FEATURE_DIR/.review-result.json"
     printf "{\"title\":\"Monitor ready transition\"}\n" > "/tmp/${SESSION}-${ISSUE}-issue.json"
 
     BRANCH_BY_ISSUE["$ISSUE"]="$BRANCH"

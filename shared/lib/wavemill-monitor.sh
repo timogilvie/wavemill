@@ -12415,6 +12415,12 @@ ready_failed_check_summary() {
 review_gate_decision_json() {
   local feature_dir="$1" review_file="$1/.review-result.json" cache_root cache_key content_key cache_file result err worktree_path current_head head_arg=()
   [[ -f "$review_file" ]] || { printf '{"passes":false,"hasFinalEvidence":false,"infraFailure":true,"fixableBlockers":false,"verdict":null}\n'; return 0; }
+  if [[ -n "${REVIEW_GATE_BATCH_DECISIONS_JSON+x}" ]]; then
+    result="$(jq -c --arg task_id "$feature_dir" '[.[] | select(.taskId == $task_id)] | first // empty' <<< "$REVIEW_GATE_BATCH_DECISIONS_JSON" 2>/dev/null || true)"
+    if [[ -n "$result" ]]; then printf '%s\n' "$result"; return 0; fi
+    printf '{"passes":false,"hasFinalEvidence":false,"infraFailure":true,"fixableBlockers":false,"verdict":null}\n'
+    return 0
+  fi
   cache_root="${TMPDIR:-/tmp}/wavemill-review-gate-cache-${USER:-user}"
   mkdir -p "$cache_root" 2>/dev/null || true
   cache_key="$(printf '%s' "$feature_dir" | shasum -a 256 2>/dev/null | awk '{print $1}')"
@@ -12435,6 +12441,48 @@ review_gate_decision_json() {
     rm -f "$err"
     printf '{"passes":false,"hasFinalEvidence":false,"infraFailure":true,"fixableBlockers":false,"verdict":null}\n'
   fi
+}
+
+# Build one TypeScript ready-gate decision set for every review artifact before
+# the monitor walks tasks. The cache key covers all artifact bytes and task
+# heads, so unchanged passes reuse the batch result without starting per-task
+# CLI processes.
+monitor_refresh_review_gate_batch() {
+  local issue slug feature_dir worktree head artifact_sha manifest_file manifest_json cache_root cache_key cache_file err result
+  manifest_file="$(mktemp)" || return 1
+  manifest_json='[]'
+  for issue in "${!BRANCH_BY_ISSUE[@]}"; do
+    monitor_task_registered "$issue" || continue
+    slug="$(pass_task_field "$issue" slug 2>/dev/null || true)"
+    [[ -n "$slug" ]] || continue
+    worktree="${WORKTREE_ROOT}/${slug}"
+    feature_dir="${worktree}/features/${slug}"
+    [[ -f "$feature_dir/.review-result.json" ]] || continue
+    head="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)"
+    [[ -n "$head" ]] || continue
+    artifact_sha="$(shasum -a 256 "$feature_dir/.review-result.json" 2>/dev/null | awk '{print $1}')"
+    manifest_json="$(jq -c --arg task_id "$feature_dir" --arg state_dir "$feature_dir" --arg head "$head" --arg artifact_sha "$artifact_sha" '. + [{taskId:$task_id,stateDir:$state_dir,headSha:$head,artifactSha:$artifact_sha}]' <<< "$manifest_json")"
+  done
+  printf '%s\n' "$manifest_json" > "$manifest_file"
+  cache_root="${TMPDIR:-/tmp}/wavemill-review-gate-batch-cache-${USER:-user}"
+  mkdir -p "$cache_root" 2>/dev/null || true
+  cache_key="$(shasum -a 256 "$manifest_file" 2>/dev/null | awk '{print $1}')"
+  cache_file="$cache_root/${cache_key:-unknown}.json"
+  if [[ -s "$cache_file" ]]; then
+    REVIEW_GATE_BATCH_DECISIONS_JSON="$(cat "$cache_file")"
+    rm -f "$manifest_file"
+    return 0
+  fi
+  err="$(mktemp)" || { rm -f "$manifest_file"; return 1; }
+  result="$(cd "$REPO_DIR" && wavemill_run_tool "${REVIEW_GATE_CLI_PATH:-review-gate-remediation-cli.ts}" decide-ready --batch "$manifest_file" 2>"$err")"
+  if [[ -n "$result" ]] && jq -e 'type == "array"' >/dev/null 2>&1 <<< "$result"; then
+    printf '%s\n' "$result" > "$cache_file"
+    REVIEW_GATE_BATCH_DECISIONS_JSON="$result"
+  else
+    log_warn "batched review gate decision unavailable: $(cat "$err" 2>/dev/null)"
+    REVIEW_GATE_BATCH_DECISIONS_JSON='[]'
+  fi
+  rm -f "$err" "$manifest_file"
 }
 review_gate_cache_field() { review_gate_decision_json "$1" | jq -r --arg field "$2" '.[$field] // false'; }
 review_gate_passes() { [[ "$(review_gate_cache_field "$1" passes)" == "true" ]]; }
@@ -24096,6 +24144,8 @@ while :; do
   monitor_step_begin passSnapshot
   monitor_build_pass_snapshot
   monitor_step_end passSnapshot
+  REVIEW_GATE_BATCH_DECISIONS_JSON=""
+  monitor_refresh_review_gate_batch || true
   if declare -F monitor_async_job_stats_reset >/dev/null 2>&1; then
     monitor_async_job_stats_reset
   fi
