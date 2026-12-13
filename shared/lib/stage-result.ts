@@ -1104,7 +1104,7 @@ export function extractReviewOutcome(result: StageResult | null | undefined, hea
   if (!artifacts) return null;
 
   const selectedHead = headSha ?? (typeof artifacts.reviewHeadSha === 'string' ? artifacts.reviewHeadSha : undefined);
-  const toolIteration = selectedHead ? latestToolIterationAtHead(artifacts as ReviewArtifacts, selectedHead) : null;
+  const toolIteration = selectedHead ? latestToolIterationAtHead(artifacts as ReviewArtifacts, selectedHead, result?.attemptRef) : null;
   if (toolIteration) {
     const findings = Array.isArray(toolIteration.findings) ? toolIteration.findings : [];
     // Keep the raw count here. The shared readiness gate subtracts only
@@ -1361,9 +1361,17 @@ export function appendToolReviewIteration(
 export function latestToolIterationAtHead(
   artifacts: ReviewArtifacts | StageArtifacts | null | undefined,
   headSha: string,
+  attemptRef?: TaskAttemptRef | null,
 ): ReviewIterationRecord | null {
   return existingReviewIterations(artifacts)
-    .filter((entry) => entry.source === 'tool' && entry.headSha === headSha)
+    .filter((entry) => {
+      if (entry.source !== 'tool' || entry.headSha !== headSha) return false;
+      const entryRef = entry.attemptRef;
+      if (!attemptRef) return !entryRef;
+      if (!entryRef) return false;
+      return (['task_id', 'run_id', 'stage_attempt_id'] as const)
+        .every((key) => attemptRef[key] === undefined || entryRef[key] === attemptRef[key]);
+    })
     .sort((a, b) => b.iteration - a.iteration)[0] ?? null;
 }
 

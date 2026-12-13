@@ -1238,6 +1238,19 @@ describe('tool-authoritative review iterations', () => {
     assert.equal(latestToolIterationAtHead({ type: 'review', reviewIterations: [older, latest, otherHead, untagged] }, head), latest);
   });
 
+  it('does not select a prior attempt tool verdict at the same head', () => {
+    const currentAttempt = { task_id: 'HOK-1', run_id: 'run-2', stage_attempt_id: 'review-2' };
+    const prior = { ...makeIteration({ iteration: 4, verdict: 'not_ready' }), source: 'tool' as const, headSha: head,
+      attemptRef: { task_id: 'HOK-1', run_id: 'run-1', stage_attempt_id: 'review-1' } };
+    const current = { ...makeIteration({ iteration: 1, verdict: 'ready' }), source: 'tool' as const, headSha: head,
+      attemptRef: currentAttempt };
+    assert.equal(latestToolIterationAtHead({ type: 'review', reviewIterations: [prior, current] }, head, currentAttempt), current);
+    assert.equal(latestToolIterationAtHead({ type: 'review', reviewIterations: [prior] }, head, currentAttempt), null);
+    assert.equal(extractReviewOutcome(makeResult({ attemptRef: currentAttempt, artifacts: {
+      type: 'review', reviewHeadSha: head, reviewIterations: [prior],
+    } as ReviewArtifacts }), head), null);
+  });
+
   it('prefers newest tool iteration at requested head over agent fields', () => {
     const toolEntry = { ...makeIteration({ iteration: 2, verdict: 'not_ready', findings: [{
       location: 'src/a.ts:4', category: 'logic', severity: 'blocker' as const, description: 'real blocker', disposition: 'open' as const,

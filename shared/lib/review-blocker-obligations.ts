@@ -94,7 +94,7 @@ export function openReviewBlockers(result: StageResult | null | undefined): Revi
 
   const found: ReviewBlockerObligation[] = [];
   const iterations = existingReviewIterations(artifacts);
-  const toolIteration = head ? latestToolIterationAtHead(artifacts, head) : null;
+  const toolIteration = head ? latestToolIterationAtHead(artifacts, head, result?.attemptRef) : null;
   const hasToolHistory = iterations.some((entry) => entry.source === 'tool');
   const last = toolIteration ?? (hasToolHistory ? null : iterations[iterations.length - 1]);
   for (const finding of last?.findings ?? []) {

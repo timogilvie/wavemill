@@ -83,7 +83,7 @@ function reviewResultAtHead(result: ReviewResult, headSha: string | undefined): 
   const artifacts = stageResult.artifacts as { reviewHeadSha?: string } | undefined;
   const head = headSha ?? artifacts?.reviewHeadSha;
   const iteration = head
-    ? latestToolIterationAtHead(stageResult.artifacts, head)
+    ? latestToolIterationAtHead(stageResult.artifacts, head, stageResult.attemptRef)
     : null;
   if (!iteration) return result;
 
@@ -126,7 +126,7 @@ function decideReady(stageResult: StageResult | null, headSha?: string) {
     : stageResult;
   const artifacts = effective?.artifacts as { reviewHeadSha?: string } | undefined;
   const selectedHead = headSha || artifacts?.reviewHeadSha;
-  const hasToolIteration = Boolean(selectedHead && latestToolIterationAtHead(effective?.artifacts, selectedHead));
+  const hasToolIteration = Boolean(selectedHead && latestToolIterationAtHead(effective?.artifacts, selectedHead, effective?.attemptRef));
   const outcome = extractReviewOutcome(effective, selectedHead);
   const hasFinalEvidence = Boolean((effective?.status !== 'running' || hasToolIteration) && outcome && typeof outcome.exitCode === 'number'
     && typeof outcome.verdict === 'string' && typeof outcome.iterations === 'number' && typeof outcome.blockerCount === 'number');

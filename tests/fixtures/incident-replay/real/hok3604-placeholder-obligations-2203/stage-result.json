@@ -16,6 +16,11 @@
     "reviewIterations": [
       {
         "source": "tool",
+      "attemptRef": {
+        "task_id": "HOK-3517",
+        "run_id": "review-run-2203",
+        "stage_attempt_id": "review-attempt-2203"
+      },
         "iteration": 1,
         "iterationId": "tool-review-2203",
         "recordedAt": "2026-12-04T03:03:40Z",
