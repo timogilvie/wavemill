@@ -12413,11 +12413,31 @@ ready_failed_check_summary() {
 # attached by the mill) each need exactly one fixed/disputed resolution with
 # substantive evidence — mirrors reconcileReviewBlockers.
 review_gate_decision_json() {
-  local feature_dir="$1" review_file="$1/.review-result.json" cache_root cache_key content_key cache_file result err worktree_path current_head head_arg=()
+  local feature_dir="$1" review_file="$1/.review-result.json" cache_root cache_key content_key cache_file result err worktree_path current_head current_sha head_arg=()
   [[ -f "$review_file" ]] || { printf '{"passes":false,"hasFinalEvidence":false,"infraFailure":true,"fixableBlockers":false,"verdict":null}\n'; return 0; }
   if [[ -n "${REVIEW_GATE_BATCH_DECISIONS_JSON+x}" ]]; then
     result="$(jq -c --arg task_id "$feature_dir" '[.[] | select(.taskId == $task_id)] | first // empty' <<< "$REVIEW_GATE_BATCH_DECISIONS_JSON" 2>/dev/null || true)"
-    if [[ -n "$result" ]]; then printf '%s\n' "$result"; return 0; fi
+    worktree_path="${feature_dir%/features/*}"
+    current_head="$(git -C "$worktree_path" rev-parse HEAD 2>/dev/null || true)"
+    current_sha="$(shasum -a 256 "$review_file" 2>/dev/null | awk '{print $1}')"
+    if [[ -n "$result" ]] \
+      && [[ "$(jq -r '.headSha // ""' <<< "$result")" == "$current_head" ]] \
+      && [[ "$(jq -r '.artifactSha // ""' <<< "$result")" == "$current_sha" ]]; then
+      printf '%s\n' "$result"
+      return 0
+    fi
+    # Refusal handling can change artifacts later in this pass. Refresh one
+    # aggregate batch when its per-task fingerprint no longer matches.
+    if declare -F monitor_refresh_review_gate_batch >/dev/null 2>&1; then
+      monitor_refresh_review_gate_batch || true
+      result="$(jq -c --arg task_id "$feature_dir" '[.[] | select(.taskId == $task_id)] | first // empty' <<< "$REVIEW_GATE_BATCH_DECISIONS_JSON" 2>/dev/null || true)"
+      if [[ -n "$result" ]] \
+        && [[ "$(jq -r '.headSha // ""' <<< "$result")" == "$current_head" ]] \
+        && [[ "$(jq -r '.artifactSha // ""' <<< "$result")" == "$current_sha" ]]; then
+        printf '%s\n' "$result"
+        return 0
+      fi
+    fi
     printf '{"passes":false,"hasFinalEvidence":false,"infraFailure":true,"fixableBlockers":false,"verdict":null}\n'
     return 0
   fi

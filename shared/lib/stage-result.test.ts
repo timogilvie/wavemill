@@ -21,6 +21,7 @@ import {
   bindStageAttempt,
   withStageResultRunFence,
   appendReviewIteration,
+  appendToolReviewIterationToFeatureDir,
   appendToolReviewIteration,
   latestToolIterationAtHead,
   existingReviewIterations,
@@ -158,10 +159,10 @@ describe('writeStageResult and readStageResult', () => {
     assert.equal(read?.status, 'running');
   });
 
-  it('writes pretty-printed JSON', async () => {
+  it('writes valid JSON through the shared state mutation seam', async () => {
     await writeStageResult(testDir, makeResult());
     const raw = await fs.readFile(getResultFilePath(testDir, 'planning'), 'utf-8');
-    assert.ok(raw.includes('\n  "stage"'), 'Expected 2-space indented JSON');
+    assert.equal(JSON.parse(raw).stage, 'planning');
   });
 
   it('cleans up temp file after atomic write', async () => {
@@ -1265,6 +1266,18 @@ describe('tool-authoritative review iterations', () => {
     }
   });
 
+  it('accepts only a head-stamped, bound attempt error as the infrastructure fallback', () => {
+    const current = makeResult({
+      stage: 'review', status: 'completed',
+      attemptRef: { task_id: 'HOK-1', run_id: 'run-1', stage_attempt_id: 'review-1' },
+      artifacts: { type: 'review', reviewHeadSha: head, exitCode: 2, verdict: 'error', iterations: 1, blockerCount: 0 },
+    });
+    assert.equal(extractReviewOutcome(current, head)?.verdict, 'error');
+    const stale = { ...current, artifacts: { ...(current.artifacts as ReviewArtifacts), reviewHeadSha: 'b'.repeat(40) } };
+    assert.equal(extractReviewOutcome(stale, head), null);
+    assert.equal(extractReviewOutcome({ ...current, attemptRef: undefined }, head), null);
+  });
+
   it('validates tool iteration head and verdict', () => {
     assert.throws(() => appendToolReviewIteration(undefined, makeIteration({ headSha: 'abc' })), /40-character headSha/);
     assert.throws(() => appendToolReviewIteration(undefined, makeIteration({ headSha: head, verdict: undefined })), /valid verdict/);
@@ -1297,6 +1310,35 @@ describe('tool-authoritative review iterations', () => {
       } as ReviewArtifacts }));
       const stored = await readStageResult({ featureDir: dir, stage: 'review' });
       assert.deepEqual((stored?.artifacts as ReviewArtifacts).reviewIterations, [toolEntry]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('serializes tool appends with a no-poll agent completion and gives each iteration a unique id', async () => {
+    const dir = await createTestDir();
+    const attemptRef = { task_id: 'HOK-1', run_id: 'run-1', stage_attempt_id: 'review-1' };
+    try {
+      await writeStageResult(dir, makeResult({ stage: 'review', status: 'running', attemptRef, artifacts: { type: 'review' } }));
+      const blocker = makeIteration({ iteration: 1, verdict: 'not_ready', findings: [{
+        location: 'src/blocker.ts:8', category: 'correctness', severity: 'blocker', description: 'Tool found the blocker', disposition: 'open',
+      }] });
+      await Promise.all([
+        appendToolReviewIterationToFeatureDir(dir, { ...blocker, headSha: head }, attemptRef),
+        updateStageResult(dir, 'review', { status: 'completed', attemptRef, artifacts: {
+          type: 'review', exitCode: 2, verdict: 'error', iterations: 1, blockerCount: 0, reviewHeadSha: head,
+        } as ReviewArtifacts }),
+      ]);
+      const afterNoPoll = await readStageResult({ featureDir: dir, stage: 'review' });
+      assert.equal(extractReviewOutcome(afterNoPoll, head)?.verdict, 'not_ready');
+      assert.equal(extractReviewOutcome(afterNoPoll, head)?.blockerCount, 1);
+
+      await appendToolReviewIterationToFeatureDir(dir, { ...makeIteration({ iteration: 1 }), headSha: head }, attemptRef);
+      const stored = await readStageResult({ featureDir: dir, stage: 'review' });
+      const iterations = (stored?.artifacts as ReviewArtifacts).reviewIterations ?? [];
+      assert.equal(iterations.length, 2);
+      assert.equal(new Set(iterations.map((entry) => entry.iterationId)).size, 2);
+      assert.deepEqual(iterations.map((entry) => entry.iteration), [1, 2]);
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
     }

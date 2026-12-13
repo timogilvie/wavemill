@@ -15,6 +15,7 @@
  */
 
 import fs from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -33,6 +34,7 @@ import type { MergeQueueState } from './merge-queue.ts';
 export type { ReviewExecutedIdentitySet, ExecutedIdentity, ExecutedIdentityRole } from './challenge-execution-contract.ts';
 import type { TaskAttemptRef } from './sdk-task-cost/contract.ts';
 import { isSameRunId, runIdStartedAt } from './attempt-identity.ts';
+import { mutateJsonState } from './state-mutex.ts';
 import { challengeModelIdsEquivalent } from './challenge-comparison.ts';
 import { acquireStateLockSync, releaseStateLock } from './state-lock.ts';
 import { readWorkflowState } from './workflow-state.ts';
@@ -1127,11 +1129,13 @@ export function extractReviewOutcome(result: StageResult | null | undefined, hea
 
   // Once a head is selected, only the review tool's iteration for that head
   // can establish a substantive verdict. Keep the agent's error record as an
-  // infrastructure signal when the tool could not append an iteration, but
-  // never let copied ready/not_ready fields decide the gate.
+  // infrastructure signal only when it is stamped to this head and a bound
+  // stage attempt. Never let a stale attempt's copied error decide recovery.
   if (selectedHead) {
     const flat = artifacts.type === 'review' ? artifacts : objectRecord(artifacts.review);
-    if (reviewVerdict(flat?.verdict) !== 'error') return null;
+    if (reviewVerdict(flat?.verdict) !== 'error'
+        || artifacts.reviewHeadSha !== selectedHead
+        || !result?.attemptRef?.stage_attempt_id) return null;
   }
 
   if (artifacts.type === 'review') {
@@ -1324,15 +1328,17 @@ export function nextReviewIterationNumber(
 
 /**
  * Append (or idempotently replace) one iteration's evidence onto the prior
- * iteration list. Reruns of the same iteration number replace that entry in
- * place; every other prior iteration is preserved — a rerun must never
- * silently drop earlier direct evidence (HOK-2969).
+ * iteration list. Identified entries replace only the same iteration ID;
+ * legacy entries without IDs retain the old number-based replacement rule.
+ * Every other prior iteration is preserved (HOK-2969).
  */
 export function appendReviewIteration(
   existing: ReviewArtifacts | StageArtifacts | null | undefined,
   iteration: ReviewIterationRecord,
 ): ReviewIterationRecord[] {
-  const prior = existingReviewIterations(existing).filter((entry) => entry.iteration !== iteration.iteration);
+  const prior = existingReviewIterations(existing).filter((entry) => iteration.iterationId
+    ? entry.iterationId !== iteration.iterationId
+    : entry.iteration !== iteration.iteration);
   return [...prior, iteration].sort((a, b) => a.iteration - b.iteration);
 }
 
@@ -1371,50 +1377,39 @@ export async function writeStageResult(
   featureDir: string,
   result: StageResult,
 ): Promise<void> {
-  if (result.stage === 'review' && result.artifacts) {
-    const existing = await readStageResult({ featureDir, stage: 'review' });
-    const currentArtifacts = existing?.artifacts as ReviewArtifacts | undefined;
-    const nextArtifacts = result.artifacts as ReviewArtifacts;
-    if (currentArtifacts) {
-      result = {
-        ...result,
+  const resultPath = getResultFilePath(featureDir, result.stage);
+  await mutateJsonState<StageResult>(resultPath, (current) => {
+    let next = result;
+    if (result.status !== 'running') {
+      // A completion explicitly naming an older stage must not replace the current one.
+      if (current.attemptRef && result.attemptRef
+          && (current.attemptRef.run_id !== result.attemptRef.run_id
+            || current.attemptRef.stage_attempt_id !== result.attemptRef.stage_attempt_id
+            || current.attemptRef.task_id !== result.attemptRef.task_id)) return current;
+      // Typed lineage wins; timestamps remain only for legacy unstamped writes.
+      const sameAttempt = current.attemptRef?.stage_attempt_id && result.attemptRef?.stage_attempt_id
+        && current.attemptRef.run_id === result.attemptRef.run_id
+        && current.attemptRef.stage_attempt_id === result.attemptRef.stage_attempt_id
+        && current.attemptRef.task_id === result.attemptRef.task_id;
+      if (sameAttempt || (!result.attemptRef && result.startedAt && current.startedAt === result.startedAt)) {
+        next = { ...result, runId: result.runId ?? current.runId, attemptRef: current.attemptRef ?? result.attemptRef };
+      }
+    }
+    if (result.stage === 'review' && current !== result && current.stage === 'review' && current.artifacts) {
+      const currentArtifacts = current.artifacts as ReviewArtifacts;
+      const nextArtifacts = (next.artifacts as ReviewArtifacts | undefined) ?? { type: 'review' as const };
+      next = {
+        ...next,
         artifacts: {
           ...nextArtifacts,
           reviewIterations: mergeReviewIterationHistory(currentArtifacts, nextArtifacts),
         } as StageArtifacts,
       };
     }
-  }
-
-  await fs.mkdir(featureDir, { recursive: true });
-  if (result.status !== 'running') {
-    const launched = await readStageResult({ featureDir, stage: result.stage });
-    // A completion explicitly naming an older stage must not replace the current one.
-    if (launched?.attemptRef && result.attemptRef
-        && (launched.attemptRef.run_id !== result.attemptRef.run_id
-          || launched.attemptRef.stage_attempt_id !== result.attemptRef.stage_attempt_id
-          || launched.attemptRef.task_id !== result.attemptRef.task_id)) return;
-    // Typed lineage wins; timestamps remain only for legacy unstamped writes.
-    const sameAttempt = launched?.attemptRef?.stage_attempt_id && result.attemptRef?.stage_attempt_id
-      && launched.attemptRef.run_id === result.attemptRef.run_id
-      && launched.attemptRef.stage_attempt_id === result.attemptRef.stage_attempt_id
-      && launched.attemptRef.task_id === result.attemptRef.task_id;
-    if (launched && (sameAttempt || (!result.attemptRef && result.startedAt && launched.startedAt === result.startedAt))) {
-      result = { ...result, runId: result.runId ?? launched.runId, attemptRef: launched.attemptRef ?? result.attemptRef };
-    }
-  }
-
-  const validation = validateSeamArtifactValue('stage-result', result);
-  if (!validation.ok) {
-    throw new Error(`Invalid stage result: ${formatSeamErrors(validation.errors)}`);
-  }
-
-  const resultPath = getResultFilePath(featureDir, result.stage);
-  const tmpPath = path.join(featureDir, `.tmp-${result.stage}-result.json`);
-
-  const json = JSON.stringify(result, null, 2) + '\n';
-  await fs.writeFile(tmpPath, json, 'utf-8');
-  await fs.rename(tmpPath, resultPath);
+    const validation = validateSeamArtifactValue('stage-result', next);
+    if (!validation.ok) throw new Error(`Invalid stage result: ${formatSeamErrors(validation.errors)}`);
+    return next;
+  }, { createIfMissing: true, initial: result });
 }
 
 /**
@@ -1451,44 +1446,54 @@ export async function updateStageResult(
   stage: StageName,
   patch: Partial<StageResult>,
 ): Promise<void> {
-  const existing = await readStageResult({ featureDir, stage });
-  // Once bound, updates cannot replace the identity of this attempt.
-  if (existing?.attemptRef && patch.attemptRef
-      && (existing.attemptRef.run_id !== patch.attemptRef.run_id
-        || existing.attemptRef.stage_attempt_id !== patch.attemptRef.stage_attempt_id
-        || existing.attemptRef.task_id !== patch.attemptRef.task_id)) return;
-
-  const merged: StageResult = {
+  const filePath = getResultFilePath(featureDir, stage);
+  const initial = {
+    stage,
     status: 'running',
     startedAt: new Date().toISOString(),
     finishedAt: null,
     agent: '',
     model: '',
     notes: '',
-    ...existing,
-    ...patch,
-    stage, // always enforce stage from argument, not patch
-  };
+  } as StageResult;
+  await mutateJsonState<StageResult>(filePath, (existing) => {
+    // Once bound, updates cannot replace the identity of this attempt.
+    if (existing.attemptRef && patch.attemptRef
+        && (existing.attemptRef.run_id !== patch.attemptRef.run_id
+          || existing.attemptRef.stage_attempt_id !== patch.attemptRef.stage_attempt_id
+          || existing.attemptRef.task_id !== patch.attemptRef.task_id)) return existing;
 
-  if (stage === 'review' && existing?.artifacts && patch.artifacts) {
-    const oldArtifacts = existing.artifacts as ReviewArtifacts;
-    const nextArtifacts = patch.artifacts as ReviewArtifacts;
-    merged.artifacts = { ...nextArtifacts, reviewIterations: mergeReviewIterationHistory(oldArtifacts, nextArtifacts) } as StageArtifacts;
-  }
+    const merged: StageResult = {
+      ...initial,
+      ...existing,
+      ...patch,
+      stage, // always enforce stage from argument, not patch
+    };
 
-  await writeStageResult(featureDir, merged);
+    if (stage === 'review' && existing.artifacts && patch.artifacts) {
+      const oldArtifacts = existing.artifacts as ReviewArtifacts;
+      const nextArtifacts = patch.artifacts as ReviewArtifacts;
+      merged.artifacts = { ...nextArtifacts, reviewIterations: mergeReviewIterationHistory(oldArtifacts, nextArtifacts) } as StageArtifacts;
+    }
+    return merged;
+  }, { createIfMissing: true, initial });
 }
 
 function mergeReviewIterationHistory(
   current: ReviewArtifacts,
   incoming: ReviewArtifacts,
 ): ReviewIterationRecord[] {
-  const byNumber = new Map<number, ReviewIterationRecord>();
+  const byIdentity = new Map<string, ReviewIterationRecord>();
   for (const entry of [...existingReviewIterations(current), ...existingReviewIterations(incoming)]) {
-    const prior = byNumber.get(entry.iteration);
-    byNumber.set(entry.iteration, prior?.source === 'tool' ? prior : entry);
+    const identity = entry.iterationId
+      ? `id:${entry.iterationId}`
+      : entry.source === 'tool'
+        ? `tool:${entry.attemptRef?.stage_attempt_id ?? ''}:${entry.headSha ?? ''}:${entry.iteration}:${entry.recordedAt}`
+        : `legacy:${entry.iteration}`;
+    const prior = byIdentity.get(identity);
+    byIdentity.set(identity, prior?.source === 'tool' ? prior : entry);
   }
-  return [...byNumber.values()].sort((a, b) => a.iteration - b.iteration);
+  return [...byIdentity.values()].sort((a, b) => a.iteration - b.iteration || a.recordedAt.localeCompare(b.recordedAt));
 }
 
 /** Append a tool-authoritative review iteration to the live review result. */
@@ -1497,15 +1502,24 @@ export async function appendToolReviewIterationToFeatureDir(
   iteration: ReviewIterationRecord,
   attemptRef?: TaskAttemptRef | null,
 ): Promise<void> {
-  const existing = await readStageResult({ featureDir, stage: 'review' });
-  if (!existing || existing.status !== 'running') throw new Error('Cannot append tool review iteration without a running review result');
-  const artifacts = (existing.artifacts as ReviewArtifacts | undefined) ?? { type: 'review' as const };
-  const reviewIterations = appendToolReviewIteration(artifacts, {
-    ...iteration,
-    iteration: iteration.iteration || nextReviewIterationNumber(artifacts),
-    ...(attemptRef ? { attemptRef, iterationId: attemptRef.stage_attempt_id } : {}),
+  const filePath = getResultFilePath(featureDir, 'review');
+  await mutateJsonState<StageResult>(filePath, (existing) => {
+    if (existing.stage !== 'review') throw new Error('Cannot append tool review iteration to a non-review result');
+    if (attemptRef && existing.attemptRef
+        && (existing.attemptRef.task_id !== attemptRef.task_id
+          || existing.attemptRef.run_id !== attemptRef.run_id
+          || existing.attemptRef.stage_attempt_id !== attemptRef.stage_attempt_id)) {
+      throw new Error('Cannot append tool review iteration to a different stage attempt');
+    }
+    const artifacts = (existing.artifacts as ReviewArtifacts | undefined) ?? { type: 'review' as const };
+    const reviewIterations = appendToolReviewIteration(artifacts, {
+      ...iteration,
+      iteration: nextReviewIterationNumber(artifacts),
+      iterationId: iteration.iterationId ?? randomUUID(),
+      ...(attemptRef ? { attemptRef } : {}),
+    });
+    return { ...existing, artifacts: { ...artifacts, reviewHeadSha: iteration.headSha, reviewIterations } };
   });
-  await updateStageResult(featureDir, 'review', { artifacts: { ...artifacts, reviewHeadSha: iteration.headSha, reviewIterations } });
 }
 
 export async function writeStageResultWithHistory(

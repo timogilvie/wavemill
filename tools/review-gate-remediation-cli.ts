@@ -153,13 +153,17 @@ async function main() {
       if (!Array.isArray(manifest)) throw new Error('Batch manifest must be an array');
       const decisions = await Promise.all(manifest.map(async (entry) => {
         if (!entry || typeof entry !== 'object') throw new Error('Batch entry must be an object');
-        const item = entry as { taskId?: unknown; stateDir?: unknown; headSha?: unknown };
+        const item = entry as { taskId?: unknown; stateDir?: unknown; headSha?: unknown; artifactSha?: unknown };
         if (typeof item.taskId !== 'string' || !item.taskId || typeof item.stateDir !== 'string' || !item.stateDir
           || typeof item.headSha !== 'string' || !item.headSha) {
           throw new Error('Batch entry requires taskId, stateDir, and headSha');
         }
         const result = await readStageResult(item.stateDir, 'review').catch(() => null);
-        return { taskId: item.taskId, ...decideReady(result, item.headSha) };
+        return {
+          taskId: item.taskId,
+          ...(typeof item.artifactSha === 'string' ? { headSha: item.headSha, artifactSha: item.artifactSha } : {}),
+          ...decideReady(result, item.headSha),
+        };
       }));
       console.log(JSON.stringify(decisions));
       process.exit(0);
