@@ -12428,7 +12428,8 @@ review_gate_decision_json() {
     fi
     # Refusal handling can change artifacts later in this pass. Refresh one
     # aggregate batch when its per-task fingerprint no longer matches.
-    if declare -F monitor_refresh_review_gate_batch >/dev/null 2>&1; then
+    if [[ "${REVIEW_GATE_BATCH_REFRESH_FAILED:-0}" != "1" ]] \
+      && declare -F monitor_refresh_review_gate_batch >/dev/null 2>&1; then
       monitor_refresh_review_gate_batch || true
       result="$(jq -c --arg task_id "$feature_dir" '[.[] | select(.taskId == $task_id)] | first // empty' <<< "$REVIEW_GATE_BATCH_DECISIONS_JSON" 2>/dev/null || true)"
       if [[ -n "$result" ]] \
@@ -12501,6 +12502,9 @@ monitor_refresh_review_gate_batch() {
   else
     log_warn "batched review gate decision unavailable: $(cat "$err" 2>/dev/null)"
     REVIEW_GATE_BATCH_DECISIONS_JSON='[]'
+    # An empty array is still a completed batch attempt. Preserve the
+    # one-process-per-pass limit when individual readers cannot find entries.
+    REVIEW_GATE_BATCH_REFRESH_FAILED=1
   fi
   rm -f "$err" "$manifest_file"
 }
@@ -24165,6 +24169,7 @@ while :; do
   monitor_build_pass_snapshot
   monitor_step_end passSnapshot
   REVIEW_GATE_BATCH_DECISIONS_JSON=""
+  REVIEW_GATE_BATCH_REFRESH_FAILED=0
   monitor_refresh_review_gate_batch || true
   if declare -F monitor_async_job_stats_reset >/dev/null 2>&1; then
     monitor_async_job_stats_reset
