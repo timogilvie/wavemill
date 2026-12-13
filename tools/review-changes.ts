@@ -249,7 +249,7 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
 
       // HOK-3547: record this run's findings for the stage-result writer, so
       // a not_ready verdict carries its blockers whatever the agent copies.
-      if (featureDir && identityHead) {
+      if (featureDir && identityHead && result.verdict !== 'error') {
         const runningReview = await readStageResult({ featureDir, stage: 'review' });
         const attemptRef = runningReview?.attemptRef
           ? projectTaskAttemptRef({
