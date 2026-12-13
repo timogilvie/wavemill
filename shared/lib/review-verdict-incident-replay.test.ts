@@ -23,12 +23,3 @@ for (const incident of ['hok3604-lost-verdict-0645', 'hok3604-placeholder-obliga
   });
 }
 
-test('hok3604-alert-self-clear-0513 keeps review identity across a bookkeeping rewrite', () => {
-  const fixture = JSON.parse(readFileSync(join(root, 'hok3604-alert-self-clear-0513', 'identity.json'), 'utf8')) as {
-    before: Record<string, unknown>; after: Record<string, unknown>; expected: { sameReviewArtifactIdentity: boolean; markerExpires: boolean };
-  };
-  const identity = ({ runId, verdict }: Record<string, unknown>) => JSON.stringify({ runId, verdict });
-  assert.equal(identity(fixture.before), identity(fixture.after));
-  assert.equal(fixture.expected.sameReviewArtifactIdentity, true);
-  assert.equal(fixture.expected.markerExpires, false);
-});

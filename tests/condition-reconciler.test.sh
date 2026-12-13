@@ -141,6 +141,36 @@ reconcile
 assert_eq "a genuinely new review result expires attention" "no" \
   "$(exists "$STATE_DIR/.needs-attention")"
 
+echo "=== HOK-3517 05:13 replay: bookkeeping rewrite preserves the tool verdict identity ==="
+new_fixture
+INCIDENT_FIXTURE="$REPO_DIR/tests/fixtures/incident-replay/real/hok3604-alert-self-clear-0513/identity.json"
+jq --arg head "$HEAD_SHA" '
+  .before as $before
+  | {
+      stage: "review", status: "failed", startedAt: $before.startedAt, finishedAt: $before.finishedAt,
+      attemptRef: {run_id: $before.runId, stage_attempt_id: "review-attempt-0513"},
+      artifacts: {
+        reviewHeadSha: $head,
+        reviewIterations: [{source:"tool", headSha:$head, iteration:1, verdict:$before.verdict, findings:[]}]
+      }
+    }
+' "$INCIDENT_FIXTURE" > "$STATE_DIR/.review-result.json"
+REVIEW_ID_BEFORE=$(marker_artifact_identity "$STATE_DIR" review)
+marker_write "$STATE_DIR/.needs-attention" --kind ready-attention --head "$HEAD_SHA" \
+  --reason "review recovery exhausted" --state-dir "$STATE_DIR" \
+  --expires-on "head,operator-event,review-artifact" --review-artifact
+jq --arg finishedAt "2026-12-04T10:13:22Z" '.finishedAt = $finishedAt' \
+  "$STATE_DIR/.review-result.json" > "$STATE_DIR/.review-result.next"
+mv "$STATE_DIR/.review-result.next" "$STATE_DIR/.review-result.json"
+REVIEW_ID_AFTER=$(marker_artifact_identity "$STATE_DIR" review)
+assert_eq "review identity excludes the recovery finishedAt rewrite" "$REVIEW_ID_BEFORE" "$REVIEW_ID_AFTER"
+reconcile
+assert_eq "05:13 exhaustion marker survives bookkeeping rewrite" "yes" "$(exists "$STATE_DIR/.needs-attention")"
+jq '.artifacts.reviewIterations[0].verdict = "not_ready"' "$STATE_DIR/.review-result.json" > "$STATE_DIR/.review-result.next"
+mv "$STATE_DIR/.review-result.next" "$STATE_DIR/.review-result.json"
+reconcile
+assert_eq "a new tool verdict expires the exhaustion marker" "no" "$(exists "$STATE_DIR/.needs-attention")"
+
 new_fixture
 # A frozen clock: the deadline is exact, however slow the host is.
 CLOCK=1800000000
