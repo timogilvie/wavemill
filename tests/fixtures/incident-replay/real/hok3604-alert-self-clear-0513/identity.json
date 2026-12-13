@@ -1,0 +1,22 @@
+{
+  "before": {
+    "stage": "review",
+    "status": "failed",
+    "startedAt": "2026-12-04T10:13:00Z",
+    "finishedAt": "2026-12-04T10:13:21Z",
+    "runId": "review-run-0513",
+    "verdict": "error"
+  },
+  "after": {
+    "stage": "review",
+    "status": "failed",
+    "startedAt": "2026-12-04T10:13:00Z",
+    "finishedAt": "2026-12-04T10:13:22Z",
+    "runId": "review-run-0513",
+    "verdict": "error"
+  },
+  "expected": {
+    "sameReviewArtifactIdentity": true,
+    "markerExpires": false
+  }
+}

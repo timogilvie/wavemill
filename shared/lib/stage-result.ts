@@ -436,6 +436,13 @@ export interface ReviewIterationRecord {
   commands?: ReviewCommandRecord[];
   reviewerDelta?: ReviewerDeltaRecord;
   headSha?: string;
+  /** Tool-reported failure metadata travels with the authoritative verdict. */
+  failureCategory?: string;
+  reviewToolError?: string;
+  /** Marks an iteration written by the review tool, the verdict authority. */
+  source?: 'tool';
+  iterationId?: string;
+  attemptRef?: TaskAttemptRef;
 }
 
 export interface ReviewArtifacts {
@@ -1090,9 +1097,33 @@ function extractDismissedBlockers(value: unknown): DismissedReviewBlocker[] | un
  * the shell path writes top-level `{type:"review", ...}` artifacts, while the
  * native path historically wrote nested `{review:{...}}` artifacts.
  */
-export function extractReviewOutcome(result: StageResult | null | undefined): ReviewOutcome | null {
+export function extractReviewOutcome(result: StageResult | null | undefined, headSha?: string): ReviewOutcome | null {
   const artifacts = objectRecord(result?.artifacts);
   if (!artifacts) return null;
+
+  const selectedHead = headSha ?? (typeof artifacts.reviewHeadSha === 'string' ? artifacts.reviewHeadSha : undefined);
+  const toolIteration = selectedHead ? latestToolIterationAtHead(artifacts as ReviewArtifacts, selectedHead) : null;
+  if (toolIteration) {
+    const findings = Array.isArray(toolIteration.findings) ? toolIteration.findings : [];
+    const blockers = findings.filter((finding) => finding.severity === 'blocker' && finding.disposition === 'open').length;
+    const dismissed = findings.filter((finding) => finding.severity === 'blocker' && finding.disposition === 'dismissed');
+    return {
+      exitCode: toolIteration.verdict === 'ready' ? 0 : 1,
+      verdict: toolIteration.verdict,
+      iterations: toolIteration.iteration,
+      blockerCount: blockers,
+      dismissedBlockers: dismissed.map((finding) => ({
+        location: finding.location,
+        category: finding.category,
+        description: finding.description,
+        justification: finding.dismissalJustification ?? '',
+        evidence: finding.dismissalEvidence,
+      })),
+      ...(toolIteration.failureCategory ? { failureCategory: toolIteration.failureCategory } : {}),
+      ...(toolIteration.reviewToolError ? { reviewToolError: toolIteration.reviewToolError } : {}),
+      ...blockerObligationFields(artifacts),
+    };
+  }
 
   if (artifacts.type === 'review') {
     const blockerCount = finiteNumber(artifacts.blockerCount) ?? finiteNumber(artifacts.blockingIssues);
@@ -1296,6 +1327,24 @@ export function appendReviewIteration(
   return [...prior, iteration].sort((a, b) => a.iteration - b.iteration);
 }
 
+export function appendToolReviewIteration(
+  existing: ReviewArtifacts | StageArtifacts | null | undefined,
+  iteration: ReviewIterationRecord,
+): ReviewIterationRecord[] {
+  if (!iteration.headSha || !/^[a-f0-9]{40}$/i.test(iteration.headSha)) throw new Error('Tool review iteration requires a 40-character headSha');
+  if (!iteration.verdict || !['ready', 'not_ready', 'error'].includes(iteration.verdict)) throw new Error('Tool review iteration requires a valid verdict');
+  return appendReviewIteration(existing, { ...iteration, source: 'tool' });
+}
+
+export function latestToolIterationAtHead(
+  artifacts: ReviewArtifacts | StageArtifacts | null | undefined,
+  headSha: string,
+): ReviewIterationRecord | null {
+  return existingReviewIterations(artifacts)
+    .filter((entry) => entry.source === 'tool' && entry.headSha === headSha)
+    .sort((a, b) => b.iteration - a.iteration)[0] ?? null;
+}
+
 // ────────────────────────────────────────────────────────────────
 // Write Helpers
 // ────────────────────────────────────────────────────────────────
@@ -1313,6 +1362,21 @@ export async function writeStageResult(
   featureDir: string,
   result: StageResult,
 ): Promise<void> {
+  if (result.stage === 'review' && result.artifacts) {
+    const existing = await readStageResult({ featureDir, stage: 'review' });
+    const currentArtifacts = existing?.artifacts as ReviewArtifacts | undefined;
+    const nextArtifacts = result.artifacts as ReviewArtifacts;
+    if (currentArtifacts) {
+      result = {
+        ...result,
+        artifacts: {
+          ...nextArtifacts,
+          reviewIterations: mergeReviewIterationHistory(currentArtifacts, nextArtifacts),
+        } as StageArtifacts,
+      };
+    }
+  }
+
   await fs.mkdir(featureDir, { recursive: true });
   if (result.status !== 'running') {
     const launched = await readStageResult({ featureDir, stage: result.stage });
@@ -1397,7 +1461,42 @@ export async function updateStageResult(
     stage, // always enforce stage from argument, not patch
   };
 
+  if (stage === 'review' && existing?.artifacts && patch.artifacts) {
+    const oldArtifacts = existing.artifacts as ReviewArtifacts;
+    const nextArtifacts = patch.artifacts as ReviewArtifacts;
+    merged.artifacts = { ...nextArtifacts, reviewIterations: mergeReviewIterationHistory(oldArtifacts, nextArtifacts) } as StageArtifacts;
+  }
+
   await writeStageResult(featureDir, merged);
+}
+
+function mergeReviewIterationHistory(
+  current: ReviewArtifacts,
+  incoming: ReviewArtifacts,
+): ReviewIterationRecord[] {
+  const byNumber = new Map<number, ReviewIterationRecord>();
+  for (const entry of [...existingReviewIterations(current), ...existingReviewIterations(incoming)]) {
+    const prior = byNumber.get(entry.iteration);
+    byNumber.set(entry.iteration, prior?.source === 'tool' ? prior : entry);
+  }
+  return [...byNumber.values()].sort((a, b) => a.iteration - b.iteration);
+}
+
+/** Append a tool-authoritative review iteration to the live review result. */
+export async function appendToolReviewIterationToFeatureDir(
+  featureDir: string,
+  iteration: ReviewIterationRecord,
+  attemptRef?: TaskAttemptRef | null,
+): Promise<void> {
+  const existing = await readStageResult({ featureDir, stage: 'review' });
+  if (!existing || existing.status !== 'running') throw new Error('Cannot append tool review iteration without a running review result');
+  const artifacts = (existing.artifacts as ReviewArtifacts | undefined) ?? { type: 'review' as const };
+  const reviewIterations = appendToolReviewIteration(artifacts, {
+    ...iteration,
+    iteration: iteration.iteration || nextReviewIterationNumber(artifacts),
+    ...(attemptRef ? { attemptRef, iterationId: attemptRef.stage_attempt_id } : {}),
+  });
+  await updateStageResult(featureDir, 'review', { artifacts: { ...artifacts, reviewHeadSha: iteration.headSha, reviewIterations } });
 }
 
 export async function writeStageResultWithHistory(

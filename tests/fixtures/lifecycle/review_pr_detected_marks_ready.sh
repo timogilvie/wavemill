@@ -9,7 +9,7 @@ setup_review_pr_detected_marks_ready() {
   PR_BY_ISSUE["$ISSUE"]="$PR"
   PR_STATUS="OPEN"
   write_stage_result "$FEATURE_DIR" "review" "running" "$CURRENT_AGENT" "" "" \
-    '{"type":"review","prNumber":321,"exitCode":0,"verdict":"ready","iterations":1,"blockerCount":0}'
+    '{"type":"review","prNumber":321,"exitCode":0,"verdict":"ready","iterations":1,"blockerCount":0,"reviewHeadSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","reviewIterations":[{"source":"tool","iterationId":"review-run-1","headSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","iteration":1,"recordedAt":"2026-12-13T12:00:00Z","verdict":"ready","findings":[]}]}'
 }
 
 assert_review_pr_detected_marks_ready() {

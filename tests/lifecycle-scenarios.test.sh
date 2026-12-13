@@ -152,9 +152,11 @@ for fn in \
   ready_recovery_running \
   inject_depends_on_pr_block \
   dispatch_queued_children_for_parent \
-  review_result_passes_ready_gate \
-  review_result_has_final_evidence \
-  review_result_missing_final_evidence \
+  review_gate_decision_json \
+  review_gate_cache_field \
+  review_gate_passes \
+  review_gate_has_final_evidence \
+  review_gate_missing_final_evidence \
   review_artifacts_with_pr_number \
   record_review_pr_reconciliation \
   clear_review_gate_attention \

@@ -100,12 +100,14 @@ extract_function "$MONITOR_SCRIPT_FILE" "_dispatch_failed_stage_recovery" >> "$M
 extract_function "$MONITOR_SCRIPT_FILE" "_execute_recovery_escalation" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "_ready_failure_update_base" >> "$MONITOR_FUNC_FILE"
 
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_passes_ready_gate" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_decision_json" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_cache_field" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_passes" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_summary" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "handle_review_gate_refusal" >> "$MONITOR_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_has_final_evidence" >> "$MONITOR_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_missing_final_evidence" >> "$MONITOR_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_infra_failure" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_has_final_evidence" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_missing_final_evidence" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_infra_failure" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_queue_field" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_artifacts_with_pr_number" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "record_review_pr_reconciliation" >> "$MONITOR_FUNC_FILE"
@@ -132,6 +134,7 @@ run_monitor_case() {
     source "$SOURCE_REPO_DIR/tests/lib/state-fixtures.sh"
     LIB_DIR="$SOURCE_REPO_DIR/shared/lib"
     TOOLS_DIR="$SOURCE_REPO_DIR/tools"
+    REVIEW_GATE_CLI_PATH="$SOURCE_REPO_DIR/tools/review-gate-remediation-cli.ts"
     source "$MONITOR_FUNC_FILE"
 
     declare -Ag BRANCH_BY_ISSUE=()
@@ -676,6 +679,10 @@ JSON
     # the extracted helper is callable here without pulling in the real tool.
     # HOK-3322: the Ready remediation disposition is the real decision, not a stub.
     npx() {
+      if [[ "${2:-}" == "$REVIEW_GATE_CLI_PATH" ]]; then
+        (cd "$SOURCE_REPO_DIR" && command npx "$@")
+        return $?
+      fi
       [[ "${2:-}" == */stage-agent-disposition.ts || "${2:-}" == */task-recovery-controller.ts ]] || return 0
       command npx "$@"
     }

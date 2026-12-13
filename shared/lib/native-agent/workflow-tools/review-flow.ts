@@ -640,6 +640,7 @@ export async function runReviewFlow(options: ReviewFlowOptions): Promise<ReviewF
   ): ReviewIterationRecord[] => appendReviewIteration(existingReviewResult?.artifacts, {
     iteration: iterationNumber,
     recordedAt,
+    source: 'tool',
     ...entry,
   });
 
@@ -851,6 +852,8 @@ export async function runReviewFlow(options: ReviewFlowOptions): Promise<ReviewF
   const reviewerDelta = buildReviewerDelta(options);
   const reviewIterations = appendIteration({
     verdict: review.verdict,
+    ...(review.failureCategory ? { failureCategory: review.failureCategory } : {}),
+    ...(review.reviewToolError ? { reviewToolError: review.reviewToolError } : {}),
     ...(options.headSha ? { headSha: options.headSha } : {}),
     findings: buildFindingRecords(parsedReview, fixes),
     ...(reviewerDelta ? { reviewerDelta } : {}),

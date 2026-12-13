@@ -472,6 +472,7 @@ describe('runReviewFlow', () => {
       artifacts: {
         review: { verdict: string; findingCount: number; blockingCount: number; reviewHeadSha?: string };
         reviewHeadSha?: string;
+        reviewIterations?: Array<{ source?: string; verdict?: string; headSha?: string }>;
       };
     };
     assert.equal(stored.artifacts.review.verdict, 'ready');
@@ -487,6 +488,8 @@ describe('runReviewFlow', () => {
     // detected as invalidating this verdict.
     assert.equal(stored.artifacts.reviewHeadSha, 'review123');
     assert.equal(stored.artifacts.review.reviewHeadSha, 'review123');
+    assert.equal(stored.artifacts.reviewIterations?.at(-1)?.source, 'tool');
+    assert.equal(stored.artifacts.reviewIterations?.at(-1)?.verdict, 'ready');
     assertNoMergeOperations(recorder.transcriptEvents, recorder.stageArtifactEntries);
   });
 

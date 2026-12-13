@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
@@ -20,11 +20,7 @@ import {
   reviewBlockerId,
   reviewBlockerObligationsPath,
 } from './review-blocker-obligations.ts';
-import {
-  mergeReviewAnalysisFindings,
-  type ReviewAnalysisFindingsRecord,
-} from './review-analysis-identity.ts';
-import { readStageResult, reviewResultPassed, writeStageResult, type StageResult } from './stage-result.ts';
+import { extractReviewOutcome, isInfrastructureReviewFailure, readStageResult, reviewOutcomePassesReadyGate, reviewResultPassed, writeStageResult, type StageResult } from './stage-result.ts';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const HEAD = 'c'.repeat(40);
@@ -62,16 +58,26 @@ const JOURNEY_BLOCKER = {
 /** The HOK-3537 refusal: not_ready, one blocker, no agent-authored findings. */
 function refusedWithToolFindings(): Record<string, unknown> {
   return {
-    type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 2, blockerCount: 1, warningCount: 0,
+    // Models a reviewer that did not poll the review tool and wrote an error
+    // from the command launch response. The tool iteration remains authoritative.
+    type: 'review', exitCode: 2, verdict: 'error', iterations: 2, blockerCount: 0, warningCount: 0,
     reviewHeadSha: HEAD,
-    reviewIterations: [{ iteration: 1, recordedAt: '2026-12-01T15:29:00.000Z', verdict: 'not_ready', headSha: HEAD, findings: [JOURNEY_BLOCKER] }],
+    reviewIterations: [{ source: 'tool', iteration: 1, recordedAt: '2026-12-01T15:29:00.000Z', verdict: 'not_ready', headSha: HEAD, findings: [JOURNEY_BLOCKER] }],
   };
 }
 
 describe('openReviewBlockers (HOK-3547)', () => {
   it('takes open blockers from the tool-recorded last iteration with a stable id', () => {
-    const [entry, ...rest] = openReviewBlockers(review('completed', refusedWithToolFindings()));
+    const result = review('completed', refusedWithToolFindings());
+    const outcome = extractReviewOutcome(result);
+    assert.equal(outcome?.verdict, 'not_ready');
+    assert.equal(outcome?.blockerCount, 1);
+    assert.equal(reviewOutcomePassesReadyGate(outcome), false);
+    assert.equal(isInfrastructureReviewFailure(outcome), false);
+    const [entry, ...rest] = openReviewBlockers(result);
     assert.equal(rest.length, 0);
+    assert.equal(entry.description, JOURNEY_BLOCKER.description);
+    assert.equal(entry.detailsMissing, undefined);
     assert.equal(entry.id, reviewBlockerId(JOURNEY_BLOCKER));
     assert.equal(entry.id, reviewBlockerId({ ...JOURNEY_BLOCKER, category: 'Requirements ' }));
     assert.equal(entry.reviewedHeadSha, HEAD);
@@ -84,6 +90,15 @@ describe('openReviewBlockers (HOK-3547)', () => {
     }));
     assert.equal(entry.detailsMissing, true);
     assert.match(entry.description, /without details/);
+  });
+
+  it('does not project a tool iteration from another head', () => {
+    const [entry] = openReviewBlockers(review('completed', {
+      type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 1, blockerCount: 1, reviewHeadSha: HEAD,
+      reviewIterations: [{ source: 'tool', iteration: 1, recordedAt: '2026-12-01T15:29:00.000Z',
+        headSha: 'b'.repeat(40), verdict: 'not_ready', findings: [JOURNEY_BLOCKER] }],
+    }));
+    assert.equal(entry.detailsMissing, true);
   });
 
   it('ignores validly dismissed blockers, scope findings and passing verdicts', () => {
@@ -173,23 +188,6 @@ describe('obligation ledger lifecycle (HOK-3547)', () => {
   });
 });
 
-describe('review findings hand-off (HOK-3547)', () => {
-  const record: ReviewAnalysisFindingsRecord = {
-    schemaVersion: 1, headSha: HEAD, recordedAt: '2026-12-01T15:29:00.000Z', verdict: 'not_ready', findings: [JOURNEY_BLOCKER],
-  };
-
-  it('appends the tool findings once, at the reviewed head only', () => {
-    const agentWrite = review('completed', { type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 2, blockerCount: 1 });
-    const merged = mergeReviewAnalysisFindings(agentWrite, record, HEAD);
-    const iterations = (merged.artifacts as { reviewIterations: unknown[] }).reviewIterations;
-    assert.equal(iterations.length, 1);
-    assert.equal(mergeReviewAnalysisFindings(merged, record, HEAD), merged);
-    assert.equal(mergeReviewAnalysisFindings(agentWrite, record, 'e'.repeat(40)), agentWrite);
-    assert.equal(mergeReviewAnalysisFindings(review('running', { type: 'review' }), record, HEAD).artifacts?.type, 'review');
-    assert.equal(openReviewBlockers(merged)[0].id, reviewBlockerId(JOURNEY_BLOCKER));
-  });
-});
-
 describe('review-gate-remediation-cli (HOK-3547)', () => {
   it('decides code-failure for a count-only not_ready and records its obligation', async () => {
     const dir = featureDir();
@@ -204,5 +202,25 @@ describe('review-gate-remediation-cli (HOK-3547)', () => {
     const recorded = JSON.parse(run('record-obligations')) as Array<{ detailsMissing?: boolean }>;
     assert.equal(recorded.length, 1);
     assert.equal(recorded[0].detailsMissing, true);
+  });
+
+  it('batch ready decisions use the tool verdict and blockers at the supplied head', async () => {
+    const dir = featureDir();
+    await writeStageResult(dir, review('completed', {
+      type: 'review', exitCode: 2, verdict: 'error', iterations: 1, blockerCount: 0,
+      failureCategory: 'review-model-unlaunchable',
+      reviewHeadSha: HEAD,
+      reviewIterations: [{ source: 'tool', iteration: 1, recordedAt: '2026-12-01T15:29:00.000Z', headSha: HEAD, verdict: 'not_ready', findings: [JOURNEY_BLOCKER] }],
+    }));
+    const manifest = join(dir, 'manifest.json');
+    writeFileSync(manifest, JSON.stringify([{ taskId: 'HOK-3604', stateDir: dir, headSha: HEAD }]));
+    const cli = join(REPO_ROOT, 'tools', 'review-gate-remediation-cli.ts');
+    const output = execFileSync(process.execPath, ['--import', 'tsx', cli, 'decide-ready', '--batch', manifest], {
+      cwd: REPO_ROOT, encoding: 'utf-8',
+    });
+    assert.deepEqual(JSON.parse(output), [{
+      taskId: 'HOK-3604', passes: false, hasFinalEvidence: true, infraFailure: false,
+      fixableBlockers: true, verdict: 'not_ready',
+    }]);
   });
 });

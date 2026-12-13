@@ -18,10 +18,9 @@ The implementation is complete. Your job is to review it and write the PR descri
    IMPORTANT: This tool calls the Claude API and takes 2-5 minutes. Configure your tool's built-in timeout (for Claude Code's Bash tool: `timeout: 600000` — 600000 ms = 10 minutes) so the call is not killed at the default cap. Do NOT prefix the command with the external `timeout` binary — it is not installed by default on macOS and will fail with `command not found: timeout`.
    npx tsx {{TOOLS_DIR}}/review-changes.ts {{BASE_BRANCH}} --json --operating-mode {{OPERATING_MODE}}{{REVIEWER_MODEL_ARG}}
    Run this command exactly as written, including any `--model` flag: it selects the model that performs the review analysis.
-   Track `FINAL_REVIEW_EXIT_CODE`, `REVIEW_ITERATIONS`, final verdict, blocker count, warning count, the `failureCategory` field from the final review JSON when present, and any review-tool stderr for the last run.
    - Exit code 0 = review passed → proceed to step 3
    - Exit code 1 = issues found → fix blockers and re-run (step 2)
-   - Exit code 2 = error → log comprehensive diagnostics, record `verdict: "error"`, and proceed to step 3 without readiness certification
+   - Exit code 2 = error → log comprehensive diagnostics; the review tool records the failure in the stage result. Proceed to step 3 without readiness certification
    The output is structured JSON with verdict, codeReviewFindings, and optional uiFindings.
 
    When exit code 2 occurs, you MUST log the following diagnostics to help debug the failure:
@@ -100,47 +99,9 @@ The implementation is complete. Your job is to review it and write the PR descri
    Do NOT apply any `wm:*` label yourself, regardless of review outcome. When circumstances prevent the mill from publishing a handoff (e.g., when the final self-review run errored (exit code 2) without readiness certification), the mill will handle label management; agent-applied labels are treated as untrusted and stripped.
    When your self-review dismissed one or more blockers on the strength of justifications, list each dismissed blocker with its justification and evidence in the PR body's "## Self-review" section so an operator can audit the decision. Record the dismissals themselves in the review artifact (step 4); the mill's Ready gate reads that artifact and either publishes the handoff (which triggers `wm:ready` application) or withholds it.
 
-4. **Record final review evidence and the PR description** in `{{FEATURE_DIR}}/.review-result.json`.
-   Use `tools/stage-result-cli.ts` to update the review stage with explicit final self-review outcome fields. `status: "completed"` only means the review phase finished and recorded its PR description; it does not mean the review passed. Always record `prTitle` and `prBody` (steps 3) in the artifacts; the mill opens the PR from them.
-   - If the final run exited 0 with verdict `ready` and zero blockers, record `exitCode: 0`, `verdict: "ready"`, `iterations: <total invocation count, including verification-only>`, `blockerCount: 0`, and `warningCount`.
-   - If the final run exited 1, record `exitCode: 1`, `verdict: "not_ready"`, `iterations: <total invocation count, including verification-only>`, `blockerCount`, and `warningCount`. Report the verdict and counts truthfully — never report zero blockers to force readiness.
-   - If the review scope guard refused a path (step 2), record `findings`: one `{"category":"scope-violation","offendingPath":"<path>","message":"<why the change needs it>"}` entry per refused path, with `verdict: "not_ready"` and the refused paths counted in `blockerCount`.
-   - If you disproved blockers (step 2), additionally record `dismissedBlockers`: an array with one entry per dismissed blocker, each `{location, category, description, justification, evidence}`. `justification` is REQUIRED and must be non-empty; `evidence` should cite the verification command you ran. Keep `blockerCount` as the raw count — the orchestrator's ready gate derives the effective (undismissed) count from these entries and passes when every raw blocker is validly dismissed.
-   - If step 0 listed earlier blockers, record `blockerResolutions`: exactly one `{"id":"<obligation id>","status":"fixed"|"disputed","evidence":"<what you verified>"}` entry per obligation id. Missing, duplicate or unsupported entries fail the ready gate.
-   - If the final run exited 2, record `exitCode: 2`, `verdict: "error"`, `iterations`, `blockerCount: 0`, `warningCount: 0`, `reviewToolError`, and `diagnostics`.
-   - PR title/body are supporting artifact data only; their presence or a completed review status never authorizes publication. The mill admits publication only when its structured readiness predicate passes.
-   - If the final review JSON contains a `failureCategory`, you MUST record it verbatim in the artifacts (and `reviewToolError` when present). The orchestrator uses `failureCategory` to decide whether a failed review is retryable infrastructure (e.g. `review-scope-unverifiable`) rather than a genuine defect — dropping it stalls the task permanently.
-   Example:
-   ```bash
-   REVIEW_ARTIFACTS=$(jq -cn \
-     --arg prTitle "$PR_TITLE" \
-     --arg prBody "$PR_BODY" \
-     --argjson exitCode "$FINAL_REVIEW_EXIT_CODE" \
-     --arg verdict "$FINAL_REVIEW_VERDICT" \
-     --argjson iterations "$REVIEW_ITERATIONS" \
-     --argjson blockers "$FINAL_BLOCKER_COUNT" \
-     --argjson warnings "$FINAL_WARNING_COUNT" \
-     --argjson dismissed "${DISMISSED_BLOCKERS_JSON:-[]}" \
-     --argjson findings "${SCOPE_FINDINGS_JSON:-[]}" \
-     --arg failureCategory "${FINAL_FAILURE_CATEGORY:-}" \
-     --argjson resolutions "${BLOCKER_RESOLUTIONS_JSON:-[]}" \
-     '{type:"review",prTitle:$prTitle,prBody:$prBody,exitCode:$exitCode,verdict:$verdict,iterations:$iterations,blockerCount:$blockers,warningCount:$warnings}
-      + (if ($dismissed | length) > 0 then {dismissedBlockers:$dismissed} else {} end)
-      + (if ($resolutions | length) > 0 then {blockerResolutions:$resolutions} else {} end)
-      + (if ($findings | length) > 0 then {findings:$findings} else {} end)
-      + (if $failureCategory != "" then {failureCategory:$failureCategory} else {} end)')
-   npx tsx {{TOOLS_DIR}}/stage-result-cli.ts update "{{FEATURE_DIR}}" review \
-     --status completed \
-     --notes "Review recorded; PR description ready for the mill" \
-     --artifacts "$REVIEW_ARTIFACTS"
-   ```
-   With a dismissal, `DISMISSED_BLOCKERS_JSON` looks like:
-   ```json
-   [{"location":"scope-guard","category":"plan_compliance",
-     "description":"Diff includes files outside task scope",
-     "justification":"False positive: the diff base was stale/diverged; the PR's actual diff touches only in-scope files.",
-     "evidence":"git log {{BASE_BRANCH}}..HEAD -- <in-scope paths> showed only this task's commit; GitHub PR diff lists only in-scope files."}]
-   ```
+4. **Record the PR description and blocker accounting** in `{{FEATURE_DIR}}/.review-result.json`.
+   The review tool records the verdict and findings directly in the stage result. Do not copy its exit code, verdict, blocker count, warning count, or iteration count into the artifact. Use `tools/stage-result-cli.ts` to record `prTitle` and `prBody`; the mill opens the PR from them. Keep recording `dismissedBlockers` with non-empty justifications and evidence, and exactly one supported `blockerResolutions` entry per prior obligation. Record scope-guard refusals as findings when applicable.
+   PR title/body are supporting artifact data only; their presence or a completed review status never authorizes publication. The mill admits publication only when its structured readiness predicate passes.
 
 ### Authorship Attribution
 

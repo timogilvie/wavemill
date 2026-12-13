@@ -84,15 +84,17 @@ extract_function "$MONITOR_SCRIPT_FILE" "log_ready_failure_result" >> "$LAUNCH_F
 extract_function "$MONITOR_SCRIPT_FILE" "log_ready_unparseable_result" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_failure_is_actionable_for_remediation" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_failed_check_summary" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_passes_ready_gate" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_has_final_evidence" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_missing_final_evidence" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_infra_failure" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_decision_json" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_cache_field" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_passes" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_has_final_evidence" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_missing_final_evidence" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_infra_failure" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_failure_category" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_review_head_sha" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_decide_disposition" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_record_obligations" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_has_fixable_blockers" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_has_fixable_blockers" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "read_stage_result" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_scope_stop_evidence" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "stage_result_field" >> "$LAUNCH_FUNC_FILE"
@@ -107,9 +109,6 @@ extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_write_claim" >> "$LAUNC
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_settle_claim" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_pr_json" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_write_audit" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_terminal_artifacts_json" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_restore_terminal_result" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_running_artifacts_json" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_clear_ready_handoff_state" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_publish_running" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_window_observable" >> "$LAUNCH_FUNC_FILE"
@@ -258,6 +257,7 @@ run_launch_case() {
 
     SESSION="ready-phase-test-$TEST_CASE"
     TOOLS_DIR="$CASE_DIR/tools"
+    REVIEW_GATE_CLI_PATH="${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}/tools/review-gate-remediation-cli.ts"
     REPO_DIR="$CASE_DIR/repo"
     AGENT_CMD="codex"
     mkdir -p "$TOOLS_DIR" "$REPO_DIR"
@@ -732,6 +732,10 @@ EOF
       }
     fi
     npx() {
+      if [[ "${2:-}" == "$REVIEW_GATE_CLI_PATH" ]]; then
+        (cd "${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}" && command npx "$@")
+        return $?
+      fi
       if [[ "${1:-}" != "tsx" ]]; then
         return 1
       fi
@@ -1137,6 +1141,7 @@ run_cross_pr_gate_case() {
     source "$LAUNCH_FUNC_FILE"
 
     TOOLS_DIR="$CASE_DIR/tools"
+    REVIEW_GATE_CLI_PATH="${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}/tools/review-gate-remediation-cli.ts"
     mkdir -p "$TOOLS_DIR"
 
     STATE_DIR="$CASE_DIR/state"
@@ -1150,6 +1155,10 @@ run_cross_pr_gate_case() {
     log() { LOG_OUTPUT+="$*\n"; }
     log_error() { LOG_ERROR_OUTPUT+="$*\n"; }
     npx() {
+      if [[ "${2:-}" == "$REVIEW_GATE_CLI_PATH" ]]; then
+        (cd "${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}" && command npx "$@")
+        return $?
+      fi
       printf "%s\n" "$*" > "$CAPTURED_NPX_ARGS_FILE"
       printf "%s\n" "{\"blocked\":false,\"reverts\":[],\"acknowledged\":[],\"unacknowledged\":[]}"
       return 0
@@ -1952,7 +1961,7 @@ EOF
         echo "attempt_new_head_rc=$rc"
         reconciliation_mark_review_stale "$STATE_DIR" 304 "$old_head" "$new_head" || true
         echo "stale_status=$(jq -r .status "$STATE_DIR/.review-result.json")"
-        rc=0; review_result_passes_ready_gate "$STATE_DIR" || rc=$?
+        rc=0; review_gate_passes "$STATE_DIR" || rc=$?
         echo "gate_after_stale_rc=$rc"
         ;;
     esac
@@ -2188,6 +2197,7 @@ run_deadlock_fixture() {
     REPO_DIR="$CASE_DIR/repo"
     WORKTREE_ROOT="$CASE_DIR/worktrees"
     TOOLS_DIR="$CASE_DIR/tools"
+    REVIEW_GATE_CLI_PATH="${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}/tools/review-gate-remediation-cli.ts"
     AGENT_CMD="codex"
     EVAL_LAUNCH_FILE="$CASE_DIR/eval-launches"
     COMPARISON_LAUNCH_FILE="$CASE_DIR/comparison-launches"
@@ -2224,6 +2234,10 @@ run_deadlock_fixture() {
       jq -r --arg issue "$1" --arg field "$2" ".tasks[\$issue][\$field] // empty" "$STATE_FILE"
     }
     npx() {
+      if [[ "${2:-}" == "$REVIEW_GATE_CLI_PATH" ]]; then
+        (cd "${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}" && command npx "$@")
+        return $?
+      fi
       if [[ "$*" == *"challenge-eval-evidence.ts"* ]]; then
         printf "%s\n" "{\"ok\":true,\"evalId\":\"eval-primary\",\"evaluatedPrHeadSha\":\"headA\"}"
         return 0

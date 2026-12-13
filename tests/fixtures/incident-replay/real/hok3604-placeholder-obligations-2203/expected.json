@@ -1,0 +1,11 @@
+{
+  "verdict": "not_ready",
+  "blockerCount": 3,
+  "blockerDescriptions": [
+    "Preserve the task identity on stage-result updates.",
+    "Use the tool verdict when classifying a review result.",
+    "Keep the exhaustion marker stable across recovery bookkeeping."
+  ],
+  "infraFailure": false,
+  "placeholderCount": 0
+}

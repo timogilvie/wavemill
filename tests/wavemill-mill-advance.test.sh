@@ -108,8 +108,10 @@ for fn in \
   monitor_command_timestamp \
   render_unknown_input_for_log \
   normalize_prompt_command_reply \
-  review_result_has_final_evidence \
-  review_result_missing_final_evidence \
+  review_gate_decision_json \
+  review_gate_cache_field \
+  review_gate_has_final_evidence \
+  review_gate_missing_final_evidence \
   review_artifacts_with_pr_number \
   clear_review_gate_attention \
   review_recovery_claim_path \
@@ -117,9 +119,6 @@ for fn in \
   review_recovery_settle_claim \
   review_recovery_pr_json \
   review_recovery_write_audit \
-  review_recovery_terminal_artifacts_json \
-  review_recovery_restore_terminal_result \
-  review_recovery_running_artifacts_json \
   review_recovery_clear_ready_handoff_state \
   review_recovery_publish_running \
   review_recovery_coordinator \

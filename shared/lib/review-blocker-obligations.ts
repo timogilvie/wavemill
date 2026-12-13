@@ -28,6 +28,7 @@ import { join } from 'node:path';
 import {
   extractReviewOutcome,
   existingReviewIterations,
+  latestToolIterationAtHead,
   readStageResult,
   reconcileReviewBlockers,
   reviewEffectiveBlockerCount,
@@ -93,7 +94,9 @@ export function openReviewBlockers(result: StageResult | null | undefined): Revi
 
   const found: ReviewBlockerObligation[] = [];
   const iterations = existingReviewIterations(artifacts);
-  const last = iterations[iterations.length - 1];
+  const toolIteration = head ? latestToolIterationAtHead(artifacts, head) : null;
+  const hasToolHistory = iterations.some((entry) => entry.source === 'tool');
+  const last = toolIteration ?? (hasToolHistory ? null : iterations[iterations.length - 1]);
   for (const finding of last?.findings ?? []) {
     if (finding.severity !== 'blocker' || finding.disposition !== 'open') continue;
     if (typeof finding.description !== 'string' || !finding.description.trim()) continue;

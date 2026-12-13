@@ -55,7 +55,7 @@ classify_for_reconciliation() {
 # Returns the disposition class on stdout. CLI stderr is mirrored into the
 # mill log so a broken CLI surfaces instead of silently looping on the
 # retryable fallback. The fallback matches the pre-HOK-2890 "missing review
-# artifact → retryable" branch: review_result_infra_failure returned true for
+# artifact → retryable" branch: review_gate_infra_failure returned true for
 # a missing file, which routed to relaunch_review_after_infra_recovery.
 review_gate_decide_disposition() {
   local state_dir="$1" result cli_err cli_rc
@@ -68,9 +68,9 @@ review_gate_decide_disposition() {
     [[ -s "$cli_err" ]] && err_body="$(head -c 400 "$cli_err" 2>/dev/null)"
     log_warn "review-gate-remediation-cli exited $cli_rc for $state_dir${err_body:+: ${err_body}}; using shell-based fallback"
     # Fallback to shell-based disposition logic when tool is unavailable (tests, deployment issues)
-    if review_result_infra_failure "$state_dir"; then
+    if review_gate_infra_failure "$state_dir"; then
       result="retryable"
-    elif review_result_has_fixable_blockers "$state_dir"; then
+    elif review_gate_has_fixable_blockers "$state_dir"; then
       result="code-failure"
     else
       result="terminal"
@@ -84,11 +84,11 @@ review_gate_decide_disposition() {
 # HOK-3547), used only when the CLI is unavailable: a not_ready verdict with
 # no failure category and undismissed blockers, or prior blockers the verdict
 # did not account for, is a code failure the coder can fix.
-review_result_has_fixable_blockers() {
+review_gate_has_fixable_blockers() {
   local review_json
   review_json="$(read_stage_result "$1" review)"
   [[ -n "$review_json" ]] || return 1
-  review_result_passes_ready_gate "$1" && return 1
+  review_gate_passes "$1" && return 1
   jq -e '
     (.artifacts // {}) as $a
     | (if ($a.type // "") == "review" then $a else ($a + ($a.review // {})) end) as $r
@@ -5152,7 +5152,7 @@ pane_release_preflight() {
   pr_state_value="$(pr_state "$pr_number" 2>/dev/null || echo "")"
   [[ "$pr_state_value" == "OPEN" ]] || { printf '%s\n' "pr-not-open"; return 1; }
 
-  review_result_passes_ready_gate "$state_dir" || { printf '%s\n' "review-not-passed"; return 1; }
+  review_gate_passes "$state_dir" || { printf '%s\n' "review-not-passed"; return 1; }
   review_status="$(jq -r '.status // empty' "$state_dir/.review-result.json" 2>/dev/null || echo "")"
   [[ "$review_status" != "stale" ]] || { printf '%s\n' "review-stale"; return 1; }
   if reconciliation_review_invalidated_by_commit "$state_dir" "$wt_dir" "$base_branch"; then
@@ -5316,7 +5316,7 @@ reconciliation_capsule_refresh() {
   local issue="$6" slug="$7" title="$8"
   local review_head review_verdict task_packet build_out
 
-  review_result_has_final_evidence "$state_dir" || return 1
+  review_gate_has_final_evidence "$state_dir" || return 1
   review_head=$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || echo "")
   review_verdict=$(jq -r '
     (.artifacts // {}) as $a
@@ -7638,24 +7638,27 @@ task_spend_remaining_usd() {
 # verdict), then the guard's current .review-scope-stop.json marker (HOK-3457
 # fallback for a reviewer that died before writing its result).
 review_scope_stop_evidence() {
-  local feature_dir="$1" result_file="$2" findings current_head marker_json
+  local feature_dir="$1" result_file="$2" findings current_head marker_json worktree_path
+  worktree_path="${feature_dir%/features/*}"
   local scope_stop_file="$feature_dir/.review-scope-stop.json"
 
   findings="$(jq -c '
-    (.artifacts // {}) as $a
-    | (if ($a.type // "") == "review" then $a else ($a.review // {}) end)
-    | [((.findings // []) + ($a.findings // []))[]? | select(type == "object" and .category == "scope-violation")]
+    (.artifacts // {}) as $raw
+    | (if ($raw.type // "") == "review" then $raw else ($raw.review // {}) end) as $a
+    | ($a.reviewHeadSha // "") as $head
+    | (([$a.reviewIterations[]? | select(.source == "tool" and .headSha == $head)] | sort_by(.iteration) | last | .findings) // $a.findings // $raw.findings // []) as $findings
+    | [$findings[]? | select(type == "object" and .category == "scope-violation")]
     | unique
   ' "$result_file" 2>/dev/null || echo "[]")"
   if [[ -n "$findings" && "$findings" != "[]" ]]; then
-    jq -nc --argjson findings "$findings" --arg head "$(git rev-parse HEAD 2>/dev/null || true)" \
+    jq -nc --argjson findings "$findings" --arg head "$(git -C "$worktree_path" rev-parse HEAD 2>/dev/null || true)" \
       '{source:"review-result",headSha:$head,reason:"reviewer recorded scope-violation findings",findings:$findings,offendingPaths:([$findings[].offendingPath // empty] | unique)}'
     return 0
   fi
 
   [[ -f "$scope_stop_file" ]] || return 1
   # An empty current head would pass "" to marker_is_stale; treat as no evidence.
-  current_head="$(git rev-parse HEAD 2>/dev/null || true)"
+  current_head="$(git -C "$worktree_path" rev-parse HEAD 2>/dev/null || true)"
   [[ -n "$current_head" ]] || return 1
   marker_json="$(marker_read "$scope_stop_file" 2>/dev/null)" && [[ -n "$marker_json" ]] || return 1
   ! marker_is_stale "$scope_stop_file" "$current_head" || return 1
@@ -9032,13 +9035,14 @@ handle_review_capacity_stop() {
 # Usage: resolve_phase <feature_dir>
 # Returns: prints one of: planning, coding, review, ready, aborted, awaiting_user, unknown
 coding_launch_after_review_refusal() {
-  local feature_dir="$1" coding_launched_at review_finished coding_epoch review_epoch worktree issue disposition review_status review_verdict review_file
+  local feature_dir="$1" coding_launched_at review_finished coding_epoch review_epoch worktree issue disposition review_status review_verdict review_file review_decision
   issue="$(basename "$feature_dir")"
   worktree="${feature_dir%/features/*}"
   review_file="$(resolve_stage_artifact_path "$issue" "$issue" review "$worktree" 2>/dev/null || true)"
   [[ -n "$review_file" ]] || return 1
   review_status="$(jq -r '.status // empty' "$review_file" 2>/dev/null || true)"
-  review_verdict="$(jq -r '.artifacts.verdict // .artifacts.review.verdict // empty' "$review_file" 2>/dev/null || true)"
+  review_decision="$(review_gate_decision_json "$feature_dir")"
+  review_verdict="$(jq -r '.verdict // empty' <<< "$review_decision" 2>/dev/null || true)"
   [[ "$review_status" == "failed" || "$review_verdict" == "not_ready" ]] || return 1
   review_finished="$(jq -r '.finishedAt // empty' "$review_file" 2>/dev/null || true)"
   disposition="$(stage_agent_disposition "$issue" "$feature_dir" "$worktree" "$(blocked_completion_current_head "$worktree")" coding 2>/dev/null || true)"
@@ -9108,7 +9112,7 @@ resolve_phase() {
   fi
 
   # Review
-  if check_stage_complete "$feature_dir" "review" && review_result_has_final_evidence "$feature_dir"; then
+  if check_stage_complete "$feature_dir" "review" && review_gate_has_final_evidence "$feature_dir"; then
     _persist_phase "$feature_dir" "ready"
     echo "ready"
     return 0
@@ -9116,7 +9120,7 @@ resolve_phase() {
 
   # Coding
   if check_stage_complete "$feature_dir" "coding"; then
-    if review_result_has_final_evidence "$feature_dir" \
+    if review_gate_has_final_evidence "$feature_dir" \
       && review_result_head_is_stale "$feature_dir" \
       && ! coding_complete_marker_condition_valid "$feature_dir"; then
       _persist_phase "$feature_dir" "coding"
@@ -9141,7 +9145,7 @@ resolve_phase() {
   local coding_status
   coding_status=$(read_stage_status "$feature_dir" "coding")
   if [[ -n "$coding_status" ]]; then
-    if review_result_has_final_evidence "$feature_dir" \
+    if review_gate_has_final_evidence "$feature_dir" \
       && ! coding_launch_after_review_refusal "$feature_dir"; then
       _persist_phase "$feature_dir" "review"
       echo "review"
@@ -12027,7 +12031,7 @@ _retired_challenge_arm_close_pr() {
 # Uses the unified disposition (HOK-2890) to determine if a review refusal is terminal.
 review_gate_refusal_is_terminal() {
   local state_dir="$1" disposition
-  ! review_result_passes_ready_gate "$state_dir" || return 1
+  ! review_gate_passes "$state_dir" || return 1
   disposition=$(review_gate_decide_disposition "$state_dir")
   [[ "$disposition" == "terminal" ]]
 }
@@ -12408,131 +12412,42 @@ ready_failed_check_summary() {
 # HOK-3547: blockers an earlier refused verdict listed (artifacts.priorBlockers,
 # attached by the mill) each need exactly one fixed/disputed resolution with
 # substantive evidence — mirrors reconcileReviewBlockers.
-review_result_passes_ready_gate() {
-  local feature_dir="$1"
-  local review_file="$feature_dir/.review-result.json"
-  [[ -f "$review_file" ]] || return 1
-
-  jq -e '
-    def prior_blockers_reconciled:
-      (.artifacts // {}) as $a
-      | if ($a | type) != "object" or ($a.priorBlockers == null) then true
-        elif ($a.priorBlockers | type) != "array" then false
-        elif ($a.priorBlockers | length) == 0 then true
-        else
-          ([$a.priorBlockers[]? | (.id? // "")]) as $ids
-          | ($a.blockerResolutions // []) as $res
-          | (($res | type) == "array")
-            and ([$ids[] | select(type != "string" or . == "")] | length) == 0
-            and ([$res[] | select(
-                  (type != "object")
-                  or ((.id? | type) != "string")
-                  or (.id as $id | ($ids | any(. == $id)) | not)
-                  or ((.status? != "fixed") and (.status? != "disputed"))
-                  or (((.evidence? // "") | tostring | gsub("^\\s+|\\s+$"; "") | length) < 12)
-                )] | length) == 0
-            and ([$ids[] as $id | [$res[] | select(.id? == $id)] | length | select(. != 1)] | length) == 0
-        end;
-
-    def valid_dismissal_count:
-      (.dismissedBlockers // []) as $d
-      | if ($d | type) != "array" then -1
-        elif ([$d[] | select(
-            (type == "object") and
-            ((.justification? | type) == "string") and
-            (.justification | test("\\S"))
-          )] | length) != ($d | length) then -1
-        else ($d | length)
-        end;
-
-    (.status == "completed") and prior_blockers_reconciled and (
-      .artifacts as $artifacts
-      | if ($artifacts.type // "") == "review" then
-          $artifacts
-        else
-          ($artifacts.review // {})
-        end
-      | (.iterations as $iterations | (($iterations | type) == "number" and $iterations >= 1)) and
-        (((.blockerCount // .blockingIssues // .blockingCount) // null) as $raw
-          | (($raw | type) == "number") and
-            (valid_dismissal_count as $dismissed
-              | (
-                  (.exitCode == 0) and (.verdict == "ready") and
-                  (($raw == 0) or ($dismissed == $raw))
-                ) or (
-                  (.exitCode == 1) and (.verdict == "not_ready") and
-                  ($raw >= 1) and ($dismissed == $raw)
-                )
-            )
-        )
-    )
-  ' "$review_file" >/dev/null 2>&1
-}
-
-review_result_has_final_evidence() {
-  local feature_dir="$1"
-  local review_file="$feature_dir/.review-result.json"
-  [[ -f "$review_file" ]] || return 1
-
-  # A recovery relaunch carries the prior attempt's verdict forward while the
-  # new review runs (recoveryReplay.status == "running"). That verdict belongs
-  # to the attempt being replaced, so it is never evidence for this one.
-  jq -e '
-    (.artifacts // {}) as $artifacts
-    | (if ($artifacts.type // "") == "review" then $artifacts else ($artifacts.review // {}) end) as $review
-    | (($review.recoveryReplay.status // "") != "running") and
-      (($review.exitCode | type) == "number") and
-      (($review.verdict | type) == "string" and ($review.verdict | length) > 0) and
-      (($review.iterations | type) == "number" and $review.iterations >= 1) and
-      (((($review.blockerCount // $review.blockingIssues // $review.blockingCount) // null) | type) == "number")
-  ' "$review_file" >/dev/null 2>&1
-}
-
-review_result_missing_final_evidence() {
-  local feature_dir="$1"
-  local review_file="$feature_dir/.review-result.json"
-  [[ -f "$review_file" ]] || return 0
-
-  review_result_has_final_evidence "$feature_dir" && return 1
-
-  jq -e '
-    (.status == "completed" or .status == "running") and (
-      (.artifacts // {}) as $artifacts
-      | (if ($artifacts.type // "") == "review" then $artifacts else ($artifacts.review // {}) end) as $review
-      | (($review.verdict // "") != "not_ready")
-    )
-  ' "$review_file" >/dev/null 2>&1
-}
-
-review_result_infra_failure() {
-  local feature_dir="$1"
-  local review_file="$feature_dir/.review-result.json"
-  [[ -f "$review_file" ]] || return 0
-
-  if review_result_missing_final_evidence "$feature_dir"; then
-    return 0
+review_gate_decision_json() {
+  local feature_dir="$1" review_file="$1/.review-result.json" cache_root cache_key content_key cache_file result err worktree_path current_head head_arg=()
+  [[ -f "$review_file" ]] || { printf '{"passes":false,"hasFinalEvidence":false,"infraFailure":true,"fixableBlockers":false,"verdict":null}\n'; return 0; }
+  cache_root="${TMPDIR:-/tmp}/wavemill-review-gate-cache-${USER:-user}"
+  mkdir -p "$cache_root" 2>/dev/null || true
+  cache_key="$(printf '%s' "$feature_dir" | shasum -a 256 2>/dev/null | awk '{print $1}')"
+  content_key="$(shasum -a 256 "$review_file" 2>/dev/null | awk '{print $1}')"
+  worktree_path="${feature_dir%/features/*}"
+  current_head="$(git -C "$worktree_path" rev-parse HEAD 2>/dev/null || true)"
+  [[ -z "$current_head" ]] || head_arg=(--head-sha "$current_head")
+  cache_file="$cache_root/${cache_key:-unknown}-${content_key:-unknown}-${current_head:-unknown}.json"
+  if [[ -s "$cache_file" ]]; then cat "$cache_file"; return 0; fi
+  err="$(mktemp)" || return 1
+  result="$(cd "$REPO_DIR" && wavemill_run_tool "${REVIEW_GATE_CLI_PATH:-review-gate-remediation-cli.ts}" decide-ready --state-dir "$feature_dir" "${head_arg[@]}" 2>"$err")"
+  if [[ -n "$result" ]] && jq -e 'type == "object" and has("passes")' >/dev/null 2>&1 <<< "$result"; then
+    printf '%s\n' "$result" > "$cache_file"
+    rm -f "$err"
+    printf '%s\n' "$result"
+  else
+    log_warn "review gate decision unavailable for $feature_dir: $(cat "$err" 2>/dev/null)"
+    rm -f "$err"
+    printf '{"passes":false,"hasFinalEvidence":false,"infraFailure":true,"fixableBlockers":false,"verdict":null}\n'
   fi
-
-  jq -e '
-    (.artifacts // {}) as $artifacts
-    | (if ($artifacts.type // "") == "review" then $artifacts else ($artifacts.review // {}) end) as $review
-    | (
-      (($review.failureCategory // "") == "native-runtime-unavailable") or
-      (($review.failureCategory // "") == "native-review-prompt-missing") or
-      (($review.failureCategory // "") == "review-scope-unverifiable") or
-      (($review.failureCategory // "") == "review-scope-mismatch") or
-      (($review.failureCategory // "") == "review-scope-empty") or
-      (($review.failureCategory // "") == "native-context-window-exceeded") or
-      (($review.failureCategory // "") == "provider-credit-exhausted") or
-      (($review.failureCategory // "") == "native-review-timeout") or
-      (($review.failureCategory // "") == "native-review-malformed-response") or
-      # HOK-3247: a routed reviewer that cannot run is retryable infra; the
-      # challenge-pinned shape (verdict not_ready) is a harness fault instead.
-      ((($review.failureCategory // "") == "review-model-unlaunchable") and (($review.verdict // "") != "not_ready")) or
-      ((($review.verdict // "") == "error") and ((($review.reviewToolError // "") | tostring | length) > 0))
-    )
-  ' "$review_file" >/dev/null 2>&1
 }
+review_gate_cache_field() { review_gate_decision_json "$1" | jq -r --arg field "$2" '.[$field] // false'; }
+review_gate_passes() { [[ "$(review_gate_cache_field "$1" passes)" == "true" ]]; }
+review_gate_has_final_evidence() { [[ "$(review_gate_cache_field "$1" hasFinalEvidence)" == "true" ]]; }
+review_gate_missing_final_evidence() {
+  local decision verdict evidence
+  decision="$(review_gate_decision_json "$1")"
+  verdict="$(jq -r '.verdict // ""' <<< "$decision")"
+  evidence="$(jq -r '.hasFinalEvidence // false' <<< "$decision")"
+  [[ "$evidence" != "true" && "$verdict" != "not_ready" ]]
+}
+review_gate_infra_failure() { [[ "$(review_gate_cache_field "$1" infraFailure)" == "true" ]]; }
+review_gate_has_fixable_blockers() { [[ "$(review_gate_cache_field "$1" fixableBlockers)" == "true" ]]; }
 
 # Typed failure category recorded on the review artifact (HOK-2964), shared
 # taxonomy with shared/lib/stage-result.ts's INFRA_REVIEW_FAILURE_CATEGORIES.
@@ -12756,56 +12671,6 @@ review_recovery_write_audit() {
   return 1
 }
 
-review_recovery_terminal_artifacts_json() {
-  local prior_json="$1" reason="$2" source="$3"
-  jq -cn --arg reason "$reason" --arg source "$source" --argjson prior "$prior_json" '
-    ($prior.artifacts // {type:"review"}) as $artifacts
-    | (if ($artifacts | type) == "object" then $artifacts else {type:"review"} end)
-    | if ((.recoveryReplay // null) | type) == "object" then
-        .recoveryReplay = (.recoveryReplay + {status:"failed", terminalReason:$reason, source:$source})
-      else
-        . + {recoveryReplay:{status:"failed", terminalReason:$reason, source:$source}}
-      end
-  ' 2>/dev/null
-}
-
-review_recovery_restore_terminal_result() {
-  local feature_dir="$1" agent="$2" model="$3" reason="$4" source="$5" prior_json="$6"
-  local prior_status prior_agent prior_model prior_notes artifacts_json
-  prior_status="$(printf '%s' "$prior_json" | jq -r '.status // empty' 2>/dev/null || true)"
-  prior_agent="$(printf '%s' "$prior_json" | jq -r '.agent // empty' 2>/dev/null || true)"
-  prior_model="$(printf '%s' "$prior_json" | jq -r '.model // empty' 2>/dev/null || true)"
-  prior_notes="$(printf '%s' "$prior_json" | jq -r '.notes // empty' 2>/dev/null || true)"
-  artifacts_json="$(review_recovery_terminal_artifacts_json "$prior_json" "$reason" "$source")"
-  [[ -n "$artifacts_json" ]] || artifacts_json="$(jq -cn --arg reason "$reason" --arg source "$source" '{type:"review",recoveryReplay:{status:"failed",terminalReason:$reason,source:$source}}')"
-
-  case "$prior_status" in
-    completed|failed|aborted)
-      write_stage_result_with_history "$feature_dir" "review" "$prior_status" "${prior_agent:-$agent}" "${prior_model:-$model}" "${prior_notes:-$reason}" "$artifacts_json"
-      ;;
-    *)
-      write_stage_result_with_history "$feature_dir" "review" "failed" "$agent" "$model" "$reason" "$artifacts_json"
-      ;;
-  esac
-}
-
-review_recovery_running_artifacts_json() {
-  local prior_json="$1" pr_number="$2" source="$3" attempt="$4" contract_payload="$5"
-  jq -cn --argjson prNumber "$(review_recovery_pr_json "$pr_number")" --arg source "$source" --arg attempt "$attempt" --argjson contract "$contract_payload" --argjson prior "$prior_json" '
-    ($prior.artifacts // {type:"review"}) as $artifacts
-    | (if ($artifacts | type) == "object" then $artifacts else {type:"review"} end)
-    | .type = (.type // "review")
-    | .prNumber = $prNumber
-    | .recoveryReplay = {
-        status: "running",
-        preservesPriorVerdict: true,
-        source: $source,
-        attempt: ($attempt | tonumber? // null),
-        contract: $contract
-      }
-  ' 2>/dev/null
-}
-
 review_recovery_clear_ready_handoff_state() {
   local feature_dir="$1"
   rm -f \
@@ -12819,7 +12684,7 @@ review_recovery_clear_ready_handoff_state() {
 review_recovery_publish_running() {
   local issue="$1" feature_dir="$2" agent="$3" model="$4" provider="$5" pr_number="$6" source="$7" attempt="$8" contract_payload="$9" prior_json="${10}"
   local artifacts_json
-  artifacts_json="$(review_recovery_running_artifacts_json "$prior_json" "$pr_number" "$source" "$attempt" "$contract_payload")"
+  artifacts_json="$(jq -cn --argjson prNumber "$(review_recovery_pr_json "$pr_number")" --arg source "$source" --arg attempt "$attempt" --argjson contract "$contract_payload" --argjson prior "$prior_json" '($prior.artifacts // {type:"review"}) as $a | (if ($a|type)=="object" then $a else {type:"review"} end) | .type=(.type // "review") | .prNumber=$prNumber | .recoveryReplay={status:"running",preservesPriorVerdict:true,source:$source,attempt:($attempt|tonumber? // null),contract:$contract}' 2>/dev/null)"
   [[ -n "$artifacts_json" ]] || return 1
   if ! write_stage_result_with_history "$feature_dir" "review" "running" "$agent" "$model" "Recovery re-review accepted for PR #$pr_number" "$artifacts_json"; then
     return 1
@@ -12906,7 +12771,6 @@ review_recovery_coordinator_locked() {
 
   if ! contract_payload="$(review_recovery_contract_payload "$issue" "$feature_dir")"; then
     failure_reason="review recovery contract unavailable: ${REVIEW_RECOVERY_CONTRACT_ERROR:-unknown}"
-    review_recovery_restore_terminal_result "$feature_dir" "" "" "$failure_reason" "$source" "$prior_json"
     return 1
   fi
 
@@ -12915,7 +12779,6 @@ review_recovery_coordinator_locked() {
   provider="$(printf '%s' "$contract_payload" | jq -r '.provider // empty')"
   if [[ -z "$reviewer_model" || -z "$reviewer_agent" ]]; then
     failure_reason="review recovery contract missing model or agent"
-    review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"
     return 1
   fi
 
@@ -12929,9 +12792,6 @@ review_recovery_coordinator_locked() {
         "$feature_dir/.review-result.json" 2>/dev/null || true)")"
     if [[ "$(jq -r '.class // ""' <<<"$policy_json" 2>/dev/null)" == "terminal" ]]; then
       failure_reason="Review failed terminally (${category}) for PR #$pr_number; $(jq -r '.nextAction // "manual re-review required"' <<<"$policy_json")"
-      if ! review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"; then
-        log_error "  $issue: failed to restore terminal review result before escalating attention"
-      fi
       bounded_retry_mark_exhausted "$feature_dir" "review-infra-recovery" "$failure_reason" \
         --head "$retry_identity" --expires-on "head,operator-event,review-artifact-substantive" --review-artifact || true
       escalate_operator_attention "$feature_dir" policy-terminal "$policy_json" "$failure_reason" \
@@ -12947,9 +12807,6 @@ review_recovery_coordinator_locked() {
       local _repeat_head
       _repeat_head="$(review_result_review_head_sha "$feature_dir")"
       failure_reason="Review infrastructure recovery exhausted: native-review-timeout repeated at head ${_repeat_head:-unknown} for PR #$pr_number; $(review_infra_recovery_next_action "$category")"
-      if ! review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"; then
-        log_error "  $issue: failed to restore terminal review result before escalating attention"
-      fi
       bounded_retry_mark_exhausted "$feature_dir" "review-infra-recovery" "$failure_reason" \
         --head "${retry_identity:-$_repeat_head}" --expires-on "head,operator-event,review-artifact-substantive" --review-artifact || true
       escalate_operator_attention "$feature_dir" exhausted review-infra-recovery \
@@ -12984,9 +12841,6 @@ review_recovery_coordinator_locked() {
         exhausted_head="${retry_identity%%:*}"
         exhausted_categories="$(review_infra_recovery_categories_seen "$feature_dir" "$category")"
         failure_reason="Review infrastructure recovery exhausted after $(bounded_retry_count "$feature_dir" "review-infra-recovery") attempt(s) at head ${exhausted_head:0:7} for PR #$pr_number (categories=${exhausted_categories}); $(review_infra_recovery_next_action "$category")"
-        if ! review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"; then
-          log_error "  $issue: failed to restore terminal review result before escalating attention"
-        fi
         bounded_retry_mark_exhausted "$feature_dir" "review-infra-recovery" "$failure_reason" \
           --head "$retry_identity" --expires-on "head,operator-event,review-artifact-substantive" --review-artifact || true
         escalate_operator_attention "$feature_dir" exhausted review-infra-recovery \
@@ -13034,14 +12888,12 @@ review_recovery_coordinator_locked() {
       # reviewer runtime recovery is not an operator page on its own.
       log_error "  $issue: waiting for reviewer runtime recovery before re-reviewing PR #$pr_number"
     fi
-    review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"
     return 1
   fi
 
   review_recovery_write_claim "$feature_dir" "$issue" "$reason" "$category" "$retry_identity" "$retry_number" "$source" || true
   if ! review_recovery_write_audit "$feature_dir" "$issue" "$pr_number" "$reason" "$source" "$prior_json" "$contract_payload"; then
     failure_reason="could not record review recovery request"
-    review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"
     review_recovery_settle_claim "$feature_dir" "failed" "$failure_reason"
     return 1
   fi
@@ -13050,7 +12902,6 @@ review_recovery_coordinator_locked() {
   [[ -n "$review_mode" ]] || review_mode="static"
   if ! _prepare_recovery_phase_launch "$issue" "$slug" "review" "$feature_dir" "$wt_dir" "$reviewer_agent" "$reviewer_model" "$contract_payload" "review" "defer-result"; then
     failure_reason="failed to prepare review recovery launch surfaces"
-    review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"
     review_recovery_settle_claim "$feature_dir" "failed" "$failure_reason"
     return 1
   fi
@@ -13058,27 +12909,23 @@ review_recovery_coordinator_locked() {
   launch_review_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" \
     "$reviewer_model" "$reviewer_agent" "$review_mode" || rc=$?
   if [[ "$rc" -eq 2 ]] && check_stage_aborted "$feature_dir"; then
-    review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "review recovery launch aborted" "$source" "$prior_json"
     review_recovery_settle_claim "$feature_dir" "aborted" "review recovery launch aborted"
     return 2
   fi
   if [[ "$rc" -ne 0 ]]; then
     failure_reason="review recovery launch failed with rc=$rc"
-    review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"
     review_recovery_settle_claim "$feature_dir" "failed" "$failure_reason"
     return 1
   fi
 
   if ! review_recovery_window_observable "$issue" "$slug" "$wt_dir"; then
     failure_reason="review recovery launch accepted but pane ownership was not observable"
-    review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"
     review_recovery_settle_claim "$feature_dir" "failed" "$failure_reason"
     return 1
   fi
 
   if ! review_recovery_publish_running "$issue" "$feature_dir" "$reviewer_agent" "$reviewer_model" "$provider" "$pr_number" "$source" "$retry_number" "$contract_payload" "$prior_json"; then
     failure_reason="review recovery launch accepted but state publication failed"
-    review_recovery_restore_terminal_result "$feature_dir" "$reviewer_agent" "$reviewer_model" "$failure_reason" "$source" "$prior_json"
     review_recovery_settle_claim "$feature_dir" "failed" "$failure_reason"
     return 1
   fi
@@ -13256,7 +13103,7 @@ record_review_pr_reconciliation() {
   local artifacts_json
   artifacts_json="$(review_artifacts_with_pr_number "$feature_dir" "$pr_number")"
 
-  if review_result_has_final_evidence "$feature_dir"; then
+  if review_gate_has_final_evidence "$feature_dir"; then
     write_stage_result "$feature_dir" "review" "completed" "$current_agent" "$model" "PR #$pr_number" "$artifacts_json"
     return 0
   fi
@@ -13376,7 +13223,7 @@ launch_review_for_missing_evidence() {
 
 strip_ready_label_if_review_not_passed() {
   local wt_dir="$1" pr_number="$2" feature_dir="$3"
-  review_result_passes_ready_gate "$feature_dir" && return 0
+  review_gate_passes "$feature_dir" && return 0
 
   # HOK-3181: Label reconciler now owns wm:ready/wm:blocked writes.
   # The label is cleared by the reconciler on the next tend tick.
@@ -13407,7 +13254,7 @@ set_ready_pass_labels() {
     issue=$(jq -r '.issueId // empty' "$feature_dir/.trace-context.json" 2>/dev/null || true)
   fi
 
-  review_result_passes_ready_gate "$feature_dir" || return 1
+  review_gate_passes "$feature_dir" || return 1
 
   if [[ "$(ready_route_stamp_enabled "$wt_dir")" == "true" ]]; then
     local stamp_args=()
@@ -14012,7 +13859,7 @@ launch_ready_phase() {
   # before any ready pass can restore wm:ready.
   if [[ "$(post_pr_reconciliation_enabled "$wt_dir")" == "true" ]] \
     && reconciliation_review_invalidated_by_commit "$state_dir" "$wt_dir" "$base_branch" \
-    && review_result_passes_ready_gate "$state_dir"; then
+    && review_gate_passes "$state_dir"; then
     local recon_old_head recon_new_head recon_review_rc=0
     recon_old_head=$(jq -r '.review.reviewHeadSha // empty' "$state_dir/.reconciliation-context.json" 2>/dev/null || echo "")
     recon_new_head=$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || echo "")
@@ -14034,7 +13881,7 @@ launch_ready_phase() {
     return 1
   fi
 
-  if ! review_result_passes_ready_gate "$state_dir"; then
+  if ! review_gate_passes "$state_dir"; then
     handle_review_gate_refusal "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$state_dir" "$pr_number"
     return $?
   fi
@@ -15499,7 +15346,7 @@ maybe_run_challenge_eval() {
     return 0
   fi
   local review_feature_dir="${WORKTREE_ROOT}/${slug}/features/${slug}"
-  if [[ -f "$review_feature_dir/.review-result.json" ]] && ! review_result_has_final_evidence "$review_feature_dir"; then
+  if [[ -f "$review_feature_dir/.review-result.json" ]] && ! review_gate_has_final_evidence "$review_feature_dir"; then
     log "debug" "challenge eval skipped for $issue: review produced no final evidence"
     return 0
   fi
@@ -21948,7 +21795,7 @@ monitor_issue_state() {
           # harness fault: it retries through the bounded `review-pr-open`
           # bucket and pages only on exhaustion; it never sets `error`.
           if [[ -z "$pr_number" && "$review_status" == "completed" ]]; then
-            if ! review_result_passes_ready_gate "$FEATURE_DIR"; then
+            if ! review_gate_passes "$FEATURE_DIR"; then
               set_task_phase "$ISSUE" "review"
               title=$(pass_task_field "$ISSUE" title)
               if [[ -z "$title" ]]; then
@@ -23106,12 +22953,12 @@ monitor_issue_state() {
       # infra recovery bucket has already terminalized, mark pending-ready
       # terminal in lockstep so the ready budget is not spent poll-by-poll on
       # a deterministic infra failure. Guarded by a stricter check than the
-      # shared `review_result_infra_failure` helper, which returns true when
+      # shared `review_gate_infra_failure` helper, which returns true when
       # the artifact is missing or still in-flight — cases the existing
       # pending-ready-recheck path already handles.
       if [[ -f "$ready_state_dir_path/.review-result.json" ]] \
-          && ! review_result_missing_final_evidence "$ready_state_dir_path" \
-          && review_result_infra_failure "$ready_state_dir_path"; then
+          && ! review_gate_missing_final_evidence "$ready_state_dir_path" \
+          && review_gate_infra_failure "$ready_state_dir_path"; then
         if bounded_retry_is_exhausted "$ready_state_dir_path" "review-infra-recovery"; then
           if bounded_retry_mark_exhausted "$ready_state_dir_path" "pending-ready-recheck" \
               "Review infrastructure recovery is exhausted for PR #$PR; pending-ready halted until the review artifact changes" \

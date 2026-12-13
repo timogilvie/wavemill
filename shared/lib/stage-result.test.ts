@@ -21,6 +21,8 @@ import {
   bindStageAttempt,
   withStageResultRunFence,
   appendReviewIteration,
+  appendToolReviewIteration,
+  latestToolIterationAtHead,
   existingReviewIterations,
   nextReviewIterationNumber,
   stageResultRunIdentity,
@@ -1222,6 +1224,70 @@ describe('appendReviewIteration', () => {
       makeIteration({ iteration: 1 }),
     );
     assert.deepEqual(result.map((entry) => entry.iteration), [1, 3]);
+  });
+});
+
+describe('tool-authoritative review iterations', () => {
+  const head = 'a'.repeat(40);
+  it('selects the newest tool iteration at the requested head', () => {
+    const older = { ...makeIteration({ iteration: 1, verdict: 'ready' }), source: 'tool' as const, headSha: head };
+    const latest = { ...makeIteration({ iteration: 3, verdict: 'not_ready' }), source: 'tool' as const, headSha: head };
+    const otherHead = { ...makeIteration({ iteration: 4, verdict: 'error' }), source: 'tool' as const, headSha: 'b'.repeat(40) };
+    const untagged = { ...makeIteration({ iteration: 5, verdict: 'error' }), headSha: head };
+    assert.equal(latestToolIterationAtHead({ type: 'review', reviewIterations: [older, latest, otherHead, untagged] }, head), latest);
+  });
+
+  it('prefers newest tool iteration at requested head over agent fields', () => {
+    const toolEntry = { ...makeIteration({ iteration: 2, verdict: 'not_ready', findings: [{
+      location: 'src/a.ts:4', category: 'logic', severity: 'blocker' as const, description: 'real blocker', disposition: 'open' as const,
+    }] }), source: 'tool' as const, headSha: head };
+    const result = makeResult({ artifacts: {
+      type: 'review', exitCode: 2, verdict: 'error', blockerCount: 0,
+      reviewIterations: [toolEntry],
+    } as ReviewArtifacts });
+    assert.deepEqual(extractReviewOutcome(result, head), {
+      exitCode: 1, verdict: 'not_ready', iterations: 2, blockerCount: 1,
+      dismissedBlockers: [],
+    });
+    assert.equal(reviewOutcomePassesReadyGate(extractReviewOutcome(result, head)), false);
+    assert.equal(isInfrastructureReviewFailure(extractReviewOutcome(result, head)), false);
+  });
+
+  it('validates tool iteration head and verdict', () => {
+    assert.throws(() => appendToolReviewIteration(undefined, makeIteration({ headSha: 'abc' })), /40-character headSha/);
+    assert.throws(() => appendToolReviewIteration(undefined, makeIteration({ headSha: head, verdict: undefined })), /valid verdict/);
+  });
+
+  it('preserves a tool iteration when an agent update sends an empty list', async () => {
+    const dir = await createTestDir();
+    try {
+      const toolEntry = { ...makeIteration({ iteration: 1, verdict: 'not_ready' }), source: 'tool' as const, headSha: head };
+      await writeStageResult(dir, makeResult({ stage: 'review', status: 'running', artifacts: {
+        type: 'review', reviewHeadSha: head, reviewIterations: [toolEntry],
+      } as ReviewArtifacts }));
+      await updateStageResult(dir, 'review', { artifacts: { type: 'review', reviewIterations: [] } as ReviewArtifacts });
+      const stored = await readStageResult({ featureDir: dir, stage: 'review' });
+      assert.deepEqual((stored?.artifacts as ReviewArtifacts).reviewIterations, [toolEntry]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves a tool iteration when an agent writes a replacement result', async () => {
+    const dir = await createTestDir();
+    try {
+      const toolEntry = { ...makeIteration({ iteration: 1, verdict: 'not_ready' }), source: 'tool' as const, headSha: head };
+      await writeStageResult(dir, makeResult({ stage: 'review', status: 'running', artifacts: {
+        type: 'review', reviewHeadSha: head, reviewIterations: [toolEntry],
+      } as ReviewArtifacts }));
+      await writeStageResult(dir, makeResult({ stage: 'review', status: 'completed', artifacts: {
+        type: 'review', exitCode: 2, verdict: 'error', blockerCount: 0, reviewIterations: [],
+      } as ReviewArtifacts }));
+      const stored = await readStageResult({ featureDir: dir, stage: 'review' });
+      assert.deepEqual((stored?.artifacts as ReviewArtifacts).reviewIterations, [toolEntry]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

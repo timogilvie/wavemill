@@ -35,10 +35,13 @@ import {
   type ReviewGateFinding,
 } from '../shared/lib/review-gate-remediation.ts';
 import { recordReviewBlockerObligations } from '../shared/lib/review-blocker-obligations.ts';
+import { extractReviewOutcome, isInfrastructureReviewFailure, latestToolIterationAtHead, readStageResult, reviewOutcomePassesReadyGate, type StageResult } from '../shared/lib/stage-result.ts';
 
 interface CliOptions {
   stateDir?: string;
   reviewModel?: string;
+  headSha?: string;
+  batch?: string;
 }
 
 function parseArgs(): CliOptions {
@@ -53,6 +56,12 @@ function parseArgs(): CliOptions {
         break;
       case '--review-model':
         options.reviewModel = args[++i];
+        break;
+      case '--head-sha':
+        options.headSha = args[++i];
+        break;
+      case '--batch':
+        options.batch = args[++i];
         break;
       default:
         break;
@@ -69,15 +78,96 @@ interface ReviewResult extends ReviewArtifactSignals {
   artifact?: { kind?: string; identity?: string };
 }
 
+function reviewResultAtHead(result: ReviewResult, headSha: string | undefined): ReviewResult {
+  const stageResult = result as StageResult;
+  const artifacts = stageResult.artifacts as { reviewHeadSha?: string } | undefined;
+  const head = headSha ?? artifacts?.reviewHeadSha;
+  const iteration = head
+    ? latestToolIterationAtHead(stageResult.artifacts, head)
+    : null;
+  if (!iteration) return result;
+
+  const findingsForIteration = Array.isArray(iteration.findings) ? iteration.findings : [];
+  const blockers = findingsForIteration.filter((finding) => finding.severity === 'blocker');
+  const openBlockers = blockers.filter((finding) => finding.disposition !== 'dismissed');
+  const dismissedBlockers = blockers.filter((finding) => finding.disposition === 'dismissed').map((finding) => ({
+    location: finding.location,
+    category: finding.category,
+    description: finding.description,
+    justification: finding.dismissalJustification ?? '',
+    evidence: finding.dismissalEvidence,
+  }));
+  const findings = openBlockers.map((finding) => ({
+    category: 'review-blocking' as const,
+    ...(finding.location ? { offendingPath: finding.location } : {}),
+    message: finding.description,
+  }));
+  const authoritative = {
+    verdict: iteration.verdict,
+    blockerCount: openBlockers.length,
+    dismissedBlockers,
+    findings,
+    failureCategory: iteration.failureCategory,
+    reviewToolError: iteration.reviewToolError,
+  };
+  return {
+    ...result,
+    ...authoritative,
+    artifacts: { ...(result.artifacts ?? {}), ...authoritative },
+  };
+}
+
+function decideReady(stageResult: StageResult | null, headSha?: string) {
+  const normalized = reviewResultAtHead((stageResult ?? {}) as ReviewResult, headSha);
+  const effective = stageResult && normalized.artifacts
+    ? { ...stageResult, artifacts: normalized.artifacts as StageResult['artifacts'] }
+    : stageResult;
+  const artifacts = effective?.artifacts as { reviewHeadSha?: string } | undefined;
+  const selectedHead = headSha || artifacts?.reviewHeadSha;
+  const hasToolIteration = Boolean(selectedHead && latestToolIterationAtHead(effective?.artifacts, selectedHead));
+  const outcome = extractReviewOutcome(effective, selectedHead);
+  const hasFinalEvidence = Boolean((effective?.status !== 'running' || hasToolIteration) && outcome && typeof outcome.exitCode === 'number'
+    && typeof outcome.verdict === 'string' && typeof outcome.iterations === 'number' && typeof outcome.blockerCount === 'number');
+  return {
+    passes: effective?.status === 'completed' && reviewOutcomePassesReadyGate(outcome),
+    hasFinalEvidence,
+    infraFailure: isInfrastructureReviewFailure(outcome) || !hasFinalEvidence,
+    fixableBlockers: reviewHasActionableBlockers(normalized),
+    verdict: outcome?.verdict ?? null,
+  };
+}
+
 async function main() {
   const command = process.argv[2];
 
-  if (command !== 'decide' && command !== 'record-obligations') {
+  if (command !== 'decide' && command !== 'record-obligations' && command !== 'decide-ready') {
     console.error(`Unknown command: ${command}`);
     process.exit(1);
   }
 
   const options = parseArgs();
+
+  if (command === 'decide-ready' && options.batch) {
+    try {
+      const manifest = JSON.parse(readFileSync(options.batch, 'utf-8')) as unknown;
+      if (!Array.isArray(manifest)) throw new Error('Batch manifest must be an array');
+      const decisions = await Promise.all(manifest.map(async (entry) => {
+        if (!entry || typeof entry !== 'object') throw new Error('Batch entry must be an object');
+        const item = entry as { taskId?: unknown; stateDir?: unknown; headSha?: unknown };
+        if (typeof item.taskId !== 'string' || !item.taskId || typeof item.stateDir !== 'string' || !item.stateDir
+          || typeof item.headSha !== 'string' || !item.headSha) {
+          throw new Error('Batch entry requires taskId, stateDir, and headSha');
+        }
+        const result = await readStageResult(item.stateDir, 'review').catch(() => null);
+        return { taskId: item.taskId, ...decideReady(result, item.headSha) };
+      }));
+      console.log(JSON.stringify(decisions));
+      process.exit(0);
+    } catch (error) {
+      console.error('Error:', error instanceof Error ? error.message : error);
+      process.exit(1);
+    }
+  }
 
   if (!options.stateDir) {
     console.error('--state-dir is required');
@@ -90,15 +180,17 @@ async function main() {
   }
 
   try {
-    const reviewResultPath = join(options.stateDir, '.review-result.json');
     let reviewResult: ReviewResult = {};
-    let haveReviewResult = false;
-    try {
-      const content = readFileSync(reviewResultPath, 'utf-8');
-      reviewResult = JSON.parse(content);
-      haveReviewResult = true;
-    } catch {
-      // Review result may not exist yet.
+    const stageResult = await readStageResult(options.stateDir, 'review').catch(() => null);
+    const haveReviewResult = stageResult !== null;
+    if (stageResult) reviewResult = stageResult as ReviewResult;
+    const artifacts = stageResult?.artifacts as { reviewHeadSha?: string } | undefined;
+    const headSha = options.headSha || artifacts?.reviewHeadSha;
+    reviewResult = reviewResultAtHead(reviewResult, headSha);
+
+    if (command === 'decide-ready') {
+      console.log(JSON.stringify(decideReady(stageResult, headSha)));
+      process.exit(0);
     }
 
     const scopeStopPath = join(options.stateDir, '.review-scope-stop.json');
@@ -123,7 +215,7 @@ async function main() {
       const evidence: ReviewGateEvidence = {
         stage: 'review',
         stateDir: options.stateDir,
-        headSha: process.env.HEAD_SHA || 'unknown',
+        headSha: headSha || 'unknown',
         reviewerModel: options.reviewModel || reviewResult.reviewerModel,
         verdict,
         findings: typedFindings,
@@ -131,7 +223,7 @@ async function main() {
           kind: 'review-result',
           identity:
             reviewResult.artifact?.identity ||
-            `${failureCategory || verdict || 'review'}-${process.env.HEAD_SHA || 'unknown'}`,
+            `${failureCategory || verdict || 'review'}-${headSha || 'unknown'}`,
         },
       };
 

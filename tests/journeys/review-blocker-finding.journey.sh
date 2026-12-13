@@ -73,7 +73,7 @@ remediation_prompts_name_blocker() {
   lines="$(grep "phase=coding issue=$ISSUE relaunch=yes " "$log")" || return 1
   [[ "$(wc -l <<<"$lines" | tr -d ' ')" == "2" ]] || return 1
   while IFS= read -r line; do
-    ledger="${line##* obligations=}"; ledger="${ledger%% prompt=*}"
+    ledger="${line##* obligations=}"; ledger="${ledger%% realBlocker=*}"
     prompt="${line##* prompt=}"
     [[ "$prompt" == "$reviewed" && "$ledger" == "$reviewed" ]] || return 1
   done <<<"$lines"
@@ -101,6 +101,8 @@ journey_assert "each remediation coder survived at least three monitor passes" \
   remediation_tick_spans
 journey_assert "both remediation coders' prompts named the recorded blocker" \
   remediation_prompts_name_blocker "$FAKE_AGENT_LOG"
+journey_assert "the coder received the full tool-recorded blocker text" \
+  test "$(grep -c "phase=coding issue=$ISSUE relaunch=yes .* realBlocker=yes" "$FAKE_AGENT_LOG")" = "2"
 # The oracle itself refuses a remediation prompt that names no blocker or a
 # different one.
 sed -E 's/(relaunch=yes .* prompt=).*/\1[]/' "$FAKE_AGENT_LOG" > "$JOURNEY_TMP/agent-log.no-blocker"
@@ -116,7 +118,8 @@ journey_assert "no refusal was parked as a policy verdict" \
   bash -c '! grep -q "Configuration or policy review required" "$1"' _ "$JOURNEY_TMP/logs/status.log"
 journey_assert "the agent CLI got exactly three review launches" \
   test "$(journey_agent_launch_count "$ISSUE" review)" = "3"
-journey_assert "no operator attention needed" test "$JOURNEY_SAW_ATTENTION" = "0"
+journey_assert "no operator attention or manual re-review was needed" \
+  bash -c 'test "$1" = 0 && ! grep -q "re-review" "$2"' _ "$JOURNEY_SAW_ATTENTION" "$JOURNEY_TMP/logs/status.log"
 journey_assert_landed "$ISSUE"
 
 journey_finish
