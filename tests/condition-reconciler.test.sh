@@ -219,6 +219,21 @@ assert_eq "substantive tool verdict is not infrastructure" "no" "$(review_gate_i
 reconcile
 assert_eq "new substantive verdict at same head: marker cleared" "no" "$(exists "$STATE_DIR/.needs-attention")"
 
+echo "=== review-artifact identity includes the stage attempt ==="
+new_fixture
+write_review completed "2026-10-06T21:40:00Z"
+jq '.attemptRef = {task_id:"HOK-9999",run_id:"shared-run",stage_attempt_id:"review-attempt-1"}' \
+  "$STATE_DIR/.review-result.json" > "$STATE_DIR/.review-result.next"
+mv "$STATE_DIR/.review-result.next" "$STATE_DIR/.review-result.json"
+marker_write "$STATE_DIR/.needs-attention" --kind ready-attention --head "$HEAD_SHA" \
+  --reason "Review infrastructure recovery is exhausted" --state-dir "$STATE_DIR" \
+  --expires-on "head,operator-event,review-artifact" --review-artifact
+jq '.finishedAt = "2026-10-06T21:41:00Z" | .attemptRef.stage_attempt_id = "review-attempt-2"' \
+  "$STATE_DIR/.review-result.json" > "$STATE_DIR/.review-result.next"
+mv "$STATE_DIR/.review-result.next" "$STATE_DIR/.review-result.json"
+reconcile
+assert_eq "same run and verdict, new stage attempt expires the marker" "no" "$(exists "$STATE_DIR/.needs-attention")"
+
 echo "=== HOK-3171: waiting on GitHub head lag ==="
 new_fixture
 marker_write "$STATE_DIR/.ready-waiting-on.json" --kind ready-waiting-on --head "$HEAD_SHA" \

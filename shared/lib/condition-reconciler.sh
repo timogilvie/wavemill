@@ -207,15 +207,17 @@ condition_reconcile_task() {
             current_review=$(_get_review_identity)
             if [[ "$current_review" != "null" ]]; then
               # Check if identity differs
-              local cond_run current_run cond_verdict current_verdict current_status
+              local cond_run current_run cond_attempt current_attempt cond_verdict current_verdict current_status
               cond_run=$(jq -r '.runId // empty' <<< "$cond_review" 2>/dev/null || echo "")
               current_run=$(jq -r '.runId // empty' <<< "$current_review" 2>/dev/null || echo "")
+              cond_attempt=$(jq -r '.stageAttemptId // empty' <<< "$cond_review" 2>/dev/null || echo "")
+              current_attempt=$(jq -r '.stageAttemptId // empty' <<< "$current_review" 2>/dev/null || echo "")
               cond_verdict=$(jq -r '.verdict // empty' <<< "$cond_review" 2>/dev/null || echo "")
               current_verdict=$(jq -r '.verdict // empty' <<< "$current_review" 2>/dev/null || echo "")
               current_status=$(jq -r '.status // empty' <<< "$current_review" 2>/dev/null || echo "")
 
               if [[ "$current_status" != "running" ]] && \
-                 { [[ "$cond_run" != "$current_run" ]] || [[ "$cond_verdict" != "$current_verdict" ]]; }; then
+                 { [[ "$cond_run" != "$current_run" ]] || [[ "$cond_attempt" != "$current_attempt" ]] || [[ "$cond_verdict" != "$current_verdict" ]]; }; then
                 # For review-artifact-substantive, check if it's not an infra failure
                 if [[ "$trigger" == "review-artifact-substantive" ]]; then
                   # Check if current is substantive (not infra failure)

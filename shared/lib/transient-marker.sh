@@ -327,7 +327,7 @@ marker_emit_finding() {
 
 # marker_artifact_identity <state_dir> <stage>
 # Prints compact JSON identity from .<stage>-result.json, or null if absent.
-# Shape: {stage, status, startedAt, finishedAt, runId, verdict, failureCategory}
+# Shape: {stage, status, startedAt, finishedAt, runId, stageAttemptId, verdict, failureCategory}
 # verdict and failureCategory come from artifacts (review) or artifacts.review (ready)
 marker_artifact_identity() {
   local state_dir="$1"
@@ -353,6 +353,7 @@ marker_artifact_identity() {
     startedAt: .startedAt,
     finishedAt: .finishedAt,
     runId: (.attemptRef.run_id // .attemptRef.runId // null),
+    stageAttemptId: (.attemptRef.stage_attempt_id // .attemptRef.stageAttemptId // null),
     verdict: (if .stage == "review" then
       (.artifacts as $artifacts | ($artifacts.reviewHeadSha // "") as $head
        | (([$artifacts.reviewIterations[]? | select(.source == "tool" and .headSha == $head)] | sort_by(.iteration) | last | .verdict) // $artifacts.verdict))
