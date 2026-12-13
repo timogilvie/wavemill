@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { isBlockingFinding, isDismissedFinding, type ReviewFinding, type ReviewResult } from '../../review-engine.ts';
 import { isEvidenceFresh, type EvidenceFreshness } from '../../change-identity.ts';
@@ -9,7 +9,7 @@ import {
   reviewBlockerId,
 } from '../../review-blocker-obligations.ts';
 import {
-  appendReviewIteration,
+  appendToolReviewIteration,
   nextReviewIterationNumber,
   readStageResult,
   reviewOutcomePassesReadyGate,
@@ -25,6 +25,7 @@ import {
   type ReviewOutcomeVerdict,
   type StageStatus,
 } from '../../stage-result.ts';
+import { projectTaskAttemptRef } from '../../attempt-identity.ts';
 import { loadChallengeIntentFromFeatureDir } from '../../challenge-execution-contract.ts';
 import {
   executeReviewChanges,
@@ -633,16 +634,24 @@ export async function runReviewFlow(options: ReviewFlowOptions): Promise<ReviewF
   // rather than overwriting earlier direct evidence (HOK-2969, Arbiter P2.4f).
   const readStageResultImpl = options.readStageResultImpl ?? readStageResult;
   const existingReviewResult = await readStageResultImpl(options.featureDir, 'review');
+  const boundAttemptRef = existingReviewResult?.attemptRef
+    ? projectTaskAttemptRef({
+      taskId: existingReviewResult.attemptRef.task_id,
+      sdkRunId: existingReviewResult.attemptRef.run_id,
+      stageAttemptId: existingReviewResult.attemptRef.stage_attempt_id,
+    })
+    : null;
   const iterationNumber = nextReviewIterationNumber(existingReviewResult?.artifacts);
   const recordedAt = new Date(now(options.clock)).toISOString();
   const appendIteration = (
     entry: Omit<ReviewIterationRecord, 'iteration' | 'recordedAt'>,
-  ): ReviewIterationRecord[] => appendReviewIteration(existingReviewResult?.artifacts, {
+  ): ReviewIterationRecord[] => appendToolReviewIteration(existingReviewResult?.artifacts, {
     iteration: iterationNumber,
     recordedAt,
-    source: 'tool',
+    headSha: options.headSha,
+    iterationId: randomUUID(),
     ...entry,
-  });
+  }, boundAttemptRef);
 
   const reviewWorktreeDir = options.worktreeDir ?? options.featureDir;
   // HOK-3547: blockers an earlier refused verdict listed are re-checked by

@@ -104,7 +104,9 @@ function reviewResultAtHead(result: ReviewResult, headSha: string | undefined): 
   }));
   const authoritative = {
     verdict: iteration.verdict,
-    blockerCount: openBlockers.length,
+    // Preserve the raw blocker count; reviewOutcomePassesReadyGate applies
+    // the validated dismissal count when deriving the effective count.
+    blockerCount: blockers.length,
     dismissedBlockers,
     findings,
     failureCategory: iteration.failureCategory,

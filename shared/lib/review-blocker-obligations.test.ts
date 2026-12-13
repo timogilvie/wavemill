@@ -86,7 +86,7 @@ describe('openReviewBlockers (HOK-3547)', () => {
 
   it('carries a count-only blocker as a placeholder instead of dropping it', () => {
     const [entry] = openReviewBlockers(review('completed', {
-      type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 4, blockerCount: 1, reviewHeadSha: HEAD,
+      type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 4, blockerCount: 1,
     }));
     assert.equal(entry.detailsMissing, true);
     assert.match(entry.description, /without details/);
@@ -94,7 +94,7 @@ describe('openReviewBlockers (HOK-3547)', () => {
 
   it('does not project a tool iteration from another head', () => {
     const [entry] = openReviewBlockers(review('completed', {
-      type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 1, blockerCount: 1, reviewHeadSha: HEAD,
+      type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 1, blockerCount: 1,
       reviewIterations: [{ source: 'tool', iteration: 1, recordedAt: '2026-12-01T15:29:00.000Z',
         headSha: 'b'.repeat(40), verdict: 'not_ready', findings: [JOURNEY_BLOCKER] }],
     }));
@@ -166,7 +166,9 @@ describe('obligation ledger lifecycle (HOK-3547)', () => {
     const [first] = await recordReviewBlockerObligations(dir);
     await writeStageResult(dir, review('completed', {
       type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 1, blockerCount: 1, reviewHeadSha: 'd'.repeat(40),
-      findings: [{ category: 'review-blocking', message: 'new problem' }],
+      reviewIterations: [{ source: 'tool', iteration: 1, recordedAt: '2026-12-01T15:40:00.000Z', headSha: 'd'.repeat(40), verdict: 'not_ready', findings: [{
+        category: 'review-blocking', severity: 'blocker', description: 'new problem', disposition: 'open',
+      }] }],
     }));
     const second = await recordReviewBlockerObligations(dir);
     assert.deepEqual(second.map((entry) => entry.id).sort(), [first.id, reviewBlockerId({ category: 'review-blocking', description: 'new problem' })].sort());
@@ -192,7 +194,7 @@ describe('review-gate-remediation-cli (HOK-3547)', () => {
   it('decides code-failure for a count-only not_ready and records its obligation', async () => {
     const dir = featureDir();
     await writeStageResult(dir, review('completed', {
-      type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 2, blockerCount: 1, reviewHeadSha: HEAD,
+      type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 2, blockerCount: 1,
     }));
     const cli = join(REPO_ROOT, 'tools', 'review-gate-remediation-cli.ts');
     const run = (command: string) => execFileSync(process.execPath, ['--import', 'tsx', cli, command, '--state-dir', dir], {
@@ -221,6 +223,26 @@ describe('review-gate-remediation-cli (HOK-3547)', () => {
     assert.deepEqual(JSON.parse(output), [{
       taskId: 'HOK-3604', passes: false, hasFinalEvidence: true, infraFailure: false,
       fixableBlockers: true, verdict: 'not_ready',
+    }]);
+  });
+
+  it('batch ready decisions pass when every tool blocker is validly dismissed', async () => {
+    const dir = featureDir();
+    const dismissed = { ...JOURNEY_BLOCKER, disposition: 'dismissed' as const, dismissalJustification: 'Verified against the current head.' };
+    await writeStageResult(dir, review('completed', {
+      type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 1, blockerCount: 0,
+      reviewHeadSha: HEAD,
+      reviewIterations: [{ source: 'tool', iteration: 1, recordedAt: '2026-12-01T15:29:00.000Z', headSha: HEAD, verdict: 'not_ready', findings: [dismissed] }],
+    }));
+    const manifest = join(dir, 'manifest.json');
+    writeFileSync(manifest, JSON.stringify([{ taskId: 'HOK-3604', stateDir: dir, headSha: HEAD }]));
+    const cli = join(REPO_ROOT, 'tools', 'review-gate-remediation-cli.ts');
+    const output = execFileSync(process.execPath, ['--import', 'tsx', cli, 'decide-ready', '--batch', manifest], {
+      cwd: REPO_ROOT, encoding: 'utf-8',
+    });
+    assert.deepEqual(JSON.parse(output), [{
+      taskId: 'HOK-3604', passes: true, hasFinalEvidence: true, infraFailure: false,
+      fixableBlockers: false, verdict: 'not_ready',
     }]);
   });
 });

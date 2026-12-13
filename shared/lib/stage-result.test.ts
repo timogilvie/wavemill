@@ -1254,6 +1254,20 @@ describe('tool-authoritative review iterations', () => {
     assert.equal(isInfrastructureReviewFailure(extractReviewOutcome(result, head)), false);
   });
 
+  it('keeps dismissed tool blockers in the raw count so the shared gate can pass them', () => {
+    const toolEntry = { ...makeIteration({ iteration: 1, verdict: 'not_ready', findings: [{
+      location: 'src/a.ts:4', category: 'logic', severity: 'blocker' as const, description: 'validly dismissed finding',
+      disposition: 'dismissed' as const, dismissalJustification: 'Verified unreachable.',
+    }] }), source: 'tool' as const, headSha: head };
+    const result = makeResult({ status: 'completed', artifacts: {
+      type: 'review', reviewIterations: [toolEntry],
+    } as ReviewArtifacts });
+    const outcome = extractReviewOutcome(result, head);
+    assert.equal(outcome?.blockerCount, 1);
+    assert.equal(outcome?.dismissedBlockers?.length, 1);
+    assert.equal(reviewOutcomePassesReadyGate(outcome), true);
+  });
+
   it('does not accept copied substantive verdicts without a tool iteration at the selected head', () => {
     for (const verdict of ['ready', 'not_ready'] as const) {
       const result = makeResult({ artifacts: {
@@ -1332,6 +1346,7 @@ describe('tool-authoritative review iterations', () => {
       const afterNoPoll = await readStageResult({ featureDir: dir, stage: 'review' });
       assert.equal(extractReviewOutcome(afterNoPoll, head)?.verdict, 'not_ready');
       assert.equal(extractReviewOutcome(afterNoPoll, head)?.blockerCount, 1);
+      assert.deepEqual((afterNoPoll?.artifacts as ReviewArtifacts).reviewIterations?.[0].attemptRef, attemptRef);
 
       await appendToolReviewIterationToFeatureDir(dir, { ...makeIteration({ iteration: 1 }), headSha: head }, attemptRef);
       const stored = await readStageResult({ featureDir: dir, stage: 'review' });

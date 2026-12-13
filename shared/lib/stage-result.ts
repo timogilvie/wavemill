@@ -1107,7 +1107,9 @@ export function extractReviewOutcome(result: StageResult | null | undefined, hea
   const toolIteration = selectedHead ? latestToolIterationAtHead(artifacts as ReviewArtifacts, selectedHead) : null;
   if (toolIteration) {
     const findings = Array.isArray(toolIteration.findings) ? toolIteration.findings : [];
-    const blockers = findings.filter((finding) => finding.severity === 'blocker' && finding.disposition === 'open').length;
+    // Keep the raw count here. The shared readiness gate subtracts only
+    // auditably dismissed blockers when deciding whether this verdict passes.
+    const blockers = findings.filter((finding) => finding.severity === 'blocker').length;
     const dismissed = findings.filter((finding) => finding.severity === 'blocker' && finding.disposition === 'dismissed');
     return {
       exitCode: toolIteration.verdict === 'ready' ? 0 : 1,
@@ -1345,10 +1347,15 @@ export function appendReviewIteration(
 export function appendToolReviewIteration(
   existing: ReviewArtifacts | StageArtifacts | null | undefined,
   iteration: ReviewIterationRecord,
+  attemptRef?: TaskAttemptRef | null,
 ): ReviewIterationRecord[] {
   if (!iteration.headSha || !/^[a-f0-9]{40}$/i.test(iteration.headSha)) throw new Error('Tool review iteration requires a 40-character headSha');
   if (!iteration.verdict || !['ready', 'not_ready', 'error'].includes(iteration.verdict)) throw new Error('Tool review iteration requires a valid verdict');
-  return appendReviewIteration(existing, { ...iteration, source: 'tool' });
+  return appendReviewIteration(existing, {
+    ...iteration,
+    source: 'tool',
+    ...(attemptRef ? { attemptRef } : {}),
+  });
 }
 
 export function latestToolIterationAtHead(

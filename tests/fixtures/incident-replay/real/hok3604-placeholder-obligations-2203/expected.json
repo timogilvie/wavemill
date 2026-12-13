@@ -2,9 +2,9 @@
   "verdict": "not_ready",
   "blockerCount": 3,
   "blockerDescriptions": [
-    "Preserve the task identity on stage-result updates.",
-    "Use the tool verdict when classifying a review result.",
-    "Keep the exhaustion marker stable across recovery bookkeeping."
+    "Keep the reviewer findings attached to the head they analyzed.",
+    "Persist the tool result before the review stage completes.",
+    "Pass complete blocker details to the remediation coder."
   ],
   "infraFailure": false,
   "placeholderCount": 0

@@ -2,46 +2,54 @@
   "stage": "review",
   "status": "completed",
   "attemptRef": {
-    "run_id": "review-run-0645"
+    "task_id": "HOK-3517",
+    "run_id": "review-run-2203",
+    "stage_attempt_id": "review-attempt-2203"
   },
   "artifacts": {
     "type": "review",
-    "reviewHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "exitCode": 2,
-    "verdict": "error",
-    "iterations": 0,
-    "blockerCount": 0,
+    "reviewHeadSha": "cccccccccccccccccccccccccccccccccccccccc",
+    "exitCode": 1,
+    "verdict": "not_ready",
+    "iterations": 1,
+    "blockerCount": 3,
     "reviewIterations": [
       {
         "source": "tool",
         "iteration": 1,
-        "recordedAt": "2026-12-04T11:52:00Z",
-        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "iterationId": "tool-review-2203",
+        "recordedAt": "2026-12-04T03:03:40Z",
+        "headSha": "cccccccccccccccccccccccccccccccccccccccc",
         "verdict": "not_ready",
         "findings": [
           {
-            "location": "shared/lib/a.ts:12",
+            "location": "shared/lib/review-analysis.ts:42",
             "category": "correctness",
             "severity": "blocker",
-            "description": "Preserve the task identity on stage-result updates.",
+            "description": "Keep the reviewer findings attached to the head they analyzed.",
             "disposition": "open"
           },
           {
-            "location": "tools/b.ts:44",
+            "location": "tools/review-changes.ts:118",
             "category": "correctness",
             "severity": "blocker",
-            "description": "Use the tool verdict when classifying a review result.",
+            "description": "Persist the tool result before the review stage completes.",
             "disposition": "open"
           },
           {
-            "location": "shared/lib/c.sh:88",
+            "location": "shared/lib/review-blocker-obligations.ts:121",
             "category": "correctness",
             "severity": "blocker",
-            "description": "Keep the exhaustion marker stable across recovery bookkeeping.",
+            "description": "Pass complete blocker details to the remediation coder.",
             "disposition": "open"
           }
         ]
       }
+    ],
+    "reviewBlockerObligations": [
+      { "id": "placeholder-1", "description": "Review recorded blocker 1 of 3 without details", "detailsMissing": true },
+      { "id": "placeholder-2", "description": "Review recorded blocker 2 of 3 without details", "detailsMissing": true },
+      { "id": "placeholder-3", "description": "Review recorded blocker 3 of 3 without details", "detailsMissing": true }
     ]
   }
 }
