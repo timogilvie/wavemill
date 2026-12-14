@@ -1295,12 +1295,13 @@ describe('tool-authoritative review iterations', () => {
     }
   });
 
-  it('keeps legacy review results readable when the iteration field is absent', () => {
+  it('does not use copied legacy verdicts for a supplied head when iterations are absent', () => {
     const result = makeResult({ artifacts: {
       type: 'review', reviewHeadSha: head, exitCode: 0, verdict: 'ready', iterations: 1, blockerCount: 0,
     } as ReviewArtifacts });
-    assert.equal(extractReviewOutcome(result, head)?.verdict, 'ready');
-    assert.equal(reviewOutcomePassesReadyGate(extractReviewOutcome(result, head)), true);
+    assert.equal(extractReviewOutcome(result, head), null);
+    assert.equal(reviewOutcomePassesReadyGate(extractReviewOutcome(result, head)), false);
+    assert.equal(extractReviewOutcome(result)?.verdict, 'ready', 'headless legacy reads retain compatibility');
   });
 
   it('accepts only a head-stamped, bound attempt error as the infrastructure fallback', () => {
