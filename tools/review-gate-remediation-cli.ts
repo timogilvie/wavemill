@@ -37,12 +37,14 @@ import {
 } from '../shared/lib/review-gate-remediation.ts';
 import { recordReviewBlockerObligations } from '../shared/lib/review-blocker-obligations.ts';
 import { extractReviewOutcome, isInfrastructureReviewFailure, latestToolIterationAtHead, readStageResult, reviewOutcomePassesReadyGate, type StageResult } from '../shared/lib/stage-result.ts';
+import { taskWorktreePathStatus } from '../shared/lib/task-worktree-resolver.ts';
 
 interface CliOptions {
   stateDir?: string;
   reviewModel?: string;
   headSha?: string;
   batch?: string;
+  repoDir?: string;
 }
 
 function parseArgs(): CliOptions {
@@ -63,6 +65,9 @@ function parseArgs(): CliOptions {
         break;
       case '--batch':
         options.batch = args[++i];
+        break;
+      case '--repo-dir':
+        options.repoDir = args[++i];
         break;
       default:
         break;
@@ -129,8 +134,9 @@ function reviewResultAtHead(result: ReviewResult, headSha: string | undefined): 
   };
 }
 
-function currentWorktreeHead(stateDir: string): string {
+function currentWorktreeHead(stateDir: string, repoDir: string): string | undefined {
   const worktreePath = join(stateDir, '..', '..');
+  if (taskWorktreePathStatus(repoDir, worktreePath).status !== 'registered') return undefined;
   return execFileSync('git', ['-C', worktreePath, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 }
 
@@ -196,13 +202,8 @@ async function main() {
   }
 
   if (command === 'record-obligations') {
-    const worktreePath = join(options.stateDir, '..', '..');
-    let currentHeadSha: string | undefined;
-    try {
-      currentHeadSha = execFileSync('git', ['-C', worktreePath, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-    } catch {
-      currentHeadSha = '';
-    }
+    const repoDir = options.repoDir ?? process.env.WAVEMILL_MILLED_REPO_DIR ?? process.env.REPO_DIR ?? process.cwd();
+    const currentHeadSha = currentWorktreeHead(options.stateDir, repoDir);
     console.log(JSON.stringify(await recordReviewBlockerObligations(options.stateDir, currentHeadSha)));
     process.exit(0);
   }
@@ -214,7 +215,8 @@ async function main() {
     if (stageResult) reviewResult = stageResult as ReviewResult;
     // A review artifact can only identify the head it reviewed. It cannot
     // establish which head is current when the monitor asks for a decision.
-    const headSha = options.headSha || currentWorktreeHead(options.stateDir);
+    const repoDir = options.repoDir ?? process.env.WAVEMILL_MILLED_REPO_DIR ?? process.env.REPO_DIR ?? process.cwd();
+    const headSha = options.headSha || currentWorktreeHead(options.stateDir, repoDir);
     reviewResult = reviewResultAtHead(reviewResult, headSha);
 
     if (command === 'decide-ready') {

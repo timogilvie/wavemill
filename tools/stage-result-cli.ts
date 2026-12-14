@@ -68,7 +68,7 @@ async function mergeReviewIdentity(featureDir: string, stage: StageName): Promis
     console.error(`Warning: review analysis identity not merged: ${error instanceof Error ? error.message : String(error)}`);
   }
   try {
-    await applyReviewBlockerObligations(featureDir);
+    await applyReviewBlockerObligations(featureDir, undefined, process.env.WAVEMILL_MILLED_REPO_DIR ?? process.env.REPO_DIR);
   } catch (error) {
     console.error(`Warning: review blocker obligations not attached: ${error instanceof Error ? error.message : String(error)}`);
   }

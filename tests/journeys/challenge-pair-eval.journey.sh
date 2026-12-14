@@ -257,7 +257,7 @@ if [[ "${JOURNEY_EVAL_EXHAUSTION:-0}" == 1 ]]; then
   journey_wait_until "$ISSUE" 30 "repeated harness fault exhausted its existing budget" exhausted
   both_arms_exhausted() {
     grep -q "challenge eval for $ISSUE exhausted" "$JOURNEY_TMP/logs/status.log" &&
-      grep -q "challenge eval for ${ISSUE}_c exhausted" "$JOURNEY_TMP/logs/status.log"
+      grep -q "challenge eval for $CHALLENGER exhausted" "$JOURNEY_TMP/logs/status.log"
   }
   journey_wait_until "$ISSUE" 15 "both eval arms exhausted their existing budgets" both_arms_exhausted
   attempts_before="$(grep -c 'challenge eval retrying for' "$JOURNEY_TMP/logs/status.log")"

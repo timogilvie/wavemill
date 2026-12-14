@@ -61,7 +61,7 @@ review_gate_decide_disposition() {
   local state_dir="$1" result cli_err cli_rc
   cli_err="$(mktemp 2>/dev/null || echo "/tmp/review-gate-cli.$$.err")"
   result=$(cd "$REPO_DIR" && wavemill_run_tool "review-gate-remediation-cli.ts" \
-    decide --state-dir "$state_dir" 2>"$cli_err")
+    decide --state-dir "$state_dir" --repo-dir "$REPO_DIR" 2>"$cli_err")
   cli_rc=$?
   if [[ $cli_rc -ne 0 ]]; then
     local err_body=""
@@ -109,7 +109,7 @@ review_gate_has_fixable_blockers() {
 review_gate_record_obligations() {
   local state_dir="$1" out
   out="$(cd "$REPO_DIR" && wavemill_run_tool "review-gate-remediation-cli.ts" \
-    record-obligations --state-dir "$state_dir" 2>/dev/null)" || out=""
+    record-obligations --state-dir "$state_dir" --repo-dir "$REPO_DIR" 2>/dev/null)" || out=""
   if ! jq -e 'type == "array"' <<<"$out" >/dev/null 2>&1; then
     log_warn "review blocker obligations not recorded for $state_dir"
     out="[]"
@@ -12449,7 +12449,7 @@ review_gate_decision_json() {
   cache_file="$cache_root/${cache_key:-unknown}-${content_key:-unknown}-${current_head:-unknown}.json"
   if [[ -s "$cache_file" ]]; then cat "$cache_file"; return 0; fi
   err="$(mktemp)" || return 1
-  result="$(cd "$REPO_DIR" && wavemill_run_tool "${REVIEW_GATE_CLI_PATH:-review-gate-remediation-cli.ts}" decide-ready --state-dir "$feature_dir" "${head_arg[@]}" 2>"$err")"
+  result="$(cd "$REPO_DIR" && wavemill_run_tool "${REVIEW_GATE_CLI_PATH:-review-gate-remediation-cli.ts}" decide-ready --state-dir "$feature_dir" --repo-dir "$REPO_DIR" "${head_arg[@]}" 2>"$err")"
   if [[ -n "$result" ]] && jq -e 'type == "object" and has("passes")' >/dev/null 2>&1 <<< "$result"; then
     printf '%s\n' "$result" > "$cache_file"
     rm -f "$err"

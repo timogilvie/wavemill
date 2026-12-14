@@ -26,6 +26,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { taskWorktreePathStatus } from './task-worktree-resolver.ts';
 import {
   extractReviewOutcome,
   existingReviewIterations,
@@ -229,7 +230,11 @@ export function attachReviewBlockerObligations(
  * clear the ledger once a completed review passes the gate with every
  * obligation accounted for. Returns true when it changed anything.
  */
-export async function applyReviewBlockerObligations(featureDir: string, currentHeadOverride?: string): Promise<boolean> {
+export async function applyReviewBlockerObligations(
+  featureDir: string,
+  currentHeadOverride?: string,
+  repoDir?: string,
+): Promise<boolean> {
   const obligations = readReviewBlockerObligations(featureDir);
   if (obligations.length === 0) return false;
   const result = await readStageResult({ featureDir, stage: 'review' });
@@ -238,14 +243,15 @@ export async function applyReviewBlockerObligations(featureDir: string, currentH
   if (attached !== result) await writeStageResult(featureDir, attached);
   const worktreePath = join(featureDir, '..', '..');
   let currentHeadSha = currentHeadOverride ?? '';
-  if (currentHeadOverride === undefined) {
+  if (currentHeadOverride === undefined && repoDir
+      && taskWorktreePathStatus(repoDir, worktreePath).status === 'registered') {
     try {
       currentHeadSha = execFileSync('git', ['-C', worktreePath, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
     } catch {
       // An unreadable worktree head cannot authorize clearing blocker history.
     }
   }
-  if (reviewResultPassed(attached, currentHeadSha)) {
+  if (currentHeadSha && reviewResultPassed(attached, currentHeadSha)) {
     writeReviewBlockerObligations(featureDir, []);
     return true;
   }
