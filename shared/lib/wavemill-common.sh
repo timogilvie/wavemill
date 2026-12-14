@@ -6166,15 +6166,6 @@ expansion_recovery_mark_result() {
     --arg exitCode "$exit_code"
 }
 
-# Status of the last expansion recovery ("" when none ran): pending,
-# succeeded, failed or skipped.
-expansion_recovery_status() {
-  local state_file
-  state_file="$(expansion_recovery_state_file "$1")"
-  [[ -f "$state_file" ]] || { echo ""; return 0; }
-  jq -r '.status // ""' "$state_file" 2>/dev/null || echo ""
-}
-
 # Detail recorded by the last expansion recovery ("" when none).
 expansion_recovery_detail() {
   local state_file

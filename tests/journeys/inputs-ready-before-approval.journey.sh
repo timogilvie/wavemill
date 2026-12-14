@@ -54,6 +54,7 @@ coding_snapshot_jq() { jq -e "$1" <<<"$JOURNEY_CODING_SNAPSHOT" >/dev/null 2>&1;
 echo ""
 echo "assertions:"
 journey_assert "exactly one plan approval was requested" test "$(journey_approval_count)" = "1"
+journey_assert "zero plan_packet_check mismatches" test "$(grep -c 'plan_packet_check result=mismatch' "$JOURNEY_TMP/logs/status.log" 2>/dev/null || true)" = "0"
 journey_assert "inputs were ready at the approval request (packet present, binding names its bytes)" \
   journey_episodes_jq '.[0] | .packetHash != "" and .binding.packetHash == .packetHash and .binding.planHash == .planHash'
 journey_assert "the binding was recorded by preparation, not by the approval" \
