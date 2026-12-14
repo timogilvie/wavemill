@@ -23,6 +23,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -86,7 +87,7 @@ function reviewArtifacts(result: StageResult | null | undefined): ReviewArtifact
  */
 export function openReviewBlockers(result: StageResult | null | undefined, currentHeadSha?: string): ReviewBlockerObligation[] {
   const artifacts = reviewArtifacts(result);
-  const outcome = extractReviewOutcome(result);
+  const outcome = extractReviewOutcome(result, currentHeadSha);
   if (!artifacts || !outcome) return [];
   const effective = reviewEffectiveBlockerCount(outcome) ?? 0;
   if (effective <= 0) return [];
@@ -228,14 +229,23 @@ export function attachReviewBlockerObligations(
  * clear the ledger once a completed review passes the gate with every
  * obligation accounted for. Returns true when it changed anything.
  */
-export async function applyReviewBlockerObligations(featureDir: string): Promise<boolean> {
+export async function applyReviewBlockerObligations(featureDir: string, currentHeadOverride?: string): Promise<boolean> {
   const obligations = readReviewBlockerObligations(featureDir);
   if (obligations.length === 0) return false;
   const result = await readStageResult({ featureDir, stage: 'review' });
   if (!result) return false;
   const attached = attachReviewBlockerObligations(result, obligations);
   if (attached !== result) await writeStageResult(featureDir, attached);
-  if (reviewResultPassed(attached)) {
+  const worktreePath = join(featureDir, '..', '..');
+  let currentHeadSha = currentHeadOverride ?? '';
+  if (currentHeadOverride === undefined) {
+    try {
+      currentHeadSha = execFileSync('git', ['-C', worktreePath, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    } catch {
+      // An unreadable worktree head cannot authorize clearing blocker history.
+    }
+  }
+  if (reviewResultPassed(attached, currentHeadSha)) {
     writeReviewBlockerObligations(featureDir, []);
     return true;
   }

@@ -1263,6 +1263,8 @@ describe('tool-authoritative review iterations', () => {
       exitCode: 1, verdict: 'not_ready', iterations: 2, blockerCount: 1,
       dismissedBlockers: [],
     });
+    assert.equal(extractReviewOutcome(result), null, 'tool evidence requires the caller-supplied current head');
+    assert.equal(reviewResultPassed({ ...result, status: 'completed' }), false);
     assert.equal(reviewOutcomePassesReadyGate(extractReviewOutcome(result, head)), false);
     assert.equal(isInfrastructureReviewFailure(extractReviewOutcome(result, head)), false);
   });

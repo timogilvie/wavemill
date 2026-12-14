@@ -1103,7 +1103,10 @@ export function extractReviewOutcome(result: StageResult | null | undefined, hea
   const artifacts = objectRecord(result?.artifacts);
   if (!artifacts) return null;
 
-  const selectedHead = headSha ?? (typeof artifacts.reviewHeadSha === 'string' ? artifacts.reviewHeadSha : undefined);
+  // Tool evidence is meaningful only when the caller supplies the task's
+  // current head. An artifact's copied reviewHeadSha cannot establish that
+  // the worktree is still on the reviewed commit.
+  const selectedHead = headSha;
   const toolIteration = selectedHead ? latestToolIterationAtHead(artifacts as ReviewArtifacts, selectedHead, result?.attemptRef) : null;
   if (toolIteration) {
     const findings = Array.isArray(toolIteration.findings) ? toolIteration.findings : [];
@@ -1141,6 +1144,7 @@ export function extractReviewOutcome(result: StageResult | null | undefined, hea
         && (artifacts.reviewHeadSha !== selectedHead || !result?.attemptRef?.stage_attempt_id)) return null;
     if (Array.isArray(artifacts.reviewIterations) && copiedVerdict !== 'error') return null;
   }
+  if (existingReviewIterations(artifacts).some((entry) => entry.source === 'tool')) return null;
 
   if (artifacts.type === 'review') {
     const blockerCount = finiteNumber(artifacts.blockerCount) ?? finiteNumber(artifacts.blockingIssues);
@@ -1299,9 +1303,9 @@ export function reviewOutcomePassesReadyGate(outcome: ReviewOutcome | null | und
  * requires a recorded successful final self-review run with zero *effective*
  * blockers — either none were found, or every one was auditably dismissed.
  */
-export function reviewResultPassed(result: StageResult | null | undefined): boolean {
+export function reviewResultPassed(result: StageResult | null | undefined, headSha?: string): boolean {
   if (result?.status !== 'completed') return false;
-  return reviewOutcomePassesReadyGate(extractReviewOutcome(result));
+  return reviewOutcomePassesReadyGate(extractReviewOutcome(result, headSha));
 }
 
 // ────────────────────────────────────────────────────────────────

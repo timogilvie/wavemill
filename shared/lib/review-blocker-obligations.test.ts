@@ -69,12 +69,12 @@ function refusedWithToolFindings(): Record<string, unknown> {
 describe('openReviewBlockers (HOK-3547)', () => {
   it('takes open blockers from the tool-recorded last iteration with a stable id', () => {
     const result = review('completed', refusedWithToolFindings());
-    const outcome = extractReviewOutcome(result);
+    const outcome = extractReviewOutcome(result, HEAD);
     assert.equal(outcome?.verdict, 'not_ready');
     assert.equal(outcome?.blockerCount, 1);
     assert.equal(reviewOutcomePassesReadyGate(outcome), false);
     assert.equal(isInfrastructureReviewFailure(outcome), false);
-    const [entry, ...rest] = openReviewBlockers(result);
+    const [entry, ...rest] = openReviewBlockers(result, HEAD);
     assert.equal(rest.length, 0);
     assert.equal(entry.description, JOURNEY_BLOCKER.description);
     assert.equal(entry.detailsMissing, undefined);
@@ -93,12 +93,12 @@ describe('openReviewBlockers (HOK-3547)', () => {
   });
 
   it('does not project a tool iteration from another head', () => {
-    const [entry] = openReviewBlockers(review('completed', {
+    const blockers = openReviewBlockers(review('completed', {
       type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 1, blockerCount: 1,
       reviewIterations: [{ source: 'tool', iteration: 1, recordedAt: '2026-12-01T15:29:00.000Z',
         headSha: 'b'.repeat(40), verdict: 'not_ready', findings: [JOURNEY_BLOCKER] }],
-    }));
-    assert.equal(entry.detailsMissing, true);
+    }), 'a'.repeat(40));
+    assert.deepEqual(blockers, []);
   });
 
   it('uses the current task head instead of the artifact copied head', () => {
@@ -142,14 +142,14 @@ describe('obligation ledger lifecycle (HOK-3547)', () => {
   it('records on refusal, survives a cleared result, and refuses an unaccounted re-review', async () => {
     const dir = featureDir();
     await writeStageResult(dir, review('completed', refusedWithToolFindings()));
-    const recorded = await recordReviewBlockerObligations(dir);
+    const recorded = await recordReviewBlockerObligations(dir, HEAD);
     assert.equal(recorded.length, 1);
     assert.equal(existsSync(reviewBlockerObligationsPath(dir)), true);
 
     // A re-review replaces the result wholesale (clear_stage_result + running).
     rmSync(join(dir, '.review-result.json'));
     await writeStageResult(dir, review('running'));
-    await applyReviewBlockerObligations(dir);
+    await applyReviewBlockerObligations(dir, HEAD);
     const running = await readStageResult(dir, 'review');
     assert.deepEqual((running?.artifacts as { priorBlockers?: unknown[] }).priorBlockers?.length, 1);
 
@@ -157,7 +157,7 @@ describe('obligation ledger lifecycle (HOK-3547)', () => {
     await writeStageResult(dir, review('completed', {
       type: 'review', exitCode: 0, verdict: 'ready', iterations: 1, blockerCount: 0, warningCount: 1,
     }));
-    await applyReviewBlockerObligations(dir);
+    await applyReviewBlockerObligations(dir, HEAD);
     const unaccounted = await readStageResult(dir, 'review');
     assert.equal(reviewResultPassed(unaccounted), false, 'the ledger is re-attached, so ready alone cannot pass');
     assert.equal(existsSync(reviewBlockerObligationsPath(dir)), true);
@@ -166,23 +166,26 @@ describe('obligation ledger lifecycle (HOK-3547)', () => {
     await writeStageResult(dir, review('completed', {
       type: 'review', exitCode: 0, verdict: 'ready', iterations: 1, blockerCount: 0,
       blockerResolutions: [{ id: recorded[0].id, status: 'fixed', evidence: 'journey now reaps the primary row before the challenger (line 175)' }],
+      reviewHeadSha: HEAD,
+      reviewIterations: [{ source: 'tool', iteration: 2, recordedAt: '2026-12-01T16:00:00.000Z',
+        headSha: HEAD, verdict: 'ready', findings: [] }],
     }));
-    await applyReviewBlockerObligations(dir);
-    assert.equal(reviewResultPassed(await readStageResult(dir, 'review')), true);
+    await applyReviewBlockerObligations(dir, HEAD);
+    assert.equal(reviewResultPassed(await readStageResult(dir, 'review'), HEAD), true);
     assert.equal(existsSync(reviewBlockerObligationsPath(dir)), false);
   });
 
   it('keeps unresolved obligations and adds new ones on a second refusal', async () => {
     const dir = featureDir();
     await writeStageResult(dir, review('completed', refusedWithToolFindings()));
-    const [first] = await recordReviewBlockerObligations(dir);
+    const [first] = await recordReviewBlockerObligations(dir, HEAD);
     await writeStageResult(dir, review('completed', {
       type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 1, blockerCount: 1, reviewHeadSha: 'd'.repeat(40),
       reviewIterations: [{ source: 'tool', iteration: 1, recordedAt: '2026-12-01T15:40:00.000Z', headSha: 'd'.repeat(40), verdict: 'not_ready', findings: [{
         category: 'review-blocking', severity: 'blocker', description: 'new problem', disposition: 'open',
       }] }],
     }));
-    const second = await recordReviewBlockerObligations(dir);
+    const second = await recordReviewBlockerObligations(dir, 'd'.repeat(40));
     assert.deepEqual(second.map((entry) => entry.id).sort(), [first.id, reviewBlockerId({ category: 'review-blocking', description: 'new problem' })].sort());
   });
 
