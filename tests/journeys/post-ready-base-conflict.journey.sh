@@ -124,6 +124,6 @@ journey_assert "no 'Conflict remediation exhausted' at any point" \
 journey_assert_landed "$ISSUE"
 # The repair-stage arm's launch is recorded like every other session, so the
 # resolver's model and cost are attributable (HOK-3513 acceptance).
-journey_assert_session_ownership "$ISSUE" planning coding review conflict-resolution review
+journey_assert_session_ownership "$ISSUE" planning coding review conflict-resolution review review
 
 journey_finish
