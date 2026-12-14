@@ -75,6 +75,18 @@ describe('stage retry input ownership', () => {
   });
 });
 
+describe('exhausted tracked-job ownership', () => {
+  it('rejects a stage failure writer in an exhausted branch', () => {
+    const source = 'case "$decision" in\n  exhausted|exhausted-quiet)\n    write_stage_result x\n    ;;\nesac\n';
+    assert.deepEqual(patternsOf('shared/lib/monitor-async-jobs.sh', source), ['exhausted-job-no-stage-failure']);
+  });
+
+  it('accepts exhaustion that only holds the consumer', () => {
+    const source = 'case "$decision" in\n  exhausted|exhausted-quiet)\n    return 4\n    ;;\nesac\n';
+    assert.deepEqual(patternsOf('shared/lib/monitor-async-jobs.sh', source), []);
+  });
+});
+
 describe('retry-sentinel guard — repository', () => {
   it('passes at HEAD with the seeded allowlist', () => {
     const result = runSourceGuard(RETRY_SENTINEL_GUARD, repoRoot);

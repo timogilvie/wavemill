@@ -1,0 +1,31 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "cross_pr_guard_double_budget",
+  "incidents": ["HOK-3632", "HOK-3635"],
+  "initialState": {
+    "task": {"issue": "HOK-3653", "title": "One budget for a guard timeout", "phase": "ready", "status": "active"},
+    "jobs": []
+  },
+  "incident": {
+    "category": "product_defect",
+    "rootCauseClass": "duplicated_retry_budget",
+    "severity": "high",
+    "confidence": "high",
+    "summary": "Three cross-PR guard timeouts exhausted the tracked-job bucket, then Ready incorrectly charged stage-failure-ready and parked as native-unclassified.",
+    "operatorAction": "An operator re-review re-arms the head-keyed job bucket; no Ready-stage retry is charged."
+  },
+  "observations": [
+    {"evidence": [
+      {"type": "monitor_log", "source": "incident replay", "timestamp": "2026-12-10T13:07:00Z", "redactedData": "Cross-PR guard timed out three times at the same head.", "key": "monitor:HOK-3632:cross-pr-guard-timeouts"},
+      {"type": "monitor_log", "source": "incident replay", "timestamp": "2026-12-10T13:27:36Z", "redactedData": "Ready exhausted stage-failure-ready with native-unclassified after the guard job had already exhausted.", "key": "monitor:HOK-3632:double-budget-park"}
+    ]}
+  ],
+  "failure": {"stage": "ready", "failureKind": "native-unclassified", "detail": "An exhausted guard job wrote an untyped Ready tool-error.", "survivesRelaunches": 3},
+  "expected": {
+    "escalations": ["exhausted:cross-pr-guard-job"],
+    "stageFailureReadyCharges": 0,
+    "ready": "held",
+    "failureKind": null
+  },
+  "source": {"category": "product_defect", "rootCauseClass": "duplicated_retry_budget", "severity": "high", "confidence": "high", "recordedLifecycle": "resolved", "recordedResolution": "one guard-job budget", "occurrenceCount": 2, "firstObservedAt": "2026-12-09T16:46:00Z", "lastObservedAt": "2026-12-10T13:27:36Z", "stateSnapshot": null, "convertedBy": "HOK-3653 incident evidence", "observationsTruncated": false}
+}

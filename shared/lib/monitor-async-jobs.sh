@@ -212,7 +212,9 @@ handle_check_job_failure() {
   key="$(jq -r '.key // empty' <<<"$meta" 2>/dev/null || true)"
   if [[ -n "$state_dir" && -n "$bucket" && -n "$key" ]]; then
     bounded_retry_reset_if_new_head "$state_dir" "$bucket" "$key"
-    bounded_retry_increment "$state_dir" "$bucket" "$key" >/dev/null
+    local retry_reason=crash
+    [[ "$reason" == "timed_out" ]] && retry_reason=timeout
+    bounded_retry_increment "$state_dir" "$bucket" "$key" "" "$retry_reason" >/dev/null
   fi
   # The watchdog is advisory: its consumer rate-limits failure logging.
   if [[ "$kind" != "ready-watchdog" ]]; then
@@ -274,9 +276,11 @@ cross_pr_guard_job_run() {
   # 0 = pass, 1 = unacknowledged reverts, 2 + toolError = deterministic tool
   # verdict. Anything else is a crash: no verdict, charge the retry budget.
   if ! { (( rc == 0 || rc == 1 )) || { (( rc == 2 )) && printf '%s' "$result" | jq -e '.toolError' >/dev/null 2>&1; }; }; then
-    jq -cn --argjson rc "$rc" --arg stderr "${raw_error:0:4096}" '{rc: $rc, stderr: $stderr}' \
-      > "$state_dir/.cross-pr-guard-last-failure.json" 2>/dev/null || true
-    echo "cross-pr guard crashed (exit $rc): ${raw_error:0:400}"
+    if (( rc == 143 )); then
+      echo "cross-pr guard timed out (exit $rc): ${raw_error:0:400}"
+    else
+      echo "cross-pr guard crashed (exit $rc): ${raw_error:0:400}"
+    fi
     return 1
   fi
 
@@ -296,7 +300,7 @@ cross_pr_guard_job_run() {
 # (the guard job is running or backing off; caller holds Ready).
 ready_cross_pr_revert_gate() {
   local issue="$1" state_dir="$2" wt_dir="$3" pr_number="$4" base_branch="${5-}"
-  local head_sha base_sha marker detail rc decision job_id meta failure
+  local head_sha base_sha marker detail rc decision job_id meta failure_kind
 
   head_sha="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || true)"
   if [[ -z "$head_sha" ]]; then
@@ -326,18 +330,15 @@ ready_cross_pr_revert_gate() {
   case "$decision" in
     exhausted|exhausted-quiet)
       if [[ "$decision" == "exhausted" ]]; then
+        failure_kind="$(bounded_retry_last_reason "$state_dir" "$CROSS_PR_GUARD_JOB_BUCKET")"
+        [[ "$failure_kind" == "timeout" ]] && failure_kind="timed out" || failure_kind="crashed"
         if bounded_retry_mark_exhausted "$state_dir" "$CROSS_PR_GUARD_JOB_BUCKET" \
-          "Cross-PR revert guard job failed ${ASYNC_CHECK_JOB_RETRY_LIMIT} time(s) at ${head_sha:0:12}"; then
+          "Cross-PR revert guard job ${failure_kind} ${ASYNC_CHECK_JOB_RETRY_LIMIT} time(s) at ${head_sha:0:12}"; then
           escalate_operator_attention "$state_dir" exhausted "$CROSS_PR_GUARD_JOB_BUCKET" \
             "Cross-PR revert guard exhausted at ${head_sha:0:12}" --head "$head_sha" --expires-on head,operator-event || true
         fi
       fi
-      # Terminal for this head: surface the last crash through the inline
-      # gate's generic tool-failure path (attention marker, diagnostic).
-      failure="$(cat "$state_dir/.cross-pr-guard-last-failure.json" 2>/dev/null || echo '{}')"
-      cross_pr_revert_gate_apply_result "$issue" "$state_dir" "$pr_number" "$head_sha" \
-        "$(jq -r '.rc // 3' <<<"$failure")" "" "$(jq -r '.stderr // "cross-pr guard job retries exhausted"' <<<"$failure")"
-      return 1
+      return 4
       ;;
     backoff)
       return 4
