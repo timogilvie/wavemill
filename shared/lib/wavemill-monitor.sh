@@ -13233,6 +13233,12 @@ handle_review_gate_refusal() {
       relaunch_review_after_infra_recovery "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$pr_number" "$state_dir" || recovery_rc=$?
       return "$recovery_rc"
       ;;
+    passed)
+      # The cached ready-gate snapshot changed during this pass. The current
+      # head has a passing tool verdict; defer this task to the next tick so
+      # the monitor rebuilds its batch instead of treating it as a refusal.
+      return 6
+      ;;
     terminal)
       [[ -z "$pr_number" ]] || strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
       escalate_operator_attention "$state_dir" policy-terminal "$disposition" \

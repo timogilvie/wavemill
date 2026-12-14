@@ -493,6 +493,18 @@ cat > "$FEATURE_REREVIEW/.review-result.json" <<'EOF'
   }
 }
 EOF
+REREVIEW_HEAD="$(git -C "$WORKTREE_REREVIEW" rev-parse HEAD)"
+jq --arg head "$REREVIEW_HEAD" '
+  .artifacts.reviewIterations = [{
+    headSha: $head,
+    verdict: "not_ready",
+    findings: [],
+    recordedAt: "2026-12-01T00:00:00.000Z",
+    iteration: 1,
+    source: "tool"
+  }]
+' "$FEATURE_REREVIEW/.review-result.json" > "$FEATURE_REREVIEW/.review-result.tmp"
+mv "$FEATURE_REREVIEW/.review-result.tmp" "$FEATURE_REREVIEW/.review-result.json"
 printf '%s\n' 'Review verdict does not pass readiness gate for PR #912.' > "$FEATURE_REREVIEW/.needs-attention"
 run_rereview "re-review HOK-2012"
 assert_eq "re-review handled" "handled" "$MONITOR_COMMAND_STATUS"
@@ -521,6 +533,10 @@ write_task_state "HOK-2013" "rereview-nopr-slug" "$WORKTREE_REREVIEW_NOPR" "revi
 cat > "$FEATURE_REREVIEW_NOPR/.review-result.json" <<'EOF'
 {"stage":"review","status":"completed","artifacts":{"type":"review","exitCode":0,"verdict":"ready","iterations":1,"blockerCount":0}}
 EOF
+jq --arg head "$(git -C "$WORKTREE_REREVIEW_NOPR" rev-parse HEAD)" '
+  .artifacts.reviewIterations = [{headSha:$head, verdict:"ready", findings:[], recordedAt:"2026-12-01T00:00:00.000Z", iteration:1, source:"tool"}]
+' "$FEATURE_REREVIEW_NOPR/.review-result.json" > "$FEATURE_REREVIEW_NOPR/.review-result.tmp"
+mv "$FEATURE_REREVIEW_NOPR/.review-result.tmp" "$FEATURE_REREVIEW_NOPR/.review-result.json"
 run_rereview "re-review HOK-2013"
 assert_eq "re-review no PR invalid" "invalid" "$MONITOR_COMMAND_STATUS"
 assert_contains "re-review no PR message" "has no open PR" "${warn_lines[*]}"
@@ -533,6 +549,10 @@ write_task_state "HOK-2014" "rereview-closed-slug" "$WORKTREE_REREVIEW_CLOSED" "
 cat > "$FEATURE_REREVIEW_CLOSED/.review-result.json" <<'EOF'
 {"stage":"review","status":"completed","artifacts":{"type":"review","prNumber":914,"exitCode":0,"verdict":"ready","iterations":1,"blockerCount":0}}
 EOF
+jq --arg head "$(git -C "$WORKTREE_REREVIEW_CLOSED" rev-parse HEAD)" '
+  .artifacts.reviewIterations = [{headSha:$head, verdict:"ready", findings:[], recordedAt:"2026-12-01T00:00:00.000Z", iteration:1, source:"tool"}]
+' "$FEATURE_REREVIEW_CLOSED/.review-result.json" > "$FEATURE_REREVIEW_CLOSED/.review-result.tmp"
+mv "$FEATURE_REREVIEW_CLOSED/.review-result.tmp" "$FEATURE_REREVIEW_CLOSED/.review-result.json"
 PR_STATUS="CLOSED"
 run_rereview "re-review HOK-2014"
 assert_eq "re-review closed PR invalid" "invalid" "$MONITOR_COMMAND_STATUS"

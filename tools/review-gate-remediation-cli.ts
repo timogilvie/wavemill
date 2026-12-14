@@ -222,6 +222,15 @@ async function main() {
       process.exit(0);
     }
 
+    // This command classifies refusals. A current, passing tool verdict can
+    // reach it when the monitor's batch snapshot went stale mid-pass; keep
+    // that race from turning a valid verdict into a terminal refusal.
+    if (stageResult?.status === 'completed'
+      && reviewOutcomePassesReadyGate(extractReviewOutcome(stageResult, headSha))) {
+      console.log('passed');
+      process.exit(0);
+    }
+
     const scopeStopPath = join(options.stateDir, '.review-scope-stop.json');
     let scopeStop: { findings?: ReviewGateFinding[] } = {};
     let haveScopeStop = false;
