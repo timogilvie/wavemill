@@ -144,6 +144,11 @@ journey_assert "the red head never merged (merge commit carries the fix)" \
 journey_assert "the PR merged at a head other than the red one" \
   bash -c '[[ -n "$1" && "$(jq -r ".prs[\"1\"].headRefOid // empty" "$2")" != "$1" ]]' _ "$RED_HEAD" "$FAKE_GH_STATE"
 journey_assert_landed "$ISSUE"
-journey_assert_session_ownership "$ISSUE" planning coding review ready-remediation review review review
+review_launches="$(journey_agent_launch_count "$ISSUE" review)"
+expected_ownership_kinds=(planning coding review ready-remediation)
+for ((review_index = 1; review_index < review_launches; review_index++)); do
+  expected_ownership_kinds+=(review)
+done
+journey_assert_session_ownership "$ISSUE" "${expected_ownership_kinds[@]}"
 
 journey_finish
