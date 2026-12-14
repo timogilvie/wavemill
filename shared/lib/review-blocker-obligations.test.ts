@@ -101,6 +101,18 @@ describe('openReviewBlockers (HOK-3547)', () => {
     assert.equal(entry.detailsMissing, true);
   });
 
+  it('uses the current task head instead of the artifact copied head', () => {
+    const result = review('completed', {
+      ...refusedWithToolFindings(),
+      exitCode: 1,
+      verdict: 'not_ready',
+      blockerCount: 1,
+      reviewHeadSha: HEAD,
+    });
+    const blockers = openReviewBlockers(result, 'd'.repeat(40));
+    assert.equal(blockers.some((entry) => entry.description === JOURNEY_BLOCKER.description), false);
+  });
+
   it('ignores validly dismissed blockers, scope findings and passing verdicts', () => {
     assert.deepEqual(openReviewBlockers(review('completed', {
       type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 1, blockerCount: 1,

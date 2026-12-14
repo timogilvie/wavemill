@@ -21,6 +21,7 @@
  * a typed `config-error` says otherwise.
  */
 
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
@@ -181,7 +182,14 @@ async function main() {
   }
 
   if (command === 'record-obligations') {
-    console.log(JSON.stringify(await recordReviewBlockerObligations(options.stateDir)));
+    const worktreePath = join(options.stateDir, '..', '..');
+    let currentHeadSha: string | undefined;
+    try {
+      currentHeadSha = execFileSync('git', ['-C', worktreePath, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    } catch {
+      currentHeadSha = '';
+    }
+    console.log(JSON.stringify(await recordReviewBlockerObligations(options.stateDir, currentHeadSha)));
     process.exit(0);
   }
 

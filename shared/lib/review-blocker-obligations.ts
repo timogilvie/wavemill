@@ -84,13 +84,14 @@ function reviewArtifacts(result: StageResult | null | undefined): ReviewArtifact
  * Blockers this review result itself leaves open: empty when its effective
  * blocker count is zero (none found, or every one validly dismissed).
  */
-export function openReviewBlockers(result: StageResult | null | undefined): ReviewBlockerObligation[] {
+export function openReviewBlockers(result: StageResult | null | undefined, currentHeadSha?: string): ReviewBlockerObligation[] {
   const artifacts = reviewArtifacts(result);
   const outcome = extractReviewOutcome(result);
   if (!artifacts || !outcome) return [];
   const effective = reviewEffectiveBlockerCount(outcome) ?? 0;
   if (effective <= 0) return [];
-  const head = typeof artifacts.reviewHeadSha === 'string' ? artifacts.reviewHeadSha : undefined;
+  const recordedHead = typeof artifacts.reviewHeadSha === 'string' ? artifacts.reviewHeadSha : undefined;
+  const head = currentHeadSha === undefined ? recordedHead : currentHeadSha;
 
   const found: ReviewBlockerObligation[] = [];
   const iterations = existingReviewIterations(artifacts);
@@ -195,13 +196,13 @@ function validlyResolvedIds(result: StageResult | null | undefined, ids: readonl
  * validly resolve and adds this verdict's own open blockers. Returns the
  * ledger as written.
  */
-export async function recordReviewBlockerObligations(featureDir: string): Promise<ReviewBlockerObligation[]> {
+export async function recordReviewBlockerObligations(featureDir: string, currentHeadSha?: string): Promise<ReviewBlockerObligation[]> {
   const result = await readStageResult({ featureDir, stage: 'review' });
   const ledger = readReviewBlockerObligations(featureDir);
   const resolved = validlyResolvedIds(result, ledger);
   const next = dedupe([
     ...ledger.filter((entry) => !resolved.has(entry.id)),
-    ...openReviewBlockers(result),
+    ...openReviewBlockers(result, currentHeadSha),
   ]);
   writeReviewBlockerObligations(featureDir, next);
   return next;

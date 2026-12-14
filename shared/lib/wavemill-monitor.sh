@@ -12428,19 +12428,8 @@ review_gate_decision_json() {
       printf '%s\n' "$result"
       return 0
     fi
-    # Refusal handling can change artifacts later in this pass. Refresh one
-    # aggregate batch when its per-task fingerprint no longer matches.
-    if [[ "${REVIEW_GATE_BATCH_REFRESH_FAILED:-0}" != "1" ]] \
-      && declare -F monitor_refresh_review_gate_batch >/dev/null 2>&1; then
-      monitor_refresh_review_gate_batch || true
-      result="$(jq -c --arg task_id "$feature_dir" '[.[] | select(.taskId == $task_id)] | first // empty' <<< "$REVIEW_GATE_BATCH_DECISIONS_JSON" 2>/dev/null || true)"
-      if [[ -n "$result" ]] \
-        && [[ "$(jq -r '.headSha // ""' <<< "$result")" == "$current_head" ]] \
-        && [[ "$(jq -r '.artifactSha // ""' <<< "$result")" == "$current_sha" ]]; then
-        printf '%s\n' "$result"
-        return 0
-      fi
-    fi
+    # The single batch snapshot is authoritative for this pass. If a result or
+    # head changes after it was captured, defer the decision until next pass.
     printf '{"passes":false,"hasFinalEvidence":false,"infraFailure":true,"fixableBlockers":false,"verdict":null}\n'
     return 0
   fi
