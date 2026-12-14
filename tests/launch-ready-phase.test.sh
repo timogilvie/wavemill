@@ -85,6 +85,7 @@ extract_function "$MONITOR_SCRIPT_FILE" "log_ready_unparseable_result" >> "$LAUN
 extract_function "$MONITOR_SCRIPT_FILE" "ready_failure_is_actionable_for_remediation" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_failed_check_summary" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_decision_json" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_current_worktree_head" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_cache_field" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_passes" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_has_final_evidence" >> "$LAUNCH_FUNC_FILE"
@@ -259,12 +260,19 @@ run_launch_case() {
     TOOLS_DIR="$CASE_DIR/tools"
     REVIEW_GATE_CLI_PATH="${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}/tools/review-gate-remediation-cli.ts"
     REPO_DIR="$CASE_DIR/repo"
+    if [[ "$TEST_CASE" == head_sync_* ]]; then REPO_DIR="$CASE_DIR/seed"; fi
     AGENT_CMD="codex"
     mkdir -p "$TOOLS_DIR" "$REPO_DIR"
 
-    STATE_DIR="$CASE_DIR/feature/ready"
+    STATE_DIR="$CASE_DIR/worktree/features/ready"
     WT_DIR="$CASE_DIR/worktree"
-    mkdir -p "$STATE_DIR" "$WT_DIR"
+    if [[ "$TEST_CASE" != head_sync_* ]]; then
+      export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+      command git init -q "$REPO_DIR"
+      command git -C "$REPO_DIR" commit -q --allow-empty -m base
+      command git -C "$REPO_DIR" worktree add -q -b task/fix-failing-ci-tests "$WT_DIR"
+      mkdir -p "$STATE_DIR"
+    fi
     HANDOFF_CLAIM_COUNT_FILE="$CASE_DIR/handoff-claim-count"
     # Every --head the handoff/label tools receive (HOK-3112).
     HANDOFF_HEADS_FILE="$CASE_DIR/handoff-heads"
@@ -279,16 +287,16 @@ run_launch_case() {
       # base from a scratch clone and force-pushed NEW (OLD is not an
       # ancestor of NEW). The worktree origin/<branch> ref still says OLD.
       export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
-      rmdir "$WT_DIR"
       command git init -q --bare --initial-branch=main "$CASE_DIR/origin.git"
       command git -C "$CASE_DIR/origin.git" symbolic-ref HEAD refs/heads/main
-      command git init -q -b main "$CASE_DIR/seed"
-      command git -C "$CASE_DIR/seed" commit -q --allow-empty -m base
+      command git init -q -b main "$REPO_DIR"
+      command git -C "$REPO_DIR" commit -q --allow-empty -m base
       # Push HEAD explicitly: runner Git may create the initial branch under a
       # different name despite `-b main`.
-      command git -C "$CASE_DIR/seed" push -q "$CASE_DIR/origin.git" HEAD:refs/heads/main
-      command git clone -q -b main "$CASE_DIR/origin.git" "$WT_DIR"
-      command git -C "$WT_DIR" checkout -q -b task/fix-failing-ci-tests
+      command git -C "$REPO_DIR" remote add origin "$CASE_DIR/origin.git"
+      command git -C "$REPO_DIR" push -q origin HEAD:refs/heads/main
+      command git -C "$REPO_DIR" worktree add -q -b task/fix-failing-ci-tests "$WT_DIR"
+      mkdir -p "$STATE_DIR"
       printf "work\n" > "$WT_DIR/feature.txt"
       command git -C "$WT_DIR" add feature.txt
       command git -C "$WT_DIR" commit -q -m work
@@ -505,6 +513,50 @@ EOF
         ;;
     esac
 
+    # The shared review-gate CLI reads current HEAD through the registered
+    # worktree resolver. Give every substantive fake verdict matching tool
+    # evidence at that actual head; copied verdict fields alone are not proof.
+    if [[ -f "$STATE_DIR/.review-result.json" ]]; then
+      fixture_head="$REPLAY_HEAD"
+      [[ "$TEST_CASE" == head_sync_* ]] && fixture_head="$(command git -C "$WT_DIR" rev-parse HEAD)"
+      jq --arg head "$fixture_head" --arg next_head "$SHA_NEW" "$(cat <<\JQ
+        . as $result
+        | .artifacts as $artifacts
+        | if ($artifacts.type == "review" and ($artifacts.verdict | type) == "string") then
+            def iteration($h): ({
+              source: "tool",
+              iteration: ($artifacts.iterations // 1),
+              recordedAt: "2026-04-16T14:12:00.431Z",
+              headSha: $h,
+              verdict: $artifacts.verdict,
+              findings: (
+                if (($artifacts.failureCategory // "") | length) > 0 then []
+                elif ($artifacts.verdict == "ready") then []
+                elif (($artifacts.dismissedBlockers // []) | length) > 0 then
+                  $artifacts.dismissedBlockers | map({
+                    severity: "blocker",
+                    location: .location,
+                    category: (.category // "review-blocking-finding"),
+                    description: (.description // "Fixture blocker"),
+                    disposition: "dismissed",
+                    dismissalJustification: (.justification // ""),
+                    dismissalEvidence: .evidence
+                  })
+                elif (($artifacts.blockerCount // 0) > 0) then
+                  [{severity:"blocker",location:"fixture",category:"review-blocking-finding",description:"Fixture blocker"}]
+                else [] end
+              ),
+              failureCategory: $artifacts.failureCategory,
+              reviewToolError: $artifacts.reviewToolError
+            } | with_entries(select(.value != null)));
+            .artifacts.reviewIterations = [iteration($head)]
+              + (if ($next_head | length) > 0 then [iteration($next_head)] else [] end)
+          else . end
+JQ
+      )" "$STATE_DIR/.review-result.json" > "$STATE_DIR/.review-result.json.tmp"
+      mv "$STATE_DIR/.review-result.json.tmp" "$STATE_DIR/.review-result.json"
+    fi
+
     WRITE_STAGE_CALLS=""
     READY_ATTENTION_CALLS=""
     LOG_OUTPUT=""
@@ -608,6 +660,8 @@ EOF
     ensure_ready_worker_window() {
       printf "%s\n" "win-1"
     }
+    _ensure_task_window_exists() { printf "%s\n" "win-1"; }
+    persist_task_window_id() { :; }
     build_ready_remediation_prompt() {
       READY_PROMPT_CALLS=$((READY_PROMPT_CALLS + 1))
       READY_PROMPT_SUMMARY="${8-}"
@@ -662,7 +716,7 @@ EOF
         return
       fi
       if [[ "${1:-}" == "-C" && "${3:-}" == "rev-parse" && "${4:-}" == "--show-toplevel" ]]; then
-        printf "%s\n" "$REPO_DIR"
+        printf "%s\n" "$WT_DIR"
         return 0
       fi
       if [[ "${1:-}" == "-C" && "${3:-}" == "rev-parse" && "${4:-}" == "HEAD" ]]; then
@@ -732,11 +786,19 @@ EOF
       }
     fi
     npx() {
+      if [[ "${2:-}" == "$TOOLS_DIR/review-gate-remediation-cli.ts" ]]; then
+        (cd "${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}" && command npx tsx "$REVIEW_GATE_CLI_PATH" "${@:3}")
+        return $?
+      fi
       if [[ "${2:-}" == "$REVIEW_GATE_CLI_PATH" ]]; then
         (cd "${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}" && command npx "$@")
         return $?
       fi
       if [[ "${1:-}" != "tsx" ]]; then
+        return 1
+      fi
+
+      if [[ "${2:-}" == "$TOOLS_DIR/stage-launch-attempt-ref.ts" ]]; then
         return 1
       fi
 

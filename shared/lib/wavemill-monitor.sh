@@ -57,11 +57,22 @@ classify_for_reconciliation() {
 # retryable fallback. The fallback matches the pre-HOK-2890 "missing review
 # artifact → retryable" branch: review_gate_infra_failure returned true for
 # a missing file, which routed to relaunch_review_after_infra_recovery.
+review_gate_current_worktree_head() {
+  local state_dir="$1" worktree_path
+  worktree_path="${state_dir%/features/*}"
+  [[ "$worktree_path" != "$state_dir" ]] || return 1
+  task_worktree_path_status "$worktree_path" "$REPO_DIR" >/dev/null || return 1
+  git -C "$worktree_path" rev-parse HEAD 2>/dev/null
+}
+
 review_gate_decide_disposition() {
-  local state_dir="$1" result cli_err cli_rc
+  local state_dir="$1" result cli_err cli_rc current_head
+  local head_arg=()
+  current_head="$(review_gate_current_worktree_head "$state_dir" 2>/dev/null || true)"
+  [[ -z "$current_head" ]] || head_arg=(--head-sha "$current_head")
   cli_err="$(mktemp 2>/dev/null || echo "/tmp/review-gate-cli.$$.err")"
   result=$(cd "$REPO_DIR" && wavemill_run_tool "review-gate-remediation-cli.ts" \
-    decide --state-dir "$state_dir" --repo-dir "$REPO_DIR" 2>"$cli_err")
+    decide --state-dir "$state_dir" --repo-dir "$REPO_DIR" "${head_arg[@]}" 2>"$cli_err")
   cli_rc=$?
   if [[ $cli_rc -ne 0 ]]; then
     local err_body=""
@@ -107,9 +118,12 @@ review_gate_has_fixable_blockers() {
 # review must account for (HOK-3547). Prints the open obligations as a JSON
 # array ([] when the CLI is unavailable; the refusal still proceeds).
 review_gate_record_obligations() {
-  local state_dir="$1" out
+  local state_dir="$1" out current_head
+  local head_arg=()
+  current_head="$(review_gate_current_worktree_head "$state_dir" 2>/dev/null || true)"
+  [[ -z "$current_head" ]] || head_arg=(--head-sha "$current_head")
   out="$(cd "$REPO_DIR" && wavemill_run_tool "review-gate-remediation-cli.ts" \
-    record-obligations --state-dir "$state_dir" --repo-dir "$REPO_DIR" 2>/dev/null)" || out=""
+    record-obligations --state-dir "$state_dir" --repo-dir "$REPO_DIR" "${head_arg[@]}" 2>/dev/null)" || out=""
   if ! jq -e 'type == "array"' <<<"$out" >/dev/null 2>&1; then
     log_warn "review blocker obligations not recorded for $state_dir"
     out="[]"

@@ -203,7 +203,7 @@ async function main() {
 
   if (command === 'record-obligations') {
     const repoDir = options.repoDir ?? process.env.WAVEMILL_MILLED_REPO_DIR ?? process.env.REPO_DIR ?? process.cwd();
-    const currentHeadSha = currentWorktreeHead(options.stateDir, repoDir);
+    const currentHeadSha = options.headSha ?? currentWorktreeHead(options.stateDir, repoDir);
     console.log(JSON.stringify(await recordReviewBlockerObligations(options.stateDir, currentHeadSha)));
     process.exit(0);
   }
