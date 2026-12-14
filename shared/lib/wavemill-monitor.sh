@@ -4141,9 +4141,15 @@ ready_remediation_attempts() {
 ready_remediation_disposition() {
   local issue="$1" state_dir="$2" wt_dir="$3" current_head="$4"
   local out kind reason
-  out="$(stage_agent_disposition "$issue" "$state_dir" "$wt_dir" "$current_head" ready-remediation)"
-  kind="$(jq -r '.kind // empty' <<<"$out" 2>/dev/null)"
-  reason="$(jq -r '.reason // empty' <<<"$out" 2>/dev/null)"
+  if ! out="$(stage_agent_disposition "$issue" "$state_dir" "$wt_dir" "$current_head" ready-remediation)"; then
+    # A transient reader failure must not escape through process substitution
+    # and terminate the monitor under `set -e`. Preserve the disposition's
+    # fail-closed contract so the next pass can retry it.
+    printf 'in-flight progress-unavailable\n'
+    return 0
+  fi
+  kind="$(jq -r '.kind // empty' <<<"$out" 2>/dev/null || true)"
+  reason="$(jq -r '.reason // empty' <<<"$out" 2>/dev/null || true)"
   case "$kind" in
     inactive|advanced|in-flight|settled) printf '%s %s\n' "$kind" "${reason:-unspecified}" ;;
     *) printf 'in-flight progress-unavailable\n' ;;
@@ -23010,12 +23016,14 @@ monitor_issue_state() {
       # bounded generic pending-ready re-check below.
     fi
 
-    # Re-run ready checks when CI is still computing (verdict=pending) OR when
-    # remediation is over: the agent pushed past the launch head (advanced) or
-    # settled at it (HOK-3322). Without those, a finished remediation leaves
-    # status=running/verdict=fail and the controller never re-evaluates CI.
-    if [[ "$ready_status" == "running" ]] && { [[ "$ready_verdict" == "pending" ]] \
-        || [[ "$remediation_disposition" == "advanced" || "$remediation_disposition" == "settled" ]]; }; then
+    # Re-run ready checks when CI is still computing (verdict=pending), when
+    # remediation is over, or when the initial check was deferred before it
+    # could write a Ready result (for example, the review batch changed during
+    # the pass). Without the empty-result case, the task stays in `ready` with
+    # no result and no path to the controller's Ready check.
+    if [[ -z "$ready_status" ]] || { [[ "$ready_status" == "running" ]] \
+        && { [[ "$ready_verdict" == "pending" ]] \
+          || [[ "$remediation_disposition" == "advanced" || "$remediation_disposition" == "settled" ]]; }; }; then
       # HOK-3106: an infrastructure review failure never consumes the
       # pending-ready-recheck budget. The review artifact carries no
       # substantive verdict, and launch_ready_phase will route the attempt
