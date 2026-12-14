@@ -1293,6 +1293,14 @@ describe('tool-authoritative review iterations', () => {
     }
   });
 
+  it('keeps legacy review results readable when the iteration field is absent', () => {
+    const result = makeResult({ artifacts: {
+      type: 'review', reviewHeadSha: head, exitCode: 0, verdict: 'ready', iterations: 1, blockerCount: 0,
+    } as ReviewArtifacts });
+    assert.equal(extractReviewOutcome(result, head)?.verdict, 'ready');
+    assert.equal(reviewOutcomePassesReadyGate(extractReviewOutcome(result, head)), true);
+  });
+
   it('accepts only a head-stamped, bound attempt error as the infrastructure fallback', () => {
     const current = makeResult({
       stage: 'review', status: 'completed',

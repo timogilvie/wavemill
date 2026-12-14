@@ -70,9 +70,11 @@ write_review() { # status finishedAt — infra tool error when INFRA_REVIEW=1
     artifacts='{type: "review", verdict: "error", exitCode: 1, iterations: 1, blockerCount: 0, reviewToolError: "claude exited 1"}'
     tool_verdict=error
   fi
-  jq -n --arg s "$1" --arg f "$2" --arg run "review-run-$REVIEW_RUN_COUNTER" --arg head "$HEAD_SHA" --arg verdict "$tool_verdict" \
+  local attempt_ref
+  attempt_ref="$(jq -cn --arg run "review-run-$REVIEW_RUN_COUNTER" '{task_id:"HOK-9999",run_id:$run}')"
+  jq -n --arg s "$1" --arg f "$2" --arg run "review-run-$REVIEW_RUN_COUNTER" --arg head "$HEAD_SHA" --arg verdict "$tool_verdict" --argjson attempt "$attempt_ref" \
     "{stage: \"review\", status: \$s, startedAt: \"2026-10-06T21:00:00.123Z\", finishedAt: \$f,
-      attemptRef:{task_id:\"HOK-9999\",run_id:\$run}, artifacts: ($artifacts + {reviewHeadSha:\$head,reviewIterations:[{source:\"tool\",headSha:\$head,iteration:1,recordedAt:\"2026-10-06T21:00:00Z\",verdict:\$verdict,findings:[]} + (if \$verdict == \"error\" then {reviewToolError:\"review tool failed\"} else {} end)]})}" > "$STATE_DIR/.review-result.json"
+      attemptRef:{task_id:\"HOK-9999\",run_id:\$run}, artifacts: ($artifacts + {reviewHeadSha:\$head,reviewIterations:[{source:\"tool\",headSha:\$head,attemptRef:\$attempt,iteration:1,recordedAt:\"2026-10-06T21:00:00Z\",verdict:\$verdict,findings:[]} + (if \$verdict == \"error\" then {reviewToolError:\"review tool failed\"} else {} end)]})}" > "$STATE_DIR/.review-result.json"
 }
 pr_cache() { # number headRefOid
   jq -n --argjson n "$1" --arg h "$2" '[{number: 42, headRefOid: "deadbeef"}, {number: $n, headRefOid: $h}]' > "$MONITOR_PR_CACHE"

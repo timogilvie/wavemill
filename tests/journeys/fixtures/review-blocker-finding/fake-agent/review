@@ -12,20 +12,21 @@ count=$(( $(cat "$count_file" 2>/dev/null || echo 0) + 1 ))
 printf '%s\n' "$count" > "$count_file"
 obligations="$(jq -c '[.obligations[]?.id]' "$FEATURE_DIR/.review-blocker-obligations.json" 2>/dev/null || echo '[]')"
 head_sha="$(git rev-parse HEAD)"
+attempt_ref="$(jq -c ".attemptRef // {}" "$FEATURE_DIR/.review-result.json")"
 printf '%s review-launch issue=%s n=%s obligations=%s head=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$count" "$obligations" "$head_sha" >> "$FAKE_AGENT_LOG"
 
 case "$count" in
   1)
-    artifacts="$(jq -cn --arg head "$head_sha" \
-      '{type:"review",prTitle:"journey",prBody:"## Summary\n- journey",exitCode:2,verdict:"error",iterations:0,blockerCount:0,warningCount:0,reviewHeadSha:$head,reviewIterations:[{source:"tool",iteration:1,recordedAt:(now|todate),headSha:$head,verdict:"not_ready",findings:[{location:"src/fix-me.ts:12",category:"correctness",severity:"blocker",description:"Real blocker: preserve the task identity when writing the record.",disposition:"open"}]}]}')"
+    artifacts="$(jq -cn --arg head "$head_sha" --argjson attempt "$attempt_ref" \
+      '{type:"review",prTitle:"journey",prBody:"## Summary\n- journey",exitCode:2,verdict:"error",iterations:0,blockerCount:0,warningCount:0,reviewHeadSha:$head,reviewIterations:[{source:"tool",iteration:1,recordedAt:(now|todate),headSha:$head,attemptRef:$attempt,verdict:"not_ready",findings:[{location:"src/fix-me.ts:12",category:"correctness",severity:"blocker",description:"Real blocker: preserve the task identity when writing the record.",disposition:"open"}]}]}')"
     run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed \
       --notes "Review recorded; the journey does not cover the reaped-row case" --artifacts "$artifacts"
     printf '%s review-result issue=%s n=%s agent=error tool=not_ready blockers=1 head=%s\n' \
       "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$count" "$head_sha" >> "$FAKE_AGENT_LOG"
     ;;
   2)
-    artifacts="$(jq -cn --arg head "$head_sha" \
-      '{type:"review",prTitle:"journey",prBody:"## Summary\n- journey",exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:1,reviewHeadSha:$head}')"
+    artifacts="$(jq -cn --arg head "$head_sha" --argjson attempt "$attempt_ref" --argjson iteration "$count" \
+      '{type:"review",prTitle:"journey",prBody:"## Summary\n- journey",exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:1,reviewHeadSha:$head,reviewIterations:[{source:"tool",iteration:$iteration,recordedAt:(now|todate),headSha:$head,attemptRef:$attempt,verdict:"ready",findings:[]}]}')"
     run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed \
       --notes "Review recorded; ready" --artifacts "$artifacts"
     ;;
@@ -38,8 +39,8 @@ case "$count" in
       --title "$WAVEMILL_ISSUE: journey change" \
       --body "$(printf '## Summary\n- journey\n\n## Self-review\nready\n\n<!-- wavemill-meta\ntask: %s\n-->\n' "$WAVEMILL_ISSUE")")"
     pr_number="${pr_url##*/}"
-    artifacts="$(jq -cn --argjson pr "$pr_number" --arg head "$head_sha" --argjson resolutions "$resolutions" \
-      '{type:"review",prNumber:$pr,exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:0,reviewHeadSha:$head,blockerResolutions:$resolutions}')"
+    artifacts="$(jq -cn --argjson pr "$pr_number" --arg head "$head_sha" --argjson resolutions "$resolutions" --argjson attempt "$attempt_ref" --argjson iteration "$count" \
+      '{type:"review",prNumber:$pr,exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:0,reviewHeadSha:$head,blockerResolutions:$resolutions,reviewIterations:[{source:"tool",iteration:$iteration,recordedAt:(now|todate),headSha:$head,attemptRef:$attempt,verdict:"ready",findings:[]}]}')"
     run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed --notes "PR #$pr_number created" --artifacts "$artifacts"
     ;;
 esac

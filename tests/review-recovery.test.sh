@@ -269,7 +269,7 @@ fi
 # skip the ready budget.
 setup_case "substantive-not-ready-not-infra"
 head_sha="$(git rev-parse HEAD)"
-jq -n --arg head "$head_sha" '{stage:"review",status:"completed",agent:"native",artifacts:{type:"review",reviewHeadSha:$head,exitCode:1,verdict:"error",iterations:1,blockerCount:0,reviewIterations:[{source:"tool",iteration:1,headSha:$head,verdict:"not_ready",findings:[{severity:"blocker",location:"foo.ts:1",category:"correctness",description:"bug"}]}]}}' > "$FEATURE_DIR/.review-result.json"
+jq -n --arg head "$head_sha" '{stage:"review",status:"completed",agent:"native",attemptRef:{task_id:"HOK-2999",run_id:"review-run-test",stage_attempt_id:"review-attempt-test"},artifacts:{type:"review",reviewHeadSha:$head,exitCode:1,verdict:"error",iterations:1,blockerCount:0,reviewIterations:[{source:"tool",iteration:1,headSha:$head,attemptRef:{task_id:"HOK-2999",run_id:"review-run-test",stage_attempt_id:"review-attempt-test"},verdict:"not_ready",findings:[{severity:"blocker",location:"foo.ts:1",category:"correctness",description:"bug"}]}]}}' > "$FEATURE_DIR/.review-result.json"
 if review_gate_infra_failure "$FEATURE_DIR"; then
   fail "substantive not_ready leaked into the infra failure gate"
 else

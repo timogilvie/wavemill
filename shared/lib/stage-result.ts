@@ -1129,15 +1129,17 @@ export function extractReviewOutcome(result: StageResult | null | undefined, hea
     };
   }
 
-  // Once a head is selected, only the review tool's iteration for that head
-  // can establish a substantive verdict. Keep the agent's error record as an
-  // infrastructure signal only when it is stamped to this head and a bound
-  // stage attempt. Never let a stale attempt's copied error decide recovery.
+  // Explicit iteration history is authoritative: without a matching tool
+  // iteration, copied substantive fields cannot establish a verdict. Legacy
+  // artifacts that predate reviewIterations retain their historical read path.
+  // An error remains an infrastructure signal only when stamped to this head
+  // and a bound stage attempt, so stale attempts cannot decide recovery.
   if (selectedHead) {
     const flat = artifacts.type === 'review' ? artifacts : objectRecord(artifacts.review);
-    if (reviewVerdict(flat?.verdict) !== 'error'
-        || artifacts.reviewHeadSha !== selectedHead
-        || !result?.attemptRef?.stage_attempt_id) return null;
+    const copiedVerdict = reviewVerdict(flat?.verdict);
+    if (copiedVerdict === 'error'
+        && (artifacts.reviewHeadSha !== selectedHead || !result?.attemptRef?.stage_attempt_id)) return null;
+    if (Array.isArray(artifacts.reviewIterations) && copiedVerdict !== 'error') return null;
   }
 
   if (artifacts.type === 'review') {

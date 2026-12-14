@@ -7638,7 +7638,7 @@ task_spend_remaining_usd() {
 # verdict), then the guard's current .review-scope-stop.json marker (HOK-3457
 # fallback for a reviewer that died before writing its result).
 review_scope_stop_evidence() {
-  local feature_dir="$1" result_file="$2" findings current_head marker_json worktree_path
+  local feature_dir="$1" result_file="$2" findings current_head marker_json worktree_path scope_head
   worktree_path="${feature_dir%/features/*}"
   local scope_stop_file="$feature_dir/.review-scope-stop.json"
 
@@ -7651,14 +7651,15 @@ review_scope_stop_evidence() {
     | unique
   ' "$result_file" 2>/dev/null || echo "[]")"
   if [[ -n "$findings" && "$findings" != "[]" ]]; then
-    jq -nc --argjson findings "$findings" --arg head "$(git -C "$worktree_path" rev-parse HEAD 2>/dev/null || true)" \
+    scope_head="$(git -C "$worktree_path" rev-parse HEAD 2>/dev/null || true)" # allow-settled-attempt: resolved task worktree for this feature directory
+    jq -nc --argjson findings "$findings" --arg head "$scope_head" \
       '{source:"review-result",headSha:$head,reason:"reviewer recorded scope-violation findings",findings:$findings,offendingPaths:([$findings[].offendingPath // empty] | unique)}'
     return 0
   fi
 
   [[ -f "$scope_stop_file" ]] || return 1
   # An empty current head would pass "" to marker_is_stale; treat as no evidence.
-  current_head="$(git -C "$worktree_path" rev-parse HEAD 2>/dev/null || true)"
+  current_head="$(git -C "$worktree_path" rev-parse HEAD 2>/dev/null || true)" # allow-settled-attempt: resolved task worktree for this feature directory
   [[ -n "$current_head" ]] || return 1
   marker_json="$(marker_read "$scope_stop_file" 2>/dev/null)" && [[ -n "$marker_json" ]] || return 1
   ! marker_is_stale "$scope_stop_file" "$current_head" || return 1
@@ -12413,6 +12414,7 @@ ready_failed_check_summary() {
 # attached by the mill) each need exactly one fixed/disputed resolution with
 # substantive evidence — mirrors reconcileReviewBlockers.
 review_gate_decision_json() {
+  # allow-stage-artifact-lookup: current feature result is fingerprinted for the head-keyed review gate cache
   local feature_dir="$1" review_file="$1/.review-result.json" cache_root cache_key content_key cache_file result err worktree_path current_head current_sha head_arg=()
   [[ -f "$review_file" ]] || { printf '{"passes":false,"hasFinalEvidence":false,"infraFailure":true,"fixableBlockers":false,"verdict":null}\n'; return 0; }
   if [[ -n "${REVIEW_GATE_BATCH_DECISIONS_JSON+x}" ]]; then
@@ -12478,9 +12480,11 @@ monitor_refresh_review_gate_batch() {
     [[ -n "$slug" ]] || continue
     worktree="${WORKTREE_ROOT}/${slug}"
     feature_dir="${worktree}/features/${slug}"
+    # allow-stage-artifact-lookup: batch manifest fingerprints this live result before the single CLI read
     [[ -f "$feature_dir/.review-result.json" ]] || continue
-    head="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)"
+    head="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)" # allow-settled-attempt: registered task worktree selected for the review batch
     [[ -n "$head" ]] || continue
+    # allow-stage-artifact-lookup: bind the cached batch entry to this live result version
     artifact_sha="$(shasum -a 256 "$feature_dir/.review-result.json" 2>/dev/null | awk '{print $1}')"
     manifest_json="$(jq -c --arg task_id "$feature_dir" --arg state_dir "$feature_dir" --arg head "$head" --arg artifact_sha "$artifact_sha" '. + [{taskId:$task_id,stateDir:$state_dir,headSha:$head,artifactSha:$artifact_sha}]' <<< "$manifest_json")"
   done
