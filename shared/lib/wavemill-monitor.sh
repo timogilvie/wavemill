@@ -5970,6 +5970,18 @@ ensure_task_inputs_ready() {
   recorded="$(plan_packet_recorded_packet_hash "$feature_dir")"
   case "$mode" in
     publish)
+      # A recovered packet can be produced after the planner already wrote
+      # plan.md but before this first binding. The single-producer contract
+      # prevents later rewrites; it does not make this initial plan current.
+      if [[ "$TASK_INPUTS_VIA" == "existing" \
+        && "$(jq -r '.status // ""' "$(expansion_recovery_state_file "$feature_dir")" 2>/dev/null)" == "succeeded" ]] \
+        && [[ -z "$recorded" ]] \
+        && plan_packet_packet_newer_than_plan "$feature_dir"; then
+        current="$(plan_packet_current_hash "$feature_dir" 2>/dev/null | awk '{print $1}')"
+        log "info" "  $issue: [task-inputs] packet recovered after plan.md was written; re-planning against it"
+        plan_packet_replan_gate "$issue" "$feature_dir" "$win" "$current_agent" "packet_after_plan" "$recorded" "$current"
+        return 1
+      fi
       plan_packet_record_binding "$feature_dir" "preparation"
       log "info" "  $issue: [task-inputs] ready (via=$TASK_INPUTS_VIA) packet=$(plan_packet_recorded_packet_hash "$feature_dir" | cut -c1-12) bound before approval"
       ;;

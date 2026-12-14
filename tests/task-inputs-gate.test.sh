@@ -204,11 +204,12 @@ JOB_RUNNING=0
 simulate_recovery_success "$fd"
 PHASE=""
 rc=0; ensure_task_inputs_ready JRN-1 raw "$fd" win claude publish || rc=$?
-check_eq "raw: recovered packet binds and proceeds to approval" "$rc" "0"
-check_eq "raw: recovery binds the current packet" "$(bound_hash "$fd")" "$(current_hash "$fd")"
-check_eq "raw: recovery does not replan" "$PHASE" ""
-check_eq "raw: no approval was given, so no re-approval reason" "$(plan_packet_reapproval_reason "$fd")" ""
-check_eq "raw: binding names the recovered packet" "$(bound_hash "$fd")" "$(current_hash "$fd")"
+check_eq "raw: recovered packet holds stale plan for re-planning" "$rc" "1"
+check_eq "raw: recovered packet starts a fresh planning attempt" "$PHASE" "routing"
+check_no_file "raw: stale plan is not bound to recovered packet" "$fd/.plan-packet-hash"
+check_file "raw: stale plan is preserved" "$(find "$fd" -maxdepth 1 -name 'plan.stale-*.md' -print -quit)"
+check_eq "raw: no re-approval note before any approval" "$(plan_packet_reapproval_reason "$fd")" ""
+check_contains "raw: re-plan log explains packet arrived after plan" "$LOG_OUT" "packet prepared after plan.md was written"
 check_eq "raw: exactly one expansion job overall" "$(launch_count)" "1"
 
 # ── HOK-3605 replay: controller binding survives planning and approval ───────
