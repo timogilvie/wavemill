@@ -602,7 +602,7 @@ async function writeTerminalStageResult(
   }, deps);
   // Clear the obligation ledger once this result accounts for every entry.
   if ((input.priorBlockers?.length ?? 0) > 0) {
-    await applyReviewBlockerObligations(options.featureDir).catch(() => false);
+    await applyReviewBlockerObligations(options.featureDir, options.headSha).catch(() => false);
   }
   return written;
 }

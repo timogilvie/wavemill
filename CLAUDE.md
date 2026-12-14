@@ -15,12 +15,12 @@ Shared tooling for Claude and Codex workflows:
 - **`.wavemill/manifests/`** - Per-session resource manifests
 
 ### Key Principles
-1. **Single Source of Truth**: `shared/lib/` owns APIs and `tools/` owns CLIs; `wavemill` runs this repo, not `~/.claude/tools/`. Install paths use `native-agent/install-paths.ts`; repo root uses `WAVEMILL_MILLED_REPO_DIR`/`REPO_DIR`. Guards: install-paths and common-guards tests.
-2. **Config Schema**: Both `claude/config.json` and `codex/config.json` follow `claude/config.schema.json`; wavemill runtime config follows `wavemill-config.schema.json`
+1. **Single Source of Truth**: `shared/lib/` owns APIs and `tools/` owns CLIs. Install paths use `native-agent/install-paths.ts`; repo root uses `WAVEMILL_MILLED_REPO_DIR`/`REPO_DIR`. Guards: install-paths and common-guards tests.
+2. **Config Schema**: Claude/Codex configs follow `claude/config.schema.json`; runtime config follows `wavemill-config.schema.json`
 3. **Shared Templates**: `tools/prompts/` serves both toolchains
-4. **State Separation**: Claude uses `features/`, `bugs/`, `epics/`; Codex uses `.codex/state/`
-5. **Thin tools**: Keep `tools/` wrappers under 150 lines; put reusable, tested business logic in `shared/lib/`.
-6. **Model selection belongs to Hokusai**: Hokusai chooses each stage model and tradeoff. Report attributed failures, fault class, cost and outcome; never change coder policy. See `AGENTS.md`.
+4. **State Separation**: Claude: `features/`, `bugs/`, `epics/`; Codex: `.codex/state/`
+5. **Thin tools**: Keep wrappers under 150 lines; reusable logic belongs in `shared/lib/`.
+6. **Model selection belongs to Hokusai**: Hokusai chooses stage models and tradeoffs. Report failures, cause, cost and outcome; never change coder policy. See `AGENTS.md`.
 
 ### Shared Business Logic Modules
 
@@ -54,10 +54,10 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - `outcome-collectors.ts` - Collect CI, test, review outcomes
 
 #### Utilities
-- **Stage attempt anchor (HOK-3605)** — Bind launch and exit evidence; resolve write targets from issue. Guard: `tools/check-stage-attempt-anchor.ts`. → [invariant](docs/invariants/stage-attempt-anchor.md)
+- **Stage attempt anchor (HOK-3605)** — Bind launch/exit evidence to issue. Guard: `tools/check-stage-attempt-anchor.ts`. → [invariant](docs/invariants/stage-attempt-anchor.md)
 - **Attempt lineage (HOK-3476)** — Construct SDK references through the attempt-identity projection. Guard: `tools/check-attempt-lineage.ts`. → [docs/invariants/attempt-lineage.md](docs/invariants/attempt-lineage.md)
 - **Bounded retry (HOK-2924)** — New relaunch paths must use this helper — never implement a private retry counter. Guard: `tools/check-retry-sentinel.ts`. → [docs/invariants/bounded-retry.md](docs/invariants/bounded-retry.md)
-- **Install-health verdict (HOK-3315)** — Never compare lockfile bytes or hand-roll a `.packages` diff outside this file. Guard: `tools/check-install-verdict.ts`. → [details](docs/invariants/install-health-verdict.md)
+- **Install-health verdict (HOK-3315)** — Use the shared lockfile and package diff. Guard: `tools/check-install-verdict.ts`. → [details](docs/invariants/install-health-verdict.md)
 - **Failure policy (HOK-3176/HOK-3513)** — Never add a classifier branch that parks; add a fixture to `failure-policy.fixtures.test.ts`. Only `invalidate_ready_verdict` invalidates a passed Ready; never park a conflict. Guard: `tools/check-failure-policy.ts`, `tools/check-ready-failure-policy.ts`. → [docs/invariants/failure-policy.md](docs/invariants/failure-policy.md)
 - **Scope stop record (HOK-3457, HOK-3545)** — Scope-guard refusals write `.review-scope-stop.json`; the reviewer restores refused paths, records `scope-violation` findings and finishes with a verdict, never an exit. Invariant companions are admitted only by `scope-companion-rules.ts`. Guard: `tools/check-scope-stop-record.ts`. → [docs/invariants/scope-stop-record.md](docs/invariants/scope-stop-record.md)
 - **Merge labels (HOK-3181, HOK-3449)** — Never write or clear `wm:blocked`, call `setWavemillBlocked` / `releaseToBlocked`, or run `gh pr comment` outside those modules; `setMergeLabel` alone changes `wm:ready`/`wm:blocked`. Guard: `tests/check-label-write-sites.test.sh`, `tools/check-merge-block-writers.ts`. → [docs/invariants/merge-labels.md](docs/invariants/merge-labels.md)
@@ -98,7 +98,7 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Native loop budget** — Native coding uses the shared loop budget; whole tool batches, invalid calls included, are admitted before dispatch. Production launches supply the task spend limit (`resolveTaskSpendRemainder`, HOK-3492). Guard: `tools/check-stage-exit-identity.ts`. → [docs/invariants/native-loop-budget.md](docs/invariants/native-loop-budget.md)
 - **Native harness deadlines (HOK-3382)** — No private harness-time deadline on a native stage. Guard: `tools/check-native-harness-deadlines.ts`. → [details](docs/invariants/native-harness-deadlines.md)
 - **Output reservation (HOK-3448)** — `AdapterLimits.reservedOutputTokens` is preflight context space, not the invocation cap `AdapterInvokeOptions.maxOutputTokens`. Guard: `tools/check-output-reservation.ts`. → [docs/invariants/output-reservation.md](docs/invariants/output-reservation.md)
-- **Model input (HOK-3493)** — Never call `gh pr diff` outside `fetchPrDiff` or add a prompt byte cap; changes enter prompts through `buildBudgetedChangeInput`. Guard: `tools/check-model-input.ts`. → [docs/invariants/model-input.md](docs/invariants/model-input.md)
+- **Model input (HOK-3493)** — Fetch diffs via `fetchPrDiff`; use `buildBudgetedChangeInput` for prompts. Guard: `tools/check-model-input.ts`. → [docs/invariants/model-input.md](docs/invariants/model-input.md)
 - **Review result (HOK-3448)** — `claude-cli-output.ts` is the only interpreter of Claude CLI stdout; `review-engine.ts` never decides review completion from text shape. Guard: `tools/check-review-report-boundary.ts`. → [docs/invariants/review-result.md](docs/invariants/review-result.md)
 - **Review verdict source (HOK-3604)** — The newest tool iteration at the review head owns verdict and blocker decisions. Guard: `tools/check-review-verdict-source.ts`. → [docs/invariants/review-verdict-source.md](docs/invariants/review-verdict-source.md)
 - **Release Readiness grammar (HOK-3499)** — `extractReleaseReadiness` in `task-packet-utils.ts` is the only parser; a missing field is reported, never defaulted. Guard: `tools/check-release-readiness-grammar.ts`. → [details](docs/invariants/release-readiness-grammar.md)
