@@ -13636,7 +13636,7 @@ _launch_ready_remediation_attempt() {
   local current_head="${12}" checks_run="${13}" checks_passed="${14}" merge_status="${15}"
   local remediation_attempt_number="${16}" remediation_max_attempts="${17}"
   local failed_check_names_json="${18}" failed_check_summary="${19}" ready_result_file="${20}"
-  local remediation_agent prompt_file launch_rc remediation_artifacts_json remediation_failed_artifacts_json
+  local remediation_agent prompt_file launch_rc remediation_artifacts_json remediation_failed_artifacts_json remediation_launch_started_at
   local resolved_model recon_enabled recon_incident_out recon_checks_json retry_identity
 
   retry_identity="$(stage_failure_retry_key "$issue" "$state_dir" ready ready-remediation "$failed_check_names_json" | jq -r .head)"
@@ -13719,6 +13719,7 @@ _launch_ready_remediation_attempt() {
     mv "$prompt_file.capsule" "$prompt_file"
   fi
 
+  remediation_launch_started_at="$(date -u +%FT%TZ)"
   launch_remediation_agent "$win" "$remediation_agent" "$resolved_model" "$prompt_file" "$slug" "$issue" \
     "$state_dir" "$pr_number" "Ready remediation"
   launch_rc=$?
@@ -13730,7 +13731,11 @@ _launch_ready_remediation_attempt() {
 
   if [[ "$launch_rc" -eq 0 ]]; then
     local remediation_attempt_ref
-    remediation_attempt_ref=$(jq -sc '[.[] | select(.kind == "ready-remediation") | .attemptRef // empty] | last // empty' "$state_dir/.session-ownership.jsonl" 2>/dev/null || true)
+    remediation_attempt_ref=$(wavemill_run_tool "stage-launch-attempt-ref.ts" \
+      --state-dir="$state_dir" --stage=ready-remediation --launched-after="$remediation_launch_started_at" 2>/dev/null || true)
+    if [[ -z "$remediation_attempt_ref" ]]; then
+      log_warn "$issue → Ready remediation launch identity did not become available before the bounded wait"
+    fi
     if [[ "$recon_enabled" == "true" ]]; then
       reconciliation_record_attempt "$state_dir" "$remediation_agent" "$resolved_model" "$current_head"
     fi
@@ -14226,13 +14231,19 @@ launch_ready_phase() {
       log "debug" "  $issue: conflict reconciliation launch skipped because ownership is already held"
       return 5
     fi
+    local conflict_launch_started_at
+    conflict_launch_started_at="$(date -u +%FT%TZ)"
     launch_remediation_agent "$win" "$current_agent" "$current_model" "$prompt_file" "$slug" "$issue" \
       "$state_dir" "$pr_number" "Merge-conflict remediation"
     launch_rc=$?
 
     if [[ "$launch_rc" -eq 0 ]]; then
       local conflict_attempt_ref
-      conflict_attempt_ref=$(jq -sc '[.[] | select(.kind == "conflict-resolution") | .attemptRef // empty] | last // empty' "$state_dir/.session-ownership.jsonl" 2>/dev/null || true)
+      conflict_attempt_ref=$(wavemill_run_tool "stage-launch-attempt-ref.ts" \
+        --state-dir="$state_dir" --stage=conflict-resolution --launched-after="$conflict_launch_started_at" 2>/dev/null || true)
+      if [[ -z "$conflict_attempt_ref" ]]; then
+        log_warn "$issue → conflict resolution launch identity did not become available before the bounded wait"
+      fi
       launch_head=$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || echo "")
       if [[ "$(post_pr_reconciliation_enabled "$wt_dir")" == "true" ]]; then
         reconciliation_record_attempt "$state_dir" "$current_agent" "$current_model" "$launch_head"

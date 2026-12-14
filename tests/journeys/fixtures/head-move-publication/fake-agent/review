@@ -33,6 +33,7 @@ if [[ ! -f reviewer-fix.txt ]]; then
     commit -q -m "$WAVEMILL_ISSUE: fix review blocker"
 fi
 printf '%s phase=review issue=%s fault=unpushed-review-fix\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+fake_append_tool_review_iteration
 
 branch="$(git rev-parse --abbrev-ref HEAD)"
 pr_url="$(gh pr create --base "$BASE_BRANCH" --head "$branch" --label wavemill \
