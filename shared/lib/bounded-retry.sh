@@ -173,6 +173,13 @@ bounded_retry_last_at() {
   echo "$last_at"
 }
 
+# Optional caller-owned failure basis from the most recent charged attempt.
+bounded_retry_last_reason() {
+  local state_dir="$1" bucket="$2" reason_file
+  reason_file="$(_bounded_retry_file "$state_dir" "$bucket" "last-reason")"
+  [[ -f "$reason_file" ]] && cat "$reason_file" 2>/dev/null || true
+}
+
 # Remove every file under the bucket's prefix — counter, head key, timestamp,
 # exhausted sentinel, and any path-specific companions sharing the prefix
 # (e.g. .failed-ready-recheck-reason.json). Called on successful launch.
@@ -231,7 +238,7 @@ bounded_retry_reset_if_new_head() {
 # Increment the attempt counter, key it to the current head (and optionally
 # base — HOK-3092), and stamp the attempt time. Echoes the new count.
 bounded_retry_increment() {
-  local state_dir="$1" bucket="$2" current_head="$3" current_base="${4:-}"
+  local state_dir="$1" bucket="$2" current_head="$3" current_base="${4:-}" reason="${5:-}"
   local count key_file existing_base
   count=$(bounded_retry_count "$state_dir" "$bucket")
   count=$((count + 1))
@@ -256,6 +263,9 @@ bounded_retry_increment() {
     fi
   fi
   printf '%s\n' "$(mill_clock_now)" > "$(_bounded_retry_file "$state_dir" "$bucket" "last-at")"
+  if [[ -n "$reason" ]]; then
+    printf '%s\n' "$reason" > "$(_bounded_retry_file "$state_dir" "$bucket" "last-reason")"
+  fi
   echo "$count"
 }
 

@@ -144,13 +144,12 @@ journey_assert "the red head never merged (merge commit carries the fix)" \
 journey_assert "the PR merged at a head other than the red one" \
   bash -c '[[ -n "$1" && "$(jq -r ".prs[\"1\"].headRefOid // empty" "$2")" != "$1" ]]' _ "$RED_HEAD" "$FAKE_GH_STATE"
 journey_assert_landed "$ISSUE"
-head_move_events="$(grep -c "Ready remediation advanced the worktree head to .* (head-moved)" "$JOURNEY_TMP/logs/status.log" || true)"
 head_move_count="$(grep "Ready remediation advanced the worktree head to .* (head-moved)" "$JOURNEY_TMP/logs/status.log" \
   | sed -E 's/.* to ([[:xdigit:]]+) \(head-moved\).*/\1/' | sort -u | wc -l | tr -d ' ')"
 recovery_launch_count="$(grep -c 'review relaunched after infrastructure recovery' "$JOURNEY_TMP/logs/status.log" || true)"
 # A recovery scope refresh can review the remediation head itself. Subtract
-# that overlap once, while keeping every recorded moved-head transition as a
-# separate review obligation in the scenario.
+# that overlap once. Repeated observations of the same moved head represent
+# one review obligation, keyed by head identity.
 recovery_moved_head_count=0
 while IFS= read -r moved_head; do
   [[ -n "$moved_head" ]] || continue
@@ -163,7 +162,7 @@ done < <(grep "Ready remediation advanced the worktree head to .* (head-moved)" 
   | sed -E 's/.* to ([[:xdigit:]]+) \(head-moved\).*/\1/' | sort -u)
 journey_assert "the remediation produced one distinct reviewable head" test "$head_move_count" = "1"
 journey_assert "the expected review recovery was recorded once" test "$recovery_launch_count" = "1"
-expected_review_launches=$((1 + head_move_events + recovery_launch_count - recovery_moved_head_count))
+expected_review_launches=$((1 + head_move_count + recovery_launch_count - recovery_moved_head_count))
 review_launches="$(journey_agent_launch_count "$ISSUE" review)"
 journey_assert "review launches match initial, moved-head, and recovery reviews" \
   test "$review_launches" = "$expected_review_launches"

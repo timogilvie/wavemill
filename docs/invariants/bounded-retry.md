@@ -28,3 +28,5 @@ the gate resets them when recorded input changes. `tools/check-retry-sentinel.ts
 enforces that admission and accounting both consume the shared adapter.
 
 Behavioral contract and pilot: [retry contract pilot](../retry-contract-pilot.md).
+
+The `cross-pr-guard-job` bucket is the sole retry budget for a guard that has not produced a verdict; exhaustion escalates once and holds Ready without writing a stage failure.
