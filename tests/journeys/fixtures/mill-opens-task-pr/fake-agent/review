@@ -5,6 +5,7 @@
 printf 'review fix for %s\n' "$WAVEMILL_ISSUE" >> journey-output.txt
 git add journey-output.txt
 git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q -m "fix: Address self-review findings (iteration 1)"
+fake_append_tool_review_iteration ready '[]'
 artifacts="$(jq -cn --arg head "$(git rev-parse HEAD)" --arg title "$WAVEMILL_ISSUE: journey change opened by the mill" \
   --arg body "$(printf '## Summary\n- journey\n\n## Self-review\nready\n')" \
   '{type:"review",prTitle:$title,prBody:$body,exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:0,reviewHeadSha:$head}')"

@@ -241,7 +241,7 @@ import { appendToolReviewIterationToFeatureDir, bindStageAttempt, readStageResul
 import { readLatestStageLaunchForBinding } from './shared/lib/session-ownership.ts';
 const [featureDir, headSha, verdict, findingsJson] = process.argv.slice(2);
 const stage = await readStageResult({ featureDir, stage: 'review' });
-const attemptRef = stage?.attemptRef ?? readLatestStageLaunchForBinding(featureDir, 'review')?.attemptRef;
+const attemptRef = readLatestStageLaunchForBinding(featureDir, 'review')?.attemptRef ?? stage?.attemptRef;
 if (!attemptRef) throw new Error('fake review attempt identity missing');
 await bindStageAttempt(featureDir, 'review', attemptRef);
 await appendToolReviewIterationToFeatureDir(featureDir, {
