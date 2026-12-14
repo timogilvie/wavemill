@@ -51,8 +51,11 @@ setup_pr_with_real_review_artifact_enters_ready() {
   PR="862"
   PR_BY_ISSUE["$ISSUE"]="$PR"
   PR_STATUS="OPEN"
+  create_git_worktree
+  local head_sha
+  head_sha="$(git -C "$WT_DIR" rev-parse HEAD)"
   cat > "$FEATURE_DIR/.review-result.json" <<JSON
-{"stage":"review","status":"completed","artifacts":{"type":"review","prNumber":862,"exitCode":0,"verdict":"ready","iterations":1,"blockerCount":0,"history":["kept"]}}
+{"stage":"review","status":"completed","artifacts":{"type":"review","prNumber":862,"exitCode":0,"verdict":"ready","iterations":1,"blockerCount":0,"reviewHeadSha":"$head_sha","reviewIterations":[{"source":"tool","iterationId":"review-run-1","headSha":"$head_sha","iteration":1,"recordedAt":"2026-12-13T12:00:00Z","verdict":"ready","findings":[]}],"history":["kept"]}}
 JSON
 }
 

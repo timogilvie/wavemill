@@ -8,8 +8,11 @@ setup_dep_queue_monitor_dispatches_child_on_parent_pr() {
   PR="9001"
   PR_BY_ISSUE["$ISSUE"]="$PR"
   PR_STATUS="OPEN"
-  cat > "$FEATURE_DIR/.review-result.json" <<'JSON'
-{"stage":"review","status":"completed","artifacts":{"type":"review","prNumber":9001,"exitCode":0,"verdict":"ready","iterations":1,"blockerCount":0}}
+  create_git_worktree
+  local head_sha
+  head_sha="$(git -C "$WT_DIR" rev-parse HEAD)"
+  cat > "$FEATURE_DIR/.review-result.json" <<JSON
+{"stage":"review","status":"completed","artifacts":{"type":"review","prNumber":9001,"exitCode":0,"verdict":"ready","iterations":1,"blockerCount":0,"reviewHeadSha":"$head_sha","reviewIterations":[{"source":"tool","iterationId":"review-run-1","headSha":"$head_sha","iteration":1,"recordedAt":"2026-12-13T12:00:00Z","verdict":"ready","findings":[]}]}}
 JSON
 
   cat > "$STATE_FILE" <<'JSON'
