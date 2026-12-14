@@ -585,7 +585,7 @@ JSON
       return 0
     }
     validate_pr_merge() { [[ "$VALIDATE_MERGED" == "true" ]]; }
-    ready_state_dir() { printf "%s\n" "$1/features/$2/ready"; }
+    ready_state_dir() { printf "%s\n" "$1/features/$2"; }
     escalate_operator_attention() {
       # HOK-3360: <state_dir> <basis> <basis_arg> <message> — capture the message.
       printf -v READY_ATTENTION_CALLS "%s%s|%s\n" "$READY_ATTENTION_CALLS" "$1" "$4"
@@ -596,6 +596,7 @@ JSON
     is_challenge_task() { [[ "$CHALLENGE_TASK" == "true" ]]; }
     maybe_run_challenge_eval() { :; }
     maybe_run_challenge_comparison() { :; }
+    maybe_resolve_unresolvable_challenge_pair() { :; }
     challenge_pair_record_exists() { return 1; }
     wavemill_release_terminal_pane() { return 0; }
     get_challenge_sibling_pr() { printf "%s\n" "$CHALLENGE_SIBLING_PR"; }

@@ -34,7 +34,7 @@ assert_ready_conflict_resolver_pushed_reruns_ready() {
   local output="$1"
   local scenario_dir ready_dir
   scenario_dir="$(printf '%s\n' "$output" | awk -F= '$1=="scenario_dir"{print $2}')"
-  ready_dir="$scenario_dir/worktrees/ready_conflict_resolver_pushed_reruns_ready/features/ready_conflict_resolver_pushed_reruns_ready/ready"
+  ready_dir="$scenario_dir/worktrees/ready_conflict_resolver_pushed_reruns_ready/features/ready_conflict_resolver_pushed_reruns_ready"
 
   check_contains "pushed resolver relaunches ready" "$output" "ready_launches=1"
   check_contains "pushed resolver clears attention after a ready pass" "$output" "attention=clear"
