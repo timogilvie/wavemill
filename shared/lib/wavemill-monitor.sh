@@ -5970,14 +5970,6 @@ ensure_task_inputs_ready() {
   recorded="$(plan_packet_recorded_packet_hash "$feature_dir")"
   case "$mode" in
     publish)
-      if [[ "$TASK_INPUTS_VIA" == "existing" && "$(expansion_recovery_status "$feature_dir")" == "succeeded" ]] \
-        && ! plan_packet_binding_is_current "$feature_dir" \
-        && plan_packet_packet_newer_than_plan "$feature_dir"; then
-        current="$(plan_packet_current_hash "$feature_dir" 2>/dev/null | awk '{print $1}')"
-        log "info" "  $issue: [task-inputs] packet recovered after plan.md was written; re-planning against it"
-        plan_packet_replan_gate "$issue" "$feature_dir" "$win" "$current_agent" "packet_after_plan" "$recorded" "$current"
-        return 1
-      fi
       plan_packet_record_binding "$feature_dir" "preparation"
       log "info" "  $issue: [task-inputs] ready (via=$TASK_INPUTS_VIA) packet=$(plan_packet_recorded_packet_hash "$feature_dir" | cut -c1-12) bound before approval"
       ;;

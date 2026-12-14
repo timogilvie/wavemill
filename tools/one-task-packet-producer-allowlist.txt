@@ -1,0 +1,1 @@
+# HOK-3655 single-producer guard: no exceptions.

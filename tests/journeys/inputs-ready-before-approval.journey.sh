@@ -29,9 +29,11 @@ fi
 
 FIXTURE_DIR="$(cd "$(dirname "$0")/fixtures/hok-3220" && pwd)"
 ISSUE="$(jq -r '.identifier' "$FIXTURE_DIR/issue.json")"
+HOK3655_REPLAY_FIXTURE="$(cd "$(dirname "$0")/../fixtures/incident-replay/real/hok3655-planner-packet-reexpansion" && pwd)/incident.json"
 # Before journey_init: the tmux server (and so every agent pane) inherits the
 # environment at init.
 export FAKE_AGENT_SCRIPT_DIR="$FIXTURE_DIR/fake-agent"
+export HOK3655_LEGACY_PLANNER_INSTRUCTION="$(jq -r '.incident.metadata.legacyPlannerInstruction' "$HOK3655_REPLAY_FIXTURE")"
 journey_init inputs-ready-before-approval
 journey_set_approval_budget 1
 fakes_linear_add_issue_from_file "$FIXTURE_DIR/issue.json"
@@ -54,6 +56,7 @@ coding_snapshot_jq() { jq -e "$1" <<<"$JOURNEY_CODING_SNAPSHOT" >/dev/null 2>&1;
 echo ""
 echo "assertions:"
 journey_assert "exactly one plan approval was requested" test "$(journey_approval_count)" = "1"
+journey_assert "zero plan_packet_check mismatches" test "$(grep -c 'plan_packet_check result=mismatch' "$JOURNEY_TMP/logs/status.log" 2>/dev/null || true)" = "0"
 journey_assert "inputs were ready at the approval request (packet present, binding names its bytes)" \
   journey_episodes_jq '.[0] | .packetHash != "" and .binding.packetHash == .packetHash and .binding.planHash == .planHash'
 journey_assert "the binding was recorded by preparation, not by the approval" \
@@ -69,6 +72,8 @@ journey_assert "the agent CLI got exactly one planning launch" test "$(journey_a
 journey_assert "the agent CLI got exactly one coding launch" test "$(journey_agent_launch_count "$ISSUE" coding)" = "1"
 journey_assert "the planner found the controller-materialised local packet" \
   grep -q "phase=planning issue=$ISSUE local-packet=present" "$FAKE_AGENT_LOG"
+journey_assert "the planner did not replay the removed post-bind expansion command" \
+  test "$(grep -c 'expansion-attempt=legacy-prompt' "$FAKE_AGENT_LOG" 2>/dev/null || true)" = "0"
 journey_assert_landed "$ISSUE"
 
 journey_finish

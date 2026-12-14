@@ -76,3 +76,4 @@ tools/check-scope-stop-record.ts
 tools/check-completion-gate.ts
 tools/check-post-refusal-phase.ts
 tools/check-attempt-lineage.ts
+tools/check-one-task-packet-producer.ts
