@@ -1561,11 +1561,12 @@ build_planning_prompt "Test title" "HOK-1130" "$PROMPT_RENDER_DIR/worktree" "bra
   "Issue Description:
 Test
 " "/tmp/status.txt" "$REPO_DIR/tools" "test-slug" "medium" "codex" > "$PROMPT_RENDER_DIR/planning-worktree.txt"
-if grep -q -- '--repo-dir "'"$REPO_DIR"'"' "$PROMPT_RENDER_DIR/planning-worktree.txt" \
-  && grep -q -- '--output "'"$PROMPT_RENDER_DIR/worktree"'/features/test-slug/.post-expansion-route.json"' "$PROMPT_RENDER_DIR/planning-worktree.txt"; then
-  pass "planning reroute uses base repo for router config while writing worktree artifact"
+if grep -q 'controller is its sole producer' "$PROMPT_RENDER_DIR/planning-worktree.txt" \
+  && grep -q 'Do not produce or rewrite the packet yourself' "$PROMPT_RENDER_DIR/planning-worktree.txt" \
+  && ! grep -q 'expand-issue.ts\|route-task.ts' "$PROMPT_RENDER_DIR/planning-worktree.txt"; then
+  pass "planning uses the controller-bound packet without expanding or rerouting"
 else
-  fail "planning reroute should use base repo dir for router config and worktree output path"
+  fail "planning must not produce or reroute the controller-bound task packet"
 fi
 build_planning_prompt "Test title" "HOK-1130" "$REPO_DIR" "branch" "main" \
   "Issue Description:
