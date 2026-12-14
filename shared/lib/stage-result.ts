@@ -1144,7 +1144,11 @@ export function extractReviewOutcome(result: StageResult | null | undefined, hea
         && (artifacts.reviewHeadSha !== selectedHead || !result?.attemptRef?.stage_attempt_id)) return null;
     if (copiedVerdict === 'ready' || copiedVerdict === 'not_ready') return null;
   }
-  if (existingReviewIterations(artifacts).some((entry) => entry.source === 'tool')) return null;
+  const currentHeadErrorFallback = Boolean(selectedHead
+    && reviewVerdict((artifacts.type === 'review' ? artifacts : objectRecord(artifacts.review))?.verdict) === 'error'
+    && artifacts.reviewHeadSha === selectedHead
+    && result?.attemptRef?.stage_attempt_id);
+  if (!currentHeadErrorFallback && existingReviewIterations(artifacts).some((entry) => entry.source === 'tool')) return null;
 
   if (artifacts.type === 'review') {
     const blockerCount = finiteNumber(artifacts.blockerCount) ?? finiteNumber(artifacts.blockingIssues);

@@ -101,6 +101,23 @@ describe('openReviewBlockers (HOK-3547)', () => {
     assert.deepEqual(blockers, []);
   });
 
+  it('uses a placeholder when only an older-head tool iteration exists', () => {
+    const currentHead = 'a'.repeat(40);
+    const result = {
+      ...review('completed', {
+        type: 'review', exitCode: 2, verdict: 'error', iterations: 1, blockerCount: 1,
+        reviewHeadSha: currentHead,
+        reviewIterations: [{ source: 'tool', iteration: 1, recordedAt: '2026-12-01T15:29:00.000Z',
+          headSha: 'b'.repeat(40), verdict: 'not_ready', findings: [JOURNEY_BLOCKER] }],
+      }),
+      attemptRef: { stage_attempt_id: 'review-attempt-current-head' },
+    } as StageResult;
+    const [entry] = openReviewBlockers(result, currentHead);
+    assert.equal(entry.detailsMissing, true);
+    assert.match(entry.description, /without details/);
+    assert.equal(entry.description.includes(JOURNEY_BLOCKER.description), false);
+  });
+
   it('uses the current task head instead of the artifact copied head', () => {
     const result = review('completed', {
       ...refusedWithToolFindings(),
