@@ -21,6 +21,9 @@ import {
   bindStageAttempt,
   withStageResultRunFence,
   appendReviewIteration,
+  appendToolReviewIterationToFeatureDir,
+  appendToolReviewIteration,
+  latestToolIterationAtHead,
   existingReviewIterations,
   nextReviewIterationNumber,
   stageResultRunIdentity,
@@ -156,10 +159,10 @@ describe('writeStageResult and readStageResult', () => {
     assert.equal(read?.status, 'running');
   });
 
-  it('writes pretty-printed JSON', async () => {
+  it('writes valid JSON through the shared state mutation seam', async () => {
     await writeStageResult(testDir, makeResult());
     const raw = await fs.readFile(getResultFilePath(testDir, 'planning'), 'utf-8');
-    assert.ok(raw.includes('\n  "stage"'), 'Expected 2-space indented JSON');
+    assert.equal(JSON.parse(raw).stage, 'planning');
   });
 
   it('cleans up temp file after atomic write', async () => {
@@ -1222,6 +1225,162 @@ describe('appendReviewIteration', () => {
       makeIteration({ iteration: 1 }),
     );
     assert.deepEqual(result.map((entry) => entry.iteration), [1, 3]);
+  });
+});
+
+describe('tool-authoritative review iterations', () => {
+  const head = 'a'.repeat(40);
+  it('selects the newest tool iteration at the requested head', () => {
+    const older = { ...makeIteration({ iteration: 1, verdict: 'ready' }), source: 'tool' as const, headSha: head };
+    const latest = { ...makeIteration({ iteration: 3, verdict: 'not_ready' }), source: 'tool' as const, headSha: head };
+    const otherHead = { ...makeIteration({ iteration: 4, verdict: 'error' }), source: 'tool' as const, headSha: 'b'.repeat(40) };
+    const untagged = { ...makeIteration({ iteration: 5, verdict: 'error' }), headSha: head };
+    assert.equal(latestToolIterationAtHead({ type: 'review', reviewIterations: [older, latest, otherHead, untagged] }, head), latest);
+  });
+
+  it('does not select a prior attempt tool verdict at the same head', () => {
+    const currentAttempt = { task_id: 'HOK-1', run_id: 'run-2', stage_attempt_id: 'review-2' };
+    const prior = { ...makeIteration({ iteration: 4, verdict: 'not_ready' }), source: 'tool' as const, headSha: head,
+      attemptRef: { task_id: 'HOK-1', run_id: 'run-1', stage_attempt_id: 'review-1' } };
+    const current = { ...makeIteration({ iteration: 1, verdict: 'ready' }), source: 'tool' as const, headSha: head,
+      attemptRef: currentAttempt };
+    assert.equal(latestToolIterationAtHead({ type: 'review', reviewIterations: [prior, current] }, head, currentAttempt), current);
+    assert.equal(latestToolIterationAtHead({ type: 'review', reviewIterations: [prior] }, head, currentAttempt), null);
+    assert.equal(extractReviewOutcome(makeResult({ attemptRef: currentAttempt, artifacts: {
+      type: 'review', reviewHeadSha: head, reviewIterations: [prior],
+    } as ReviewArtifacts }), head), null);
+  });
+
+  it('prefers newest tool iteration at requested head over agent fields', () => {
+    const toolEntry = { ...makeIteration({ iteration: 2, verdict: 'not_ready', findings: [{
+      location: 'src/a.ts:4', category: 'logic', severity: 'blocker' as const, description: 'real blocker', disposition: 'open' as const,
+    }] }), source: 'tool' as const, headSha: head };
+    const result = makeResult({ artifacts: {
+      type: 'review', exitCode: 2, verdict: 'error', blockerCount: 0,
+      reviewIterations: [toolEntry],
+    } as ReviewArtifacts });
+    assert.deepEqual(extractReviewOutcome(result, head), {
+      exitCode: 1, verdict: 'not_ready', iterations: 2, blockerCount: 1,
+      dismissedBlockers: [],
+    });
+    assert.equal(extractReviewOutcome(result), null, 'tool evidence requires the caller-supplied current head');
+    assert.equal(reviewResultPassed({ ...result, status: 'completed' }), false);
+    assert.equal(reviewOutcomePassesReadyGate(extractReviewOutcome(result, head)), false);
+    assert.equal(isInfrastructureReviewFailure(extractReviewOutcome(result, head)), false);
+  });
+
+  it('keeps dismissed tool blockers in the raw count so the shared gate can pass them', () => {
+    const toolEntry = { ...makeIteration({ iteration: 1, verdict: 'not_ready', findings: [{
+      location: 'src/a.ts:4', category: 'logic', severity: 'blocker' as const, description: 'validly dismissed finding',
+      disposition: 'dismissed' as const, dismissalJustification: 'Verified unreachable.',
+    }] }), source: 'tool' as const, headSha: head };
+    const result = makeResult({ status: 'completed', artifacts: {
+      type: 'review', reviewIterations: [toolEntry],
+    } as ReviewArtifacts });
+    const outcome = extractReviewOutcome(result, head);
+    assert.equal(outcome?.blockerCount, 1);
+    assert.equal(outcome?.dismissedBlockers?.length, 1);
+    assert.equal(reviewOutcomePassesReadyGate(outcome), true);
+  });
+
+  it('does not accept copied substantive verdicts without a tool iteration at the selected head', () => {
+    for (const verdict of ['ready', 'not_ready'] as const) {
+      const result = makeResult({ artifacts: {
+        type: 'review', reviewHeadSha: head, exitCode: verdict === 'ready' ? 0 : 1,
+        verdict, iterations: 1, blockerCount: verdict === 'ready' ? 0 : 1,
+        reviewIterations: [],
+      } as ReviewArtifacts });
+      assert.equal(extractReviewOutcome(result, head), null);
+      assert.equal(reviewOutcomePassesReadyGate(extractReviewOutcome(result, head)), false);
+    }
+  });
+
+  it('does not use copied legacy verdicts for a supplied head when iterations are absent', () => {
+    const result = makeResult({ artifacts: {
+      type: 'review', reviewHeadSha: head, exitCode: 0, verdict: 'ready', iterations: 1, blockerCount: 0,
+    } as ReviewArtifacts });
+    assert.equal(extractReviewOutcome(result, head), null);
+    assert.equal(reviewOutcomePassesReadyGate(extractReviewOutcome(result, head)), false);
+    assert.equal(extractReviewOutcome(result)?.verdict, 'ready', 'headless legacy reads retain compatibility');
+  });
+
+  it('accepts only a head-stamped, bound attempt error as the infrastructure fallback', () => {
+    const current = makeResult({
+      stage: 'review', status: 'completed',
+      attemptRef: { task_id: 'HOK-1', run_id: 'run-1', stage_attempt_id: 'review-1' },
+      artifacts: { type: 'review', reviewHeadSha: head, exitCode: 2, verdict: 'error', iterations: 1, blockerCount: 0 },
+    });
+    assert.equal(extractReviewOutcome(current, head)?.verdict, 'error');
+    const stale = { ...current, artifacts: { ...(current.artifacts as ReviewArtifacts), reviewHeadSha: 'b'.repeat(40) } };
+    assert.equal(extractReviewOutcome(stale, head), null);
+    assert.equal(extractReviewOutcome({ ...current, attemptRef: undefined }, head), null);
+  });
+
+  it('validates tool iteration head and verdict', () => {
+    assert.throws(() => appendToolReviewIteration(undefined, makeIteration({ headSha: 'abc' })), /40-character headSha/);
+    assert.throws(() => appendToolReviewIteration(undefined, makeIteration({ headSha: head, verdict: undefined })), /valid verdict/);
+  });
+
+  it('preserves a tool iteration when an agent update sends an empty list', async () => {
+    const dir = await createTestDir();
+    try {
+      const toolEntry = { ...makeIteration({ iteration: 1, verdict: 'not_ready' }), source: 'tool' as const, headSha: head };
+      await writeStageResult(dir, makeResult({ stage: 'review', status: 'running', artifacts: {
+        type: 'review', reviewHeadSha: head, reviewIterations: [toolEntry],
+      } as ReviewArtifacts }));
+      await updateStageResult(dir, 'review', { artifacts: { type: 'review', reviewIterations: [] } as ReviewArtifacts });
+      const stored = await readStageResult({ featureDir: dir, stage: 'review' });
+      assert.deepEqual((stored?.artifacts as ReviewArtifacts).reviewIterations, [toolEntry]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves a tool iteration when an agent writes a replacement result', async () => {
+    const dir = await createTestDir();
+    try {
+      const toolEntry = { ...makeIteration({ iteration: 1, verdict: 'not_ready' }), source: 'tool' as const, headSha: head };
+      await writeStageResult(dir, makeResult({ stage: 'review', status: 'running', artifacts: {
+        type: 'review', reviewHeadSha: head, reviewIterations: [toolEntry],
+      } as ReviewArtifacts }));
+      await writeStageResult(dir, makeResult({ stage: 'review', status: 'completed', artifacts: {
+        type: 'review', exitCode: 2, verdict: 'error', blockerCount: 0, reviewIterations: [],
+      } as ReviewArtifacts }));
+      const stored = await readStageResult({ featureDir: dir, stage: 'review' });
+      assert.deepEqual((stored?.artifacts as ReviewArtifacts).reviewIterations, [toolEntry]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('serializes tool appends with a no-poll agent completion and gives each iteration a unique id', async () => {
+    const dir = await createTestDir();
+    const attemptRef = { task_id: 'HOK-1', run_id: 'run-1', stage_attempt_id: 'review-1' };
+    try {
+      await writeStageResult(dir, makeResult({ stage: 'review', status: 'running', attemptRef, artifacts: { type: 'review' } }));
+      const blocker = makeIteration({ iteration: 1, verdict: 'not_ready', findings: [{
+        location: 'src/blocker.ts:8', category: 'correctness', severity: 'blocker', description: 'Tool found the blocker', disposition: 'open',
+      }] });
+      await Promise.all([
+        appendToolReviewIterationToFeatureDir(dir, { ...blocker, headSha: head }, attemptRef),
+        updateStageResult(dir, 'review', { status: 'completed', attemptRef, artifacts: {
+          type: 'review', exitCode: 2, verdict: 'error', iterations: 1, blockerCount: 0, reviewHeadSha: head,
+        } as ReviewArtifacts }),
+      ]);
+      const afterNoPoll = await readStageResult({ featureDir: dir, stage: 'review' });
+      assert.equal(extractReviewOutcome(afterNoPoll, head)?.verdict, 'not_ready');
+      assert.equal(extractReviewOutcome(afterNoPoll, head)?.blockerCount, 1);
+      assert.deepEqual((afterNoPoll?.artifacts as ReviewArtifacts).reviewIterations?.[0].attemptRef, attemptRef);
+
+      await appendToolReviewIterationToFeatureDir(dir, { ...makeIteration({ iteration: 1 }), headSha: head }, attemptRef);
+      const stored = await readStageResult({ featureDir: dir, stage: 'review' });
+      const iterations = (stored?.artifacts as ReviewArtifacts).reviewIterations ?? [];
+      assert.equal(iterations.length, 2);
+      assert.equal(new Set(iterations.map((entry) => entry.iterationId)).size, 2);
+      assert.deepEqual(iterations.map((entry) => entry.iteration), [1, 2]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

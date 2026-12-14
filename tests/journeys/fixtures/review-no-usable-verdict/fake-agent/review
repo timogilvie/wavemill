@@ -10,6 +10,7 @@ if (( runs == 1 )); then
   rm -f "$FEATURE_DIR/.review-result.json"
   exit 0
 fi
+fake_append_tool_review_iteration ready '[]'
 artifacts="$(jq -cn --arg head "$(git rev-parse HEAD)" --arg title "$WAVEMILL_ISSUE: journey change after a lost verdict" \
   --arg body "$(printf '## Summary\n- journey\n\n## Self-review\nready\n')" \
   '{type:"review",prTitle:$title,prBody:$body,exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:0,reviewHeadSha:$head}')"

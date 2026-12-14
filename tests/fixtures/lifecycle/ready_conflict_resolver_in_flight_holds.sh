@@ -38,7 +38,7 @@ assert_ready_conflict_resolver_in_flight_holds() {
   local output="$1"
   local scenario_dir ready_dir
   scenario_dir="$(printf '%s\n' "$output" | awk -F= '$1=="scenario_dir"{print $2}')"
-  ready_dir="$scenario_dir/worktrees/ready_conflict_resolver_in_flight_holds/features/ready_conflict_resolver_in_flight_holds/ready"
+  ready_dir="$scenario_dir/worktrees/ready_conflict_resolver_in_flight_holds/features/ready_conflict_resolver_in_flight_holds"
 
   check_contains "in-flight resolver does not relaunch ready" "$output" "ready_launches=0"
   check_contains "in-flight resolver keeps the arm active" "$output" "attention=clear"

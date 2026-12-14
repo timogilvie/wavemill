@@ -74,10 +74,12 @@ for fn in \
   ready_state_dir \
   read_stage_status \
   stage_result_field \
-  review_result_passes_ready_gate \
-  review_result_has_final_evidence \
-  review_result_missing_final_evidence \
-  review_result_infra_failure \
+  review_gate_decision_json \
+  review_gate_cache_field \
+  review_gate_passes \
+  review_gate_has_final_evidence \
+  review_gate_missing_final_evidence \
+  review_gate_infra_failure \
   review_result_failure_category \
   review_result_summary \
   stage_budget_exhausted_json \
@@ -210,11 +212,16 @@ if (!stateDir) {
   process.exit(1);
 }
 const reviewResultPath = `${stateDir}/.review-result.json`;
+const command = process.argv[2];
 try {
   const data = JSON.parse(readFileSync(reviewResultPath, 'utf-8'));
   const artifacts = data.artifacts || {};
-  const failureCategory = artifacts.failureCategory || data.failureCategory || '';
-  const verdict = artifacts.verdict || data.verdict || '';
+  const iterations = Array.isArray(artifacts.reviewIterations) ? artifacts.reviewIterations : [];
+  const head = artifacts.reviewHeadSha;
+  const toolIteration = iterations.filter((entry) => entry?.source === 'tool' && entry.headSha === head)
+    .sort((a, b) => (b.iteration || 0) - (a.iteration || 0)).at(0);
+  const failureCategory = toolIteration ? (toolIteration.failureCategory || '') : (artifacts.failureCategory || data.failureCategory || '');
+  const verdict = toolIteration?.verdict || artifacts.verdict || data.verdict || '';
 
   // Infra categories are retryable
   const infraCategories = [
@@ -223,7 +230,12 @@ try {
     'native-review-no-output'
   ];
 
-  if (infraCategories.includes(failureCategory)) {
+  const infraFailure = infraCategories.includes(failureCategory)
+    || (failureCategory === 'review-model-unlaunchable' && verdict !== 'not_ready')
+    || verdict === 'error';
+  if (command === 'decide-ready') {
+    console.log(JSON.stringify({ infraFailure, hasFinalEvidence: Boolean(toolIteration), passes: verdict === 'ready', fixableBlockers: verdict === 'not_ready', verdict: verdict || null }));
+  } else if (infraCategories.includes(failureCategory)) {
     console.log('retryable');
   } else if (failureCategory === 'review-model-unlaunchable' && verdict !== 'not_ready') {
     // HOK-3247: routed (non-challenge) reviewer that cannot run is retryable infra;
@@ -643,17 +655,17 @@ fi
 # even when every recorded identity agrees (the analysis never ran on the pin).
 UNLAUNCHABLE_ROUTED_ARTIFACTS='{"type":"review","exitCode":1,"verdict":"error","iterations":1,"blockerCount":0,"failureCategory":"review-model-unlaunchable","reviewToolError":"review-model-unlaunchable: model=gpt-5.6-terra reason=codex-chatgpt-ineligible"}'
 UNLAUNCHABLE_ROUTED_NO_TOOL_ERROR='{"type":"review","exitCode":1,"verdict":"error","iterations":1,"blockerCount":0,"failureCategory":"review-model-unlaunchable"}'
-UNLAUNCHABLE_PINNED_ARTIFACTS='{"type":"review","exitCode":1,"verdict":"not_ready","iterations":3,"blockerCount":1,"failureCategory":"review-model-unlaunchable"}'
+UNLAUNCHABLE_PINNED_ARTIFACTS='{"type":"review","exitCode":1,"verdict":"not_ready","iterations":3,"blockerCount":1,"failureCategory":"review-model-unlaunchable","reviewHeadSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","reviewIterations":[{"source":"tool","headSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","iteration":3,"recordedAt":"2026-12-13T12:00:00Z","verdict":"not_ready","findings":[{"location":"src/a.ts:1","category":"logic","severity":"blocker","description":"tool blocker","disposition":"open"}]}]}'
 unl_ok=true
 seed "HOK-3097_c" "completed"
 dir="$(state_dir_for HOK-3097_c)"
 write_review_result "$dir" "$UNLAUNCHABLE_ROUTED_ARTIFACTS"
-if ! review_result_infra_failure "$dir"; then unl_ok=false; echo "    routed shape should be infra" >&2; fi
+if ! review_gate_infra_failure "$dir"; then unl_ok=false; echo "    routed shape should be infra" >&2; fi
 if review_gate_refusal_is_terminal "$dir"; then unl_ok=false; echo "    routed shape should not be terminal" >&2; fi
 write_review_result "$dir" "$UNLAUNCHABLE_ROUTED_NO_TOOL_ERROR"
-if ! review_result_infra_failure "$dir"; then unl_ok=false; echo "    routed shape without reviewToolError should still be infra" >&2; fi
+if ! review_gate_infra_failure "$dir"; then unl_ok=false; echo "    routed shape without reviewToolError should still be infra" >&2; fi
 write_review_result "$dir" "$UNLAUNCHABLE_PINNED_ARTIFACTS"
-if review_result_infra_failure "$dir"; then unl_ok=false; echo "    challenge-pinned shape should not be infra" >&2; fi
+if review_gate_infra_failure "$dir"; then unl_ok=false; echo "    challenge-pinned shape should not be infra" >&2; fi
 if ! review_gate_refusal_is_terminal "$dir"; then unl_ok=false; echo "    challenge-pinned shape should be terminal" >&2; fi
 if [[ "$unl_ok" == "true" ]]; then
   pass "review-model-unlaunchable: routed shape is retryable infra, challenge-pinned shape is a terminal gate refusal"

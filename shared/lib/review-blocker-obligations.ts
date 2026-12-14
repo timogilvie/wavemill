@@ -23,11 +23,14 @@
  */
 
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { taskWorktreePathStatus } from './task-worktree-resolver.ts';
 import {
   extractReviewOutcome,
   existingReviewIterations,
+  latestToolIterationAtHead,
   readStageResult,
   reconcileReviewBlockers,
   reviewEffectiveBlockerCount,
@@ -83,17 +86,20 @@ function reviewArtifacts(result: StageResult | null | undefined): ReviewArtifact
  * Blockers this review result itself leaves open: empty when its effective
  * blocker count is zero (none found, or every one validly dismissed).
  */
-export function openReviewBlockers(result: StageResult | null | undefined): ReviewBlockerObligation[] {
+export function openReviewBlockers(result: StageResult | null | undefined, currentHeadSha?: string): ReviewBlockerObligation[] {
   const artifacts = reviewArtifacts(result);
-  const outcome = extractReviewOutcome(result);
+  const outcome = extractReviewOutcome(result, currentHeadSha);
   if (!artifacts || !outcome) return [];
   const effective = reviewEffectiveBlockerCount(outcome) ?? 0;
   if (effective <= 0) return [];
-  const head = typeof artifacts.reviewHeadSha === 'string' ? artifacts.reviewHeadSha : undefined;
+  const recordedHead = typeof artifacts.reviewHeadSha === 'string' ? artifacts.reviewHeadSha : undefined;
+  const head = currentHeadSha === undefined ? recordedHead : currentHeadSha;
 
   const found: ReviewBlockerObligation[] = [];
   const iterations = existingReviewIterations(artifacts);
-  const last = iterations[iterations.length - 1];
+  const toolIteration = head ? latestToolIterationAtHead(artifacts, head, result?.attemptRef) : null;
+  const hasToolHistory = iterations.some((entry) => entry.source === 'tool');
+  const last = toolIteration ?? (hasToolHistory ? null : iterations[iterations.length - 1]);
   for (const finding of last?.findings ?? []) {
     if (finding.severity !== 'blocker' || finding.disposition !== 'open') continue;
     if (typeof finding.description !== 'string' || !finding.description.trim()) continue;
@@ -192,13 +198,13 @@ function validlyResolvedIds(result: StageResult | null | undefined, ids: readonl
  * validly resolve and adds this verdict's own open blockers. Returns the
  * ledger as written.
  */
-export async function recordReviewBlockerObligations(featureDir: string): Promise<ReviewBlockerObligation[]> {
+export async function recordReviewBlockerObligations(featureDir: string, currentHeadSha?: string): Promise<ReviewBlockerObligation[]> {
   const result = await readStageResult({ featureDir, stage: 'review' });
   const ledger = readReviewBlockerObligations(featureDir);
   const resolved = validlyResolvedIds(result, ledger);
   const next = dedupe([
     ...ledger.filter((entry) => !resolved.has(entry.id)),
-    ...openReviewBlockers(result),
+    ...openReviewBlockers(result, currentHeadSha),
   ]);
   writeReviewBlockerObligations(featureDir, next);
   return next;
@@ -224,14 +230,28 @@ export function attachReviewBlockerObligations(
  * clear the ledger once a completed review passes the gate with every
  * obligation accounted for. Returns true when it changed anything.
  */
-export async function applyReviewBlockerObligations(featureDir: string): Promise<boolean> {
+export async function applyReviewBlockerObligations(
+  featureDir: string,
+  currentHeadOverride?: string,
+  repoDir?: string,
+): Promise<boolean> {
   const obligations = readReviewBlockerObligations(featureDir);
   if (obligations.length === 0) return false;
   const result = await readStageResult({ featureDir, stage: 'review' });
   if (!result) return false;
   const attached = attachReviewBlockerObligations(result, obligations);
   if (attached !== result) await writeStageResult(featureDir, attached);
-  if (reviewResultPassed(attached)) {
+  const worktreePath = join(featureDir, '..', '..');
+  let currentHeadSha = currentHeadOverride ?? '';
+  if (currentHeadOverride === undefined && repoDir
+      && taskWorktreePathStatus(repoDir, worktreePath).status === 'registered') {
+    try {
+      currentHeadSha = execFileSync('git', ['-C', worktreePath, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    } catch {
+      // An unreadable worktree head cannot authorize clearing blocker history.
+    }
+  }
+  if (currentHeadSha && reviewResultPassed(attached, currentHeadSha)) {
     writeReviewBlockerObligations(featureDir, []);
     return true;
   }

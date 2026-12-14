@@ -207,20 +207,22 @@ condition_reconcile_task() {
             current_review=$(_get_review_identity)
             if [[ "$current_review" != "null" ]]; then
               # Check if identity differs
-              local cond_started cond_finished current_started current_finished current_status
-              cond_started=$(jq -r '.startedAt // empty' <<< "$cond_review" 2>/dev/null || echo "")
-              cond_finished=$(jq -r '.finishedAt // empty' <<< "$cond_review" 2>/dev/null || echo "")
-              current_started=$(jq -r '.startedAt // empty' <<< "$current_review" 2>/dev/null || echo "")
-              current_finished=$(jq -r '.finishedAt // empty' <<< "$current_review" 2>/dev/null || echo "")
+              local cond_run current_run cond_attempt current_attempt cond_verdict current_verdict current_status
+              cond_run=$(jq -r '.runId // empty' <<< "$cond_review" 2>/dev/null || echo "")
+              current_run=$(jq -r '.runId // empty' <<< "$current_review" 2>/dev/null || echo "")
+              cond_attempt=$(jq -r '.stageAttemptId // empty' <<< "$cond_review" 2>/dev/null || echo "")
+              current_attempt=$(jq -r '.stageAttemptId // empty' <<< "$current_review" 2>/dev/null || echo "")
+              cond_verdict=$(jq -r '.verdict // empty' <<< "$cond_review" 2>/dev/null || echo "")
+              current_verdict=$(jq -r '.verdict // empty' <<< "$current_review" 2>/dev/null || echo "")
               current_status=$(jq -r '.status // empty' <<< "$current_review" 2>/dev/null || echo "")
 
               if [[ "$current_status" != "running" ]] && \
-                 { [[ "$cond_started" != "$current_started" ]] || [[ "$cond_finished" != "$current_finished" ]]; }; then
+                 { [[ "$cond_run" != "$current_run" ]] || [[ "$cond_attempt" != "$current_attempt" ]] || [[ "$cond_verdict" != "$current_verdict" ]]; }; then
                 # For review-artifact-substantive, check if it's not an infra failure
                 if [[ "$trigger" == "review-artifact-substantive" ]]; then
                   # Check if current is substantive (not infra failure)
-                  if declare -F review_result_infra_failure >/dev/null 2>&1; then
-                    if ! review_result_infra_failure "$state_dir" 2>/dev/null; then
+                  if declare -F review_gate_infra_failure >/dev/null 2>&1; then
+                    if ! review_gate_infra_failure "$state_dir" 2>/dev/null; then
                       echo "review-artifact-substantive:new substantive verdict"
                       return 0
                     fi
@@ -511,8 +513,8 @@ condition_reconcile_task() {
               review_finished_epoch=$(_condition_iso_to_epoch "$review_finished")
               if [[ -n "$review_finished_epoch" && "$review_finished_epoch" -gt "$sentinel_mtime" ]]; then
                 # Check if substantive
-                if declare -F review_result_infra_failure >/dev/null 2>&1; then
-                  if ! review_result_infra_failure "$state_dir" 2>/dev/null; then
+                if declare -F review_gate_infra_failure >/dev/null 2>&1; then
+                  if ! review_gate_infra_failure "$state_dir" 2>/dev/null; then
                     _log_clear ".failed-ready-recheck-exhausted" "legacy-review-substantive" "new substantive verdict"
                     rm -f "$state_dir/.failed-ready-recheck-"* 2>/dev/null || true
                   fi

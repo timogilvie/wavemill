@@ -32,6 +32,8 @@ interface FixtureState {
   calls: Record<string, number>;
 }
 
+const TEST_HEAD_SHA = 'a'.repeat(40);
+
 const ALLOW_REVIEW_FLOW_NETWORK_POLICY: NetworkPolicy = {
   review: {
     review_changes: { kind: 'allow' },
@@ -277,7 +279,7 @@ describe('runReviewFlow', () => {
       repo: 'acme/widgets',
       base: 'auto/integration',
       head: 'task/review-flow',
-      headSha: 'abc123',
+      headSha: TEST_HEAD_SHA,
       title: 'Implement native review flow',
       body: 'Implements native review flow.',
       labels: ['needs-review', 'native-review'],
@@ -323,7 +325,7 @@ describe('runReviewFlow', () => {
       repo: 'acme/widgets',
       base: 'auto/integration',
       head: 'task/review-flow',
-      headSha: 'abc123',
+      headSha: TEST_HEAD_SHA,
       title: 'Implement native review flow',
       body: 'Implements native review flow.',
       labels: ['needs-review', 'native-review'],
@@ -383,7 +385,7 @@ describe('runReviewFlow', () => {
       repo: 'acme/widgets',
       base: 'auto/integration',
       head: 'task/review-flow',
-      headSha: 'abc123',
+      headSha: TEST_HEAD_SHA,
       title: 'Implement native review flow',
       body: 'Implements native review flow.',
       labels: ['needs-review'],
@@ -441,7 +443,7 @@ describe('runReviewFlow', () => {
       repo: 'acme/widgets',
       base: 'auto/integration',
       head: 'task/native-review-handoff',
-      headSha: 'review123',
+      headSha: 'b'.repeat(40),
       title: 'Complete native review workflow',
       body: 'Native review body.',
       labels: ['native-review'],
@@ -472,6 +474,7 @@ describe('runReviewFlow', () => {
       artifacts: {
         review: { verdict: string; findingCount: number; blockingCount: number; reviewHeadSha?: string };
         reviewHeadSha?: string;
+        reviewIterations?: Array<{ source?: string; verdict?: string; headSha?: string; iterationId?: string }>;
       };
     };
     assert.equal(stored.artifacts.review.verdict, 'ready');
@@ -485,8 +488,11 @@ describe('runReviewFlow', () => {
     assert.equal(stored.artifacts.blockerCount, 0);
     // HOK-2964: the reviewed head is recorded so a later commit can be
     // detected as invalidating this verdict.
-    assert.equal(stored.artifacts.reviewHeadSha, 'review123');
-    assert.equal(stored.artifacts.review.reviewHeadSha, 'review123');
+    assert.equal(stored.artifacts.reviewHeadSha, 'b'.repeat(40));
+    assert.equal(stored.artifacts.review.reviewHeadSha, 'b'.repeat(40));
+    assert.equal(stored.artifacts.reviewIterations?.at(-1)?.source, 'tool');
+    assert.equal(stored.artifacts.reviewIterations?.at(-1)?.verdict, 'ready');
+    assert.match(stored.artifacts.reviewIterations?.at(-1)?.iterationId ?? '', /^[0-9a-f-]{36}$/i);
     assertNoMergeOperations(recorder.transcriptEvents, recorder.stageArtifactEntries);
   });
 
@@ -515,7 +521,7 @@ describe('runReviewFlow', () => {
       repo: 'acme/widgets',
       base: 'auto/integration',
       head: 'task/review-flow',
-      headSha: 'abc123',
+      headSha: TEST_HEAD_SHA,
       title: 'Implement review gate',
       body: 'Implements review gate.',
       labels: ['wm:ready', 'wavemill'],
@@ -563,7 +569,7 @@ describe('runReviewFlow', () => {
       repo: 'acme/widgets',
       base: 'auto/integration',
       head: 'task/dismissal-path',
-      headSha: 'abc123',
+      headSha: TEST_HEAD_SHA,
       title: 'Dismissal path',
       body: 'Adds the dismissal path.',
       labels: ['wm:ready', 'wavemill'],
@@ -643,7 +649,7 @@ describe('runReviewFlow', () => {
       repo: 'acme/widgets',
       base: 'auto/integration',
       head: 'task/dismissal-path',
-      headSha: 'abc123',
+      headSha: TEST_HEAD_SHA,
       title: 'Dismissal path',
       body: 'Adds the dismissal path.',
       labels: ['wm:ready', 'wavemill'],
@@ -702,7 +708,7 @@ describe('runReviewFlow', () => {
       repo: 'acme/widgets',
       base: 'auto/integration',
       head: 'task/review-flow',
-      headSha: 'abc123',
+      headSha: TEST_HEAD_SHA,
       title: 'Implement review gate',
       body: 'Implements review gate.',
       labels: ['wm:ready'],
@@ -761,7 +767,7 @@ describe('runReviewFlow', () => {
       repo: 'acme/widgets',
       base: 'auto/integration',
       head: 'task/review-flow',
-      headSha: 'abc123',
+      headSha: TEST_HEAD_SHA,
       title: 'Implement native review flow',
       body: 'Implements native review flow.',
       sessionId: 'sess-1',
@@ -810,7 +816,7 @@ describe('runReviewFlow', () => {
       repo: 'acme/widgets',
       base: 'auto/integration',
       head: 'task/native-review-timeout',
-      headSha: 'abc123',
+      headSha: TEST_HEAD_SHA,
       title: 'Native review timeout',
       body: 'Timeout regression.',
       labels: ['wm:ready', 'wavemill'],
@@ -893,7 +899,7 @@ describe('runReviewFlow', () => {
       repo: 'acme/widgets',
       base: 'auto/integration',
       head: 'task/review-flow',
-      headSha: 'abc123',
+      headSha: TEST_HEAD_SHA,
       title: 'Implement native review flow',
       body: 'Implements native review flow.',
       sessionId: 'sess-1',
@@ -945,7 +951,7 @@ describe('runReviewFlow', () => {
       repo: 'acme/widgets',
       base: 'auto/integration',
       head: 'task/review-flow',
-      headSha: 'abc123',
+      headSha: TEST_HEAD_SHA,
       title: 'Implement native review flow',
       body: 'Implements native review flow.',
       sessionId: 'sess-1',
@@ -1059,7 +1065,7 @@ describe('runReviewFlow', () => {
     assert.equal(result.ok, true);
     assert.deepEqual(callOrder, ['publishBranch', 'createPullRequest']);
     assert.equal(result.branchPublication?.ok, true);
-    assert.equal(result.branchPublication?.ok && result.branchPublication.remoteSha, 'abc123');
+    assert.equal(result.branchPublication?.ok && result.branchPublication.remoteSha, 'a'.repeat(40));
     const publicationIndex = recorder.transcriptEvents.findIndex((event) => event.tool === 'branch_publication');
     const prIndex = recorder.transcriptEvents.findIndex((event) => event.tool === 'github_create_pr');
     assert.ok(publicationIndex >= 0 && prIndex >= 0 && publicationIndex < prIndex);
@@ -1070,7 +1076,7 @@ describe('runReviewFlow', () => {
     };
     assert.equal(stored.status, 'completed');
     assert.equal(stored.artifacts.branchPublication.ok, true);
-    assert.equal(stored.artifacts.branchPublication.remoteSha, 'abc123');
+    assert.equal(stored.artifacts.branchPublication.remoteSha, 'a'.repeat(40));
     assertNoMergeOperations(recorder.transcriptEvents, recorder.stageArtifactEntries);
   });
 
@@ -1135,7 +1141,7 @@ describe('runReviewFlow', () => {
       await runReviewFlow({
         ...baseOptions(featureDir, state, recorder),
         registry,
-        headSha: 'def456',
+        headSha: 'c'.repeat(40),
         reviewChangesImpl: async () => secondReview,
       });
 
@@ -1152,11 +1158,11 @@ describe('runReviewFlow', () => {
       assert.equal(stored.artifacts.reviewIterations.length, 2);
       assert.equal(stored.artifacts.reviewIterations[0].iteration, 1);
       assert.equal(stored.artifacts.reviewIterations[0].findings.length, 1);
-      assert.equal(stored.artifacts.reviewIterations[0].headSha, 'abc123');
-      assert.equal(stored.artifacts.reviewIterations[0].reviewerDelta?.reviewedHeadSha, 'abc123');
+      assert.equal(stored.artifacts.reviewIterations[0].headSha, TEST_HEAD_SHA);
+      assert.equal(stored.artifacts.reviewIterations[0].reviewerDelta?.reviewedHeadSha, TEST_HEAD_SHA);
       assert.equal(stored.artifacts.reviewIterations[1].iteration, 2);
       assert.equal(stored.artifacts.reviewIterations[1].findings.length, 0);
-      assert.equal(stored.artifacts.reviewIterations[1].headSha, 'def456');
+      assert.equal(stored.artifacts.reviewIterations[1].headSha, 'c'.repeat(40));
     });
 
     it('persists dismissal justification and evidence in the iteration finding record (HOK-2932, HOK-2969)', async () => {
@@ -1285,7 +1291,7 @@ describe('runReviewFlow prior blockers (HOK-3547)', () => {
     category: 'requirements',
     description: 'journey never reaps the primary row',
   };
-  const obligation = { id: reviewBlockerId(priorFinding), ...priorFinding, reviewedHeadSha: 'old0000000000' };
+  const obligation = { id: reviewBlockerId(priorFinding), ...priorFinding, reviewedHeadSha: 'd'.repeat(40) };
 
   async function rereview(reason: 'same-head' | 'change-identity-differs') {
     const featureDir = mkdtempSync(path.join(os.tmpdir(), 'review-flow-prior-'));
@@ -1299,7 +1305,7 @@ describe('runReviewFlow prior blockers (HOK-3547)', () => {
     let context = '';
     const result = await runReviewFlow({
       issueId: 'HOK-3547', featureDir, repo: 'acme/widgets', base: 'auto/integration', head: 'task/x',
-      headSha: reason === 'same-head' ? 'old0000000000' : 'new0000000000',
+      headSha: reason === 'same-head' ? 'd'.repeat(40) : 'e'.repeat(40),
       title: 't', body: 'b', labels: ['wm:ready'], sessionId: 's', transcript: recorder.transcript,
       stageArtifact: recorder.stageArtifact, clock: () => 1_000, linearClient: createLinearClient(state),
       githubDeps: createGitHubDeps(state), networkPolicy: ALLOW_REVIEW_FLOW_NETWORK_POLICY,
@@ -1338,14 +1344,14 @@ describe('runReviewFlow prior blockers (HOK-3547)', () => {
     const stillReported = resolvePriorBlockersNatively({
       obligations: [obligation],
       review: { codeReviewFindings: [{ severity: 'blocker', ...priorFinding }], uiFindings: [] },
-      headSha: 'new0000000000',
+      headSha: 'e'.repeat(40),
       evidenceFresh: () => ({ fresh: false, reason: 'change-identity-differs' }),
     });
     assert.deepEqual(stillReported, []);
     const unreachable = resolvePriorBlockersNatively({
       obligations: [obligation],
       review: { codeReviewFindings: [], uiFindings: [] },
-      headSha: 'new0000000000',
+      headSha: 'e'.repeat(40),
       evidenceFresh: () => ({ fresh: false, reason: 'evidence-head-unreachable' }),
     });
     assert.deepEqual(unreachable, []);

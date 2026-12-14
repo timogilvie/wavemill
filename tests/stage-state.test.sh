@@ -145,7 +145,7 @@ check_stage_complete() {
   return 1
 }
 
-review_result_has_final_evidence() {
+review_gate_has_final_evidence() {
   local feature_dir="$1"
   local review_file="$feature_dir/.review-result.json"
   [[ -f "$review_file" ]] || return 1
@@ -299,7 +299,7 @@ resolve_phase() {
   fi
 
   # Review
-  if check_stage_complete "$feature_dir" "review" && review_result_has_final_evidence "$feature_dir"; then
+  if check_stage_complete "$feature_dir" "review" && review_gate_has_final_evidence "$feature_dir"; then
     _persist_phase "$feature_dir" "ready"
     echo "ready"
     return 0

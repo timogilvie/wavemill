@@ -25,7 +25,16 @@ fake_native_launch_model() {
 fake_native_ownership_row() {
   local state_dir="$1" stage="$2" session_ref="$3" model="$4"
   mkdir -p "$state_dir"
-  local launched_at epoch head attempt_id
+  local launched_at epoch head attempt_id sdk_run_id stage_attempt_id install_dir
+  install_dir="$(cd "$FAKE_AGENT_TOOLS_DIR/.." && pwd)"
+  # Native fake rows carry the same immutable task attempt identity as the
+  # launcher contract. Review verdicts and stage results must bind to this
+  # exact attempt even when the initial running result has not been bound yet.
+  # shellcheck source=../../../../shared/lib/attempt-identity.sh
+  source "$install_dir/shared/lib/attempt-identity.sh"
+  sdk_run_id="$(jq -r --arg id "$WAVEMILL_ISSUE" '.tasks[$id].sdkRunId // empty' "${WAVEMILL_STATE_FILE:-${STATE_FILE:-}}" 2>/dev/null || true)"
+  stage_attempt_id="$(attempt_identity_mint_stage_attempt_id)"
+  FAKE_NATIVE_ATTEMPT_REF="$(attempt_identity_project_attempt_ref "$WAVEMILL_ISSUE" "$sdk_run_id" "$stage_attempt_id")"
   epoch="$(date -u +%s)"
   launched_at="$(date -u -r "$epoch" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null \
     || date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null)"
@@ -36,9 +45,11 @@ fake_native_ownership_row() {
     --arg sessionRef "$session_ref" --arg stage "$stage" \
     --arg model "$model" --arg launchedAt "$launched_at" \
     --arg attemptId "$attempt_id" --arg cwd "$PWD" \
+    --argjson attemptRef "${FAKE_NATIVE_ATTEMPT_REF:-null}" \
     '{schemaVersion: 1, type: "launch", sessionRef: $sessionRef,
       harness: "native", kind: "native-arm", stage: $stage,
-      model: $model, launchedAt: $launchedAt, attemptId: $attemptId, cwd: $cwd}' \
+      model: $model, launchedAt: $launchedAt, attemptId: $attemptId, cwd: $cwd}
+     + (if $attemptRef == null then {} else {attemptRef: $attemptRef} end)' \
     >> "$state_dir/.session-ownership.jsonl"
 }
 
@@ -87,7 +98,7 @@ fake_native_stage_result() {
     --arg agent "native-openrouter" --arg model "$model" \
     --arg notes "Native ${stage} ready" \
     --arg detail "fake-native-launcher: verified match" \
-    --arg recordedAt "$now" '{
+    --arg recordedAt "$now" --argjson attemptRef "${FAKE_NATIVE_ATTEMPT_REF:-null}" '{
       stage: $stage, status: $status, startedAt: $startedAt,
       finishedAt: $finishedAt, agent: $agent, model: $model,
       intendedModel: $model, executedModel: $model,
@@ -102,7 +113,8 @@ fake_native_stage_result() {
       notes: $notes
     } +
     (if $status == "completed" then {}
-     else {modelAttributionIneligibleReason: "stage_not_completed"} end)' \
+     else {modelAttributionIneligibleReason: "stage_not_completed"} end)
+    + (if $attemptRef == null then {} else {attemptRef: $attemptRef} end)' \
     > "$feature_dir/.${stage}-result.json.tmp"
   mv "$feature_dir/.${stage}-result.json.tmp" "$feature_dir/.${stage}-result.json"
 }

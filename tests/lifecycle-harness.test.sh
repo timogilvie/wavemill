@@ -192,7 +192,7 @@ harness_extract_real_functions() {
     release_task_pane \
     prepare_released_task_for_reconciliation \
     ensure_ready_worker_window \
-    review_result_passes_ready_gate \
+    review_gate_passes \
     reconciliation_review_invalidated_by_commit \
     log_ready_stale_merge_lane_once \
     resolve_pair_on_primary_merge \
@@ -278,6 +278,7 @@ harness_extract_real_functions() {
     surface_premature_plan_approval \
     _coding_divergence_announce_marker \
     _detect_coding_pane_divergence \
+    _stage_disposition_act_now \
     emit_pane_divergence_attention \
     coding_pane_replacement_intent_path \
     record_coding_pane_replacement_intent \
@@ -357,6 +358,20 @@ harness_extract_real_functions() {
     fi
     printf '%s\n\n' "$extracted" >> "$REAL_FUNC_FILE"
   done
+  # Lifecycle tests exercise controller behavior, not the review gate CLI.
+  # Keep the old lightweight test seam at this boundary; the dedicated review
+  # gate tests cover the real TypeScript decision path.
+  cat >> "$REAL_FUNC_FILE" <<'EOF'
+review_gate_has_final_evidence() {
+  local result="$1/.review-result.json"
+  [[ -f "$result" ]] && jq -e '.status != "running"' "$result" >/dev/null 2>&1
+}
+review_gate_missing_final_evidence() { ! review_gate_has_final_evidence "$1"; }
+review_gate_passes() {
+  local result="$1/.review-result.json"
+  [[ -f "$result" ]] && jq -e '.artifacts.verdict == "ready" or .artifacts.exitCode == 0' "$result" >/dev/null 2>&1
+}
+EOF
 }
 
 harness_init_repo() {
@@ -3706,7 +3721,7 @@ test_queue_owned_pane_release_blocks_on_stale_review() {
     ready_base_sha() { jq -r ".artifacts.readyBaseSha // empty" "$1/.ready-result.json"; }
     ready_queue_field() { jq -r ".artifacts.${2} // empty" "$1/.ready-result.json"; }
     task_worktree_release_safety() { printf "%s\n" "ok"; }
-    review_result_passes_ready_gate() { return 1; }
+    review_gate_passes() { return 1; }
     npx() {
       if [[ "$*" == *"reconciliation-capsule.ts validate"* ]]; then
         printf "%s\n" "{\"ok\":true}"
@@ -3754,7 +3769,7 @@ test_reconciliation_returns_to_queue_ownership_after_success() {
       fi
       return 1
     }
-    review_result_passes_ready_gate() { return 0; }
+    review_gate_passes() { return 0; }
     stage_agent_disposition() { printf "%s\n" "{\"kind\":\"inactive\",\"reason\":\"not-running\"}"; }
   ')"
 

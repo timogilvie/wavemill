@@ -42,7 +42,7 @@ import { join } from 'node:path';
 import { readWorkflowState } from '../shared/lib/workflow-state.ts';
 import { resolveBranchTask } from '../shared/lib/pr-task-resolver.ts';
 import { parseExpectedRunIds } from '../shared/lib/task-settlement.ts';
-import { applyReviewAnalysisFindings, applyReviewAnalysisIdentity } from '../shared/lib/review-analysis-identity.ts';
+import { applyReviewAnalysisIdentity } from '../shared/lib/review-analysis-identity.ts';
 import { applyReviewBlockerObligations } from '../shared/lib/review-blocker-obligations.ts';
 import {
   resolveStageExecutedModel,
@@ -67,15 +67,8 @@ async function mergeReviewIdentity(featureDir: string, stage: StageName): Promis
   } catch (error) {
     console.error(`Warning: review analysis identity not merged: ${error instanceof Error ? error.message : String(error)}`);
   }
-  // HOK-3547: the tool's own findings and the mill's open blocker obligations
-  // are folded in here too, so neither depends on what the agent copied.
   try {
-    await applyReviewAnalysisFindings(featureDir);
-  } catch (error) {
-    console.error(`Warning: review findings not merged: ${error instanceof Error ? error.message : String(error)}`);
-  }
-  try {
-    await applyReviewBlockerObligations(featureDir);
+    await applyReviewBlockerObligations(featureDir, undefined, process.env.WAVEMILL_MILLED_REPO_DIR ?? process.env.REPO_DIR);
   } catch (error) {
     console.error(`Warning: review blocker obligations not attached: ${error instanceof Error ? error.message : String(error)}`);
   }
