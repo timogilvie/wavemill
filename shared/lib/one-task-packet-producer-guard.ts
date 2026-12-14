@@ -14,20 +14,23 @@ export const ONE_TASK_PACKET_PRODUCER_GUARD: GuardSpec = {
   remediation: ['Planning prompts must read controller-prepared inputs and leave packet production and rerouting to the controller.'],
   tsExtensions: ['.md'],
   shellExtensions: [],
-  patterns: [
+  patterns: [],
+  structuralChecks: [
     {
-      name: 'expand-issue-ts-in-prompt',
-      description: 'agent instruction to run expand-issue.ts and produce a planning packet',
-      lang: 'ts',
-      re: /expand-issue\.ts/,
+      name: 'planner-task-packet-producer-instruction',
+      description: 'agent instruction to run packet expansion or write the post-expansion route artifact',
       scopedPaths: ['tools/prompts/'],
-    },
-    {
-      name: 'route-task-post-expansion-in-prompt',
-      description: 'agent instruction to write the controller-owned post-expansion route artifact',
-      lang: 'ts',
-      re: /(?=.*route-task\.ts)(?=.*\.post-expansion-route\.json)/,
-      scopedPaths: ['tools/prompts/'],
+      find: (sourceText) => {
+        const visible = sourceText.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ' '));
+        const matches: { line: number; column: number; detail: string }[] = [];
+        visible.split(/\r?\n/).forEach((line, index) => {
+          const expand = /expand-issue\.ts/.exec(line);
+          const route = /route-task\.ts/.test(line) && /\.post-expansion-route\.json/.test(line);
+          if (expand) matches.push({ line: index + 1, column: expand.index + 1, detail: 'expand-issue.ts' });
+          if (route) matches.push({ line: index + 1, column: line.indexOf('route-task.ts') + 1, detail: 'route-task.ts and .post-expansion-route.json' });
+        });
+        return matches;
+      },
     },
   ],
 };
