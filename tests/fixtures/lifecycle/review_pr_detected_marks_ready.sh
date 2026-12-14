@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash disable=SC2034,SC2153,SC2154
+# Fixture provenance: hand-authored lifecycle scenario, updated for HOK-3604's
+# tool-authored review iteration shape.
 
 register_lifecycle_scenario review_pr_detected_marks_ready
 
