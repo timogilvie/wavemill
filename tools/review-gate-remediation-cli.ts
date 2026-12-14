@@ -81,12 +81,21 @@ interface ReviewResult extends ReviewArtifactSignals {
 
 function reviewResultAtHead(result: ReviewResult, headSha: string | undefined): ReviewResult {
   const stageResult = result as StageResult;
-  const artifacts = stageResult.artifacts as { reviewHeadSha?: string } | undefined;
-  const head = headSha ?? artifacts?.reviewHeadSha;
-  const iteration = head
-    ? latestToolIterationAtHead(stageResult.artifacts, head, stageResult.attemptRef)
+  const iteration = headSha
+    ? latestToolIterationAtHead(stageResult.artifacts, headSha, stageResult.attemptRef)
     : null;
-  if (!iteration) return result;
+  if (!iteration) {
+    if (!headSha) return result;
+    const missingCurrentHeadEvidence = {
+      category: 'review-infra' as const,
+      message: 'No review tool iteration matches the current task head',
+    };
+    return {
+      reviewerModel: result.reviewerModel,
+      findings: [missingCurrentHeadEvidence],
+      artifacts: { findings: [missingCurrentHeadEvidence] },
+    };
+  }
 
   const findingsForIteration = Array.isArray(iteration.findings) ? iteration.findings : [];
   const blockers = findingsForIteration.filter((finding) => finding.severity === 'blocker');
@@ -118,6 +127,11 @@ function reviewResultAtHead(result: ReviewResult, headSha: string | undefined): 
     ...authoritative,
     artifacts: { ...(result.artifacts ?? {}), ...authoritative },
   };
+}
+
+function currentWorktreeHead(stateDir: string): string {
+  const worktreePath = join(stateDir, '..', '..');
+  return execFileSync('git', ['-C', worktreePath, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 }
 
 function decideReady(stageResult: StageResult | null, headSha?: string) {
@@ -198,8 +212,9 @@ async function main() {
     const stageResult = await readStageResult(options.stateDir, 'review').catch(() => null);
     const haveReviewResult = stageResult !== null;
     if (stageResult) reviewResult = stageResult as ReviewResult;
-    const artifacts = stageResult?.artifacts as { reviewHeadSha?: string } | undefined;
-    const headSha = options.headSha || artifacts?.reviewHeadSha;
+    // A review artifact can only identify the head it reviewed. It cannot
+    // establish which head is current when the monitor asks for a decision.
+    const headSha = options.headSha || currentWorktreeHead(options.stateDir);
     reviewResult = reviewResultAtHead(reviewResult, headSha);
 
     if (command === 'decide-ready') {

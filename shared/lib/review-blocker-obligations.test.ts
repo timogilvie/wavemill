@@ -206,19 +206,17 @@ describe('obligation ledger lifecycle (HOK-3547)', () => {
 });
 
 describe('review-gate-remediation-cli (HOK-3547)', () => {
-  it('decides code-failure for a count-only not_ready and records its obligation', async () => {
+  it('decides code-failure from the tool iteration at the supplied head', async () => {
     const dir = featureDir();
     await writeStageResult(dir, review('completed', {
       type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 2, blockerCount: 1,
+      reviewIterations: [{ source: 'tool', iteration: 2, recordedAt: '2026-12-01T15:29:00.000Z', headSha: HEAD, verdict: 'not_ready', findings: [JOURNEY_BLOCKER] }],
     }));
     const cli = join(REPO_ROOT, 'tools', 'review-gate-remediation-cli.ts');
-    const run = (command: string) => execFileSync(process.execPath, ['--import', 'tsx', cli, command, '--state-dir', dir], {
+    const run = (command: string) => execFileSync(process.execPath, ['--import', 'tsx', cli, command, '--state-dir', dir, '--head-sha', HEAD], {
       cwd: REPO_ROOT, encoding: 'utf-8',
     }).trim();
     assert.equal(run('decide'), 'code-failure');
-    const recorded = JSON.parse(run('record-obligations')) as Array<{ detailsMissing?: boolean }>;
-    assert.equal(recorded.length, 1);
-    assert.equal(recorded[0].detailsMissing, true);
   });
 
   it('batch ready decisions use the tool verdict and blockers at the supplied head', async () => {
@@ -258,6 +256,25 @@ describe('review-gate-remediation-cli (HOK-3547)', () => {
     assert.deepEqual(JSON.parse(output), [{
       taskId: 'HOK-3604', passes: true, hasFinalEvidence: true, infraFailure: false,
       fixableBlockers: false, verdict: 'not_ready',
+    }]);
+  });
+
+  it('does not classify copied blockers when the tool iteration belongs to another head', async () => {
+    const dir = featureDir();
+    await writeStageResult(dir, review('completed', {
+      type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 1, blockerCount: 1,
+      reviewHeadSha: HEAD,
+      reviewIterations: [{ source: 'tool', iteration: 1, recordedAt: '2026-12-01T15:29:00.000Z', headSha: HEAD, verdict: 'not_ready', findings: [JOURNEY_BLOCKER] }],
+    }));
+    const manifest = join(dir, 'manifest.json');
+    writeFileSync(manifest, JSON.stringify([{ taskId: 'HOK-3604', stateDir: dir, headSha: 'd'.repeat(40) }]));
+    const cli = join(REPO_ROOT, 'tools', 'review-gate-remediation-cli.ts');
+    const output = execFileSync(process.execPath, ['--import', 'tsx', cli, 'decide-ready', '--batch', manifest], {
+      cwd: REPO_ROOT, encoding: 'utf-8',
+    });
+    assert.deepEqual(JSON.parse(output), [{
+      taskId: 'HOK-3604', passes: false, hasFinalEvidence: false, infraFailure: true,
+      fixableBlockers: false, verdict: null,
     }]);
   });
 });
