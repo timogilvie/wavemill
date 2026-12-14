@@ -8,7 +8,7 @@ Task context is pre-seeded at: {{TASK_CONTEXT_PATH}}
 
 1. **Read the task packet**:
    - The controller persists and binds `{{FEATURE_DIR}}/task-packet.md` before approval. Read that file when present.
-   - If it is not yet present, continue research using `{{TASK_CONTEXT_PATH}}` and re-read the packet before finalizing the plan; the controller is still preparing it.
+   - If it is not yet present, continue research using `{{TASK_CONTEXT_PATH}}`, but do not write or finalize `plan.md`. Wait for the controller to prepare the packet, then read it before creating the plan.
    - Do not produce or rewrite the packet yourself; the controller is its sole producer.
 
 2. **Detect migrations** (if not already assigned):
