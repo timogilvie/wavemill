@@ -17,6 +17,12 @@ describe('one task-packet producer guard (HOK-3655)', () => {
     ]);
   });
 
+  it('checks command prompt locations as well as tools/prompts', () => {
+    assert.deepEqual(patternsOf('commands/plan.md', 'Run expand-issue.ts to produce the packet.\n'), [
+      'planner-task-packet-producer-instruction',
+    ]);
+  });
+
   it('allows the controller-owned packet directions and unrelated route-task mention', () => {
     assert.deepEqual(patternsOf('tools/prompts/planning-phase.md', 'Read the controller packet; route-task.ts is not used here.\n'), []);
     assert.deepEqual(patternsOf('tools/prompts/planning-phase.md', 'The controller is the sole packet producer.\n'), []);

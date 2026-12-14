@@ -49,8 +49,7 @@ Task context is pre-seeded at: {{TASK_CONTEXT_PATH}}
 
 You are ONLY allowed to:
 - Read files (for research)
-- Create/edit files in {{FEATURE_DIR}}/ (plan.md, task-packet files, markers)
-- Run router/expansion tools
+- Create or edit the plan in {{FEATURE_DIR}}/plan.md and phase markers in {{FEATURE_DIR}}/
 
 You are FORBIDDEN from:
 - Editing any source code files (shared/, src/, lib/, tools/, tests/, commands/)
@@ -75,12 +74,12 @@ Your ONLY remaining actions are:
 {{PLAN_MODE_GUIDANCE}}
 
 ### Success Criteria
-- [ ] Task packet is complete (materialized or expanded by the controller, not by you)
+- [ ] Read the task packet prepared by the controller when present
 - [ ] Migration detected and flagged (if applicable)
 - [ ] Codebase research completed
 - [ ] Implementation plan created at {{PLAN_PATH}}, with a `## Files to Modify` list
 - [ ] User has approved the plan
-- [ ] **NO source code files modified** (only plan.md, task-packet files, and markers)
+- [ ] **NO source code or task-packet files modified** (only plan.md and phase markers)
 
 ### Important Notes
 - Do NOT implement anything in this phase - only plan

@@ -19,7 +19,7 @@ export const ONE_TASK_PACKET_PRODUCER_GUARD: GuardSpec = {
     {
       name: 'planner-task-packet-producer-instruction',
       description: 'agent instruction to run packet expansion or write the post-expansion route artifact',
-      scopedPaths: ['tools/prompts/'],
+      scopedPaths: ['tools/prompts/', 'commands/', '.claude/', '.codex/', 'agents/', 'skills/'],
       find: (sourceText) => {
         const visible = sourceText.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ' '));
         const matches: { line: number; column: number; detail: string }[] = [];
