@@ -15,12 +15,13 @@ if (( runs > 1 )); then
   printf '%s\n' '{"prNumber":null}' > "$feature_dir/.journey-no-pr-recovery-audit-verified"
 fi
 head_sha="$(git rev-parse HEAD)"
+attempt_ref="$(jq -c '.attemptRef // {}' "$feature_dir/.review-result.json")"
 case "$runs" in
   1) category=review-tool-timeout ;;
   2) category=review-tool-error ;;
   *) category=review-infrastructure-timeout ;;
 esac
-artifacts="$(jq -cn --arg category "$category" --arg head "$head_sha" \
-  '{type:"review",exitCode:2,verdict:"error",iterations:1,blockerCount:0,warningCount:0,failureCategory:$category,reviewHeadSha:$head,reviewToolError:"simulated review infrastructure failure",codeReviewFindings:[]}')"
+artifacts="$(jq -cn --arg category "$category" --arg head "$head_sha" --argjson attempt "$attempt_ref" \
+  '{type:"review",exitCode:2,verdict:"error",iterations:1,blockerCount:0,warningCount:0,failureCategory:$category,reviewHeadSha:$head,reviewToolError:"simulated review infrastructure failure",codeReviewFindings:[],reviewIterations:[{source:"tool",iteration:1,recordedAt:(now|todate),headSha:$head,attemptRef:$attempt,verdict:"error",failureCategory:$category,reviewToolError:"simulated review infrastructure failure",findings:[]}]}')"
 run_tool stage-result-cli.ts update "$feature_dir" review --status completed \
   --notes "simulated review infrastructure failure: $category" --artifacts "$artifacts"
