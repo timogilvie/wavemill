@@ -94,7 +94,7 @@ log_warn() { :; }
 log_error() { :; }
 wavemill_run_tool() {
   local tool="$1"; shift
-  [[ "${tool##*/}" == "review-gate-remediation-cli.ts" ]] || return 127
+  [[ "${tool##*/}" == "review-gate-remediation-cli.ts" || "${tool##*/}" == "read-stage-failure-envelope.ts" ]] || return 127
   local cli="$tool"
   [[ -f "$cli" ]] || cli="$REAL_TOOLS_DIR/$tool"
   (cd "${REAL_TOOLS_DIR%/tools}" && command node --experimental-strip-types --no-warnings "$cli" "$@")
@@ -379,7 +379,7 @@ cat > "$FEATURE_DIR/.review-result.json" <<'EOF'
 {"stage":"review","status":"failed","agent":"native","model":"kimi-k2","artifacts":{"type":"review","failureCategory":"native-review-timeout","verdict":"error","reviewToolError":"Native review exceeded its wall-clock budget before producing a final JSON result.","effectiveNativeTimeoutMs":1200000,"nativeTimeoutMaxMs":1200000,"nativeTimeoutMultiplier":2}}
 EOF
 cat > "$FEATURE_DIR/.review-failure-envelope.json" <<'EOF'
-{"schemaVersion":"1.0","stage":"review","cause":"stage-timeout","stopReason":"wall_clock_limit","budgetExhausted":{"kind":"wall_clock","limit":300000,"used":300000,"progress":{"turnsCompleted":8,"toolCallsExecuted":12,"wallClockMs":300000,"mutationFailures":0,"providerWaitMs":0,"providerErrorRetries":0,"interruptedRequest":true}}}
+{"schemaVersion":"1.0","stage":"review","cause":"stage-timeout","stopReason":"wall_clock_limit","budgetExhausted":{"kind":"wall_clock","stopReason":"wall_clock_limit","limit":300000,"used":300000,"progress":{"turnsCompleted":8,"toolCallsExecuted":12,"wallClockMs":300000,"mutationFailures":0,"providerWaitMs":0,"providerErrorRetries":0,"interruptedRequest":true}}}
 EOF
 CONTRACT_AGENT="native-openrouter"
 CONTRACT_MODEL="kimi-k2"
