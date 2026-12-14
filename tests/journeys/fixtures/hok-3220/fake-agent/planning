@@ -5,6 +5,13 @@
 # skipped expansion: it wrote plan.md only — no task-packet*.md and no
 # expansion handshake artifact. Record whether the controller had already
 # materialised the local packet when the planner ran.
+# HOK-3655 replay: if the old planner prompt still contains its explicit
+# expand-issue command, reproduce the post-bind rewrite that invalidated
+# approval. The fixed prompt no longer contains that instruction.
+if [[ -n "${HOK3655_LEGACY_PLANNER_INSTRUCTION:-}" && "$*" == *"$HOK3655_LEGACY_PLANNER_INSTRUCTION"* ]]; then
+  printf '%s phase=planning issue=%s expansion-attempt=legacy-prompt\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+  printf '\n## Planner expansion replay overwrite\nThis is the rewritten packet.\n' >> "$FEATURE_DIR/task-packet.md"
+fi
 if [[ -f "$FEATURE_DIR/task-packet.md" ]]; then
   printf '%s phase=planning issue=%s local-packet=present\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
 else
