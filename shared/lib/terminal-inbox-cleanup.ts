@@ -474,7 +474,13 @@ function collectGitEvidence(repoDir: string, task: JsonRecord | undefined, branc
   }
 
   const localBranchExists = Boolean(branch && safeGit(deps, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], repoDir) !== undefined);
-  const localHeadSha = localBranchExists ? (safeGit(deps, ['rev-parse', '--verify', `${branch}^{commit}`], repoDir)?.trim() ?? '') : '';
+  // A detached task worktree can outlive its branch ref. Its HEAD still owns
+  // committed work, so use that identity when the local branch is absent.
+  const localHeadSha = localBranchExists
+    ? (safeGit(deps, ['rev-parse', '--verify', `${branch}^{commit}`], repoDir)?.trim() ?? '')
+    : worktreeExists
+      ? (safeGit(deps, ['-C', worktree, 'rev-parse', '--verify', 'HEAD^{commit}'], repoDir)?.trim() ?? '')
+      : '';
   const remoteHeadSha = branch ? (safeGit(deps, ['rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`], repoDir)?.trim() ?? '') : '';
   let remoteContainsHead = false;
   if (localHeadSha && remoteHeadSha) {
@@ -665,8 +671,7 @@ export function decideTerminalTask(
   const git = collectGitEvidence(repoDir, task, branch, worktree, effectiveBase, deps);
   if (classified) Object.assign(git, { worktreeIdentity: classified.worktreeIdentity, verifiedTopLevel: classified.verifiedTopLevel });
   const prHead = pr.headRefOid || pr.mergeCommitOid;
-  if (!git.localBranchExists) git.published = true;
-  else if (git.localHeadSha && prHead && git.localHeadSha === prHead) git.published = true;
+  if (git.localHeadSha && prHead && git.localHeadSha === prHead) git.published = true;
   else if (git.localHeadSha && prHead) {
     const localChange = computeChangeIdentity(repoDir, git.localHeadSha, `origin/${effectiveBase}`);
     const prChange = computeChangeIdentity(repoDir, prHead, `origin/${effectiveBase}`);
@@ -759,7 +764,7 @@ export function decideTerminalTask(
   if (pairEvidence !== 'none' && pr.state === 'CLOSED' && sibEvidence.state !== 'MERGED') { decision.refusalReason = 'closed_loser_sibling_not_merged'; return decision; }
   const dirt = partitionTerminalDirtyStatus(git.dirtyStatus);
   const hasForeignDirt = dirt.foreign.length > 0;
-  const uniqueWork = git.localBranchExists && git.published !== true;
+  const uniqueWork = Boolean(git.localHeadSha) && git.published !== true;
   decision.refusalReason = '';
   const hasOwnedEvidenceDirt = dirt.ownedUntrackedEvidence.length > 0 || dirt.ownedTrackedEvidence.length > 0;
   decision.status = uniqueWork || hasForeignDirt || hasOwnedEvidenceDirt || git.worktreeDirty === true ? 'would-archive-and-reap' : 'would-reap';

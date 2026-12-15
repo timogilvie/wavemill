@@ -461,7 +461,7 @@ function initializeRealCleanupRepo(root: string): { head: string; base: string }
   return { head, base };
 }
 
-it('HOK-3545 real classifier and decision archive tracked mill evidence', () => {
+it('HOK-3545 real classifier and decision archive tracked mill evidence', async () => {
   const root = mkdtempSync(join(tmpdir(), 'hok3545-real-cleanup-'));
   try {
     initializeRealCleanupRepo(root);
@@ -478,22 +478,28 @@ it('HOK-3545 real classifier and decision archive tracked mill evidence', () => 
       workflowOutcome: 'merged',
     };
     let classifyCalls = 0;
+    let cleanupCalls = 0;
     const deps: CleanupDeps = {
       ...defaultCleanupDeps,
       gh: () => JSON.stringify({ number: 1927, state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: localHead, headRefName: 'task/replay', baseRefName: 'auto/integration' }),
       classify(request, repoDir) { classifyCalls += 1; return defaultCleanupDeps.classify!(request, repoDir); },
-      cleanup() {}, now: () => '2026-12-15T00:00:00Z',
+      cleanup() { cleanupCalls += 1; }, now: () => '2026-12-15T00:00:00Z',
     };
-    const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, root, 'auto/integration', deps);
+    const statePath = join(root, '.wavemill', 'workflow-state.json');
+    mkdirSync(dirname(statePath), { recursive: true });
+    writeFileSync(statePath, JSON.stringify(fixtureState(inputs)));
+    const [decision] = await cleanupTerminalInbox({ repoDir: root, stateFile: statePath, issue: inputs.issue, execute: true, deps });
     assert.equal(classifyCalls, 1);
-    assert.equal(decision.git.dirtyStatus, ' M features/hok-3545/.review-result.json\n');
-    assert.equal(decision.status, 'would-archive-and-reap');
+    assert.match(decision.git.dirtyStatus, / M features\/hok-3545\/.review-result\.json\n/);
+    assert.equal(decision.status, 'executed');
+    assert.ok(decision.archive?.path, 'residue was archived before cleanup');
+    assert.equal(cleanupCalls, 1, 'the cleanup/reap executor ran without an operator touch');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-it('HOK-3605 real classifier and decision reap a solo aborted closed PR', () => {
+it('HOK-3605 real classifier and decision reap a solo aborted closed PR', async () => {
   const root = mkdtempSync(join(tmpdir(), 'hok3605-real-cleanup-'));
   try {
     const { head } = initializeRealCleanupRepo(root);
@@ -503,23 +509,28 @@ it('HOK-3605 real classifier and decision reap a solo aborted closed PR', () => 
       workflowOutcome: 'aborted',
     };
     let classifyCalls = 0;
+    let cleanupCalls = 0;
     const deps: CleanupDeps = {
       ...defaultCleanupDeps,
       gh: () => JSON.stringify({ number: 1962, state: 'CLOSED', mergedAt: null, headRefOid: head, headRefName: 'task/replay', baseRefName: 'auto/integration' }),
       classify(request, repoDir) { classifyCalls += 1; return defaultCleanupDeps.classify!(request, repoDir); },
-      cleanup() {}, now: () => '2026-12-15T00:00:00Z',
+      cleanup() { cleanupCalls += 1; }, now: () => '2026-12-15T00:00:00Z',
     };
-    const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, root, 'auto/integration', deps);
+    const statePath = join(root, '.wavemill', 'workflow-state.json');
+    mkdirSync(dirname(statePath), { recursive: true });
+    writeFileSync(statePath, JSON.stringify(fixtureState(inputs)));
+    const [decision] = await cleanupTerminalInbox({ repoDir: root, stateFile: statePath, issue: inputs.issue, execute: true, deps });
     assert.equal(classifyCalls, 1);
     assert.equal(decision.git.published, true);
-    assert.equal(decision.status, 'would-reap');
+    assert.equal(decision.status, 'executed');
+    assert.equal(cleanupCalls, 1, 'the cleanup/reap executor ran without an operator touch');
     assert.notEqual(decision.refusalReason, 'closed_loser_sibling_not_merged');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-it('HOK-3480 change identity compares a real pre-rebase local copy against the PR head', () => {
+it('HOK-3480 change identity compares a real pre-rebase local copy against the PR head', async () => {
   const root = mkdtempSync(join(tmpdir(), 'hok3480-change-identity-'));
   try {
     execFileSync('git', ['init', '-q', '-b', 'auto/integration', root]);
@@ -550,16 +561,45 @@ it('HOK-3480 change identity compares a real pre-rebase local copy against the P
       workflowOutcome: 'merged',
     };
     let classifyCalls = 0;
+    let cleanupCalls = 0;
     const deps: CleanupDeps = {
       ...defaultCleanupDeps,
       gh: () => JSON.stringify({ number: 1925, state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: prHead, headRefName: 'task/pr-head', baseRefName: 'auto/integration', mergeCommit: { oid: base } }),
       classify: (request, repoDir) => { classifyCalls += 1; return defaultCleanupDeps.classify!(request, repoDir); },
-      cleanup() {}, now: () => '2026-12-15T00:00:00Z',
+      cleanup() { cleanupCalls += 1; }, now: () => '2026-12-15T00:00:00Z',
     };
-    const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, root, 'auto/integration', deps);
+    const statePath = join(root, '.wavemill', 'workflow-state.json');
+    mkdirSync(dirname(statePath), { recursive: true });
+    writeFileSync(statePath, JSON.stringify(fixtureState(inputs)));
+    const [decision] = await cleanupTerminalInbox({ repoDir: root, stateFile: statePath, issue: inputs.issue, execute: true, deps });
     assert.equal(classifyCalls, 1);
     assert.equal(decision.git.published, true, 'same patch identity is published despite different commit SHAs');
-    assert.equal(decision.status, 'would-reap');
+    assert.equal(decision.status, 'executed');
+    assert.equal(cleanupCalls, 1, 'the cleanup/reap executor ran without an operator touch');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('detached task worktree HEAD is checked for unpublished committed work', () => {
+  const root = mkdtempSync(join(tmpdir(), 'detached-terminal-cleanup-'));
+  try {
+    const { head, base } = initializeRealCleanupRepo(root);
+    execFileSync('git', ['-C', root, 'checkout', '-q', '--detach', head]);
+    execFileSync('git', ['-C', root, 'branch', '-D', 'task/replay'], { stdio: 'ignore' });
+    const inputs: FixtureInputs = {
+      issue: 'HOK-4000', slug: 'hok-4000', branch: 'task/replay', worktree: root,
+      pr: { number: '4000', state: 'MERGED', mergedAt: '2026-12-15T00:00:00Z', headRefOid: base, baseRefName: 'auto/integration' },
+      workflowOutcome: 'merged',
+    };
+    const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, root, 'auto/integration', {
+      ...defaultCleanupDeps,
+      gh: () => JSON.stringify({ number: 4000, state: 'MERGED', mergedAt: '2026-12-15T00:00:00Z', headRefOid: base, headRefName: 'task/replay', baseRefName: 'auto/integration' }),
+    });
+    assert.equal(decision.git.localBranchExists, false);
+    assert.equal(decision.git.localHeadSha, head);
+    assert.equal(decision.git.published, false);
+    assert.equal(decision.status, 'would-archive-and-reap');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
