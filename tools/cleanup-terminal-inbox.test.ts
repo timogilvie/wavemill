@@ -199,6 +199,19 @@ test('PR-less aborted arm whose head is published reaps without abandon (HOK-308
   assert.ok(!decision.intendedActions.includes('archive-unpublished-head'));
 });
 
+test('PR-less aborted arm with a published head still archives dirty worktree residue', () => {
+  const root = mkdtempSync(join(tmpdir(), 'cleanup-pr-less-published-dirty-'));
+  try {
+    const task = { pr: '', worktree: root, status: 'aborted', phase: 'aborted', lifecycle: { workflowOutcome: 'aborted' } };
+    const decision = decideTerminalTask(state(task), 'HOK-3005', process.cwd(), 'auto/integration', deps({ git: prLessGit({ published: true, dirty: true }) }), false);
+  assert.equal(decision.status, 'would-archive-and-reap');
+  assert.ok(decision.intendedActions.includes('archive-residue'));
+  assert.ok(!decision.intendedActions.includes('archive-unpublished-head'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('PR-less error with pending remediation evidence is refused (HOK-3630)', () => {
   const root = mkdtempSync(join(tmpdir(), 'cleanup-remediation-pending-'));
   try {

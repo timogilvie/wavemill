@@ -832,14 +832,20 @@ export function decideTerminalTask(
  */
 function decidePrLessAbortedArm(decision: TerminalInboxDecision, git: GitEvidence): TerminalInboxDecision {
   const reapActions = ['archive-artifacts', 'release-pane', 'write-tombstone', 'remove-local-worktree', 'remove-local-branch', 'remove-active-task-row'];
-  if (!git.localBranchExists || git.commitsAhead === 0 || git.remoteContainsHead) {
+  const unpublishedHead = git.localBranchExists && git.commitsAhead !== 0 && !git.remoteContainsHead;
+  const hasDirtyWorktree = git.worktreeDirty === true;
+  if (!unpublishedHead && !hasDirtyWorktree) {
     decision.status = 'would-reap';
     decision.intendedActions = reapActions;
     decision.recommendedCommand = `wavemill cleanup ${decision.issue} --execute`;
     return decision;
   }
   decision.status = 'would-archive-and-reap';
-  decision.intendedActions = ['archive-residue', 'archive-unpublished-head', ...reapActions];
+  decision.intendedActions = [
+    ...(hasDirtyWorktree || unpublishedHead ? ['archive-residue'] : []),
+    ...(unpublishedHead ? ['archive-unpublished-head'] : []),
+    ...reapActions,
+  ];
   decision.recommendedCommand = `wavemill cleanup ${decision.issue} --execute`;
   return decision;
 }
