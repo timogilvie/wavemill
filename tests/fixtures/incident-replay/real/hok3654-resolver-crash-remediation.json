@@ -52,7 +52,7 @@
     "survivesRelaunches": 0
   },
   "convergence": {
-    "mustMerge": false,
+    "mustMerge": true,
     "maxTickCount": 5,
     "tickIntervalSeconds": 30
   },
@@ -62,7 +62,14 @@
     "retryBucket": "coding-launch-resolver",
     "stageFailureReadyCharges": 0,
     "operatorAction": null,
-    "classifiedAs": "retryable"
+    "classifiedAs": "retryable",
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "resolver_crash_misclassified",
+    "occurrenceCount": 1,
+    "lifecycleWhilePresent": "observed",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "not re-observed",
+    "recurrences": 0
   },
   "replayFaultDetails": {
     "stage": "coding",

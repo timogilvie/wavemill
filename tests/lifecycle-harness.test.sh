@@ -308,7 +308,6 @@ harness_extract_real_functions() {
   stage_failure_retry_key \
     phase_launch_gate \
     coding_launch_refusal_limit \
-    coding_launch_refusal_is_transient \
     log_coding_launch_refusal \
     coding_launch_refusal_hold \
     coding_launch_refusal_clear \
