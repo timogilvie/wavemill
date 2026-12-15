@@ -749,10 +749,16 @@ export function decideTerminalTask(
     return decision;
   }
   if (git.worktreeDirty === 'unknown') { decision.refusalReason = 'worktree_status_unreadable'; return decision; }
+  // An aborted outcome does not make an unknown lookup for a known PR safe to
+  // reap. A missing PR number is a separate, supported PR-less aborted path.
+  if (prNumber && pr.state === 'UNKNOWN') {
+    decision.refusalReason = 'pr_state_unverifiable';
+    return decision;
+  }
   if (!prNumber && outcome === 'aborted') {
     return decidePrLessAbortedArm(decision, git);
   }
-  if (!prNumber || pr.state === 'UNKNOWN') {
+  if (!prNumber) {
     decision.refusalReason = 'pr_state_unverifiable';
     return decision;
   }

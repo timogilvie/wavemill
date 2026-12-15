@@ -353,6 +353,21 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
     assert.ok(decision.intendedActions.includes('archive-residue'));
   });
 
+  it('refuses to reap an aborted task when its known PR lookup is unknown', () => {
+    const inputs: FixtureInputs = {
+      issue: 'HOK-3636', slug: 'hok-3636', branch: 'task/hok-3636', worktree: TEST_DIR,
+      pr: { number: '3636', state: 'UNKNOWN' },
+      workflowOutcome: 'aborted',
+    };
+    const decision = decideTerminalTask(
+      fixtureState(inputs), inputs.issue, TEST_DIR, 'auto/integration',
+      { deps: fixtureDeps(inputs) },
+    );
+
+    assert.equal(decision.status, 'refused');
+    assert.equal(decision.refusalReason, 'pr_state_unverifiable');
+  });
+
   it('executes the recommended dry-run command and reaps instead of refusing again', async () => {
     const root = mkdtempSync(join(tmpdir(), 'terminal-cleanup-roundtrip-'));
     try {
