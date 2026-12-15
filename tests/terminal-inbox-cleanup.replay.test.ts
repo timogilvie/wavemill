@@ -106,6 +106,7 @@ function fixtureState(f: FixtureInputs): WorkflowState {
 
 function fixtureDeps(f: FixtureInputs): CleanupDeps {
   return {
+    taskWorktreeStatus: () => 'registered',
     git(args) {
       // Walk the subcommand matrix the TS decider calls.
       if (args.includes('status')) {
@@ -501,6 +502,7 @@ it('HOK-3545 real classifier and decision archive tracked mill evidence', async 
     let cleanupCalls = 0;
     const deps: CleanupDeps = {
       ...defaultCleanupDeps,
+      taskWorktreeStatus: () => 'registered',
       gh: () => JSON.stringify({ number: 1927, state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: localHead, headRefName: 'task/replay', baseRefName: 'auto/integration' }),
       classify(request, repoDir) { classifyCalls += 1; return defaultCleanupDeps.classify!(request, repoDir); },
       cleanup() { cleanupCalls += 1; }, now: () => '2026-12-15T00:00:00Z',
@@ -532,6 +534,7 @@ it('HOK-3605 real classifier and decision reap a solo aborted closed PR', async 
     let cleanupCalls = 0;
     const deps: CleanupDeps = {
       ...defaultCleanupDeps,
+      taskWorktreeStatus: () => 'registered',
       gh: () => JSON.stringify({ number: 1962, state: 'CLOSED', mergedAt: null, headRefOid: head, headRefName: 'task/replay', baseRefName: 'auto/integration' }),
       classify(request, repoDir) { classifyCalls += 1; return defaultCleanupDeps.classify!(request, repoDir); },
       cleanup() { cleanupCalls += 1; }, now: () => '2026-12-15T00:00:00Z',
@@ -584,6 +587,7 @@ it('HOK-3480 change identity compares a real pre-rebase local copy against the P
     let cleanupCalls = 0;
     const deps: CleanupDeps = {
       ...defaultCleanupDeps,
+      taskWorktreeStatus: () => 'registered',
       gh: () => JSON.stringify({ number: 1925, state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: prHead, headRefName: 'task/pr-head', baseRefName: 'auto/integration', mergeCommit: { oid: base } }),
       classify: (request, repoDir) => { classifyCalls += 1; return defaultCleanupDeps.classify!(request, repoDir); },
       cleanup() { cleanupCalls += 1; }, now: () => '2026-12-15T00:00:00Z',
@@ -614,6 +618,7 @@ it('detached task worktree HEAD is checked for unpublished committed work', () =
     };
     const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, root, 'auto/integration', {
       ...defaultCleanupDeps,
+      taskWorktreeStatus: () => 'registered',
       gh: () => JSON.stringify({ number: 4000, state: 'MERGED', mergedAt: '2026-12-15T00:00:00Z', headRefOid: base, headRefName: 'task/replay', baseRefName: 'auto/integration' }),
     });
     assert.equal(decision.git.localBranchExists, false);

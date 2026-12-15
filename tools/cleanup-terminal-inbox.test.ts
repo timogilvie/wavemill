@@ -26,6 +26,7 @@ function closedPr(number: string, head = 'local-head') {
 function deps(overrides: Partial<CleanupDeps> & { prs?: Record<string, string>; cherry?: string; cleanupCalls?: string[] } = {}): CleanupDeps {
   const prs = overrides.prs ?? {};
   return {
+    taskWorktreeStatus: overrides.taskWorktreeStatus ?? (() => 'registered'),
     now: overrides.now ?? (() => '2026-09-14T12:00:00.000Z'),
     classify: overrides.classify,
     gh: overrides.gh ?? ((args) => {
