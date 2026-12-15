@@ -97,22 +97,6 @@ export function taskWorktreePathStatus(
   return { status: 'registered' };
 }
 
-/** Run git against a task worktree only after the resolver confirms ownership. */
-export function taskWorktreeGit(
-  repoDir: string,
-  path: string,
-  args: string[],
-  run: (args: string[], cwd: string) => string | undefined,
-  registered = taskWorktreePathStatus(repoDir, path).status === 'registered',
-): string | undefined {
-  if (!registered) return undefined;
-  try {
-    return run(['-C', path, ...args], repoDir);
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * Resolve `issue`'s worktree from workflow state (or a pre-read `state`).
  * A settled row resolves like any other; callers decide what a settled run

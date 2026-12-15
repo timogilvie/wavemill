@@ -9,7 +9,7 @@ import { archiveTaskResidue, type ArchiveTaskResidueResult } from './task-residu
 import { filterWorktreeDirtyStatus } from './worktree-dirty-status.ts';
 import { computeChangeIdentity } from './change-identity.ts';
 import { settledOutcome } from './task-settlement.ts';
-import { taskWorktreeGit, taskWorktreePathStatus } from './task-worktree-resolver.ts';
+import { taskWorktreePathStatus } from './task-worktree-resolver.ts';
 import { partitionTerminalDirtyStatus } from './mill-owned-paths.ts';
 import { archiveTaskEvidence, evidenceReleaseList } from './task-evidence-archive.ts';
 import { resolveTaskArtifact } from './task-artifact-lookup.ts';
@@ -451,6 +451,21 @@ function safeGit(deps: CleanupDeps, args: string[], cwd: string): string | undef
   }
 }
 
+function registeredWorktreeGit(
+  repoDir: string,
+  worktree: string,
+  args: string[],
+  deps: CleanupDeps,
+): string | undefined {
+  const resolvedStatus = taskWorktreePathStatus(repoDir, worktree).status;
+  const registered = deps.taskWorktreeStatus
+    ? deps.taskWorktreeStatus(repoDir, worktree) === 'registered'
+    : resolvedStatus === 'registered';
+  if (!registered) return undefined;
+  // allow-settled-attempt: registered task worktree was checked immediately above
+  return safeGit(deps, ['-C', worktree, ...args], repoDir);
+}
+
 function collectGitEvidence(repoDir: string, task: JsonRecord | undefined, branch: string, worktree: string, baseBranch: string, deps: CleanupDeps, checkWorktreeStatus = true): GitEvidence {
   const worktreeExists = Boolean(worktree && existsSync(worktree));
   const worktreeRegistered = worktreeExists && (deps.taskWorktreeStatus
@@ -459,9 +474,8 @@ function collectGitEvidence(repoDir: string, task: JsonRecord | undefined, branc
   let dirtyStatus = '';
   let worktreeDirty: boolean | 'unknown' = false;
   if (worktreeExists && checkWorktreeStatus) {
-    const status = taskWorktreeGit(
-      repoDir, worktree, ['status', '--porcelain', '--untracked-files=all'],
-      (args, cwd) => safeGit(deps, args, cwd), worktreeRegistered,
+    const status = registeredWorktreeGit(
+      repoDir, worktree, ['status', '--porcelain', '--untracked-files=all'], deps,
     );
     if (status === undefined) {
       worktreeDirty = 'unknown';
@@ -488,9 +502,8 @@ function collectGitEvidence(repoDir: string, task: JsonRecord | undefined, branc
   const localHeadSha = localBranchExists
     ? (safeGit(deps, ['rev-parse', '--verify', `${branch}^{commit}`], repoDir)?.trim() ?? '')
     : worktreeRegistered
-      ? (taskWorktreeGit(
-        repoDir, worktree, ['rev-parse', '--verify', 'HEAD^{commit}'],
-        (args, cwd) => safeGit(deps, args, cwd), worktreeRegistered,
+      ? (registeredWorktreeGit(
+        repoDir, worktree, ['rev-parse', '--verify', 'HEAD^{commit}'], deps,
       )?.trim() ?? '')
       : '';
   const remoteHeadSha = branch ? (safeGit(deps, ['rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`], repoDir)?.trim() ?? '') : '';
