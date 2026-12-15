@@ -1246,9 +1246,13 @@ cleanup_decision_mark_spent() {
     || log_warn "  $2 could not retire its spent cleanup verdict"
 }
 
+terminal_inbox_cleanup_active() {
+  [[ "${completion_reason:-}" == "operator terminal inbox cleanup" ]]
+}
+
 cleanup_episode_should_attempt() {
   local issue="$1" slug="$2" reason="${3:-}" pr="${4:-}" candidate_json stored_json disposition fingerprint stored_fingerprint next_retry_at next_retry_epoch now_epoch wt_dir
-  [[ "${WAVEMILL_TERMINAL_INBOX_CLEANUP:-0}" == "1" ]] && { printf 'attempt\n'; return 0; }
+  terminal_inbox_cleanup_active && { printf 'attempt\n'; return 0; }
   [[ -n "${STATE_FILE:-}" && -f "$STATE_FILE" ]] || { printf 'attempt\n'; return 0; }
   wt_dir="$(jq -r --arg issue "$issue" '.tasks[$issue].worktree // empty' "$STATE_FILE" 2>/dev/null || true)"
   [[ -n "$wt_dir" ]] || wt_dir="${WORKTREE_ROOT:-}/${slug}"
@@ -2173,7 +2177,7 @@ safe_remove_task_worktree_and_branch() {
                 patch_cherry_status="unique_or_unverifiable"
               fi
             elif [[ "$pr_state_evidence" == "CLOSED" && -z "$pr_merged_at" ]]; then
-              if [[ "${WAVEMILL_TERMINAL_INBOX_CLEANUP:-0}" == "1" ]]; then
+              if terminal_inbox_cleanup_active; then
                 classification="safe_abandoned_closed_loser"
                 cleanup_authority="terminal release decision authorized the closed task after evidence archive"
               elif [[ "$abandon_issue" == "$issue" ]] \
@@ -2271,8 +2275,8 @@ safe_remove_task_worktree_and_branch() {
       esac
     fi
 
-    if [[ "${WAVEMILL_TERMINAL_INBOX_CLEANUP:-0}" == "1" \
-      && "$pr_state_evidence" == "MERGED" \
+    if terminal_inbox_cleanup_active \
+      && [[ "$pr_state_evidence" == "MERGED" \
       && "$classification" == "retain_unpublished" \
       && "$verification_reason" == "unique_local_patch" ]]; then
       local archive_ref="refs/archive/wavemill/${issue}-${local_head_sha:0:8}"
@@ -2691,7 +2695,7 @@ cleanup_completed_task() {
   # decision. The monitor runs it as a tracked async job (HOK-3206) and
   # consumes its condition-keyed verdict; this call site is a thin executor.
   # Pane liveness is NOT an input: lifecycle decides release for terminal tasks.
-  if [[ -n "${WAVEMILL_TERMINAL_INBOX_CLEANUP:-}" ]]; then
+  if terminal_inbox_cleanup_active; then
     # Standalone `wavemill cleanup <issue> --execute` entry: the TS decider
     # already ran in the CLI and decided to execute, so bypass the async job.
     cleanup_decision_action="reap"

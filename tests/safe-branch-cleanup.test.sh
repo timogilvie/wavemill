@@ -159,7 +159,8 @@ run_helper() {
     LOG_OUTPUT=""
     WARN_OUTPUT=""
     [[ -n "$GATE" ]] && export WAVEMILL_PR_AWARE_CLEANUP="$GATE"
-    [[ "${TERMINAL_INBOX_CLEANUP:-0}" == "1" ]] && export WAVEMILL_TERMINAL_INBOX_CLEANUP=1
+    completion_reason=""
+    [[ "${TERMINAL_INBOX_CLEANUP:-0}" == "1" ]] && completion_reason="operator terminal inbox cleanup"
     log() { LOG_OUTPUT+="$*\n"; }
     log_warn() { WARN_OUTPUT+="$*\n"; }
     _with_timeout() { shift; "$@"; }

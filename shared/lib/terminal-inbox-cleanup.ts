@@ -314,7 +314,6 @@ export const defaultCleanupDeps: CleanupDeps = {
       BASE_BRANCH: context.baseBranch,
       WORKTREE_ROOT: dirname(decision.worktree || context.repoDir),
       WAVEMILL_CLEANUP_ABANDON_ISSUE: abandon ? decision.issue : '',
-      WAVEMILL_TERMINAL_INBOX_CLEANUP: '1',
     };
     execFileSync('bash', ['-lc', script], { cwd: context.repoDir, env, stdio: 'inherit' });
   },
@@ -774,6 +773,7 @@ export function decideTerminalTask(
     return decision;
   }
   if (git.worktreeDirty === 'unknown') { decision.refusalReason = 'worktree_status_unreadable'; return decision; }
+  if (git.localBranchExists && !git.localHeadSha) { decision.refusalReason = 'worktree_status_unreadable'; return decision; }
   // An aborted outcome does not make an unknown lookup for a known PR safe to
   // reap. A missing PR number is a separate, supported PR-less aborted path.
   if (prNumber && pr.state === 'UNKNOWN') {
