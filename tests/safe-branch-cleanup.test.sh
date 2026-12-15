@@ -1340,7 +1340,7 @@ case_terminal_merged_unique_commit_archived_to_ref() {
       baseRefName: "auto/integration", mergeCommit: {oid: $mergeSha}}' > "$fixture"
 
   out="$(TERMINAL_INBOX_CLEANUP=1 run_helper "$repo" "$wt" "$branch" "auto/integration" "test" "HOK-3636" "4242" "$fixture")"
-  archive_ref="refs/archive/wavemill/HOK-3636"
+  archive_ref="refs/archive/wavemill/HOK-3636-${local_head:0:8}"
   assert_contains "$out" "rc=0" "terminal merged unique archive-ref return"
   assert_contains "$out" "outcome=safe_terminal_pr_head" "terminal merged unique archive-ref outcome"
   [[ "$(git --git-dir "$origin" rev-parse --verify "$archive_ref")" == "$local_head" ]] \

@@ -2275,7 +2275,7 @@ safe_remove_task_worktree_and_branch() {
       && "$pr_state_evidence" == "MERGED" \
       && "$classification" == "retain_unpublished" \
       && "$verification_reason" == "unique_local_patch" ]]; then
-      local archive_ref="refs/archive/wavemill/${issue}"
+      local archive_ref="refs/archive/wavemill/${issue}-${local_head_sha:0:8}"
       local archive_push_rc=0
       if [[ "${WAVEMILL_CLASSIFY_ONLY:-0}" == "1" ]]; then
         classification="safe_terminal_pr_head"
