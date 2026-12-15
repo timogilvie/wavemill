@@ -1,0 +1,74 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "resolver_crash_remediation",
+  "incidents": [
+    "hok3654a1234567890b1234567890c1234567890d1234567890e1234567890fff"
+  ],
+  "initialState": {
+    "task": {
+      "issue": "HOK-FIXTURE-3654",
+      "slug": "incident-hok3654-resolver-crash-remediation",
+      "phase": "ready",
+      "status": "working"
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "resolver_crash_misclassified",
+    "severity": "high",
+    "confidence": "high",
+    "summary": "HOK-FIXTURE-3654 Ready remediation was permanently parked at needs-user because a crashed model resolver (exit=1, empty stderr) produced reason=unknown-model (deterministic) instead of reason=,certification=resolver-failed (transient).",
+    "operatorAction": "No operator action required after HOK-3654: the fix routes resolver crashes to coding-launch-resolver (retryable) and launch_remediation_agent returns rc=4 to hold the slot for the next tick without writing a failed stage result.",
+    "metadata": {
+      "stage": "coding",
+      "resolverExitCode": 1,
+      "resolverStderr": "",
+      "launchRefusalReason": "",
+      "launchRefusalCertification": "resolver-failed",
+      "preFixBucket": "unknown-model",
+      "postFixBucket": "coding-launch-resolver"
+    }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "launch_refusal",
+          "source": "monitor_log",
+          "timestamp": "2026-12-15T10:00:00.000Z",
+          "redactedData": "[agent-resolution] model=gpt-6-luna phase=coding provider=unknown reason= certification=resolver-failed certify=unavailable exit=1 signal=none",
+          "key": "launch-refusal:HOK-FIXTURE-3654:resolver-crashed"
+        }
+      ]
+    }
+  ],
+  "trailingAbsentCycles": 2,
+  "failure": {
+    "stage": "coding",
+    "failureKind": null,
+    "detail": "model resolver exited 1 with empty stderr; misclassified as unknown-model before HOK-3654",
+    "survivesRelaunches": 0
+  },
+  "convergence": {
+    "mustMerge": false,
+    "maxTickCount": 5,
+    "tickIntervalSeconds": 30
+  },
+  "journey": null,
+  "journeyNullReason": "The golden journey is tests/journeys/remediation-resolver-crash-retries.journey.sh (requires the full journey harness). This fixture covers detector-level classification evidence.",
+  "expected": {
+    "retryBucket": "coding-launch-resolver",
+    "stageFailureReadyCharges": 0,
+    "operatorAction": null,
+    "classifiedAs": "retryable"
+  },
+  "replayFaultDetails": {
+    "stage": "coding",
+    "launchRefusal": {
+      "reason": "",
+      "certification": "resolver-failed"
+    }
+  }
+}

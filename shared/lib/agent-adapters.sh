@@ -100,6 +100,57 @@ AGENT_RESOLVE_LAST_REASON=""
 AGENT_RESOLVE_LAST_CERTIFICATION=""
 AGENT_RESOLVE_LAST_CERTIFY=""
 
+# HOK-3654: build the diagnostic line emitted when the resolver exits non-zero
+# with empty stderr. The reason field is intentionally empty — a crashed
+# resolver cannot say why the model is unlaunchable. The certification is
+# resolver-failed so failure_policy_decide routes it to coding-launch-resolver
+# (transient retry) rather than coding-launch-refused (reroute / needs-user).
+# Signals above 128 are decoded from rc (rc = 128 + signum, signum 1-15).
+# Args: $1 = model, $2 = phase, $3 = exit code
+_agent_resolve_failed_diagnostic() {
+  local model="$1" phase="$2" rc="$3"
+  local signal="none"
+  if (( rc > 128 )); then
+    local signum=$(( rc - 128 ))
+    local -a sig_names=("" HUP INT QUIT ILL TRAP ABRT BUS FPE KILL USR1 SEGV USR2 PIPE ALRM TERM)
+    if (( signum >= 1 && signum < ${#sig_names[@]} )); then
+      signal="${sig_names[$signum]}"
+    else
+      signal="SIG$signum"
+    fi
+  fi
+  printf '[agent-resolution] model=%s phase=%s provider=unknown reason= certification=resolver-failed certify="unavailable" exit=%s signal=%s\n' \
+    "$model" "$phase" "$rc" "$signal"
+}
+
+# HOK-3654: parse the typed fields from a single agent-resolution diagnostic
+# line and populate AGENT_REFUSAL_LAST_{REASON,CERTIFICATION,CERTIFY,PROVIDER}.
+# This is the shared extraction site; callers (launch_remediation_agent) use
+# this instead of a private `reason=` regex so the guard has exactly one site.
+# Args: $1 = diagnostic line
+agent_parse_refusal_line() {
+  local line="${1:-}"
+  local certify_re='certify="([^"]*)"'
+  AGENT_REFUSAL_LAST_REASON=""
+  AGENT_REFUSAL_LAST_CERTIFICATION=""
+  AGENT_REFUSAL_LAST_CERTIFY=""
+  AGENT_REFUSAL_LAST_PROVIDER=""
+  if [[ "$line" =~ (^|[[:space:]])reason=([^[:space:]]*) ]]; then
+    AGENT_REFUSAL_LAST_REASON="${BASH_REMATCH[2]}"
+  fi
+  if [[ "$line" =~ (^|[[:space:]])certification=([^[:space:]]+) ]]; then
+    AGENT_REFUSAL_LAST_CERTIFICATION="${BASH_REMATCH[2]}"
+  fi
+  if [[ "$line" =~ $certify_re ]]; then
+    AGENT_REFUSAL_LAST_CERTIFY="${BASH_REMATCH[1]}"
+  fi
+  [[ "$AGENT_REFUSAL_LAST_CERTIFY" == "unavailable" ]] && AGENT_REFUSAL_LAST_CERTIFY=""
+  if [[ "$line" =~ (^|[[:space:]])provider=([^[:space:]]+) ]]; then
+    AGENT_REFUSAL_LAST_PROVIDER="${BASH_REMATCH[2]}"
+  fi
+  return 0
+}
+
 # Populate the AGENT_RESOLVE_LAST_{REASON,CERTIFICATION,CERTIFY} fields.
 # Prefers the resolver's structured JSON; falls back to the stable key=value
 # diagnostic format for shell-side failures (missing tsx, mktemp, ...).
@@ -187,7 +238,7 @@ agent_resolve_from_model() {
   rm -f "$stderr_file"
 
   if [[ "$rc" -ne 0 ]]; then
-    AGENT_RESOLVE_LAST_DIAGNOSTIC="${diagnostic:-[agent-resolution] model=$model phase=$phase provider=unknown reason=unknown-model certification=resolver-failed certify=\"unavailable\"}"
+    AGENT_RESOLVE_LAST_DIAGNOSTIC="${diagnostic:-$(_agent_resolve_failed_diagnostic "$model" "$phase" "$rc")}"
     [[ -n "$diagnostic" ]] || echo "$AGENT_RESOLVE_LAST_DIAGNOSTIC" >&2
     [[ -n "$diagnostic" ]] && echo "$diagnostic" >&2
     _agent_resolve_capture_refusal "$json_output" "$AGENT_RESOLVE_LAST_DIAGNOSTIC"
@@ -196,7 +247,7 @@ agent_resolve_from_model() {
 
   if [[ -z "$json_output" ]] || ! agent="$(printf '%s' "$json_output" | jq -er '.agent')" 2>/dev/null; then
     diagnostic="$(printf '%s' "$json_output" | jq -r '.diagnostic // empty' 2>/dev/null || true)"
-    AGENT_RESOLVE_LAST_DIAGNOSTIC="${diagnostic:-[agent-resolution] model=$model phase=$phase provider=unknown reason=unknown-model certification=malformed-json certify=\"unavailable\"}"
+    AGENT_RESOLVE_LAST_DIAGNOSTIC="${diagnostic:-[agent-resolution] model=$model phase=$phase provider=unknown reason= certification=malformed-json certify=\"unavailable\"}"
     echo "$AGENT_RESOLVE_LAST_DIAGNOSTIC" >&2
     _agent_resolve_capture_refusal "" "$AGENT_RESOLVE_LAST_DIAGNOSTIC"
     return 1
@@ -254,14 +305,14 @@ agent_resolve_models_for_roles() {
   rm -f "$stderr_file"
 
   if [[ -z "$json_output" ]] || ! printf '%s' "$json_output" | jq -e '.results | type == "object"' >/dev/null 2>&1; then
-    AGENT_RESOLVE_LAST_DIAGNOSTIC="${diagnostic:-[agent-resolution] model=batch phase=mixed provider=unknown reason=unknown-model certification=malformed-json certify=\"unavailable\"}"
+    AGENT_RESOLVE_LAST_DIAGNOSTIC="${diagnostic:-[agent-resolution] model=batch phase=mixed provider=unknown reason= certification=malformed-json certify=\"unavailable\"}"
     echo "$AGENT_RESOLVE_LAST_DIAGNOSTIC" >&2
     return 1
   fi
 
   AGENT_RESOLVE_LAST_BATCH_JSON="$json_output"
   if [[ "$rc" -ne 0 ]]; then
-    AGENT_RESOLVE_LAST_DIAGNOSTIC="${diagnostic:-[agent-resolution] model=batch phase=mixed provider=unknown reason=unknown-model certification=resolver-failed certify=\"unavailable\"}"
+    AGENT_RESOLVE_LAST_DIAGNOSTIC="${diagnostic:-$(_agent_resolve_failed_diagnostic "batch" "mixed" "$rc")}"
     [[ -n "$diagnostic" ]] || echo "$AGENT_RESOLVE_LAST_DIAGNOSTIC" >&2
     [[ -n "$diagnostic" ]] && echo "$diagnostic" >&2
     return 1

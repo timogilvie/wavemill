@@ -682,3 +682,17 @@ test('HOK-3493: an eval job refused for an oversize change classifies terminal, 
     'retryable',
   );
 });
+
+// --- HOK-3654: incident replay fixture ---
+// REPLAY_FAULT_DETAILS: {"stage":"coding","launchRefusal":{"reason":"","certification":"resolver-failed"}}
+// A crashed model resolver exits non-zero with empty stderr, leaving reason=""
+// and certification="resolver-failed". Before HOK-3654 this produced an
+// unknown-model (deterministic) class; after the fix it must produce
+// coding-launch-resolver (retryable).
+test('HOK-3654: crashed resolver (empty reason, resolver-failed cert) is retryable via coding-launch-resolver', () => {
+  const result = classifyFailure({ stage: 'coding', launchRefusal: { reason: '', certification: 'resolver-failed' } });
+  assert.equal(result.retryBucket, 'coding-launch-resolver');
+  assert.equal(result.class, 'retryable');
+  // Deterministic class must NOT fire for a pure resolver crash.
+  assert.notEqual(result.failureKind, 'unknown-model');
+});

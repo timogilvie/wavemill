@@ -131,6 +131,27 @@ export const READY_FAILURE_POLICY_GUARD: GuardSpec = {
       return findings;
     },
   }, {
+    name: 'private-refusal-reason-regex',
+    description: 'a private `reason=` regex applied to a refusal line; use agent_parse_refusal_line instead (the single extraction site in agent-adapters.sh)',
+    paths: ['shared/lib/wavemill-monitor.sh'],
+    find(source) {
+      const lines = source.split('\n');
+      const findings: StructuralMatch[] = [];
+      // A line that (a) captures from a REFUSAL or LAUNCH_REFUSAL variable and
+      // (b) uses a regex that names the `reason=` field — but is NOT itself in a
+      // comment — is a private extraction site.
+      const captureRe = /REFUSAL|refusal_line/i;
+      const reasonFieldRe = /reason=/;
+      const matcherRe = /=~|grep|sed/;
+      for (let i = 0; i < lines.length; i += 1) {
+        if (isCommentLineEither(lines[i])) continue;
+        if (captureRe.test(lines[i]) && reasonFieldRe.test(lines[i]) && matcherRe.test(lines[i])) {
+          findings.push({ line: i + 1, detail: 'private reason= extraction from refusal variable' });
+        }
+      }
+      return findings;
+    },
+  }, {
     name: 'conflict-park-outside-ready-launcher',
     description: 'a conflict park outside launch_ready_phase; a passed Ready verdict is invalidated by live PR state only through readyVerdictInvalidation / invalidate_ready_verdict, and conflict repair runs only in launch_ready_phase CONFLICTED',
     paths: [
@@ -173,6 +194,12 @@ export const READY_FAILURE_POLICY_GUARD: GuardSpec = {
       description: 'Ready drift and divergence must come from typed outcomes, not free-text matching',
       lang: 'sh',
       re: /^(?=.*(?:grep\s+-E|\[\[.*=~))(?=.*(?:detail|reason))(?=.*(?:non-fast-forward|diverg|dirty|rejected)).*$/i,
+    },
+    {
+      name: 'shell-refusal-certification-list',
+      description: 'a private shell list enumerating refusal certifications or reasons; use TRANSIENT_LAUNCH_REFUSAL_CERTIFICATIONS / isDeterministicLaunchRefusal via failure_policy_decide instead',
+      lang: 'sh',
+      re: /(?:transient|deterministic)_(?:certifications?|reasons?)=["' ]/,
     },
     {
       name: 'legacy-failed-ready-recheck-bucket',
