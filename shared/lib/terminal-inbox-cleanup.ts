@@ -804,7 +804,7 @@ export function decideTerminalTask(
     return decision;
   }
   const settled = settledOutcome(task);
-  const terminalOutcome = pr.state === 'MERGED' || settled === 'aborted' || (pr.state === 'CLOSED' && !pr.mergedAt);
+  const terminalOutcome = pr.state === 'MERGED' || settled === 'aborted';
   if (!terminalOutcome) { decision.refusalReason = 'pr_state_unverifiable'; return decision; }
   if (pairEvidence !== 'none' && pr.state === 'CLOSED' && sibEvidence.state !== 'MERGED') { decision.refusalReason = 'closed_loser_sibling_not_merged'; return decision; }
   const otherOwner = otherRowOwningResources(state, issue, prNumber, worktree, branch);
