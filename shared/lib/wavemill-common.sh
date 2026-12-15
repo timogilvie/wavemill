@@ -402,7 +402,7 @@ settle_stage_exit() {
         branch="$6" base_branch="$7" stage="$8" kind="$9" \
         stage_outcome="${10}" agent_adapter="${11}"
   local out rc=0
-  SETTLE_OUTCOME="" SETTLE_REASON="" SETTLE_SHA="" SETTLE_ARCHIVE=""
+  SETTLE_OUTCOME="" SETTLE_REASON="" SETTLE_SHA="" SETTLE_ARCHIVE="" SETTLE_LEFTOVER_PATHS="[]"
   out=$(wavemill_run_tool "settle-stage-exit.ts" \
     --worktree="$wt_dir" --state-dir="$state_dir" --repo-dir="$repo_dir" \
     --issue="$issue" --slug="$slug" --branch="$branch" \
@@ -415,11 +415,30 @@ settle_stage_exit() {
     SETTLE_REASON=$(printf '%s' "$out" | jq -r '.detail // empty' 2>/dev/null || true)
     SETTLE_SHA=$(printf '%s' "$out" | jq -r '.publishableSha // empty' 2>/dev/null || true)
     SETTLE_ARCHIVE=$(printf '%s' "$out" | jq -r '.archivePath // empty' 2>/dev/null || true)
+    SETTLE_LEFTOVER_PATHS=$(printf '%s' "$out" | jq -c '.leftoverPaths // []' 2>/dev/null || printf '[]')
   fi
   if (( rc != 0 )) && [[ -z "$SETTLE_OUTCOME" ]]; then
     SETTLE_OUTCOME="failed"
     SETTLE_REASON="settle-stage-exit exited $rc with no JSON output"
   fi
+  return $rc
+}
+
+# HOK-3633: force-archive wrapper — bypasses the retry-bucket check and archives
+# leftovers immediately. Called when _coding_leftover_relaunch cannot launch.
+# Same positional args as settle_stage_exit (11 args).
+settle_stage_exit_force_archive() {
+  local wt_dir="$1" state_dir="$2" repo_dir="$3" issue="$4" slug="$5" \
+        branch="$6" base_branch="$7" stage="$8" kind="$9" \
+        stage_outcome="${10}" agent_adapter="${11}"
+  local out rc=0
+  out=$(wavemill_run_tool "settle-stage-exit.ts" \
+    --worktree="$wt_dir" --state-dir="$state_dir" --repo-dir="$repo_dir" \
+    --issue="$issue" --slug="$slug" --branch="$branch" \
+    --base-branch="$base_branch" --stage="$stage" --kind="$kind" \
+    --stage-outcome="$stage_outcome" --agent-adapter="$agent_adapter" \
+    --force-archive-leftovers \
+    2>/dev/null) || rc=$?
   return $rc
 }
 
@@ -8802,26 +8821,8 @@ blocked_completion_artifact_path() {
   printf '%s\n' "$feature_dir/.coding-blocked-completion.json"
 }
 
-coding_uncommitted_output_artifact_path() {
-  local feature_dir="$1"
-  printf '%s\n' "$feature_dir/.coding-uncommitted-output.json"
-}
-
-# Append-only log of resolved operator-handoff episodes (HOK-2894). Each line
-# preserves a .coding-uncommitted-output.json snapshot after the guard
-# clears, so eval-time manual-edit attribution can still see the interval
-# during which an operator committed the agent's uncommitted output.
-coding_uncommitted_output_resolved_log_path() {
-  local feature_dir="$1"
-  printf '%s\n' "$feature_dir/.coding-uncommitted-output.resolved.jsonl"
-}
-
 blocked_completion_default_summary() {
   printf 'coding done; verification blocked\n'
-}
-
-coding_uncommitted_output_default_summary() {
-  printf 'coding completed marker detected, but review cannot start until the coding output is committed\n'
 }
 
 sanitize_blocked_completion_text() {
@@ -8861,39 +8862,6 @@ read_blocked_completion() {
   fi
 
   printf '%s%s%s%s%s\n' "$summary_raw" "$separator" "$reason_raw" "$separator" "$mtime"
-}
-
-read_coding_uncommitted_output() {
-  local feature_dir="$1"
-  local artifact mtime summary reason action summary_raw reason_raw action_raw
-  local separator=$'\001'
-
-  artifact="$(coding_uncommitted_output_artifact_path "$feature_dir")"
-  [[ -f "$artifact" ]] || return 0
-
-  mtime="$(portable_file_mtime_epoch "$artifact" 2>/dev/null || echo "")"
-  summary="$(coding_uncommitted_output_default_summary)"
-  summary="$(sanitize_blocked_completion_text "$summary")"
-  reason=""
-  action="Commit the coding output, then retry review."
-
-  if [[ ! -s "$artifact" ]] || ! command -v jq >/dev/null 2>&1 || ! jq empty "$artifact" >/dev/null 2>&1; then
-    printf '%s%s%s%s%s%s%s\n' "$summary" "$separator" "$reason" "$separator" "$action" "$separator" "$mtime"
-    return 0
-  fi
-
-  summary_raw="$(jq -r '.summary // empty' "$artifact" 2>/dev/null || true)"
-  reason_raw="$(jq -r '.reason // empty' "$artifact" 2>/dev/null || true)"
-  action_raw="$(jq -r '.action // empty' "$artifact" 2>/dev/null || true)"
-  summary_raw="$(sanitize_blocked_completion_text "$summary_raw")"
-  reason_raw="$(sanitize_blocked_completion_text "$reason_raw")"
-  action_raw="$(sanitize_blocked_completion_text "$action_raw")"
-
-  [[ -n "$summary_raw" ]] && summary="$summary_raw"
-  [[ -n "$reason_raw" ]] && reason="$reason_raw"
-  [[ -n "$action_raw" ]] && action="$action_raw"
-
-  printf '%s%s%s%s%s%s%s\n' "$summary" "$separator" "$reason" "$separator" "$action" "$separator" "$mtime"
 }
 
 project_context_suggestion_set() {

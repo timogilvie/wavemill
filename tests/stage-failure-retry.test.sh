@@ -283,10 +283,21 @@ rc=0; _maybe_retry_failed_stage_now T-1 "$fd" coding win-o || rc=$?
 [[ "$rc" -eq 1 && ! -s "$PHASE_LOG" ]] \
   && pass "agentless failed result (monitor terminalization) is not retried" || fail "monitor terminalization retried"
 write_stage_result "$fd" coding failed native kimi-k2 "$unknown_detail"
-bounded_retry_mark_exhausted "$fd" stage-exit-leftover "stage exit leftover exhausted" || true
+bounded_retry_mark_exhausted "$fd" stage-exit-leftover-coding "stage exit leftover exhausted" || true
 rc=0; _maybe_retry_failed_stage_now T-1 "$fd" coding win-o || rc=$?
 [[ "$rc" -eq 1 && ! -s "$PHASE_LOG" ]] \
   && pass "a stage whose own bucket is exhausted is not retried again" || fail "owned bucket retried"
+
+# ── Coding leftover exhaustion does not veto review retries (HOK-3633) ──
+export WAVEMILL_RETRY_BACKOFF_STAGE_FAILURE_REVIEW_BASE_SECONDS=0
+seed false
+fixture_workflow_state "$STATE_FILE" T-1 phase=review
+fd="$(new_worktree wt-crossstage)"
+write_stage_result "$fd" review failed native kimi-k2 "$unknown_detail"
+bounded_retry_mark_exhausted "$fd" stage-exit-leftover-coding "coding leftover exhausted" || true
+rc=0; _maybe_retry_failed_stage_now T-1 "$fd" review win-o || rc=$?
+[[ "$rc" -eq 0 ]] \
+  && pass "coding leftover exhaustion does not veto a review retry" || fail "coding leftover incorrectly vetoed review retry (rc=$rc)"
 
 # ── Challenger arm: retries first, then a single-sided retry_exhausted abort ──
 seed true
