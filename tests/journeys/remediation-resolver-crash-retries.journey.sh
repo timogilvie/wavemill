@@ -35,11 +35,15 @@ unset WAVEMILL_PHASE WAVEMILL_ISSUE
 
 export FAKE_AGENT_SCRIPT_DIR="$FIXTURE_DIR/fake-agent"
 # HOK-3654: inject a crashing resolver by overriding TOOLS_DIR to a stub that
-# returns exit=1 with empty stderr on its first N calls. The stub shell script
-# wraps the real tools dir and uses a counter file in JOURNEY_TMP.
+# returns exit=1 with empty stderr on its first N calls. The stub wraps the
+# real tools dir and uses a counter file in JOURNEY_TMP.
 export WAVEMILL_RESOLVER_CRASH_TIMES="${WAVEMILL_RESOLVER_CRASH_TIMES:-1}"
 
 journey_init remediation-resolver-crash-retries
+
+# Override TOOLS_DIR to point to the fixture's tools with the crashing stub
+export TOOLS_DIR="$FIXTURE_DIR/tools"
+export REAL_TOOLS_DIR="${REAL_TOOLS_DIR:-$(cd "$JOURNEY_INSTALL_DIR/tools" && pwd)}"
 fakes_linear_add_issue "$ISSUE" "Fix a failing check through Ready remediation" Todo
 
 # Seed the task at the Ready remediation stage by writing a failed ready result
