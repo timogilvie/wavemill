@@ -701,7 +701,10 @@ export function decideTerminalTask(
   else if (git.localHeadSha && prHead) {
     const localChange = computeChangeIdentity(repoDir, git.localHeadSha, `origin/${effectiveBase}`);
     const prChange = computeChangeIdentity(repoDir, prHead, `origin/${effectiveBase}`);
-    git.published = localChange && prChange ? localChange.changeId === prChange.changeId : false;
+    // An unresolved identity is not proof of publication. Keep the evidence
+    // unknown; the decision treats anything other than true as potentially
+    // unique work and requires the residue archive before release.
+    git.published = localChange && prChange ? localChange.changeId === prChange.changeId : 'unknown';
   }
   // HOK-3209: resolve the sibling identity through the task-identity helpers
   // when `challengeRole` / `challengePairId` are missing from the row, then run
