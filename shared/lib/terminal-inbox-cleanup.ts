@@ -606,13 +606,15 @@ export async function writeTerminalTaskTombstone(
  * active row that names the same PR number or worktree path, or `''` when the
  * resources belong to this row alone.
  */
-export function otherRowOwningResources(state: WorkflowState, issue: string, prNumber: string, worktree: string): string {
+export function otherRowOwningResources(state: WorkflowState, issue: string, prNumber: string, worktree: string, branch = ''): string {
   for (const [key, other] of Object.entries(state.tasks ?? {})) {
     if (key === issue || !other || typeof other !== 'object') continue;
     const otherPr = taskString(other as JsonRecord, 'pr');
     const otherWorktree = taskString(other as JsonRecord, 'worktree');
+    const otherBranch = taskString(other as JsonRecord, 'branch');
     if (prNumber && otherPr === prNumber) return key;
     if (worktree && otherWorktree === worktree) return key;
+    if (branch && otherBranch === branch) return key;
   }
   return '';
 }
@@ -795,6 +797,8 @@ export function decideTerminalTask(
   const terminalOutcome = pr.state === 'MERGED' || settled === 'aborted' || (pr.state === 'CLOSED' && !pr.mergedAt);
   if (!terminalOutcome) { decision.refusalReason = 'pr_state_unverifiable'; return decision; }
   if (pairEvidence !== 'none' && pr.state === 'CLOSED' && sibEvidence.state !== 'MERGED') { decision.refusalReason = 'closed_loser_sibling_not_merged'; return decision; }
+  const otherOwner = otherRowOwningResources(state, issue, prNumber, worktree, branch);
+  if (otherOwner) { decision.refusalReason = `resources_owned_by:${otherOwner}`; return decision; }
   const dirt = partitionTerminalDirtyStatus(git.dirtyStatus);
   const hasForeignDirt = dirt.foreign.length > 0;
   const uniqueWork = Boolean(git.localHeadSha) && git.published !== true;
