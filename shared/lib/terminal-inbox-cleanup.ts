@@ -466,8 +466,8 @@ function collectGitEvidence(repoDir: string, task: JsonRecord | undefined, branc
       // must still see owned evidence (including untracked evidence) so it can
       // archive and hash-verify it before discard.
       dirtyStatus = status;
-      const filtered = filterWorktreeDirtyStatus(status);
       const terminalDirt = partitionTerminalDirtyStatus(status);
+      const filtered = filterWorktreeDirtyStatus(status);
       worktreeDirty = filtered.length > 0 || terminalDirt.ownedUntrackedEvidence.length > 0
         || terminalDirt.ownedTrackedEvidence.length > 0;
     }

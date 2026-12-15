@@ -348,6 +348,7 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
     };
     const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, TEST_DIR, 'auto/integration', fixtureDeps(inputs));
     assert.equal(decision.git.dirtyStatus, inputs.gitStatus);
+    assert.equal(decision.git.worktreeDirty, true, 'owned evidence is partitioned before the completion-gate filter');
     assert.equal(decision.status, 'would-archive-and-reap');
     assert.ok(decision.intendedActions.includes('archive-residue'));
   });
