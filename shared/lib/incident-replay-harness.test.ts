@@ -250,7 +250,7 @@ async function main(): Promise<void> {
   ]) {
     const label = `${dir}/incident.json`;
     const fixturePath = join(REAL_FIXTURES_DIR, dir, 'incident.json');
-    if (!existsSync(fixturePath)) continue;
+    if (!existsSync(fixturePath)) throw new Error(`required HOK-3636 replay fixture missing: ${fixturePath}`);
     runs += 1;
     try {
       const fixture = loadIncidentFixture(fixturePath);
