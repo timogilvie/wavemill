@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { filterMillOwnedDirtyStatus, MILL_OWNED_PATHS, millOwnedEntry, renderMillOwnedShell } from './mill-owned-paths.ts';
+import { filterMillOwnedDirtyStatus, MILL_OWNED_PATHS, millOwnedEntry, partitionTerminalDirtyStatus, renderMillOwnedShell } from './mill-owned-paths.ts';
 import { archiveTaskEvidence, evidenceReleaseList } from './task-evidence-archive.ts';
 
 test('declares telemetry, evidence and runtime paths and leaves task context visible', () => {
@@ -35,6 +35,14 @@ test('dirty status drops only untracked or ignored declared output', () => {
     '?? .wavemill/context/task-notes.md',
     '?? .wavemill/unknown.json',
   ]);
+});
+
+test('terminal cleanup partitions tracked evidence from foreign dirt', () => {
+  assert.deepEqual(partitionTerminalDirtyStatus(' M features/task/.review-result.json\n?? features/task/.coding-result.json\n M src/task.ts\n'), {
+    ownedUntracked: ['?? features/task/.coding-result.json'],
+    ownedTrackedEvidence: [' M features/task/.review-result.json'],
+    foreign: [' M src/task.ts'],
+  });
 });
 
 test('generated Bash matcher agrees with the TypeScript corpus', () => {

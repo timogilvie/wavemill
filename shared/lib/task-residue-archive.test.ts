@@ -83,6 +83,29 @@ test('archiveTaskResidue bundles unpublished commits for a PR-less arm', () => {
   }
 });
 
+test('archiveTaskResidue bundles unique local commits for a merged PR arm', () => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-residue-merged-unique-'));
+  try {
+    initRepo(root);
+    const prHead = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf-8' }).trim();
+    execFileSync('git', ['-C', root, 'checkout', '-q', '-b', 'task/demo'], { stdio: 'ignore' });
+    writeFileSync(join(root, 'unique.txt'), 'local-only commit\n');
+    execFileSync('git', ['-C', root, 'add', 'unique.txt'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'local only'], { stdio: 'ignore' });
+    const result = archiveTaskResidue({
+      issue: 'HOK-3636', worktree: root, repoDir: root, branch: 'task/demo',
+      baseBranch: 'auto/integration', prNumber: '1962', prHeadRef: prHead,
+      now: () => '2026-12-15T12:00:00Z',
+    });
+    assert.equal(result.success, true);
+    assert.ok(result.bundlePath, 'merged PR arm must preserve unique local commits');
+    const refs = execFileSync('git', ['bundle', 'list-heads', result.bundlePath!], { encoding: 'utf-8' });
+    assert.match(refs, /refs\/heads\/task\/demo/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('archiveTaskResidue retains a PR-less arm when its required bundle fails', () => {
   const root = mkdtempSync(join(tmpdir(), 'archive-residue-bundle-failure-'));
   try {

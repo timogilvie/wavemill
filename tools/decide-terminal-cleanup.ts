@@ -1,7 +1,7 @@
 #!/usr/bin/env -S npx tsx
 /**
  * HOK-3312: the monitor's cleanup-decision async-job runner. Reads workflow
- * state, calls `decideTerminalTask` with `monitorConsumer: true`, and prints
+ * state, calls the shared `decideTerminalTask` and prints
  * `{action, decision}` as a compact JSON line.
  *
  * `action` is one of: `reap`, `archive-and-reap`, `retain`, `kept`,
@@ -76,7 +76,6 @@ export async function runDecideTerminalCleanupCommand(args: CliArgs): Promise<Cl
     throw new Error(`decide-terminal-cleanup: workflow state at ${stateFile} is not readable`);
   }
   const decision = decideTerminalTask(state, issue, repoDir, baseBranch, {
-    monitorConsumer: true,
     allowAbandon: role === 'aborted-arm',
   });
   const report: CleanupDecisionReport = { action: actionForDecision(decision), decision };

@@ -2,7 +2,7 @@
  * HOK-3312 replay fixtures from 2026-10-22.
  *
  * The four Backstage "retained" rows that day are the invariant's regression
- * cases. Under the new TS decider called with `monitorConsumer: true`, each
+ * cases. Under the shared TS decider, each
  * one must produce an archive-and-reap (or reap) verdict — no `dirty_worktree`
  * / `live_agent` refusal survives for a terminal, delivered arm.
  *
@@ -20,11 +20,15 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { dirname } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
   decideTerminalTask,
+  defaultCleanupDeps,
   type CleanupDeps,
   type TerminalInboxDecision,
   type WorkflowState,
@@ -66,7 +70,6 @@ type FixtureInputs = {
 type FixtureCase = {
   name: string;
   inputs: FixtureInputs;
-  monitorConsumer: boolean;
   allowAbandon: boolean;
   expectedStatus: TerminalInboxDecision['status'];
 };
@@ -148,11 +151,11 @@ function fixtureDeps(f: FixtureInputs): CleanupDeps {
         mergeCommit: pr.mergeCommitOid ? { oid: pr.mergeCommitOid } : null,
       });
     },
-    // Omit `classify` so the decider falls through to its git-evidence path
-    // (the production classifier is a shell helper; the TS decider calls it
-    // only when deps.classify is defined). The git fixture below drives the
-    // same decision — dirty+delivered → archive-and-reap, clean+MERGED+ahead=0
-    // → would-reap.
+    // Deliberately hostile verdict: the classifier is evidence only and may
+    // not override the shared outcome/change-identity/dirt decision.
+    classify() {
+      return { classification: 'retain_unpublished', verificationReason: 'fixture-verdict', worktreeIdentity: '', verifiedTopLevel: '', cleanupAuthority: '', patchEquivalenceScope: '' };
+    },
     cleanup() { /* no-op; replay never executes */ },
     now() { return '2026-10-22T00:00:00Z'; },
   };
@@ -166,7 +169,6 @@ const WORKTREE = '/tmp/does-not-matter-for-replay';
 const FIXTURES: FixtureCase[] = [
   {
     name: 'HOK-3292 — merged PR, idle REPL at waiting:Notification, clean tree → would-reap',
-    monitorConsumer: true,
     allowAbandon: false,
     inputs: {
       issue: 'HOK-3292',
@@ -193,7 +195,6 @@ const FIXTURES: FixtureCase[] = [
   },
   {
     name: 'HOK-3230 — merged PR, idle REPL, dirty tree → would-archive-and-reap',
-    monitorConsumer: true,
     allowAbandon: false,
     inputs: {
       issue: 'HOK-3230',
@@ -220,7 +221,6 @@ const FIXTURES: FixtureCase[] = [
   },
   {
     name: 'HOK-3227_c — aborted challenger, sibling merged, dirty tree → would-archive-and-reap',
-    monitorConsumer: true,
     allowAbandon: true,
     inputs: {
       issue: 'HOK-3227_c',
@@ -256,7 +256,6 @@ const FIXTURES: FixtureCase[] = [
   },
   {
     name: 'HOK-3221_c — aborted challenger, sibling merged, dirty tree → would-archive-and-reap',
-    monitorConsumer: true,
     allowAbandon: true,
     inputs: {
       issue: 'HOK-3221_c',
@@ -290,6 +289,30 @@ const FIXTURES: FixtureCase[] = [
     },
     expectedStatus: 'would-archive-and-reap',
   },
+  {
+    name: 'HOK-3545 — merged task with tracked review evidence → archive and reap',
+    allowAbandon: false,
+    inputs: { issue: 'HOK-3545', slug: 'hok-3545', branch: 'task/hok-3545', worktree: WORKTREE,
+      pr: { number: '1927', state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', baseRefName: 'auto/integration' },
+      workflowOutcome: 'merged', gitStatus: ' M features/hok-3545/.review-result.json\n', localHead: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
+    expectedStatus: 'would-archive-and-reap',
+  },
+  {
+    name: 'HOK-3480 — merged task with unique pre-rebase head → archive and reap',
+    allowAbandon: false,
+    inputs: { issue: 'HOK-3480', slug: 'hok-3480', branch: 'task/hok-3480', worktree: WORKTREE,
+      pr: { number: '1925', state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', baseRefName: 'auto/integration' },
+      workflowOutcome: 'merged', localHead: 'cccccccccccccccccccccccccccccccccccccccc' },
+    expectedStatus: 'would-archive-and-reap',
+  },
+  {
+    name: 'HOK-3605 — solo aborted task with closed published PR → reap',
+    allowAbandon: false,
+    inputs: { issue: 'HOK-3605', slug: 'hok-3605', branch: 'task/hok-3605', worktree: WORKTREE,
+      pr: { number: '1962', state: 'CLOSED', headRefOid: 'dddddddddddddddddddddddddddddddddddddddd', baseRefName: 'auto/integration' },
+      workflowOutcome: 'aborted', localHead: 'dddddddddddddddddddddddddddddddddddddddd', remoteHead: 'dddddddddddddddddddddddddddddddddddddddd', remoteContainsHead: true },
+    expectedStatus: 'would-reap',
+  },
 ];
 
 describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
@@ -302,7 +325,6 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
       const deps = fixtureDeps(inputs);
       const decision = decideTerminalTask(stateReal, inputs.issue, TEST_DIR, 'auto/integration', {
         deps,
-        monitorConsumer: fixture.monitorConsumer,
         allowAbandon: fixture.allowAbandon,
       });
       assert.equal(
@@ -310,8 +332,12 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
         fixture.expectedStatus,
         `expected ${fixture.expectedStatus} but got ${decision.status}: ${decision.refusalReason || '-'}`,
       );
+      if (fixture.expectedStatus === 'would-reap' || fixture.expectedStatus === 'would-archive-and-reap') {
+        assert.equal(decision.recommendedCommand, `wavemill cleanup ${inputs.issue} --execute`);
+        assert.equal(decision.refusalReason, '');
+      }
       // Negative invariant: a terminal, delivered arm must never surface
-      // `dirty_worktree` / `live_agent` refusals under monitorConsumer.
+      // `dirty_worktree` / `live_agent` refusals under the shared decision.
       assert.notEqual(decision.refusalReason, 'dirty_worktree');
       assert.notEqual(decision.refusalReason, 'live-agent-process');
     });
@@ -321,9 +347,7 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
     // HOK-3312 invariant: for the monitor consumer, a terminal-lifecycle task
     // with real dirt collapses into `would-archive-and-reap` instead of
     // producing the pre-HOK-3312 `refused:dirty_worktree` wedge. The sibling
-    // is NOT merged here (no sibling in state), so `isDelivered` is false and
-    // the HOK-3160 archive path does not apply — the ONLY path that keeps
-    // this out of `dirty_worktree` is the HOK-3312 lifecycle collapse.
+    // is solo, so the task outcome alone authorizes release after archiving.
     const inputs: FixtureInputs = {
       issue: 'HOK-9999_c',
       slug: 'hok-9999-challenger',
@@ -335,8 +359,6 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
         headRefOid: '4444444444444444444444444444444444444444',
         baseRefName: 'auto/integration',
       },
-      role: 'challenger',
-      pairId: 'HOK-9999',
       workflowOutcome: 'aborted',
       gitStatus: ' M real.ts\n',
       commitsAhead: '1',
@@ -348,8 +370,7 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
     const state = fixtureState(inputs);
     const decision = decideTerminalTask(state, inputs.issue, TEST_DIR, 'auto/integration', {
       deps: fixtureDeps(inputs),
-      monitorConsumer: true,
-      allowAbandon: true,
+        allowAbandon: true,
     });
     assert.equal(decision.status, 'would-archive-and-reap');
     assert.notEqual(decision.refusalReason, 'dirty_worktree');
@@ -357,10 +378,8 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
   });
 
   it('non-terminal lifecycle with dirt still refuses dirty_worktree (lifecycle gate)', () => {
-    // HOK-3312 defense-in-depth: `isTerminalLifecycle`'s allowlist means an
-    // unexpected `workflowOutcome` value never collapses dirt into archive-
-    // and-reap. A `running` outcome keeps the pre-HOK-3312 `dirty_worktree`
-    // refusal so a mislabelled task is not prematurely archived.
+    // An unsettled task is not terminal, even if its PR is closed; the outcome
+    // must be settled before cleanup releases it.
     const inputs: FixtureInputs = {
       issue: 'HOK-8888',
       slug: 'hok-8888-primary',
@@ -383,9 +402,54 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
     const state = fixtureState(inputs);
     const decision = decideTerminalTask(state, inputs.issue, TEST_DIR, 'auto/integration', {
       deps: fixtureDeps(inputs),
-      monitorConsumer: true,
-      allowAbandon: true,
+        allowAbandon: true,
     });
-    assert.equal(decision.refusalReason, 'dirty_worktree');
+    assert.equal(decision.refusalReason, 'workflow_active');
   });
+});
+
+it('HOK-3480 change identity compares a real pre-rebase local copy against the PR head', () => {
+  const root = mkdtempSync(join(tmpdir(), 'hok3480-change-identity-'));
+  try {
+    execFileSync('git', ['init', '-q', '-b', 'auto/integration', root]);
+    execFileSync('git', ['-C', root, 'config', 'user.email', 'fixture@example.com']);
+    execFileSync('git', ['-C', root, 'config', 'user.name', 'Fixture']);
+    writeFileSync(join(root, 'README.md'), 'base\n');
+    execFileSync('git', ['-C', root, 'add', 'README.md']);
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'base']);
+    const seed = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    execFileSync('git', ['-C', root, 'checkout', '-q', '-b', 'task/pr-head']);
+    writeFileSync(join(root, 'feature.txt'), 'published change\n');
+    execFileSync('git', ['-C', root, 'add', 'feature.txt']);
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'PR head']);
+    const prHead = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    execFileSync('git', ['-C', root, 'checkout', '-q', 'auto/integration']);
+    execFileSync('git', ['-C', root, 'merge', '--squash', 'task/pr-head'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'squash merged PR']);
+    execFileSync('git', ['-C', root, 'checkout', '-q', '-b', 'task/hok-3480', seed]);
+    writeFileSync(join(root, 'feature.txt'), 'published change\n');
+    execFileSync('git', ['-C', root, 'add', 'feature.txt']);
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'pre-rebase local copy']);
+    execFileSync('git', ['-C', root, 'checkout', '-q', 'auto/integration']);
+    const base = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    execFileSync('git', ['-C', root, 'update-ref', 'refs/remotes/origin/auto/integration', base]);
+    const inputs: FixtureInputs = {
+      issue: 'HOK-3480', slug: 'hok-3480', branch: 'task/hok-3480', worktree: root,
+      pr: { number: '1925', state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: prHead, baseRefName: 'auto/integration' },
+      workflowOutcome: 'merged',
+    };
+    let classifyCalls = 0;
+    const deps: CleanupDeps = {
+      ...defaultCleanupDeps,
+      gh: () => JSON.stringify({ number: 1925, state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: prHead, headRefName: 'task/pr-head', baseRefName: 'auto/integration', mergeCommit: { oid: base } }),
+      classify: () => { classifyCalls += 1; return { classification: 'retain_unpublished', verificationReason: 'classifier-verdict-is-not-authoritative', worktreeIdentity: '', verifiedTopLevel: '', cleanupAuthority: '', patchEquivalenceScope: '' }; },
+      cleanup() {}, now: () => '2026-12-15T00:00:00Z',
+    };
+    const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, root, 'auto/integration', deps);
+    assert.equal(classifyCalls, 1);
+    assert.equal(decision.git.published, true, 'same patch identity is published despite different commit SHAs');
+    assert.equal(decision.status, 'would-reap');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

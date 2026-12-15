@@ -1,11 +1,16 @@
 import { TASK_ID_RE } from './task-identity.ts';
 import { findHistoricalTask, findSiblingPr, resolveSiblingIdentity } from './challenge-sibling.ts';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { archiveTaskResidue, type ArchiveTaskResidueResult } from './task-residue-archive.ts';
 import { filterWorktreeDirtyStatus } from './worktree-dirty-status.ts';
+import { computeChangeIdentity } from './change-identity.ts';
+import { settledOutcome } from './task-settlement.ts';
+import { partitionTerminalDirtyStatus } from './mill-owned-paths.ts';
+import { archiveTaskEvidence, evidenceReleaseList } from './task-evidence-archive.ts';
 import { resolveTaskArtifact } from './task-artifact-lookup.ts';
 import {
   appendTombstoneToArchive,
@@ -112,13 +117,9 @@ export interface GitEvidence {
   remoteHeadSha: string;
   remoteContainsHead: boolean;
   commitsAhead: number | null;
-  patchEquivalent: boolean | 'unknown';
-  patchUniqueCount: number | null;
-  patchEquivalentCount: number | null;
-  patchError?: string;
+  published: boolean | 'unknown';
   worktreeIdentity?: string;
   verifiedTopLevel?: string;
-  classifierVerdict?: string;
 }
 
 export type TerminalInboxStatus =
@@ -131,17 +132,6 @@ export type TerminalInboxStatus =
   | 'not-terminal'
   | 'kept'
   | 'executed';
-
-/**
- * HOK-3201: refusals that live on terminal, delivered arms and are safe to
- * convert into archive-and-reap. The unattended inbox executor retries each
- * such refusal with `archiveAndReap: true` so no human has to run the command.
- */
-export const INBOX_AUTO_ARCHIVE_REFUSALS: ReadonlySet<string> = new Set([
-  'unique_local_patch',
-  'closed_loser_head_unpublished',
-  'aborted_pr_less_requires_abandon',
-]);
 
 export interface TerminalInboxDecision {
   issue: string;
@@ -175,6 +165,8 @@ export interface TerminalInboxDecision {
     intendedAction: 'release' | 'none';
   };
   intendedActions: string[];
+  /** The command that executes this exact decision; empty when it is refused. */
+  recommendedCommand?: string;
   /** HOK-3201: operator-set hold (`keep` short-circuits auto-reap). Empty when no hold is set. */
   cleanupHold?: string;
   /** HOK-3160: when archive-and-reap executes, the resulting archive path. */
@@ -195,13 +187,15 @@ export interface ClassifyRequest {
 }
 
 export interface ClassifyEvidence {
-  classification: string;
-  verificationReason: string;
   worktreeIdentity: string;
   verifiedTopLevel: string;
-  cleanupAuthority: string;
-  patchEquivalenceScope: string;
   orphanIndependentPaths?: string;
+  localHeadSha?: string;
+  remoteHeadSha?: string;
+  prHeadOid?: string;
+  prState?: string;
+  dirtyStatus?: string;
+  [evidence: string]: unknown;
 }
 
 export interface CleanupDeps {
@@ -270,12 +264,8 @@ export const defaultCleanupDeps: CleanupDeps = {
       return evidence;
     } catch (error) {
       return {
-        classification: 'retain_unverifiable',
-        verificationReason: 'classifier_unavailable',
         worktreeIdentity: '',
         verifiedTopLevel: '',
-        cleanupAuthority: '',
-        patchEquivalenceScope: '',
       };
     }
   },
@@ -287,11 +277,21 @@ export const defaultCleanupDeps: CleanupDeps = {
     // needs abandon authority to delete the unpushed head.
     if (context.archiveAndReap && decision.worktree && existsSync(decision.worktree)) {
       try {
+        const manifest = archiveTaskEvidence({ issueId: decision.issue, slug: decision.slug, repoDir: context.repoDir, worktreeDir: decision.worktree });
+        const released = new Set(evidenceReleaseList(manifest).trim().split(/\r?\n/).filter(Boolean));
+        const status = execFileSync('git', ['-C', decision.worktree, 'status', '--porcelain', '--untracked-files=all'], { encoding: 'utf-8' });
+        for (const line of status.split(/\r?\n/).filter(Boolean)) {
+          const match = /^([ MADRCU?!]{2}) (.+)$/.exec(line);
+          if (!match || match[1] === '??' || match[1] === '!!' || !isMillOwnedEvidencePath(match[2])) continue;
+          const prefix = `features/${decision.slug}/`;
+          const name = match[2].startsWith(prefix) ? match[2].slice(prefix.length) : '';
+          const digest = createHash('sha256').update(readFileSync(join(decision.worktree, match[2]))).digest('hex');
+          if (!name || !released.has(`${digest} ${name}`)) throw new Error(`tracked evidence was not verified by its archive: ${match[2]}`);
+        }
         execFileSync('git', ['-C', decision.worktree, 'reset', '--hard', 'HEAD'], { stdio: 'ignore' });
         execFileSync('git', ['-C', decision.worktree, 'clean', '-fdx'], { stdio: 'ignore' });
-      } catch {
-        // Fall through: the shell cleanup will refuse and retain. The archive
-        // directory on disk still carries the inspectable residue.
+      } catch (error) {
+        throw new Error(`terminal cleanup could not archive owned evidence before reset: ${(error as Error).message}`);
       }
     }
     const script = [
@@ -481,23 +481,7 @@ function collectGitEvidence(repoDir: string, task: JsonRecord | undefined, branc
   const ahead = branch ? safeGit(deps, ['rev-list', '--count', `origin/${baseBranch}..${branch}`], repoDir) : undefined;
   if (ahead !== undefined && /^\d+$/.test(ahead.trim())) commitsAhead = Number(ahead.trim());
 
-  let patchEquivalent: boolean | 'unknown' = 'unknown';
-  let patchUniqueCount: number | null = null;
-  let patchEquivalentCount: number | null = null;
-  let patchError: string | undefined;
-  if (branch && localBranchExists && commitsAhead !== null) {
-    const cherry = safeGit(deps, ['cherry', `origin/${baseBranch}`, branch], repoDir);
-    if (cherry === undefined) {
-      patchError = 'git_cherry_failed';
-    } else {
-      const lines = cherry.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-      patchUniqueCount = lines.filter((line) => line.startsWith('+')).length;
-      patchEquivalentCount = lines.filter((line) => line.startsWith('-')).length;
-      patchEquivalent = patchUniqueCount === 0;
-    }
-  }
-
-  return { worktreeExists, worktreeDirty, dirtyStatus, localBranchExists, localHeadSha, remoteHeadSha, remoteContainsHead, commitsAhead, patchEquivalent, patchUniqueCount, patchEquivalentCount, patchError };
+  return { worktreeExists, worktreeDirty, dirtyStatus, localBranchExists, localHeadSha, remoteHeadSha, remoteContainsHead, commitsAhead, published: 'unknown' };
 }
 
 export function buildTerminalTaskTombstone(
@@ -600,48 +584,10 @@ export function otherRowOwningResources(state: WorkflowState, issue: string, prN
  * carries a merged/closed PR, or when the arm is PR-less and
  * explicitly abandoned. Only delivered arms are archive-and-reap eligible.
  */
-function isDelivered(pr: PrEvidence, siblingPrState: string, challengeRole: string, allowAbandon: boolean): boolean {
-  if (pr.state === 'MERGED') return true;
-  if (pr.state === 'CLOSED' && !pr.mergedAt && challengeRole && (siblingPrState === 'MERGED' || siblingPrState === 'CLOSED')) return true;
-  // PR-less abandon is only delivered when the operator asked for it.
-  if (!pr.number && allowAbandon) return true;
-  return false;
-}
-
-/**
- * HOK-3312: a task's lifecycle is terminal when no stage still owns it. For
- * terminal lifecycles the pane is finished by definition, and delivered
- * residue (dirt or an extra unmerged commit on top of a MERGED PR) is
- * archived instead of retained. The allowlist matches the plan's enumeration
- * ('merged | closed | completed | aborted | error | superseded'); unknown
- * values are treated as non-terminal so a mislabelled task never triggers
- * premature archive-and-reap.
- */
-const TERMINAL_WORKFLOW_OUTCOMES = new Set([
-  'merged',
-  'closed',
-  'completed',
-  'aborted',
-  'error',
-  'superseded',
-]);
-function isTerminalLifecycle(task: JsonRecord | undefined, pr: PrEvidence): boolean {
-  if (pr.state === 'MERGED') return true;
-  const outcome = workflowOutcome(task);
-  return outcome !== undefined && TERMINAL_WORKFLOW_OUTCOMES.has(outcome);
-}
-
 export interface DecideTerminalTaskOptions {
   deps?: CleanupDeps;
   allowAbandon?: boolean;
   archiveAndReap?: boolean;
-  /**
-   * HOK-3312: the monitor's terminal-cleanup caller sets this. It forces
-   * `archiveAndReap=true` and collapses the "live_agent" / "dirty_worktree"
-   * refusals a terminal-lifecycle task cannot reach by construction into
-   * `would-archive-and-reap`.
-   */
-  monitorConsumer?: boolean;
 }
 
 export function decideTerminalTask(
@@ -663,9 +609,6 @@ export function decideTerminalTask(
     ? { deps: depsOrOptions as CleanupDeps, allowAbandon: allowAbandonArg, archiveAndReap: archiveAndReapArg }
     : (depsOrOptions as DecideTerminalTaskOptions);
   const deps = options.deps ?? defaultCleanupDeps;
-  const monitorConsumer = options.monitorConsumer === true;
-  const allowAbandon = options.allowAbandon ?? false;
-  const archiveAndReap = monitorConsumer || (options.archiveAndReap ?? false);
   const task = state.tasks?.[issue];
   if (!task) {
     throw new Error(`task ${issue} is not present in workflow state`);
@@ -674,7 +617,7 @@ export function decideTerminalTask(
   const branch = taskString(task, 'branch') || `task/${slug}`;
   const worktree = taskString(task, 'worktree');
   const prNumber = taskString(task, 'pr') || taskString(deliveryEvidence(task), 'prNumber');
-  const outcome = workflowOutcome(task);
+  const outcome = settledOutcome(task) ?? workflowOutcome(task);
   const disposition = resourceDisposition(task);
   const hold = retentionHold(task);
   // HOK-3201: a `keep` hold short-circuits every remote fetch so the dashboard
@@ -698,7 +641,7 @@ export function decideTerminalTask(
       siblingPrNumber: '',
       siblingPrState: '',
       pr: unknownPr(prNumber),
-      git: { worktreeExists: false, worktreeDirty: 'unknown', dirtyStatus: '', localBranchExists: false, localHeadSha: '', remoteHeadSha: '', remoteContainsHead: false, commitsAhead: null, patchEquivalent: 'unknown', patchUniqueCount: null, patchEquivalentCount: null },
+      git: { worktreeExists: false, worktreeDirty: 'unknown', dirtyStatus: '', localBranchExists: false, localHeadSha: '', remoteHeadSha: '', remoteContainsHead: false, commitsAhead: null, published: 'unknown' },
       pane: { windowId: taskString(task, 'windowId'), paneState: taskString(task, 'paneState') || 'active', paneReleased: taskBoolean(task, 'paneReleased') || taskString(task, 'paneState') === 'released', intendedAction: 'none' },
       intendedActions: [],
       cleanupHold: hold,
@@ -707,27 +650,23 @@ export function decideTerminalTask(
   const pr = fetchPr(repoDir, prNumber, task, deps);
   const effectiveBase = taskString(launchContract(task), 'baseBranch') || baseBranch;
   let classified: ClassifyEvidence | undefined;
-  if (deps.classify && outcome !== 'active' && pr.state === 'MERGED') {
-    try {
-      classified = deps.classify({ worktreeDir: worktree, taskBranch: branch, baseBranch: effectiveBase, issue, pr: prNumber }, repoDir);
-    } catch {
-      classified = { classification: 'retain_unverifiable', verificationReason: 'classifier_unavailable', worktreeIdentity: '', verifiedTopLevel: '', cleanupAuthority: '', patchEquivalenceScope: '' };
-    }
+  if (deps.classify && outcome !== 'active') {
+    try { classified = deps.classify({ worktreeDir: worktree, taskBranch: branch, baseBranch: effectiveBase, issue, pr: prNumber }, repoDir); }
+    catch { /* classifier is evidence only; git facts below remain authoritative */ }
   }
-  const git = collectGitEvidence(repoDir, task, branch, worktree, effectiveBase, deps, !classified);
-  if (classified) {
-    git.worktreeIdentity = classified.worktreeIdentity;
-    git.verifiedTopLevel = classified.verifiedTopLevel;
-    git.classifierVerdict = classified.classification;
+  const git = collectGitEvidence(repoDir, task, branch, worktree, effectiveBase, deps);
+  if (classified) Object.assign(git, { worktreeIdentity: classified.worktreeIdentity, verifiedTopLevel: classified.verifiedTopLevel });
+  const prHead = pr.headRefOid || pr.mergeCommitOid;
+  if (!git.localBranchExists) git.published = true;
+  else if (git.localHeadSha && prHead && git.localHeadSha === prHead) git.published = true;
+  else if (git.localHeadSha && prHead) {
+    const localChange = computeChangeIdentity(repoDir, git.localHeadSha, `origin/${effectiveBase}`);
+    const prChange = computeChangeIdentity(repoDir, prHead, `origin/${effectiveBase}`);
+    git.published = localChange && prChange ? localChange.changeId === prChange.changeId : false;
   }
   // HOK-3209: resolve the sibling identity through the task-identity helpers
   // when `challengeRole` / `challengePairId` are missing from the row, then run
   // the expanded PR lookup chain. The merged (stored || inferred) values are
-  // threaded through every downstream path — isDelivered, the CLOSED-no-merged
-  // refusal, the recorded decision — so a row rebuilt from a stub can still
-  // retire once its merged sibling is found. A row that cannot find a sibling
-  // via inference downgrades to `pairEvidence: 'none'` and keeps the pair
-  // fields empty, so a bare primary is still refused exactly as today.
   const recordedRole = taskString(task, 'challengeRole');
   const recordedPair = taskString(task, 'challengePairId');
   const identity = resolveSiblingIdentity(task, issue);
@@ -781,7 +720,11 @@ export function decideTerminalTask(
     decision.refusalReason = 'resources_already_reaped';
     return decision;
   }
-  if (!isTerminalTask(task) || outcome === 'active' || pr.state === 'OPEN') {
+  if (!prNumber && outcome === 'error' && hasPendingRemediationEvidence(worktree, slug, issue, repoDir)) {
+    decision.refusalReason = 'remediation_pending_review';
+    return decision;
+  }
+  if ((settledOutcome(task) === null && pr.state !== 'MERGED') || outcome === 'active' || pr.state === 'OPEN') {
     decision.status = outcome === 'active' ? 'not-terminal' : 'refused';
     decision.refusalReason = pr.state === 'OPEN' ? 'pr_open' : 'workflow_active';
     return decision;
@@ -790,59 +733,9 @@ export function decideTerminalTask(
     decision.refusalReason = 'pr_base_mismatch';
     return decision;
   }
-  if (classified) {
-    // HOK-3373 positive-evidence reap for absent resources: delivery is
-    // proven (we only classify a MERGED PR on a non-active run), the shell
-    // verdict proves nothing unpublished remains locally (no local branch, no
-    // live worktree), and ownership is proven here: no other row claims this
-    // PR or worktree. A surviving remote branch never blocks removal.
-    if (classified.classification === 'safe_resources_absent') {
-      const owner = otherRowOwningResources(state, issue, prNumber, worktree);
-      if (owner) {
-        decision.refusalReason = `resources_owned_by:${owner}`;
-        return decision;
-      }
-      decision.status = 'would-reap';
-      decision.intendedActions = ['archive-artifacts', 'release-pane', 'write-tombstone', 'remove-active-task-row'];
-      return decision;
-    }
-    if (['safe_ancestor', 'safe_terminal_pr_head', 'safe_patch_equivalent_pr', 'safe_content_equivalent_pr'].includes(classified.classification)) {
-      decision.status = 'would-reap';
-      decision.intendedActions = ['archive-artifacts', 'release-pane', 'write-tombstone', 'remove-local-worktree', 'remove-local-branch', 'remove-active-task-row'];
-    } else {
-      decision.refusalReason = classified.verificationReason || classified.classification || 'classifier_unavailable';
-    }
-    return decision;
-  }
-  if (git.worktreeDirty === true || git.worktreeDirty === 'unknown') {
-    // HOK-3160: with --archive-and-reap, a delivered arm with real dirt still
-    // reaps — the dirt gets archived to .wavemill/evals/artifacts/<ID>/
-    // retired-arm-residue/ before any destructive step. Unreadable status
-    // stays fail-closed: we cannot archive what we cannot inspect.
-    if (archiveAndReap && git.worktreeDirty === true && isDelivered(pr, sibEvidence.state, challengeRole, allowAbandon)) {
-      decision.status = 'would-archive-and-reap';
-      decision.refusalReason = '';
-      decision.intendedActions = ['archive-residue', 'archive-artifacts', 'release-pane', 'write-tombstone', 'remove-local-worktree', 'remove-local-branch', 'remove-active-task-row'];
-      return decision;
-    }
-    // HOK-3312: for the monitor consumer, a terminal-lifecycle task with real
-    // dirt is already delivered by lifecycle — archive residue and reap. A
-    // worktree whose status is unreadable still fails closed.
-    if (monitorConsumer && git.worktreeDirty === true && isTerminalLifecycle(task, pr)) {
-      decision.status = 'would-archive-and-reap';
-      decision.refusalReason = '';
-      decision.intendedActions = ['archive-residue', 'archive-artifacts', 'release-pane', 'write-tombstone', 'remove-local-worktree', 'remove-local-branch', 'remove-active-task-row'];
-      return decision;
-    }
-    decision.refusalReason = git.worktreeDirty === 'unknown' ? 'worktree_status_unreadable' : 'dirty_worktree';
-    return decision;
-  }
-  if (!prNumber && outcome === 'error' && hasPendingRemediationEvidence(worktree, slug, issue, repoDir)) {
-    decision.refusalReason = 'remediation_pending_review';
-    return decision;
-  }
-  if (!prNumber && (outcome === 'aborted' || outcome === 'error')) {
-    return decidePrLessAbortedArm(decision, git, allowAbandon, archiveAndReap);
+  if (git.worktreeDirty === 'unknown') { decision.refusalReason = 'worktree_status_unreadable'; return decision; }
+  if (!prNumber && outcome === 'aborted') {
+    return decidePrLessAbortedArm(decision, git);
   }
   if (!prNumber || pr.state === 'UNKNOWN') {
     decision.refusalReason = 'pr_state_unverifiable';
@@ -852,89 +745,44 @@ export function decideTerminalTask(
     decision.refusalReason = 'pr_base_mismatch';
     return decision;
   }
-  if (pr.state === 'MERGED') {
-    if (!git.localBranchExists || git.commitsAhead === 0 || git.localHeadSha === pr.headRefOid || git.patchEquivalent === true) {
-      decision.status = 'would-reap';
-      decision.refusalReason = '';
-      decision.intendedActions = ['archive-artifacts', 'release-pane', 'write-tombstone', 'remove-local-worktree', 'remove-local-branch', 'remove-active-task-row'];
-      return decision;
-    }
-    // HOK-3201: a merged arm whose local branch carries a non-equivalent extra
-    // commit (self-review residue, HOK-3177 shape) is delivered: with
-    // archiveAndReap we snapshot the unpublished patch to the residue archive
-    // and reap. Without the flag, surface the refusal for operator review.
-    if (archiveAndReap && git.patchEquivalent === false && isDelivered(pr, sibEvidence.state, challengeRole, allowAbandon)) {
-      decision.status = 'would-archive-and-reap';
-      decision.refusalReason = '';
-      decision.intendedActions = ['archive-residue', 'archive-artifacts', 'release-pane', 'write-tombstone', 'remove-local-worktree', 'remove-local-branch', 'remove-active-task-row'];
-      return decision;
-    }
-    decision.refusalReason = git.patchEquivalent === false ? 'unique_local_patch' : 'merged_delivery_unverified';
-    return decision;
-  }
-  if (pr.state === 'CLOSED' && !pr.mergedAt) {
-    if (!challengeRole || !challengePairId || !sibPr || sibEvidence.state !== 'MERGED') {
-      decision.refusalReason = 'closed_loser_sibling_not_merged';
-      return decision;
-    }
-    if (!git.remoteContainsHead && (!pr.headRefOid || pr.headRefOid !== git.localHeadSha)) {
-      // HOK-3201: a losing challenger with an unpushed head is delivered via
-      // its MERGED sibling. With archiveAndReap we snapshot the discarded
-      // branch tip to the residue archive instead of waiting on an operator.
-      if (archiveAndReap && isDelivered(pr, sibEvidence.state, challengeRole, allowAbandon)) {
-        decision.status = 'would-archive-and-reap';
-        decision.refusalReason = '';
-        decision.intendedActions = ['archive-residue', 'archive-artifacts', 'release-pane', 'write-tombstone', 'remove-local-worktree', 'remove-local-branch', 'retain-remote-branch', 'remove-active-task-row'];
-        return decision;
-      }
-      decision.refusalReason = 'closed_loser_head_unpublished';
-      return decision;
-    }
-    if (!allowAbandon) {
-      decision.refusalReason = 'closed_loser_requires_abandon';
-      return decision;
-    }
-    decision.status = 'would-abandon-loser';
-    decision.refusalReason = '';
-    decision.intendedActions = ['archive-artifacts', 'release-pane', 'write-tombstone', 'remove-local-worktree', 'remove-local-branch', 'retain-remote-branch', 'remove-active-task-row'];
-    return decision;
-  }
-
-  decision.refusalReason = `unsupported_pr_state_${pr.state.toLowerCase()}`;
+  const settled = settledOutcome(task);
+  const terminalOutcome = pr.state === 'MERGED' || settled === 'aborted' || (pr.state === 'CLOSED' && !pr.mergedAt);
+  if (!terminalOutcome) { decision.refusalReason = 'pr_state_unverifiable'; return decision; }
+  if (pairEvidence !== 'none' && pr.state === 'CLOSED' && sibEvidence.state !== 'MERGED') { decision.refusalReason = 'closed_loser_sibling_not_merged'; return decision; }
+  const dirt = partitionTerminalDirtyStatus(git.dirtyStatus);
+  const hasForeignDirt = dirt.foreign.length > 0;
+  const uniqueWork = git.localBranchExists && git.published !== true;
+  decision.refusalReason = '';
+  decision.status = uniqueWork || hasForeignDirt || git.worktreeDirty === true ? 'would-archive-and-reap' : 'would-reap';
+  decision.intendedActions = [
+    ...(decision.status === 'would-archive-and-reap' ? ['archive-residue'] : []),
+    'archive-artifacts', 'release-pane', 'write-tombstone',
+    ...(git.worktreeExists ? ['remove-local-worktree'] : []),
+    ...(git.localBranchExists ? ['remove-local-branch'] : []), 'remove-active-task-row',
+  ];
+  decision.recommendedCommand = `wavemill cleanup ${issue} --execute`;
   return decision;
 }
 
 /**
  * HOK-3089: a PR-less aborted/errored arm. Work that is already delivered or
  * published (no local branch, nothing ahead of base, or the remote carries the
- * head) is reaped like any delivered task. An unpublished head needs explicit
- * operator `--abandon`; the shell cleanup then archives the head to
- * `refs/archive/wavemill/<issue>` before deleting anything (it fails closed if
- * that push fails), which is the same path the monitor takes once the arm's
- * sibling PR has merged. The caller has already refused dirty worktrees.
+ * head) is reaped like any delivered task. An unpublished head is first
+ * preserved in the residue bundle; the physical cleanup also archives its
+ * head ref before deleting it. Both operator and unattended cleanup use this
+ * path after the task's settled outcome authorizes release.
  */
-function decidePrLessAbortedArm(decision: TerminalInboxDecision, git: GitEvidence, allowAbandon: boolean, archiveAndReap: boolean): TerminalInboxDecision {
+function decidePrLessAbortedArm(decision: TerminalInboxDecision, git: GitEvidence): TerminalInboxDecision {
   const reapActions = ['archive-artifacts', 'release-pane', 'write-tombstone', 'remove-local-worktree', 'remove-local-branch', 'remove-active-task-row'];
   if (!git.localBranchExists || git.commitsAhead === 0 || git.remoteContainsHead) {
     decision.status = 'would-reap';
     decision.intendedActions = reapActions;
+    decision.recommendedCommand = `wavemill cleanup ${decision.issue} --execute`;
     return decision;
   }
-  if (!allowAbandon) {
-    // HOK-3201: a PR-less aborted arm with unpublished commits is delivered —
-    // its work was discarded by abort, nothing is lost by archiving to disk.
-    // archiveAndReap implies abandon authority inside cleanupTerminalInbox,
-    // which satisfies HOK-3089's "no silent discard" rule via the archive.
-    if (archiveAndReap) {
-      decision.status = 'would-archive-and-reap';
-      decision.intendedActions = ['archive-residue', 'archive-unpublished-head', ...reapActions];
-      return decision;
-    }
-    decision.refusalReason = 'aborted_pr_less_requires_abandon';
-    return decision;
-  }
-  decision.status = 'would-abandon-aborted';
-  decision.intendedActions = ['archive-unpublished-head', ...reapActions];
+  decision.status = 'would-archive-and-reap';
+  decision.intendedActions = ['archive-residue', 'archive-unpublished-head', ...reapActions];
+  decision.recommendedCommand = `wavemill cleanup ${decision.issue} --execute`;
   return decision;
 }
 
@@ -960,6 +808,7 @@ function runArchiveResidueStep(decision: TerminalInboxDecision, context: Cleanup
     branch: decision.branch,
     baseBranch: context.baseBranch,
     prNumber: decision.prNumber,
+    prHeadRef: decision.pr.headRefOid || decision.pr.mergeCommitOid,
   });
 }
 
@@ -1081,11 +930,6 @@ export async function cleanupTerminalInbox(options: CleanupOptions): Promise<Ter
   }
 
   const decisions: TerminalInboxDecision[] = [];
-  // HOK-3201: when the unattended monitor calls the inbox executor it wants
-  // every refusal that lives on a terminal, delivered arm to auto-promote to
-  // archive-and-reap. The dry-run surface (no --execute) keeps the original
-  // refusal reasons so operators can still inspect them.
-  const inboxExecute = options.inbox === true && options.execute === true;
   for (const issue of issues) {
     if (!issue) continue;
     const state = readCleanupState(stateFile);
@@ -1095,16 +939,6 @@ export async function cleanupTerminalInbox(options: CleanupOptions): Promise<Ter
     // commits so the HOK-3089 "no silent discard" rule still holds.
     const abandon = (options.abandon === true || archiveAndReap) && !options.inbox;
     let decision = decideTerminalTask(state, issue, repoDir, baseBranch, deps, abandon, archiveAndReap);
-    // HOK-3201: convert a safe refusal into archive-and-reap for the
-    // unattended inbox path. Grant abandon authority here too, so the
-    // archive step owns the unpublished-head rescue the same way
-    // `--abandon` does for an operator.
-    if (inboxExecute && decision.status === 'refused' && INBOX_AUTO_ARCHIVE_REFUSALS.has(decision.refusalReason)) {
-      const retry = decideTerminalTask(state, issue, repoDir, baseBranch, deps, true, true);
-      if (retry.status === 'would-archive-and-reap') {
-        decision = retry;
-      }
-    }
     const now = deps.now();
     if (options.execute || options.out) {
       writeDecisionArtifact(repoDir, decision, now, options.out && issues.length === 1 ? options.out : undefined);
@@ -1221,7 +1055,7 @@ export function formatTerminalInboxDecisions(
         decision.issue,
         decision.prNumber ? `#${decision.prNumber}` : '-',
         decision.branch || '-',
-        `wavemill cleanup ${decision.issue} --archive-and-reap --execute`,
+        decision.recommendedCommand || '-',
       ].join('\t'));
       continue;
     }

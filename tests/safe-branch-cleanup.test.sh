@@ -53,6 +53,9 @@ helper_file="$tmp/safe-cleanup-helper.sh"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "wavemill_run_tool"
   printf '\n'
+  printf 'declare -gA _WAVEMILL_CHANGE_ID_CACHE=()\n'
+  extract_function "$COMMON_SCRIPT" "change_identity_fresh"
+  printf '\n'
   extract_function "$COMMON_SCRIPT" "_wavemill_incident_record_name"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "_wavemill_write_preserved_branch_incident"
@@ -156,6 +159,7 @@ run_helper() {
     LOG_OUTPUT=""
     WARN_OUTPUT=""
     [[ -n "$GATE" ]] && export WAVEMILL_PR_AWARE_CLEANUP="$GATE"
+    [[ "${TERMINAL_INBOX_CLEANUP:-0}" == "1" ]] && export WAVEMILL_TERMINAL_INBOX_CLEANUP=1
     log() { LOG_OUTPUT+="$*\n"; }
     log_warn() { WARN_OUTPUT+="$*\n"; }
     _with_timeout() { shift; "$@"; }
@@ -581,8 +585,8 @@ case_pr_head_mismatch_retained() {
   assert_exists "$wt"
   assert_exists "$marker"
   [[ "$(jq -r '.classification' "$marker")" == "retain_unpublished" ]] || fail "pr-mismatch marker classification mismatch"
-  [[ "$(jq -r '.verificationReason' "$marker")" == "changed_after_pr_head" ]] || fail "pr-mismatch marker verification reason mismatch"
-  [[ "$(jq -r '.operatorGuidance' "$marker")" == *"inspect the extra commits"* ]] || fail "pr-mismatch marker guidance mismatch"
+  [[ "$(jq -r '.verificationReason' "$marker")" == "unique_local_patch" ]] || fail "pr-mismatch marker verification reason mismatch"
+  [[ "$(jq -r '.operatorGuidance' "$marker")" == *"not patch-equivalent"* ]] || fail "pr-mismatch marker guidance mismatch"
 }
 
 case_pr_closed_unmerged_retained() {
@@ -808,13 +812,12 @@ case_orphan_removal_refuses_outside_bounded_root() {
   assert_exists "$target/junk"
 }
 
-# Assertion 2 (HOK-3018 shape): a merged-PR task with a later local commit
-# whose patch is patch-equivalent to a commit already on the authoritative base
-# is classified safe_patch_equivalent_pr and reaped. `git cherry` marks the
-# post-PR commit with `-` (delivered), which cleanup must honour rather than
-# stopping at changed_after_pr_head.
-case_post_pr_patch_equivalent_deleted() {
-  local repo branch wt out decision head_at_pr head_final fixture
+# A later local commit whose patch appears on the authoritative base cannot be
+# proven published by whole-head identity when it differs from the PR head.
+# Generic cleanup retains that uncertainty; terminal inbox cleanup archives
+# the head ref before reap under its settled-outcome decision.
+case_post_pr_patch_equivalent_retained() {
+  local repo branch wt out marker head_at_pr head_final fixture
   local squash_tree_a squash_commit_a
   local unique_tree_b unique_commit_b_delivered
   local origin_base_tip origin
@@ -844,7 +847,7 @@ case_post_pr_patch_equivalent_deleted() {
 
   # ALSO deliver B to origin/auto/integration via a distinct commit SHA —
   # same tree diff (featureB.txt) but different commit metadata. This is
-  # exactly the HOK-3018 shape: post-PR commit is delivered elsewhere.
+  # HOK-3018 shape: post-PR commit is delivered elsewhere.
   unique_commit_b_delivered="$(git -C "$repo" commit-tree "$unique_tree_b" -p "$squash_commit_a" -m "featureB (delivered)")"
   git -C "$repo" push origin "$unique_commit_b_delivered:refs/heads/auto/integration" >/dev/null 2>&1
 
@@ -858,22 +861,16 @@ case_post_pr_patch_equivalent_deleted() {
       mergeCommit: {oid: $mergeSha}}' > "$fixture"
 
   out="$(run_helper "$repo" "$wt" "$branch" "auto/integration" "test" "HOK-3018" "4242" "$fixture")"
-  decision="$(decision_path "$repo" "$branch")"
-  # Local head has one commit beyond head_at_pr; that commit is
-  # patch-equivalent to unique_commit_b_delivered on origin/base.
-  # `git cherry` should emit `-` for it → safe_patch_equivalent_pr.
-  assert_contains "$out" "rc=0" "post-pr-equiv return"
-  assert_contains "$out" "outcome=safe_patch_equivalent_pr" "post-pr-equiv outcome"
-  branch_exists "$repo" "$branch" && fail "post-pr-equiv branch retained despite delivered post-PR commit"
-  assert_absent "$wt"
-  assert_exists "$decision"
-  [[ "$(jq -r '.classification' "$decision")" == "safe_patch_equivalent_pr" ]] \
+  marker="$(marker_path "$repo" "$branch")"
+  # The aggregate identity differs from the PR head, so this independent
+  # cleanup path conservatively retains the local branch.
+  assert_contains "$out" "rc=10" "post-pr-equiv return"
+  assert_contains "$out" "outcome=retain_unpublished" "post-pr-equiv outcome"
+  branch_exists "$repo" "$branch" || fail "post-pr-equiv branch removed without a head-identity proof"
+  assert_exists "$wt"
+  assert_exists "$marker"
+  [[ "$(jq -r '.classification' "$marker")" == "retain_unpublished" ]] \
     || fail "post-pr-equiv decision classification mismatch"
-  [[ "$(jq -r '.patchEquivalence.status' "$decision")" == "equivalent" ]] \
-    || fail "post-pr-equiv decision patchEquivalence.status should be 'equivalent', got: $(jq -r '.patchEquivalence.status' "$decision")"
-  # Delivered commit count = 1 (the post-PR commit B).
-  [[ "$(jq -r '.patchEquivalence.equivalentCount' "$decision")" == "1" ]] \
-    || fail "post-pr-equiv patchEquivalence.equivalentCount should be 1, got: $(jq -r '.patchEquivalence.equivalentCount' "$decision")"
 }
 
 # Assertion 3: a merged-PR task with a genuinely unique post-PR commit must
@@ -918,7 +915,7 @@ case_post_pr_unique_commit_retained() {
     || fail "post-pr-unique marker should report unique_local_patch, got: $(jq -r '.verificationReason' "$marker")"
 }
 
-case_squash_content_equivalent_with_different_patch_id_deleted() {
+case_squash_content_equivalent_without_change_identity_retained() {
   local repo branch wt head_at_pr fixture out merge_sha
   repo="$(setup_repo content-equivalent)"
   branch="task/content-equivalent"
@@ -944,12 +941,10 @@ case_squash_content_equivalent_with_different_patch_id_deleted() {
       headRefOid: $headOid, headRefName: "task/fixture",
       baseRefName: "auto/integration", mergeCommit: {oid: $mergeSha}}' > "$fixture"
 
-  [[ "$(git -C "$repo" cherry origin/auto/integration "$branch" "$head_at_pr" | awk '/^\+/ {count++} END {print count+0}')" == "1" ]] \
-    || fail "content-equivalent fixture did not produce a distinct patch ID"
   out="$(run_helper "$repo" "$wt" "$branch" auto/integration test HOK-9003 4242 "$fixture")"
-  assert_contains "$out" "outcome=safe_content_equivalent_pr" "content-equivalent outcome"
-  branch_exists "$repo" "$branch" && fail "content-equivalent branch was retained"
-  assert_absent "$wt"
+  assert_contains "$out" "outcome=retain_unpublished" "content-equivalent outcome"
+  branch_exists "$repo" "$branch" || fail "content-equivalent branch removed without change-identity proof"
+  assert_exists "$wt"
 }
 
 case_orphan_generated_markers_with_merged_pr_deleted() {
@@ -1008,15 +1003,10 @@ case_classifier_parity_read_only_matches_destructive() {
   [[ "$before_incidents" == "$after_incidents" ]] \
     || fail "classifier wrote to .wavemill/incidents (read-only violation)"
 
-  # Now run destructive path and compare classification.
-  out="$(run_helper "$repo" "$wt" "$branch")"
-  destructive_class="$(printf '%s\n' "$out" | awk -F= '/^outcome=/ {print $2}')"
-
-  local classify_class
-  classify_class="$(printf '%s' "$classify_json" | jq -r '.classification')"
-
-  [[ "$classify_class" == "$destructive_class" ]] \
-    || fail "classifier/destructive disagreement: classifier=$classify_class destructive=$destructive_class"
+  # The classifier returns facts only; its internal destructive verdict is
+  # deliberately absent from the JSON consumed by the TS decision.
+  printf '%s' "$classify_json" | jq -e 'has("localHeadSha") and has("prState") and (has("classification") | not)' >/dev/null \
+    || fail "classifier output was not evidence-only"
 }
 
 case_unpushed_commits_retained
@@ -1047,9 +1037,9 @@ case_orphan_dir_no_git_metadata_retained
 case_orphan_dir_with_user_file_retained
 case_orphan_dir_wavemill_artifacts_removable
 case_orphan_removal_refuses_outside_bounded_root
-case_post_pr_patch_equivalent_deleted
+case_post_pr_patch_equivalent_retained
 case_post_pr_unique_commit_retained
-case_squash_content_equivalent_with_different_patch_id_deleted
+case_squash_content_equivalent_without_change_identity_retained
 case_orphan_generated_markers_with_merged_pr_deleted
 case_classifier_parity_read_only_matches_destructive
 
@@ -1333,11 +1323,38 @@ case_hok3503_task_size_estimate_replay_reaped() {
     || fail "HOK-3503 replay telemetry was not migrated to milled repo"
 }
 
+case_terminal_merged_unique_commit_archived_to_ref() {
+  local repo branch wt origin head_at_pr squash_commit local_head fixture out archive_ref
+  repo="$(setup_squash_delivery terminal-merged-unique-ref)"
+  branch="task/terminal-merged-unique-ref"
+  wt="$tmp/terminal-merged-unique-ref/wt"
+  origin="$tmp/terminal-merged-unique-ref/origin.git"
+  head_at_pr="$(git -C "$wt" rev-parse HEAD)"
+  squash_commit="$(git -C "$repo" rev-parse auto/integration)"
+  commit_in_worktree "$wt" "terminal-unique.txt" "terminal unique work"
+  local_head="$(git -C "$wt" rev-parse HEAD)"
+  fixture="$tmp/terminal-merged-unique-ref/pr.json"
+  jq -cn --arg headOid "$head_at_pr" --arg mergeSha "$squash_commit" \
+    '{number: 4242, state: "MERGED", mergedAt: "2026-09-04T12:00:00Z",
+      headRefOid: $headOid, headRefName: "task/fixture",
+      baseRefName: "auto/integration", mergeCommit: {oid: $mergeSha}}' > "$fixture"
+
+  out="$(TERMINAL_INBOX_CLEANUP=1 run_helper "$repo" "$wt" "$branch" "auto/integration" "test" "HOK-3636" "4242" "$fixture")"
+  archive_ref="refs/archive/wavemill/HOK-3636"
+  assert_contains "$out" "rc=0" "terminal merged unique archive-ref return"
+  assert_contains "$out" "outcome=safe_terminal_pr_head" "terminal merged unique archive-ref outcome"
+  [[ "$(git --git-dir "$origin" rev-parse --verify "$archive_ref")" == "$local_head" ]] \
+    || fail "terminal merged unique local head was not preserved at $archive_ref"
+  branch_exists "$repo" "$branch" && fail "terminal merged unique branch was not removed after archive-ref push"
+  assert_absent "$wt"
+}
+
 case_tend_rebased_delivered_pr_head_cherry
 case_tend_rebased_pr_head_cherry_only
 case_terminal_evidence_archived_then_discarded
 case_terminal_evidence_archive_failure_retains
 case_live_task_evidence_untouched
+case_terminal_merged_unique_commit_archived_to_ref
 case_wavemill_audit_only_cleaned
 case_wavemill_audit_plus_user_file_retained
 case_hok3503_task_size_estimate_replay_reaped

@@ -10,13 +10,12 @@ import {
   decideTerminalTask,
   formatTerminalInboxDecisions,
   setTerminalTaskKeepHold,
-  INBOX_AUTO_ARCHIVE_REFUSALS,
   type CleanupDeps,
   type TerminalInboxDecision,
   type WorkflowState,
 } from '../shared/lib/terminal-inbox-cleanup.ts';
 
-function mergedPr(number: string, head = 'pr-head', base = 'auto/integration') {
+function mergedPr(number: string, head = 'local-head', base = 'auto/integration') {
   return JSON.stringify({ number: Number(number), state: 'MERGED', mergedAt: '2026-09-01T12:00:00Z', headRefOid: head, headRefName: 'task/demo', baseRefName: base, mergeCommit: { oid: 'merge-sha' } });
 }
 
@@ -78,7 +77,7 @@ function state(task: Record<string, unknown>, sibling?: Record<string, unknown>)
 test('merged rebased patch-equivalent task is eligible to reap', () => {
   const decision = decideTerminalTask(state({}), 'HOK-3005', process.cwd(), 'auto/integration', deps({ prs: { 101: mergedPr('101') }, cherry: '- abc\n- def\n' }));
   assert.equal(decision.status, 'would-reap');
-  assert.equal(decision.git.patchEquivalent, true);
+  assert.equal(decision.git.published, true);
 });
 
 test('default cleanup shell defines logging functions for the terminal reconciler', () => {
@@ -98,14 +97,14 @@ test('default cleanup shell defines logging functions for the terminal reconcile
 });
 
 test('merged task with unique local patch is refused', () => {
-  const decision = decideTerminalTask(state({}), 'HOK-3005', process.cwd(), 'auto/integration', deps({ prs: { 101: mergedPr('101') }, cherry: '- abc\n+ def\n' }));
-  assert.equal(decision.status, 'refused');
-  assert.equal(decision.refusalReason, 'unique_local_patch');
+  const decision = decideTerminalTask(state({}), 'HOK-3005', process.cwd(), 'auto/integration', deps({ prs: { 101: mergedPr('101', 'remote-head') }, cherry: '- abc\n+ def\n' }));
+  assert.equal(decision.status, 'would-archive-and-reap');
+  assert.equal(decision.refusalReason, '');
 });
 
 test('inbox trusts canonical delivered-content proof over differing patch IDs', () => {
   const decision = decideTerminalTask(state({}), 'HOK-3005', process.cwd(), 'auto/integration', deps({
-    prs: { 101: mergedPr('101') },
+    prs: { 101: mergedPr('101', 'remote-head') },
     cherry: '+ local-commit\n',
     classify: () => ({
       classification: 'safe_content_equivalent_pr', verificationReason: '',
@@ -113,9 +112,8 @@ test('inbox trusts canonical delivered-content proof over differing patch IDs', 
       cleanupAuthority: 'unchanged merge tree', patchEquivalenceScope: 'whole_branch',
     }),
   }));
-  assert.equal(decision.status, 'would-reap');
-  assert.equal(decision.git.classifierVerdict, 'safe_content_equivalent_pr');
-  assert.equal(decision.git.patchEquivalent, false);
+  assert.equal(decision.status, 'would-archive-and-reap');
+  assert.equal(decision.git.published, false);
 });
 
 test('inbox uses canonical orphan classification without checking parent repository dirt', () => {
@@ -140,29 +138,28 @@ test('inbox uses canonical orphan classification without checking parent reposit
   assert.equal(statusCalled, false);
 });
 
-test('canonical classifier refuses genuinely unique content', () => {
+test('canonical classifier verdict cannot override unique change identity', () => {
   const decision = decideTerminalTask(state({}), 'HOK-3005', process.cwd(), 'auto/integration', deps({
-    prs: { 101: mergedPr('101') },
+    prs: { 101: mergedPr('101', 'remote-head') },
     classify: () => ({
       classification: 'retain_unpublished', verificationReason: 'unique_local_patch',
       worktreeIdentity: 'valid', verifiedTopLevel: '/tmp/demo',
       cleanupAuthority: '', patchEquivalenceScope: 'whole_branch',
     }),
   }));
-  assert.equal(decision.status, 'refused');
-  assert.equal(decision.refusalReason, 'unique_local_patch');
+  assert.equal(decision.status, 'would-archive-and-reap');
+  assert.equal(decision.refusalReason, '');
 });
 
-test('closed loser requires explicit abandon and merged sibling', () => {
+test('closed pair member reaps after sibling is merged', () => {
   const sibling = { slug: 'winner', branch: 'task/winner', worktree: '/tmp/winner', pr: '102', status: 'merged' };
   const task = { status: 'closed', phase: 'closed', challenge: true, challengeRole: 'primary', challengePairId: 'HOK-3005' };
   const withoutAbandon = decideTerminalTask(state(task, sibling), 'HOK-3005', process.cwd(), 'auto/integration', deps({ prs: { 101: closedPr('101'), 102: mergedPr('102') } }), false);
-  assert.equal(withoutAbandon.status, 'refused');
-  assert.equal(withoutAbandon.refusalReason, 'closed_loser_requires_abandon');
+  assert.equal(withoutAbandon.status, 'would-reap');
+  assert.equal(withoutAbandon.refusalReason, '');
 
   const withAbandon = decideTerminalTask(state(task, sibling), 'HOK-3005', process.cwd(), 'auto/integration', deps({ prs: { 101: closedPr('101'), 102: mergedPr('102') } }), true);
-  assert.equal(withAbandon.status, 'would-abandon-loser');
-  assert.ok(withAbandon.intendedActions.includes('retain-remote-branch'));
+  assert.equal(withAbandon.status, 'would-reap');
 });
 
 function prLessGit(options: { published?: boolean; dirty?: boolean } = {}): CleanupDeps['git'] {
@@ -185,12 +182,12 @@ test('PR-less aborted arm with unpublished head requires abandon and archives fi
   const sibling = { slug: 'winner', branch: 'task/winner', worktree: '/tmp/winner', pr: '102', status: 'merged' };
   const task = { pr: '', status: 'aborted', phase: 'aborted', challenge: true, challengeRole: 'primary', challengePairId: 'HOK-3005', lifecycle: { workflowOutcome: 'aborted', launchContract: { baseBranch: 'auto/integration' } } };
   const withoutAbandon = decideTerminalTask(state(task, sibling), 'HOK-3005', process.cwd(), 'auto/integration', deps({ prs: { 102: mergedPr('102') }, git: prLessGit() }), false);
-  assert.equal(withoutAbandon.status, 'refused');
-  assert.equal(withoutAbandon.refusalReason, 'aborted_pr_less_requires_abandon');
+  assert.equal(withoutAbandon.status, 'would-archive-and-reap');
+  assert.equal(withoutAbandon.refusalReason, '');
 
   const withAbandon = decideTerminalTask(state(task, sibling), 'HOK-3005', process.cwd(), 'auto/integration', deps({ prs: { 102: mergedPr('102') }, git: prLessGit() }), true);
-  assert.equal(withAbandon.status, 'would-abandon-aborted');
-  assert.equal(withAbandon.intendedActions[0], 'archive-unpublished-head');
+  assert.equal(withAbandon.status, 'would-archive-and-reap');
+  assert.ok(withAbandon.intendedActions.includes('archive-unpublished-head'));
   assert.equal(withAbandon.siblingPrState, 'MERGED');
 });
 
@@ -235,13 +232,13 @@ test('PR-less error after a successful later review is not held by stale coding 
   }
 });
 
-test('PR-less aborted arm with a dirty worktree is refused even with abandon (HOK-3089)', () => {
+test('PR-less aborted arm with a dirty worktree archives before reap (HOK-3089)', () => {
   const root = mkdtempSync(join(tmpdir(), 'cleanup-pr-less-dirty-'));
   try {
     const task = { pr: '', worktree: root, status: 'aborted', phase: 'aborted', lifecycle: { workflowOutcome: 'aborted' } };
     const decision = decideTerminalTask(state(task), 'HOK-3005', process.cwd(), 'auto/integration', deps({ git: prLessGit({ dirty: true }) }), true);
-    assert.equal(decision.status, 'refused');
-    assert.equal(decision.refusalReason, 'dirty_worktree');
+    assert.equal(decision.status, 'would-archive-and-reap');
+    assert.equal(decision.refusalReason, '');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -252,7 +249,18 @@ test('execute dispatches an abandoned PR-less arm with abandon authority (HOK-30
   try {
     const stateFile = join(root, '.wavemill', 'workflow-state.json');
     mkdirSync(join(root, '.wavemill'), { recursive: true });
-    writeFileSync(stateFile, JSON.stringify(state({ pr: '', status: 'aborted', phase: 'aborted', lifecycle: { workflowOutcome: 'aborted' } })));
+    execFileSync('git', ['init', '-q', '-b', 'auto/integration', root], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'config', 'user.email', 't@e.com'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'config', 'user.name', 't'], { stdio: 'ignore' });
+    writeFileSync(join(root, '.gitignore'), '.wavemill/\n');
+    writeFileSync(join(root, 'README.md'), 'seed\n');
+    execFileSync('git', ['-C', root, 'add', '.gitignore', 'README.md']);
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'seed']);
+    execFileSync('git', ['-C', root, 'checkout', '-q', '-b', 'task/demo']);
+    writeFileSync(join(root, 'feature.txt'), 'unpublished\n');
+    execFileSync('git', ['-C', root, 'add', 'feature.txt']);
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'unpublished']);
+    writeFileSync(stateFile, JSON.stringify(state({ pr: '', worktree: root, status: 'aborted', phase: 'aborted', lifecycle: { workflowOutcome: 'aborted' } })));
     const abandonFlags: boolean[] = [];
     const decisions = await cleanupTerminalInbox({
       repoDir: root,
@@ -261,7 +269,7 @@ test('execute dispatches an abandoned PR-less arm with abandon authority (HOK-30
       abandon: true,
       deps: deps({ git: prLessGit(), cleanup: (_decision, context) => { abandonFlags.push(context.abandon); } }),
     });
-    assert.equal(decisions[0].status, 'executed');
+    assert.equal(decisions[0].status, 'executed', JSON.stringify(decisions[0]));
     assert.deepEqual(abandonFlags, [true]);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -365,12 +373,18 @@ test('archive-and-reap execution writes residue archive and clears the task', as
     writeFileSync(join(worktree, 'README.md'), 'seed\n');
     execFileSync('git', ['-C', worktree, 'add', 'README.md'], { stdio: 'ignore' });
     execFileSync('git', ['-C', worktree, 'commit', '-q', '-m', 'seed'], { stdio: 'ignore' });
+    const baseSha = execFileSync('git', ['-C', worktree, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    execFileSync('git', ['-C', worktree, 'update-ref', 'refs/remotes/origin/auto/integration', baseSha], { stdio: 'ignore' });
+    execFileSync('git', ['-C', worktree, 'checkout', '-q', '-b', 'task/demo'], { stdio: 'ignore' });
+    writeFileSync(join(worktree, 'local.txt'), 'local branch residue\n');
+    execFileSync('git', ['-C', worktree, 'add', 'local.txt'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', worktree, 'commit', '-q', '-m', 'local residue'], { stdio: 'ignore' });
     writeFileSync(join(worktree, 'scratch.txt'), 'residue\n');
     const taskState = state({ worktree });
     writeFileSync(stateFile, JSON.stringify(taskState));
     const cleanupCalls: string[] = [];
     const decisions = await cleanupTerminalInbox({
-      repoDir: root,
+      repoDir: worktree,
       stateFile,
       issue: 'HOK-3005',
       execute: true,
@@ -378,7 +392,7 @@ test('archive-and-reap execution writes residue archive and clears the task', as
       deps: deps({ prs: { 101: mergedPr('101') }, git: dirtyGit(), cleanupCalls }),
     });
     assert.equal(decisions.length, 1);
-    assert.equal(decisions[0].status, 'executed');
+    assert.equal(decisions[0].status, 'executed', JSON.stringify(decisions[0]));
     assert.ok(decisions[0].archive, 'archive metadata must be attached to the decision');
     assert.ok(existsSync(decisions[0].archive!.diffPath));
     assert.deepEqual(cleanupCalls, ['HOK-3005']);
@@ -393,7 +407,7 @@ test('formatter aggregates delivered-and-archived tasks and collapses merged-awa
     status: 'refused', refusalReason: '', workflowOutcome: 'merged', resourceDisposition: 'retained',
     challengeRole: '', challengePairId: '', pairEvidence: 'none', siblingPrNumber: '', siblingPrState: '',
     pr: { number: '', state: 'UNKNOWN', mergedAt: '', headRefOid: '', headRefName: '', baseRefName: '', mergeCommitOid: '' },
-    git: { worktreeExists: false, worktreeDirty: false, dirtyStatus: '', localBranchExists: false, localHeadSha: '', remoteHeadSha: '', remoteContainsHead: false, commitsAhead: 0, patchEquivalent: false, patchUniqueCount: 0, patchEquivalentCount: 0 },
+    git: { worktreeExists: false, worktreeDirty: false, dirtyStatus: '', localBranchExists: false, localHeadSha: '', remoteHeadSha: '', remoteContainsHead: false, commitsAhead: 0, published: false },
     pane: { windowId: '', paneState: '', paneReleased: false, intendedAction: 'none' },
     intendedActions: [],
   };
@@ -417,7 +431,7 @@ test('formatter aggregates delivered-and-archived tasks and collapses merged-awa
   const out = formatTerminalInboxDecisions([archived, archived2, awaitingConfirm, ceiling], false, { nowMs: () => now });
   assert.match(out, /2 tasks delivered and archived/);
   assert.match(out, /merged-awaiting-confirm\tHOK-9003/);
-  assert.match(out, /needs-decision\tHOK-9004.*archive-and-reap/);
+  assert.match(out, /needs-decision\tHOK-9004.*\t-/);
   // Already-reaped rows must not appear per-item.
   assert.doesNotMatch(out, /already-reaped\tHOK-9001/);
 });
@@ -451,7 +465,7 @@ test('merged arm with extra unpushed commit auto-converts to archive-and-reap in
     'HOK-3005',
     process.cwd(),
     'auto/integration',
-    deps({ prs: { 101: mergedPr('101') }, cherry: '- abc\n+ residue\n' }),
+    deps({ prs: { 101: mergedPr('101', 'remote-head') }, cherry: '- abc\n+ residue\n' }),
     false,
     true,
   );
@@ -469,8 +483,7 @@ test('closed loser with unpushed head auto-archives when sibling merged (HOK-320
     challengePairId: 'HOK-3005_c',
   };
   // Closed loser PR, local head NOT published (remote branch missing),
-  // sibling PR MERGED. Without archiveAndReap this refuses with
-  // `closed_loser_head_unpublished`.
+  // sibling PR MERGED. Unique work is archived by the shared decision.
   const closedUnpublishedGit: CleanupDeps['git'] = (args) => {
     const key = args.join(' ');
     if (key.includes('status --porcelain')) return '';
@@ -492,8 +505,8 @@ test('closed loser with unpushed head auto-archives when sibling merged (HOK-320
     false,
     false,
   );
-  assert.equal(refused.status, 'refused');
-  assert.equal(refused.refusalReason, 'closed_loser_head_unpublished');
+  assert.equal(refused.status, 'would-archive-and-reap');
+  assert.ok(refused.intendedActions.includes('archive-residue'));
 
   const archived = decideTerminalTask(
     state(task, sibling),
@@ -525,7 +538,7 @@ test('PR-less aborted arm with unpushed head auto-archives in inbox-execute (HOK
   assert.ok(decision.intendedActions.includes('archive-unpublished-head'));
 });
 
-test('inbox-execute auto-promotes a unique_local_patch refusal to archive-and-reap (HOK-3201)', async () => {
+test('inbox-execute follows the decision that archives unique local work (HOK-3201)', async () => {
   const root = mkdtempSync(join(tmpdir(), 'cleanup-inbox-auto-promote-'));
   try {
     const stateFile = join(root, '.wavemill', 'workflow-state.json');
@@ -539,35 +552,40 @@ test('inbox-execute auto-promotes a unique_local_patch refusal to archive-and-re
     writeFileSync(join(worktree, 'README.md'), 'seed\n');
     execFileSync('git', ['-C', worktree, 'add', 'README.md'], { stdio: 'ignore' });
     execFileSync('git', ['-C', worktree, 'commit', '-q', '-m', 'seed'], { stdio: 'ignore' });
-    writeFileSync(stateFile, JSON.stringify(state({ worktree })));
+    execFileSync('git', ['-C', worktree, 'checkout', '-q', '-b', 'task/demo'], { stdio: 'ignore' });
+    writeFileSync(join(worktree, 'local.txt'), 'local branch residue\n');
+    execFileSync('git', ['-C', worktree, 'add', 'local.txt'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', worktree, 'commit', '-q', '-m', 'local residue'], { stdio: 'ignore' });
+    writeFileSync(stateFile, JSON.stringify(state({
+      worktree,
+      lifecycle: {
+        schemaVersion: 1,
+        workflowOutcome: 'merged',
+        resourceDisposition: 'verification-required',
+        retention: { reason: 'verification-required' },
+        launchContract: {
+          schemaVersion: 1,
+          baseBranch: 'auto/integration',
+          remoteBranchDeletionPolicy: { allowed: false, mode: 'manual-verification' },
+        },
+      },
+    })));
     const cleanupCalls: string[] = [];
     const decisions = await cleanupTerminalInbox({
-      repoDir: root,
+      repoDir: worktree,
       stateFile,
       inbox: true,
       execute: true,
-      // Cherry output names a non-equivalent extra local commit: the refusal
-      // path returns `unique_local_patch`, which the inbox retry promotes.
-      deps: deps({ prs: { 101: mergedPr('101') }, cherry: '+ residue\n', cleanupCalls }),
+      // The head differs from the PR head, so the shared decision archives it.
+      deps: deps({ prs: { 101: mergedPr('101', 'remote-head') }, cherry: '+ residue\n', cleanupCalls }),
     });
     assert.equal(decisions.length, 1);
-    assert.equal(decisions[0].status, 'executed');
+    assert.equal(decisions[0].status, 'executed', JSON.stringify(decisions[0]));
     assert.ok(decisions[0].archive, 'archive metadata expected on auto-promoted decision');
     assert.deepEqual(cleanupCalls, ['HOK-3005']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
-
-test('INBOX_AUTO_ARCHIVE_REFUSALS covers the three dead-arm reasons (HOK-3201)', () => {
-  assert.ok(INBOX_AUTO_ARCHIVE_REFUSALS.has('unique_local_patch'));
-  assert.ok(INBOX_AUTO_ARCHIVE_REFUSALS.has('closed_loser_head_unpublished'));
-  assert.ok(INBOX_AUTO_ARCHIVE_REFUSALS.has('aborted_pr_less_requires_abandon'));
-  // Non-safe refusals (unverifiable, OPEN PRs, mismatched base, etc.) must not
-  // auto-promote; they stay in the operator inbox.
-  assert.ok(!INBOX_AUTO_ARCHIVE_REFUSALS.has('merged_delivery_unverified'));
-  assert.ok(!INBOX_AUTO_ARCHIVE_REFUSALS.has('pr_open'));
-  assert.ok(!INBOX_AUTO_ARCHIVE_REFUSALS.has('pr_base_mismatch'));
 });
 
 test('a kept hold short-circuits every decision with no gh/git calls (HOK-3201)', () => {
@@ -660,7 +678,7 @@ test('formatter surfaces the kept status in the summary counts (HOK-3201)', () =
     status: 'kept', refusalReason: 'kept_by_operator', workflowOutcome: 'merged', resourceDisposition: 'retained',
     challengeRole: '', challengePairId: '', pairEvidence: 'none', siblingPrNumber: '', siblingPrState: '',
     pr: { number: '101', state: 'UNKNOWN', mergedAt: '', headRefOid: '', headRefName: '', baseRefName: '', mergeCommitOid: '' },
-    git: { worktreeExists: false, worktreeDirty: 'unknown', dirtyStatus: '', localBranchExists: false, localHeadSha: '', remoteHeadSha: '', remoteContainsHead: false, commitsAhead: null, patchEquivalent: 'unknown', patchUniqueCount: null, patchEquivalentCount: null },
+    git: { worktreeExists: false, worktreeDirty: 'unknown', dirtyStatus: '', localBranchExists: false, localHeadSha: '', remoteHeadSha: '', remoteContainsHead: false, commitsAhead: null, published: 'unknown' },
     pane: { windowId: '', paneState: 'active', paneReleased: false, intendedAction: 'none' },
     intendedActions: [],
     cleanupHold: 'keep',
@@ -733,7 +751,7 @@ test('HOK-3209: closed challenger with null pair fields, merged primary in state
     deps({ prs: { 1598: closedPr('1598'), 1602: mergedPr('1602') } }),
     true,
   );
-  assert.equal(decision.status, 'would-abandon-loser');
+  assert.equal(decision.status, 'would-reap');
   assert.equal(decision.pairEvidence, 'inferred-from-task-id');
   assert.equal(decision.challengeRole, 'challenger');
   assert.equal(decision.challengePairId, 'HOK-3150');
@@ -741,7 +759,7 @@ test('HOK-3209: closed challenger with null pair fields, merged primary in state
   assert.equal(decision.siblingPrState, 'MERGED');
 });
 
-test('HOK-3209: without --abandon, inferred-sibling closed challenger still requires abandon', () => {
+test('HOK-3209: inferred-sibling closed challenger reaps without an abandon gate', () => {
   const workflow = hok3209State({
     challenger: {},
     primaryInTasks: {
@@ -760,8 +778,8 @@ test('HOK-3209: without --abandon, inferred-sibling closed challenger still requ
     deps({ prs: { 1598: closedPr('1598'), 1602: mergedPr('1602') } }),
     false,
   );
-  assert.equal(decision.status, 'refused');
-  assert.equal(decision.refusalReason, 'closed_loser_requires_abandon');
+  assert.equal(decision.status, 'would-reap');
+  assert.equal(decision.refusalReason, '');
   assert.equal(decision.pairEvidence, 'inferred-from-task-id');
 });
 
@@ -813,7 +831,7 @@ test('HOK-3209: sibling resolved via terminalTaskHistory.tasks when not in state
     deps({ prs: { 1598: closedPr('1598'), 1602: mergedPr('1602') } }),
     true,
   );
-  assert.equal(decision.status, 'would-abandon-loser');
+  assert.equal(decision.status, 'would-reap');
   assert.equal(decision.pairEvidence, 'inferred-from-task-id');
   assert.equal(decision.siblingPrNumber, '1602');
 });
@@ -852,7 +870,7 @@ test('HOK-3209: sibling resolved via terminalTaskTombstones when not in state or
     deps({ prs: { 1598: closedPr('1598'), 1602: mergedPr('1602') } }),
     true,
   );
-  assert.equal(decision.status, 'would-abandon-loser');
+  assert.equal(decision.status, 'would-reap');
   assert.equal(decision.pairEvidence, 'inferred-from-task-id');
   assert.equal(decision.siblingPrNumber, '1602');
 });
@@ -880,7 +898,7 @@ test('HOK-3209: sibling resolved via terminalTaskHistory.challengePairs inner re
     deps({ prs: { 1598: closedPr('1598'), 1602: mergedPr('1602') } }),
     true,
   );
-  assert.equal(decision.status, 'would-abandon-loser');
+  assert.equal(decision.status, 'would-reap');
   assert.equal(decision.pairEvidence, 'inferred-from-task-id');
   assert.equal(decision.siblingPrNumber, '1602');
 });
@@ -910,7 +928,7 @@ test('HOK-3209: gh pr list fallback resolves sibling by branch prefix', () => {
     deps({ gh: ghStub }),
     true,
   );
-  assert.equal(decision.status, 'would-abandon-loser');
+  assert.equal(decision.status, 'would-reap');
   assert.equal(decision.pairEvidence, 'inferred-from-task-id');
   assert.equal(decision.siblingPrNumber, '1602');
   assert.ok(listedBranches.length >= 1, 'gh pr list must be called for inferred rows');
@@ -939,12 +957,12 @@ test('HOK-3209: well-formed row does NOT invoke the gh pr list fallback', () => 
     deps({ gh: ghStub }),
     true,
   );
-  assert.equal(decision.status, 'would-abandon-loser');
+  assert.equal(decision.status, 'would-reap');
   assert.equal(decision.pairEvidence, 'task-metadata', 'well-formed rows must report task-metadata evidence');
   assert.equal(prListCalls, 0, 'well-formed rows must not pay for a gh pr list round-trip');
 });
 
-test('HOK-3209: bare primary with null pair fields and no challenger evidence stays refused', () => {
+test('HOK-3209: solo closed task with no pair evidence reaps', () => {
   // A primary task that has no challenger anywhere: inference tentatively
   // assigns role=primary, but findSiblingPr returns nothing, so pairEvidence
   // downgrades to 'none' and the CLOSED-no-merged branch refuses as today.
@@ -982,8 +1000,8 @@ test('HOK-3209: bare primary with null pair fields and no challenger evidence st
     deps({ gh: ghStub }),
     true,
   );
-  assert.equal(decision.status, 'refused');
-  assert.equal(decision.refusalReason, 'closed_loser_sibling_not_merged');
+  assert.equal(decision.status, 'would-reap');
+  assert.equal(decision.refusalReason, '');
   assert.equal(decision.pairEvidence, 'none', 'no fabricated pair metadata without evidence');
   assert.equal(decision.challengeRole, '');
   assert.equal(decision.challengePairId, '');

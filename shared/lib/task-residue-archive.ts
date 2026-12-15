@@ -47,6 +47,8 @@ export interface ArchiveTaskResidueOptions {
   baseBranch?: string;
   /** PR number if the task had one; empty for a PR-less arm. */
   prNumber?: string;
+  /** PR head used as an additional bundle exclusion for merged tasks. */
+  prHeadRef?: string;
   /**
    * Return the newest archive instead of writing another one while the residue
    * is unchanged. Mill-owned untracked files are ignored by that comparison:
@@ -148,14 +150,21 @@ function digestTaskFiles(root: string, paths: string[]): string {
 }
 
 function listUnpublishedCommits(options: ArchiveTaskResidueOptions, git: NonNullable<ArchiveTaskResidueOptions['git']>): string {
-  if (options.prNumber?.trim() || !options.branch) return '';
+  if (!options.branch) return '';
   for (const base of resolveBaseRefs(options)) {
     try {
       git(['-C', options.repoDir, 'rev-parse', '--verify', `${base}^{commit}`], options.repoDir);
     } catch {
       continue;
     }
-    return git(['-C', options.repoDir, 'rev-list', `${base}..${options.branch}`], options.repoDir);
+    const range = [options.branch, `^${base}`];
+    if (options.prHeadRef?.trim()) {
+      try {
+        git(['-C', options.repoDir, 'rev-parse', '--verify', `${options.prHeadRef}^{commit}`], options.repoDir);
+        range.push(`^${options.prHeadRef}`);
+      } catch { /* the full base..branch range still preserves the work */ }
+    }
+    return git(['-C', options.repoDir, 'rev-list', ...range], options.repoDir);
   }
   throw new Error('no resolvable base');
 }
@@ -193,6 +202,7 @@ function findReusableArchive(options: ArchiveTaskResidueOptions, current: Residu
       && index.branch === (options.branch ?? '')
       && index.baseBranch === (options.baseBranch ?? '')
       && index.prNumber === (options.prNumber ?? '')
+      && index.prHeadRef === (options.prHeadRef ?? '')
       && sha256(readFileSync(diffPath)) === current.diffSha256
       && digestTaskFiles(join(archivePath, 'untracked'), index.untrackedFiles) === current.untrackedSha256
       && (!bundlePath || sha256(readFileSync(bundlePath)) === index.bundleSha256);
@@ -316,18 +326,20 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
     }
   }
 
-  // Step 3: bundle unpublished commits for a PR-less arm. For PR-bearing
-  // arms the branch is on the remote already; the bundle would duplicate it.
+  // Step 3: bundle commits not reachable from the base or merged PR head.
+  // A merged PR can still have unique local commits (for example a local
+  // post-merge edit); those must remain recoverable before the branch is reaped.
   const hasPr = Boolean(options.prNumber && options.prNumber.trim());
   const bundlePath = join(archivePath, 'unpublished.bundle');
   let bundleWritten = false;
-  if (!hasPr && options.branch) {
+  if (options.branch) {
     // Try the configured base refs in order; the first that git can resolve
     // wins. Falls back to the local-only base when `origin/<base>` is not
     // present (fresh clone, test fixtures, or detached worktrees).
     let resolvedBundleBase = '';
     let bundleRequired = false;
     let bundleFailure = '';
+    let range: string[] = [];
     for (const base of resolveBaseRefs(options)) {
       try {
         git(['-C', options.repoDir, 'rev-parse', '--verify', `${base}^{commit}`], options.repoDir);
@@ -336,7 +348,24 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
       }
       resolvedBundleBase = base;
       try {
-        const commitCount = Number(git(['-C', options.repoDir, 'rev-list', '--count', `${base}..${options.branch}`], options.repoDir).trim());
+        const excludes = [`^${base}`];
+        if (hasPr) {
+          // The PR head is supplied as a durable ref by cleanup evidence where
+          // available; absent/unresolvable heads still leave base as a valid
+          // archive boundary.
+          const prHead = options.prHeadRef?.trim();
+          if (prHead) {
+            try {
+              git(['-C', options.repoDir, 'rev-parse', '--verify', `${prHead}^{commit}`], options.repoDir);
+              excludes.push(`^${prHead}`);
+            } catch {
+              // The PR head is not locally available; bundling the full local
+              // branch still preserves every unique commit safely.
+            }
+          }
+        }
+        range = [options.branch, ...excludes];
+        const commitCount = Number(git(['-C', options.repoDir, 'rev-list', '--count', ...range], options.repoDir).trim());
         bundleRequired = Number.isFinite(commitCount) && commitCount > 0;
       } catch (error) {
         bundleFailure = `archive_bundle_range_failed:${(error as Error).message}`;
@@ -344,7 +373,7 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
       }
       if (!bundleRequired) break;
       try {
-        git(['-C', options.repoDir, 'bundle', 'create', bundlePath, `${base}..${options.branch}`], options.repoDir);
+        git(['-C', options.repoDir, 'bundle', 'create', bundlePath, ...range], options.repoDir);
         bundleWritten = existsSync(bundlePath);
         if (bundleWritten) break;
         bundleFailure = 'archive_bundle_missing_after_create';
@@ -384,6 +413,7 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
     branch: options.branch ?? '',
     baseBranch: options.baseBranch ?? '',
     prNumber: options.prNumber ?? '',
+    prHeadRef: options.prHeadRef ?? '',
     worktree: options.worktree,
     localHead,
     archivedAt: timestamp,

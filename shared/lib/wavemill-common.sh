@@ -1820,19 +1820,15 @@ wavemill_branch_deletion_mode() {
   fi
 }
 
-# Build the canonical cleanup evidence JSON from the destructive classifier's
+# Build canonical cleanup evidence JSON from the destructive cleanup seam's
 # in-scope locals (bash dynamic scoping). Publishes WAVEMILL_CLEANUP_EVIDENCE_JSON
 # and echoes it. Called by safe_remove_task_worktree_and_branch at each exit and
 # by wavemill_classify_task_cleanup after delegating to the destructive path in
 # classify-only mode. This is the single canonical evidence shape.
 _wavemill_build_cleanup_evidence_json() {
   WAVEMILL_CLEANUP_EVIDENCE_JSON="$(jq -cn \
-    --arg classification "${classification:-safe_noop}" \
-    --arg verificationReason "${verification_reason:-}" \
     --arg worktreeIdentity "${worktree_identity:-}" \
     --arg verifiedTopLevel "${verified_toplevel:-}" \
-    --arg cleanupAuthority "${cleanup_authority:-}" \
-    --arg patchEquivalenceScope "${patch_equivalence_scope:-}" \
     --arg orphanReason "${orphan_reason:-}" \
     --arg orphanIndependentPaths "${orphan_independent_paths:-}" \
     --arg localHeadSha "${local_head_sha:-}" \
@@ -1843,25 +1839,20 @@ _wavemill_build_cleanup_evidence_json() {
     --arg mergeSha "${pr_merge_sha:-}" \
     --arg baseSha "${base_sha:-}" \
     --arg dirtyStatus "${dirty_status:-}" \
-    --arg patchUniqueShas "${patch_unique_shas:-}" \
-    --arg patchEquivalentShas "${patch_equivalent_shas:-}" \
-    --arg patchPublishedUndeliveredShas "${patch_published_undelivered_shas:-}" \
-    '{classification: $classification, verificationReason: $verificationReason,
-      worktreeIdentity: $worktreeIdentity, verifiedTopLevel: $verifiedTopLevel,
-      cleanupAuthority: $cleanupAuthority, patchEquivalenceScope: $patchEquivalenceScope,
+    --arg changeIdentityReason "${CHANGE_IDENTITY_REASON:-}" \
+    '{worktreeIdentity: $worktreeIdentity, verifiedTopLevel: $verifiedTopLevel,
       orphanReason: $orphanReason, orphanIndependentPaths: $orphanIndependentPaths,
       localHeadSha: $localHeadSha, remoteHeadSha: $remoteHeadSha,
       prHeadOid: $prHeadOid, prState: $prState, prMergedAt: $prMergedAt,
       mergeSha: $mergeSha, baseSha: $baseSha, dirtyStatus: $dirtyStatus,
-      patchUniqueShas: $patchUniqueShas, patchEquivalentShas: $patchEquivalentShas,
-      patchPublishedUndeliveredShas: $patchPublishedUndeliveredShas}')"
+      changeIdentityReason: $changeIdentityReason}')"
 }
 
 # Perform read-only classification of a completed task worktree/branch and
 # emit structured evidence JSON on stdout (WAVEMILL_CLEANUP_EVIDENCE_JSON).
 #
-# This is the canonical classifier consumed by both destructive cleanup and
-# dry-run Terminal Inbox analysis. Internally it delegates to
+# This read-only classifier reports cleanup facts for Terminal Inbox analysis;
+# its internal destruction verdict is not part of the returned evidence. Internally it delegates to
 # safe_remove_task_worktree_and_branch with WAVEMILL_CLASSIFY_ONLY=1, which
 # suppresses all side effects (recording, warning, PR delivery evidence writes,
 # TOCTOU revalidation, worktree/branch removal) while producing the same
@@ -1879,14 +1870,14 @@ wavemill_classify_task_cleanup() {
 
   WAVEMILL_CLEANUP_EVIDENCE_JSON=""
   WAVEMILL_CLEANUP_OUTCOME=""
+  CHANGE_IDENTITY_REASON=""
 
   WAVEMILL_CLASSIFY_ONLY=1 safe_remove_task_worktree_and_branch \
     "$wt_dir" "$task_branch" "$base_branch" "$caller" "$issue" "$pr" >/dev/null 2>&1 \
     || true
 
   if [[ -z "$WAVEMILL_CLEANUP_EVIDENCE_JSON" ]]; then
-    local classification="${WAVEMILL_CLEANUP_OUTCOME:-retain_unverifiable}"
-    local verification_reason="${SAFE_CLEANUP_VERIFICATION_REASON:-classify_delegation_missing_evidence}"
+    local worktree_identity="unverifiable"
     _wavemill_build_cleanup_evidence_json
   fi
 
@@ -2171,61 +2162,21 @@ safe_remove_task_worktree_and_branch() {
               elif [[ "$pr_head_oid" == "$local_head_sha" ]]; then
                 classification="safe_terminal_pr_head"
                 cleanup_authority="PR #${pr} merged into ${base_branch} with headRefOid exactly equal to local head ${local_head_sha}"
-              elif git -C "$REPO_DIR" merge-base --is-ancestor "$pr_head_oid" "$local_head_sha" 2>/dev/null; then
-                if patch_cherry_output="$(git -C "$REPO_DIR" cherry "$base_ref" "$task_branch" "$pr_head_oid" 2>/dev/null)"; then
-                  patch_unique_count="$(printf '%s\n' "$patch_cherry_output" | awk '/^\+/ { count++ } END { print count + 0 }')"
-                  patch_equivalent_count="$(printf '%s\n' "$patch_cherry_output" | awk '/^-/ { count++ } END { print count + 0 }')"
-                  patch_total_count="$(printf '%s\n' "$patch_cherry_output" | awk '/^[+-]/ { count++ } END { print count + 0 }')"
-                  patch_equivalence_scope="post_pr_head"
-                  if [[ "$patch_unique_count" == "0" ]]; then
-                    patch_cherry_status="equivalent"
-                    if [[ -n "$pr_merge_sha" ]]; then
-                      classification="safe_patch_equivalent_pr"
-                      cleanup_authority="PR #${pr} merged into ${base_branch}; post-PR commits are patch-equivalent to base"
-                      patch_equivalent_shas="$(printf '%s\n' "$patch_cherry_output" | awk '/^-/ { print $2 }' | tr '\n' ' ')"
-                    else
-                      classification="retain_unpublished"
-                      verification_reason="changed_after_pr_head"
-                    fi
-                  else
-                    patch_cherry_status="unique"
-                    classification="retain_unpublished"
-                    verification_reason="unique_local_patch"
-                    patch_unique_shas="$(printf '%s\n' "$patch_cherry_output" | awk '/^\+/ { print $2 }' | tr '\n' ' ')"
-                  fi
-                else
-                  patch_cherry_status="failed"
-                  classification="retain_unverifiable"
-                  verification_reason="patch_equivalence_failed"
-                fi
-              elif patch_cherry_output="$(git -C "$REPO_DIR" cherry "$base_ref" "$task_branch" 2>/dev/null)"; then
-                patch_unique_count="$(printf '%s\n' "$patch_cherry_output" | awk '/^\+/ { count++ } END { print count + 0 }')"
-                patch_equivalent_count="$(printf '%s\n' "$patch_cherry_output" | awk '/^-/ { count++ } END { print count + 0 }')"
-                patch_total_count="$(printf '%s\n' "$patch_cherry_output" | awk '/^[+-]/ { count++ } END { print count + 0 }')"
-                patch_equivalence_scope="whole_branch"
-                if [[ "$patch_unique_count" == "0" ]]; then
-                  patch_cherry_status="equivalent"
-                  if [[ -n "$pr_merge_sha" ]]; then
-                    classification="safe_patch_equivalent_pr"
-                    cleanup_authority="PR #${pr} merged into ${base_branch}; git cherry found no unique local patch IDs on ${task_branch}"
-                    patch_equivalent_shas="$(printf '%s\n' "$patch_cherry_output" | awk '/^-/ { print $2 }' | tr '\n' ' ')"
-                  else
-                    classification="retain_unpublished"
-                    verification_reason="changed_after_pr_head"
-                  fi
-                else
-                  patch_cherry_status="unique"
-                  classification="retain_unpublished"
-                  verification_reason="unique_local_patch"
-                  patch_unique_shas="$(printf '%s\n' "$patch_cherry_output" | awk '/^\+/ { print $2 }' | tr '\n' ' ')"
-                fi
+              elif change_identity_fresh "$REPO_DIR" "$pr_head_oid" "$local_head_sha" "$base_ref"; then
+                classification="safe_patch_equivalent_pr"
+                cleanup_authority="PR #${pr} merged into ${base_branch}; local and PR heads have the same change identity"
+                patch_equivalence_scope="shared_base_change_identity"
+                patch_cherry_status="equivalent"
               else
-                patch_cherry_status="failed"
-                classification="retain_unverifiable"
-                verification_reason="patch_equivalence_failed"
+                classification="retain_unpublished"
+                verification_reason="unique_local_patch"
+                patch_cherry_status="unique_or_unverifiable"
               fi
             elif [[ "$pr_state_evidence" == "CLOSED" && -z "$pr_merged_at" ]]; then
-              if [[ "$abandon_issue" == "$issue" ]] \
+              if [[ "${WAVEMILL_TERMINAL_INBOX_CLEANUP:-0}" == "1" ]]; then
+                classification="safe_abandoned_closed_loser"
+                cleanup_authority="terminal release decision authorized the closed task after evidence archive"
+              elif [[ "$abandon_issue" == "$issue" ]] \
                 && [[ "$remote_contains_head" == "true" || "$pr_head_oid" == "$local_head_sha" ]]; then
                 classification="safe_abandoned_closed_loser"
                 cleanup_authority="operator abandoned closed PR #${pr}; head is recoverably published"
@@ -2258,43 +2209,6 @@ safe_remove_task_worktree_and_branch() {
           if [[ -z "$classification" ]]; then
             verification_reason="remote_missing_local_head"
           fi
-        fi
-      fi
-    fi
-
-    if [[ "$pr_state_evidence" == "MERGED" && "$classification" == "retain_unpublished" \
-      && "$verification_reason" == "unique_local_patch" ]] \
-      && wavemill_branch_content_matches_base "$base_ref" "$task_branch" "$pr_merge_sha"; then
-      classification="safe_content_equivalent_pr"
-      cleanup_authority="PR #${pr} merged into ${base_branch}; clean merge of ${task_branch} leaves the verified base tree unchanged"
-      verification_reason=""
-    fi
-
-    # HOK-3160 Class A: tend rebases a merged PR's local branch (HOK-3112), so
-    # the checkout keeps SHAs the PR head no longer references but with patches
-    # the PR head still contains. The base-vs-branch cherry above cannot see
-    # that: a squash merge collapses N commits into one and the per-commit
-    # patch IDs no longer appear on origin/base. A direct cherry against the
-    # PR head answers the real question: are the local commits delivered? If
-    # pr_head_oid is locally reachable (git keeps it in the object DB after a
-    # terminal fetch) and every local commit is patch-equivalent (`-`), the
-    # branch is delivered.
-    if [[ "$pr_state_evidence" == "MERGED" && "$classification" == "retain_unpublished" \
-      && "$verification_reason" == "unique_local_patch" \
-      && -n "$pr_head_oid" ]] \
-      && git -C "$REPO_DIR" cat-file -e "${pr_head_oid}^{commit}" 2>/dev/null; then
-      local rebased_cherry_output="" rebased_unique="" rebased_equivalent=""
-      if rebased_cherry_output="$(git -C "$REPO_DIR" cherry "$pr_head_oid" "$task_branch" 2>/dev/null)" \
-          && [[ -n "$rebased_cherry_output" ]]; then
-        rebased_unique="$(printf '%s\n' "$rebased_cherry_output" | awk '/^\+/ { count++ } END { print count + 0 }')"
-        rebased_equivalent="$(printf '%s\n' "$rebased_cherry_output" | awk '/^-/ { count++ } END { print count + 0 }')"
-        if [[ "$rebased_unique" == "0" && "$rebased_equivalent" != "0" ]]; then
-          classification="safe_patch_equivalent_pr"
-          cleanup_authority="PR #${pr} merged into ${base_branch}; local commits are patch-equivalent to the merged PR head ${pr_head_oid} (tend-rebase)"
-          verification_reason=""
-          patch_equivalence_scope="pr_head_rebased"
-          patch_equivalent_shas="$(printf '%s\n' "$rebased_cherry_output" | awk '/^-/ { print $2 }' | tr '\n' ' ')"
-          patch_unique_shas=""
         fi
       fi
     fi
@@ -2355,6 +2269,29 @@ safe_remove_task_worktree_and_branch() {
         retain_*) ;;
         *) classification="retain_unverifiable"; verification_reason="orphan_delivery_unverified" ;;
       esac
+    fi
+
+    if [[ "${WAVEMILL_TERMINAL_INBOX_CLEANUP:-0}" == "1" \
+      && "$pr_state_evidence" == "MERGED" \
+      && "$classification" == "retain_unpublished" \
+      && "$verification_reason" == "unique_local_patch" ]]; then
+      local archive_ref="refs/archive/wavemill/${issue}"
+      local archive_push_rc=0
+      if [[ "${WAVEMILL_CLASSIFY_ONLY:-0}" == "1" ]]; then
+        classification="safe_terminal_pr_head"
+        cleanup_authority="terminal inbox decision will archive unique local commits to ${archive_ref} before reap"
+        verification_reason=""
+      else
+        wavemill_git_remote_with_timeout "$remote_timeout" -C "$REPO_DIR" push origin \
+          "${local_head_sha}:${archive_ref}" >/dev/null 2>&1 || archive_push_rc=$?
+        if (( archive_push_rc == 0 )); then
+          classification="safe_terminal_pr_head"
+          cleanup_authority="terminal inbox decision archived unique local commits to ${archive_ref} before reap"
+          verification_reason=""
+        else
+          verification_reason="archive_push_failed:${archive_push_rc}"
+        fi
+      fi
     fi
 
     if cleanup_outcome_is_retain "$classification"; then
@@ -2611,7 +2548,7 @@ monitor_task_registered() {
 # residue through cleanup_release_archived_residue may pass it; one that resets
 # and cleans the whole worktree needs a fresh archive.
 cleanup_archive_residue_step() {
-  local issue="$1" worktree="$2" branch="${3:-}" pr_number="${4:-}" reuse="${5:-}"
+  local issue="$1" worktree="$2" branch="${3:-}" pr_number="${4:-}" reuse="${5:-}" pr_head="${6:-}"
   local base_branch rc=0 output verb="archived"
   CLEANUP_RESIDUE_ARCHIVE_PATH=""
   base_branch="$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")"
@@ -2625,6 +2562,7 @@ cleanup_archive_residue_step() {
   [[ -n "$branch" ]] && cmd+=(--branch="$branch")
   [[ -n "$base_branch" ]] && cmd+=(--base-branch "$base_branch")
   [[ -n "$pr_number" ]] && cmd+=(--pr-number "$pr_number")
+  [[ -n "$pr_head" ]] && cmd+=(--pr-head "$pr_head")
   [[ "$reuse" == "reuse-unchanged" ]] && cmd+=(--reuse-unchanged)
   output="$(wavemill_run_tool "${cmd[@]}" 2>/dev/null)" || rc=$?
   if (( rc != 0 )); then
@@ -2782,7 +2720,7 @@ cleanup_completed_task() {
       ;;
     retain)
       local retention_reason
-      retention_reason="$(cleanup_decision_marker_retention_reason "$decision_dir/$CLEANUP_DECISION_RESULT_MARKER" 2>/dev/null || true)"
+      retention_reason="$(jq -r '.detail.decision.refusalReason // empty' "$decision_dir/$CLEANUP_DECISION_RESULT_MARKER" 2>/dev/null || true)"
       [[ -n "$retention_reason" ]] || retention_reason="cleanup-decision-retain"
       set_task_lifecycle_disposition "$issue" "" "retained" "$retention_reason" "cleanup_completed_task" 2>/dev/null || true
       declare -F set_window_attention_state >/dev/null 2>&1 && set_window_attention_state "$win" "needs-user"
@@ -2810,7 +2748,9 @@ cleanup_completed_task() {
   # the inspectable partial residue for operator inspection.
   if [[ "$cleanup_decision_action" == "archive-and-reap" ]]; then
     if declare -F cleanup_archive_residue_step >/dev/null 2>&1; then
-      if ! cleanup_archive_residue_step "$issue" "$wt_dir" "$task_branch" "$pr"; then
+      local pr_head_for_archive
+      pr_head_for_archive="$(jq -r '.detail.decision.pr.headRefOid // .detail.decision.pr.mergeCommitOid // empty' "$decision_dir/$CLEANUP_DECISION_RESULT_MARKER" 2>/dev/null || true)"
+      if ! cleanup_archive_residue_step "$issue" "$wt_dir" "$task_branch" "$pr" "" "$pr_head_for_archive"; then
         set_task_lifecycle_disposition "$issue" "" "verification-required" "archive-residue-failed" "cleanup_completed_task" 2>/dev/null || true
         declare -F set_window_attention_state >/dev/null 2>&1 && set_window_attention_state "$win" "needs-user"
         log_warn "  $issue cleanup archive-residue failed; keeping task state"

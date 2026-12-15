@@ -1,0 +1,82 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "hok3480_merged_prerebase_local",
+  "incidents": [
+    "hok-3480-20261211-terminal-cleanup"
+  ],
+  "initialState": {
+    "task": {
+      "issue": "HOK-FIXTURE-3480",
+      "slug": "hok3480-merged-prerebase-local",
+      "phase": "ready",
+      "status": "working"
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "arm_parked_awaiting_operator_commit",
+    "severity": "high",
+    "confidence": "high",
+    "summary": "A merged task retained a pre-rebase local branch even though its work had landed in the PR.",
+    "operatorAction": "Settle the stage exit: archive the uncommitted repair attempt, restore the worktree to the published head, and surface the agent's last message to the next repair agent or the operator.",
+    "metadata": {
+      "observedOn": "2026-12-11",
+      "taskId": "HOK-3480",
+      "kind": "terminal-cleanup",
+      "stage": "cleanup"
+    }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "workflow_state",
+          "source": "sanitized monitor timeline",
+          "timestamp": "2026-12-04T23:47:54.000Z",
+          "redactedData": "A merged task retained a pre-rebase local branch even though its work had landed in the PR.",
+          "key": "hok3480_merged_prerebase_local:retained:HOK-FIXTURE-3480"
+        },
+        {
+          "type": "workflow_state",
+          "source": "sanitized monitor timeline",
+          "timestamp": "2026-12-04T23:54:14.000Z",
+          "redactedData": "mill-side base merge failed (error:dirty-worktree) three times with the worktree unchanged; stage-failure-ready exhausted as native-unclassified and escalated to needs-user",
+          "key": "hok3600:merge-retries-exhausted:HOK-FIXTURE-3600"
+        }
+      ]
+    }
+  ],
+  "trailingAbsentCycles": 6,
+  "convergence": {
+    "mustMerge": true,
+    "maxTickCount": 15,
+    "tickIntervalSeconds": 30
+  },
+  "journey": null,
+  "journeyNullReason": "replayed by shared/lib/stage-exit-settle-incident-replay.test.ts, which drives settleStageExit on the recorded uncommitted state; the stage-exit-settle journey covers the live chain",
+  "expected": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "arm_parked_awaiting_operator_commit",
+    "occurrenceCount": 1,
+    "lifecycleWhilePresent": "observed",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "not re-observed",
+    "recurrences": 0
+  },
+  "source": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "arm_parked_awaiting_operator_commit",
+    "severity": "high",
+    "confidence": "high",
+    "recordedLifecycle": "resolved",
+    "recordedResolution": "operator_resolved",
+    "occurrenceCount": 1,
+    "firstObservedAt": "2026-12-11T14:00:00.000Z",
+    "lastObservedAt": "2026-12-11T14:10:00.000Z",
+    "stateSnapshot": null,
+    "convertedBy": "HOK-3636 sanitized incident evidence fixture",
+    "observationsTruncated": false
+  }
+}
