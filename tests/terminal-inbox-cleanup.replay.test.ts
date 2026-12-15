@@ -389,6 +389,11 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
       slug: 'hok-9999-challenger',
       branch: 'task/hok-9999-challenger',
       worktree: TEST_DIR,
+      siblingIssue: 'HOK-9999',
+      siblingPr: {
+        number: '9999', state: 'MERGED', mergedAt: '2026-12-14T00:00:00Z',
+        headRefOid: '5555555555555555555555555555555555555555', baseRefName: 'auto/integration',
+      },
       pr: {
         number: '9999c',
         state: 'CLOSED',
@@ -603,4 +608,16 @@ it('detached task worktree HEAD is checked for unpublished committed work', () =
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+it('closed unmerged challenge task stays held when its sibling cannot be verified', () => {
+  const inputs: FixtureInputs = {
+    issue: 'HOK-4001_c', slug: 'hok-4001-challenger', branch: 'task/hok-4001-challenger', worktree: TEST_DIR,
+    pr: { number: '4001c', state: 'CLOSED', headRefOid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', baseRefName: 'auto/integration' },
+    workflowOutcome: 'aborted',
+  };
+  const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, TEST_DIR, 'auto/integration', fixtureDeps(inputs));
+  assert.equal(decision.pairEvidence, 'inferred-from-task-id');
+  assert.equal(decision.siblingPrState, 'UNKNOWN');
+  assert.equal(decision.refusalReason, 'closed_loser_sibling_not_merged');
 });

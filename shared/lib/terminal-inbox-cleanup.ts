@@ -1,4 +1,4 @@
-import { TASK_ID_RE } from './task-identity.ts';
+import { isChallengerTaskId, TASK_ID_RE } from './task-identity.ts';
 import { findHistoricalTask, findSiblingPr, resolveSiblingIdentity } from './challenge-sibling.ts';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -691,8 +691,10 @@ export function decideTerminalTask(
     if (sibPr) {
       challengeRole = recordedRole || identity.role;
       challengePairId = recordedPair || identity.pairId;
-    } else {
-      // No evidence of a real sibling: don't fabricate pair metadata.
+    } else if (pr.state !== 'CLOSED' || !isChallengerTaskId(issue)) {
+      // A challenger suffix identifies a pair arm even when its primary PR
+      // cannot be found. A primary Linear ID alone is not enough to infer a
+      // challenge pair, since solo tasks use the same ID shape.
       pairEvidence = 'none';
     }
   }
