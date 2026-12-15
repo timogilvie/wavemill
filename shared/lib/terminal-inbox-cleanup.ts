@@ -774,11 +774,11 @@ export function decideTerminalTask(
     decision.refusalReason = 'pr_base_mismatch';
     return decision;
   }
-  // The shell classifier used to protect the integration branches and any
-  // non-task ref. Keep that safety rule in the shared release decision so
-  // classifier output remains evidence only.
+  // A task row pointing at a non-task ref does not establish which worktree
+  // or branch belongs to this task. Treat its resource status as unreadable;
+  // the classifier's safe_noop verdict remains evidence only.
   if (!branch.startsWith('task/')) {
-    decision.refusalReason = 'non_task_branch';
+    decision.refusalReason = 'worktree_status_unreadable';
     return decision;
   }
   if (git.worktreeDirty === 'unknown') { decision.refusalReason = 'worktree_status_unreadable'; return decision; }

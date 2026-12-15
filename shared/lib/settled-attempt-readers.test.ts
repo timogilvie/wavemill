@@ -154,6 +154,6 @@ describe('positive-evidence reap for absent resources', () => {
   it('keeps safe_noop out of the reap list', () => {
     const decision = decideTerminalTask(buildWorkflowState({ 'HOK-1': merged({ branch: 'main' }) }), 'HOK-1', repo, 'main', deps('safe_noop'));
     assert.equal(decision.status, 'refused');
-    assert.equal(decision.refusalReason, 'non_task_branch');
+    assert.equal(decision.refusalReason, 'worktree_status_unreadable');
   });
 });
