@@ -10,3 +10,6 @@ iteration exists for the head. Shell callers use the TypeScript gate CLI.
 The late `.review-analysis-findings.json` hand-off must not return. Recovery
 must not rewrite a terminal review result merely to annotate a failed attempt;
 review-artifact expiry follows attempt run ID and verdict.
+
+The same record decides whether a head needs another review launch: see
+[review launch decision](review-launch-decision.md).

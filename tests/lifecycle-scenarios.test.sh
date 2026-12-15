@@ -158,6 +158,10 @@ for fn in \
   review_gate_has_final_evidence \
   review_gate_missing_final_evidence \
   review_artifacts_with_pr_number \
+  review_gate_infra_failure \
+  review_gate_deferred \
+  review_launch_needed \
+  launch_review_at_head \
   record_review_pr_reconciliation \
   clear_review_gate_attention \
   launch_review_for_missing_evidence \

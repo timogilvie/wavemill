@@ -73,6 +73,8 @@ setup_pr_without_review_artifact_relaunches_review() {
   PR="863"
   PR_BY_ISSUE["$ISSUE"]="$PR"
   PR_STATUS="OPEN"
+  # A launch is decided for a head, so the task needs a real one (HOK-3679).
+  create_git_worktree
   rm -f "$FEATURE_DIR/.review-result.json"
 }
 
