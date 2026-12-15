@@ -153,7 +153,7 @@ test('a private reason= regex applied to a REFUSAL variable is a finding', () =>
   const bogus = [
     'handle_bad_launch() {',
     '  local reason=""',
-    '  [[ "$REMEDIATION_LAUNCH_REFUSAL" =~ reason=([a-z-]+) ]] && reason="${BASH_REMATCH[1]}"',
+    '  [[ "$REMEDIATION_LAUNCH_REFUSAL" =~ reason=([a-z-]+) ]] && reason="${BASH_REMATCH[1]}"', // allow-template-curly: test fixture contains shell code with ${BASH_REMATCH[1]} array expansion
     '  echo "got reason: $reason"',
     '}',
   ].join('\n');
