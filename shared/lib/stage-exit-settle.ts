@@ -83,6 +83,8 @@ export interface StageExitSettleInput {
   git?: GitRunner;
   /** Optional now() override (for tests). */
   now?(): string;
+  /** Skip the retry-bucket check and go straight to archiving (called when a relaunch failed). */
+  forceArchiveLeftovers?: boolean;
 }
 
 export interface StageExitSettleResult {
@@ -93,6 +95,8 @@ export interface StageExitSettleResult {
   conflictPaths?: string[];
   /** Archive directory when status is 'archived'. */
   archivePath?: string;
+  /** Leftover tracked paths when status is 'relaunch-agent'. */
+  leftoverPaths?: string[];
   /** Human-readable detail for logging. */
   detail?: string;
 }
@@ -390,8 +394,10 @@ export function applyChangeOnPublishedHead(options: ApplyChangeOptions): ApplyCh
   }
 }
 
-/** The bounded-retry bucket for the stage-exit leftover relaunch (ceiling 1). */
-export const STAGE_EXIT_LEFTOVER_BUCKET = 'stage-exit-leftover';
+/** Per-stage bounded-retry bucket for the stage-exit leftover relaunch (ceiling 1, keyed on publishedHead). */
+export function stageExitLeftoverBucket(stage: HeadMoveStage): string {
+  return `stage-exit-leftover-${stage}`;
+}
 
 /**
  * Archive leftover work (uncommitted tracked + untracked files) and restore
@@ -534,19 +540,24 @@ export function settleStageExit(input: StageExitSettleInput): StageExitSettleRes
     // Only the coding stage relaunches the agent to commit leftovers. Review and
     // ready agents have already produced their verdict/result; relaunching them
     // to commit staged changes is wrong. For non-coding stages, archive instead.
-    if (input.stage === 'coding' && input.stageOutcome === 'success' && input.agentAdapter !== 'native') {
+    if (input.stage === 'coding' && input.stageOutcome === 'success' && input.agentAdapter !== 'native'
+        && !input.forceArchiveLeftovers) {
       // Relaunch the agent once to commit or discard the leftovers.
-      const retryOps = createStateDirRetry(STAGE_EXIT_LEFTOVER_BUCKET, { maxAttempts: 1 });
-      const decision = retryOps.gate(input.stateDir, exitHead);
+      // Key on publishedHead (stable across the relaunch) so a new exitHead after the
+      // relaunched agent commits does not reset the budget via bounded_retry_reset_if_new_key.
+      const bucketKey = publishedHead ?? exitHead;
+      const retryOps = createStateDirRetry(stageExitLeftoverBucket(input.stage), { maxAttempts: 1 });
+      const decision = retryOps.gate(input.stateDir, bucketKey);
       if (decision === 'proceed') {
-        retryOps.increment(input.stateDir, exitHead);
+        retryOps.increment(input.stateDir, bucketKey);
         return {
           status: 'relaunch-agent',
           publishableSha: exitHead,
+          leftoverPaths: trackedLeftovers,
           detail: `${trackedLeftovers.length} tracked leftover(s) after stage exit; relaunching agent once`,
         };
       }
-      // Already exhausted the relaunch (or backoff) — archive and restore.
+      // Already exhausted the relaunch (or forceArchiveLeftovers) — archive and restore.
     }
 
     // Archive leftovers and restore.
