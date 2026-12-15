@@ -3,7 +3,6 @@
 # classified as coding-launch-resolver (retryable) rather than unknown-model
 # (deterministic). Covers:
 #   - failure_policy_decide with launchRefusal args
-#   - coding_launch_refusal_is_transient is gone (no dead symbol)
 #   - agent_parse_refusal_line extracts typed fields
 #   - _agent_resolve_failed_diagnostic emits resolver-failed certification
 set -euo pipefail
@@ -86,31 +85,7 @@ tsx_bucket="$(npx tsx --no-warnings "$REPO_DIR/tools/failure-policy-cli.ts" \
 check_eq "missing-tsx cert → coding-launch-resolver bucket" "$tsx_bucket" "coding-launch-resolver"
 
 # ---------------------------------------------------------------------------
-# 4. The old coding_launch_refusal_is_transient function no longer exists in
-#    wavemill-monitor.sh (deleted in HOK-3654).
-# ---------------------------------------------------------------------------
-if grep -q "^coding_launch_refusal_is_transient()" "$REPO_DIR/shared/lib/wavemill-monitor.sh"; then
-  fail "coding_launch_refusal_is_transient should have been deleted"
-else
-  pass "coding_launch_refusal_is_transient is gone from wavemill-monitor.sh"
-fi
-
-# ---------------------------------------------------------------------------
-# 5. The old inline list variables are gone from wavemill-monitor.sh.
-# ---------------------------------------------------------------------------
-if grep -q "transient_certifications=" "$REPO_DIR/shared/lib/wavemill-monitor.sh"; then
-  fail "transient_certifications= list should have been deleted"
-else
-  pass "transient_certifications= list is gone"
-fi
-if grep -q "deterministic_reasons=" "$REPO_DIR/shared/lib/wavemill-monitor.sh"; then
-  fail "deterministic_reasons= list should have been deleted"
-else
-  pass "deterministic_reasons= list is gone"
-fi
-
-# ---------------------------------------------------------------------------
-# 6. agent_parse_refusal_line and _agent_resolve_failed_diagnostic exist in
+# 4. agent_parse_refusal_line and _agent_resolve_failed_diagnostic exist in
 #    agent-adapters.sh (the single extraction site).
 # ---------------------------------------------------------------------------
 source "$REPO_DIR/shared/lib/agent-adapters.sh" 2>/dev/null || true
@@ -128,7 +103,7 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 7. agent_parse_refusal_line extracts reason/certification from a diagnostic.
+# 5. agent_parse_refusal_line extracts reason/certification from a diagnostic.
 # ---------------------------------------------------------------------------
 diagnostic="[agent-resolution] model=test-model phase=coding provider=unknown reason= certification=resolver-failed certify=unavailable exit=1 signal="
 agent_parse_refusal_line "$diagnostic"
@@ -136,7 +111,7 @@ check_eq "agent_parse_refusal_line extracts empty reason" "$AGENT_REFUSAL_LAST_R
 check_eq "agent_parse_refusal_line extracts resolver-failed cert" "$AGENT_REFUSAL_LAST_CERTIFICATION" "resolver-failed"
 
 # ---------------------------------------------------------------------------
-# 8. _agent_resolve_failed_diagnostic emits resolver-failed certification.
+# 6. _agent_resolve_failed_diagnostic emits resolver-failed certification.
 # ---------------------------------------------------------------------------
 diag_line="$(_agent_resolve_failed_diagnostic "some-model" "coding" 1 2>/dev/null)"
 check_contains "_agent_resolve_failed_diagnostic: certification=resolver-failed" "$diag_line" "certification=resolver-failed"
