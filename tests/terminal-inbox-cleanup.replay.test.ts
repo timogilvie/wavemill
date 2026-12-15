@@ -485,7 +485,7 @@ it('HOK-3545 real classifier and decision archive tracked mill evidence', () => 
     };
     const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, root, 'auto/integration', deps);
     assert.equal(classifyCalls, 1);
-    assert.equal(decision.git.dirtyStatus, ' M features/hok-3545/.review-result.json');
+    assert.equal(decision.git.dirtyStatus, ' M features/hok-3545/.review-result.json\n');
     assert.equal(decision.status, 'would-archive-and-reap');
   } finally {
     rmSync(root, { recursive: true, force: true });

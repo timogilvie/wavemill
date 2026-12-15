@@ -877,14 +877,9 @@ cleanup_decision_launch_job() {
 
   if ! marker_is_stale "$marker" "$head_sha"; then
     action="$(cleanup_decision_marker_action "$marker")"
-    # A retained aborted challenge arm must be re-evaluated because its
-    # sibling can merge without changing this arm's head.  An
-    # archive-and-reap verdict, however, has not yet performed its archive:
-    # consume it once and let the physical cleanup invalidate it if it retains
-    # the arm afterwards.
-    if [[ "$role" == "aborted-arm" && "$action" == "retain" ]]; then
-      action=""
-    fi
+    # The TS decider's marker expires on remote changes as well as head and
+    # operator events, so sibling PR transitions invalidate a retained verdict.
+    # Re-deciding here would create a second release decision at consumption.
     if [[ -n "$action" ]]; then
       monitor_async_job_stat cleanup-decision consumed
       printf '%s\n' "$action"

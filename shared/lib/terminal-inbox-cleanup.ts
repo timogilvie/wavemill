@@ -462,9 +462,14 @@ function collectGitEvidence(repoDir: string, task: JsonRecord | undefined, branc
       // Keep the complete porcelain snapshot for terminal cleanup's ownership
       // partition. The filtered view remains the worktree dirt signal used by
       // the completion-gate contract.
+      // Preserve porcelain before the completion-gate filter: terminal cleanup
+      // must still see owned evidence (including untracked evidence) so it can
+      // archive and hash-verify it before discard.
       dirtyStatus = status;
       const filtered = filterWorktreeDirtyStatus(status);
-      worktreeDirty = filtered.length > 0;
+      const terminalDirt = partitionTerminalDirtyStatus(status);
+      worktreeDirty = filtered.length > 0 || terminalDirt.ownedUntrackedEvidence.length > 0
+        || terminalDirt.ownedTrackedEvidence.length > 0;
     }
   }
 
