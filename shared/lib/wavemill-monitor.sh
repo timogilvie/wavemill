@@ -24155,10 +24155,11 @@ check_backstage_health() {
 }
 
 # HOK-3533: the picker consults the in-flight touch-set gate only when it
-# re-renders, and the gate's cache is keyed on each task's phase and head. Fold
-# both into the display fingerprint so a planning→coding move or a new commit
-# re-renders (and re-asks the gate); IN_FLIGHT_TOUCH_SET_PENDING keeps the
-# picker re-rendering until a pending job's verdict is consumed.
+# re-renders, and the gate's cache is keyed on each task's head and declared
+# scope. Fold phase and head into the display fingerprint so a planning→coding
+# move (the plan is final) or a new commit re-renders (and re-asks the gate);
+# IN_FLIGHT_TOUCH_SET_PENDING keeps the picker re-rendering until a pending
+# job's verdict is consumed.
 IN_FLIGHT_TOUCH_SET_PENDING=0
 in_flight_touch_fingerprint() {
   local _id _wt _fp=""
@@ -24465,10 +24466,10 @@ while :; do
           _active_issue_ids=""
           # HOK-3305: build an in-flight payload the picker uses to annotate
           # "Held: shares files" entries with the live PR number of the peer.
-          # HOK-3306: enrich each row with the task's actual-diff touch set
-          # (computed off the hot path by the in-flight-touch-set async job)
-          # so plan-queue.ts can synthesize sharedSurfaceConflicts edges and
-          # the picker renders file-level hold reasons.
+          # HOK-3306: enrich each row with the task's touch set (computed
+          # off the hot path by the in-flight-touch-set async job) so
+          # plan-queue.ts can synthesize sharedSurfaceConflicts edges and the
+          # picker renders file-level hold reasons.
           _in_flight_json="[]"
           _in_flight_rows=""
           _in_flight_file=""
@@ -24488,7 +24489,6 @@ while :; do
             _ai_pr="$(pass_task_field "$_ai" pr 2>/dev/null || true)"
             _ai_wt="$(pass_task_field "$_ai" worktree 2>/dev/null || true)"
             _ai_slug="$(pass_task_field "$_ai" slug 2>/dev/null || true)"
-            _ai_phase="$(pass_task_field "$_ai" phase 2>/dev/null || true)"
             _ai_base="$(effective_task_base_branch "$_ai" 2>/dev/null || pass_task_field "$_ai" baseBranch 2>/dev/null || echo "${BASE_BRANCH:-main}")"
             _ai_files="[]"
             _ai_touch="known"
@@ -24500,15 +24500,16 @@ while :; do
               _ai_head="$(git -C "$_ai_wt" rev-parse HEAD 2>/dev/null || true)"
               # HOK-3206: `git rev-parse HEAD` is a local object-dir read
               # comparable to a file stat; the slow operation (`git diff`
-              # against merge-base, prediction) lives inside the tracked
-              # async job (`in_flight_touch_set_gate`). The gate echoes the
-              # cached files for this head and base tip when available.
+              # against merge-base) lives inside the tracked async job
+              # (`in_flight_touch_set_gate`). HOK-3660: the set is the task's
+              # declared scope plus its branch's own diff in every phase; the
+              # gate echoes it when cached for this head, base tip and scope.
               # HOK-3533: pending, failed or unavailable is an UNKNOWN touch
               # set (the gate's non-zero status), never a known empty one; a
               # computed empty set stays known.
               if [[ -n "$_ai_head" && -d "$_ai_sd" ]]; then
                 _ai_gate_rc=0
-                _ai_files="$(in_flight_touch_set_gate "$_ai" "$_ai_sd" "$_ai_wt" "$_ai_head" "$_ai_base" "$_ai_phase" "$_ai_sd" 2>/dev/null)" || _ai_gate_rc=$?
+                _ai_files="$(in_flight_touch_set_gate "$_ai" "$_ai_sd" "$_ai_wt" "$_ai_head" "$_ai_base" 2>/dev/null)" || _ai_gate_rc=$?
                 (( _ai_gate_rc == 1 )) && IN_FLIGHT_TOUCH_SET_PENDING=1
                 if (( _ai_gate_rc != 0 )) || [[ -z "$_ai_files" ]]; then
                   _ai_touch="unknown"
@@ -24530,6 +24531,13 @@ while :; do
           done
           if [[ -n "$_in_flight_rows" ]]; then
             _in_flight_json="$(printf '%s' "$_in_flight_rows" | jq -s '.' 2>/dev/null || echo '[]')"
+          fi
+          # HOK-3660: a cached plan carries the in-flight conflicts it was built
+          # with. Rebuild it once a changed touch set settles (while one is
+          # pending the picker holds every candidate anyway).
+          if (( IN_FLIGHT_TOUCH_SET_PENDING == 0 )) && [[ "$_in_flight_json" != "${_queue_plan_in_flight_json:-[]}" ]]; then
+            _queue_plan_in_flight_json="$_in_flight_json"
+            LAST_QUEUE_PLAN_FETCH=0
           fi
           # HOK-3306: thread the in-flight payload into plan-queue.ts via an
           # env var so run_queue_planner_with_policy's eval'd command picks it

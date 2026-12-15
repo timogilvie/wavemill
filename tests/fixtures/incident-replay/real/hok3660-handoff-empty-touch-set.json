@@ -1,0 +1,108 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "in_flight_touch_set_handoff_empty",
+  "incidents": [
+    "HOK-3642",
+    "HOK-3604"
+  ],
+  "source": {
+    "category": "product_defect",
+    "rootCauseClass": "unclassified_local_failure",
+    "severity": "high",
+    "confidence": "high",
+    "recordedLifecycle": "resolved",
+    "recordedResolution": "one in-flight touch set: declared scope plus branch diff",
+    "occurrenceCount": 1,
+    "firstObservedAt": "2026-12-12T14:01:10Z",
+    "lastObservedAt": "2026-12-12T14:01:10Z",
+    "stateSnapshot": null,
+    "convertedBy": "HOK-3660 hand-built from the Linear timeline and the archived plan; the incident was never recorded in .wavemill/incidents",
+    "observationsTruncated": false
+  },
+  "initialState": {
+    "task": {
+      "issue": "HOK-3642",
+      "slug": "handoff-empty-touch-set",
+      "phase": "coding",
+      "status": "working"
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "product_defect",
+    "rootCauseClass": "unclassified_local_failure",
+    "severity": "high",
+    "confidence": "high",
+    "summary": "At the planning to coding handoff the in-flight task had no commits, so its touch set was recorded as known and empty and the picker offered a task that shares a file its plan declares.",
+    "operatorAction": "The operator noticed the overlap and did not launch the offered task.",
+    "metadata": {
+      "headSha": "314d99bc",
+      "baseSha": "314d99bc",
+      "recordedTouchSet": {
+        "cacheKey": "branch-own-v2:314d99bc",
+        "files": []
+      },
+      "declaredFiles": [
+        "shared/hooks/wavemill-hook-protocol.sh",
+        "shared/hooks/claude-status-hook.sh",
+        "shared/hooks/codex-status-monitor.sh",
+        "shared/hooks/process-status-monitor.sh",
+        "shared/lib/task-progress.ts",
+        "shared/lib/task-progress.sh",
+        "shared/lib/stage-agent-disposition.ts",
+        "shared/lib/attention.ts",
+        "shared/lib/agent-remediation-delivery.sh",
+        "shared/lib/stage-attempt-anchor-guard.ts",
+        "shared/lib/wavemill-monitor.sh",
+        "shared/lib/wavemill-next-done.sh",
+        "shared/lib/wavemill-status.sh",
+        "shared/lib/task-progress.test.ts",
+        "shared/lib/stage-agent-disposition.test.ts",
+        "tests/task-progress.test.sh",
+        "tests/fixtures/incidents/hok-3631-foreign-claude-child.json",
+        "tests/claude-status-hook.test.sh",
+        "tests/codex-status-monitor.test.sh",
+        "tools/correct-false-coding-stopped-incomplete.ts",
+        "docs/operator-tools.md",
+        "docs/invariants/stage-attempt-anchor.md"
+      ],
+      "candidate": {
+        "issue": "HOK-3604",
+        "predictedFiles": [
+          "shared/hooks/codex-status-monitor.sh"
+        ]
+      },
+      "sharedFile": "shared/hooks/codex-status-monitor.sh"
+    }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "monitor_log",
+          "source": "incident replay",
+          "timestamp": "2026-12-12T14:01:10Z",
+          "redactedData": "kind=in-flight-touch-set issue=HOK-3642 phase=coding head=314d99bc base=314d99bc files=[]",
+          "key": "touch-set-empty-at-handoff:HOK-3642"
+        }
+      ]
+    }
+  ],
+  "trailingAbsentCycles": 6,
+  "convergence": {
+    "mustMerge": true,
+    "maxTickCount": 15,
+    "tickIntervalSeconds": 30
+  },
+  "journey": "in-flight-declared-scope-hold",
+  "expected": {
+    "category": "product_defect",
+    "rootCauseClass": "unclassified_local_failure",
+    "occurrenceCount": 1,
+    "lifecycleWhilePresent": "observed",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "not re-observed",
+    "recurrences": 0
+  }
+}
