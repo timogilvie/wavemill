@@ -187,17 +187,12 @@ for fn in \
   coding_complete_marker_condition_valid \
   blocked_completion_commit_matches_head \
   blocked_completion_current_head \
-  clear_coding_uncommitted_output_attention \
   coding_output_dirty_paths \
   wavemill_owned_feature_artifact_path \
   wavemill_owned_dirty_path \
   blocked_completion_auto_allowed_dirty_path \
   coding_compare_commit_counts \
   try_update_branch_from_base \
-  coding_uncommitted_output_announce_marker \
-  coding_uncommitted_output_should_announce \
-  mark_coding_uncommitted_output_announced \
-  write_coding_uncommitted_output_artifact \
   stage_result_field \
   stage_launch_identity \
   stage_agent_disposition \

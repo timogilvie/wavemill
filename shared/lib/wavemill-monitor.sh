@@ -6544,120 +6544,12 @@ blocked_completion_worktree_clean_for_auto() {
   [[ -z "$(coding_output_dirty_paths "$worktree" "$slug")" ]]
 }
 
-coding_uncommitted_output_announce_marker() {
-  local feature_dir="$1"
-  printf '%s\n' "$feature_dir/.coding-uncommitted-output-announced"
-}
-
-coding_uncommitted_output_should_announce() {
-  local feature_dir="$1" artifact_mtime="${2:-}"
-  local marker last_announced effective_mtime
-
-  effective_mtime="${artifact_mtime:-UNKNOWN}"
-  marker="$(coding_uncommitted_output_announce_marker "$feature_dir")"
-  [[ -f "$marker" ]] || return 0
-
-  last_announced="$(head -1 "$marker" 2>/dev/null | tr -d '\r')"
-  [[ "$last_announced" != "$effective_mtime" ]]
-}
-
-mark_coding_uncommitted_output_announced() {
-  local feature_dir="$1" artifact_mtime="${2:-}"
-  local marker tmp_file effective_mtime
-
-  effective_mtime="${artifact_mtime:-UNKNOWN}"
-  marker="$(coding_uncommitted_output_announce_marker "$feature_dir")"
-  tmp_file="$(mktemp "$feature_dir/.coding-uncommitted-output-announced.tmp.XXXXXX" 2>/dev/null)" || return 0
-  printf '%s\n' "$effective_mtime" > "$tmp_file" && mv "$tmp_file" "$marker" 2>/dev/null || rm -f "$tmp_file"
-}
-
-clear_coding_uncommitted_output_attention() {
-  local feature_dir="$1"
-  local artifact resolved_log coding_complete_epoch coding_complete_iso_arg recovery_instruction_arg
-
-  artifact="$(coding_uncommitted_output_artifact_path "$feature_dir")"
-
-  # Preserve the handoff episode before deleting the live artifact: eval-time
-  # manual-edit attribution (HOK-2894) needs the [detectedAt, resolvedAt]
-  # interval to recognise an operator commit that completes an agent's
-  # uncommitted output as an intentional handoff rather than a silent zero.
-  # Best-effort — must never block the advance path.
-  if [[ -f "$artifact" ]] && command -v jq >/dev/null 2>&1 && jq -e . "$artifact" >/dev/null 2>&1; then
-    resolved_log="$(coding_uncommitted_output_resolved_log_path "$feature_dir")"
-    coding_complete_iso_arg="null"
-    coding_complete_epoch="$(portable_file_mtime_epoch "$feature_dir/.coding-complete" 2>/dev/null || echo "")"
-    if [[ "$coding_complete_epoch" =~ ^[0-9]+$ ]]; then
-      coding_complete_iso_arg="$(jq -n --argjson e "$coding_complete_epoch" '$e | todate' 2>/dev/null || echo "null")"
-    fi
-    jq -c --arg resolvedAt "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" --argjson codingCompleteAt "$coding_complete_iso_arg" \
-      '. + {resolvedAt: $resolvedAt, codingCompleteAt: $codingCompleteAt}' \
-      "$artifact" >> "$resolved_log" 2>/dev/null || true
-  fi
-
-  rm -f "$artifact" "$(coding_uncommitted_output_announce_marker "$feature_dir")"
-}
-
 coding_compare_commit_counts() {
   local worktree="$1" base_branch="$2"
   local base_ref
   base_ref="$(wavemill_base_compare_ref "$base_branch")"
   git -C "$worktree" rev-list --left-right --count "${base_ref}...HEAD" 2>/dev/null || printf '0\t0\n'
 }
-
-write_coding_uncommitted_output_artifact() {
-  local issue="$1" feature_dir="$2" base_branch="$3" ahead_count="$4" behind_count="$5" dirty_paths_raw="${6:-}" summary="$7" action="$8" reason="${9:-coding_output_not_committed}"
-  local artifact slug artifact_tmp first_path dirty_paths_json existing_norm new_norm
-
-  artifact="$(coding_uncommitted_output_artifact_path "$feature_dir")"
-  slug="$(basename "$feature_dir")"
-  artifact_tmp="$(mktemp "$artifact.tmp.XXXXXX" 2>/dev/null)" || return 1
-  first_path="$(printf '%s\n' "$dirty_paths_raw" | head -1)"
-  dirty_paths_json="$(printf '%s\n' "$dirty_paths_raw" | jq -R . | jq -s . 2>/dev/null || printf '[]')"
-
-  if ! jq -n \
-    --arg issue "$issue" \
-    --arg slug "$slug" \
-    --arg baseBranch "$base_branch" \
-    --arg reason "$reason" \
-    --arg summary "$summary" \
-    --arg action "$action" \
-    --arg firstDirtyPath "$first_path" \
-    --argjson aheadCount "$ahead_count" \
-    --argjson behindCount "$behind_count" \
-    --argjson dirtyPaths "$dirty_paths_json" \
-    --arg detectedAt "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" \
-    '{
-      issue: $issue,
-      slug: $slug,
-      reason: $reason,
-      baseBranch: $baseBranch,
-      aheadCount: $aheadCount,
-      behindCount: $behindCount,
-      dirtyPaths: $dirtyPaths,
-      firstDirtyPath: (if ($firstDirtyPath | length) > 0 then $firstDirtyPath else null end),
-      summary: $summary,
-      action: $action,
-      detectedAt: $detectedAt
-    }' > "$artifact_tmp"; then
-    rm -f "$artifact_tmp"
-    return 1
-  fi
-
-  if [[ -f "$artifact" ]]; then
-    existing_norm="$(jq -cS 'del(.detectedAt)' "$artifact" 2>/dev/null || true)"
-    new_norm="$(jq -cS 'del(.detectedAt)' "$artifact_tmp" 2>/dev/null || true)"
-    if [[ -n "$existing_norm" && -n "$new_norm" && "$existing_norm" == "$new_norm" ]]; then
-      rm -f "$artifact_tmp"
-      return 0
-    fi
-  fi
-
-  mv "$artifact_tmp" "$artifact" 2>/dev/null || {
-    rm -f "$artifact_tmp"
-    return 1
-  }
-}
-
 
 # One recovery identity read: all stages and both arms replay the canonical
 # persisted contract through execution-contract.ts, never re-route a model.
@@ -7958,9 +7850,10 @@ emit_challenge_stage_failure_quarantine() {
 # for the default retry path to retry again.
 stage_failure_owned_by_bucket() {
   local feature_dir="$1" stage="$2" bucket
-  # HOK-3602: stage-exit-leftover tracks settle-step relaunch; if exhausted, the
-  # settle step already gave the agent one more chance — don't retry again here.
-  local -a buckets=("phase-launch-$stage" "stage-exit-leftover")
+  # HOK-3633: stage-exit-leftover-<stage> tracks the per-stage settle-step relaunch;
+  # if exhausted, the settle step already gave the agent one more chance — don't retry
+  # again here. The name is stage-scoped so coding exhaustion never vetoes review retries.
+  local -a buckets=("phase-launch-$stage" "stage-exit-leftover-$stage")
   case "$stage" in
     coding) buckets+=(coding-launch-refused coding-launch-resolver) ;;
     review) buckets+=(review-infra-recovery) ;;
@@ -8383,6 +8276,91 @@ _stage_failure_coding_relaunch() {
   set_task_phase "$issue" "coding"
   set_window_attention_state "$win" "clear"
   log "status" "♻ $issue → coding failed (${failure_kind}, ${failure_class}), relaunch ${attempts}/${limit}${fresh} directly via coding (planning guard bypassed)"
+  return 0
+}
+
+# HOK-3633: relaunch the coding agent once to commit leftovers from a successful
+# stage exit. Called when settle_stage_exit returns rc=2 (relaunch-agent).
+# On success: .coding-complete removed, stage result set back to running,
+# new pane launched with a remediation prompt listing the leftover paths.
+# On launch failure: leftovers are force-archived and the stage is failed.
+_coding_leftover_relaunch() {
+  local issue="$1" feature_dir="$2" win="$3" wt_dir="$4" leftover_paths_json="${5:-[]}"
+  local slug branch title issue_json agent="" model="" depth contract_payload rc=0
+
+  declare -F _prepare_recovery_phase_launch >/dev/null 2>&1 || return 1
+  declare -F launch_coding_phase >/dev/null 2>&1 || return 1
+
+  local launch_identity
+  launch_identity="$(recovery_contract_json "$issue" "$feature_dir" coding)"
+  if ! jq -e '.ok == true' <<<"$launch_identity" >/dev/null 2>&1; then
+    log_warn "$issue → leftover-relaunch: coding recovery contract unavailable: $(jq -r '.detail // .reason' <<<"$launch_identity")"
+    return 1
+  fi
+  contract_payload="$(jq -c '.contract' <<<"$launch_identity")"
+  model="$(jq -r '.model' <<<"$contract_payload")"
+  agent="$(jq -r '.agent' <<<"$contract_payload")"
+
+  slug="$(basename "$feature_dir")"
+  [[ -d "$wt_dir" ]] || wt_dir="${WORKTREE_ROOT:-}/${slug}"
+  [[ -d "$wt_dir" ]] || return 1
+
+  branch="$(pass_task_field "$issue" branch)"
+  [[ -n "$branch" ]] || branch="task/${slug}"
+  title="$(pass_task_field "$issue" title)"
+  if [[ -z "$title" ]]; then
+    issue_json="$(cat "/tmp/${SESSION}-${issue}-issue.json" 2>/dev/null || echo "{}")"
+    title="$(printf '%s' "$issue_json" | jq -r '.title // "Task"' 2>/dev/null || echo "Task")"
+  fi
+  depth="$(read_phase_config "$feature_dir" "coding" "depth")"
+  [[ -n "$depth" ]] || depth="$(get_task_meta "$issue" "codeDepth" 2>/dev/null || true)"
+  [[ -n "$depth" ]] || depth="medium"
+
+  # Build the remediation prompt listing leftover paths.
+  local remediation path_list
+  path_list="$(jq -r '.[] | "- `\(.)`"' <<<"$leftover_paths_json" 2>/dev/null || true)"
+  remediation="## Leftover from previous coding attempt
+
+The previous coding run finished \`.coding-complete\` with these uncommitted tracked files:
+
+${path_list:-  (paths unavailable)}
+
+Decide for each path: commit the change if it belongs to this task, or restore it with \`git checkout -- <path>\` if it does not. Then write \`.coding-complete\` and exit. Do NOT push the branch or open a PR; the mill publishes."
+
+  # Clear the previous .coding-complete so the relaunched agent must write a new one.
+  rm -f "$feature_dir/.coding-complete"
+  write_stage_result "$feature_dir" "coding" "running" "$agent" "$model"
+
+  if ! _prepare_recovery_phase_launch "$issue" "$slug" "coding" "$feature_dir" "$wt_dir" "$agent" "$model" "$contract_payload"; then
+    [[ "${recovery_cancelled:-false}" != true ]] || return 2
+    log_warn "$issue → leftover-relaunch: _prepare_recovery_phase_launch failed"
+    # Force-archive the leftovers and record a failed stage result.
+    settle_stage_exit_force_archive "$wt_dir" "$feature_dir" "$REPO_DIR" \
+      "$issue" "$slug" "$branch" "${BASE_BRANCH:-auto/integration}" "coding" "coding" "success" \
+      "$(_resolve_agent_adapter "${agent:-}" "${AGENT_CMD:-}")" || true
+    write_stage_result "$feature_dir" "coding" "failed" "$agent" "$model" \
+      "Leftover-relaunch blocked: recovery preparation failed"
+    return 1
+  fi
+  [[ -z "${recovery_claim_id:-}" ]] || _recovery_continuation_current --bind-result --stage coding || return 2
+  launch_coding_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$BASE_BRANCH" \
+    "$model" "$agent" "$depth" "$remediation" || rc=$?
+  [[ "$rc" != "2" ]] || return 2
+  [[ -z "${recovery_claim_id:-}" ]] || _recovery_continuation_current || return 2
+  if [[ "$rc" -ne 0 ]]; then
+    log_warn "$issue → leftover-relaunch: launch failed (rc=$rc)"
+    # Force-archive the leftovers and record a failed stage result.
+    settle_stage_exit_force_archive "$wt_dir" "$feature_dir" "$REPO_DIR" \
+      "$issue" "$slug" "$branch" "${BASE_BRANCH:-auto/integration}" "coding" "coding" "success" \
+      "$(_resolve_agent_adapter "${agent:-}" "${AGENT_CMD:-}")" || true
+    write_stage_result "$feature_dir" "coding" "failed" "$agent" "$model" \
+      "Leftover-relaunch failed: launch_coding_phase rc=$rc"
+    return 1
+  fi
+
+  set_task_phase "$issue" "coding"
+  set_window_attention_state "$win" "clear"
+  log "status" "♻ $issue → leftover-relaunch: relaunching coder to commit $(jq 'length' <<<"$leftover_paths_json" 2>/dev/null || echo "?") leftover path(s)"
   return 0
 }
 
@@ -21525,7 +21503,14 @@ monitor_issue_state() {
               "$ISSUE" "$SLUG" "$BRANCH" "$BASE_BRANCH" "coding" "coding" "success" \
               "$(_resolve_agent_adapter "${current_agent:-}" "${AGENT_CMD:-}")" || coding_settle_rc=$?
             if (( coding_settle_rc == 2 )); then
-              # Relaunch the coder to commit the leftover tracked files.
+              # Relaunch the coder to commit the leftover tracked files (HOK-3633).
+              if _coding_leftover_relaunch "$ISSUE" "$FEATURE_DIR" "$WIN" \
+                  "${WORKTREE_ROOT}/${SLUG}" "${SETTLE_LEFTOVER_PATHS:-[]}"; then
+                active_count=$((active_count + 1))
+                return 0
+              fi
+              # Relaunch failed — stage already written to failed by the helper.
+              _monitor_recover_failed_stage "$ISSUE" "$FEATURE_DIR" "$WIN" "coding"
               active_count=$((active_count + 1))
               return 0
             elif (( coding_settle_rc != 0 )); then
@@ -21537,7 +21522,6 @@ monitor_issue_state() {
               return 0
             fi
             validate_coding_phase_output "$BRANCH"
-            clear_coding_uncommitted_output_attention "$FEATURE_DIR"
 
             # HOK-3370: the mill publishes the coding head through the one
             # seam before review launches. Agents commit; the mill publishes —
@@ -21680,6 +21664,14 @@ monitor_issue_state() {
                 "$ISSUE" "$SLUG" "$BRANCH" "$BASE_BRANCH" "coding" "coding" "success" \
                 "$(_resolve_agent_adapter "${current_agent:-}" "${AGENT_CMD:-}")" || coding_settle2_rc=$?
               if (( coding_settle2_rc == 2 )); then
+                # Relaunch the coder to commit the leftover tracked files (HOK-3633).
+                if _coding_leftover_relaunch "$ISSUE" "$FEATURE_DIR" "$WIN" \
+                    "${WORKTREE_ROOT}/${SLUG}" "${SETTLE_LEFTOVER_PATHS:-[]}"; then
+                  active_count=$((active_count + 1))
+                  return 0
+                fi
+                # Relaunch failed — stage already written to failed by the helper.
+                _monitor_recover_failed_stage "$ISSUE" "$FEATURE_DIR" "$WIN" "coding"
                 active_count=$((active_count + 1))
                 return 0
               elif (( coding_settle2_rc != 0 )); then
@@ -21692,7 +21684,6 @@ monitor_issue_state() {
               fi
               validate_coding_phase_output "$BRANCH"
               log "status" "$ISSUE → .coding-complete detected, marking coding as completed"
-              clear_coding_uncommitted_output_attention "$FEATURE_DIR"
               write_stage_result "$FEATURE_DIR" "coding" "completed" "$current_agent" "$(resolve_stage_result_model "$FEATURE_DIR" "coding" "claude-opus-4-7")"
               # Next iteration will detect resolved_phase == "review" and launch review
               active_count=$((active_count + 1))
@@ -24155,10 +24146,11 @@ check_backstage_health() {
 }
 
 # HOK-3533: the picker consults the in-flight touch-set gate only when it
-# re-renders, and the gate's cache is keyed on each task's phase and head. Fold
-# both into the display fingerprint so a planning→coding move or a new commit
-# re-renders (and re-asks the gate); IN_FLIGHT_TOUCH_SET_PENDING keeps the
-# picker re-rendering until a pending job's verdict is consumed.
+# re-renders, and the gate's cache is keyed on each task's head and declared
+# scope. Fold phase and head into the display fingerprint so a planning→coding
+# move (the plan is final) or a new commit re-renders (and re-asks the gate);
+# IN_FLIGHT_TOUCH_SET_PENDING keeps the picker re-rendering until a pending
+# job's verdict is consumed.
 IN_FLIGHT_TOUCH_SET_PENDING=0
 in_flight_touch_fingerprint() {
   local _id _wt _fp=""
@@ -24465,10 +24457,10 @@ while :; do
           _active_issue_ids=""
           # HOK-3305: build an in-flight payload the picker uses to annotate
           # "Held: shares files" entries with the live PR number of the peer.
-          # HOK-3306: enrich each row with the task's actual-diff touch set
-          # (computed off the hot path by the in-flight-touch-set async job)
-          # so plan-queue.ts can synthesize sharedSurfaceConflicts edges and
-          # the picker renders file-level hold reasons.
+          # HOK-3306: enrich each row with the task's touch set (computed
+          # off the hot path by the in-flight-touch-set async job) so
+          # plan-queue.ts can synthesize sharedSurfaceConflicts edges and the
+          # picker renders file-level hold reasons.
           _in_flight_json="[]"
           _in_flight_rows=""
           _in_flight_file=""
@@ -24488,7 +24480,6 @@ while :; do
             _ai_pr="$(pass_task_field "$_ai" pr 2>/dev/null || true)"
             _ai_wt="$(pass_task_field "$_ai" worktree 2>/dev/null || true)"
             _ai_slug="$(pass_task_field "$_ai" slug 2>/dev/null || true)"
-            _ai_phase="$(pass_task_field "$_ai" phase 2>/dev/null || true)"
             _ai_base="$(effective_task_base_branch "$_ai" 2>/dev/null || pass_task_field "$_ai" baseBranch 2>/dev/null || echo "${BASE_BRANCH:-main}")"
             _ai_files="[]"
             _ai_touch="known"
@@ -24500,15 +24491,16 @@ while :; do
               _ai_head="$(git -C "$_ai_wt" rev-parse HEAD 2>/dev/null || true)"
               # HOK-3206: `git rev-parse HEAD` is a local object-dir read
               # comparable to a file stat; the slow operation (`git diff`
-              # against merge-base, prediction) lives inside the tracked
-              # async job (`in_flight_touch_set_gate`). The gate echoes the
-              # cached files for this head and base tip when available.
+              # against merge-base) lives inside the tracked async job
+              # (`in_flight_touch_set_gate`). HOK-3660: the set is the task's
+              # declared scope plus its branch's own diff in every phase; the
+              # gate echoes it when cached for this head, base tip and scope.
               # HOK-3533: pending, failed or unavailable is an UNKNOWN touch
               # set (the gate's non-zero status), never a known empty one; a
               # computed empty set stays known.
               if [[ -n "$_ai_head" && -d "$_ai_sd" ]]; then
                 _ai_gate_rc=0
-                _ai_files="$(in_flight_touch_set_gate "$_ai" "$_ai_sd" "$_ai_wt" "$_ai_head" "$_ai_base" "$_ai_phase" "$_ai_sd" 2>/dev/null)" || _ai_gate_rc=$?
+                _ai_files="$(in_flight_touch_set_gate "$_ai" "$_ai_sd" "$_ai_wt" "$_ai_head" "$_ai_base" 2>/dev/null)" || _ai_gate_rc=$?
                 (( _ai_gate_rc == 1 )) && IN_FLIGHT_TOUCH_SET_PENDING=1
                 if (( _ai_gate_rc != 0 )) || [[ -z "$_ai_files" ]]; then
                   _ai_touch="unknown"
@@ -24530,6 +24522,13 @@ while :; do
           done
           if [[ -n "$_in_flight_rows" ]]; then
             _in_flight_json="$(printf '%s' "$_in_flight_rows" | jq -s '.' 2>/dev/null || echo '[]')"
+          fi
+          # HOK-3660: a cached plan carries the in-flight conflicts it was built
+          # with. Rebuild it once a changed touch set settles (while one is
+          # pending the picker holds every candidate anyway).
+          if (( IN_FLIGHT_TOUCH_SET_PENDING == 0 )) && [[ "$_in_flight_json" != "${_queue_plan_in_flight_json:-[]}" ]]; then
+            _queue_plan_in_flight_json="$_in_flight_json"
+            LAST_QUEUE_PLAN_FETCH=0
           fi
           # HOK-3306: thread the in-flight payload into plan-queue.ts via an
           # env var so run_queue_planner_with_policy's eval'd command picks it

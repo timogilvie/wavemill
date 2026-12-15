@@ -228,13 +228,8 @@ harness_extract_real_functions() {
     wavemill_owned_dirty_path \
     blocked_completion_auto_allowed_dirty_path \
     blocked_completion_worktree_clean_for_auto \
-    coding_uncommitted_output_announce_marker \
-    coding_uncommitted_output_should_announce \
-    mark_coding_uncommitted_output_announced \
-    clear_coding_uncommitted_output_attention \
     coding_compare_commit_counts \
     try_update_branch_from_base \
-    write_coding_uncommitted_output_artifact \
     _challenge_side_for_issue \
     blocked_completion_validate_for_advance \
     archive_stale_coding_artifacts \
@@ -2440,41 +2435,6 @@ EOF
   check_not_contains "coding complete wins: no blocked-attention log" "$(kv_value "$tick" log_output)" "needs attention:"
 }
 
-test_write_coding_uncommitted_output_artifact_idempotent() {
-  local slug="coding-uncommitted-output-direct"
-  local feature_dir artifact first_mtime second_mtime third_mtime healed_mtime
-  local first_detected second_detected dirty_paths
-  source "$REPO_DIR/shared/lib/wavemill-common.sh"
-  source "$REAL_FUNC_FILE"
-
-  feature_dir="$TEST_TMP/$slug/features/$slug"
-  mkdir -p "$feature_dir"
-  artifact="$feature_dir/.coding-uncommitted-output.json"
-  dirty_paths="src-uncommitted.ts"
-
-  write_coding_uncommitted_output_artifact "HOK-2405-DIRECT" "$feature_dir" "main" "0" "0" "$dirty_paths" "summary" "action" "coding_output_not_committed"
-  first_detected="$(jq -r '.detectedAt' "$artifact")"
-  first_mtime="$(harness_backdate_file "$artifact")"
-
-  write_coding_uncommitted_output_artifact "HOK-2405-DIRECT" "$feature_dir" "main" "0" "0" "$dirty_paths" "summary" "action" "coding_output_not_committed"
-  second_mtime="$(harness_file_mtime_epoch "$artifact")"
-  second_detected="$(jq -r '.detectedAt' "$artifact")"
-
-  check_eq "direct idempotent: equivalent content preserves mtime" "$first_mtime" "$second_mtime"
-  check_eq "direct idempotent: equivalent content preserves detectedAt" "$first_detected" "$second_detected"
-
-  write_coding_uncommitted_output_artifact "HOK-2405-DIRECT" "$feature_dir" "main" "0" "0" $'src-uncommitted.ts\nsrc-second.ts' "summary" "action" "coding_output_not_committed"
-  third_mtime="$(harness_file_mtime_epoch "$artifact")"
-  check_ne "direct idempotent: dirty path change refreshes mtime" "$first_mtime" "$third_mtime"
-  check_eq "direct idempotent: dirty path change recorded" "src-second.ts" "$(jq -r '.dirtyPaths[1]' "$artifact")"
-
-  printf 'not-json\n' > "$artifact"
-  healed_mtime="$(harness_backdate_file "$artifact")"
-  write_coding_uncommitted_output_artifact "HOK-2405-DIRECT" "$feature_dir" "main" "0" "0" "$dirty_paths" "summary" "action" "coding_output_not_committed"
-  check_ne "direct idempotent: corrupt artifact is replaced" "$healed_mtime" "$(harness_file_mtime_epoch "$artifact")"
-  check_eq "direct idempotent: corrupt artifact heals to valid json" "coding_output_not_committed" "$(jq -r '.reason' "$artifact")"
-}
-
 test_coding_complete_trace_only_dirty_worktree_advances() {
   local slug="coding-complete-trace-only"
   local issue="HOK-2454-TRACE"
@@ -3933,7 +3893,6 @@ test_coding_blocked_completion_empty_blocking_checks_does_not_auto_advance
 test_coding_blocked_completion_dedupes_same_artifact
 test_coding_blocked_completion_reannounces_on_mtime_change
 test_coding_complete_wins_over_blocked_completion
-test_write_coding_uncommitted_output_artifact_idempotent
 test_coding_complete_trace_only_dirty_worktree_advances
 test_coding_complete_tracked_claude_settings_advances
 test_stage_result_trace_events_are_idempotent

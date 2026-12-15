@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# HOK-3602: settle each stage's exit — dirty-tree coding-complete path.
+# HOK-3602/HOK-3633: settle each stage's exit — both-dirty-exits archive path.
 #
-# Golden journey: a coder writes .coding-complete and exits with an uncommitted
-# tracked file. The settle step archives the leftover in two monitor ticks
-# (first tick: rc=2 "wait", second tick: archive + mark completed). Review then
-# launches on a clean tree with no relaunch of the coder and no operator touch.
+# Golden journey: a coder writes .coding-complete and exits dirty BOTH times.
+# The settle step relaunches the coder once (HOK-3633 fix), but the relaunched
+# coder also exits with an uncommitted tracked file. After two dirty exits the
+# budget is exhausted and the leftover is archived. Review launches on a clean
+# tree.
 #
 # Protects against:
-#   - Regression to the old coding-dirty-handoff relaunch path (which this PR
-#     deletes in favour of archive-on-second-tick).
-#   - Publishing a dirty tree to review (the settle guard should clean it up
+#   - Infinite relaunch loop when both exits are dirty.
+#   - Publishing a dirty tree to review (the settle guard must clean it up
 #     before marking coding "completed").
 #   - The leftover accidentally landing on the integration branch (it must stay
 #     in the archive, not in any commit).
@@ -56,11 +56,11 @@ journey_wait_until "$ISSUE" 8  "task reaped after merge"     journey_task_reaped
 echo ""
 echo "assertions:"
 
-journey_assert "exactly one coding launch (no dirty-handoff relaunch)" \
-  test "$(coding_launches)" = "1"
+journey_assert "two coding launches: initial + one leftover-relaunch" \
+  test "$(coding_launches)" = "2"
 
-journey_assert "coder left a dirty tree after .coding-complete" \
-  test "$(agent_log_count "fault=dirty-tree-after-complete")" = "1"
+journey_assert "both coder runs left a dirty tree after .coding-complete" \
+  test "$(agent_log_count "fault=dirty-tree-after-complete")" = "2"
 
 journey_assert "settle archived the leftover (stale-artifacts-context written)" \
   test "$STALE_CONTEXT_PRESENT" = "1"

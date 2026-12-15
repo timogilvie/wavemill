@@ -1,0 +1,7 @@
+{
+  "identifier": "JRN-1",
+  "title": "Add journey output file",
+  "description": "Write the journey output described in `README.md`.",
+  "state": "Todo",
+  "project": "Journey"
+}

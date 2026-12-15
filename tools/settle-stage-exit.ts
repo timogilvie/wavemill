@@ -46,6 +46,7 @@ runTool({
     kind: { type: 'string', description: 'Head-move kind: coding|review-fix|remediation|conflict|base-merge|rebase' },
     'stage-outcome': { type: 'string', description: 'How the stage ended: success|give-up|failure|refusal' },
     'agent-adapter': { type: 'string', description: 'Which adapter ran the stage: claude|codex|native' },
+    'force-archive-leftovers': { type: 'boolean', description: 'Skip the retry-bucket check and archive leftovers immediately (used when a relaunch failed)' },
   },
   examples: [
     'npx tsx tools/settle-stage-exit.ts --worktree ./wt --state-dir ./state --repo-dir . --issue HOK-1 --slug my-task --branch task/my-task --stage coding --kind coding --stage-outcome success --agent-adapter claude',
@@ -62,6 +63,7 @@ runTool({
     const kind = args.kind as string | undefined;
     const stageOutcome = (args['stage-outcome'] as string | undefined) ?? 'success';
     const agentAdapter = (args['agent-adapter'] as string | undefined) ?? 'claude';
+    const forceArchiveLeftovers = (args['force-archive-leftovers'] as boolean | undefined) ?? false;
 
     if (!worktree || !stateDir || !issue || !slug || !branch || !stage || !kind) {
       console.error('Error: --worktree, --state-dir, --issue, --slug, --branch, --stage, and --kind are all required');
@@ -92,6 +94,7 @@ runTool({
       kind: kind as HeadMoveKind,
       stageOutcome: stageOutcome as StageOutcome,
       agentAdapter: agentAdapter as AgentAdapter,
+      forceArchiveLeftovers,
     });
 
     const exitCode = EXIT_CODE_BY_STATUS[result.status] ?? 1;
@@ -101,6 +104,7 @@ runTool({
       publishableSha: result.publishableSha ?? null,
       conflictPaths: result.conflictPaths ?? null,
       archivePath: result.archivePath ?? null,
+      leftoverPaths: result.leftoverPaths ?? null,
       detail: result.detail ?? null,
     }));
     process.exit(exitCode);

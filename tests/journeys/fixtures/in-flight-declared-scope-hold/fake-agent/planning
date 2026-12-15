@@ -1,0 +1,13 @@
+# shellcheck shell=bash
+# The plan, not the packet, is what declares the file the two tasks share.
+default_planning
+cat > "$FEATURE_DIR/plan.md" <<PLAN
+# Plan: $WAVEMILL_ISSUE
+
+## Files to Modify
+- config/shared-file.ts
+- journey-output.txt
+
+## Steps
+1. Update config/shared-file.ts and write journey-output.txt.
+PLAN

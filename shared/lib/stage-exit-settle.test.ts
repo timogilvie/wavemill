@@ -21,7 +21,7 @@ import {
   computeStageChange,
   applyChangeOnPublishedHead,
   settleStageExit,
-  STAGE_EXIT_LEFTOVER_BUCKET,
+  stageExitLeftoverBucket,
   type StageExitSettleInput,
 } from './stage-exit-settle.ts';
 import { appendHeadMove } from './head-move-record.ts';
@@ -309,7 +309,7 @@ describe('clean descendant — no rewriting needed', () => {
 // ─── Relaunch-agent for tracked leftovers on success ───────────────────────────
 
 describe('tracked leftovers on success — relaunch-agent', () => {
-  it('returns relaunch-agent for uncommitted tracked changes after a successful stage exit', () => {
+  it('returns relaunch-agent with leftoverPaths for uncommitted tracked changes after a successful stage exit', () => {
     const repo = makeTaskRepo();
 
     // The agent wrote .coding-complete but left a file staged.
@@ -324,6 +324,15 @@ describe('tracked leftovers on success — relaunch-agent', () => {
     });
 
     assert.equal(result.status, 'relaunch-agent', `Expected relaunch-agent, got ${result.status}: ${result.detail}`);
+    assert.ok(Array.isArray(result.leftoverPaths) && result.leftoverPaths.length > 0, 'leftoverPaths should be populated');
+    assert.ok(result.leftoverPaths!.some((p) => p.includes('feature.ts')), 'leftoverPaths should include the staged file');
+  });
+
+  it('bucket is stage-scoped (stage-exit-leftover-coding) so review retries are unaffected', () => {
+    // The bucket name encodes the stage so coding-leftover exhaustion never
+    // vetoes a review retry (stage_failure_owned_by_bucket uses per-stage names).
+    assert.equal(stageExitLeftoverBucket('coding'), 'stage-exit-leftover-coding');
+    assert.equal(stageExitLeftoverBucket('review'), 'stage-exit-leftover-review');
   });
 
   it('archives (not relaunch-agent) after the relaunch budget is spent', () => {
@@ -340,11 +349,13 @@ describe('tracked leftovers on success — relaunch-agent', () => {
     });
     assert.equal(first.status, 'relaunch-agent');
 
-    // Add leftover again (simulating agent re-ran but left dirt again).
+    // Simulate: relaunched agent commits (new exitHead, same publishedHead).
+    // Add leftover again so the second settle sees dirty tree.
     writeFileSync(join(repo.worktreeDir, 'feature.ts'), 'export const v = 3;\n');
     git(repo.worktreeDir, ['add', 'feature.ts']);
 
-    // Second call: budget exhausted, should archive.
+    // Second call: bucket is keyed on publishedHead which hasn't changed, so budget
+    // stays exhausted even though exitHead changed. Should archive.
     const second = settleStageExit({
       ...baseInput(repo),
       stageOutcome: 'success',
@@ -354,6 +365,24 @@ describe('tracked leftovers on success — relaunch-agent', () => {
       second.status === 'archived' || second.status === 'settled',
       `Expected archived or settled after budget exhausted, got ${second.status}: ${second.detail}`,
     );
+  });
+
+  it('archives immediately when forceArchiveLeftovers is set (relaunch failed)', () => {
+    const repo = makeTaskRepo();
+
+    writeFileSync(join(repo.worktreeDir, 'feature.ts'), 'export const v = 2;\n');
+    git(repo.worktreeDir, ['add', 'feature.ts']);
+
+    const result = settleStageExit({
+      ...baseInput(repo),
+      stageOutcome: 'success',
+      agentAdapter: 'claude',
+      forceArchiveLeftovers: true,
+    });
+
+    // Should archive without consuming or checking the bucket.
+    assert.equal(result.status, 'archived', `Expected archived (force), got ${result.status}: ${result.detail}`);
+    assert.ok(result.archivePath, 'archivePath should be set');
   });
 });
 
