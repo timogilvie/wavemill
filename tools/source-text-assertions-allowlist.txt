@@ -35,7 +35,6 @@ tests/handle-phase-launch-result.test.sh                    1  # legacy source-t
 tests/launch-native-planning-phase.test.sh                  6  # legacy source-text assertion (HOK-3237)
 tests/launch-pane-liveness.test.sh                          1  # legacy source-text assertion (HOK-3237)
 tests/launch-ready-phase.test.sh                            5  # legacy source-text assertion (HOK-3237)
-tests/launch-refusal-policy.test.sh                         3  # legacy source-text assertion verifying HOK-3654 cleanup (deleted functions and vars)
 tests/lifecycle-harness.test.sh                             3  # legacy source-text assertion (HOK-3237)
 tests/lifecycle-scenarios.test.sh                           2  # legacy source-text assertion (HOK-3237)
 tests/linear-state-canonicalization.test.sh                 3  # legacy source-text assertion (HOK-3237)
