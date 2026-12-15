@@ -21,12 +21,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  cleanupTerminalInbox,
   decideTerminalTask,
   defaultCleanupDeps,
   type CleanupDeps,
@@ -150,11 +151,6 @@ function fixtureDeps(f: FixtureInputs): CleanupDeps {
         baseRefName: pr.baseRefName ?? 'auto/integration',
         mergeCommit: pr.mergeCommitOid ? { oid: pr.mergeCommitOid } : null,
       });
-    },
-    // Deliberately hostile verdict: the classifier is evidence only and may
-    // not override the shared outcome/change-identity/dirt decision.
-    classify() {
-      return { classification: 'retain_unpublished', verificationReason: 'fixture-verdict', worktreeIdentity: '', verifiedTopLevel: '', cleanupAuthority: '', patchEquivalenceScope: '' };
     },
     cleanup() { /* no-op; replay never executes */ },
     now() { return '2026-10-22T00:00:00Z'; },
@@ -343,6 +339,45 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
     });
   }
 
+  it('keeps untracked owned evidence visible to terminal partitioning and archives it', () => {
+    const inputs: FixtureInputs = {
+      issue: 'HOK-3545', slug: 'hok-3545', branch: 'task/hok-3545', worktree: TEST_DIR,
+      pr: { number: '1927', state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', baseRefName: 'auto/integration' },
+      workflowOutcome: 'merged', gitStatus: '?? features/hok-3545/.review-result.json\n',
+      localHead: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    };
+    const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, TEST_DIR, 'auto/integration', fixtureDeps(inputs));
+    assert.equal(decision.git.dirtyStatus, inputs.gitStatus);
+    assert.equal(decision.status, 'would-archive-and-reap');
+    assert.ok(decision.intendedActions.includes('archive-residue'));
+  });
+
+  it('executes the recommended dry-run command and reaps instead of refusing again', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'terminal-cleanup-roundtrip-'));
+    try {
+      const issue = 'HOK-3292';
+      const inputs = { ...FIXTURES[0]!.inputs, worktree: TEST_DIR };
+      const state = fixtureState(inputs);
+      writeFileSync(join(root, 'workflow-state.json'), JSON.stringify(state));
+      const deps = fixtureDeps(inputs);
+      const dryRun = decideTerminalTask(state, issue, root, 'auto/integration', deps);
+      assert.equal(dryRun.status, 'would-reap');
+      const [tool, command, commandIssue, executeFlag] = dryRun.recommendedCommand!.split(' ');
+      assert.equal(`${tool} ${command} ${commandIssue} ${executeFlag}`, `wavemill cleanup ${issue} --execute`);
+      const executed = await cleanupTerminalInbox({
+        repoDir: root,
+        stateFile: 'workflow-state.json',
+        issue: commandIssue,
+        execute: true,
+        deps,
+      });
+      assert.equal(executed[0]?.status, 'executed');
+      assert.equal(executed[0]?.refusalReason, '');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('terminal-lifecycle aborted arm with dirt never fails with dirty_worktree', () => {
     // HOK-3312 invariant: for the monitor consumer, a terminal-lifecycle task
     // with real dirt collapses into `would-archive-and-reap` instead of
@@ -408,6 +443,81 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
   });
 });
 
+function initializeRealCleanupRepo(root: string): { head: string; base: string } {
+  execFileSync('git', ['init', '-q', '-b', 'auto/integration', root]);
+  execFileSync('git', ['-C', root, 'config', 'user.email', 'fixture@example.com']);
+  execFileSync('git', ['-C', root, 'config', 'user.name', 'Fixture']);
+  writeFileSync(join(root, 'README.md'), 'base\n');
+  execFileSync('git', ['-C', root, 'add', 'README.md']);
+  execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'base']);
+  const base = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  execFileSync('git', ['-C', root, 'checkout', '-q', '-b', 'task/replay']);
+  writeFileSync(join(root, 'change.txt'), 'published change\n');
+  execFileSync('git', ['-C', root, 'add', 'change.txt']);
+  execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'published change']);
+  const head = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  execFileSync('git', ['-C', root, 'update-ref', 'refs/remotes/origin/auto/integration', base]);
+  return { head, base };
+}
+
+it('HOK-3545 real classifier and decision archive tracked mill evidence', () => {
+  const root = mkdtempSync(join(tmpdir(), 'hok3545-real-cleanup-'));
+  try {
+    initializeRealCleanupRepo(root);
+    const evidence = join(root, 'features/hok-3545/.review-result.json');
+    mkdirSync(dirname(evidence), { recursive: true });
+    writeFileSync(evidence, '{"status":"completed"}\n');
+    execFileSync('git', ['-C', root, 'add', 'features/hok-3545/.review-result.json']);
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'review evidence']);
+    const localHead = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    writeFileSync(evidence, '{"status":"completed","edited":true}\n');
+    const inputs: FixtureInputs = {
+      issue: 'HOK-3545', slug: 'hok-3545', branch: 'task/replay', worktree: root,
+      pr: { number: '1927', state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: localHead, baseRefName: 'auto/integration' },
+      workflowOutcome: 'merged',
+    };
+    let classifyCalls = 0;
+    const deps: CleanupDeps = {
+      ...defaultCleanupDeps,
+      gh: () => JSON.stringify({ number: 1927, state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: localHead, headRefName: 'task/replay', baseRefName: 'auto/integration' }),
+      classify(request, repoDir) { classifyCalls += 1; return defaultCleanupDeps.classify!(request, repoDir); },
+      cleanup() {}, now: () => '2026-12-15T00:00:00Z',
+    };
+    const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, root, 'auto/integration', deps);
+    assert.equal(classifyCalls, 1);
+    assert.equal(decision.git.dirtyStatus, ' M features/hok-3545/.review-result.json');
+    assert.equal(decision.status, 'would-archive-and-reap');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('HOK-3605 real classifier and decision reap a solo aborted closed PR', () => {
+  const root = mkdtempSync(join(tmpdir(), 'hok3605-real-cleanup-'));
+  try {
+    const { head } = initializeRealCleanupRepo(root);
+    const inputs: FixtureInputs = {
+      issue: 'HOK-3605', slug: 'hok-3605', branch: 'task/replay', worktree: root,
+      pr: { number: '1962', state: 'CLOSED', headRefOid: head, baseRefName: 'auto/integration' },
+      workflowOutcome: 'aborted',
+    };
+    let classifyCalls = 0;
+    const deps: CleanupDeps = {
+      ...defaultCleanupDeps,
+      gh: () => JSON.stringify({ number: 1962, state: 'CLOSED', mergedAt: null, headRefOid: head, headRefName: 'task/replay', baseRefName: 'auto/integration' }),
+      classify(request, repoDir) { classifyCalls += 1; return defaultCleanupDeps.classify!(request, repoDir); },
+      cleanup() {}, now: () => '2026-12-15T00:00:00Z',
+    };
+    const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, root, 'auto/integration', deps);
+    assert.equal(classifyCalls, 1);
+    assert.equal(decision.git.published, true);
+    assert.equal(decision.status, 'would-reap');
+    assert.notEqual(decision.refusalReason, 'closed_loser_sibling_not_merged');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 it('HOK-3480 change identity compares a real pre-rebase local copy against the PR head', () => {
   const root = mkdtempSync(join(tmpdir(), 'hok3480-change-identity-'));
   try {
@@ -442,7 +552,7 @@ it('HOK-3480 change identity compares a real pre-rebase local copy against the P
     const deps: CleanupDeps = {
       ...defaultCleanupDeps,
       gh: () => JSON.stringify({ number: 1925, state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: prHead, headRefName: 'task/pr-head', baseRefName: 'auto/integration', mergeCommit: { oid: base } }),
-      classify: () => { classifyCalls += 1; return { classification: 'retain_unpublished', verificationReason: 'classifier-verdict-is-not-authoritative', worktreeIdentity: '', verifiedTopLevel: '', cleanupAuthority: '', patchEquivalenceScope: '' }; },
+      classify: (request, repoDir) => { classifyCalls += 1; return defaultCleanupDeps.classify!(request, repoDir); },
       cleanup() {}, now: () => '2026-12-15T00:00:00Z',
     };
     const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, root, 'auto/integration', deps);

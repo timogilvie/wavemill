@@ -459,8 +459,11 @@ function collectGitEvidence(repoDir: string, task: JsonRecord | undefined, branc
     } else {
       // Share the shell helper's exact filter (HOK-3088) so cleanup and the
       // observer never disagree on whether the tree still holds real work.
+      // Keep the complete porcelain snapshot for terminal cleanup's ownership
+      // partition. The filtered view remains the worktree dirt signal used by
+      // the completion-gate contract.
+      dirtyStatus = status;
       const filtered = filterWorktreeDirtyStatus(status);
-      dirtyStatus = filtered.join('\n');
       worktreeDirty = filtered.length > 0;
     }
   }
@@ -753,7 +756,8 @@ export function decideTerminalTask(
   const hasForeignDirt = dirt.foreign.length > 0;
   const uniqueWork = git.localBranchExists && git.published !== true;
   decision.refusalReason = '';
-  decision.status = uniqueWork || hasForeignDirt || git.worktreeDirty === true ? 'would-archive-and-reap' : 'would-reap';
+  const hasOwnedEvidenceDirt = dirt.ownedUntrackedEvidence.length > 0 || dirt.ownedTrackedEvidence.length > 0;
+  decision.status = uniqueWork || hasForeignDirt || hasOwnedEvidenceDirt || git.worktreeDirty === true ? 'would-archive-and-reap' : 'would-reap';
   decision.intendedActions = [
     ...(decision.status === 'would-archive-and-reap' ? ['archive-residue'] : []),
     'archive-artifacts', 'release-pane', 'write-tombstone',

@@ -37,9 +37,10 @@ test('dirty status drops only untracked or ignored declared output', () => {
   ]);
 });
 
-test('terminal cleanup partitions tracked evidence from foreign dirt', () => {
-  assert.deepEqual(partitionTerminalDirtyStatus(' M features/task/.review-result.json\n?? features/task/.coding-result.json\n M src/task.ts\n'), {
-    ownedUntracked: ['?? features/task/.coding-result.json'],
+test('terminal cleanup partitions evidence, other owned outputs, and foreign dirt', () => {
+  assert.deepEqual(partitionTerminalDirtyStatus(' M features/task/.review-result.json\n?? features/task/.coding-result.json\n?? features/task/.coding-complete\n M src/task.ts\n'), {
+    ownedUntrackedEvidence: ['?? features/task/.coding-result.json'],
+    ownedUntrackedOutput: ['?? features/task/.coding-complete'],
     ownedTrackedEvidence: [' M features/task/.review-result.json'],
     foreign: [' M src/task.ts'],
   });

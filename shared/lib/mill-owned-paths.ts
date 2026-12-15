@@ -32,17 +32,23 @@ export function millOwnedEntry(path: string): MillOwnedPath | undefined {
 export function isMillOwnedEvidencePath(path: string): boolean {
   return millOwnedEntry(path)?.disposition === 'evidence';
 }
-export interface TerminalDirtyPartition { ownedUntracked: string[]; ownedTrackedEvidence: string[]; foreign: string[] }
+export interface TerminalDirtyPartition {
+  ownedUntrackedEvidence: string[];
+  ownedUntrackedOutput: string[];
+  ownedTrackedEvidence: string[];
+  foreign: string[];
+}
 /** Terminal cleanup's dirt partition; completion-gate filtering remains unchanged. */
 export function partitionTerminalDirtyStatus(raw: string): TerminalDirtyPartition {
-  const result: TerminalDirtyPartition = { ownedUntracked: [], ownedTrackedEvidence: [], foreign: [] };
+  const result: TerminalDirtyPartition = { ownedUntrackedEvidence: [], ownedUntrackedOutput: [], ownedTrackedEvidence: [], foreign: [] };
   for (const line of raw.split(/\r?\n/).filter(Boolean)) {
     const match = /^([ MADRCU?!]{2}) (.+)$/.exec(line);
     if (!match) { result.foreign.push(line); continue; }
     const status = match[1];
     const path = match[2].split(' -> ').at(-1) ?? match[2];
     const owned = millOwnedEntry(path);
-    if ((status === '??' || status === '!!') && owned) result.ownedUntracked.push(line);
+    if ((status === '??' || status === '!!') && owned?.disposition === 'evidence') result.ownedUntrackedEvidence.push(line);
+    else if ((status === '??' || status === '!!') && owned) result.ownedUntrackedOutput.push(line);
     else if (status !== '??' && status !== '!!' && isMillOwnedEvidencePath(path)) result.ownedTrackedEvidence.push(line);
     else result.foreign.push(line);
   }
