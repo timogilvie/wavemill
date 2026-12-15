@@ -774,6 +774,13 @@ export function decideTerminalTask(
     decision.refusalReason = 'pr_base_mismatch';
     return decision;
   }
+  // The shell classifier used to protect the integration branches and any
+  // non-task ref. Keep that safety rule in the shared release decision so
+  // classifier output remains evidence only.
+  if (!branch.startsWith('task/')) {
+    decision.refusalReason = 'non_task_branch';
+    return decision;
+  }
   if (git.worktreeDirty === 'unknown') { decision.refusalReason = 'worktree_status_unreadable'; return decision; }
   if (git.localBranchExists && !git.localHeadSha) { decision.refusalReason = 'worktree_status_unreadable'; return decision; }
   // An aborted outcome does not make an unknown lookup for a known PR safe to
