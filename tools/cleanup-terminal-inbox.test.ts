@@ -415,6 +415,54 @@ test('archive-and-reap execution writes residue archive and clears the task', as
   }
 });
 
+test('archive-and-reap refuses reset when tracked residue changes after the archive snapshot', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-and-reap-race-'));
+  try {
+    const stateFile = join(root, '.wavemill', 'workflow-state.json');
+    mkdirSync(join(root, '.wavemill'), { recursive: true });
+    const worktree = join(root, 'wt');
+    mkdirSync(worktree, { recursive: true });
+    execFileSync('git', ['init', '-q', '-b', 'auto/integration', worktree], { stdio: 'ignore' });
+    execFileSync('git', ['-C', worktree, 'config', 'user.email', 't@e.com'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', worktree, 'config', 'user.name', 't'], { stdio: 'ignore' });
+    writeFileSync(join(worktree, '.gitignore'), '.wavemill/\n');
+    writeFileSync(join(worktree, 'README.md'), 'seed\n');
+    execFileSync('git', ['-C', worktree, 'add', '.gitignore', 'README.md'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', worktree, 'commit', '-q', '-m', 'seed'], { stdio: 'ignore' });
+    const baseSha = execFileSync('git', ['-C', worktree, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    execFileSync('git', ['-C', worktree, 'update-ref', 'refs/remotes/origin/auto/integration', baseSha], { stdio: 'ignore' });
+    execFileSync('git', ['-C', worktree, 'checkout', '-q', '-b', 'task/demo'], { stdio: 'ignore' });
+    writeFileSync(join(worktree, 'README.md'), 'edit present at archive snapshot\n');
+    writeFileSync(stateFile, JSON.stringify(state({ worktree })));
+
+    const raceDeps = deps({
+      prs: { 101: mergedPr('101') },
+      git: dirtyGit(),
+      cleanup(decision, context) {
+        // Simulate a late writer after runArchiveResidueStep but before reset.
+        writeFileSync(join(worktree, 'README.md'), 'late edit after archive snapshot\n');
+        defaultCleanupDeps.cleanup(decision, context);
+      },
+    });
+    await assert.rejects(
+      cleanupTerminalInbox({
+        repoDir: worktree,
+        stateFile,
+        issue: 'HOK-3005',
+        execute: true,
+        archiveAndReap: true,
+        deps: raceDeps,
+      }),
+      /worktree residue changed after its archive snapshot; retained without reset/,
+    );
+
+    assert.equal(readFileSync(join(worktree, 'README.md'), 'utf8'), 'late edit after archive snapshot\n');
+    assert.ok(JSON.parse(readFileSync(stateFile, 'utf8')).tasks['HOK-3005'], 'task row remains available for retry');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('formatter aggregates delivered-and-archived tasks and collapses merged-awaiting-confirm (HOK-3160 F6/F7)', () => {
   const base: TerminalInboxDecision = {
     issue: '', slug: '', branch: '', worktree: '', prNumber: '',

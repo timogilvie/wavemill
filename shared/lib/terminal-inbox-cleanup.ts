@@ -5,12 +5,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { archiveTaskResidue, type ArchiveTaskResidueResult } from './task-residue-archive.ts';
+import { archiveTaskResidue, taskResidueFingerprint, type ArchiveTaskResidueResult } from './task-residue-archive.ts';
 import { filterWorktreeDirtyStatus } from './worktree-dirty-status.ts';
 import { computeChangeIdentity } from './change-identity.ts';
 import { settledOutcome } from './task-settlement.ts';
 import { taskWorktreePathStatus } from './task-worktree-resolver.ts';
-import { partitionTerminalDirtyStatus } from './mill-owned-paths.ts';
+import { isMillOwnedEvidencePath, partitionTerminalDirtyStatus } from './mill-owned-paths.ts';
 import { archiveTaskEvidence, evidenceReleaseList } from './task-evidence-archive.ts';
 import { resolveTaskArtifact } from './task-artifact-lookup.ts';
 import {
@@ -176,6 +176,7 @@ export interface TerminalInboxDecision {
     diffPath: string;
     bundlePath?: string;
     untrackedCount: number;
+    residueFingerprint?: string;
   };
 }
 
@@ -290,6 +291,19 @@ export const defaultCleanupDeps: CleanupDeps = {
           const name = match[2].startsWith(prefix) ? match[2].slice(prefix.length) : '';
           const digest = createHash('sha256').update(readFileSync(join(decision.worktree, match[2]))).digest('hex');
           if (!name || !released.has(`${digest} ${name}`)) throw new Error(`tracked evidence was not verified by its archive: ${match[2]}`);
+        }
+        const archivedFingerprint = decision.archive?.residueFingerprint;
+        const currentFingerprint = taskResidueFingerprint({
+          issue: decision.issue,
+          worktree: decision.worktree,
+          repoDir: context.repoDir,
+          branch: decision.branch,
+          baseBranch: context.baseBranch,
+          prNumber: decision.prNumber,
+          prHeadRef: decision.pr.headRefOid || decision.pr.mergeCommitOid,
+        });
+        if (!archivedFingerprint || currentFingerprint !== archivedFingerprint) {
+          throw new Error('worktree residue changed after its archive snapshot; retained without reset');
         }
         execFileSync('git', ['-C', decision.worktree, 'reset', '--hard', 'HEAD'], { stdio: 'ignore' });
         execFileSync('git', ['-C', decision.worktree, 'clean', '-fdx'], { stdio: 'ignore' });
@@ -1039,6 +1053,7 @@ export async function cleanupTerminalInbox(options: CleanupOptions): Promise<Ter
           diffPath: archiveResult.diffPath,
           bundlePath: archiveResult.bundlePath,
           untrackedCount: archiveResult.untrackedCount,
+          residueFingerprint: archiveResult.residueFingerprint,
         };
       }
       const tombstone = buildTerminalTaskTombstone(decision, task, 'cleanup-terminal-inbox', options.inbox ? 'cleanup inbox --execute' : `cleanup ${issue} --execute`, now);

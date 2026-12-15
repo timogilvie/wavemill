@@ -76,6 +76,8 @@ export interface ArchiveTaskResidueResult {
   untrackedCount: number;
   /** True when an existing archive already holds this residue. */
   reused: boolean;
+  /** Stable, serialized identity of the residue captured by this archive. */
+  residueFingerprint?: string;
   failureReason?: string;
 }
 
@@ -186,6 +188,12 @@ function fingerprintResidue(options: ArchiveTaskResidueOptions, git: NonNullable
   }
 }
 
+/** Current complete worktree residue identity, or undefined when it cannot be read. */
+export function taskResidueFingerprint(options: ArchiveTaskResidueOptions): string | undefined {
+  const fingerprint = fingerprintResidue(options, options.git ?? defaultGit);
+  return fingerprint ? JSON.stringify(fingerprint) : undefined;
+}
+
 /**
  * The newest archive, if it is complete and holds exactly the current residue.
  * Older archives are never considered, and the archived bytes are re-checked
@@ -207,7 +215,7 @@ function findReusableArchive(options: ArchiveTaskResidueOptions, current: Residu
       && digestTaskFiles(join(archivePath, 'untracked'), index.untrackedFiles) === current.untrackedSha256
       && (!bundlePath || sha256(readFileSync(bundlePath)) === index.bundleSha256);
     if (!matches) return undefined;
-    return { success: true, reused: true, archivePath, diffPath, bundlePath, untrackedCount: index.untrackedCount };
+    return { success: true, reused: true, archivePath, diffPath, bundlePath, untrackedCount: index.untrackedCount, residueFingerprint: JSON.stringify(current) };
   } catch {
     return undefined;
   }
@@ -435,6 +443,7 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
   }
 
   result.success = true;
+  result.residueFingerprint = stableFingerprint ? JSON.stringify(stableFingerprint) : undefined;
   return result;
 }
 
