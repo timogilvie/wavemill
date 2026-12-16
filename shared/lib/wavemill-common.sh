@@ -2697,12 +2697,22 @@ cleanup_completed_task() {
     pr="${PR_BY_ISSUE[$issue]:-}"
   fi
 
-  # A closed challenge loser can reach this cleanup again after its sibling
-  # merges. Retry terminal reconciliation before the release decision can
-  # remove the primary row that owns the shared Linear issue.
-  if [[ -n "$pr" ]] && declare -F pr_state >/dev/null 2>&1 \
-    && [[ "$(pr_state "$pr" 2>/dev/null || true)" == "CLOSED" ]]; then
+  # A closed challenge loser can reach cleanup before its sibling's merge is
+  # visible. Keep the primary row until its deferred terminal/Linear
+  # reconciliation is durable; otherwise reaping it loses the only Linear
+  # writer before the sibling merge can move the shared issue to Done.
+  local cleanup_outcome=""
+  cleanup_outcome="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.workflowOutcome // .tasks[$issue].workflowOutcome // empty' "$STATE_FILE" 2>/dev/null || true)"
+  if [[ "$cleanup_outcome" == "closed" && -n "$pr" \
+    && "${WAVEMILL_TERMINAL_RECONCILER_LOADED:-0}" == "1" ]]; then
     wavemill_reconcile_terminal "$session" "$issue" "pr_closed_unmerged" "$pr" || true
+    local terminal_marker_key terminal_linear_applied
+    terminal_marker_key="$(wavemill_terminal_marker_key "pr_closed_unmerged" "$pr")"
+    terminal_linear_applied="$(wavemill_terminal_marker_field "$issue" "$terminal_marker_key" "linearApplied")"
+    if [[ "$terminal_linear_applied" != "true" ]]; then
+      log "debug" "$issue cleanup deferred until closed-PR terminal reconciliation is durable"
+      return 0
+    fi
   fi
 
   local wt_dir="${WORKTREE_ROOT}/${slug}"
