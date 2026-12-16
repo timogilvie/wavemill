@@ -473,25 +473,44 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
         continue;
       }
       if (!bundleRequired) break;
-      archiveRef = `refs/archive/wavemill/${options.issue}-${uniqueHead.slice(0, 8)}`;
+      const candidateRef = `refs/archive/wavemill/${options.issue}-${uniqueHead.slice(0, 8)}`;
+      let refPreexisted = false;
       try {
-        git(['-C', bundleRepo, 'update-ref', archiveRef, uniqueHead], bundleRepo);
+        git(['-C', bundleRepo, 'rev-parse', '--verify', '--quiet', candidateRef], bundleRepo);
+        refPreexisted = true;
+      } catch {
+        refPreexisted = false;
+      }
+      try {
+        git(['-C', bundleRepo, 'update-ref', candidateRef, uniqueHead], bundleRepo);
       } catch (error) {
         result.failureReason = `archive_ref_write_failed:${(error as Error).message}`;
         return result;
       }
-      result.archiveRef = archiveRef;
-      if (bundleTarget === uniqueHead) range[0] = archiveRef;
+      if (bundleTarget === uniqueHead) range[0] = candidateRef;
       // Bundle the task branch name so recovery consumers can use its expected
       // advertised head; for a detached worktree, use the durable archive ref
       // because a raw object ID is not advertised as a bundle head.
       try {
         git(['-C', bundleRepo, 'bundle', 'create', bundlePath, ...range], bundleRepo);
         bundleWritten = existsSync(bundlePath);
-        if (bundleWritten) break;
-        bundleFailure = 'archive_bundle_missing_after_create';
+        if (!bundleWritten) bundleFailure = 'archive_bundle_missing_after_create';
       } catch (error) {
         bundleFailure = `archive_bundle_create_failed:${(error as Error).message}`;
+      }
+      if (bundleWritten) {
+        archiveRef = candidateRef;
+        result.archiveRef = archiveRef;
+        break;
+      }
+      // A failed bundle must not leave behind a durable ref that claims the
+      // commits were archived. Drop the ref this attempt created.
+      if (!refPreexisted) {
+        try {
+          git(['-C', bundleRepo, 'update-ref', '-d', candidateRef], bundleRepo);
+        } catch {
+          // Best effort: the failure reason below still refuses the reap.
+        }
       }
     }
     // A PR-less arm with unpublished commits is only safe to reap after its

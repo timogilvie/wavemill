@@ -279,6 +279,9 @@ test('archiveTaskResidue retains a PR-less arm when its required bundle fails', 
     });
     assert.equal(result.success, false);
     assert.match(result.failureReason ?? '', /^archive_bundle_create_failed:/);
+    assert.equal(result.archiveRef, undefined, 'a failed bundle must not report an archive ref');
+    const archiveRefs = execFileSync('git', ['-C', root, 'for-each-ref', '--format=%(refname)', 'refs/archive/'], { encoding: 'utf-8' }).trim();
+    assert.equal(archiveRefs, '', 'a failed bundle must not leave a durable archive ref behind');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
