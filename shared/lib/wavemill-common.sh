@@ -2697,6 +2697,14 @@ cleanup_completed_task() {
     pr="${PR_BY_ISSUE[$issue]:-}"
   fi
 
+  # A closed challenge loser can reach this cleanup again after its sibling
+  # merges. Retry terminal reconciliation before the release decision can
+  # remove the primary row that owns the shared Linear issue.
+  if [[ -n "$pr" ]] && declare -F pr_state >/dev/null 2>&1 \
+    && [[ "$(pr_state "$pr" 2>/dev/null || true)" == "CLOSED" ]]; then
+    wavemill_reconcile_terminal "$session" "$issue" "pr_closed_unmerged" "$pr" || true
+  fi
+
   local wt_dir="${WORKTREE_ROOT}/${slug}"
   local task_branch="task/${slug}"
   local feature_dir="${wt_dir}/features/${slug}"
