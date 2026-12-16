@@ -857,7 +857,7 @@ export function decideTerminalTask(
   }
   const settled = settledOutcome(task);
   const terminalOutcome = pr.state === 'MERGED' || settled === 'aborted'
-    || (pr.state === 'CLOSED' && (settled === 'closed' || legacyClosedOutcome));
+    || (pr.state === 'CLOSED' && (settled === 'aborted' || settled === 'closed' || legacyClosedOutcome));
   if (!terminalOutcome) { decision.refusalReason = 'pr_state_unverifiable'; return decision; }
   if (pairEvidence !== 'none' && pr.state === 'CLOSED' && sibEvidence.state !== 'MERGED') { decision.refusalReason = 'closed_loser_sibling_not_merged'; return decision; }
   const dirt = partitionTerminalDirtyStatus(git.dirtyStatus);
