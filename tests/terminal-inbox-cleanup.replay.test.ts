@@ -428,29 +428,26 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
     assert.equal(decision.refusalReason, '');
   });
 
-  it('executes the recommended dry-run command and reaps instead of refusing again', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'terminal-cleanup-roundtrip-'));
-    try {
-      const issue = 'HOK-3292';
-      const inputs = { ...FIXTURES[0]!.inputs, worktree: TEST_DIR };
-      const state = fixtureState(inputs);
-      writeFileSync(join(root, 'workflow-state.json'), JSON.stringify(state));
-      const deps = fixtureDeps(inputs);
-      const dryRun = decideTerminalTask(state, issue, root, 'auto/integration', deps);
-      assert.equal(dryRun.status, 'would-reap');
-      const [tool, command, commandIssue, executeFlag] = dryRun.recommendedCommand!.split(' ');
-      assert.equal(`${tool} ${command} ${commandIssue} ${executeFlag}`, `wavemill cleanup ${issue} --execute`);
-      const executed = await cleanupTerminalInbox({
-        repoDir: root,
-        stateFile: 'workflow-state.json',
-        issue: commandIssue,
-        execute: true,
-        deps,
-      });
-      assert.equal(executed[0]?.status, 'executed');
-      assert.equal(executed[0]?.refusalReason, '');
-    } finally {
-      rmSync(root, { recursive: true, force: true });
+  it('executes each replay fixture recommendation without refusing again', async () => {
+    for (const fixture of FIXTURES) {
+      const root = mkdtempSync(join(tmpdir(), 'terminal-cleanup-roundtrip-'));
+      try {
+        const inputs = { ...fixture.inputs, worktree: TEST_DIR };
+        const state = fixtureState(inputs);
+        writeFileSync(join(root, 'workflow-state.json'), JSON.stringify(state));
+        const deps = fixtureDeps(inputs);
+        const [dryRun] = await cleanupTerminalInbox({ repoDir: root, stateFile: 'workflow-state.json', issue: inputs.issue, execute: false, deps });
+        assert.ok(dryRun?.recommendedCommand, `${inputs.issue} dry run recommends the executable decision`);
+        const expected = `wavemill cleanup ${inputs.issue} --execute`;
+        assert.equal(dryRun.recommendedCommand, expected);
+        const [, , commandIssue, executeFlag] = dryRun.recommendedCommand.split(' ');
+        assert.equal(executeFlag, '--execute');
+        const executed = await cleanupTerminalInbox({ repoDir: root, stateFile: 'workflow-state.json', issue: commandIssue!, execute: true, deps });
+        assert.equal(executed[0]?.status, 'executed', inputs.issue);
+        assert.equal(executed[0]?.refusalReason, '', inputs.issue);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
     }
   });
 
@@ -541,6 +538,17 @@ function initializeRealCleanupRepo(root: string): { head: string; base: string }
   return { head, base };
 }
 
+async function executeRecommendedCleanup(repoDir: string, stateFile: string, issue: string, deps: CleanupDeps) {
+  const [dryRun] = await cleanupTerminalInbox({ repoDir, stateFile, issue, execute: false, deps });
+  assert.ok(dryRun?.recommendedCommand, `${issue} dry run recommends an executable decision`);
+  const expected = `wavemill cleanup ${issue} --execute`;
+  assert.equal(dryRun.recommendedCommand, expected);
+  const [, , commandIssue, executeFlag] = dryRun.recommendedCommand.split(' ');
+  assert.equal(executeFlag, '--execute');
+  const [executed] = await cleanupTerminalInbox({ repoDir, stateFile, issue: commandIssue!, execute: true, deps });
+  return executed;
+}
+
 it('HOK-3545 real classifier and decision archive tracked mill evidence', async () => {
   const root = mkdtempSync(join(tmpdir(), 'hok3545-real-cleanup-'));
   try {
@@ -569,8 +577,8 @@ it('HOK-3545 real classifier and decision archive tracked mill evidence', async 
     const statePath = join(root, '.wavemill', 'workflow-state.json');
     mkdirSync(dirname(statePath), { recursive: true });
     writeFileSync(statePath, JSON.stringify(fixtureState(inputs)));
-    const [decision] = await cleanupTerminalInbox({ repoDir: root, stateFile: statePath, issue: inputs.issue, execute: true, deps });
-    assert.equal(classifyCalls, 1);
+    const decision = await executeRecommendedCleanup(root, statePath, inputs.issue, deps);
+    assert.equal(classifyCalls, 2);
     assert.match(decision.git.dirtyStatus, / M features\/hok-3545\/.review-result\.json\n/);
     assert.equal(decision.status, 'executed');
     assert.ok(decision.archive?.path, 'residue was archived before cleanup');
@@ -578,6 +586,21 @@ it('HOK-3545 real classifier and decision archive tracked mill evidence', async 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+
+});
+
+it('does not let a stale duplicate row retain a terminal task with present resources', () => {
+  const fixture = FIXTURES.find(({ inputs }) => inputs.issue === 'HOK-3545')!;
+  const inputs = { ...fixture.inputs, worktree: TEST_DIR };
+  const state = fixtureState(inputs);
+  state.tasks['HOK-OLD'] = { pr: inputs.pr.number, worktree: inputs.worktree, branch: 'task/old-copy' };
+  const decision = decideTerminalTask(state, inputs.issue, TEST_DIR, 'auto/integration', {
+    deps: fixtureDeps(inputs),
+    allowAbandon: fixture.allowAbandon,
+  });
+
+  assert.equal(decision.status, 'would-archive-and-reap');
+  assert.equal(decision.refusalReason, '');
 });
 
 it('HOK-3605 real classifier and decision reap a solo aborted closed PR', async () => {
@@ -601,8 +624,8 @@ it('HOK-3605 real classifier and decision reap a solo aborted closed PR', async 
     const statePath = join(root, '.wavemill', 'workflow-state.json');
     mkdirSync(dirname(statePath), { recursive: true });
     writeFileSync(statePath, JSON.stringify(fixtureState(inputs)));
-    const [decision] = await cleanupTerminalInbox({ repoDir: root, stateFile: statePath, issue: inputs.issue, execute: true, deps });
-    assert.equal(classifyCalls, 1);
+    const decision = await executeRecommendedCleanup(root, statePath, inputs.issue, deps);
+    assert.equal(classifyCalls, 2);
     assert.equal(decision.git.published, true);
     assert.equal(decision.status, 'executed');
     assert.equal(cleanupCalls, 1, 'the cleanup/reap executor ran without an operator touch');
@@ -654,8 +677,8 @@ it('HOK-3480 change identity compares a real pre-rebase local copy against the P
     const statePath = join(root, '.wavemill', 'workflow-state.json');
     mkdirSync(dirname(statePath), { recursive: true });
     writeFileSync(statePath, JSON.stringify(fixtureState(inputs)));
-    const [decision] = await cleanupTerminalInbox({ repoDir: root, stateFile: statePath, issue: inputs.issue, execute: true, deps });
-    assert.equal(classifyCalls, 1);
+    const decision = await executeRecommendedCleanup(root, statePath, inputs.issue, deps);
+    assert.equal(classifyCalls, 2);
     assert.equal(decision.git.published, true, 'same patch identity is published despite different commit SHAs');
     assert.equal(decision.status, 'executed');
     assert.equal(cleanupCalls, 1, 'the cleanup/reap executor ran without an operator touch');

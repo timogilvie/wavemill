@@ -820,7 +820,11 @@ export function decideTerminalTask(
     decision.refusalReason = 'pr_state_unverifiable';
     return decision;
   }
-  const otherOwner = otherRowOwningResources(state, issue, prNumber, worktree, branch);
+  // Ownership proof is needed only for the legacy absent-resources reap. When
+  // this task's worktree or branch is present, a stale duplicate state row
+  // must not override the terminal outcome and retain the task indefinitely.
+  const resourcesAbsent = !git.worktreeExists && !git.localBranchExists;
+  const otherOwner = resourcesAbsent ? otherRowOwningResources(state, issue, prNumber, worktree, branch) : '';
   if (otherOwner) { decision.refusalReason = `resources_owned_by:${otherOwner}`; return decision; }
   if (!prNumber && outcome === 'aborted') {
     return decidePrLessAbortedArm(decision, git);
