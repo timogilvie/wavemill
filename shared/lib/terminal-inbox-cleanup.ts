@@ -288,14 +288,16 @@ function archiveAndVerifyTaskEvidence(decision: TerminalInboxDecision, context: 
       if (!released.has(`${indexDigest} ${name}`)) throw new Error(`staged tracked evidence was not verified by its archive: ${path}`);
     }
   }
-  const fingerprintAfter = taskResidueFingerprint(fingerprintInput);
-  if (!fingerprintAfter) throw new Error('worktree residue fingerprint is unreadable; retained without cleanup');
-  if (context.archiveAndReap && (!decision.archive?.residueFingerprint || fingerprintAfter !== decision.archive.residueFingerprint)) {
+  const fingerprintBeforeDiscard = taskResidueFingerprint(fingerprintInput);
+  if (!fingerprintBeforeDiscard) throw new Error('worktree residue fingerprint is unreadable; retained without cleanup');
+  if (context.archiveAndReap && (!decision.archive?.residueFingerprint || fingerprintBeforeDiscard !== decision.archive.residueFingerprint)) {
     throw new Error('worktree residue changed after its archive snapshot; retained without reset');
   }
   if (discardVerifiedTrackedEvidence && trackedEvidencePaths.length) {
     execFileSync('git', ['-C', decision.worktree, 'restore', '--source=HEAD', '--staged', '--worktree', '--', ...trackedEvidencePaths]);
   }
+  const fingerprintAfter = taskResidueFingerprint(fingerprintInput);
+  if (!fingerprintAfter) throw new Error('worktree residue fingerprint is unreadable after evidence cleanup; retained without cleanup');
   return fingerprintAfter;
 }
 
