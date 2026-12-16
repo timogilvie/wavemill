@@ -963,12 +963,14 @@ agent_native_launch_preflight() {
     provider_id="$(printf '%s' "$json" | jq -r '.openrouterId // empty' 2>/dev/null || true)"
   fi
 
+  AGENT_NATIVE_LAUNCH_LAST_CODE="$code"
+  local observer_reason="${code:-$reason}"
   local message="Error: native launch preflight failed: route=$route_id stage=$phase agent=$cmd provider=$provider model=$model"
   [[ -n "$alias" ]] && message+=" alias=$alias"
   [[ -n "$provider_id" ]] && message+=" providerId=$provider_id"
   [[ -n "$code" ]] && message+=" code=$code"
   [[ -n "$surface" ]] && message+=" surface=$surface"
-  message+=" reason=$reason"
+  message+=" reason=$observer_reason"
   [[ -n "$remediation" ]] && message+=" remediation=\"$remediation\""
   echo "$message" >&2
   return 1
