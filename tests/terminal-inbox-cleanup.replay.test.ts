@@ -354,6 +354,19 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
     assert.ok(decision.intendedActions.includes('archive-residue'));
   });
 
+  it('archives untracked mill-owned output before terminal cleanup', () => {
+    const inputs: FixtureInputs = {
+      issue: 'HOK-3636', slug: 'hok-3636', branch: 'task/hok-3636', worktree: TEST_DIR,
+      pr: { number: '3636', state: 'MERGED', mergedAt: '2026-12-15T00:00:00Z', headRefOid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', baseRefName: 'auto/integration' },
+      workflowOutcome: 'merged', gitStatus: '?? .wavemill/evals/prompt-registry.jsonl\n',
+      localHead: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    };
+    const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, TEST_DIR, 'auto/integration', fixtureDeps(inputs));
+    assert.equal(decision.git.worktreeDirty, false, 'completion-gate filtering keeps owned output out of task dirt');
+    assert.equal(decision.status, 'would-archive-and-reap');
+    assert.ok(decision.intendedActions.includes('archive-residue'));
+  });
+
   it('refuses to reap an aborted task when its known PR lookup is unknown', () => {
     const inputs: FixtureInputs = {
       issue: 'HOK-3636', slug: 'hok-3636', branch: 'task/hok-3636', worktree: TEST_DIR,

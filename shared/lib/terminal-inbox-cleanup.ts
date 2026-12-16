@@ -828,7 +828,8 @@ export function decideTerminalTask(
   const uniqueWork = Boolean(git.localHeadSha) && git.published !== true;
   decision.refusalReason = '';
   const hasOwnedEvidenceDirt = dirt.ownedUntrackedEvidence.length > 0 || dirt.ownedTrackedEvidence.length > 0;
-  decision.status = uniqueWork || hasForeignDirt || hasOwnedEvidenceDirt || git.worktreeDirty === true ? 'would-archive-and-reap' : 'would-reap';
+  const hasOwnedUntrackedOutput = dirt.ownedUntrackedOutput.length > 0;
+  decision.status = uniqueWork || hasForeignDirt || hasOwnedEvidenceDirt || hasOwnedUntrackedOutput || git.worktreeDirty === true ? 'would-archive-and-reap' : 'would-reap';
   decision.intendedActions = [
     ...(decision.status === 'would-archive-and-reap' ? ['archive-residue'] : []),
     'archive-artifacts', 'release-pane', 'write-tombstone',
