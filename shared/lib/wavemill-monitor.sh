@@ -13686,7 +13686,7 @@ launch_remediation_agent() {
   agent_parse_refusal_line "$REMEDIATION_LAUNCH_REFUSAL"
   [[ "$(get_task_meta "$issue" "challenge" 2>/dev/null || true)" == "true" ]] && challenge_arm="true"
   REMEDIATION_LAUNCH_REFUSAL_DECISION="$(failure_policy_decide "ready" "" "$REMEDIATION_LAUNCH_REFUSAL" "" "$challenge_arm" \
-    "" "" "" "$AGENT_REFUSAL_LAST_REASON" "$AGENT_REFUSAL_LAST_CERTIFICATION" \
+    "" "" "" "${AGENT_REFUSAL_LAST_REASON:-}" "${AGENT_REFUSAL_LAST_CERTIFICATION:-}" \
     | jq -c --arg reason "$REMEDIATION_LAUNCH_REFUSAL" '. + {refusal: $reason, attempt: false}')"
   local refusal_bucket policy_action
   refusal_bucket="$(jq -r '.retryBucket // empty' <<<"$REMEDIATION_LAUNCH_REFUSAL_DECISION")"
@@ -13698,7 +13698,7 @@ launch_remediation_agent() {
   # tick. The refusal is not an operator page on its own — never raise
   # attention here.
   log_coding_launch_refusal "$issue" "$model" "$agent" "${AGENT_REFUSAL_LAST_REASON:-unclassified}" \
-    "$AGENT_REFUSAL_LAST_CERTIFICATION" "$policy_action" "" ""
+    "${AGENT_REFUSAL_LAST_CERTIFICATION:-}" "$policy_action" "" ""
   log_error "  $issue: $what launch refused for PR #$pr (not an attempt): $REMEDIATION_LAUNCH_REFUSAL"
 
   # HOK-3654: on a transient refusal (coding-launch-resolver), increment the
@@ -13714,8 +13714,8 @@ launch_remediation_agent() {
       log_error "  $issue: $what resolver failed on all ${resolver_attempts} attempt(s); escalating"
       coding_launch_refusal_terminalize "$issue" "$state_dir" "$win" coding-launch-resolver \
         "$model" "${AGENT_REFUSAL_LAST_PROVIDER:-$agent}" \
-        "$AGENT_REFUSAL_LAST_REASON" "$AGENT_REFUSAL_LAST_CERTIFICATION" \
-        "$AGENT_REFUSAL_LAST_CERTIFY" "resolver failed on all ${resolver_attempts} attempt(s)"
+        "${AGENT_REFUSAL_LAST_REASON:-}" "${AGENT_REFUSAL_LAST_CERTIFICATION:-}" \
+        "${AGENT_REFUSAL_LAST_CERTIFY:-}" "resolver failed on all ${resolver_attempts} attempt(s)"
       return 3
     fi
     log "warn" "⚠ $issue → $what resolver failure (attempt ${resolver_attempts}/${resolver_limit}), retrying after backoff"
