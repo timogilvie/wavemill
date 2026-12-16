@@ -961,6 +961,7 @@ agent_native_launch_preflight() {
     remediation="$(printf '%s' "$json" | jq -r '.remediation // empty' 2>/dev/null || true)"
     alias="$(printf '%s' "$json" | jq -r '.wavemillAlias // empty' 2>/dev/null || true)"
     provider_id="$(printf '%s' "$json" | jq -r '.openrouterId // empty' 2>/dev/null || true)"
+    [[ -n "$code" ]] && reason="$code"
   fi
 
   local message="Error: native launch preflight failed: route=$route_id stage=$phase agent=$cmd provider=$provider model=$model"
