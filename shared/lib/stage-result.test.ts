@@ -109,6 +109,10 @@ describe('writeStageResult and readStageResult', () => {
       blockerResolutions: [{ obligationId: 'rb-1', resolution: 'fixed', evidence: 'enough evidence here' }] } as unknown as StageResult['artifacts'] });
     await assert.rejects(writeStageResult(testDir, malformed), /Invalid stage result: blockerResolutions.*\{ id, status/);
 
+    const shortEvidence = makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers,
+      blockerResolutions: [{ id: 'rb-1', status: 'fixed', evidence: 'x' }] } as unknown as StageResult['artifacts'] });
+    await assert.rejects(writeStageResult(testDir, shortEvidence), /Invalid stage result: blockerResolutions/);
+
     const valid = makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers,
       blockerResolutions: [{ id: 'rb-1', status: 'fixed', evidence: 'enough evidence here' }] } as unknown as StageResult['artifacts'] });
     await writeStageResult(testDir, valid);
@@ -132,6 +136,16 @@ describe('writeStageResult and readStageResult', () => {
 
     const stored = await readStageResult(testDir, 'review');
     assert.deepEqual((stored?.artifacts as ReviewArtifacts).priorBlockers, priorBlockers);
+  });
+
+  it('allows a valid partial account at write while the ready gate owns complete coverage', async () => {
+    const result = makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers: [
+      { id: 'rb-first', description: 'first blocker' },
+      { id: 'rb-second', description: 'second blocker' },
+    ], blockerResolutions: [
+      { id: 'rb-first', status: 'fixed', evidence: 'Verified the first blocker is fixed.' },
+    ] } as unknown as StageResult['artifacts'] });
+    await writeStageResult(testDir, result);
   });
 
   it('does not revalidate a stored resolution on an unrelated update', async () => {
