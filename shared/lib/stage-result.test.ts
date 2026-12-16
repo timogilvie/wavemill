@@ -149,14 +149,14 @@ describe('writeStageResult and readStageResult', () => {
     assert.deepEqual((stored?.artifacts as ReviewArtifacts).priorBlockers, priorBlockers);
   });
 
-  it('allows a valid partial account at write while the ready gate owns complete coverage', async () => {
+  it('rejects an incomplete resolution list at write', async () => {
     const result = makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers: [
       { id: 'rb-first', description: 'first blocker' },
       { id: 'rb-second', description: 'second blocker' },
     ], blockerResolutions: [
       { id: 'rb-first', status: 'fixed', evidence: 'Verified the first blocker is fixed.' },
     ] } as unknown as StageResult['artifacts'] });
-    await writeStageResult(testDir, result);
+    await assert.rejects(writeStageResult(testDir, result), /missing resolution\(s\) for id\(s\): rb-second/);
   });
 
   it('rejects an unknown entry included alongside a valid partial account', async () => {

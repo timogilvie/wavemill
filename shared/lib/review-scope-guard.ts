@@ -98,6 +98,7 @@ const TEST_COMPANION_PATTERN = /^(?<base>.+)\.(?:test|spec)\.(?<ext>ts|tsx|js|js
 export const REVIEW_SCOPE_VIOLATION_CATEGORY = 'scope-violation' as const;
 
 export function isScopeGuardFinding(value: unknown): boolean {
+  if (value === REVIEW_SCOPE_VIOLATION_CATEGORY) return true;
   const finding = value && typeof value === 'object' ? value as { category?: unknown; severity?: unknown } : undefined;
   return finding?.category === REVIEW_SCOPE_VIOLATION_CATEGORY
     // Historical review tool iterations recorded guard refusals as
