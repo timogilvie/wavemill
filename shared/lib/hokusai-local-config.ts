@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { clearConfigCache } from './config.ts';
+import { clearConfigCache, resolveLocalConfigDir } from './config.ts';
 import { deepMergeConfig } from './config-sync.ts';
 import { errorMessage } from './error-utils.ts';
 
@@ -114,7 +114,7 @@ export function migrateContributionEndpoint(
   opts: { repoDir?: string; dryRun?: boolean } = {},
 ): MigrateContributionEndpointResult {
   const repoDir = opts.repoDir ?? process.cwd();
-  const localConfigPath = join(repoDir, '.wavemill-config.local.json');
+  const localConfigPath = join(resolveLocalConfigDir(repoDir), '.wavemill-config.local.json');
 
   if (!existsSync(localConfigPath)) {
     return { action: 'absent', localConfigPath };
@@ -155,7 +155,7 @@ export function configureContributionUpload(
   opts: ConfigureContributionsOptions = {},
 ): ConfigureContributionsResult {
   const repoDir = opts.repoDir ?? process.cwd();
-  const localConfigPath = join(repoDir, '.wavemill-config.local.json');
+  const localConfigPath = join(resolveLocalConfigDir(repoDir), '.wavemill-config.local.json');
   migrateContributionEndpoint({ repoDir });
 
   const endpoint = opts.endpoint ?? HOKUSAI_CONTRIBUTION_ENDPOINT;
