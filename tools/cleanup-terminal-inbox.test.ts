@@ -222,7 +222,8 @@ test('PR-less aborted arm with unpublished head requires abandon and archives fi
   assert.equal(withoutAbandon.refusalReason, 'aborted_pr_less_requires_abandon');
 
   const withAbandon = decideTerminalTask(state(task, sibling), 'HOK-3005', process.cwd(), 'auto/integration', deps({ prs: { 102: mergedPr('102') }, git: prLessGit() }), true);
-  assert.equal(withAbandon.status, 'would-abandon-aborted');
+  assert.equal(withAbandon.status, 'would-archive-and-reap');
+  assert.ok(withAbandon.intendedActions.includes('archive-residue'));
   assert.ok(withAbandon.intendedActions.includes('archive-unpublished-head'));
   assert.equal(withAbandon.siblingPrState, 'MERGED');
 });
@@ -253,13 +254,14 @@ test('PR-less aborted arm refuses when another task row owns its worktree', () =
   assert.equal(decision.refusalReason, 'resources_owned_by:HOK-3005_c');
 });
 
-test('PR-less aborted arm with a published head still refuses dirty worktree residue', () => {
+test('PR-less aborted arm with a published head archives dirty worktree residue before reaping', () => {
   const root = mkdtempSync(join(tmpdir(), 'cleanup-pr-less-published-dirty-'));
   try {
     const task = { pr: '', worktree: root, status: 'aborted', phase: 'aborted', lifecycle: { workflowOutcome: 'aborted' } };
     const decision = decideTerminalTask(state(task), 'HOK-3005', process.cwd(), 'auto/integration', deps({ git: prLessGit({ published: true, dirty: true }) }), false);
-    assert.equal(decision.status, 'refused');
-    assert.equal(decision.refusalReason, 'dirty_worktree');
+    assert.equal(decision.status, 'would-archive-and-reap');
+    assert.ok(decision.intendedActions.includes('archive-residue'));
+    assert.ok(!decision.intendedActions.includes('archive-unpublished-head'));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -299,13 +301,13 @@ test('PR-less error after a successful later review is not held by stale coding 
   }
 });
 
-test('PR-less aborted arm with a dirty worktree is refused even with abandon (HOK-3089)', () => {
+test('PR-less aborted arm archives a dirty worktree before reaping with abandon (HOK-3089)', () => {
   const root = mkdtempSync(join(tmpdir(), 'cleanup-pr-less-dirty-'));
   try {
     const task = { pr: '', worktree: root, status: 'aborted', phase: 'aborted', lifecycle: { workflowOutcome: 'aborted' } };
     const decision = decideTerminalTask(state(task), 'HOK-3005', process.cwd(), 'auto/integration', deps({ git: prLessGit({ dirty: true }) }), true);
-    assert.equal(decision.status, 'refused');
-    assert.equal(decision.refusalReason, 'dirty_worktree');
+    assert.equal(decision.status, 'would-archive-and-reap');
+    assert.ok(decision.intendedActions.includes('archive-residue'));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -572,6 +574,52 @@ test('would-reap archives and verifies task evidence before cleanup', async () =
     assert.equal(readFileSync(join(archiveDir, '.review-result.json'), 'utf8'), '{"stage":"review","status":"completed"}\n');
     const inventory = JSON.parse(readFileSync(join(archiveDir, '.evidence-inventory.json'), 'utf8')) as { artifacts: Array<{ name: string; sha256: string }> };
     assert.ok(inventory.artifacts.some((artifact) => artifact.name === '.review-result.json' && artifact.sha256));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('failed task-evidence verification retains resources without shell fallback', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'cleanup-evidence-verification-fails-'));
+  const stateFile = join(root, '.wavemill', 'workflow-state.json');
+  const worktree = join(root, 'wt');
+  const cleanupCalls: string[] = [];
+  try {
+    mkdirSync(join(root, '.wavemill'), { recursive: true });
+    mkdirSync(join(root, 'features', 'other'), { recursive: true });
+    execFileSync('git', ['init', '-q', '-b', 'auto/integration', root], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'config', 'user.email', 't@e.com'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'config', 'user.name', 't'], { stdio: 'ignore' });
+    writeFileSync(join(root, '.gitignore'), '.wavemill/\n');
+    writeFileSync(join(root, 'README.md'), 'seed\n');
+    writeFileSync(join(root, 'features', 'other', '.review-result.json'), '{"stage":"review"}\n');
+    execFileSync('git', ['-C', root, 'add', '.gitignore', 'README.md', 'features/other/.review-result.json'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'seed evidence'], { stdio: 'ignore' });
+    const head = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    execFileSync('git', ['-C', root, 'update-ref', 'refs/remotes/origin/auto/integration', head], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'worktree', 'add', '-q', '-b', 'task/demo', worktree], { stdio: 'ignore' });
+    writeFileSync(join(worktree, 'features', 'other', '.review-result.json'), '{"stage":"late edit"}\n');
+    writeFileSync(stateFile, JSON.stringify(state({
+      slug: 'demo', branch: 'task/demo', worktree, pr: '101',
+      lifecycle: { workflowOutcome: 'merged', resourceDisposition: 'retained', launchContract: { baseBranch: 'auto/integration' } },
+    })));
+
+    const decisions = await cleanupTerminalInbox({
+      repoDir: root,
+      stateFile,
+      issue: 'HOK-3005',
+      execute: true,
+      deps: deps({
+        prs: { 101: mergedPr('101', 'local-head') },
+        cleanup(decision) { cleanupCalls.push(decision.issue); },
+      }),
+    });
+
+    assert.equal(decisions[0]?.status, 'refused');
+    assert.equal(decisions[0]?.refusalReason, 'archive_failed');
+    assert.deepEqual(cleanupCalls, [], 'the shell cleanup path cannot bypass failed evidence verification');
+    assert.ok(JSON.parse(readFileSync(stateFile, 'utf8')).tasks['HOK-3005']);
+    assert.equal(existsSync(worktree), true, 'the task worktree remains available for a later archive attempt');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

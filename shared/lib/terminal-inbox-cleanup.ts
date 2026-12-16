@@ -906,8 +906,7 @@ export function decideTerminalTask(
   const terminalOutcome = pr.state === 'MERGED' || settled === 'aborted'
     || (pr.state === 'CLOSED' && (settled === 'aborted' || settled === 'closed' || legacyClosedOutcome));
   if (!terminalOutcome) { decision.refusalReason = 'pr_state_unverifiable'; return decision; }
-  if (pairEvidence !== 'none' && pr.state === 'CLOSED'
-    && (sibEvidence.state !== 'MERGED' || decision.siblingTaskPresent)) {
+  if (pairEvidence !== 'none' && pr.state === 'CLOSED' && sibEvidence.state !== 'MERGED') {
     decision.refusalReason = 'closed_loser_sibling_not_merged';
     return decision;
   }
@@ -938,7 +937,7 @@ export function decideTerminalTask(
 function decidePrLessAbortedArm(decision: TerminalInboxDecision, git: GitEvidence, allowAbandon: boolean, archiveAndReap: boolean): TerminalInboxDecision {
   const reapActions = ['archive-artifacts', 'release-pane', 'write-tombstone', 'remove-local-worktree', 'remove-local-branch', 'remove-active-task-row'];
   const dirt = partitionTerminalDirtyStatus(git.dirtyStatus);
-  const uniqueWork = Boolean(git.localHeadSha) && git.published !== true;
+  const uniqueWork = Boolean(git.localHeadSha) && git.published !== true && git.remoteContainsHead !== true;
   const hasResidue = uniqueWork || dirt.foreign.length > 0 || dirt.ownedUntrackedEvidence.length > 0
     || dirt.ownedTrackedEvidence.length > 0 || dirt.ownedUntrackedOutput.length > 0 || git.worktreeDirty === true;
   if (uniqueWork && !allowAbandon && !archiveAndReap) {
@@ -1150,15 +1149,10 @@ export async function cleanupTerminalInbox(options: CleanupOptions): Promise<Ter
         try {
           decision.evidenceArchiveFingerprint = archiveAndVerifyTaskEvidence(decision, context);
         } catch {
-          // Let the established shell cleanup path record the cleanup episode.
-          // Do not reset residue here: the shell's verified evidence archive
-          // either succeeds and reaps, or retains the task for its next episode.
-          try { deps.cleanup(decision, { ...context, archiveAndReap: false }); }
-          catch { /* the existing cleanup episode records physical failures */ }
-          const afterFallback = readCleanupState(stateFile);
-          decisions.push(afterFallback.tasks?.[issue]
-            ? { ...decision, status: 'refused', refusalReason: 'archive_failed' }
-            : { ...decision, status: 'executed', refusalReason: '' });
+          // Archival or its verification is a prerequisite for release. The
+          // shell fallback cannot prove that the same evidence bytes were
+          // archived, so preserve the task row and worktree for a later pass.
+          decisions.push({ ...decision, status: 'refused', refusalReason: 'archive_failed' });
           continue;
         }
       }

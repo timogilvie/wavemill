@@ -858,6 +858,7 @@ cleanup_decision_marker_action() {
 cleanup_decision_marker_sibling_merged() {
   local marker="$1"
   [[ -f "$marker" ]] || return 1
+  [[ "$(jq -r '.detail.decision.siblingTaskPresent // false' "$marker" 2>/dev/null || echo false)" != "true" ]] || return 1
   jq -e '.detail.decision.siblingPrState == "MERGED"' "$marker" >/dev/null 2>&1
 }
 

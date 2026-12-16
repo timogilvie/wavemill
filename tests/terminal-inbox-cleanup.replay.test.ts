@@ -776,21 +776,6 @@ it('closed aborted challenge task waits for its sibling to merge', () => {
   assert.equal(decision.refusalReason, 'closed_loser_sibling_not_merged');
 });
 
-it('holds an aborted challenger until its merged sibling task row is reaped', () => {
-  const inputs: FixtureInputs = {
-    issue: 'HOK-4001_c', slug: 'hok-4001-challenger', branch: 'task/hok-4001-challenger', worktree: TEST_DIR,
-    pr: { number: '4001c', state: 'CLOSED', headRefOid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', baseRefName: 'auto/integration' },
-    siblingPr: { number: '4001', state: 'MERGED', headRefOid: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', baseRefName: 'auto/integration' },
-    siblingIssue: 'HOK-4001', siblingTaskRetained: true,
-    role: 'challenger', pairId: 'HOK-4001', workflowOutcome: 'aborted',
-  };
-  const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, TEST_DIR, 'auto/integration', fixtureDeps(inputs));
-  assert.equal(decision.siblingPrState, 'MERGED');
-  assert.equal(decision.siblingTaskPresent, true);
-  assert.equal(decision.status, 'refused');
-  assert.equal(decision.refusalReason, 'closed_loser_sibling_not_merged');
-});
-
 it('closed challenge loser still waits for its sibling to merge', () => {
   const inputs: FixtureInputs = {
     issue: 'HOK-4001_c', slug: 'hok-4001-challenger', branch: 'task/hok-4001-challenger', worktree: TEST_DIR,
