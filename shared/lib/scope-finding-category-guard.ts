@@ -10,7 +10,7 @@ export const SCOPE_FINDING_CATEGORY_GUARD: GuardSpec = {
   invariantPaths: [
     'shared/lib/scope-finding-category-guard.ts',
     'shared/lib/review-scope-guard.ts',
-    'tools/check-scope-finding-category.ts',
+    'tools/check-scope-finding-category.ts', // install-paths: allow invariantPaths list, not an argv target
   ],
   patterns: [
     {
