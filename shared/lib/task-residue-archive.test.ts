@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { archiveTaskResidue, findLatestResidueArchive } from './task-residue-archive.ts';
+import { archiveTaskResidue, findLatestResidueArchive, taskResidueFingerprint } from './task-residue-archive.ts';
 
 // HOK-3160 unit coverage for the archive-then-reap residue helper.
 
@@ -77,6 +77,38 @@ test('archiveTaskResidue captures ignored mill-owned output from the shared path
     assert.ok(result.residueFingerprint, 'the archived owned output participates in residue identity');
     const index = JSON.parse(readFileSync(join(result.archivePath, 'index.json'), 'utf8')) as { untrackedFiles: string[] };
     assert.ok(index.untrackedFiles.includes('.wavemill/task-size-estimates.jsonl'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('tracked mill-owned evidence participates in the residue snapshot fingerprint', () => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-residue-tracked-evidence-'));
+  try {
+    initRepo(root);
+    writeFileSync(join(root, '.review-result.json'), '{"verdict":"ready"}\n');
+    execFileSync('git', ['-C', root, 'add', '.review-result.json']);
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'track review evidence']);
+    writeFileSync(join(root, '.review-result.json'), '{"verdict":"not_ready"}\n');
+    const options = {
+      issue: 'HOK-3636', worktree: root, repoDir: root,
+      now: () => '2026-12-16T12:00:00Z',
+    };
+
+    const archived = archiveTaskResidue(options);
+    assert.equal(archived.success, true, archived.failureReason);
+    assert.ok(archived.residueFingerprint, 'the tracked evidence snapshot is fingerprinted');
+    assert.match(readFileSync(archived.diffPath, 'utf8'), /not_ready/, 'the tracked evidence bytes are archived');
+
+    writeFileSync(join(root, '.review-result.json'), '{"verdict":"late_edit"}\n');
+    assert.notEqual(
+      taskResidueFingerprint(options),
+      archived.residueFingerprint,
+      'a tracked evidence edit after the snapshot changes the current fingerprint',
+    );
+    const later = archiveTaskResidue({ ...options, reuseUnchanged: true, now: () => '2026-12-16T12:01:00Z' });
+    assert.equal(later.success, true, later.failureReason);
+    assert.equal(later.reused, false, 'late tracked evidence bytes cannot reuse the earlier snapshot');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

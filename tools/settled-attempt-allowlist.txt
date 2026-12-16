@@ -14,7 +14,6 @@ shared/lib/review-blocker-obligations.ts 1  # guarded HEAD probe only after task
 shared/lib/review-metrics.ts 1  # pre-HOK-3373 direct write; migrate to mutateWorkflowState
 shared/lib/session-ownership.sh 1  # pre-HOK-3373 site (task-path-probe×1); migrate to the resolver
 shared/lib/task-progress.ts 2  # pre-HOK-3373 site (task-path-probe×2); migrate to the resolver
-shared/lib/task-residue-archive.ts 1  # pre-HOK-3373 site (task-path-probe×1); migrate to the resolver
 shared/lib/terminal-reconciler.sh 2  # reconciler-derived Linear move for challenge pairs (sibling-dependent; HOK-2972) + one HEAD probe
 shared/lib/transient-marker.sh 1  # pre-HOK-3373 site (task-path-probe×1); migrate to the resolver
 shared/lib/wavemill-common.sh 10  # pre-HOK-3373 task-path probes (cleanup classifier, lifecycle) ; migrate in batches

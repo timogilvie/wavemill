@@ -158,6 +158,7 @@ export interface TerminalInboxDecision {
   pairEvidence: 'task-metadata' | 'inferred-from-task-id' | 'none';
   siblingPrNumber: string;
   siblingPrState: string;
+  siblingTaskPresent: boolean;
   pr: PrEvidence;
   git: GitEvidence;
   pane: {
@@ -757,6 +758,7 @@ export function decideTerminalTask(
       pairEvidence: recordedRole && recordedPair ? 'task-metadata' : 'none',
       siblingPrNumber: '',
       siblingPrState: '',
+      siblingTaskPresent: false,
       pr: unknownPr(prNumber),
       git: { worktreeExists: false, worktreeDirty: 'unknown', dirtyStatus: '', localBranchExists: false, localHeadSha: '', remoteHeadSha: '', remoteContainsHead: false, commitsAhead: null, published: 'unknown' },
       pane: { windowId: taskString(task, 'windowId'), paneState: taskString(task, 'paneState') || 'active', paneReleased: taskBoolean(task, 'paneReleased') || taskString(task, 'paneState') === 'released', intendedAction: 'none' },
@@ -830,6 +832,8 @@ export function decideTerminalTask(
     pairEvidence,
     siblingPrNumber: sibPr,
     siblingPrState: sibEvidence.state,
+    siblingTaskPresent: Boolean(state.tasks?.[identity.sibKey]
+      && resourceDisposition(state.tasks[identity.sibKey]!) !== 'reaped'),
     pr,
     git,
     pane: {
@@ -884,10 +888,6 @@ export function decideTerminalTask(
   const otherOwner = resourcesAbsent ? otherRowOwningResources(state, issue, prNumber, worktree, branch) : '';
   if (otherOwner) { decision.refusalReason = `resources_owned_by:${otherOwner}`; return decision; }
   if (!prNumber && outcome === 'aborted') {
-    if (git.worktreeDirty === true) {
-      decision.refusalReason = 'dirty_worktree';
-      return decision;
-    }
     return decidePrLessAbortedArm(decision, git, options.allowAbandon === true, options.archiveAndReap === true);
   }
   if (!prNumber) {
@@ -906,7 +906,11 @@ export function decideTerminalTask(
   const terminalOutcome = pr.state === 'MERGED' || settled === 'aborted'
     || (pr.state === 'CLOSED' && (settled === 'aborted' || settled === 'closed' || legacyClosedOutcome));
   if (!terminalOutcome) { decision.refusalReason = 'pr_state_unverifiable'; return decision; }
-  if (pairEvidence !== 'none' && pr.state === 'CLOSED' && sibEvidence.state !== 'MERGED') { decision.refusalReason = 'closed_loser_sibling_not_merged'; return decision; }
+  if (pairEvidence !== 'none' && pr.state === 'CLOSED'
+    && (sibEvidence.state !== 'MERGED' || decision.siblingTaskPresent)) {
+    decision.refusalReason = 'closed_loser_sibling_not_merged';
+    return decision;
+  }
   const dirt = partitionTerminalDirtyStatus(git.dirtyStatus);
   const hasForeignDirt = dirt.foreign.length > 0;
   const uniqueWork = Boolean(git.localHeadSha) && git.published !== true;
@@ -933,22 +937,20 @@ export function decideTerminalTask(
  */
 function decidePrLessAbortedArm(decision: TerminalInboxDecision, git: GitEvidence, allowAbandon: boolean, archiveAndReap: boolean): TerminalInboxDecision {
   const reapActions = ['archive-artifacts', 'release-pane', 'write-tombstone', 'remove-local-worktree', 'remove-local-branch', 'remove-active-task-row'];
-  if (!git.localBranchExists || git.commitsAhead === 0 || git.remoteContainsHead) {
-    decision.status = 'would-reap';
-    decision.intendedActions = reapActions;
-    return decision;
-  }
-  if (!allowAbandon) {
-    if (archiveAndReap) {
-      decision.status = 'would-archive-and-reap';
-      decision.intendedActions = ['archive-residue', 'archive-unpublished-head', ...reapActions];
-      return decision;
-    }
+  const dirt = partitionTerminalDirtyStatus(git.dirtyStatus);
+  const uniqueWork = Boolean(git.localHeadSha) && git.published !== true;
+  const hasResidue = uniqueWork || dirt.foreign.length > 0 || dirt.ownedUntrackedEvidence.length > 0
+    || dirt.ownedTrackedEvidence.length > 0 || dirt.ownedUntrackedOutput.length > 0 || git.worktreeDirty === true;
+  if (uniqueWork && !allowAbandon && !archiveAndReap) {
     decision.refusalReason = 'aborted_pr_less_requires_abandon';
     return decision;
   }
-  decision.status = 'would-abandon-aborted';
-  decision.intendedActions = ['archive-unpublished-head', ...reapActions];
+  decision.status = hasResidue ? 'would-archive-and-reap' : 'would-reap';
+  decision.intendedActions = [
+    ...(hasResidue ? ['archive-residue'] : []),
+    ...(uniqueWork ? ['archive-unpublished-head'] : []),
+    ...reapActions,
+  ];
   return decision;
 }
 
@@ -966,7 +968,7 @@ function isExecutable(status: TerminalInboxStatus): boolean {
  * worktree residue BEFORE the destructive shell cleanup. Returns the
  * archive result; the caller must retain the task if `success` is false.
  */
-function runArchiveResidueStep(decision: TerminalInboxDecision, context: CleanupExecuteContext): ArchiveTaskResidueResult {
+function runArchiveResidueStep(decision: TerminalInboxDecision, context: CleanupExecuteContext, deps: CleanupDeps): ArchiveTaskResidueResult {
   return archiveTaskResidue({
     issue: decision.issue,
     worktree: decision.worktree,
@@ -975,6 +977,7 @@ function runArchiveResidueStep(decision: TerminalInboxDecision, context: Cleanup
     baseBranch: context.baseBranch,
     prNumber: decision.prNumber,
     prHeadRef: decision.pr.headRefOid || decision.pr.mergeCommitOid,
+    ...(deps.taskWorktreeStatus ? { taskWorktreeStatus: deps.taskWorktreeStatus.bind(deps) } : {}),
   });
 }
 
@@ -1128,7 +1131,7 @@ export async function cleanupTerminalInbox(options: CleanupOptions): Promise<Ter
       // HOK-3160: run the archive step FIRST. A failure retains the task:
       // the destructive cleanup and the tombstone are skipped.
       if (decision.status === 'would-archive-and-reap') {
-        const archiveResult = runArchiveResidueStep(decision, context);
+        const archiveResult = runArchiveResidueStep(decision, context, deps);
         if (!archiveResult.success) {
           decisions.push({ ...decision, status: 'refused', refusalReason: archiveResult.failureReason || 'archive_failed' });
           continue;

@@ -819,7 +819,7 @@ archive_stage_artifacts() {
   [[ -d "$wt_dir" ]] || return 0
   if ! wavemill_run_tool archive-task-evidence.ts --issue="$issue" --slug="$slug" \
     --repo-dir="$REPO_DIR" --worktree="$wt_dir" >/dev/null; then
-    log_warn "  $issue cleanup could not archive task evidence; keeping resources"
+    log_warn "  $issue cleanup could not archive stage artifacts; keeping task state"
     return 1
   fi
 }
@@ -2691,6 +2691,7 @@ cleanup_completed_task() {
   local pr=""
   local cleanup_candidate_json=""
   local cleanup_decision_action=""
+  local cleanup_decision_role="primary"
   local decision_rc=0
 
   pr=$(jq -r --arg i "$issue" '.tasks[$i].pr // empty' "$STATE_FILE" 2>/dev/null || true)
@@ -2704,6 +2705,11 @@ cleanup_completed_task() {
   # writer before the sibling merge can move the shared issue to Done.
   local cleanup_outcome=""
   cleanup_outcome="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.workflowOutcome // empty' "$STATE_FILE" 2>/dev/null || true)"
+  local cleanup_challenge_role
+  cleanup_challenge_role="$(jq -r --arg issue "$issue" '.tasks[$issue].challengeRole // .tasks[$issue].lifecycle.challengeRole // .tasks[$issue].lifecycle.launchContract.challengeRole // empty' "$STATE_FILE" 2>/dev/null || true)"
+  if [[ "$cleanup_outcome" == "aborted" && "$cleanup_challenge_role" == "challenger" ]]; then
+    cleanup_decision_role="aborted-arm"
+  fi
   if [[ "$cleanup_outcome" == "closed" && -n "$pr" \
     && "${WAVEMILL_TERMINAL_RECONCILER_LOADED:-0}" == "1" ]]; then
     wavemill_reconcile_terminal "$session" "$issue" "pr_closed_unmerged" "$pr" || true
@@ -2738,7 +2744,7 @@ cleanup_completed_task() {
     # already ran in the CLI and decided to execute, so bypass the async job.
     cleanup_decision_action="reap"
   elif declare -F cleanup_decision_launch_job >/dev/null 2>&1; then
-    cleanup_decision_action="$(cleanup_decision_launch_job "$decision_dir" "$issue" "primary" "$feature_dir" "$wt_dir")" || decision_rc=$?
+    cleanup_decision_action="$(cleanup_decision_launch_job "$decision_dir" "$issue" "$cleanup_decision_role" "$feature_dir" "$wt_dir")" || decision_rc=$?
     case "$decision_rc" in
       0) : ;;
       4)
@@ -2766,7 +2772,7 @@ cleanup_completed_task() {
       [[ -n "$retention_reason" ]] || retention_reason="cleanup-decision-retain"
       set_task_lifecycle_disposition "$issue" "" "retained" "$retention_reason" "cleanup_completed_task" 2>/dev/null || true
       declare -F set_window_attention_state >/dev/null 2>&1 && set_window_attention_state "$win" "needs-user"
-      cleanup_hold_record "$decision_dir" "$issue" "$decision_head" "$retention_reason" "head,operator-event,deadline" \
+      cleanup_hold_record "$decision_dir" "$issue" "$decision_head" "$retention_reason" "head,operator-event,remote,deadline" \
         "$(jq -c '.detail' "$decision_dir/$CLEANUP_DECISION_RESULT_MARKER" 2>/dev/null)" \
         || log_warn "  $issue cleanup verdict 'retain' (${retention_reason}); keeping task state"
       return 0
@@ -2783,6 +2789,19 @@ cleanup_completed_task() {
   fi
 
   set_task_lifecycle_disposition "$issue" "" "reaping" "" "cleanup_completed_task" 2>/dev/null || true
+
+  # Preserve the task evidence while its live feature directory still exists.
+  # The archive-and-reap path below resets and cleans the worktree; archiving
+  # afterwards would treat the just-captured stage results as stale prior
+  # artifacts and remove them from the canonical archive.
+  if ! archive_stage_artifacts "$issue" "$slug"; then
+    if [[ -n "$cleanup_candidate_json" ]]; then
+      cleanup_episode_record_outcome "$issue" "transient" "operational" "archive-stage-artifacts-failed" "$cleanup_candidate_json" "" 2>/dev/null || true
+    fi
+    set_task_lifecycle_disposition "$issue" "" "verification-required" "archive-stage-artifacts-failed" "cleanup_completed_task" 2>/dev/null || true
+    log_warn "  $issue cleanup could not archive task evidence; keeping resources"
+    return 0
+  fi
 
   # HOK-3312: for archive-and-reap verdicts, snapshot the residue BEFORE any
   # destructive step. A failure retains the task; the destructive cleanup
@@ -2810,17 +2829,6 @@ cleanup_completed_task() {
     if [[ -z "$pr" ]]; then
       export WAVEMILL_CLEANUP_ABANDON_ISSUE="$issue"
     fi
-  fi
-
-  if ! archive_stage_artifacts "$issue" "$slug"; then
-    if [[ -n "$cleanup_candidate_json" ]]; then
-      cleanup_episode_record_outcome "$issue" "transient" "operational" "archive-stage-artifacts-failed" "$cleanup_candidate_json" "" 2>/dev/null || true
-    fi
-    set_task_lifecycle_disposition "$issue" "" "verification-required" "archive-stage-artifacts-failed" "cleanup_completed_task" 2>/dev/null || true
-    log_warn "  $issue cleanup could not archive stage artifacts; keeping task state"
-    # This expected refusal has been recorded in the cleanup episode. Return
-    # handled success so the monitor does not raise its ERR trap each pass.
-    return 0
   fi
 
   # HOK-3312: pane release is unconditional for terminal tasks. The TS

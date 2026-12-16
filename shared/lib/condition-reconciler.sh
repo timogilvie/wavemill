@@ -61,6 +61,17 @@ _condition_pr_head_oid() {
     "$cache" 2>/dev/null | head -n 1
 }
 
+# _condition_pr_state <pr-number>
+# state for a PR from the monitor's shared PR cache.
+_condition_pr_state() {
+  local pr="$1"
+  local cache="${MONITOR_PR_CACHE:-/tmp/${SESSION:-wavemill}-pr-cache.json}"
+  [[ -n "$pr" && -f "$cache" ]] || return 0
+  jq -r --arg pr "$pr" \
+    '(if type == "array" then . else [] end)[] | select((.number | tostring) == $pr) | .state // empty' \
+    "$cache" 2>/dev/null | head -n 1
+}
+
 # condition_reconcile_task <issue> <wt_dir> <state_dir>
 # Evaluates every marker's condition and clears expired ones.
 # Always returns 0 (set -e safety).
@@ -265,6 +276,53 @@ condition_reconcile_task() {
             current_pr_head=$(_get_pr_head_oid)
             if [[ -n "$current_pr_head" && "$observed_pr_head" != "$current_pr_head" ]]; then
               echo "remote:PR head moved"
+              return 0
+            fi
+          fi
+          # A closed challenge arm can be held only until its sibling PR
+          # merges. The PR head stays fixed across that transition, so the
+          # cleanup decision's recorded sibling state is also part of its
+          # remote condition.
+          local sibling_pr sibling_state current_sibling_state
+          sibling_pr=$(jq -r '.detail.decision.siblingPrNumber // empty' "$marker_path" 2>/dev/null || echo "")
+          sibling_state=$(jq -r '.detail.decision.siblingPrState // empty' "$marker_path" 2>/dev/null || echo "")
+          if [[ -z "$sibling_pr" ]]; then
+            local pair_id pair_role sibling_task_key current_pair_pr
+            pair_id=$(jq -r --arg i "$issue" \
+              '.tasks[$i].challengePairId // .tasks[$i].lifecycle.challengePairId // .tasks[$i].lifecycle.launchContract.challengePairId // empty' \
+              "$STATE_FILE" 2>/dev/null || echo "")
+            pair_role=$(jq -r --arg i "$issue" \
+              '.tasks[$i].challengeRole // .tasks[$i].lifecycle.challengeRole // .tasks[$i].lifecycle.launchContract.challengeRole // empty' \
+              "$STATE_FILE" 2>/dev/null || echo "")
+            if [[ -n "$pair_id" ]]; then
+              sibling_task_key="$pair_id"
+              [[ "$pair_role" != "primary" ]] || sibling_task_key="${pair_id}_c"
+              current_pair_pr=$(jq -r --arg pair "$sibling_task_key" '.tasks[$pair].pr // empty | tostring' "$STATE_FILE" 2>/dev/null || echo "")
+              if [[ -n "$current_pair_pr" ]]; then
+                echo "remote: sibling PR appeared"
+                return 0
+              fi
+            fi
+          fi
+          local sibling_task_present pair_id pair_role sibling_task_key
+          sibling_task_present=$(jq -r '.detail.decision.siblingTaskPresent // false' "$marker_path" 2>/dev/null || echo false)
+          pair_id=$(jq -r '.detail.decision.challengePairId // empty' "$marker_path" 2>/dev/null || echo "")
+          pair_role=$(jq -r '.detail.decision.challengeRole // empty' "$marker_path" 2>/dev/null || echo "")
+          if [[ -n "$pair_id" ]]; then
+            sibling_task_key="$pair_id"
+            [[ "$pair_role" != "primary" ]] || sibling_task_key="${pair_id}_c"
+          else
+            sibling_task_key=""
+          fi
+          if [[ "$sibling_task_present" == "true" && -n "$sibling_task_key" ]] \
+            && ! jq -e --arg pair "$sibling_task_key" '.tasks[$pair] != null' "$STATE_FILE" >/dev/null 2>&1; then
+            echo "remote: sibling task row reaped"
+            return 0
+          fi
+          if [[ -n "$sibling_pr" && -n "$sibling_state" ]]; then
+            current_sibling_state=$(_condition_pr_state "$sibling_pr")
+            if [[ -n "$current_sibling_state" && "$sibling_state" != "$current_sibling_state" ]]; then
+              echo "remote: sibling PR state changed"
               return 0
             fi
           fi

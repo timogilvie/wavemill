@@ -33,6 +33,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { dirname, join, relative, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { millOwnedEntry } from './mill-owned-paths.ts';
+import { taskWorktreePathStatus } from './task-worktree-resolver.ts';
 
 export interface ArchiveTaskResidueOptions {
   /** Task worktree path. */
@@ -49,6 +50,8 @@ export interface ArchiveTaskResidueOptions {
   prNumber?: string;
   /** PR head used as an additional bundle exclusion for merged tasks. */
   prHeadRef?: string;
+  /** Test seam matching CleanupDeps; production callers use the shared resolver. */
+  taskWorktreeStatus?(repoDir: string, worktree: string): 'registered' | 'unknown';
   /**
    * Return the newest archive instead of writing another one while the residue
    * is unchanged. Task evidence is compared by its task-evidence inventory;
@@ -109,11 +112,25 @@ function sanitizeTimestamp(stamp: string): string {
   return stamp.replace(/[:.]/g, '-');
 }
 
-function listUntrackedFiles(worktree: string, git: NonNullable<ArchiveTaskResidueOptions['git']>): string[] {
+function listUntrackedFiles(options: ArchiveTaskResidueOptions, git: NonNullable<ArchiveTaskResidueOptions['git']>): string[] {
+  const worktree = options.worktree;
+  const probe = (cwd: string, args: string[]): string | null => {
+    try { return git(['-C', cwd, ...args], cwd).trim(); }
+    catch { return null; }
+  };
+  const worktreeStatus = options.taskWorktreeStatus?.(options.repoDir, worktree)
+    ?? taskWorktreePathStatus(options.repoDir, worktree, probe).status;
+  // Unit fixtures may archive the repository checkout directly; production
+  // task paths must always be a registered linked worktree.
+  if (worktreeStatus !== 'registered' && resolve(worktree) !== resolve(options.repoDir)) {
+    throw new Error('task worktree is not registered');
+  }
   // --others --exclude-standard mirrors the porcelain `?? ` output, scoped to
   // files git would not track. We honour .gitignore so build output stays out
   // of the archive. Files are returned as repo-relative paths.
+  // allow-settled-attempt: taskWorktreePathStatus above proves this is registered or exactly the repo checkout.
   const out = git(['-C', worktree, 'ls-files', '--others', '--exclude-standard', '-z'], worktree);
+  // allow-settled-attempt: taskWorktreePathStatus above proves this is registered or exactly the repo checkout.
   const ignored = git(['-C', worktree, 'ls-files', '--others', '--ignored', '--exclude-standard', '-z'], worktree);
   const paths = out ? out.split('\0').filter((entry) => entry.length > 0) : [];
   // Owned ignored outputs are absent from the default untracked inventory.
@@ -205,7 +222,7 @@ function fingerprintResidue(options: ArchiveTaskResidueOptions, git: NonNullable
       version: 1,
       head,
       diffSha256: sha256(git(['-C', options.worktree, 'diff', '--binary', 'HEAD'], options.worktree)),
-      untrackedSha256: digestTaskFiles(options.worktree, listUntrackedFiles(options.worktree, git)),
+      untrackedSha256: digestTaskFiles(options.worktree, listUntrackedFiles(options, git)),
       unpublishedSha256: sha256(listUnpublishedCommits(options, git)),
     };
   } catch {
@@ -313,7 +330,7 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
 
   let untracked: string[] = [];
   try {
-    untracked = listUntrackedFiles(options.worktree, git);
+    untracked = listUntrackedFiles(options, git);
   } catch (error) {
     result.failureReason = `archive_untracked_list_failed:${(error as Error).message}`;
     return result;
