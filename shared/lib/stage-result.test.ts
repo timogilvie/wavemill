@@ -212,7 +212,7 @@ describe('writeStageResult and readStageResult', () => {
     assert.deepEqual((stored?.artifacts as ReviewArtifacts).priorBlockers, ledger);
   });
 
-  it('accepts the mill replacing obligations from the ledger without re-checking inherited resolutions', async () => {
+  it('accepts the mill replacing obligations from the ledger and drops the resolution of the obligation it removed', async () => {
     const resolved = { id: 'rb-old', status: 'fixed', evidence: 'Verified the old blocker is fixed.' };
     await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
       type: 'review', priorBlockers: [{ id: 'rb-old', description: 'old blocker' }], blockerResolutions: [resolved],
@@ -225,7 +225,31 @@ describe('writeStageResult and readStageResult', () => {
     await writeStageResult(testDir, { ...stored!, artifacts: { ...(stored!.artifacts as ReviewArtifacts), priorBlockers: ledger } as StageResult['artifacts'] });
     const updated = await readStageResult(testDir, 'review');
     assert.deepEqual((updated?.artifacts as ReviewArtifacts).priorBlockers, ledger);
-    assert.deepEqual((updated?.artifacts as ReviewArtifacts).blockerResolutions, [resolved]);
+    assert.deepEqual((updated?.artifacts as ReviewArtifacts).blockerResolutions, []);
+  });
+
+  it('drops a stored resolution whose id is reused by a changed obligation, so the ready gate refuses it', async () => {
+    const stale = { id: 'rb-reused', status: 'fixed', evidence: 'Verified the old blocker is fixed.' };
+    const kept = { id: 'rb-same', status: 'disputed', evidence: 'The unchanged blocker was never valid.' };
+    const same = { id: 'rb-same', description: 'unchanged blocker' };
+    await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', exitCode: 0, verdict: 'ready', iterations: 1, blockerCount: 0,
+      priorBlockers: [{ id: 'rb-reused', description: 'old blocker' }, same], blockerResolutions: [stale, kept],
+    } as unknown as StageResult['artifacts'] }));
+    const ledger = [{ id: 'rb-reused', description: 'a different blocker from the latest refusal' }, same];
+    await fs.writeFile(path.join(testDir, '.review-blocker-obligations.json'),
+      JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), obligations: ledger }));
+
+    const stored = await readStageResult(testDir, 'review');
+    await writeStageResult(testDir, stored!);
+    const updated = await readStageResult(testDir, 'review');
+    assert.deepEqual((updated?.artifacts as ReviewArtifacts).priorBlockers, ledger);
+    assert.deepEqual((updated?.artifacts as ReviewArtifacts).blockerResolutions, [kept]);
+    assert.equal(reviewOutcomePassesReadyGate(extractReviewOutcome(updated)), false);
+
+    await updateStageResult(testDir, 'review', { artifacts: { ...(updated!.artifacts as ReviewArtifacts),
+      blockerResolutions: [kept, { id: 'rb-reused', status: 'fixed', evidence: 'Verified the new blocker is fixed.' }] } as StageResult['artifacts'] });
+    assert.equal(reviewOutcomePassesReadyGate(extractReviewOutcome(await readStageResult(testDir, 'review'))), true);
   });
 
   it('rejects an unknown entry included alongside a valid partial account', async () => {

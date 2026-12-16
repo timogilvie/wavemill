@@ -438,7 +438,8 @@ export function readReviewBlockerObligations(featureDir: string): ReviewBlockerO
  * mill-owned: while the ledger holds open obligations, any write that touches
  * blocker accounting (or a result that already carries obligations) persists
  * exactly the ledger. With no ledger, obligations already stored are kept, so
- * a caller can never clear or swap them by supplying its own list.
+ * a caller can never clear or swap them by supplying its own list. A stored
+ * resolution is dropped once its obligation leaves or changes in the set.
  */
 function settleReviewPriorBlockers(featureDir: string, current: StageResult | undefined, next: StageResult): StageResult {
   if (next.stage !== 'review') return next;
@@ -455,8 +456,27 @@ function settleReviewPriorBlockers(featureDir: string, current: StageResult | un
   } else if (stored && stored.length > 0) {
     settled = stored;
   }
-  if (!settled || JSON.stringify(nextArtifacts.priorBlockers ?? null) === JSON.stringify(settled)) return next;
-  return { ...next, artifacts: { type: 'review', ...nextArtifacts, priorBlockers: settled } as StageArtifacts };
+  if (!settled) return next;
+  // A stored resolution carries forward only while the obligation it answered
+  // is still open and unchanged; a reused id on a changed obligation is stale.
+  const storedObligations = new Map((stored ?? []).map((entry) => [entry.id, JSON.stringify(entry)]));
+  const settledObligations = new Map(settled.map((entry) => [entry.id, JSON.stringify(entry)]));
+  const storedResolutions = new Set((Array.isArray(storedArtifacts?.blockerResolutions) ? storedArtifacts.blockerResolutions : [])
+    .map((entry) => JSON.stringify(entry)));
+  const resolutions = Array.isArray(nextArtifacts.blockerResolutions) ? nextArtifacts.blockerResolutions as unknown[] : undefined;
+  const carried = resolutions?.filter((entry) => {
+    if (!storedResolutions.has(JSON.stringify(entry))) return true;
+    const id = objectRecord(entry)?.id;
+    return typeof id === 'string' && settledObligations.has(id) && settledObligations.get(id) === storedObligations.get(id);
+  });
+  const sameBlockers = JSON.stringify(nextArtifacts.priorBlockers ?? null) === JSON.stringify(settled);
+  if (sameBlockers && carried?.length === resolutions?.length) return next;
+  return {
+    ...next,
+    artifacts: {
+      type: 'review', ...nextArtifacts, priorBlockers: settled, ...(carried ? { blockerResolutions: carried } : {}),
+    } as StageArtifacts,
+  };
 }
 
 /**
