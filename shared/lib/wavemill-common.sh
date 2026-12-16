@@ -84,7 +84,7 @@ wavemill_tool_path() {
 
 # The single failure policy (HOK-3176), via shared/lib/failure-policy.ts.
 #
-# Usage: failure_policy_decide <stage> <failure_kind> <detail> [handoff_reason] [challenge_arm] [budget_kind] [execution_evidence_source] [execution_evidence_model]
+# Usage: failure_policy_decide <stage> <failure_kind> <detail> [handoff_reason] [challenge_arm] [budget_kind] [execution_evidence_source] [execution_evidence_model] [launch_refusal_reason] [launch_refusal_certification]
 # Prints one JSON line: {class, failureKind, terminalCode, retryBucket,
 # nextAction, rationale}. class is terminal | code-failure | retryable. Always
 # returns 0: when the bridge cannot run, the decision is the policy default
@@ -101,9 +101,16 @@ wavemill_tool_path() {
 # `coding-stopped-incomplete` with the voluntary-stop model becomes model-
 # attributed reliability signal); absent evidence stays `unattributed` by
 # the one HOK-3255 rule.
+#
+# HOK-3654: `launch_refusal_reason` / `launch_refusal_certification` carry the
+# typed (reason, certification) pair from a launch-refusal diagnostic. When
+# either is set, the policy classifies the refusal instead of the stage failure,
+# routing transient infra faults to `coding-launch-resolver` and deterministic
+# model refusals to `coding-launch-refused`.
 failure_policy_decide() {
   local stage="$1" failure_kind="${2:-}" detail="${3:-}" handoff_reason="${4:-}" challenge_arm="${5:-false}" budget_kind="${6:-}"
   local evidence_source="${7:-}" evidence_model="${8:-}"
+  local launch_refusal_reason="${9:-}" launch_refusal_cert="${10:-}"
   local -a args=(--stage "$stage" "--detail=$detail")
   [[ -z "$failure_kind" ]] || args+=("--failure-kind=$failure_kind")
   [[ -z "$handoff_reason" ]] || args+=("--handoff-reason=$handoff_reason")
@@ -111,6 +118,10 @@ failure_policy_decide() {
   [[ "$challenge_arm" != "true" ]] || args+=(--challenge-arm)
   [[ -z "$evidence_source" ]] || args+=("--execution-evidence-source=$evidence_source")
   [[ -z "$evidence_model" ]] || args+=("--execution-evidence-model=$evidence_model")
+  [[ -z "$launch_refusal_reason" && -z "$launch_refusal_cert" ]] || {
+    args+=("--launch-refusal-reason=$launch_refusal_reason")
+    args+=("--launch-refusal-certification=$launch_refusal_cert")
+  }
   local out=""
   out="$(_failure_policy_cli "${args[@]}")" || out=""
   if [[ -n "$out" ]] && jq -e '.class' <<<"$out" >/dev/null 2>&1; then

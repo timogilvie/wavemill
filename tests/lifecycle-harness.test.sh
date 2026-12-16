@@ -308,7 +308,6 @@ harness_extract_real_functions() {
   stage_failure_retry_key \
     phase_launch_gate \
     coding_launch_refusal_limit \
-    coding_launch_refusal_is_transient \
     log_coding_launch_refusal \
     coding_launch_refusal_hold \
     coding_launch_refusal_clear \
@@ -337,7 +336,10 @@ harness_extract_real_functions() {
     task_inputs_demote_planning \
     ensure_task_inputs_ready \
     planning_late_coding_complete_reconcile \
-    settle_already_quarantined_coding_pane
+    settle_already_quarantined_coding_pane \
+    challenge_record_implementation_fork_point \
+    coding_launch_after_review_refusal \
+    emit_challenge_stage_failure_quarantine
   do
     local extracted source_file
     # trim_outer_whitespace is defined only in the parent mill script;

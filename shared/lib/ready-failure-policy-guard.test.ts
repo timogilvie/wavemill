@@ -146,3 +146,47 @@ test('Ready free-text drift matching is forbidden and suppressible with a reason
   const watchdogFinding = checkGuardSource(READY_FAILURE_POLICY_GUARD, 'shared/lib/ready-watchdog.ts', watchdog);
   assert.equal(watchdogFinding[0].pattern, 'ready-free-text-drift-classification');
 });
+
+// --- HOK-3654: no private refusal-reason extraction or inline certification lists ---
+
+test('a private reason= regex applied to a REFUSAL variable is a finding', () => {
+  const bogus = [
+    'handle_bad_launch() {',
+    '  local reason=""',
+    '  [[ "$REMEDIATION_LAUNCH_REFUSAL" =~ reason=([a-z-]+) ]] && reason="${BASH_REMATCH[1]}"', // allow-template-curly: test fixture contains shell code with ${BASH_REMATCH[1]} array expansion
+    '  echo "got reason: $reason"',
+    '}',
+  ].join('\n');
+  const findings = checkGuardSource(READY_FAILURE_POLICY_GUARD, 'shared/lib/wavemill-monitor.sh', bogus);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].pattern, 'private-refusal-reason-regex');
+});
+
+test('agent_parse_refusal_line call with a REFUSAL variable is clean', () => {
+  const good = [
+    'handle_good_launch() {',
+    '  agent_parse_refusal_line "$REMEDIATION_LAUNCH_REFUSAL"',
+    '  local reason="$AGENT_REFUSAL_LAST_REASON"',
+    '}',
+  ].join('\n');
+  assert.deepEqual(checkGuardSource(READY_FAILURE_POLICY_GUARD, 'shared/lib/wavemill-monitor.sh', good), []);
+});
+
+test('a private shell list of transient certifications is a finding', () => {
+  const bogus = "local transient_certifications=' missing-tsx resolver-failed '";
+  const findings = checkGuardSource(READY_FAILURE_POLICY_GUARD, 'shared/lib/wavemill-monitor.sh', bogus);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].pattern, 'shell-refusal-certification-list');
+});
+
+test('a private shell list of deterministic reasons is a finding', () => {
+  const bogus = "local deterministic_reasons=' unknown-model uncertified '";
+  const findings = checkGuardSource(READY_FAILURE_POLICY_GUARD, 'shared/lib/wavemill-monitor.sh', bogus);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].pattern, 'shell-refusal-certification-list');
+});
+
+test('prose mentioning transient_certifications is clean', () => {
+  const prose = '# The old transient_certifications list was deleted in HOK-3654.';
+  assert.deepEqual(checkGuardSource(READY_FAILURE_POLICY_GUARD, 'shared/lib/wavemill-monitor.sh', prose), []);
+});

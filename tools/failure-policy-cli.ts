@@ -13,6 +13,7 @@
 import { runTool } from '../shared/lib/tool-runner.ts';
 import type { CiFailureCategory } from '../shared/lib/ci-failure-classifier.ts';
 import { classifyFailure, isOperatorDecisionCode, nextActionFor, type FailureStage } from '../shared/lib/failure-policy.ts';
+// HOK-3654: classifyLaunchRefusal is called via classifyFailure with launchRefusal evidence.
 
 const STAGES: ReadonlySet<string> = new Set(['planning', 'coding', 'review', 'ready', 'tend', 'eval']);
 const CI_CATEGORIES: ReadonlySet<string> = new Set(['deterministic-local', 'transient-infra', 'github-only', 'unknown']);
@@ -35,6 +36,8 @@ runTool({
     'execution-evidence-model': { type: 'string', description: 'Model the execution evidence names' },
     'next-action-only': { type: 'boolean', description: 'Print only the next-action hint for --failure-kind' },
     'operator-decision': { type: 'string', description: 'Exit 0 when <code> is a known OPERATOR_DECISIONS code, 1 otherwise (HOK-3360 escalation basis check)' },
+    'launch-refusal-reason': { type: 'string', description: 'HOK-3654: typed reason from a launch-refusal diagnostic (may be empty)' },
+    'launch-refusal-certification': { type: 'string', description: 'HOK-3654: certification value from a launch-refusal diagnostic (e.g. resolver-failed, missing-tsx)' },
   },
   examples: [
     'npx tsx tools/failure-policy-cli.ts --stage coding --detail="Native coding failed: 402 Payment Required"',
@@ -61,6 +64,8 @@ runTool({
     const jobExcerpt = args['job-excerpt'];
     const evidenceSource = args['execution-evidence-source'];
     const evidenceModel = args['execution-evidence-model'];
+    const launchRefusalReason = args['launch-refusal-reason'];
+    const launchRefusalCert = args['launch-refusal-certification'];
     const decision = classifyFailure({
       stage: stage as FailureStage,
       failureKind: args['failure-kind'],
@@ -78,6 +83,9 @@ runTool({
         : undefined,
       executionEvidence: evidenceSource === 'provider-response' || evidenceSource === 'attested'
         ? { source: evidenceSource, model: evidenceModel ?? '' }
+        : undefined,
+      launchRefusal: launchRefusalReason != null || launchRefusalCert != null
+        ? { reason: launchRefusalReason ?? null, certification: launchRefusalCert ?? null }
         : undefined,
     });
     console.log(JSON.stringify({
