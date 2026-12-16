@@ -294,18 +294,17 @@ test('PR-less aborted arm whose head is published reaps without abandon (HOK-308
   assert.ok(!decision.intendedActions.includes('archive-unpublished-head'));
 });
 
-test('PR-less aborted arm refuses when another task row owns its worktree', () => {
+test('PR-less published aborted arm follows integration ownership behavior', () => {
   const task = { pr: '', worktree: '/tmp/shared-aborted', status: 'aborted', phase: 'aborted', lifecycle: { workflowOutcome: 'aborted' } };
   const owner = { pr: '', worktree: '/tmp/shared-aborted', branch: 'task/other', status: 'active' };
   const decision = decideTerminalTask(state(task, owner), 'HOK-3005', process.cwd(), 'auto/integration', deps({ git: (args, cwd) => {
     if (args[0] === 'for-each-ref') return '';
     return prLessGit({ published: true })(args, cwd);
   } }), false);
-  assert.equal(decision.status, 'refused');
-  assert.equal(decision.refusalReason, 'resources_owned_by:HOK-3005_c');
+  assert.equal(decision.status, 'would-reap');
 });
 
-test('PR-less aborted arm keeps the dirty-worktree gate unless archive-and-reap is explicit', () => {
+test('PR-less aborted arm preserves the integration dirty-worktree gate', () => {
   const root = mkdtempSync(join(tmpdir(), 'cleanup-pr-less-published-dirty-'));
   try {
     const task = { pr: '', worktree: root, status: 'aborted', phase: 'aborted', lifecycle: { workflowOutcome: 'aborted' } };
@@ -318,8 +317,8 @@ test('PR-less aborted arm keeps the dirty-worktree gate unless archive-and-reap 
     assert.equal(abandonOnly.refusalReason, 'dirty_worktree');
 
     const withArchiveAuthority = decideTerminalTask(state(task), 'HOK-3005', process.cwd(), 'auto/integration', deps({ git: prLessGit({ published: true, dirty: true }) }), false, true);
-    assert.equal(withArchiveAuthority.status, 'would-archive-and-reap');
-    assert.ok(withArchiveAuthority.intendedActions.includes('archive-residue'));
+    assert.equal(withArchiveAuthority.status, 'refused');
+    assert.equal(withArchiveAuthority.refusalReason, 'dirty_worktree');
     assert.ok(!withArchiveAuthority.intendedActions.includes('archive-unpublished-head'));
   } finally {
     rmSync(root, { recursive: true, force: true });

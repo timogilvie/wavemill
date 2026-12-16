@@ -79,5 +79,6 @@
     "stateSnapshot": null,
     "convertedBy": "HOK-3636 sanitized incident evidence fixture",
     "observationsTruncated": false
-  }
+  },
+  "provenance": "Prior-incident repro from the HOK-3636 incident evidence for HOK-3480 (PR #1925). On 2026-12-09, cleanup refused with unique_local_patch although git range-diff showed all 14 local commits in the merged PR; two differed only in conflict resolution."
 }

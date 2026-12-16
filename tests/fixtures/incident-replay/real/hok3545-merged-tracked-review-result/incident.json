@@ -78,5 +78,6 @@
     "stateSnapshot": null,
     "convertedBy": "HOK-3636 sanitized incident evidence fixture",
     "observationsTruncated": false
-  }
+  },
+  "provenance": "Prior-incident repro from the HOK-3636 incident evidence for HOK-3545 (PR #1927). On 2026-12-09, dry-run recommended `wavemill cleanup HOK-3545 --archive-and-reap --execute`; the exact command was refused with uncommitted_changes (retain_dirty), and the only dirt was the tracked .review-result.json."
 }

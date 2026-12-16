@@ -705,18 +705,16 @@ export async function writeTerminalTaskTombstone(
 
 /**
  * HOK-3373 ownership proof for the absent-resources reap: the key of another
- * active row that names the same PR number or worktree path, or `''` when the
- * resources belong to this row alone.
+ * row that names the same PR number or worktree path, or `''` when this row
+ * owns them alone.
  */
-export function otherRowOwningResources(state: WorkflowState, issue: string, prNumber: string, worktree: string, branch = ''): string {
+export function otherRowOwningResources(state: WorkflowState, issue: string, prNumber: string, worktree: string): string {
   for (const [key, other] of Object.entries(state.tasks ?? {})) {
     if (key === issue || !other || typeof other !== 'object') continue;
     const otherPr = taskString(other as JsonRecord, 'pr');
     const otherWorktree = taskString(other as JsonRecord, 'worktree');
-    const otherBranch = taskString(other as JsonRecord, 'branch');
     if (prNumber && otherPr === prNumber) return key;
     if (worktree && otherWorktree === worktree) return key;
-    if (branch && otherBranch === branch) return key;
   }
   return '';
 }
@@ -875,13 +873,11 @@ export function decideTerminalTask(
     decision.refusalReason = 'resources_already_reaped';
     return decision;
   }
-  if (!prNumber && workflowOutcome(task) === 'error' && hasPendingRemediationEvidence(worktree, slug, issue, repoDir)) {
-    decision.refusalReason = 'remediation_pending_review';
-    return decision;
-  }
-  const legacyClosedOutcome = settledOutcome(task) === null && pr.state === 'CLOSED' && workflowOutcome(task) === 'closed';
-  if ((settledOutcome(task) === null && !legacyClosedOutcome)
-    || (outcome === 'active' && !legacyClosedOutcome) || pr.state === 'OPEN') {
+  const prLessOutcome = workflowOutcome(task);
+  const prLessLegacyTerminal = !prNumber && (prLessOutcome === 'aborted' || prLessOutcome === 'error');
+  const legacyClosedOutcome = settledOutcome(task) === null && pr.state === 'CLOSED' && prLessOutcome === 'closed';
+  if ((!prLessLegacyTerminal && settledOutcome(task) === null && !legacyClosedOutcome)
+    || (!prLessLegacyTerminal && outcome === 'active' && !legacyClosedOutcome) || pr.state === 'OPEN') {
     decision.status = outcome === 'active' ? 'not-terminal' : 'refused';
     decision.refusalReason = pr.state === 'OPEN' ? 'pr_open' : 'workflow_active';
     return decision;
@@ -893,34 +889,46 @@ export function decideTerminalTask(
   // A task row pointing at a non-task ref does not establish which worktree
   // or branch belongs to this task. Treat its resource status as unreadable;
   // the classifier's safe_noop verdict remains evidence only.
-  if (!branch.startsWith('task/')) {
+  if (!prLessLegacyTerminal && !branch.startsWith('task/')) {
     decision.refusalReason = 'worktree_status_unreadable';
     return decision;
   }
   if (git.worktreeDirty === 'unknown') { decision.refusalReason = 'worktree_status_unreadable'; return decision; }
-  if (git.resourceStatusReadable === false) { decision.refusalReason = 'worktree_status_unreadable'; return decision; }
-  if (git.localBranchExists && !git.localHeadSha) { decision.refusalReason = 'worktree_status_unreadable'; return decision; }
+  if (!prLessLegacyTerminal && git.resourceStatusReadable === false) { decision.refusalReason = 'worktree_status_unreadable'; return decision; }
+  if (!prLessLegacyTerminal && git.localBranchExists && !git.localHeadSha) { decision.refusalReason = 'worktree_status_unreadable'; return decision; }
   // An aborted outcome does not make an unknown lookup for a known PR safe to
   // reap. A missing PR number is a separate, supported PR-less aborted path.
   if (prNumber && pr.state === 'UNKNOWN') {
     decision.refusalReason = 'pr_state_unverifiable';
     return decision;
   }
-  // Ownership proof is needed only for the legacy absent-resources reap. When
-  // this task's worktree or branch is present, a stale duplicate state row
-  // must not override the terminal outcome and retain the task indefinitely.
+  // Ownership only blocks the legacy absent-resources reap. Existing resources
+  // do not change the integration ownership contract for this decision.
   const resourcesAbsent = !git.worktreeExists && !git.localBranchExists;
-  const otherOwner = resourcesAbsent ? otherRowOwningResources(state, issue, prNumber, worktree, branch) : '';
+  const otherOwner = resourcesAbsent && !prLessLegacyTerminal ? otherRowOwningResources(state, issue, prNumber, worktree) : '';
   if (otherOwner) { decision.refusalReason = `resources_owned_by:${otherOwner}`; return decision; }
-  if (!prNumber && outcome === 'aborted') {
+
+  // Keep the integration contract for PR-less error/aborted tasks; HOK-3680
+  // owns changes to these cases. In particular, inspect status before applying
+  // the existing remediation-evidence refusal.
+  if (prLessLegacyTerminal) {
+    decision.workflowOutcome = prLessOutcome;
     if (git.worktreeDirty === 'unknown') { decision.refusalReason = 'worktree_status_unreadable'; return decision; }
     if (git.worktreeDirty === true) {
-      if (!options.archiveAndReap) { decision.refusalReason = 'dirty_worktree'; return decision; }
-      decision.status = 'would-archive-and-reap';
-      decision.intendedActions = ['archive-residue', 'archive-artifacts', 'release-pane', 'write-tombstone', 'remove-local-worktree', 'remove-local-branch', 'remove-active-task-row'];
-      decision.refusalReason = '';
+      if (options.archiveAndReap && options.allowAbandon) {
+        decision.status = 'would-archive-and-reap';
+        decision.intendedActions = ['archive-residue', 'archive-artifacts', 'release-pane', 'write-tombstone', 'remove-local-worktree', 'remove-local-branch', 'remove-active-task-row'];
+        decision.refusalReason = '';
+        return decision;
+      }
+      decision.refusalReason = 'dirty_worktree';
       return decision;
     }
+    if (prLessOutcome === 'error' && hasPendingRemediationEvidence(worktree, slug, issue, repoDir)) {
+      decision.refusalReason = 'remediation_pending_review';
+      return decision;
+    }
+    decision.workflowOutcome = prLessOutcome;
     return decidePrLessAbortedArm(decision, git, options.allowAbandon === true, options.archiveAndReap === true);
   }
   if (!prNumber) {

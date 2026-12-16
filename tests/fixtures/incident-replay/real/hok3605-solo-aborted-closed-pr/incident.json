@@ -79,5 +79,6 @@
     "stateSnapshot": null,
     "convertedBy": "HOK-3636 sanitized incident evidence fixture",
     "observationsTruncated": false
-  }
+  },
+  "provenance": "Prior-incident repro from the HOK-3636 incident evidence for HOK-3605 (PR #1962). On 2026-12-11, the solo task was fully published at local/origin 663d72b6 with a clean tree, but cleanup refused closed_loser_sibling_not_merged after the PR closed unmerged."
 }
