@@ -795,7 +795,8 @@ export function decideTerminalTask(
     decision.refusalReason = 'remediation_pending_review';
     return decision;
   }
-  if ((settledOutcome(task) === null && pr.state !== 'MERGED') || outcome === 'active' || pr.state === 'OPEN') {
+  const legacyClosedOutcome = settledOutcome(task) === null && pr.state === 'CLOSED' && outcome === 'closed';
+  if ((settledOutcome(task) === null && pr.state !== 'MERGED' && !legacyClosedOutcome) || outcome === 'active' || pr.state === 'OPEN') {
     decision.status = outcome === 'active' ? 'not-terminal' : 'refused';
     decision.refusalReason = pr.state === 'OPEN' ? 'pr_open' : 'workflow_active';
     return decision;
@@ -833,7 +834,8 @@ export function decideTerminalTask(
     return decision;
   }
   const settled = settledOutcome(task);
-  const terminalOutcome = pr.state === 'MERGED' || settled === 'aborted' || (pr.state === 'CLOSED' && settled === 'closed');
+  const terminalOutcome = pr.state === 'MERGED' || settled === 'aborted'
+    || (pr.state === 'CLOSED' && (settled === 'closed' || legacyClosedOutcome));
   if (!terminalOutcome) { decision.refusalReason = 'pr_state_unverifiable'; return decision; }
   if (pairEvidence !== 'none' && pr.state === 'CLOSED' && sibEvidence.state !== 'MERGED') { decision.refusalReason = 'closed_loser_sibling_not_merged'; return decision; }
   const dirt = partitionTerminalDirtyStatus(git.dirtyStatus);

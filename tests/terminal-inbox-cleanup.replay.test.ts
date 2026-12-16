@@ -409,6 +409,25 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
     assert.equal(decision.refusalReason, '');
   });
 
+  it('reaps a legacy closed task with a closed unmerged PR', () => {
+    const inputs: FixtureInputs = {
+      issue: 'HOK-3636', slug: 'hok-3636', branch: 'task/hok-3636', worktree: TEST_DIR,
+      pr: { number: '3636', state: 'CLOSED' },
+      localHead: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      remoteHead: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      remoteContainsHead: true,
+    };
+    const legacyState = fixtureState(inputs);
+    const task = legacyState.tasks[inputs.issue]!;
+    task.status = 'closed';
+    task.phase = 'closed';
+    delete task.lifecycle.workflowOutcome;
+    const decision = decideTerminalTask(legacyState, inputs.issue, TEST_DIR, 'auto/integration', fixtureDeps(inputs));
+
+    assert.equal(decision.status, 'would-archive-and-reap');
+    assert.equal(decision.refusalReason, '');
+  });
+
   it('executes the recommended dry-run command and reaps instead of refusing again', async () => {
     const root = mkdtempSync(join(tmpdir(), 'terminal-cleanup-roundtrip-'));
     try {
