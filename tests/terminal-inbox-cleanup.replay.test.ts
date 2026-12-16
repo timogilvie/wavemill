@@ -657,7 +657,7 @@ it('detached task worktree HEAD is checked for unpublished committed work', () =
   }
 });
 
-it('closed challenge task with aborted outcome is decided from its own settled outcome', () => {
+it('closed aborted challenge task waits for its sibling to merge', () => {
   const inputs: FixtureInputs = {
     issue: 'HOK-4001_c', slug: 'hok-4001-challenger', branch: 'task/hok-4001-challenger', worktree: TEST_DIR,
     pr: { number: '4001c', state: 'CLOSED', headRefOid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', baseRefName: 'auto/integration' },
@@ -666,8 +666,8 @@ it('closed challenge task with aborted outcome is decided from its own settled o
   const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, TEST_DIR, 'auto/integration', fixtureDeps(inputs));
   assert.equal(decision.pairEvidence, 'inferred-from-task-id');
   assert.equal(decision.siblingPrState, 'UNKNOWN');
-  assert.equal(decision.status, 'would-reap');
-  assert.equal(decision.refusalReason, '');
+  assert.equal(decision.status, 'refused');
+  assert.equal(decision.refusalReason, 'closed_loser_sibling_not_merged');
 });
 
 it('closed challenge loser still waits for its sibling to merge', () => {

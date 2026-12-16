@@ -820,7 +820,7 @@ export function decideTerminalTask(
   const settled = settledOutcome(task);
   const terminalOutcome = pr.state === 'MERGED' || settled === 'aborted' || (pr.state === 'CLOSED' && settled === 'closed');
   if (!terminalOutcome) { decision.refusalReason = 'pr_state_unverifiable'; return decision; }
-  if (pairEvidence !== 'none' && pr.state === 'CLOSED' && settled === 'closed' && sibEvidence.state !== 'MERGED') { decision.refusalReason = 'closed_loser_sibling_not_merged'; return decision; }
+  if (pairEvidence !== 'none' && pr.state === 'CLOSED' && sibEvidence.state !== 'MERGED') { decision.refusalReason = 'closed_loser_sibling_not_merged'; return decision; }
   const otherOwner = otherRowOwningResources(state, issue, prNumber, worktree, branch);
   if (otherOwner) { decision.refusalReason = `resources_owned_by:${otherOwner}`; return decision; }
   const dirt = partitionTerminalDirtyStatus(git.dirtyStatus);
