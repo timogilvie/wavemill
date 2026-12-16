@@ -96,7 +96,7 @@ runTool({
             console.warn('Warning: scope-stop marker needs a HEAD sha to be condition-keyed; skipping marker write.');
           } else {
             const findings: ReviewGateFinding[] = result.findings
-              .filter(f => f.severity === 'blocker' && f.kind === 'violation' && isScopeGuardFinding(f.category))
+              .filter(f => f.severity === 'blocker' && f.kind === 'violation' && isScopeGuardFinding(f))
               .map(finding => ({
                 category: REVIEW_SCOPE_VIOLATION_CATEGORY,
                 offendingPath: finding.path,

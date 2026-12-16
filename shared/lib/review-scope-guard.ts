@@ -97,8 +97,13 @@ const TEST_COMPANION_PATTERN = /^(?<base>.+)\.(?:test|spec)\.(?<ext>ts|tsx|js|js
 
 export const REVIEW_SCOPE_VIOLATION_CATEGORY = 'scope-violation' as const;
 
-export function isScopeGuardFinding(category: unknown): boolean {
-  return category === REVIEW_SCOPE_VIOLATION_CATEGORY;
+export function isScopeGuardFinding(value: unknown): boolean {
+  const finding = value && typeof value === 'object' ? value as { category?: unknown; severity?: unknown } : undefined;
+  return finding?.category === REVIEW_SCOPE_VIOLATION_CATEGORY
+    // Historical review tool iterations recorded guard refusals as
+    // `review-scope`; keep those blockers owned by the guard. New refusals use
+    // the canonical category above, while unverifiable warnings remain warnings.
+    || (finding?.category === 'review-scope' && finding.severity === 'blocker');
 }
 
 export interface ReviewScopeGuardFinding {
@@ -1979,7 +1984,7 @@ export function scopeRefusalRestoreCommand(finding: ReviewScopeGuardFinding): st
  */
 function formatScopeRefusalRemedy(result: ReviewScopeGuardResult): string[] {
   const refused = result.findings.filter(
-    (finding) => finding.severity === 'blocker' && isScopeGuardFinding(finding.category) && finding.path,
+    (finding) => finding.severity === 'blocker' && isScopeGuardFinding(finding) && finding.path,
   );
   if (refused.length === 0) return [];
   const restore = refused

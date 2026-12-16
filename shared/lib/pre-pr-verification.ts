@@ -416,7 +416,7 @@ export function runPrePrSafetyGuard(options: {
   const enforceableBlockers = result.findings.filter((finding) => {
     if (finding.severity !== 'blocker') return false;
     if (finding.kind === 'missing-authority') return false;
-    if (!hasScopeAuthority && finding.kind === 'violation' && isScopeGuardFinding(finding.category)) {
+    if (!hasScopeAuthority && finding.kind === 'violation' && isScopeGuardFinding(finding)) {
       return false;
     }
     return true;

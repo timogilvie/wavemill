@@ -104,7 +104,7 @@ export function openReviewBlockers(result: StageResult | null | undefined, curre
   const last = toolIteration ?? (hasToolHistory ? null : iterations[iterations.length - 1]);
   for (const finding of last?.findings ?? []) {
     if (finding.severity !== 'blocker' || finding.disposition !== 'open') continue;
-    if (isScopeGuardFinding(finding.category)) {
+    if (isScopeGuardFinding(finding)) {
       scopeFindings += 1;
       continue;
     }
@@ -115,7 +115,7 @@ export function openReviewBlockers(result: StageResult | null | undefined, curre
   for (const raw of gateFindings) {
     const finding = raw as { category?: unknown; message?: unknown; offendingPath?: unknown } | null;
     if (!finding || typeof finding.message !== 'string' || !finding.message.trim()) continue;
-    if (isScopeGuardFinding(finding.category)) {
+    if (isScopeGuardFinding({ ...finding, severity: 'blocker' })) {
       scopeFindings += 1;
       continue;
     }

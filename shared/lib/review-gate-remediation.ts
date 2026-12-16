@@ -87,7 +87,7 @@ export function decideReviewGateRemediation(
   }
 
   const agentFinding = evidence.findings.find(
-    (f) => isScopeGuardFinding(f.category) || f.category === 'verification-failed',
+    (f) => isScopeGuardFinding(f) || f.category === 'verification-failed',
   );
   if (agentFinding) {
     return {

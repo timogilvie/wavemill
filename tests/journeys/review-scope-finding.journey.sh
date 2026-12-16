@@ -57,6 +57,11 @@ phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 # relaunch line is written after the fake's startup sleep, and a relaunched
 # coder can be torn down before then on a slow runner.
 coding_relaunched() { test "$(grep -c "phase=coding issue=$ISSUE wt=" "$FAKE_AGENT_LOG" 2>/dev/null)" -ge 2; }
+scope_obligation_absent() {
+  local feature_dir
+  feature_dir="$(journey_feature_dir "$ISSUE")"
+  [[ "$(jq -r '[.obligations[]? | select(.category == "scope-violation")] | length' "$feature_dir/.review-blocker-obligations.json" 2>/dev/null || echo 0)" == "0" ]]
+}
 
 journey_wait_until "$ISSUE" 5  "backlog offers $ISSUE" journey_backlog_offers "$ISSUE"
 journey_command "select 1"
@@ -64,6 +69,7 @@ journey_wait_until "$ISSUE" 5  "task launched into planning"         phase_is pl
 journey_wait_until "$ISSUE" 10 "coding launched"                     phase_is coding
 journey_wait_until "$ISSUE" 8  "review launched"                     phase_is review
 journey_wait_until "$ISSUE" 20 "coding relaunched on the finding"    coding_relaunched
+journey_assert "the scope refusal created no blocker obligation" scope_obligation_absent
 journey_wait_until "$ISSUE" 30 "PR merged by tend"                   journey_pr_merged
 journey_wait_until "$ISSUE" 8  "task reaped after merge"             journey_task_reaped "$ISSUE"
 
