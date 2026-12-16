@@ -869,12 +869,13 @@ export function decideTerminalTask(
     decision.refusalReason = 'resources_already_reaped';
     return decision;
   }
-  if (!prNumber && outcome === 'error' && hasPendingRemediationEvidence(worktree, slug, issue, repoDir)) {
+  if (!prNumber && workflowOutcome(task) === 'error' && hasPendingRemediationEvidence(worktree, slug, issue, repoDir)) {
     decision.refusalReason = 'remediation_pending_review';
     return decision;
   }
-  const legacyClosedOutcome = settledOutcome(task) === null && pr.state === 'CLOSED' && outcome === 'closed';
-  if ((settledOutcome(task) === null && pr.state !== 'MERGED' && !legacyClosedOutcome) || outcome === 'active' || pr.state === 'OPEN') {
+  const legacyClosedOutcome = settledOutcome(task) === null && pr.state === 'CLOSED' && workflowOutcome(task) === 'closed';
+  if ((settledOutcome(task) === null && pr.state !== 'MERGED' && !legacyClosedOutcome)
+    || (outcome === 'active' && !legacyClosedOutcome) || pr.state === 'OPEN') {
     decision.status = outcome === 'active' ? 'not-terminal' : 'refused';
     decision.refusalReason = pr.state === 'OPEN' ? 'pr_open' : 'workflow_active';
     return decision;
