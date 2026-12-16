@@ -439,7 +439,19 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
     for (const fixture of FIXTURES) {
       const root = mkdtempSync(join(tmpdir(), 'terminal-cleanup-roundtrip-'));
       try {
-        const inputs = { ...fixture.inputs, worktree: TEST_DIR };
+        // Archive-and-reap fingerprints the real worktree. Keep this replay
+        // isolated from concurrent tests that may write into the checkout.
+        const worktree = join(root, 'task-worktree');
+        mkdirSync(worktree);
+        execFileSync('git', ['init', '-b', 'auto/integration', worktree], { stdio: 'ignore' });
+        execFileSync('git', ['-C', worktree, 'config', 'user.name', 'Replay Test']);
+        execFileSync('git', ['-C', worktree, 'config', 'user.email', 'replay-test@example.invalid']);
+        writeFileSync(join(worktree, 'tracked.txt'), 'replay fixture\n');
+        execFileSync('git', ['-C', worktree, 'add', 'tracked.txt']);
+        execFileSync('git', ['-C', worktree, 'commit', '-m', 'replay fixture'], { stdio: 'ignore' });
+        execFileSync('git', ['-C', worktree, 'update-ref', 'refs/remotes/origin/auto/integration', 'HEAD']);
+
+        const inputs = { ...fixture.inputs, worktree };
         const state = fixtureState(inputs);
         writeFileSync(join(root, 'workflow-state.json'), JSON.stringify(state));
         const deps = fixtureDeps(inputs);
