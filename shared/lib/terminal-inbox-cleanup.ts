@@ -845,7 +845,11 @@ export function decideTerminalTask(
   const otherOwner = resourcesAbsent ? otherRowOwningResources(state, issue, prNumber, worktree, branch) : '';
   if (otherOwner) { decision.refusalReason = `resources_owned_by:${otherOwner}`; return decision; }
   if (!prNumber && outcome === 'aborted') {
-    return decidePrLessAbortedArm(decision, git);
+    if (git.worktreeDirty === true) {
+      decision.refusalReason = 'dirty_worktree';
+      return decision;
+    }
+    return decidePrLessAbortedArm(decision, git, options.allowAbandon === true, options.archiveAndReap === true);
   }
   if (!prNumber) {
     decision.refusalReason = 'pr_state_unverifiable';
@@ -880,28 +884,28 @@ export function decideTerminalTask(
 /**
  * HOK-3089: a PR-less aborted/errored arm. Work that is already delivered or
  * published (no local branch, nothing ahead of base, or the remote carries the
- * head) is reaped like any delivered task. An unpublished head is first
- * preserved in the residue bundle; the physical cleanup also archives its
- * head ref before deleting it. Both operator and unattended cleanup use this
- * path after the task's settled outcome authorizes release.
+ * head) is reaped like any delivered task. An unpublished head requires the
+ * existing explicit abandon/archive authority; the settled outcome does not
+ * change this PR-less path's authorization contract.
  */
-function decidePrLessAbortedArm(decision: TerminalInboxDecision, git: GitEvidence): TerminalInboxDecision {
+function decidePrLessAbortedArm(decision: TerminalInboxDecision, git: GitEvidence, allowAbandon: boolean, archiveAndReap: boolean): TerminalInboxDecision {
   const reapActions = ['archive-artifacts', 'release-pane', 'write-tombstone', 'remove-local-worktree', 'remove-local-branch', 'remove-active-task-row'];
-  const unpublishedHead = git.localBranchExists && git.commitsAhead !== 0 && !git.remoteContainsHead;
-  const hasDirtyWorktree = git.worktreeDirty === true;
-  if (!unpublishedHead && !hasDirtyWorktree) {
+  if (!git.localBranchExists || git.commitsAhead === 0 || git.remoteContainsHead) {
     decision.status = 'would-reap';
     decision.intendedActions = reapActions;
-    decision.recommendedCommand = `wavemill cleanup ${decision.issue} --execute`;
     return decision;
   }
-  decision.status = 'would-archive-and-reap';
-  decision.intendedActions = [
-    ...(hasDirtyWorktree || unpublishedHead ? ['archive-residue'] : []),
-    ...(unpublishedHead ? ['archive-unpublished-head'] : []),
-    ...reapActions,
-  ];
-  decision.recommendedCommand = `wavemill cleanup ${decision.issue} --execute`;
+  if (!allowAbandon) {
+    if (archiveAndReap) {
+      decision.status = 'would-archive-and-reap';
+      decision.intendedActions = ['archive-residue', 'archive-unpublished-head', ...reapActions];
+      return decision;
+    }
+    decision.refusalReason = 'aborted_pr_less_requires_abandon';
+    return decision;
+  }
+  decision.status = 'would-abandon-aborted';
+  decision.intendedActions = ['archive-unpublished-head', ...reapActions];
   return decision;
 }
 

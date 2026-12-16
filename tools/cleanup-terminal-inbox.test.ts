@@ -200,13 +200,21 @@ test('PR-less aborted arm with unpublished head requires abandon and archives fi
   const sibling = { slug: 'winner', branch: 'task/winner', worktree: '/tmp/winner', pr: '102', status: 'merged' };
   const task = { pr: '', status: 'aborted', phase: 'aborted', challenge: true, challengeRole: 'primary', challengePairId: 'HOK-3005', lifecycle: { workflowOutcome: 'aborted', launchContract: { baseBranch: 'auto/integration' } } };
   const withoutAbandon = decideTerminalTask(state(task, sibling), 'HOK-3005', process.cwd(), 'auto/integration', deps({ prs: { 102: mergedPr('102') }, git: prLessGit() }), false);
-  assert.equal(withoutAbandon.status, 'would-archive-and-reap');
-  assert.equal(withoutAbandon.refusalReason, '');
+  assert.equal(withoutAbandon.status, 'refused');
+  assert.equal(withoutAbandon.refusalReason, 'aborted_pr_less_requires_abandon');
 
   const withAbandon = decideTerminalTask(state(task, sibling), 'HOK-3005', process.cwd(), 'auto/integration', deps({ prs: { 102: mergedPr('102') }, git: prLessGit() }), true);
-  assert.equal(withAbandon.status, 'would-archive-and-reap');
+  assert.equal(withAbandon.status, 'would-abandon-aborted');
   assert.ok(withAbandon.intendedActions.includes('archive-unpublished-head'));
   assert.equal(withAbandon.siblingPrState, 'MERGED');
+});
+
+test('solo PR-less aborted task with unpublished head is retained without --abandon', () => {
+  const task = { pr: '', status: 'aborted', phase: 'aborted', lifecycle: { workflowOutcome: 'aborted' } };
+  const decision = decideTerminalTask(state(task), 'HOK-3005', process.cwd(), 'auto/integration', deps({ git: prLessGit() }));
+  assert.equal(decision.status, 'refused');
+  assert.equal(decision.refusalReason, 'aborted_pr_less_requires_abandon');
+  assert.ok(!decision.intendedActions.includes('archive-unpublished-head'));
 });
 
 test('PR-less aborted arm whose head is published reaps without abandon (HOK-3089)', () => {
@@ -227,14 +235,13 @@ test('PR-less aborted arm refuses when another task row owns its worktree', () =
   assert.equal(decision.refusalReason, 'resources_owned_by:HOK-3005_c');
 });
 
-test('PR-less aborted arm with a published head still archives dirty worktree residue', () => {
+test('PR-less aborted arm with a published head still refuses dirty worktree residue', () => {
   const root = mkdtempSync(join(tmpdir(), 'cleanup-pr-less-published-dirty-'));
   try {
     const task = { pr: '', worktree: root, status: 'aborted', phase: 'aborted', lifecycle: { workflowOutcome: 'aborted' } };
     const decision = decideTerminalTask(state(task), 'HOK-3005', process.cwd(), 'auto/integration', deps({ git: prLessGit({ published: true, dirty: true }) }), false);
-  assert.equal(decision.status, 'would-archive-and-reap');
-  assert.ok(decision.intendedActions.includes('archive-residue'));
-  assert.ok(!decision.intendedActions.includes('archive-unpublished-head'));
+    assert.equal(decision.status, 'refused');
+    assert.equal(decision.refusalReason, 'dirty_worktree');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -274,13 +281,13 @@ test('PR-less error after a successful later review is not held by stale coding 
   }
 });
 
-test('PR-less aborted arm with a dirty worktree archives before reap (HOK-3089)', () => {
+test('PR-less aborted arm with a dirty worktree is refused even with abandon (HOK-3089)', () => {
   const root = mkdtempSync(join(tmpdir(), 'cleanup-pr-less-dirty-'));
   try {
     const task = { pr: '', worktree: root, status: 'aborted', phase: 'aborted', lifecycle: { workflowOutcome: 'aborted' } };
     const decision = decideTerminalTask(state(task), 'HOK-3005', process.cwd(), 'auto/integration', deps({ git: prLessGit({ dirty: true }) }), true);
-    assert.equal(decision.status, 'would-archive-and-reap');
-    assert.equal(decision.refusalReason, '');
+    assert.equal(decision.status, 'refused');
+    assert.equal(decision.refusalReason, 'dirty_worktree');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
