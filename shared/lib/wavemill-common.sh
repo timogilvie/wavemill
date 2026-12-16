@@ -2702,7 +2702,7 @@ cleanup_completed_task() {
   # reconciliation is durable; otherwise reaping it loses the only Linear
   # writer before the sibling merge can move the shared issue to Done.
   local cleanup_outcome=""
-  cleanup_outcome="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.workflowOutcome // .tasks[$issue].workflowOutcome // empty' "$STATE_FILE" 2>/dev/null || true)"
+  cleanup_outcome="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.workflowOutcome // empty' "$STATE_FILE" 2>/dev/null || true)"
   if [[ "$cleanup_outcome" == "closed" && -n "$pr" \
     && "${WAVEMILL_TERMINAL_RECONCILER_LOADED:-0}" == "1" ]]; then
     wavemill_reconcile_terminal "$session" "$issue" "pr_closed_unmerged" "$pr" || true

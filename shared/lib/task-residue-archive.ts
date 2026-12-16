@@ -217,7 +217,7 @@ function findReusableArchive(options: ArchiveTaskResidueOptions, current: Residu
       && digestTaskFiles(join(archivePath, 'untracked'), index.untrackedFiles) === current.untrackedSha256
       && (!bundlePath || sha256(readFileSync(bundlePath)) === index.bundleSha256);
     if (!matches) return undefined;
-    return { success: true, reused: true, archivePath, diffPath, bundlePath, untrackedCount: index.untrackedCount, residueFingerprint: JSON.stringify(current) };
+    return { success: true, reused: true, archivePath, diffPath, bundlePath, archiveRef: index.archiveRef || undefined, untrackedCount: index.untrackedCount, residueFingerprint: JSON.stringify(current) };
   } catch {
     return undefined;
   }
@@ -407,10 +407,8 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
         return result;
       }
       result.archiveRef = archiveRef;
-      // `git bundle create` needs a named ref as its positive revision. The
-      // SHA was sufficient for counting the range, but Git omits it as an
-      // advertised bundle head, producing an empty bundle.
-      range[0] = archiveRef;
+      // Bundle the task branch name so recovery consumers can use its expected
+      // advertised head; the durable archive ref is maintained separately.
       try {
         git(['-C', options.repoDir, 'bundle', 'create', bundlePath, ...range], options.repoDir);
         bundleWritten = existsSync(bundlePath);

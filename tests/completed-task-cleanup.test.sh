@@ -98,6 +98,17 @@ CLEANUP_FILE="$TEST_TMP/cleanup_completed_task.sh"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "cleanup_outcome_is_failed"
   printf '\n'
+  extract_function "$COMMON_SCRIPT" "cleanup_hold_dir"
+  printf '\n'
+  extract_function "$COMMON_SCRIPT" "cleanup_hold_head"
+  printf '\n'
+  extract_function "$COMMON_SCRIPT" "cleanup_hold_current"
+  printf '\n'
+  extract_function "$COMMON_SCRIPT" "terminal_inbox_cleanup_active"
+  printf '\n'
+  printf '%s\n' 'declare -gA _WAVEMILL_CHANGE_ID_CACHE=()'
+  extract_function "$COMMON_SCRIPT" "change_identity_fresh"
+  printf '\n'
   extract_function "$COMMON_SCRIPT" "_wavemill_cleanup_operator_guidance"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "wavemill_load_config"
@@ -239,6 +250,15 @@ run_cleanup_case() {
     source "$REMOTE_CLEANUP_FILE"
     source "$RELEASE_FILE"
     source "$CLEANUP_FILE"
+    # The harness supplies Git evidence below; model the shared change-identity
+    # primitive for the one case whose PR and local heads carry equal patches.
+    wavemill_run_tool() {
+      if [[ "$TEST_CASE" == "patch-equivalent-rebased" && "${1:-}" == "change-identity.ts" ]]; then
+        printf "{\"fresh\":true,\"reason\":\"same-change-identity\"}\n"
+        return 0
+      fi
+      return 1
+    }
     wavemill_git_remote_with_timeout() { shift; git "$@"; }
     mill_pane_has_live_blocking_process() {
       [[ "$TEST_CASE" == "live-agent-blocks" ]] && return 0
