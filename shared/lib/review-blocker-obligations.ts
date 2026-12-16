@@ -14,8 +14,8 @@
  *
  * Blocker sources, in order: the tool-recorded findings of the reviewer's
  * last self-review run (`artifacts.reviewIterations`), typed gate findings in
- * the artifacts (scope violations excluded — the scope guard re-checks those
- * itself), then count-only placeholders so a blocker recorded without details
+ * the artifacts (scope-guard findings excluded from both sources — the scope
+ * guard re-checks those itself), then count-only placeholders so a blocker recorded without details
  * is still carried rather than dropped. Finding text is reviewer output:
  * prompts render it as quoted data.
  *
@@ -27,6 +27,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { taskWorktreePathStatus } from './task-worktree-resolver.ts';
+import { isScopeGuardFinding } from './review-scope-guard.ts';
 import {
   extractReviewOutcome,
   existingReviewIterations,
@@ -96,21 +97,25 @@ export function openReviewBlockers(result: StageResult | null | undefined, curre
   const head = currentHeadSha === undefined ? recordedHead : currentHeadSha;
 
   const found: ReviewBlockerObligation[] = [];
+  let scopeFindings = 0;
   const iterations = existingReviewIterations(artifacts);
   const toolIteration = head ? latestToolIterationAtHead(artifacts, head, result?.attemptRef) : null;
   const hasToolHistory = iterations.some((entry) => entry.source === 'tool');
   const last = toolIteration ?? (hasToolHistory ? null : iterations[iterations.length - 1]);
   for (const finding of last?.findings ?? []) {
     if (finding.severity !== 'blocker' || finding.disposition !== 'open') continue;
+    if (isScopeGuardFinding(finding.category)) {
+      scopeFindings += 1;
+      continue;
+    }
     if (typeof finding.description !== 'string' || !finding.description.trim()) continue;
     found.push(obligation(finding, last.headSha ?? head));
   }
   const gateFindings = Array.isArray(artifacts.findings) ? artifacts.findings as unknown[] : [];
-  let scopeFindings = 0;
   for (const raw of gateFindings) {
     const finding = raw as { category?: unknown; message?: unknown; offendingPath?: unknown } | null;
     if (!finding || typeof finding.message !== 'string' || !finding.message.trim()) continue;
-    if (finding.category === 'scope-violation') {
+    if (isScopeGuardFinding(finding.category)) {
       scopeFindings += 1;
       continue;
     }

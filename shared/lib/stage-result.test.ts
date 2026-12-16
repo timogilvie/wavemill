@@ -103,6 +103,23 @@ describe('writeStageResult and readStageResult', () => {
     assert.deepEqual(read, result);
   });
 
+  it('rejects malformed blocker resolutions and accepts the documented shape', async () => {
+    const priorBlockers = [{ id: 'rb-1', description: 'previous blocker' }];
+    const malformed = makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers,
+      blockerResolutions: [{ obligationId: 'rb-1', resolution: 'fixed', evidence: 'enough evidence here' }] } as unknown as StageResult['artifacts'] });
+    await assert.rejects(writeStageResult(testDir, malformed), /Invalid stage result: blockerResolutions.*\{ id, status/);
+
+    const valid = makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers,
+      blockerResolutions: [{ id: 'rb-1', status: 'fixed', evidence: 'enough evidence here' }] } as unknown as StageResult['artifacts'] });
+    await writeStageResult(testDir, valid);
+  });
+
+  it('rejects malformed blocker resolutions through updateStageResult', async () => {
+    await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers: [] } as unknown as StageResult['artifacts'] }));
+    await assert.rejects(updateStageResult(testDir, 'review', { artifacts: { type: 'review', priorBlockers: [{ id: 'rb-1', description: 'previous blocker' }],
+      blockerResolutions: [{ obligationId: 'rb-1', resolution: 'fixed', evidence: 'enough evidence here' }] } as unknown as StageResult['artifacts'] }), /Invalid stage result: blockerResolutions/);
+  });
+
   it('round-trips native agent and model fields', async () => {
     const result = makeResult({
       agent: 'native',

@@ -23,6 +23,7 @@
  */
 
 import type { FailureClass } from './failure-policy.ts';
+import { isScopeGuardFinding, REVIEW_SCOPE_VIOLATION_CATEGORY } from './review-scope-guard.ts';
 import {
   reconcileReviewBlockers,
   reviewEffectiveBlockerCount,
@@ -31,7 +32,7 @@ import {
 } from './stage-result.ts';
 
 export type ReviewGateFindingCategory =
-  | 'scope-violation'
+  | typeof REVIEW_SCOPE_VIOLATION_CATEGORY
   | 'verification-failed'
   | 'review-blocking'
   | 'review-infra'
@@ -86,7 +87,7 @@ export function decideReviewGateRemediation(
   }
 
   const agentFinding = evidence.findings.find(
-    (f) => f.category === 'scope-violation' || f.category === 'verification-failed',
+    (f) => isScopeGuardFinding(f.category) || f.category === 'verification-failed',
   );
   if (agentFinding) {
     return {

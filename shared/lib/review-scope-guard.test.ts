@@ -8,6 +8,8 @@ import {
   REVIEW_SCOPE_GUARD_COMMITTED_REMEDY_MESSAGE,
   REVIEW_SCOPE_GUARD_NO_COMMIT_MESSAGE,
   REVIEW_SCOPE_GUARD_UNVERIFIED_MESSAGE,
+  REVIEW_SCOPE_VIOLATION_CATEGORY,
+  isScopeGuardFinding,
   ensureReviewScopeBaseline,
   readBaseline,
   validateReviewScope,
@@ -205,7 +207,10 @@ test('validateReviewScope blocks stale staged overwrites of integration-only fil
     assert.deepEqual(result.taskPaths, ['tools/observer.ts']);
     assert.deepEqual(result.outOfScopePaths, ['shared/lib/workflow-router.ts']);
     assert(result.findings.some((finding) =>
-      finding.severity === 'blocker' && finding.path === 'shared/lib/workflow-router.ts'));
+      finding.severity === 'blocker' && finding.path === 'shared/lib/workflow-router.ts'
+      && finding.category === REVIEW_SCOPE_VIOLATION_CATEGORY));
+    assert.equal(isScopeGuardFinding(REVIEW_SCOPE_VIOLATION_CATEGORY), true);
+    assert.equal(isScopeGuardFinding('review-scope'), false);
     // The violation was caught in the index — no commit was created.
     assert.equal(git(repoDir, 'rev-parse HEAD'), headBefore);
 

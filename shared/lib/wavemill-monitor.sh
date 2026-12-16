@@ -91,29 +91,6 @@ review_gate_decide_disposition() {
   echo "$result"
 }
 
-# Shell mirror of reviewHasActionableBlockers (review-gate-remediation.ts,
-# HOK-3547), used only when the CLI is unavailable: a not_ready verdict with
-# no failure category and undismissed blockers, or prior blockers the verdict
-# did not account for, is a code failure the coder can fix.
-review_gate_has_fixable_blockers() {
-  local review_json
-  review_json="$(read_stage_result "$1" review)"
-  [[ -n "$review_json" ]] || return 1
-  review_gate_passes "$1" && return 1
-  jq -e '
-    (.artifacts // {}) as $a
-    | (if ($a.type // "") == "review" then $a else ($a + ($a.review // {})) end) as $r
-    | ((($a.priorBlockers // []) | length) > 0 and ((($a.blockerResolutions // []) | length) < (($a.priorBlockers // []) | length)))
-      or (
-        ($r.verdict // "") == "not_ready" and ($r.failureCategory // "") == "" and
-        (($r.blockerCount // $r.blockingIssues // $r.blockingCount // 0) as $raw
-          | ([($r.dismissedBlockers // [])[]? | select(type == "object" and ((.justification? // "") | test("\\S")))] | length) as $valid
-          | ($raw | type) == "number" and $raw > 0
-            and (($valid != (($r.dismissedBlockers // []) | length)) or ($valid < $raw)))
-      )
-  ' <<<"$review_json" >/dev/null 2>&1
-}
-
 # Record the blockers a refused review leaves open as obligations the next
 # review must account for (HOK-3547). Prints the open obligations as a JSON
 # array ([] when the CLI is unavailable; the refusal still proceeds).

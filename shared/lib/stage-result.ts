@@ -399,6 +399,23 @@ export function reconcileReviewBlockers(
   };
 }
 
+/** Reject malformed resolutions at the review-result write seam (HOK-3694). */
+function assertValidBlockerResolutions(result: StageResult): void {
+  if (result.stage !== 'review') return;
+  const artifacts = result.artifacts as Partial<ReviewArtifacts> | undefined;
+  const priorBlockers = Array.isArray(artifacts?.priorBlockers) ? artifacts.priorBlockers : [];
+  if (priorBlockers.length === 0) return;
+  const resolutions = Array.isArray(artifacts?.blockerResolutions) ? artifacts.blockerResolutions : [];
+  const reconciliation = reconcileReviewBlockers(priorBlockers, resolutions);
+  if (reconciliation.unknown.length === 0 && reconciliation.invalid.length === 0) return;
+  throw new Error(
+    'Invalid stage result: blockerResolutions must be one { id, status: "fixed" | "disputed", evidence } entry '
+    + 'per open prior blocker'
+    + (reconciliation.unknown.length ? `; unrecognized id(s) (expected "id", not e.g. "obligationId"/"resolution"): ${reconciliation.unknown.join(', ')}` : '')
+    + (reconciliation.invalid.length ? `; missing/invalid "status" ("fixed"/"disputed") or "evidence" for id(s): ${reconciliation.invalid.join(', ')}` : ''),
+  );
+}
+
 /** A reproduction/test command the reviewer ran and its observed result. */
 export interface ReviewCommandRecord {
   command: string;
@@ -1431,6 +1448,7 @@ export async function writeStageResult(
         } as StageArtifacts,
       };
     }
+    assertValidBlockerResolutions(next);
     const validation = validateSeamArtifactValue('stage-result', next);
     if (!validation.ok) throw new Error(`Invalid stage result: ${formatSeamErrors(validation.errors)}`);
     return next;
@@ -1500,6 +1518,7 @@ export async function updateStageResult(
       const nextArtifacts = patch.artifacts as ReviewArtifacts;
       merged.artifacts = { ...nextArtifacts, reviewIterations: mergeReviewIterationHistory(oldArtifacts, nextArtifacts) } as StageArtifacts;
     }
+    assertValidBlockerResolutions(merged);
     return merged;
   }, { createIfMissing: true, initial });
 }

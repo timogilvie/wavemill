@@ -84,6 +84,16 @@ describe('openReviewBlockers (HOK-3547)', () => {
     assert.equal(entry.location, JOURNEY_BLOCKER.location);
   });
 
+  it('does not turn a scope-guard tool finding into an obligation', () => {
+    const result = review('completed', {
+      ...refusedWithToolFindings(),
+      blockerCount: 1,
+      reviewIterations: [{ source: 'tool', iteration: 1, recordedAt: '2026-12-01T15:29:00.000Z',
+        headSha: HEAD, verdict: 'not_ready', findings: [{ ...JOURNEY_BLOCKER, category: 'scope-violation' }] }],
+    });
+    assert.deepEqual(openReviewBlockers(result, HEAD), []);
+  });
+
   it('carries a count-only blocker as a placeholder instead of dropping it', () => {
     const [entry] = openReviewBlockers(review('completed', {
       type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 4, blockerCount: 1,

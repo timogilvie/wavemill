@@ -1,0 +1,3 @@
+shared/lib/agent-adapters.sh 1  # HOK-3694: reviewer JSON example in prompt text cannot import the TS constant
+shared/lib/wavemill-monitor.sh 1  # HOK-3694: jq filter mirrors the shared category; checked by review prompt test
+shared/lib/review-runner.ts 1  # HOK-3694: review-scope warning category means scope unverifiable, never a blocker

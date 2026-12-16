@@ -95,6 +95,12 @@ export const REQUIRED_PATHS: readonly string[] = [
 
 const TEST_COMPANION_PATTERN = /^(?<base>.+)\.(?:test|spec)\.(?<ext>ts|tsx|js|jsx|mjs|cjs|sh)$/;
 
+export const REVIEW_SCOPE_VIOLATION_CATEGORY = 'scope-violation' as const;
+
+export function isScopeGuardFinding(category: unknown): boolean {
+  return category === REVIEW_SCOPE_VIOLATION_CATEGORY;
+}
+
 export interface ReviewScopeGuardFinding {
   severity: 'blocker' | 'warning';
   /**
@@ -120,7 +126,7 @@ export interface ReviewScopeGuardFinding {
    * an impossible instruction (HOK-2913).
    */
   observedIn?: 'staged' | 'working-tree' | 'committed';
-  category: 'review-scope' | 'deletion-budget' | 'cross-pr-revert';
+  category: 'review-scope' | typeof REVIEW_SCOPE_VIOLATION_CATEGORY | 'deletion-budget' | 'cross-pr-revert';
   path?: string;
   status?: string;
   message: string;
@@ -644,7 +650,7 @@ export function validateReviewScope(options: ReviewScopeGuardOptions): ReviewSco
     for (const entry of [...outOfScope.values()].sort((a, b) => a.path.localeCompare(b.path))) {
       findings.push({
         severity: 'blocker',
-        category: 'review-scope',
+        category: REVIEW_SCOPE_VIOLATION_CATEGORY,
         path: entry.path,
         status: entry.status,
         kind: 'violation',
@@ -674,7 +680,7 @@ export function validateReviewScope(options: ReviewScopeGuardOptions): ReviewSco
             : (ciYmlEntry.observedIn ?? 'committed');
         findings.push({
           severity: 'blocker',
-          category: 'review-scope',
+          category: REVIEW_SCOPE_VIOLATION_CATEGORY,
           kind: 'violation',
           observedIn,
           path: '.github/workflows/ci.yml',
@@ -1973,14 +1979,14 @@ export function scopeRefusalRestoreCommand(finding: ReviewScopeGuardFinding): st
  */
 function formatScopeRefusalRemedy(result: ReviewScopeGuardResult): string[] {
   const refused = result.findings.filter(
-    (finding) => finding.severity === 'blocker' && finding.category === 'review-scope' && finding.path,
+    (finding) => finding.severity === 'blocker' && isScopeGuardFinding(finding.category) && finding.path,
   );
   if (refused.length === 0) return [];
   const restore = refused
     .map((finding) => scopeRefusalRestoreCommand(finding))
     .filter((command): command is string => command !== null);
   const findings = refused.map((finding) => ({
-    category: 'scope-violation',
+    category: REVIEW_SCOPE_VIOLATION_CATEGORY,
     offendingPath: finding.path,
     message: '<why the change needs this path>',
   }));
