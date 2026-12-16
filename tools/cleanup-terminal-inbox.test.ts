@@ -416,6 +416,53 @@ test('archive-and-reap execution writes residue archive and clears the task', as
   }
 });
 
+test('archive-and-reap accepts a deleted tracked evidence file', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-and-reap-deleted-evidence-'));
+  try {
+    const stateFile = join(root, '.wavemill', 'workflow-state.json');
+    const worktree = join(root, 'wt');
+    const libDir = join(root, 'stub-lib');
+    mkdirSync(join(worktree, 'features', 'demo'), { recursive: true });
+    mkdirSync(join(root, '.wavemill'), { recursive: true });
+    mkdirSync(libDir, { recursive: true });
+    writeFileSync(join(libDir, 'wavemill-common.sh'), 'cleanup_completed_task() { :; }\n');
+    writeFileSync(join(libDir, 'terminal-reconciler.sh'), '');
+
+    execFileSync('git', ['init', '-q', '-b', 'auto/integration', worktree], { stdio: 'ignore' });
+    execFileSync('git', ['-C', worktree, 'config', 'user.email', 't@e.com'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', worktree, 'config', 'user.name', 't'], { stdio: 'ignore' });
+    writeFileSync(join(worktree, '.gitignore'), '.wavemill/\n');
+    writeFileSync(join(worktree, 'README.md'), 'seed\n');
+    writeFileSync(join(worktree, 'features', 'demo', '.review-result.json'), '{"status":"completed"}\n');
+    execFileSync('git', ['-C', worktree, 'add', '.gitignore', 'README.md', 'features/demo/.review-result.json'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', worktree, 'commit', '-q', '-m', 'seed evidence']);
+    const baseSha = execFileSync('git', ['-C', worktree, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    execFileSync('git', ['-C', worktree, 'update-ref', 'refs/remotes/origin/auto/integration', baseSha], { stdio: 'ignore' });
+    execFileSync('git', ['-C', worktree, 'checkout', '-q', '-b', 'task/demo'], { stdio: 'ignore' });
+    rmSync(join(worktree, 'features', 'demo', '.review-result.json'));
+    writeFileSync(stateFile, JSON.stringify(state({ worktree })));
+
+    const decisions = await cleanupTerminalInbox({
+      repoDir: worktree,
+      stateFile,
+      issue: 'HOK-3005',
+      execute: true,
+      archiveAndReap: true,
+      deps: deps({
+        prs: { 101: mergedPr('101') },
+        git: dirtyGit(),
+        cleanup(decision, context) {
+          defaultCleanupDeps.cleanup(decision, { ...context, wavemillLibDir: libDir });
+        },
+      }),
+    });
+    assert.equal(decisions[0]?.status, 'executed', JSON.stringify(decisions[0]));
+    assert.equal(existsSync(join(worktree, 'features', 'demo', '.review-result.json')), true, 'reset restores the deleted tracked file');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('archive-and-reap refuses reset when tracked residue changes after the archive snapshot', async () => {
   const root = mkdtempSync(join(tmpdir(), 'archive-and-reap-race-'));
   try {

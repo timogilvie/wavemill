@@ -289,8 +289,17 @@ export const defaultCleanupDeps: CleanupDeps = {
           if (!match || !isMillOwnedEvidencePath(match[2])) continue;
           const prefix = `features/${decision.slug}/`;
           const name = match[2].startsWith(prefix) ? match[2].slice(prefix.length) : '';
-          const digest = createHash('sha256').update(readFileSync(join(decision.worktree, match[2]))).digest('hex');
-          if (!name || !released.has(`${digest} ${name}`)) throw new Error(`tracked evidence was not verified by its archive: ${match[2]}`);
+          if (!name) throw new Error(`tracked evidence was not verified by its archive: ${match[2]}`);
+          let digest: string;
+          try {
+            digest = createHash('sha256').update(readFileSync(join(decision.worktree, match[2]))).digest('hex');
+          } catch (error) {
+            // A tracked deletion has no current evidence bytes to release. Its
+            // deletion is already captured in the residue diff archive.
+            if (match[1].includes('D') && (error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+            throw error;
+          }
+          if (!released.has(`${digest} ${name}`)) throw new Error(`tracked evidence was not verified by its archive: ${match[2]}`);
         }
         const archivedFingerprint = decision.archive?.residueFingerprint;
         const currentFingerprint = taskResidueFingerprint({
