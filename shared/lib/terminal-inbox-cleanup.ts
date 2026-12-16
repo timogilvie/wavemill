@@ -753,7 +753,7 @@ export function decideTerminalTask(
   const branch = taskString(task, 'branch') || `task/${slug}`;
   const worktree = taskString(task, 'worktree');
   const prNumber = taskString(task, 'pr') || taskString(deliveryEvidence(task), 'prNumber');
-  const outcome = settledOutcome(task) ?? workflowOutcome(task);
+  const outcome = settledOutcome(task) ?? 'active';
   const disposition = resourceDisposition(task);
   const hold = retentionHold(task);
   // HOK-3201: a `keep` hold short-circuits every remote fetch so the dashboard
