@@ -13823,7 +13823,7 @@ _launch_ready_remediation_attempt() {
   # dashboards and downstream tools. A refused route (rc 3) or a transient
   # resolver hold (rc 4, HOK-3654) never ran the arm's model, so it is not an
   # attempt (HOK-3272).
-  (( launch_rc == 3 || launch_rc == 4 )) || bounded_retry_increment "$state_dir" "ready-remediation" "$retry_identity" >/dev/null
+  (( launch_rc == 3 )) || (( launch_rc == 4 )) || bounded_retry_increment "$state_dir" "ready-remediation" "$retry_identity" >/dev/null
 
   if [[ "$launch_rc" -eq 0 ]]; then
     local remediation_attempt_ref
