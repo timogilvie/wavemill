@@ -645,7 +645,7 @@ it('HOK-3480 change identity compares a real pre-rebase local copy against the P
   }
 });
 
-it('detached task worktree HEAD is checked for unpublished committed work', () => {
+it('detached task worktree HEAD is archived and reaped when its branch ref is absent', async () => {
   const root = mkdtempSync(join(tmpdir(), 'detached-terminal-cleanup-'));
   try {
     const { head, base } = initializeRealCleanupRepo(root);
@@ -656,15 +656,23 @@ it('detached task worktree HEAD is checked for unpublished committed work', () =
       pr: { number: '4000', state: 'MERGED', mergedAt: '2026-12-15T00:00:00Z', headRefOid: base, baseRefName: 'auto/integration' },
       workflowOutcome: 'merged',
     };
-    const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, root, 'auto/integration', {
-      ...defaultCleanupDeps,
+    const statePath = join(root, '.wavemill', 'workflow-state.json');
+    mkdirSync(dirname(statePath), { recursive: true });
+    writeFileSync(statePath, JSON.stringify(fixtureState(inputs)));
+    const [decision] = await cleanupTerminalInbox({ repoDir: root, stateFile: statePath, issue: inputs.issue, execute: true, deps: {
+      git: defaultCleanupDeps.git,
+      now: () => '2026-12-15T00:00:00Z',
       taskWorktreeStatus: () => 'registered',
       gh: () => JSON.stringify({ number: 4000, state: 'MERGED', mergedAt: '2026-12-15T00:00:00Z', headRefOid: base, headRefName: 'task/replay', baseRefName: 'auto/integration' }),
-    });
+      cleanup() {},
+    } });
     assert.equal(decision.git.localBranchExists, false);
     assert.equal(decision.git.localHeadSha, head);
     assert.equal(decision.git.published, false);
-    assert.equal(decision.status, 'would-archive-and-reap');
+    assert.equal(decision.status, 'executed', decision.refusalReason);
+    assert.ok(decision.archive?.bundlePath, 'the detached unique head is preserved in the residue bundle');
+    const archiveRef = `refs/archive/wavemill/HOK-4000-${head.slice(0, 8)}`;
+    assert.equal(execFileSync('git', ['-C', root, 'rev-parse', archiveRef], { encoding: 'utf8' }).trim(), head);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

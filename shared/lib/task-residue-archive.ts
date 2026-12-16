@@ -350,6 +350,22 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
     let resolvedBundleBase = '';
     let bundleRequired = false;
     let bundleFailure = '';
+    let bundleTarget = options.branch;
+    let uniqueHead = '';
+    try {
+      uniqueHead = git(['-C', options.worktree, 'rev-parse', '--verify', 'HEAD^{commit}'], options.worktree).trim();
+    } catch (error) {
+      result.failureReason = `archive_bundle_head_read_failed:${(error as Error).message}`;
+      return result;
+    }
+    try {
+      const branchHead = git(['-C', options.repoDir, 'rev-parse', '--verify', `${options.branch}^{commit}`], options.repoDir).trim();
+      if (branchHead !== uniqueHead) bundleTarget = uniqueHead;
+    } catch {
+      // A registered detached worktree can outlive its task branch ref. Its
+      // verified HEAD remains a valid bundle target in the shared object DB.
+      bundleTarget = uniqueHead;
+    }
     let range: string[] = [];
     for (const base of resolveBaseRefs(options)) {
       try {
@@ -375,7 +391,7 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
             }
           }
         }
-        range = [options.branch, ...excludes];
+        range = [bundleTarget, ...excludes];
         const commitCount = Number(git(['-C', options.repoDir, 'rev-list', '--count', ...range], options.repoDir).trim());
         bundleRequired = Number.isFinite(commitCount) && commitCount > 0;
       } catch (error) {
@@ -383,6 +399,18 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
         continue;
       }
       if (!bundleRequired) break;
+      archiveRef = `refs/archive/wavemill/${options.issue}-${uniqueHead.slice(0, 8)}`;
+      try {
+        git(['-C', options.repoDir, 'update-ref', archiveRef, uniqueHead], options.repoDir);
+      } catch (error) {
+        result.failureReason = `archive_ref_write_failed:${(error as Error).message}`;
+        return result;
+      }
+      result.archiveRef = archiveRef;
+      // `git bundle create` needs a named ref as its positive revision. The
+      // SHA was sufficient for counting the range, but Git omits it as an
+      // advertised bundle head, producing an empty bundle.
+      range[0] = archiveRef;
       try {
         git(['-C', options.repoDir, 'bundle', 'create', bundlePath, ...range], options.repoDir);
         bundleWritten = existsSync(bundlePath);
@@ -405,23 +433,6 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
     }
     if (bundleWritten) {
       result.bundlePath = bundlePath;
-    }
-    if (bundleRequired) {
-      let uniqueHead = '';
-      try {
-        uniqueHead = git(['-C', options.worktree, 'rev-parse', 'HEAD'], options.worktree).trim();
-      } catch (error) {
-        result.failureReason = `archive_ref_head_read_failed:${(error as Error).message}`;
-        return result;
-      }
-      archiveRef = `refs/archive/wavemill/${options.issue}-${uniqueHead.slice(0, 8)}`;
-      try {
-        git(['-C', options.repoDir, 'update-ref', archiveRef, uniqueHead], options.repoDir);
-      } catch (error) {
-        result.failureReason = `archive_ref_write_failed:${(error as Error).message}`;
-        return result;
-      }
-      result.archiveRef = archiveRef;
     }
   }
 
