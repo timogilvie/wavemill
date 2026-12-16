@@ -12,6 +12,7 @@ const patternsOf = (file: string, source: string) => checkGuardSource(SCOPE_FIND
 describe('scope-finding-category guard', () => {
   it('flags hardcoded categories and accepts imported shared values', () => {
     assert.deepEqual(patternsOf('shared/lib/example.ts', "category: 'review-scope'\n"), ['blocker-review-scope-category-literal']);
+    assert.deepEqual(patternsOf('shared/lib/example.sh', 'jq category: "review-scope"\n'), ['blocker-review-scope-category-literal']);
     assert.deepEqual(patternsOf('shared/lib/example.sh', 'jq category == "scope-violation"\n'), ['exact-scope-violation-literal']);
     assert.deepEqual(patternsOf('shared/lib/example.ts', 'category: REVIEW_SCOPE_VIOLATION_CATEGORY\n'), []);
   });

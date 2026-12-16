@@ -21,7 +21,7 @@ export const SCOPE_FINDING_CATEGORY_GUARD: GuardSpec = {
     },
     {
       name: 'blocker-review-scope-category-literal',
-      lang: 'ts',
+      lang: 'both',
       re: /category:\s*(['"])review-scope\1/,
       description: 'Use the shared scope blocker category; review-scope is reserved for unverifiable warnings.',
     },
