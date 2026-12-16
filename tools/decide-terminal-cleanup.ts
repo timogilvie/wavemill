@@ -77,6 +77,7 @@ export async function runDecideTerminalCleanupCommand(args: CliArgs): Promise<Cl
   }
   const decision = decideTerminalTask(state, issue, repoDir, baseBranch, {
     allowAbandon: role === 'aborted-arm',
+    archiveAndReap: role === 'aborted-arm',
   });
   const report: CleanupDecisionReport = { action: actionForDecision(decision), decision };
   const payload = JSON.stringify(report);
