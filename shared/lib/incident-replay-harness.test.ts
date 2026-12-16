@@ -254,6 +254,18 @@ async function main(): Promise<void> {
     runs += 1;
     try {
       const fixture = loadIncidentFixture(fixturePath);
+      const cleanupReplay = fixture.incident.metadata.terminalCleanupReplay;
+      if (typeof cleanupReplay !== 'string' || !cleanupReplay.trim()) {
+        throw new Error(`terminal cleanup fixture ${dir} is missing incident.metadata.terminalCleanupReplay`);
+      }
+      // The incident fixture selects a focused cleanup replay. This executes
+      // the fixture's shape through cleanupTerminalInbox with the production
+      // classifier, and asserts archive/reap behavior before the generic
+      // IncidentStore lifecycle replay below.
+      execFileSync('npx', [
+        'tsx', '--test', '--test-name-pattern', cleanupReplay,
+        'tests/terminal-inbox-cleanup.replay.test.ts',
+      ], { cwd: resolve(__dirname, '..', '..'), encoding: 'utf8', stdio: 'pipe' });
       if (fixture.journey) {
         const journeyPath = join(JOURNEYS_DIR, `${fixture.journey}.journey.sh`);
         if (!existsSync(journeyPath) || !registered.has(fixture.journey)) throw new Error(`unregistered journey ${fixture.journey}`);

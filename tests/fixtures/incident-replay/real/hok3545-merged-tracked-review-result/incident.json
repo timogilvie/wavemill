@@ -24,7 +24,8 @@
       "observedOn": "2026-12-11",
       "taskId": "HOK-3545",
       "kind": "terminal-cleanup",
-      "stage": "cleanup"
+      "stage": "cleanup",
+      "terminalCleanupReplay": "HOK-3545 real classifier and decision archive tracked mill evidence"
     }
   },
   "observations": [
