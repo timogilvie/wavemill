@@ -286,7 +286,7 @@ export const defaultCleanupDeps: CleanupDeps = {
         const status = execFileSync('git', ['-C', decision.worktree, 'status', '--porcelain', '--untracked-files=all'], { encoding: 'utf-8' });
         for (const line of status.split(/\r?\n/).filter(Boolean)) {
           const match = /^([ MADRCU?!]{2}) (.+)$/.exec(line);
-          if (!match || match[1] === '??' || match[1] === '!!' || !isMillOwnedEvidencePath(match[2])) continue;
+          if (!match || !isMillOwnedEvidencePath(match[2])) continue;
           const prefix = `features/${decision.slug}/`;
           const name = match[2].startsWith(prefix) ? match[2].slice(prefix.length) : '';
           const digest = createHash('sha256').update(readFileSync(join(decision.worktree, match[2]))).digest('hex');
