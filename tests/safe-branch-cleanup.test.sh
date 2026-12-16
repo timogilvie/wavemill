@@ -104,6 +104,8 @@ helper_file="$tmp/safe-cleanup-helper.sh"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "_wavemill_build_cleanup_evidence_json"
   printf '\n'
+  extract_function "$COMMON_SCRIPT" "terminal_inbox_cleanup_active"
+  printf '\n'
   extract_function "$COMMON_SCRIPT" "wavemill_classify_task_cleanup"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "safe_remove_task_worktree_and_branch"
@@ -161,6 +163,7 @@ run_helper() {
     [[ -n "$GATE" ]] && export WAVEMILL_PR_AWARE_CLEANUP="$GATE"
     completion_reason=""
     [[ "${TERMINAL_INBOX_CLEANUP:-0}" == "1" ]] && completion_reason="operator terminal inbox cleanup"
+    cleanup_decision_action="${CLEANUP_DECISION_ACTION:-}"
     log() { LOG_OUTPUT+="$*\n"; }
     log_warn() { WARN_OUTPUT+="$*\n"; }
     _with_timeout() { shift; "$@"; }
@@ -1340,7 +1343,7 @@ case_terminal_merged_unique_commit_archived_to_ref() {
       headRefOid: $headOid, headRefName: "task/fixture",
       baseRefName: "auto/integration", mergeCommit: {oid: $mergeSha}}' > "$fixture"
 
-  out="$(TERMINAL_INBOX_CLEANUP=1 run_helper "$repo" "$wt" "$branch" "auto/integration" "test" "HOK-3636" "4242" "$fixture")"
+  out="$(CLEANUP_DECISION_ACTION=archive-and-reap run_helper "$repo" "$wt" "$branch" "auto/integration" "test" "HOK-3636" "4242" "$fixture")"
   archive_ref="refs/archive/wavemill/HOK-3636-${local_head:0:8}"
   assert_contains "$out" "rc=0" "terminal merged unique archive-ref return"
   assert_contains "$out" "outcome=safe_terminal_pr_head" "terminal merged unique archive-ref outcome"

@@ -2294,7 +2294,7 @@ safe_remove_task_worktree_and_branch() {
       esac
     fi
 
-    if terminal_inbox_cleanup_active \
+    if { terminal_inbox_cleanup_active || [[ "${cleanup_decision_action:-}" == "archive-and-reap" ]]; } \
       && [[ "$pr_state_evidence" == "MERGED" \
       && "$classification" == "retain_unpublished" \
       && "$verification_reason" == "unique_local_patch" ]]; then
