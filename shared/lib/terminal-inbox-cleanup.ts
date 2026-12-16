@@ -904,6 +904,14 @@ export function decideTerminalTask(
   const otherOwner = resourcesAbsent ? otherRowOwningResources(state, issue, prNumber, worktree, branch) : '';
   if (otherOwner) { decision.refusalReason = `resources_owned_by:${otherOwner}`; return decision; }
   if (!prNumber && outcome === 'aborted') {
+    if (git.worktreeDirty === 'unknown') { decision.refusalReason = 'worktree_status_unreadable'; return decision; }
+    if (git.worktreeDirty === true) {
+      if (!options.archiveAndReap) { decision.refusalReason = 'dirty_worktree'; return decision; }
+      decision.status = 'would-archive-and-reap';
+      decision.intendedActions = ['archive-residue', 'archive-artifacts', 'release-pane', 'write-tombstone', 'remove-local-worktree', 'remove-local-branch', 'remove-active-task-row'];
+      decision.refusalReason = '';
+      return decision;
+    }
     return decidePrLessAbortedArm(decision, git, options.allowAbandon === true, options.archiveAndReap === true);
   }
   if (!prNumber) {
@@ -954,20 +962,24 @@ export function decideTerminalTask(
  */
 function decidePrLessAbortedArm(decision: TerminalInboxDecision, git: GitEvidence, allowAbandon: boolean, archiveAndReap: boolean): TerminalInboxDecision {
   const reapActions = ['archive-artifacts', 'release-pane', 'write-tombstone', 'remove-local-worktree', 'remove-local-branch', 'remove-active-task-row'];
-  const dirt = partitionTerminalDirtyStatus(git.dirtyStatus);
-  const uniqueWork = Boolean(git.localHeadSha) && git.published !== true && git.remoteContainsHead !== true;
-  const hasResidue = uniqueWork || dirt.foreign.length > 0 || dirt.ownedUntrackedEvidence.length > 0
-    || dirt.ownedTrackedEvidence.length > 0 || dirt.ownedUntrackedOutput.length > 0 || git.worktreeDirty === true;
-  if (uniqueWork && !allowAbandon && !archiveAndReap) {
+  if (!git.localBranchExists || git.commitsAhead === 0 || git.remoteContainsHead) {
+    decision.status = 'would-reap';
+    decision.intendedActions = reapActions;
+    return decision;
+  }
+  if (!allowAbandon) {
+    // HOK-3201: archive-and-reap is explicit authority to retire this
+    // PR-less aborted arm; ordinary cleanup keeps the historical gate.
+    if (archiveAndReap) {
+      decision.status = 'would-archive-and-reap';
+      decision.intendedActions = ['archive-residue', 'archive-unpublished-head', ...reapActions];
+      return decision;
+    }
     decision.refusalReason = 'aborted_pr_less_requires_abandon';
     return decision;
   }
-  decision.status = hasResidue ? 'would-archive-and-reap' : 'would-reap';
-  decision.intendedActions = [
-    ...(hasResidue ? ['archive-residue'] : []),
-    ...(uniqueWork ? ['archive-unpublished-head'] : []),
-    ...reapActions,
-  ];
+  decision.status = 'would-abandon-aborted';
+  decision.intendedActions = ['archive-unpublished-head', ...reapActions];
   return decision;
 }
 
