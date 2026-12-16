@@ -211,6 +211,7 @@ test('validateReviewScope blocks stale staged overwrites of integration-only fil
       && finding.category === REVIEW_SCOPE_VIOLATION_CATEGORY));
     assert.equal(isScopeGuardFinding({ category: REVIEW_SCOPE_VIOLATION_CATEGORY, severity: 'blocker' }), true);
     assert.equal(isScopeGuardFinding({ category: 'review-scope', severity: 'blocker' }), true);
+    assert.equal(isScopeGuardFinding({ category: 'review-scope', severity: 'error' }), true);
     assert.equal(isScopeGuardFinding({ category: 'review-scope', severity: 'warning' }), false);
     // The violation was caught in the index — no commit was created.
     assert.equal(git(repoDir, 'rev-parse HEAD'), headBefore);

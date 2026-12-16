@@ -103,7 +103,7 @@ export function isScopeGuardFinding(value: unknown): boolean {
     // Historical review tool iterations recorded guard refusals as
     // `review-scope`; keep those blockers owned by the guard. New refusals use
     // the canonical category above, while unverifiable warnings remain warnings.
-    || (finding?.category === 'review-scope' && finding.severity === 'blocker');
+    || (finding?.category === 'review-scope' && finding.severity !== 'warning');
 }
 
 export interface ReviewScopeGuardFinding {

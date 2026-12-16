@@ -7520,16 +7520,18 @@ task_spend_remaining_usd() {
 # verdict), then the guard's current .review-scope-stop.json marker (HOK-3457
 # fallback for a reviewer that died before writing its result).
 review_scope_stop_evidence() {
-  local feature_dir="$1" result_file="$2" findings current_head marker_json worktree_path scope_head
+  local feature_dir="$1" result_file="$2" findings current_head marker_json worktree_path scope_head scope_category
   worktree_path="${feature_dir%/features/*}"
   local scope_stop_file="$feature_dir/.review-scope-stop.json"
+  scope_category="$(wavemill_run_tsx_tool "$TOOLS_DIR/check-scope-finding-category.ts" --category 2>/dev/null || true)"
+  [[ -n "$scope_category" ]] || return 1
 
-  findings="$(jq -c '
+  findings="$(jq -c --arg scope_category "$scope_category" '
     (.artifacts // {}) as $raw
     | (if ($raw.type // "") == "review" then $raw else ($raw.review // {}) end) as $a
     | ($a.reviewHeadSha // "") as $head
     | (([$a.reviewIterations[]? | select(.source == "tool" and .headSha == $head)] | sort_by(.iteration) | last | .findings) // $a.findings // $raw.findings // []) as $findings
-    | [$findings[]? | select(type == "object" and .category == "scope-violation")]
+    | [$findings[]? | select(type == "object" and .category == $scope_category)]
     | unique
   ' "$result_file" 2>/dev/null || echo "[]")"
   if [[ -n "$findings" && "$findings" != "[]" ]]; then

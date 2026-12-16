@@ -134,6 +134,24 @@ describe('writeStageResult and readStageResult', () => {
     assert.deepEqual((stored?.artifacts as ReviewArtifacts).priorBlockers, priorBlockers);
   });
 
+  it('does not revalidate a stored resolution on an unrelated update', async () => {
+    const priorBlockers = [{ id: 'rb-stored', description: 'previous blocker' }];
+    await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', priorBlockers,
+    } as unknown as StageResult['artifacts'] }));
+    const path = getResultFilePath(testDir, 'review');
+    const stored = JSON.parse(await fs.readFile(path, 'utf8')) as StageResult;
+    (stored.artifacts as ReviewArtifacts).blockerResolutions = [{
+      obligationId: 'rb-stored', resolution: 'fixed', evidence: 'historical malformed resolution',
+    }] as never;
+    await fs.writeFile(path, JSON.stringify(stored));
+
+    await updateStageResult(testDir, 'review', { notes: 'monitor status update' });
+    const updated = await readStageResult(testDir, 'review');
+    assert.equal(updated?.notes, 'monitor status update');
+    assert.deepEqual((updated?.artifacts as ReviewArtifacts).priorBlockers, priorBlockers);
+  });
+
   it('round-trips native agent and model fields', async () => {
     const result = makeResult({
       agent: 'native',

@@ -86,7 +86,7 @@ journey_assert "after the restore the guard passed in the same review" \
 journey_assert "the monitor failed the review on the recorded finding" \
   grep -q "review refused on fixable findings (review-scope-finding" "$JOURNEY_TMP/logs/status.log"
 journey_assert "coding was relaunched through code-failure on the finding" \
-  grep -q "coding failed (review-scope-stop, code-failure)" "$JOURNEY_TMP/logs/status.log"
+  grep -q "coding failed (review-scope-finding, code-failure)" "$JOURNEY_TMP/logs/status.log"
 journey_assert "no review settled without a result" \
   bash -c '! grep -q "settled without a result" "$1"' _ "$JOURNEY_TMP/logs/status.log"
 journey_assert "the agent CLI got exactly two review launches (one per coding head)" \
@@ -99,6 +99,8 @@ journey_assert "the refused file never landed on integration" \
   bash -c '! git --git-dir "$1" cat-file -e "refs/heads/$2:docs/workflow-definitions.md" 2>/dev/null' \
     _ "$FAKE_GH_ORIGIN" "$JOURNEY_INTEGRATION_BRANCH"
 journey_assert "no operator attention needed" test "$JOURNEY_SAW_ATTENTION" = "0"
+journey_assert "zero operator touches beyond the required plan approval" \
+  test "$(journey_approval_count)" = "1"
 journey_assert_landed "$ISSUE"
 
 journey_finish

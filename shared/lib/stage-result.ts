@@ -400,12 +400,18 @@ export function reconcileReviewBlockers(
 }
 
 /** Reject malformed resolutions at the review-result write seam (HOK-3694). */
-function assertValidBlockerResolutions(result: StageResult): void {
+function assertValidBlockerResolutions(result: StageResult, submittedArtifacts?: unknown): void {
   if (result.stage !== 'review') return;
   const artifacts = result.artifacts as Partial<ReviewArtifacts> | undefined;
+  const submitted = objectRecord(submittedArtifacts);
+  if (!submitted || !Object.hasOwn(submitted, 'blockerResolutions')) return;
   const priorBlockers = Array.isArray(artifacts?.priorBlockers) ? artifacts.priorBlockers : [];
-  if (priorBlockers.length === 0) return;
-  const resolutions = Array.isArray(artifacts?.blockerResolutions) ? artifacts.blockerResolutions : [];
+  const rawResolutions = submitted.blockerResolutions;
+  if (!Array.isArray(rawResolutions)) {
+    throw new Error('Invalid stage result: blockerResolutions must be an array of { id, status: "fixed" | "disputed", evidence } entries');
+  }
+  const resolutions = rawResolutions;
+  if (resolutions.length === 0 && priorBlockers.length === 0) return;
   const reconciliation = reconcileReviewBlockers(priorBlockers, resolutions);
   if (reconciliation.unknown.length === 0 && reconciliation.invalid.length === 0) return;
   throw new Error(
@@ -1461,7 +1467,7 @@ export async function writeStageResult(
       };
     }
     next = carryForwardAttachedReviewBlockers(current, next);
-    assertValidBlockerResolutions(next);
+    assertValidBlockerResolutions(next, result.stage === 'review' ? result.artifacts : undefined);
     const validation = validateSeamArtifactValue('stage-result', next);
     if (!validation.ok) throw new Error(`Invalid stage result: ${formatSeamErrors(validation.errors)}`);
     return next;
@@ -1532,7 +1538,7 @@ export async function updateStageResult(
       merged.artifacts = { ...nextArtifacts, reviewIterations: mergeReviewIterationHistory(oldArtifacts, nextArtifacts) } as StageArtifacts;
     }
     const withBlockers = carryForwardAttachedReviewBlockers(existing, merged);
-    assertValidBlockerResolutions(withBlockers);
+    assertValidBlockerResolutions(withBlockers, patch.artifacts);
     return withBlockers;
   }, { createIfMissing: true, initial });
 }
