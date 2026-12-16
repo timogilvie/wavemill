@@ -14,9 +14,9 @@ BRANCH="task/$SLUG"
 journey_init terminal-cleanup-merged-owned-dirt
 
 # Create a PR head with the tracked evidence, then replay its identical change
-# onto integration with a different commit identity. The task worktree uses
-# this rebased local head, so it differs from the PR head while carrying no
-# unique work.
+# onto integration with a different commit identity. The task branch starts at
+# this rebased integration head and carries one unique local commit, so cleanup
+# must identify and archive that commit as well as the tracked evidence.
 mkdir -p "$REPO_DIR/features/$SLUG"
 printf '{"stage":"review","status":"completed","artifacts":{"type":"review","verdict":"ready"}}\n' > "$REPO_DIR/features/$SLUG/.review-result.json"
 git -C "$REPO_DIR" add -f "features/$SLUG/.review-result.json"
@@ -40,6 +40,11 @@ fakes_linear_add_issue "$ISSUE" "Exercise terminal cleanup evidence archive" Don
 
 WORKTREE="$WORKTREE_ROOT/$SLUG"
 git -C "$REPO_DIR" worktree add -q -b "$BRANCH" "$WORKTREE" "$BASE_SHA"
+printf 'local commit after the integration rebase\n' > "$WORKTREE/local-residue.txt"
+git -C "$WORKTREE" add local-residue.txt
+git -C "$WORKTREE" commit -q -m "local commit after integration rebase"
+LOCAL_HEAD="$(git -C "$WORKTREE" rev-parse HEAD)"
+[[ "$LOCAL_HEAD" != "$PR_HEAD" ]]
 printf '{"stage":"review","status":"completed","artifacts":{"type":"review","verdict":"ready","cleanupResidue":true}}\n' > "$WORKTREE/features/$SLUG/.review-result.json"
 fixture_workflow_state "$STATE_FILE" "$ISSUE" \
   slug="$SLUG" branch="$BRANCH" worktree="$WORKTREE" pr=1 status=merged phase=done \
@@ -52,8 +57,11 @@ journey_wait_until "$ISSUE" 10 "merged task reaped by the unattended inbox" row_
 
 archive_dir="$REPO_DIR/.wavemill/evals/artifacts/$ISSUE"
 archived_review="$(find "$archive_dir" -name '.review-result.json' -print -quit 2>/dev/null || true)"
+archived_bundle="$(find "$archive_dir" -name 'unpublished.bundle' -print -quit 2>/dev/null || true)"
 held_lines="$(sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null | grep "$ISSUE cleanup held" || true)"
 journey_assert "task evidence archived before release" test -n "$archived_review"
+journey_assert "rebased local unique commit included in residue bundle" test -n "$archived_bundle"
+journey_assert "residue bundle contains local branch head" git bundle list-heads "$archived_bundle" "$LOCAL_HEAD"
 journey_assert "tracked review evidence removed after capture" test ! -e "$WORKTREE/features/$SLUG/.review-result.json"
 journey_assert "no cleanup held episode was logged" test -z "$held_lines"
 journey_assert_no_unhandled_fake_calls
