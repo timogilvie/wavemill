@@ -38,6 +38,7 @@ function deps(overrides: Partial<CleanupDeps> & { prs?: Record<string, string>; 
     git: overrides.git ?? ((args) => {
       const key = args.join(' ');
       if (key.includes('status --porcelain')) return '';
+      if (key.startsWith('for-each-ref --format=%(refname) refs/heads/')) return key.slice('for-each-ref --format=%(refname) '.length) + '\n';
       if (key.startsWith('show-ref --verify')) return '';
       if (key.startsWith('rev-parse --verify task/')) return 'local-head\n';
       if (key.startsWith('rev-parse --verify refs/remotes/origin/task/')) return 'local-head\n';
@@ -124,6 +125,7 @@ test('inbox uses canonical orphan classification without checking parent reposit
     prs: { 101: mergedPr('101') },
     git: (args) => {
       if (args.includes('status')) statusCalled = true;
+      if (args[0] === 'for-each-ref') return 'refs/heads/task/demo';
       if (args[0] === 'show-ref') return '';
       if (args[0] === 'rev-parse') return 'local-head';
       if (args[0] === 'rev-list') return '1';
@@ -138,6 +140,19 @@ test('inbox uses canonical orphan classification without checking parent reposit
   }));
   assert.equal(decision.status, 'would-reap');
   assert.equal(statusCalled, false);
+});
+
+test('unreadable local ref inventory fails closed for absent worktree resources', () => {
+  const decision = decideTerminalTask(state({ worktree: '/tmp/missing-task' }), 'HOK-3005', process.cwd(), 'auto/integration', deps({
+    prs: { 101: mergedPr('101') },
+    git: (args) => {
+      if (args[0] === 'for-each-ref') throw new Error('git unavailable');
+      if (args.includes('status')) return '';
+      return '';
+    },
+  }));
+  assert.equal(decision.status, 'refused');
+  assert.equal(decision.refusalReason, 'worktree_status_unreadable');
 });
 
 test('canonical classifier verdict cannot override unique change identity', () => {
@@ -168,6 +183,7 @@ function prLessGit(options: { published?: boolean; dirty?: boolean } = {}): Clea
   return (args) => {
     const key = args.join(' ');
     if (key.includes('status --porcelain')) return options.dirty ? ' M src/file.ts\n' : '';
+    if (key.startsWith('for-each-ref --format=%(refname) refs/heads/')) return key.slice('for-each-ref --format=%(refname) '.length) + '\n';
     if (key.startsWith('show-ref --verify')) return '';
     if (key.startsWith('rev-parse --verify task/')) return 'local-head\n';
     if (key.startsWith('rev-parse --verify refs/remotes/origin/task/')) {
@@ -203,7 +219,10 @@ test('PR-less aborted arm whose head is published reaps without abandon (HOK-308
 test('PR-less aborted arm refuses when another task row owns its worktree', () => {
   const task = { pr: '', worktree: '/tmp/shared-aborted', status: 'aborted', phase: 'aborted', lifecycle: { workflowOutcome: 'aborted' } };
   const owner = { pr: '', worktree: '/tmp/shared-aborted', branch: 'task/other', status: 'active' };
-  const decision = decideTerminalTask(state(task, owner), 'HOK-3005', process.cwd(), 'auto/integration', deps({ git: prLessGit({ published: true }) }), false);
+  const decision = decideTerminalTask(state(task, owner), 'HOK-3005', process.cwd(), 'auto/integration', deps({ git: (args, cwd) => {
+    if (args[0] === 'for-each-ref') return '';
+    return prLessGit({ published: true })(args, cwd);
+  } }), false);
   assert.equal(decision.status, 'refused');
   assert.equal(decision.refusalReason, 'resources_owned_by:HOK-3005_c');
 });
@@ -334,6 +353,7 @@ function dirtyGit(): CleanupDeps['git'] {
   return (args) => {
     const key = args.join(' ');
     if (key.includes('status --porcelain')) return ' M src/file.ts\n?? scratch.txt\n';
+    if (key.startsWith('for-each-ref --format=%(refname) refs/heads/')) return key.slice('for-each-ref --format=%(refname) '.length) + '\n';
     if (key.startsWith('show-ref --verify')) return '';
     if (key.startsWith('rev-parse --verify task/')) return 'local-head\n';
     if (key.startsWith('rev-parse --verify refs/remotes/origin/task/')) return 'local-head\n';
@@ -606,6 +626,7 @@ test('closed loser with unpushed head auto-archives when sibling merged (HOK-320
   const closedUnpublishedGit: CleanupDeps['git'] = (args) => {
     const key = args.join(' ');
     if (key.includes('status --porcelain')) return '';
+    if (key.startsWith('for-each-ref --format=%(refname) refs/heads/')) return key.slice('for-each-ref --format=%(refname) '.length) + '\n';
     if (key.startsWith('show-ref --verify')) return '';
     if (key.startsWith('rev-parse --verify task/')) return 'local-head\n';
     if (key.startsWith('rev-parse --verify refs/remotes/origin/task/')) {

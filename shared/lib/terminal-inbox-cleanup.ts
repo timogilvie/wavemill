@@ -114,6 +114,7 @@ export interface GitEvidence {
   worktreeDirty: boolean | 'unknown';
   dirtyStatus: string;
   localBranchExists: boolean;
+  resourceStatusReadable?: boolean;
   localHeadSha: string;
   remoteHeadSha: string;
   remoteContainsHead: boolean;
@@ -536,7 +537,9 @@ function collectGitEvidence(repoDir: string, task: JsonRecord | undefined, branc
     }
   }
 
-  const localBranchExists = Boolean(branch && safeGit(deps, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], repoDir) !== undefined);
+  const localRefs = branch ? safeGit(deps, ['for-each-ref', '--format=%(refname)', `refs/heads/${branch}`], repoDir) : '';
+  const resourceStatusReadable = localRefs !== undefined;
+  const localBranchExists = Boolean(branch && localRefs?.split(/\r?\n/).includes(`refs/heads/${branch}`));
   // A detached task worktree can outlive its branch ref. Its HEAD still owns
   // committed work, so use that identity when the local branch is absent.
   const localHeadSha = localBranchExists
@@ -560,7 +563,7 @@ function collectGitEvidence(repoDir: string, task: JsonRecord | undefined, branc
   const ahead = branch ? safeGit(deps, ['rev-list', '--count', `origin/${baseBranch}..${branch}`], repoDir) : undefined;
   if (ahead !== undefined && /^\d+$/.test(ahead.trim())) commitsAhead = Number(ahead.trim());
 
-  return { worktreeExists, worktreeDirty, dirtyStatus, localBranchExists, localHeadSha, remoteHeadSha, remoteContainsHead, commitsAhead, published: 'unknown' };
+  return { worktreeExists, worktreeDirty, dirtyStatus, localBranchExists, resourceStatusReadable, localHeadSha, remoteHeadSha, remoteContainsHead, commitsAhead, published: 'unknown' };
 }
 
 export function buildTerminalTaskTombstone(
@@ -827,6 +830,7 @@ export function decideTerminalTask(
     return decision;
   }
   if (git.worktreeDirty === 'unknown') { decision.refusalReason = 'worktree_status_unreadable'; return decision; }
+  if (git.resourceStatusReadable === false) { decision.refusalReason = 'worktree_status_unreadable'; return decision; }
   if (git.localBranchExists && !git.localHeadSha) { decision.refusalReason = 'worktree_status_unreadable'; return decision; }
   // An aborted outcome does not make an unknown lookup for a known PR safe to
   // reap. A missing PR number is a separate, supported PR-less aborted path.
