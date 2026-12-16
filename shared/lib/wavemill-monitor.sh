@@ -12541,7 +12541,9 @@ review_launch_needed() {
   kind="$(jq -r 'if .reason == "progress-unavailable" then "unavailable" else .kind // "unavailable" end' <<<"$disposition" 2>/dev/null || true)"
   case "$kind" in
     in-flight) printf 'reviewer-in-flight\n'; return 1 ;;
-    settled|inactive|advanced) ;;
+    settled) ;;
+    inactive) ;;
+    advanced) ;;
     *) printf 'undetermined\n'; return 2 ;;
   esac
   # allow-stage-artifact-lookup: existence only; the CLI below reads the record
