@@ -1353,12 +1353,34 @@ case_terminal_merged_unique_commit_archived_to_ref() {
   assert_absent "$wt"
 }
 
+case_terminal_decision_authorizes_solo_closed_pr_reap() {
+  local repo branch wt head fixture out
+  repo="$(setup_repo terminal-solo-closed-pr-reap)"
+  branch="task/terminal-solo-closed-pr-reap"
+  wt="$tmp/terminal-solo-closed-pr-reap/wt"
+  add_task_worktree "$repo" "$branch" "$wt"
+  commit_in_worktree "$wt" "published.txt" "published solo task work"
+  git -C "$wt" push -u origin "$branch" >/dev/null 2>&1
+  head="$(git -C "$wt" rev-parse HEAD)"
+  fixture="$tmp/terminal-solo-closed-pr-reap/pr.json"
+  jq -cn --arg headOid "$head" '{number: 3636, state: "CLOSED", mergedAt: null,
+    headRefOid: $headOid, headRefName: "task/terminal-solo-closed-pr-reap",
+    baseRefName: "auto/integration"}' > "$fixture"
+
+  out="$(CLEANUP_DECISION_ACTION=reap run_helper "$repo" "$wt" "$branch" "auto/integration" "test" "HOK-3636" "3636" "$fixture" "1")"
+  assert_contains "$out" "rc=0" "terminal solo closed PR reap return"
+  assert_contains "$out" "outcome=safe_abandoned_closed_loser" "terminal solo closed PR outcome"
+  branch_exists "$repo" "$branch" && fail "terminal solo closed PR branch was retained"
+  assert_absent "$wt"
+}
+
 case_tend_rebased_delivered_pr_head_cherry
 case_tend_rebased_pr_head_cherry_only
 case_terminal_evidence_archived_then_discarded
 case_terminal_evidence_archive_failure_retains
 case_live_task_evidence_untouched
 case_terminal_merged_unique_commit_archived_to_ref
+case_terminal_decision_authorizes_solo_closed_pr_reap
 case_wavemill_audit_only_cleaned
 case_wavemill_audit_plus_user_file_retained
 case_hok3503_task_size_estimate_replay_reaped

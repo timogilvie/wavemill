@@ -2196,7 +2196,8 @@ safe_remove_task_worktree_and_branch() {
                 patch_cherry_status="unique_or_unverifiable"
               fi
             elif [[ "$pr_state_evidence" == "CLOSED" && -z "$pr_merged_at" ]]; then
-              if terminal_inbox_cleanup_active; then
+              if terminal_inbox_cleanup_active \
+                || [[ "${cleanup_decision_action:-}" == "reap" || "${cleanup_decision_action:-}" == "archive-and-reap" ]]; then
                 classification="safe_abandoned_closed_loser"
                 cleanup_authority="terminal release decision authorized the closed task after evidence archive"
               elif [[ "$abandon_issue" == "$issue" ]] \
