@@ -739,6 +739,9 @@ it('HOK-3480 change identity compares a real pre-rebase local copy against the P
     execFileSync('git', ['-C', root, 'checkout', '-q', 'auto/integration']);
     const base = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
     execFileSync('git', ['-C', root, 'update-ref', 'refs/remotes/origin/auto/integration', base]);
+    // This directory is the registered task worktree, so its HEAD must be the
+    // pre-rebase local copy rather than the integration checkout.
+    execFileSync('git', ['-C', root, 'checkout', '-q', 'task/hok-3480']);
     const inputs: FixtureInputs = {
       issue: 'HOK-3480', slug: 'hok-3480', branch: 'task/hok-3480', worktree: root,
       pr: { number: '1925', state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: prHead, baseRefName: 'auto/integration' },

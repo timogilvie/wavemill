@@ -324,6 +324,7 @@ async function main(): Promise<void> {
           passed += 1;
           console.log(`  PASS  hok3591-review-recovery-no-pr/incident.json — final=${result.cycle.finalLifecycle} recovery=${result.recovery.outcome}; live monitor journey converged`);
         }
+        runs += 1;
         execFileSync('bash', [JOURNEY_RUNNER, 'review-error-no-pr-recovery-success'], { encoding: 'utf8', stdio: 'pipe' });
         passed += 1;
         console.log('  PASS  hok3591-review-recovery-no-pr/success-journey — automatic no-PR recovery completed review');

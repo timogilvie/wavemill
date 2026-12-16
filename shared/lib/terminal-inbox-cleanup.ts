@@ -758,6 +758,7 @@ export function decideTerminalTask(
   const worktree = taskString(task, 'worktree');
   const prNumber = taskString(task, 'pr') || taskString(deliveryEvidence(task), 'prNumber');
   const outcome = settledOutcome(task) ?? 'active';
+  const recordedOutcome = workflowOutcome(task);
   const disposition = resourceDisposition(task);
   const hold = retentionHold(task);
   // HOK-3201: a `keep` hold short-circuits every remote fetch so the dashboard
@@ -874,11 +875,13 @@ export function decideTerminalTask(
     return decision;
   }
   const prLessOutcome = workflowOutcome(task);
-  const prLessLegacyTerminal = !prNumber && (prLessOutcome === 'aborted' || prLessOutcome === 'error');
+  const prLessLegacyTerminal = !prNumber && prLessOutcome === 'aborted';
   const legacyClosedOutcome = settledOutcome(task) === null && pr.state === 'CLOSED' && prLessOutcome === 'closed';
   if ((!prLessLegacyTerminal && settledOutcome(task) === null && !legacyClosedOutcome)
     || (!prLessLegacyTerminal && outcome === 'active' && !legacyClosedOutcome) || pr.state === 'OPEN') {
-    decision.status = outcome === 'active' ? 'not-terminal' : 'refused';
+    decision.status = !prNumber && recordedOutcome === 'error'
+      ? 'refused'
+      : outcome === 'active' ? 'not-terminal' : 'refused';
     decision.refusalReason = pr.state === 'OPEN' ? 'pr_open' : 'workflow_active';
     return decision;
   }

@@ -325,7 +325,7 @@ test('PR-less aborted arm preserves the integration dirty-worktree gate', () => 
   }
 });
 
-test('PR-less error with pending remediation evidence is refused (HOK-3630)', () => {
+test('unsettled PR-less error is refused before checking remediation evidence (HOK-3630)', () => {
   const root = mkdtempSync(join(tmpdir(), 'cleanup-remediation-pending-'));
   try {
     const featureDir = join(root, 'features', 'demo');
@@ -338,7 +338,7 @@ test('PR-less error with pending remediation evidence is refused (HOK-3630)', ()
     };
     const decision = decideTerminalTask(state(task), 'HOK-3005', process.cwd(), 'auto/integration', deps({ git: prLessGit({ published: true }) }));
     assert.equal(decision.status, 'refused');
-    assert.equal(decision.refusalReason, 'remediation_pending_review');
+    assert.equal(decision.refusalReason, 'workflow_active');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
