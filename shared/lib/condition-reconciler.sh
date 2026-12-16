@@ -34,6 +34,10 @@ set -euo pipefail
 
 WAVEMILL_CONDITION_RECONCILER_LOADED=1
 
+# The reconciler can be sourced directly by monitor paths and tests, so load
+# the shared task identity helpers here rather than relying on caller order.
+source "$(dirname "${BASH_SOURCE[0]}")/task-identity.sh"
+
 # _condition_iso_to_epoch <iso-utc>
 # Epoch seconds for an ISO-8601 UTC timestamp (fractional seconds allowed), or
 # empty when it cannot be parsed. BSD date (macOS, the mill host) needs -u, or
@@ -296,7 +300,7 @@ condition_reconcile_task() {
               "$STATE_FILE" 2>/dev/null || echo "")
             if [[ -n "$pair_id" ]]; then
               sibling_task_key="$pair_id"
-              [[ "$pair_role" != "primary" ]] || sibling_task_key="${pair_id}_c"
+              [[ "$pair_role" != "primary" ]] || sibling_task_key="$(task_identity_challenger_id "$pair_id")"
               current_pair_pr=$(jq -r --arg pair "$sibling_task_key" '.tasks[$pair].pr // empty | tostring' "$STATE_FILE" 2>/dev/null || echo "")
               if [[ -n "$current_pair_pr" ]]; then
                 echo "remote: sibling PR appeared"
@@ -310,7 +314,7 @@ condition_reconcile_task() {
           pair_role=$(jq -r '.detail.decision.challengeRole // empty' "$marker_path" 2>/dev/null || echo "")
           if [[ -n "$pair_id" ]]; then
             sibling_task_key="$pair_id"
-            [[ "$pair_role" != "primary" ]] || sibling_task_key="${pair_id}_c"
+            [[ "$pair_role" != "primary" ]] || sibling_task_key="$(task_identity_challenger_id "$pair_id")"
           else
             sibling_task_key=""
           fi
