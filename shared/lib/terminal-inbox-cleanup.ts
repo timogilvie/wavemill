@@ -950,10 +950,10 @@ export function decideTerminalTask(
   const terminalOutcome = pr.state === 'MERGED' || settled === 'aborted'
     || (pr.state === 'CLOSED' && (settled === 'aborted' || settled === 'closed' || legacyClosedOutcome));
   if (!terminalOutcome) { decision.refusalReason = 'pr_state_unverifiable'; return decision; }
-  // A closed challenge-pair arm keeps the auto/integration losing-arm
-  // contract (HOK-3680 owns changes): merged sibling, a recoverably published
-  // head, and explicit abandon authority. Only a solo closed task is decided
-  // from its own outcome below.
+  // A closed challenge-pair arm is the losing arm: it is released only once
+  // its sibling merged and its own head is recoverably published, so no
+  // unique work is lost (HOK-3680 owns changes). Only a solo closed task is
+  // decided from its own outcome alone below.
   const closedPairArm = (pairEvidence !== 'none' || challengeRole !== '') && pr.state === 'CLOSED';
   if (closedPairArm && (!challengeRole || !challengePairId || !sibPr || sibEvidence.state !== 'MERGED')) {
     decision.refusalReason = 'closed_loser_sibling_not_merged';
@@ -965,10 +965,6 @@ export function decideTerminalTask(
   }
   if (closedPairArm && !git.remoteContainsHead && (!pr.headRefOid || pr.headRefOid !== git.localHeadSha)) {
     decision.refusalReason = 'closed_loser_head_unpublished';
-    return decision;
-  }
-  if (closedPairArm && options.allowAbandon !== true) {
-    decision.refusalReason = 'closed_loser_requires_abandon';
     return decision;
   }
   const dirt = partitionTerminalDirtyStatus(git.dirtyStatus);
@@ -986,7 +982,7 @@ export function decideTerminalTask(
     ...(git.worktreeExists ? ['remove-local-worktree'] : []),
     ...(git.localBranchExists ? ['remove-local-branch'] : []), 'remove-active-task-row',
   ];
-  decision.recommendedCommand = `wavemill cleanup ${issue}${closedPairArm ? ' --abandon' : ''} --execute`;
+  decision.recommendedCommand = `wavemill cleanup ${issue} --execute`;
   return decision;
 }
 

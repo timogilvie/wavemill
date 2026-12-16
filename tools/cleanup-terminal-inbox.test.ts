@@ -282,12 +282,12 @@ test('canonical classifier verdict cannot override unique change identity', () =
   }
 });
 
-test('closed pair member requires explicit abandon after its sibling merged', () => {
+test('closed pair member with a published head reaps after its sibling merged', () => {
   const sibling = { slug: 'winner', branch: 'task/winner', worktree: '/tmp/winner', pr: '102', status: 'merged' };
   const task = { status: 'closed', phase: 'closed', challenge: true, challengeRole: 'primary', challengePairId: 'HOK-3005', lifecycle: { workflowOutcome: 'closed', resourceDisposition: 'retained' } };
   const withoutAbandon = decideTerminalTask(state(task, sibling), 'HOK-3005', process.cwd(), 'auto/integration', deps({ prs: { 101: closedPr('101'), 102: mergedPr('102') } }), false);
-  assert.equal(withoutAbandon.status, 'refused');
-  assert.equal(withoutAbandon.refusalReason, 'closed_loser_requires_abandon');
+  assert.equal(withoutAbandon.status, 'would-reap');
+  assert.equal(withoutAbandon.refusalReason, '');
 
   const withAbandon = decideTerminalTask(state(task, sibling), 'HOK-3005', process.cwd(), 'auto/integration', deps({ prs: { 101: closedPr('101'), 102: mergedPr('102') } }), true);
   assert.equal(withAbandon.status, 'would-reap');
@@ -880,9 +880,9 @@ test('closed loser with unpushed head auto-archives when sibling merged (HOK-320
     lifecycle: { workflowOutcome: 'closed', resourceDisposition: 'retained' },
   };
   // Closed loser PR, local head NOT published (remote branch missing),
-  // sibling PR MERGED. The losing arm keeps the auto/integration contract:
-  // its unpublished head is never released, with or without abandon and
-  // archive authority, and the dirty-tree path cannot bypass it.
+  // sibling PR MERGED. The losing arm's unpublished head is never released,
+  // with or without abandon and archive authority, and the dirty-tree path
+  // cannot bypass it.
   const repo = uniqueWorkRepo();
   const closedUnpublishedGit: CleanupDeps['git'] = (args) => {
     const key = args.join(' ');
@@ -1173,7 +1173,7 @@ test('HOK-3209: closed challenger with null pair fields, merged primary in state
   assert.equal(decision.siblingPrState, 'MERGED');
 });
 
-test('HOK-3209: without --abandon, inferred-sibling closed challenger still requires abandon', () => {
+test('HOK-3209: inferred-sibling closed challenger reaps without an abandon gate', () => {
   const workflow = hok3209State({
     challenger: {},
     primaryInTasks: {
@@ -1192,8 +1192,8 @@ test('HOK-3209: without --abandon, inferred-sibling closed challenger still requ
     deps({ prs: { 1598: closedPr('1598'), 1602: mergedPr('1602') } }),
     false,
   );
-  assert.equal(decision.status, 'refused');
-  assert.equal(decision.refusalReason, 'closed_loser_requires_abandon');
+  assert.equal(decision.status, 'would-reap');
+  assert.equal(decision.refusalReason, '');
   assert.equal(decision.pairEvidence, 'inferred-from-task-id');
 });
 

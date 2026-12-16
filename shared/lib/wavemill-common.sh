@@ -2211,8 +2211,9 @@ safe_remove_task_worktree_and_branch() {
               fi
             elif [[ "$pr_state_evidence" == "CLOSED" && -z "$pr_merged_at" ]]; then
               # A solo closed task is released by the terminal decision. A
-              # challenge-pair arm keeps the auto/integration contract: abandon
-              # authority and a recoverably published head (HOK-3680).
+              # challenge-pair arm (the decision has verified its merged
+              # sibling) is released by that decision or by operator abandon
+              # only while its head is recoverably published (HOK-3680).
               local closed_decision_authorized="false"
               if terminal_inbox_cleanup_active \
                 || [[ "${cleanup_decision_action:-}" == "reap" || "${cleanup_decision_action:-}" == "archive-and-reap" ]]; then
@@ -2221,14 +2222,17 @@ safe_remove_task_worktree_and_branch() {
               if [[ "$closed_decision_authorized" == "true" ]] && cleanup_task_is_solo "$issue"; then
                 classification="safe_abandoned_closed_loser"
                 cleanup_authority="terminal release decision authorized the closed task after evidence archive"
-              elif [[ "$abandon_issue" == "$issue" \
-                  || ( "$closed_decision_authorized" == "true" && "${cleanup_decision_role:-}" == "aborted-arm" ) ]] \
+              elif [[ "$abandon_issue" == "$issue" || "$closed_decision_authorized" == "true" ]] \
                 && [[ "$remote_contains_head" == "true" || "$pr_head_oid" == "$local_head_sha" ]]; then
                 classification="safe_abandoned_closed_loser"
-                cleanup_authority="operator abandoned closed PR #${pr}; head is recoverably published"
+                if [[ "$abandon_issue" == "$issue" ]]; then
+                  cleanup_authority="operator abandoned closed PR #${pr}; head is recoverably published"
+                else
+                  cleanup_authority="terminal release decision retired closed pair arm PR #${pr}; head is recoverably published"
+                fi
               else
                 classification="retain_closed_unmerged"
-                if [[ "$abandon_issue" != "$issue" ]]; then
+                if [[ "$abandon_issue" != "$issue" && "$closed_decision_authorized" != "true" ]]; then
                   verification_reason="closed_loser_requires_abandon"
                 elif [[ "$remote_contains_head" != "true" && "$pr_head_oid" != "$local_head_sha" ]]; then
                   verification_reason="closed_loser_head_unpublished"

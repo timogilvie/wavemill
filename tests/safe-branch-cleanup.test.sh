@@ -1386,7 +1386,7 @@ case_terminal_decision_authorizes_solo_closed_pr_reap() {
   assert_absent "$wt"
 }
 
-case_terminal_decision_keeps_closed_pair_arm_abandon_contract() {
+case_terminal_decision_retires_published_closed_pair_arm() {
   local repo branch wt head fixture out
   repo="$(setup_repo terminal-closed-pair-arm)"
   branch="task/terminal-closed-pair-arm"
@@ -1400,19 +1400,26 @@ case_terminal_decision_keeps_closed_pair_arm_abandon_contract() {
     headRefOid: $headOid, headRefName: "task/terminal-closed-pair-arm",
     baseRefName: "auto/integration"}' > "$fixture"
 
-  # A release decision alone never removes a closed challenge arm: it keeps the
-  # explicit abandon authority it had on auto/integration.
-  out="$(CLEANUP_DECISION_ACTION=reap run_helper "$repo" "$wt" "$branch" "auto/integration" "test" "HOK-3636_c" "3637" "$fixture" "1")"
-  assert_contains "$out" "outcome=retain_closed_unmerged" "closed pair arm without abandon is retained"
-  branch_exists "$repo" "$branch" || fail "closed pair arm branch was removed without abandon"
+  # Without a release decision or abandon, a closed challenge arm is retained.
+  out="$(run_helper "$repo" "$wt" "$branch" "auto/integration" "test" "HOK-3636_c" "3637" "$fixture" "1")"
+  assert_contains "$out" "outcome=retain_closed_unmerged" "closed pair arm without a release decision is retained"
+  branch_exists "$repo" "$branch" || fail "closed pair arm branch was removed without a release decision"
 
   # An unpublished head on top of the closed PR is never released, even with
   # an archive-and-reap decision and abandon authority.
+  local published_head="$head"
   commit_in_worktree "$wt" "unpublished.txt" "unpublished losing arm work"
   out="$(WAVEMILL_CLEANUP_ABANDON_ISSUE=HOK-3636_c CLEANUP_DECISION_ACTION=archive-and-reap run_helper "$repo" "$wt" "$branch" "auto/integration" "test" "HOK-3636_c" "3637" "$fixture" "1")"
   assert_contains "$out" "outcome=retain_closed_unmerged" "closed pair arm with unpublished head is retained"
   branch_exists "$repo" "$branch" || fail "closed pair arm unpublished head was removed"
   [[ -d "$wt" ]] || fail "closed pair arm worktree was removed"
+
+  # With its head recoverably published, the release decision (which verified
+  # the merged sibling) retires the losing arm unattended.
+  git -C "$wt" reset -q --hard "$published_head"
+  out="$(CLEANUP_DECISION_ACTION=reap run_helper "$repo" "$wt" "$branch" "auto/integration" "test" "HOK-3636_c" "3637" "$fixture" "1")"
+  assert_contains "$out" "outcome=safe_abandoned_closed_loser" "published closed pair arm is retired by the release decision"
+  assert_absent "$wt"
 }
 
 case_tend_rebased_delivered_pr_head_cherry
@@ -1423,7 +1430,7 @@ case_live_task_evidence_untouched
 case_terminal_merged_unique_commit_archived_to_ref monitor
 case_terminal_merged_unique_commit_archived_to_ref inbox
 case_terminal_decision_authorizes_solo_closed_pr_reap
-case_terminal_decision_keeps_closed_pair_arm_abandon_contract
+case_terminal_decision_retires_published_closed_pair_arm
 case_wavemill_audit_only_cleaned
 case_wavemill_audit_plus_user_file_retained
 case_hok3503_task_size_estimate_replay_reaped
