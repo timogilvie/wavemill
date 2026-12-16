@@ -65,7 +65,7 @@ beforeEach(() => {
   clearConfigCache();
 });
 
-describe('hokusai-queue-drain', { concurrency: false }, () => {
+describe('hokusai-queue-drain', () => {
   it('does not fetch when consent/config gate is disabled', async () => {
     const { repoDir, configDir } = makeRepo({ enabled: false });
     let called = false;
@@ -280,8 +280,6 @@ describe('hokusai-queue-drain', { concurrency: false }, () => {
 
   it('migrates a legacy local endpoint overlay before posting', async () => {
     const { repoDir, configDir } = makeRepo({ batchSize: 1 });
-    const previousRepoDir = process.env.REPO_DIR;
-    process.env.REPO_DIR = repoDir;
     writeFileSync(join(repoDir, '.wavemill-config.local.json'), `${JSON.stringify({
       hokusai: {
         contributions: {
@@ -312,8 +310,6 @@ describe('hokusai-queue-drain', { concurrency: false }, () => {
       assert.equal(result.status, 'uploaded');
     } finally {
       console.warn = originalWarn;
-      if (previousRepoDir === undefined) delete process.env.REPO_DIR;
-      else process.env.REPO_DIR = previousRepoDir;
     }
 
     assert.equal(postedEndpoint, HOKUSAI_CONTRIBUTION_ENDPOINT);

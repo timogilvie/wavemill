@@ -1701,7 +1701,7 @@ function resolveRepoDir(repoDir?: string): string {
 }
 
 /** Resolve the checkout that owns the gitignored local overlay (HOK-3631). */
-export function resolveLocalConfigDir(absRepoDir: string): string {
+function resolveLocalConfigDir(absRepoDir: string): string {
   const milledRepoDir = process.env.WAVEMILL_MILLED_REPO_DIR || process.env.REPO_DIR;
   return milledRepoDir ? resolve(milledRepoDir) : absRepoDir;
 }
