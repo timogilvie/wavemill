@@ -15,11 +15,11 @@
   },
   "incident": {
     "category": "stale_orphaned_state",
-    "rootCauseClass": "arm_parked_awaiting_operator_commit",
+    "rootCauseClass": "cleanup_dirty_worktree",
     "severity": "high",
     "confidence": "high",
     "summary": "A merged task retained a tracked .review-result.json after cleanup refused the mill-owned dirt.",
-    "operatorAction": "Settle the stage exit: archive the uncommitted repair attempt, restore the worktree to the published head, and surface the agent's last message to the next repair agent or the operator.",
+    "operatorAction": "The only dirt is the mill's own tracked features/<slug>/.review-result.json and the PR is merged. Archive that review result into the task evidence archive, restore it to the merged head, then let cleanup reap the worktree and branch; do not commit or discard it by hand.",
     "metadata": {
       "observedOn": "2026-12-11",
       "taskId": "HOK-3545",
@@ -35,16 +35,9 @@
         {
           "type": "workflow_state",
           "source": "sanitized monitor timeline",
-          "timestamp": "2026-12-04T23:47:54.000Z",
-          "redactedData": "A merged task retained a tracked .review-result.json after cleanup refused the mill-owned dirt.",
-          "key": "hok3545_merged_tracked_review_result:retained:HOK-FIXTURE-3545"
-        },
-        {
-          "type": "workflow_state",
-          "source": "sanitized monitor timeline",
-          "timestamp": "2026-12-04T23:54:14.000Z",
-          "redactedData": "mill-side base merge failed (error:dirty-worktree) three times with the worktree unchanged; stage-failure-ready exhausted as native-unclassified and escalated to needs-user",
-          "key": "hok3600:merge-retries-exhausted:HOK-FIXTURE-3600"
+          "timestamp": "2026-12-11T14:00:00.000Z",
+          "redactedData": "Cleanup of the merged task refused with uncommitted_changes (retain_dirty); the only dirt was the mill-owned tracked .review-result.json, and the recommended --archive-and-reap --execute was refused the same way.",
+          "key": "cleanup:HOK-FIXTURE-3545:dirty-worktree:auto/integration"
         }
       ]
     }
@@ -58,7 +51,7 @@
   "journey": "terminal-cleanup-merged-owned-dirt",
   "expected": {
     "category": "stale_orphaned_state",
-    "rootCauseClass": "arm_parked_awaiting_operator_commit",
+    "rootCauseClass": "cleanup_dirty_worktree",
     "occurrenceCount": 1,
     "lifecycleWhilePresent": "observed",
     "finalLifecycle": "resolved",
@@ -67,7 +60,7 @@
   },
   "source": {
     "category": "stale_orphaned_state",
-    "rootCauseClass": "arm_parked_awaiting_operator_commit",
+    "rootCauseClass": "cleanup_dirty_worktree",
     "severity": "high",
     "confidence": "high",
     "recordedLifecycle": "resolved",

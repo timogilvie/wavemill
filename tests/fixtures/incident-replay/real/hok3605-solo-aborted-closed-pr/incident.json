@@ -15,11 +15,11 @@
   },
   "incident": {
     "category": "stale_orphaned_state",
-    "rootCauseClass": "arm_parked_awaiting_operator_commit",
+    "rootCauseClass": "cleanup_retained_by_policy",
     "severity": "high",
     "confidence": "high",
     "summary": "A solo aborted task with a closed, published PR stayed retained because it had no merged challenge sibling.",
-    "operatorAction": "Settle the stage exit: archive the uncommitted repair attempt, restore the worktree to the published head, and surface the agent's last message to the next repair agent or the operator.",
+    "operatorAction": "The solo task settled aborted, its PR closed unmerged, and its head is published on origin with a clean tree. Nothing is at risk; reap it from its own settled outcome. Do not wait for a challenge sibling, because a solo task has none.",
     "metadata": {
       "observedOn": "2026-12-11",
       "taskId": "HOK-3605",
@@ -35,16 +35,9 @@
         {
           "type": "workflow_state",
           "source": "sanitized monitor timeline",
-          "timestamp": "2026-12-04T23:47:54.000Z",
-          "redactedData": "A solo aborted task with a closed, published PR stayed retained because it had no merged challenge sibling.",
-          "key": "hok3605_solo_aborted_closed_pr:retained:HOK-FIXTURE-3605"
-        },
-        {
-          "type": "workflow_state",
-          "source": "sanitized monitor timeline",
-          "timestamp": "2026-12-04T23:54:14.000Z",
-          "redactedData": "mill-side base merge failed (error:dirty-worktree) three times with the worktree unchanged; stage-failure-ready exhausted as native-unclassified and escalated to needs-user",
-          "key": "hok3600:merge-retries-exhausted:HOK-FIXTURE-3600"
+          "timestamp": "2026-12-11T14:00:00.000Z",
+          "redactedData": "Cleanup of the solo aborted task refused with closed_loser_sibling_not_merged after its PR closed unmerged; local and origin heads matched and the tree was clean, and --abandon was refused the same way.",
+          "key": "cleanup:HOK-FIXTURE-3605:retained-by-policy:auto/integration"
         }
       ]
     }
@@ -59,7 +52,7 @@
   "journeyNullReason": "The terminal cleanup decision is replayed by the test named in incident.metadata.terminalCleanupReplay; this fixture separately runs through IncidentStore to verify the recorded lifecycle converges.",
   "expected": {
     "category": "stale_orphaned_state",
-    "rootCauseClass": "arm_parked_awaiting_operator_commit",
+    "rootCauseClass": "cleanup_retained_by_policy",
     "occurrenceCount": 1,
     "lifecycleWhilePresent": "observed",
     "finalLifecycle": "resolved",
@@ -68,7 +61,7 @@
   },
   "source": {
     "category": "stale_orphaned_state",
-    "rootCauseClass": "arm_parked_awaiting_operator_commit",
+    "rootCauseClass": "cleanup_retained_by_policy",
     "severity": "high",
     "confidence": "high",
     "recordedLifecycle": "resolved",
