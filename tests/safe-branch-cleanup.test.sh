@@ -35,6 +35,7 @@ trap 'rm -rf "$tmp"' EXIT
 helper_file="$tmp/safe-cleanup-helper.sh"
 {
   cat "$(dirname "$COMMON_SCRIPT")/mill-owned-paths.sh"
+  printf 'source %q\n' "$(dirname "$COMMON_SCRIPT")/task-identity.sh"
   printf '%s\n' 'WAVEMILL_GIT_REMOTE_TIMEOUT_DEFAULT=15'
   printf '%s\n' 'WAVEMILL_GIT_REMOTE_TIMEOUT_MIN=1'
   printf '%s\n' 'WAVEMILL_GIT_REMOTE_TIMEOUT_MAX=600'
@@ -105,6 +106,8 @@ helper_file="$tmp/safe-cleanup-helper.sh"
   extract_function "$COMMON_SCRIPT" "_wavemill_build_cleanup_evidence_json"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "terminal_inbox_cleanup_active"
+  printf '\n'
+  extract_function "$COMMON_SCRIPT" "cleanup_task_is_solo"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "wavemill_classify_task_cleanup"
   printf '\n'
@@ -1383,6 +1386,35 @@ case_terminal_decision_authorizes_solo_closed_pr_reap() {
   assert_absent "$wt"
 }
 
+case_terminal_decision_keeps_closed_pair_arm_abandon_contract() {
+  local repo branch wt head fixture out
+  repo="$(setup_repo terminal-closed-pair-arm)"
+  branch="task/terminal-closed-pair-arm"
+  wt="$tmp/terminal-closed-pair-arm/wt"
+  add_task_worktree "$repo" "$branch" "$wt"
+  commit_in_worktree "$wt" "published.txt" "published losing arm work"
+  git -C "$wt" push -u origin "$branch" >/dev/null 2>&1
+  head="$(git -C "$wt" rev-parse HEAD)"
+  fixture="$tmp/terminal-closed-pair-arm/pr.json"
+  jq -cn --arg headOid "$head" '{number: 3637, state: "CLOSED", mergedAt: null,
+    headRefOid: $headOid, headRefName: "task/terminal-closed-pair-arm",
+    baseRefName: "auto/integration"}' > "$fixture"
+
+  # A release decision alone never removes a closed challenge arm: it keeps the
+  # explicit abandon authority it had on auto/integration.
+  out="$(CLEANUP_DECISION_ACTION=reap run_helper "$repo" "$wt" "$branch" "auto/integration" "test" "HOK-3636_c" "3637" "$fixture" "1")"
+  assert_contains "$out" "outcome=retain_closed_unmerged" "closed pair arm without abandon is retained"
+  branch_exists "$repo" "$branch" || fail "closed pair arm branch was removed without abandon"
+
+  # An unpublished head on top of the closed PR is never released, even with
+  # an archive-and-reap decision and abandon authority.
+  commit_in_worktree "$wt" "unpublished.txt" "unpublished losing arm work"
+  out="$(WAVEMILL_CLEANUP_ABANDON_ISSUE=HOK-3636_c CLEANUP_DECISION_ACTION=archive-and-reap run_helper "$repo" "$wt" "$branch" "auto/integration" "test" "HOK-3636_c" "3637" "$fixture" "1")"
+  assert_contains "$out" "outcome=retain_closed_unmerged" "closed pair arm with unpublished head is retained"
+  branch_exists "$repo" "$branch" || fail "closed pair arm unpublished head was removed"
+  [[ -d "$wt" ]] || fail "closed pair arm worktree was removed"
+}
+
 case_tend_rebased_delivered_pr_head_cherry
 case_tend_rebased_pr_head_cherry_only
 case_terminal_evidence_archived_then_discarded
@@ -1391,6 +1423,7 @@ case_live_task_evidence_untouched
 case_terminal_merged_unique_commit_archived_to_ref monitor
 case_terminal_merged_unique_commit_archived_to_ref inbox
 case_terminal_decision_authorizes_solo_closed_pr_reap
+case_terminal_decision_keeps_closed_pair_arm_abandon_contract
 case_wavemill_audit_only_cleaned
 case_wavemill_audit_plus_user_file_retained
 case_hok3503_task_size_estimate_replay_reaped

@@ -1269,6 +1269,20 @@ terminal_inbox_cleanup_active() {
   [[ "${completion_reason:-}" == "operator terminal inbox cleanup" ]]
 }
 
+# A solo task: neither a challenger task id nor recorded pair metadata. Only
+# a solo closed task is released by the terminal decision alone; a closed
+# challenge-pair arm keeps the losing-arm abandon contract. Fails closed (not
+# solo) when the identity helper is unavailable.
+cleanup_task_is_solo() {
+  local issue="$1"
+  [[ -n "$issue" ]] && declare -F task_identity_is_challenger >/dev/null 2>&1 || return 1
+  task_identity_is_challenger "$issue" && return 1
+  [[ -n "${STATE_FILE:-}" && -f "$STATE_FILE" ]] || return 0
+  jq -e --arg issue "$issue" '.tasks[$issue] // {} | ((.challenge == true)
+    or ((.challengeRole // .lifecycle.challengeRole // .lifecycle.launchContract.challengeRole // "") != "")
+    or ((.challengePairId // "") != "")) | not' "$STATE_FILE" >/dev/null 2>&1
+}
+
 cleanup_episode_should_attempt() {
   local issue="$1" slug="$2" reason="${3:-}" pr="${4:-}" candidate_json stored_json disposition fingerprint stored_fingerprint next_retry_at next_retry_epoch now_epoch wt_dir
   terminal_inbox_cleanup_active && { printf 'attempt\n'; return 0; }
@@ -2196,11 +2210,19 @@ safe_remove_task_worktree_and_branch() {
                 patch_cherry_status="unique_or_unverifiable"
               fi
             elif [[ "$pr_state_evidence" == "CLOSED" && -z "$pr_merged_at" ]]; then
+              # A solo closed task is released by the terminal decision. A
+              # challenge-pair arm keeps the auto/integration contract: abandon
+              # authority and a recoverably published head (HOK-3680).
+              local closed_decision_authorized="false"
               if terminal_inbox_cleanup_active \
                 || [[ "${cleanup_decision_action:-}" == "reap" || "${cleanup_decision_action:-}" == "archive-and-reap" ]]; then
+                closed_decision_authorized="true"
+              fi
+              if [[ "$closed_decision_authorized" == "true" ]] && cleanup_task_is_solo "$issue"; then
                 classification="safe_abandoned_closed_loser"
                 cleanup_authority="terminal release decision authorized the closed task after evidence archive"
-              elif [[ "$abandon_issue" == "$issue" ]] \
+              elif [[ "$abandon_issue" == "$issue" \
+                  || ( "$closed_decision_authorized" == "true" && "${cleanup_decision_role:-}" == "aborted-arm" ) ]] \
                 && [[ "$remote_contains_head" == "true" || "$pr_head_oid" == "$local_head_sha" ]]; then
                 classification="safe_abandoned_closed_loser"
                 cleanup_authority="operator abandoned closed PR #${pr}; head is recoverably published"

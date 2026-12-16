@@ -329,7 +329,8 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
         `expected ${fixture.expectedStatus} but got ${decision.status}: ${decision.refusalReason || '-'}`,
       );
       if (fixture.expectedStatus === 'would-reap' || fixture.expectedStatus === 'would-archive-and-reap') {
-        assert.equal(decision.recommendedCommand, `wavemill cleanup ${inputs.issue} --execute`);
+        const abandonFlag = inputs.role && inputs.pr.state === 'CLOSED' ? ' --abandon' : '';
+        assert.equal(decision.recommendedCommand, `wavemill cleanup ${inputs.issue}${abandonFlag} --execute`);
         assert.equal(decision.refusalReason, '');
       }
       // Negative invariant: a terminal, delivered arm must never surface
@@ -447,13 +448,15 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
         const state = fixtureState(inputs);
         writeFileSync(join(root, 'workflow-state.json'), JSON.stringify(state));
         const deps = fixtureDeps(inputs);
-        const [dryRun] = await cleanupTerminalInbox({ repoDir: root, stateFile: 'workflow-state.json', issue: inputs.issue, execute: false, deps });
+        const [dryRun] = await cleanupTerminalInbox({ repoDir: root, stateFile: 'workflow-state.json', issue: inputs.issue, abandon: fixture.allowAbandon, execute: false, deps });
         assert.ok(dryRun?.recommendedCommand, `${inputs.issue} dry run recommends the executable decision`);
-        const expected = `wavemill cleanup ${inputs.issue} --execute`;
+        // A closed challenge-pair arm keeps its explicit abandon authority.
+        const closedPairArm = Boolean(inputs.role) && inputs.pr.state === 'CLOSED';
+        const expected = `wavemill cleanup ${inputs.issue}${closedPairArm ? ' --abandon' : ''} --execute`;
         assert.equal(dryRun.recommendedCommand, expected);
-        const [, , commandIssue, executeFlag] = dryRun.recommendedCommand.split(' ');
-        assert.equal(executeFlag, '--execute');
-        const executed = await cleanupTerminalInbox({ repoDir: root, stateFile: 'workflow-state.json', issue: commandIssue!, execute: true, deps });
+        const [, , commandIssue, ...flags] = dryRun.recommendedCommand.split(' ');
+        assert.equal(flags.at(-1), '--execute');
+        const executed = await cleanupTerminalInbox({ repoDir: root, stateFile: 'workflow-state.json', issue: commandIssue!, abandon: flags.includes('--abandon'), execute: true, deps });
         assert.equal(executed[0]?.status, 'executed', inputs.issue);
         assert.equal(executed[0]?.refusalReason, '', inputs.issue);
       } finally {

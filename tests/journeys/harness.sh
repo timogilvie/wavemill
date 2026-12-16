@@ -60,6 +60,9 @@ JOURNEY_TICK_BUDGET=0
 # Optional function name a journey sets to inject faults right before the
 # first tend tick (e.g. move the integration branch, add gh read lag).
 JOURNEY_BEFORE_FIRST_TEND=""
+# Optional function name a journey sets to act right after each tend tick
+# (e.g. change the worktree the moment tend has merged its PR).
+JOURNEY_AFTER_TEND=""
 # Plan approvals the operator will give (-1 = unbounded). Every approval
 # request (planning awaiting_user without .plan-approved) is one episode in
 # $JOURNEY_TMP/approval-episodes.jsonl; a request beyond the budget fails the
@@ -417,6 +420,7 @@ journey_tend_tick() {
   (cd "$JOURNEY_INSTALL_DIR" && node --import tsx tools/tend.ts --once --repo-dir "$REPO_DIR") \
     >> "$JOURNEY_TMP/logs/tend.log" 2>&1 || true
   journey_log "tend tick #$JOURNEY_TEND_TICKS: $(grep -o 'action=[^ ]*' "$JOURNEY_TMP/logs/tend.log" | tail -1)"
+  [[ -z "$JOURNEY_AFTER_TEND" ]] || "$JOURNEY_AFTER_TEND"
 }
 
 # journey_wait_until <issue> <max-ticks> <description> <predicate...>

@@ -282,12 +282,12 @@ test('canonical classifier verdict cannot override unique change identity', () =
   }
 });
 
-test('closed pair member reaps after sibling is merged', () => {
+test('closed pair member requires explicit abandon after its sibling merged', () => {
   const sibling = { slug: 'winner', branch: 'task/winner', worktree: '/tmp/winner', pr: '102', status: 'merged' };
   const task = { status: 'closed', phase: 'closed', challenge: true, challengeRole: 'primary', challengePairId: 'HOK-3005', lifecycle: { workflowOutcome: 'closed', resourceDisposition: 'retained' } };
   const withoutAbandon = decideTerminalTask(state(task, sibling), 'HOK-3005', process.cwd(), 'auto/integration', deps({ prs: { 101: closedPr('101'), 102: mergedPr('102') } }), false);
-  assert.equal(withoutAbandon.status, 'would-reap');
-  assert.equal(withoutAbandon.refusalReason, '');
+  assert.equal(withoutAbandon.status, 'refused');
+  assert.equal(withoutAbandon.refusalReason, 'closed_loser_requires_abandon');
 
   const withAbandon = decideTerminalTask(state(task, sibling), 'HOK-3005', process.cwd(), 'auto/integration', deps({ prs: { 101: closedPr('101'), 102: mergedPr('102') } }), true);
   assert.equal(withAbandon.status, 'would-reap');
@@ -880,7 +880,9 @@ test('closed loser with unpushed head auto-archives when sibling merged (HOK-320
     lifecycle: { workflowOutcome: 'closed', resourceDisposition: 'retained' },
   };
   // Closed loser PR, local head NOT published (remote branch missing),
-  // sibling PR MERGED. Unique work is archived by the shared decision.
+  // sibling PR MERGED. The losing arm keeps the auto/integration contract:
+  // its unpublished head is never released, with or without abandon and
+  // archive authority, and the dirty-tree path cannot bypass it.
   const repo = uniqueWorkRepo();
   const closedUnpublishedGit: CleanupDeps['git'] = (args) => {
     const key = args.join(' ');
@@ -906,8 +908,8 @@ test('closed loser with unpushed head auto-archives when sibling merged (HOK-320
       false,
     );
     assert.equal(refused.git.published, false);
-    assert.equal(refused.status, 'would-archive-and-reap');
-    assert.ok(refused.intendedActions.includes('archive-residue'));
+    assert.equal(refused.status, 'refused');
+    assert.equal(refused.refusalReason, 'closed_loser_head_unpublished');
 
     const archived = decideTerminalTask(
       state(task, sibling),
@@ -918,8 +920,24 @@ test('closed loser with unpushed head auto-archives when sibling merged (HOK-320
       true,
       true,
     );
-    assert.equal(archived.status, 'would-archive-and-reap');
-    assert.ok(archived.intendedActions.includes('archive-residue'));
+    assert.equal(archived.status, 'refused');
+    assert.equal(archived.refusalReason, 'closed_loser_head_unpublished');
+    assert.deepEqual(archived.intendedActions, []);
+
+    const dirtyGit: CleanupDeps['git'] = (args, cwd) => (
+      args.join(' ').includes('status --porcelain') ? ' M src/foreign.ts\n?? scratch.txt\n' : closedUnpublishedGit(args, cwd)
+    );
+    const dirty = decideTerminalTask(
+      state(task, sibling),
+      'HOK-3005',
+      repo.repoDir,
+      'auto/integration',
+      deps({ prs: { 101: closedPr('101', repo.prHead), 102: mergedPr('102') }, git: dirtyGit }),
+      true,
+      true,
+    );
+    assert.equal(dirty.status, 'refused');
+    assert.equal(dirty.refusalReason, 'closed_loser_head_unpublished');
   } finally {
     repo.cleanup();
   }
@@ -1155,7 +1173,7 @@ test('HOK-3209: closed challenger with null pair fields, merged primary in state
   assert.equal(decision.siblingPrState, 'MERGED');
 });
 
-test('HOK-3209: inferred-sibling closed challenger reaps without an abandon gate', () => {
+test('HOK-3209: without --abandon, inferred-sibling closed challenger still requires abandon', () => {
   const workflow = hok3209State({
     challenger: {},
     primaryInTasks: {
@@ -1174,8 +1192,8 @@ test('HOK-3209: inferred-sibling closed challenger reaps without an abandon gate
     deps({ prs: { 1598: closedPr('1598'), 1602: mergedPr('1602') } }),
     false,
   );
-  assert.equal(decision.status, 'would-reap');
-  assert.equal(decision.refusalReason, '');
+  assert.equal(decision.status, 'refused');
+  assert.equal(decision.refusalReason, 'closed_loser_requires_abandon');
   assert.equal(decision.pairEvidence, 'inferred-from-task-id');
 });
 
