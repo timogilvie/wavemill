@@ -20,12 +20,22 @@ const expected = JSON.parse(readFileSync(join(fixtureDir, 'expected.json'), 'utf
 };
 
 describe('HOK-3654 blocker-obligation replay', () => {
-  it('excludes the refusal-head scope finding and passes the clean final head', () => {
-    const refusalHead = fixture.artifacts!.reviewIterations![0].headSha;
+  it('excludes the scope blocker on tool iteration 6 at the refusal head', () => {
+    const refusalIteration = fixture.artifacts!.reviewIterations!.find((entry) => entry.iteration === 6)!;
+    const refusalHead = refusalIteration.headSha!;
+    assert.ok(refusalHead.startsWith('24b10823'));
     const refusalObligations = openReviewBlockers(fixture, refusalHead);
     assert.equal(refusalObligations.length, expected.scopeObligationCount);
     assert.deepEqual(refusalObligations, [], 'the legacy scope blocker must not become an obligation at its own head');
-    const finalHead = fixture.artifacts!.reviewHeadSha;
+  });
+
+  it('passes tool iteration 9 at the final head with the ledger derived from iteration 6', () => {
+    const refusalIteration = fixture.artifacts!.reviewIterations!.find((entry) => entry.iteration === 6)!;
+    const refusalObligations = openReviewBlockers(fixture, refusalIteration.headSha!);
+    const finalIteration = fixture.artifacts!.reviewIterations!.find((entry) => entry.iteration === 9)!;
+    const finalHead = finalIteration.headSha!;
+    assert.ok(finalHead.startsWith('4a94e500'));
+    assert.equal(finalHead, fixture.artifacts!.reviewHeadSha);
     const finalOutcome = extractReviewOutcome(fixture, finalHead);
     assert.equal(reviewOutcomePassesReadyGate({ ...finalOutcome!, priorBlockers: refusalObligations }), expected.readyGatePassesAtFinalHead);
   });
