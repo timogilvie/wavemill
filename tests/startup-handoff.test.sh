@@ -302,7 +302,7 @@ fi
 
 if [[ "$RESTORE_WINDOW_BLOCK" == *'_tmux_task_window_target "$SESSION" "$issue" "$slug" "${STATE_FILE:-}" "$wt_dir"'* ]] \
   && [[ "$RESTORE_WINDOW_BLOCK" == *'read_stage_status "$feature_dir" "coding"'* ]] \
-  && [[ "$RESTORE_WINDOW_BLOCK" == *'launch_review_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$BASE_BRANCH"'* ]] \
+  && [[ "$RESTORE_WINDOW_BLOCK" == *'launch_review_at_head "$issue" "$feature_dir" "$wt_dir"'* ]] \
   && [[ "$RESTORE_WINDOW_BLOCK" != *'grep -qxF "$win"'* ]]; then
   pass "resume restore treats renamed task windows as existing via stable windowId"
 else

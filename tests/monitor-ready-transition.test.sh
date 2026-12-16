@@ -108,6 +108,9 @@ extract_function "$MONITOR_SCRIPT_FILE" "handle_review_gate_refusal" >> "$MONITO
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_has_final_evidence" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_missing_final_evidence" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_infra_failure" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_deferred" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_launch_needed" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "launch_review_at_head" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_queue_field" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_artifacts_with_pr_number" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "record_review_pr_reconciliation" >> "$MONITOR_FUNC_FILE"
@@ -723,6 +726,7 @@ JSON
         "$WRITE_STAGE_CALLS" \
         "${1-}|${2-}|${3-}|${4-}|${5-}|${6-}|${7-}"
     }
+    write_stage_result_with_history() { write_stage_result "$@"; }
     set_task_phase() {
       CURRENT_PHASE="$2"
       SET_PHASE_TO="$2"

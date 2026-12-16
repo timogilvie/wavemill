@@ -1,0 +1,19 @@
+# shellcheck shell=bash
+# HOK-3679 journey: a reviewer that is still working when the monitor takes its
+# per-pass review-gate snapshot and finishes before the monitor reaches the
+# task in that same pass. review-gate-cli.ts creates the release file once the
+# snapshot holds the unfinished result. The PR opens before the verdict lands:
+# only a PR-backed task asks the stale snapshot whether it was reviewed.
+deadline=$((SECONDS + 600))
+until [[ -f "$FAKE_ROOT/review-snapshot-taken" ]]; do
+  if (( SECONDS >= deadline )); then
+    printf 'phase=review issue=%s snapshot handshake timed out\n' "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+    exit 1
+  fi
+  sleep 1
+done
+branch="$(git rev-parse --abbrev-ref HEAD)"
+git push -q -u origin "$branch"
+gh pr create --base "$BASE_BRANCH" --head "$branch" --label wavemill --title "$WAVEMILL_ISSUE: journey change" \
+  --body "$(printf '## Summary\n- journey\n\n## Self-review\nready\n\n<!-- wavemill-meta\ntask: %s\n-->\n' "$WAVEMILL_ISSUE")" >/dev/null
+default_review
