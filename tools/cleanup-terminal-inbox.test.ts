@@ -200,6 +200,14 @@ test('PR-less aborted arm whose head is published reaps without abandon (HOK-308
   assert.ok(!decision.intendedActions.includes('archive-unpublished-head'));
 });
 
+test('PR-less aborted arm refuses when another task row owns its worktree', () => {
+  const task = { pr: '', worktree: '/tmp/shared-aborted', status: 'aborted', phase: 'aborted', lifecycle: { workflowOutcome: 'aborted' } };
+  const owner = { pr: '', worktree: '/tmp/shared-aborted', branch: 'task/other', status: 'active' };
+  const decision = decideTerminalTask(state(task, owner), 'HOK-3005', process.cwd(), 'auto/integration', deps({ git: prLessGit({ published: true }) }), false);
+  assert.equal(decision.status, 'refused');
+  assert.equal(decision.refusalReason, 'resources_owned_by:HOK-3005_c');
+});
+
 test('PR-less aborted arm with a published head still archives dirty worktree residue', () => {
   const root = mkdtempSync(join(tmpdir(), 'cleanup-pr-less-published-dirty-'));
   try {

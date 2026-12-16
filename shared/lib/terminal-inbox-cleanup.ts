@@ -815,6 +815,8 @@ export function decideTerminalTask(
     decision.refusalReason = 'pr_state_unverifiable';
     return decision;
   }
+  const otherOwner = otherRowOwningResources(state, issue, prNumber, worktree, branch);
+  if (otherOwner) { decision.refusalReason = `resources_owned_by:${otherOwner}`; return decision; }
   if (!prNumber && outcome === 'aborted') {
     return decidePrLessAbortedArm(decision, git);
   }
@@ -830,8 +832,6 @@ export function decideTerminalTask(
   const terminalOutcome = pr.state === 'MERGED' || settled === 'aborted' || (pr.state === 'CLOSED' && settled === 'closed');
   if (!terminalOutcome) { decision.refusalReason = 'pr_state_unverifiable'; return decision; }
   if (pairEvidence !== 'none' && pr.state === 'CLOSED' && sibEvidence.state !== 'MERGED') { decision.refusalReason = 'closed_loser_sibling_not_merged'; return decision; }
-  const otherOwner = otherRowOwningResources(state, issue, prNumber, worktree, branch);
-  if (otherOwner) { decision.refusalReason = `resources_owned_by:${otherOwner}`; return decision; }
   const dirt = partitionTerminalDirtyStatus(git.dirtyStatus);
   const hasForeignDirt = dirt.foreign.length > 0;
   const uniqueWork = Boolean(git.localHeadSha) && git.published !== true;
