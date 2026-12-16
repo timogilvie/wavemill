@@ -15,7 +15,7 @@
   },
   "incident": {
     "category": "stale_orphaned_state",
-    "rootCauseClass": "resolver_crash_misclassified",
+    "rootCauseClass": "coding_launch_refused",
     "severity": "high",
     "confidence": "high",
     "summary": "HOK-FIXTURE-3654 Ready remediation was permanently parked at needs-user because a crashed model resolver (exit=1, empty stderr) produced reason=unknown-model (deterministic) instead of reason=,certification=resolver-failed (transient).",
@@ -44,7 +44,7 @@
       ]
     }
   ],
-  "trailingAbsentCycles": 2,
+  "trailingAbsentCycles": 6,
   "failure": {
     "stage": "coding",
     "failureKind": null,
@@ -64,7 +64,7 @@
     "operatorAction": null,
     "classifiedAs": "retryable",
     "category": "stale_orphaned_state",
-    "rootCauseClass": "resolver_crash_misclassified",
+    "rootCauseClass": "coding_launch_refused",
     "occurrenceCount": 1,
     "lifecycleWhilePresent": "observed",
     "finalLifecycle": "resolved",

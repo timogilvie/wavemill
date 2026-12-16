@@ -135,7 +135,11 @@ agent_parse_refusal_line() {
   AGENT_REFUSAL_LAST_CERTIFICATION=""
   AGENT_REFUSAL_LAST_CERTIFY=""
   AGENT_REFUSAL_LAST_PROVIDER=""
-  if [[ "$line" =~ (^|[[:space:]])reason=([^[:space:]]*) ]]; then
+  # A native preflight line carries the typed refusal kind in `code=` and
+  # human prose in `reason=`; the resolver line carries the kind in `reason=`.
+  if [[ "$line" =~ (^|[[:space:]])code=([^[:space:]]+) ]]; then
+    AGENT_REFUSAL_LAST_REASON="${BASH_REMATCH[2]}"
+  elif [[ "$line" =~ (^|[[:space:]])reason=([^[:space:]]*) ]]; then
     AGENT_REFUSAL_LAST_REASON="${BASH_REMATCH[2]}"
   fi
   if [[ "$line" =~ (^|[[:space:]])certification=([^[:space:]]+) ]]; then
@@ -963,14 +967,12 @@ agent_native_launch_preflight() {
     provider_id="$(printf '%s' "$json" | jq -r '.openrouterId // empty' 2>/dev/null || true)"
   fi
 
-  AGENT_NATIVE_LAUNCH_LAST_CODE="$code"
-  local observer_reason="${code:-$reason}"
   local message="Error: native launch preflight failed: route=$route_id stage=$phase agent=$cmd provider=$provider model=$model"
   [[ -n "$alias" ]] && message+=" alias=$alias"
   [[ -n "$provider_id" ]] && message+=" providerId=$provider_id"
   [[ -n "$code" ]] && message+=" code=$code"
   [[ -n "$surface" ]] && message+=" surface=$surface"
-  message+=" reason=$observer_reason"
+  message+=" reason=$reason"
   [[ -n "$remediation" ]] && message+=" remediation=\"$remediation\""
   echo "$message" >&2
   return 1
