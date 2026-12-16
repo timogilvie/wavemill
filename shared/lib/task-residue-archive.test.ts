@@ -97,8 +97,13 @@ test('archiveTaskResidue bundles unique local commits for a merged PR arm', () =
       baseBranch: 'auto/integration', prNumber: '1962', prHeadRef: prHead,
       now: () => '2026-12-15T12:00:00Z',
     });
-    assert.equal(result.success, true);
+    assert.equal(result.success, true, result.failureReason);
     assert.ok(result.bundlePath, 'merged PR arm must preserve unique local commits');
+    const expectedRef = `refs/archive/wavemill/HOK-3636-${execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf-8' }).trim().slice(0, 8)}`;
+    assert.equal(result.archiveRef, expectedRef);
+    assert.equal(execFileSync('git', ['-C', root, 'rev-parse', expectedRef], { encoding: 'utf-8' }).trim(), execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf-8' }).trim());
+    const index = JSON.parse(readFileSync(join(result.archivePath, 'index.json'), 'utf-8')) as { archiveRef: string };
+    assert.equal(index.archiveRef, expectedRef);
     const refs = execFileSync('git', ['bundle', 'list-heads', result.bundlePath!], { encoding: 'utf-8' });
     assert.match(refs, /refs\/heads\/task\/demo/);
   } finally {

@@ -73,6 +73,8 @@ export interface ArchiveTaskResidueResult {
   archivePath: string;
   diffPath: string;
   bundlePath?: string;
+  /** Durable recovery ref for committed work that is unique to the local head. */
+  archiveRef?: string;
   untrackedCount: number;
   /** True when an existing archive already holds this residue. */
   reused: boolean;
@@ -340,6 +342,7 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
   const hasPr = Boolean(options.prNumber && options.prNumber.trim());
   const bundlePath = join(archivePath, 'unpublished.bundle');
   let bundleWritten = false;
+  let archiveRef: string | undefined;
   if (options.branch) {
     // Try the configured base refs in order; the first that git can resolve
     // wins. Falls back to the local-only base when `origin/<base>` is not
@@ -403,6 +406,23 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
     if (bundleWritten) {
       result.bundlePath = bundlePath;
     }
+    if (bundleRequired) {
+      let uniqueHead = '';
+      try {
+        uniqueHead = git(['-C', options.worktree, 'rev-parse', 'HEAD'], options.worktree).trim();
+      } catch (error) {
+        result.failureReason = `archive_ref_head_read_failed:${(error as Error).message}`;
+        return result;
+      }
+      archiveRef = `refs/archive/wavemill/${options.issue}-${uniqueHead.slice(0, 8)}`;
+      try {
+        git(['-C', options.repoDir, 'update-ref', archiveRef, uniqueHead], options.repoDir);
+      } catch (error) {
+        result.failureReason = `archive_ref_write_failed:${(error as Error).message}`;
+        return result;
+      }
+      result.archiveRef = archiveRef;
+    }
   }
 
   // Step 4: index.json with provenance.
@@ -431,6 +451,7 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
     bundlePath: bundleWritten ? relative(archivePath, bundlePath) : '',
     hasBundle: bundleWritten,
     bundleSha256: bundleWritten ? sha256(readFileSync(bundlePath)) : '',
+    archiveRef: archiveRef ?? '',
     fingerprint: stableFingerprint,
     diffPath: relative(archivePath, diffPath),
     reason: hasPr ? 'retired-arm-residue' : 'pr-less-arm-residue',
