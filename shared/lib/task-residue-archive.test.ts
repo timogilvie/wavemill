@@ -140,6 +140,33 @@ test('archiveTaskResidue bundles unique local commits for a merged PR arm', () =
   }
 });
 
+test('archiveTaskResidue bundles when an empty range lacks ancestry proof', () => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-residue-empty-range-unproven-'));
+  try {
+    initRepo(root);
+    const prHead = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf-8' }).trim();
+    execFileSync('git', ['-C', root, 'checkout', '-q', '-b', 'task/demo'], { stdio: 'ignore' });
+    writeFileSync(join(root, 'unique.txt'), 'local-only commit\n');
+    execFileSync('git', ['-C', root, 'add', 'unique.txt'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'local only'], { stdio: 'ignore' });
+    const result = archiveTaskResidue({
+      issue: 'HOK-3636_empty_range', worktree: root, repoDir: root, branch: 'task/demo',
+      baseBranch: 'auto/integration', prNumber: '1962', prHeadRef: prHead,
+      now: () => '2026-12-16T12:00:00Z',
+      git(args, cwd) {
+        if (args.includes('rev-list') && args.includes('--count')) return '0\n';
+        if (args.includes('merge-base') && args.includes('--is-ancestor')) throw new Error('ancestry proof unavailable');
+        return execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+      },
+    });
+    assert.equal(result.success, true, result.failureReason);
+    assert.ok(result.bundlePath, 'unproven empty range must preserve the local head in a bundle');
+    assert.ok(existsSync(result.bundlePath));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('archiveTaskResidue retains a PR-less arm when its required bundle fails', () => {
   const root = mkdtempSync(join(tmpdir(), 'archive-residue-bundle-failure-'));
   try {

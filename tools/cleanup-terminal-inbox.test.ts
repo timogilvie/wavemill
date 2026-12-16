@@ -155,6 +155,22 @@ test('unreadable local ref inventory fails closed for absent worktree resources'
   assert.equal(decision.refusalReason, 'worktree_status_unreadable');
 });
 
+test('empty local head with unknown publication is retained unless resources are confirmed absent', () => {
+  const worktree = join(tmpdir(), `hok3636-absent-${Date.now()}-${Math.random()}`);
+  const mergedWithoutHead = JSON.stringify({
+    number: 101, state: 'MERGED', mergedAt: '2026-09-01T12:00:00Z',
+    headRefOid: '', headRefName: 'task/demo', baseRefName: 'auto/integration', mergeCommit: null,
+  });
+  const decision = decideTerminalTask(state({ worktree }), 'HOK-3005', process.cwd(), 'auto/integration', deps({
+    prs: { 101: mergedWithoutHead },
+    git: (args) => args[0] === 'for-each-ref' ? '' : '',
+  }));
+  assert.equal(decision.git.localHeadSha, '');
+  assert.equal(decision.git.published, 'unknown');
+  assert.equal(decision.status, 'refused');
+  assert.equal(decision.refusalReason, 'worktree_status_unreadable');
+});
+
 test('canonical classifier verdict cannot override unique change identity', () => {
   const decision = decideTerminalTask(state({}), 'HOK-3005', process.cwd(), 'auto/integration', deps({
     prs: { 101: mergedPr('101', 'remote-head') },
@@ -493,6 +509,67 @@ test('archive-and-reap accepts a deleted tracked evidence file', async () => {
     });
     assert.equal(decisions[0]?.status, 'executed', JSON.stringify(decisions[0]));
     assert.equal(existsSync(join(worktree, 'features', 'demo', '.review-result.json')), true, 'reset restores the deleted tracked file');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('would-reap archives and verifies task evidence before cleanup', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'would-reap-evidence-archive-'));
+  const stateFile = join(root, '.wavemill', 'workflow-state.json');
+  const worktree = join(root, 'wt');
+  const libDir = join(root, 'stub-lib');
+  try {
+    const featureDir = join(root, 'features', 'demo');
+    mkdirSync(join(root, '.wavemill'), { recursive: true });
+    mkdirSync(featureDir, { recursive: true });
+    mkdirSync(libDir, { recursive: true });
+    writeFileSync(join(libDir, 'wavemill-common.sh'), 'cleanup_completed_task() { :; }\n');
+    writeFileSync(join(libDir, 'terminal-reconciler.sh'), '');
+
+    execFileSync('git', ['init', '-q', '-b', 'auto/integration', root], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'config', 'user.email', 't@e.com'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'config', 'user.name', 't'], { stdio: 'ignore' });
+    writeFileSync(join(root, '.gitignore'), '.wavemill/\n');
+    writeFileSync(join(root, 'README.md'), 'seed\n');
+    writeFileSync(join(featureDir, '.review-result.json'), '{"stage":"review","status":"completed"}\n');
+    execFileSync('git', ['-C', root, 'add', '.gitignore', 'README.md', 'features/demo/.review-result.json'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'seed evidence']);
+    const head = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    execFileSync('git', ['-C', root, 'update-ref', 'refs/remotes/origin/auto/integration', head], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'worktree', 'add', '-q', '-b', 'task/demo', worktree], { stdio: 'ignore' });
+    writeFileSync(stateFile, JSON.stringify(state({
+      worktree,
+      branch: 'task/demo',
+      pr: '101',
+      status: 'merged',
+      phase: 'done',
+      lifecycle: { workflowOutcome: 'merged', resourceDisposition: 'retained', launchContract: { baseBranch: 'auto/integration' } },
+    })));
+
+    const cleaned: TerminalInboxDecision[] = [];
+    const decisions = await cleanupTerminalInbox({
+      repoDir: root,
+      stateFile,
+      issue: 'HOK-3005',
+      execute: true,
+      deps: deps({
+        prs: { 101: mergedPr('101', head) },
+        git: (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }),
+        cleanup(decision, context) {
+          cleaned.push(decision);
+          defaultCleanupDeps.cleanup(decision, { ...context, wavemillLibDir: libDir });
+        },
+      }),
+    });
+
+    assert.equal(decisions[0]?.status, 'executed', JSON.stringify(decisions[0]));
+    assert.equal(cleaned[0]?.status, 'would-reap', JSON.stringify(cleaned[0]));
+    assert.ok(cleaned[0]?.evidenceArchiveFingerprint, 'the would-reap decision carries the verified evidence fingerprint');
+    const archiveDir = join(root, '.wavemill', 'evals', 'artifacts', 'HOK-3005');
+    assert.equal(readFileSync(join(archiveDir, '.review-result.json'), 'utf8'), '{"stage":"review","status":"completed"}\n');
+    const inventory = JSON.parse(readFileSync(join(archiveDir, '.evidence-inventory.json'), 'utf8')) as { artifacts: Array<{ name: string; sha256: string }> };
+    assert.ok(inventory.artifacts.some((artifact) => artifact.name === '.review-result.json' && artifact.sha256));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

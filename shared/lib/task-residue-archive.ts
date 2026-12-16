@@ -424,6 +424,24 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
         range = [bundleTarget, ...excludes];
         const commitCount = Number(git(['-C', bundleRepo, 'rev-list', '--count', ...range], bundleRepo).trim());
         bundleRequired = Number.isFinite(commitCount) && commitCount > 0;
+        if (!bundleRequired) {
+          const proofHeads = [base, ...(hasPr && options.prHeadRef?.trim() ? [options.prHeadRef.trim()] : [])];
+          const provenReachable = proofHeads.some((proofHead) => {
+            try {
+              git(['-C', bundleRepo, 'merge-base', '--is-ancestor', bundleTarget, proofHead], bundleRepo);
+              return true;
+            } catch {
+              return false;
+            }
+          });
+          if (!provenReachable) {
+            // An empty exclusion range is not itself proof that the head is
+            // published. Preserve it unless ancestry to PR head or base is
+            // positively verified.
+            bundleRequired = true;
+            range = [bundleTarget];
+          }
+        }
       } catch (error) {
         bundleFailure = `archive_bundle_range_failed:${(error as Error).message}`;
         continue;

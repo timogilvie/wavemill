@@ -179,6 +179,8 @@ export interface TerminalInboxDecision {
     untrackedCount: number;
     residueFingerprint?: string;
   };
+  /** Fingerprint verified around task-evidence archival before release. */
+  evidenceArchiveFingerprint?: string;
 }
 
 export interface ClassifyRequest {
@@ -241,6 +243,45 @@ export interface CleanupOptions {
 const terminalStatuses = new Set(['merged', 'complete', 'completed', 'completed-external', 'closed', 'done', 'aborted', 'error', 'superseded']);
 const issuePattern = TASK_ID_RE;
 
+function archiveAndVerifyTaskEvidence(decision: TerminalInboxDecision, context: CleanupExecuteContext): string | undefined {
+  if (!decision.worktree || !existsSync(decision.worktree)) return undefined;
+  const fingerprintInput = {
+    issue: decision.issue,
+    worktree: decision.worktree,
+    repoDir: context.repoDir,
+    branch: decision.branch,
+    baseBranch: context.baseBranch,
+    prNumber: decision.prNumber,
+    prHeadRef: decision.pr.headRefOid || decision.pr.mergeCommitOid,
+  };
+  const manifest = archiveTaskEvidence({ issueId: decision.issue, slug: decision.slug, repoDir: context.repoDir, worktreeDir: decision.worktree });
+  const released = new Set(evidenceReleaseList(manifest).trim().split(/\r?\n/).filter(Boolean));
+  const status = execFileSync('git', ['-C', decision.worktree, 'status', '--porcelain', '--untracked-files=all'], { encoding: 'utf-8' });
+  for (const line of status.split(/\r?\n/).filter(Boolean)) {
+    const match = /^([ MADRCU?!]{2}) (.+)$/.exec(line);
+    if (!match) continue;
+    const path = match[2].includes(' -> ') ? match[2].slice(match[2].lastIndexOf(' -> ') + 4) : match[2];
+    if (!isMillOwnedEvidencePath(path)) continue;
+    const prefix = `features/${decision.slug}/`;
+    const name = path.startsWith(prefix) ? path.slice(prefix.length) : '';
+    if (!name) throw new Error(`tracked evidence was not verified by its archive: ${path}`);
+    let digest: string;
+    try {
+      digest = createHash('sha256').update(readFileSync(join(decision.worktree, path))).digest('hex');
+    } catch (error) {
+      if (match[1].includes('D') && (error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      throw error;
+    }
+    if (!released.has(`${digest} ${name}`)) throw new Error(`tracked evidence was not verified by its archive: ${path}`);
+  }
+  const fingerprintAfter = taskResidueFingerprint(fingerprintInput);
+  if (!fingerprintAfter) throw new Error('worktree residue fingerprint is unreadable; retained without cleanup');
+  if (context.archiveAndReap && (!decision.archive?.residueFingerprint || fingerprintAfter !== decision.archive.residueFingerprint)) {
+    throw new Error('worktree residue changed after its archive snapshot; retained without reset');
+  }
+  return fingerprintAfter;
+}
+
 export const defaultCleanupDeps: CleanupDeps = {
   git(args, cwd) {
     return execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -280,34 +321,9 @@ export const defaultCleanupDeps: CleanupDeps = {
     // was already archived under .wavemill/evals/artifacts/<ID>/ in the
     // previous step; nothing is lost by resetting here. A PR-less arm also
     // needs abandon authority to delete the unpushed head.
-    if (context.archiveAndReap && decision.worktree && existsSync(decision.worktree)) {
+    if (decision.status === 'would-reap' && decision.worktree && existsSync(decision.worktree)) {
       try {
-        const manifest = archiveTaskEvidence({ issueId: decision.issue, slug: decision.slug, repoDir: context.repoDir, worktreeDir: decision.worktree });
-        const released = new Set(evidenceReleaseList(manifest).trim().split(/\r?\n/).filter(Boolean));
-        const status = execFileSync('git', ['-C', decision.worktree, 'status', '--porcelain', '--untracked-files=all'], { encoding: 'utf-8' });
-        for (const line of status.split(/\r?\n/).filter(Boolean)) {
-          const match = /^([ MADRCU?!]{2}) (.+)$/.exec(line);
-          if (!match) continue;
-          // Porcelain v1 renders a rename as `old -> new`; ownership and the
-          // archived bytes belong to the destination path.
-          const path = match[2].includes(' -> ') ? match[2].slice(match[2].lastIndexOf(' -> ') + 4) : match[2];
-          if (!isMillOwnedEvidencePath(path)) continue;
-          const prefix = `features/${decision.slug}/`;
-          const name = path.startsWith(prefix) ? path.slice(prefix.length) : '';
-          if (!name) throw new Error(`tracked evidence was not verified by its archive: ${path}`);
-          let digest: string;
-          try {
-            digest = createHash('sha256').update(readFileSync(join(decision.worktree, path))).digest('hex');
-          } catch (error) {
-            // A tracked deletion has no current evidence bytes to release. Its
-            // deletion is already captured in the residue diff archive.
-            if (match[1].includes('D') && (error as NodeJS.ErrnoException).code === 'ENOENT') continue;
-            throw error;
-          }
-          if (!released.has(`${digest} ${name}`)) throw new Error(`tracked evidence was not verified by its archive: ${path}`);
-        }
-        const archivedFingerprint = decision.archive?.residueFingerprint;
-        const currentFingerprint = taskResidueFingerprint({
+        const fingerprintInput = {
           issue: decision.issue,
           worktree: decision.worktree,
           repoDir: context.repoDir,
@@ -315,15 +331,31 @@ export const defaultCleanupDeps: CleanupDeps = {
           baseBranch: context.baseBranch,
           prNumber: decision.prNumber,
           prHeadRef: decision.pr.headRefOid || decision.pr.mergeCommitOid,
-        });
-        if (!archivedFingerprint || currentFingerprint !== archivedFingerprint) {
-          throw new Error('worktree residue changed after its archive snapshot; retained without reset');
+        };
+        const currentFingerprint = taskResidueFingerprint(fingerprintInput);
+        if (!decision.evidenceArchiveFingerprint || currentFingerprint !== decision.evidenceArchiveFingerprint) {
+          throw new Error('worktree residue changed after its evidence archive; retained without cleanup');
         }
-        execFileSync('git', ['-C', decision.worktree, 'reset', '--hard', 'HEAD'], { stdio: 'ignore' });
-        execFileSync('git', ['-C', decision.worktree, 'clean', '-fdx'], { stdio: 'ignore' });
       } catch (error) {
         throw new Error(`terminal cleanup could not archive owned evidence before reset: ${(error as Error).message}`);
       }
+    }
+    if (context.archiveAndReap && decision.worktree && existsSync(decision.worktree)) {
+      const fingerprintInput = {
+        issue: decision.issue,
+        worktree: decision.worktree,
+        repoDir: context.repoDir,
+        branch: decision.branch,
+        baseBranch: context.baseBranch,
+        prNumber: decision.prNumber,
+        prHeadRef: decision.pr.headRefOid || decision.pr.mergeCommitOid,
+      };
+      const currentFingerprint = taskResidueFingerprint(fingerprintInput);
+      if (!decision.archive?.residueFingerprint || currentFingerprint !== decision.archive.residueFingerprint) {
+        throw new Error('worktree residue changed after its archive snapshot; retained without reset');
+      }
+      execFileSync('git', ['-C', decision.worktree, 'reset', '--hard', 'HEAD'], { stdio: 'ignore' });
+      execFileSync('git', ['-C', decision.worktree, 'clean', '-fdx'], { stdio: 'ignore' });
     }
     const script = [
       'set -euo pipefail',
@@ -749,6 +781,12 @@ export function decideTerminalTask(
     // unknown; the decision treats anything other than true as potentially
     // unique work and requires the residue archive before release.
     git.published = localChange && prChange ? localChange.changeId === prChange.changeId : 'unknown';
+  } else if (!git.localHeadSha && !git.worktreeExists && !git.localBranchExists
+    && git.resourceStatusReadable !== false && prHead
+    && (pr.state === 'MERGED' || pr.state === 'CLOSED')) {
+    // With both local resources positively absent, a known terminal PR head
+    // is the publication proof. An empty head without these facts is unknown.
+    git.published = true;
   }
   // HOK-3209: resolve the sibling identity through the task-identity helpers
   // when `challengeRole` / `challengePairId` are missing from the row, then run
@@ -853,6 +891,10 @@ export function decideTerminalTask(
   }
   if (!prNumber) {
     decision.refusalReason = 'pr_state_unverifiable';
+    return decision;
+  }
+  if (!git.localHeadSha && git.published !== true) {
+    decision.refusalReason = 'worktree_status_unreadable';
     return decision;
   }
   if (pr.baseRefName && pr.baseRefName !== (taskString(launchContract(task), 'baseBranch') || baseBranch)) {
@@ -1097,6 +1139,20 @@ export async function cleanupTerminalInbox(options: CleanupOptions): Promise<Ter
           untrackedCount: archiveResult.untrackedCount,
           residueFingerprint: archiveResult.residueFingerprint,
         };
+      }
+      if ((decision.status === 'would-reap' || decision.status === 'would-archive-and-reap')
+        && decision.worktree && existsSync(decision.worktree)
+        && taskWorktreePathStatus(repoDir, decision.worktree).status === 'registered') {
+        try {
+          decision.evidenceArchiveFingerprint = archiveAndVerifyTaskEvidence(decision, context);
+        } catch (error) {
+          decisions.push({
+            ...decision,
+            status: 'refused',
+            refusalReason: `evidence_archive_failed:${(error as Error).message}`,
+          });
+          continue;
+        }
       }
       const tombstone = buildTerminalTaskTombstone(decision, task, 'cleanup-terminal-inbox', options.inbox ? 'cleanup inbox --execute' : `cleanup ${issue} --execute`, now);
       await writeTerminalTaskTombstone(stateFile, tombstone);
