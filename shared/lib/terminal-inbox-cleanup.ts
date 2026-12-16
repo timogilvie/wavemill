@@ -374,6 +374,7 @@ export const defaultCleanupDeps: CleanupDeps = {
       BASE_BRANCH: context.baseBranch,
       WORKTREE_ROOT: dirname(decision.worktree || context.repoDir),
       WAVEMILL_CLEANUP_ABANDON_ISSUE: abandon ? decision.issue : '',
+      CLEANUP_DECISION_ACTION: decision.status === 'would-archive-and-reap' ? 'archive-and-reap' : 'reap',
     };
     execFileSync('bash', ['-lc', script], { cwd: context.repoDir, env, stdio: 'inherit' });
   },
@@ -1145,12 +1146,16 @@ export async function cleanupTerminalInbox(options: CleanupOptions): Promise<Ter
         && taskWorktreePathStatus(repoDir, decision.worktree).status === 'registered') {
         try {
           decision.evidenceArchiveFingerprint = archiveAndVerifyTaskEvidence(decision, context);
-        } catch (error) {
-          decisions.push({
-            ...decision,
-            status: 'refused',
-            refusalReason: `evidence_archive_failed:${(error as Error).message}`,
-          });
+        } catch {
+          // Let the established shell cleanup path record the cleanup episode.
+          // Do not reset residue here: the shell's verified evidence archive
+          // either succeeds and reaps, or retains the task for its next episode.
+          try { deps.cleanup(decision, { ...context, archiveAndReap: false }); }
+          catch { /* the existing cleanup episode records physical failures */ }
+          const afterFallback = readCleanupState(stateFile);
+          decisions.push(afterFallback.tasks?.[issue]
+            ? { ...decision, status: 'refused', refusalReason: 'archive_failed' }
+            : { ...decision, status: 'executed', refusalReason: '' });
           continue;
         }
       }

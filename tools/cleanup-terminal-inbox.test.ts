@@ -86,13 +86,15 @@ test('default cleanup shell defines logging functions for the terminal reconcile
   const root = mkdtempSync(join(tmpdir(), 'cleanup-terminal-logging-'));
   try {
     const libDir = join(root, 'shared', 'lib');
+    const signalFile = join(root, 'cleanup-signal.txt');
     mkdirSync(libDir, { recursive: true });
-    writeFileSync(join(libDir, 'wavemill-common.sh'), 'cleanup_completed_task() { log debug "starting"; log_warn "done"; }\n');
+    writeFileSync(join(libDir, 'wavemill-common.sh'), `cleanup_completed_task() { log debug "starting"; log_warn "done"; printf "%s|%s" "$3" "$CLEANUP_DECISION_ACTION" > "${signalFile}"; }\n`);
     writeFileSync(join(libDir, 'terminal-reconciler.sh'), '');
     assert.doesNotThrow(() => defaultCleanupDeps.cleanup(
-      { issue: 'HOK-3005', slug: 'demo' } as TerminalInboxDecision,
+      { issue: 'HOK-3005', slug: 'demo', status: 'would-archive-and-reap', worktree: '' } as TerminalInboxDecision,
       { repoDir: root, stateFile: join(root, 'state.json'), baseBranch: 'auto/integration', session: 'test', abandon: false, wavemillLibDir: libDir },
     ));
+    assert.equal(readFileSync(signalFile, 'utf8'), 'operator terminal inbox cleanup|archive-and-reap');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
