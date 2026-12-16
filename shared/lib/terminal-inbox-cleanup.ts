@@ -803,9 +803,9 @@ export function decideTerminalTask(
   else if (git.localHeadSha && prHead) {
     const localChange = computeChangeIdentity(repoDir, git.localHeadSha, `origin/${effectiveBase}`);
     const prChange = computeChangeIdentity(repoDir, prHead, `origin/${effectiveBase}`);
-    // An unresolved identity is not proof of publication. Keep the evidence
-    // unknown; the decision treats anything other than true as potentially
-    // unique work and requires the residue archive before release.
+    // An unresolved identity is neither proof of publication nor proof of
+    // unique work. Keep the evidence unknown; the decision retains the task
+    // (fails closed) and only verified unique work may archive and reap.
     git.published = localChange && prChange ? localChange.changeId === prChange.changeId : 'unknown';
   } else if (!git.localHeadSha && !git.worktreeExists && !git.localBranchExists
     && git.resourceStatusReadable !== false && prHead
@@ -950,13 +950,17 @@ export function decideTerminalTask(
   const terminalOutcome = pr.state === 'MERGED' || settled === 'aborted'
     || (pr.state === 'CLOSED' && (settled === 'aborted' || settled === 'closed' || legacyClosedOutcome));
   if (!terminalOutcome) { decision.refusalReason = 'pr_state_unverifiable'; return decision; }
-  if (pairEvidence !== 'none' && pr.state === 'CLOSED' && sibEvidence.state !== 'MERGED') {
+  if ((pairEvidence !== 'none' || challengeRole !== '') && pr.state === 'CLOSED' && sibEvidence.state !== 'MERGED') {
     decision.refusalReason = 'closed_loser_sibling_not_merged';
+    return decision;
+  }
+  if (git.published === 'unknown') {
+    decision.refusalReason = 'worktree_status_unreadable';
     return decision;
   }
   const dirt = partitionTerminalDirtyStatus(git.dirtyStatus);
   const hasForeignDirt = dirt.foreign.length > 0;
-  const uniqueWork = Boolean(git.localHeadSha) && git.published !== true;
+  const uniqueWork = Boolean(git.localHeadSha) && git.published === false;
   decision.refusalReason = '';
   const hasOwnedEvidenceDirt = dirt.ownedUntrackedEvidence.length > 0 || dirt.ownedTrackedEvidence.length > 0;
   const hasOwnedUntrackedOutput = dirt.ownedUntrackedOutput.length > 0;

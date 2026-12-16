@@ -302,14 +302,6 @@ const FIXTURES: FixtureCase[] = [
     expectedStatus: 'would-reap',
   },
   {
-    name: 'HOK-3480 — merged task with unique pre-rebase head → archive and reap',
-    allowAbandon: false,
-    inputs: { issue: 'HOK-3480', slug: 'hok-3480', branch: 'task/hok-3480', worktree: WORKTREE,
-      pr: { number: '1925', state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', baseRefName: 'auto/integration' },
-      workflowOutcome: 'merged', localHead: 'cccccccccccccccccccccccccccccccccccccccc' },
-    expectedStatus: 'would-archive-and-reap',
-  },
-  {
     name: 'HOK-3605 — solo aborted task with closed published PR → reap',
     allowAbandon: false,
     inputs: { issue: 'HOK-3605', slug: 'hok-3605', branch: 'task/hok-3605', worktree: WORKTREE,
@@ -404,7 +396,7 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
   it('reaps a closed unmerged PR when the task settled as closed', () => {
     const inputs: FixtureInputs = {
       issue: 'HOK-3636', slug: 'hok-3636', branch: 'task/hok-3636', worktree: TEST_DIR,
-      pr: { number: '3636', state: 'CLOSED' },
+      pr: { number: '3636', state: 'CLOSED', headRefOid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
       workflowOutcome: 'closed',
       localHead: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       remoteHead: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
@@ -412,14 +404,14 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
     };
     const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, TEST_DIR, 'auto/integration', fixtureDeps(inputs));
 
-    assert.equal(decision.status, 'would-archive-and-reap');
+    assert.equal(decision.status, 'would-reap');
     assert.equal(decision.refusalReason, '');
   });
 
   it('reaps a legacy closed task with a closed unmerged PR', () => {
     const inputs: FixtureInputs = {
       issue: 'HOK-3636', slug: 'hok-3636', branch: 'task/hok-3636', worktree: TEST_DIR,
-      pr: { number: '3636', state: 'CLOSED' },
+      pr: { number: '3636', state: 'CLOSED', headRefOid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
       localHead: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       remoteHead: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       remoteContainsHead: true,
@@ -431,7 +423,7 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
     delete task.lifecycle.workflowOutcome;
     const decision = decideTerminalTask(legacyState, inputs.issue, TEST_DIR, 'auto/integration', fixtureDeps(inputs));
 
-    assert.equal(decision.status, 'would-archive-and-reap');
+    assert.equal(decision.status, 'would-reap');
     assert.equal(decision.refusalReason, '');
   });
 
@@ -769,6 +761,42 @@ it('HOK-3480 change identity compares a real pre-rebase local copy against the P
   }
 });
 
+it('HOK-3480 unique pre-rebase head archives and reaps only when change identity verifies it', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'hok3480-unique-head-'));
+  try {
+    const { head: prHead } = initializeRealCleanupRepo(root);
+    writeFileSync(join(root, 'residue.txt'), 'unpublished residue\n');
+    execFileSync('git', ['-C', root, 'add', 'residue.txt']);
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'unpublished residue']);
+    const localHead = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    const inputs: FixtureInputs = {
+      issue: 'HOK-3480', slug: 'hok-3480', branch: 'task/replay', worktree: root,
+      pr: { number: '1925', state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: prHead, baseRefName: 'auto/integration' },
+      workflowOutcome: 'merged',
+    };
+    const statePath = join(root, '.wavemill', 'workflow-state.json');
+    mkdirSync(dirname(statePath), { recursive: true });
+    writeFileSync(statePath, JSON.stringify(fixtureState(inputs)));
+    const gh = () => JSON.stringify({ number: 1925, state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: prHead, headRefName: 'task/replay', baseRefName: 'auto/integration' });
+    const deps: CleanupDeps = { git: defaultCleanupDeps.git, now: () => '2026-12-15T00:00:00Z', taskWorktreeStatus: () => 'registered', gh, cleanup() {} };
+
+    // Unresolvable identity (synthetic PR head) is not proof of unique work: retain.
+    const unknownState = fixtureState({ ...inputs, pr: { ...inputs.pr, headRefOid: 'b'.repeat(40) } });
+    const unknown = decideTerminalTask(unknownState, inputs.issue, root, 'auto/integration', { ...deps, gh: () => JSON.stringify({ ...JSON.parse(gh()), headRefOid: 'b'.repeat(40) }) });
+    assert.equal(unknown.git.published, 'unknown');
+    assert.equal(unknown.status, 'refused');
+    assert.equal(unknown.refusalReason, 'worktree_status_unreadable');
+
+    const [decision] = await cleanupTerminalInbox({ repoDir: root, stateFile: statePath, issue: inputs.issue, execute: true, deps });
+    assert.equal(decision.git.localHeadSha, localHead);
+    assert.equal(decision.git.published, false, 'change identity verifies the local head is unique work');
+    assert.equal(decision.status, 'executed', decision.refusalReason);
+    assert.ok(decision.archive?.bundlePath, 'the unique head is preserved in the residue bundle');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 it('detached task worktree HEAD is archived and reaped when its branch ref is absent', async () => {
   const root = mkdtempSync(join(tmpdir(), 'detached-terminal-cleanup-'));
   try {
@@ -811,6 +839,23 @@ it('closed aborted challenge task waits for its sibling to merge', () => {
   const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, TEST_DIR, 'auto/integration', fixtureDeps(inputs));
   assert.equal(decision.pairEvidence, 'inferred-from-task-id');
   assert.equal(decision.siblingPrState, 'UNKNOWN');
+  assert.equal(decision.status, 'refused');
+  assert.equal(decision.refusalReason, 'closed_loser_sibling_not_merged');
+});
+
+it('closed challenge arm with a recorded role but unresolved sibling stays retained', () => {
+  // The row names its challenge role but no pair id, and no sibling PR
+  // resolves, so pair evidence downgrades to 'none'. The role alone still
+  // requires the sibling to merge before this closed arm is released.
+  const inputs: FixtureInputs = {
+    issue: 'HOK-4002', slug: 'hok-4002', branch: 'task/hok-4002', worktree: TEST_DIR,
+    pr: { number: '4002', state: 'CLOSED', headRefOid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', baseRefName: 'auto/integration' },
+    workflowOutcome: 'aborted', role: 'primary',
+    localHead: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  };
+  const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, TEST_DIR, 'auto/integration', fixtureDeps(inputs));
+  assert.equal(decision.pairEvidence, 'none');
+  assert.equal(decision.challengeRole, 'primary');
   assert.equal(decision.status, 'refused');
   assert.equal(decision.refusalReason, 'closed_loser_sibling_not_merged');
 });
