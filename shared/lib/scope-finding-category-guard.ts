@@ -4,7 +4,7 @@ import type { GuardSpec } from '../../tools/lib/source-guard.ts';
 export const SCOPE_FINDING_CATEGORY_GUARD: GuardSpec = {
   name: 'scope-finding-category',
   findingNoun: 'duplicated scope-finding category literals',
-  invariantDocs: ['docs/invariants/scope-finding-category.md'],
+  invariantDocs: ['docs/invariants/scope-stop-record.md'],
   suppressionMarker: 'allow-scope-finding-category',
   allowlistFile: 'tools/scope-finding-category-allowlist.txt',
   invariantPaths: [
