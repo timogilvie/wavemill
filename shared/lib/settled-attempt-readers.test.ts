@@ -129,7 +129,12 @@ describe('positive-evidence reap for absent resources', () => {
     // These fixtures model an absent branch. A successful empty string would
     // mean `show-ref` succeeded while `rev-parse` failed, which is now
     // correctly treated as unreadable Git evidence.
-    git: () => { throw new Error('branch absent'); },
+    git: (args) => {
+      // A successful empty ref query proves the branch is absent. Failures on
+      // other commands model lookups for the absent branch/head.
+      if (args[0] === 'for-each-ref') return '';
+      throw new Error('branch absent');
+    },
     classify: () => ({ classification, verificationReason: '', worktreeIdentity: '', verifiedTopLevel: '', cleanupAuthority: 'resources absent', patchEquivalenceScope: '' }),
     cleanup: () => undefined,
   } as any as CleanupDeps);
