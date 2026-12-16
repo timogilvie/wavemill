@@ -95,3 +95,4 @@ __pycache__/
 .wavemill/workflow-state.json.bak-*
 .wavemill/ledger.sqlite*
 # END GENERATED MILL-OWNED PATHS
+preflight-guards.json

@@ -1,4 +1,5 @@
 #!/usr/bin/env -S npx tsx
+// Fixture: hand-authored resolver stub for HOK-3654 golden journey
 // HOK-3654: Wrapper that crashes the first N resolver calls, then succeeds.
 // Used by the remediation-resolver-crash-retries golden journey to test
 // that a crashed resolver (exit=1, empty stderr) is classified as transient
