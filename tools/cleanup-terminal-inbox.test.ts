@@ -103,7 +103,7 @@ test('merged task with unique local patch is refused', () => {
   assert.equal(decision.refusalReason, '');
 });
 
-test('inbox trusts canonical delivered-content proof over differing patch IDs', () => {
+test('inbox keeps unresolved change identity as unknown despite classifier content proof', () => {
   const decision = decideTerminalTask(state({}), 'HOK-3005', process.cwd(), 'auto/integration', deps({
     prs: { 101: mergedPr('101', 'remote-head') },
     cherry: '+ local-commit\n',
@@ -114,7 +114,8 @@ test('inbox trusts canonical delivered-content proof over differing patch IDs', 
     }),
   }));
   assert.equal(decision.status, 'would-archive-and-reap');
-  assert.equal(decision.git.published, false);
+  assert.equal(decision.git.published, 'unknown');
+  assert.ok(decision.intendedActions.includes('archive-residue'));
 });
 
 test('inbox uses canonical orphan classification without checking parent repository dirt', () => {
@@ -154,7 +155,7 @@ test('canonical classifier verdict cannot override unique change identity', () =
 
 test('closed pair member reaps after sibling is merged', () => {
   const sibling = { slug: 'winner', branch: 'task/winner', worktree: '/tmp/winner', pr: '102', status: 'merged' };
-  const task = { status: 'closed', phase: 'closed', challenge: true, challengeRole: 'primary', challengePairId: 'HOK-3005' };
+  const task = { status: 'closed', phase: 'closed', challenge: true, challengeRole: 'primary', challengePairId: 'HOK-3005', lifecycle: { workflowOutcome: 'closed', resourceDisposition: 'retained' } };
   const withoutAbandon = decideTerminalTask(state(task, sibling), 'HOK-3005', process.cwd(), 'auto/integration', deps({ prs: { 101: closedPr('101'), 102: mergedPr('102') } }), false);
   assert.equal(withoutAbandon.status, 'would-reap');
   assert.equal(withoutAbandon.refusalReason, '');
@@ -543,6 +544,7 @@ test('closed loser with unpushed head auto-archives when sibling merged (HOK-320
     challenge: true,
     challengeRole: 'challenger',
     challengePairId: 'HOK-3005_c',
+    lifecycle: { workflowOutcome: 'closed', resourceDisposition: 'retained' },
   };
   // Closed loser PR, local head NOT published (remote branch missing),
   // sibling PR MERGED. Unique work is archived by the shared decision.
@@ -999,7 +1001,7 @@ test('HOK-3209: gh pr list fallback resolves sibling by branch prefix', () => {
 
 test('HOK-3209: well-formed row does NOT invoke the gh pr list fallback', () => {
   const sibling = { slug: 'winner', branch: 'task/winner', worktree: '/tmp/winner', pr: '102', status: 'merged' };
-  const task = { status: 'closed', phase: 'closed', challenge: true, challengeRole: 'primary', challengePairId: 'HOK-3005' };
+  const task = { status: 'closed', phase: 'closed', challenge: true, challengeRole: 'primary', challengePairId: 'HOK-3005', lifecycle: { workflowOutcome: 'closed', resourceDisposition: 'retained' } };
   let prListCalls = 0;
   const ghStub: CleanupDeps['gh'] = (args) => {
     if (args[0] === 'pr' && args[1] === 'list') {
