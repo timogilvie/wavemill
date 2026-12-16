@@ -155,6 +155,17 @@ describe('writeStageResult and readStageResult', () => {
     await writeStageResult(testDir, result);
   });
 
+  it('rejects an unknown entry included alongside a valid partial account', async () => {
+    const result = makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers: [
+      { id: 'rb-first', description: 'first blocker' },
+      { id: 'rb-second', description: 'second blocker' },
+    ], blockerResolutions: [
+      { id: 'rb-first', status: 'fixed', evidence: 'Verified the first blocker is fixed.' },
+      { id: 'rb-typo', status: 'fixed', evidence: 'This id does not identify an obligation.' },
+    ] } as unknown as StageResult['artifacts'] });
+    await assert.rejects(writeStageResult(testDir, result), /unrecognized id/);
+  });
+
   it('does not revalidate a stored resolution on an unrelated update', async () => {
     const priorBlockers = [{ id: 'rb-stored', description: 'previous blocker' }];
     await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {

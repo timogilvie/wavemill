@@ -70,6 +70,7 @@ journey_wait_until "$ISSUE" 10 "coding launched"                     phase_is co
 journey_wait_until "$ISSUE" 8  "review launched"                     phase_is review
 journey_wait_until "$ISSUE" 20 "coding relaunched on the finding"    coding_relaunched
 journey_assert "the scope refusal created no blocker obligation" scope_obligation_absent
+journey_wait_until "$ISSUE" 30 "task reached Ready after scope remediation" phase_is ready
 journey_wait_until "$ISSUE" 30 "PR merged by tend"                   journey_pr_merged
 journey_wait_until "$ISSUE" 8  "task reaped after merge"             journey_task_reaped "$ISSUE"
 
