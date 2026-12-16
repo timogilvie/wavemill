@@ -286,20 +286,24 @@ export const defaultCleanupDeps: CleanupDeps = {
         const status = execFileSync('git', ['-C', decision.worktree, 'status', '--porcelain', '--untracked-files=all'], { encoding: 'utf-8' });
         for (const line of status.split(/\r?\n/).filter(Boolean)) {
           const match = /^([ MADRCU?!]{2}) (.+)$/.exec(line);
-          if (!match || !isMillOwnedEvidencePath(match[2])) continue;
+          if (!match) continue;
+          // Porcelain v1 renders a rename as `old -> new`; ownership and the
+          // archived bytes belong to the destination path.
+          const path = match[2].includes(' -> ') ? match[2].slice(match[2].lastIndexOf(' -> ') + 4) : match[2];
+          if (!isMillOwnedEvidencePath(path)) continue;
           const prefix = `features/${decision.slug}/`;
-          const name = match[2].startsWith(prefix) ? match[2].slice(prefix.length) : '';
-          if (!name) throw new Error(`tracked evidence was not verified by its archive: ${match[2]}`);
+          const name = path.startsWith(prefix) ? path.slice(prefix.length) : '';
+          if (!name) throw new Error(`tracked evidence was not verified by its archive: ${path}`);
           let digest: string;
           try {
-            digest = createHash('sha256').update(readFileSync(join(decision.worktree, match[2]))).digest('hex');
+            digest = createHash('sha256').update(readFileSync(join(decision.worktree, path))).digest('hex');
           } catch (error) {
             // A tracked deletion has no current evidence bytes to release. Its
             // deletion is already captured in the residue diff archive.
             if (match[1].includes('D') && (error as NodeJS.ErrnoException).code === 'ENOENT') continue;
             throw error;
           }
-          if (!released.has(`${digest} ${name}`)) throw new Error(`tracked evidence was not verified by its archive: ${match[2]}`);
+          if (!released.has(`${digest} ${name}`)) throw new Error(`tracked evidence was not verified by its archive: ${path}`);
         }
         const archivedFingerprint = decision.archive?.residueFingerprint;
         const currentFingerprint = taskResidueFingerprint({
