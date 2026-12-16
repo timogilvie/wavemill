@@ -657,11 +657,24 @@ it('detached task worktree HEAD is checked for unpublished committed work', () =
   }
 });
 
-it('closed unmerged challenge task stays held when its sibling cannot be verified', () => {
+it('closed challenge task with aborted outcome is decided from its own settled outcome', () => {
   const inputs: FixtureInputs = {
     issue: 'HOK-4001_c', slug: 'hok-4001-challenger', branch: 'task/hok-4001-challenger', worktree: TEST_DIR,
     pr: { number: '4001c', state: 'CLOSED', headRefOid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', baseRefName: 'auto/integration' },
     workflowOutcome: 'aborted',
+  };
+  const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, TEST_DIR, 'auto/integration', fixtureDeps(inputs));
+  assert.equal(decision.pairEvidence, 'inferred-from-task-id');
+  assert.equal(decision.siblingPrState, 'UNKNOWN');
+  assert.equal(decision.status, 'would-reap');
+  assert.equal(decision.refusalReason, '');
+});
+
+it('closed challenge loser still waits for its sibling to merge', () => {
+  const inputs: FixtureInputs = {
+    issue: 'HOK-4001_c', slug: 'hok-4001-challenger', branch: 'task/hok-4001-challenger', worktree: TEST_DIR,
+    pr: { number: '4001c', state: 'CLOSED', headRefOid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', baseRefName: 'auto/integration' },
+    workflowOutcome: 'closed',
   };
   const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, TEST_DIR, 'auto/integration', fixtureDeps(inputs));
   assert.equal(decision.pairEvidence, 'inferred-from-task-id');
