@@ -53,6 +53,35 @@ test('archiveTaskResidue writes diff + untracked + index for a retired arm with 
   }
 });
 
+test('archiveTaskResidue captures ignored mill-owned output from the shared path inventory', () => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-residue-owned-output-'));
+  try {
+    initRepo(root);
+    writeFileSync(join(root, '.gitignore'), '.wavemill/task-size-estimates.jsonl\n.wavemill/evals/\n');
+    execFileSync('git', ['-C', root, 'add', '.gitignore']);
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'ignore mill runtime output']);
+    const output = join(root, '.wavemill/task-size-estimates.jsonl');
+    mkdirSync(join(root, '.wavemill'), { recursive: true });
+    writeFileSync(output, 'owned estimate bytes\n');
+    assert.equal(execFileSync('git', ['-C', root, 'status', '--porcelain'], { encoding: 'utf8' }), '');
+
+    const result = archiveTaskResidue({
+      issue: 'HOK-3636', worktree: root, repoDir: root,
+      now: () => '2026-12-16T12:00:00Z',
+    });
+
+    assert.equal(result.success, true, result.failureReason);
+    assert.equal(result.untrackedCount, 1);
+    const archivedOutput = join(result.archivePath, 'untracked/.wavemill/task-size-estimates.jsonl');
+    assert.equal(readFileSync(archivedOutput, 'utf8'), 'owned estimate bytes\n');
+    assert.ok(result.residueFingerprint, 'the archived owned output participates in residue identity');
+    const index = JSON.parse(readFileSync(join(result.archivePath, 'index.json'), 'utf8')) as { untrackedFiles: string[] };
+    assert.ok(index.untrackedFiles.includes('.wavemill/task-size-estimates.jsonl'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('archiveTaskResidue bundles unpublished commits for a PR-less arm', () => {
   const root = mkdtempSync(join(tmpdir(), 'archive-residue-prless-'));
   try {
@@ -315,7 +344,7 @@ function withRetainedArm(run: (arm: {
   }
 }
 
-test('reuses the newest archive while only timestamps and mill-owned files change', () => {
+test('reuses across runtime marker churn but archives changed mill-owned telemetry', () => {
   withRetainedArm(({ root, archive }) => {
     const first = archive();
     assert.equal(first.success, true);
@@ -323,7 +352,20 @@ test('reuses the newest archive while only timestamps and mill-owned files chang
     writeFileSync(join(root, 'new.txt'), 'hello');
     mkdirSync(join(root, 'features', 'demo'), { recursive: true });
     writeFileSync(join(root, 'features', 'demo', '.needs-attention'), '{}');
-    assert.deepEqual(archive(), { ...first, reused: true });
+    assert.deepEqual(archive(), { ...first, reused: true }, 'runtime marker churn does not invalidate residue reuse');
+    mkdirSync(join(root, '.wavemill'), { recursive: true });
+    const telemetry = join(root, '.wavemill/task-size-estimates.jsonl');
+    writeFileSync(telemetry, 'estimate v1\n');
+    const changedOwnedFile = archive();
+    assert.equal(changedOwnedFile.success, true);
+    assert.equal(changedOwnedFile.reused, false, 'changed mill-owned telemetry requires a fresh archive');
+    assert.equal(readFileSync(join(changedOwnedFile.archivePath, 'untracked/.wavemill/task-size-estimates.jsonl'), 'utf8'), 'estimate v1\n');
+    writeFileSync(telemetry, 'estimate v2\n');
+    const changedTelemetry = archive();
+    assert.equal(changedTelemetry.success, true);
+    assert.equal(changedTelemetry.reused, false, 'a later telemetry rewrite also requires a fresh archive');
+    assert.equal(readFileSync(join(changedTelemetry.archivePath, 'untracked/.wavemill/task-size-estimates.jsonl'), 'utf8'), 'estimate v2\n');
+    assert.deepEqual(archive(), { ...changedTelemetry, reused: true });
     // A caller that cleans the whole worktree does not opt in and gets a fresh copy.
     const fresh = archive({ reuseUnchanged: false });
     assert.equal(fresh.reused, false);

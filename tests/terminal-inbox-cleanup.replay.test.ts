@@ -21,7 +21,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -601,6 +601,48 @@ it('does not let a stale duplicate row retain a terminal task with present resou
 
   assert.equal(decision.status, 'would-archive-and-reap');
   assert.equal(decision.refusalReason, '');
+});
+
+it('archives ignored mill-owned output bytes before terminal cleanup', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'terminal-cleanup-owned-output-'));
+  try {
+    initializeRealCleanupRepo(root);
+    writeFileSync(join(root, '.gitignore'), '.wavemill/task-size-estimates.jsonl\n.wavemill/evals/\n');
+    execFileSync('git', ['-C', root, 'add', '.gitignore']);
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'ignore mill runtime output']);
+    const head = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    const output = join(root, '.wavemill/task-size-estimates.jsonl');
+    mkdirSync(dirname(output), { recursive: true });
+    writeFileSync(output, 'terminal-owned output bytes\n');
+    const inputs: FixtureInputs = {
+      issue: 'HOK-3636', slug: 'hok-3636', branch: 'task/replay', worktree: root,
+      pr: { number: '3636', state: 'MERGED', mergedAt: '2026-12-15T00:00:00Z', headRefOid: head, baseRefName: 'auto/integration' },
+      workflowOutcome: 'merged',
+    };
+    let classifyCalls = 0;
+    let cleanupCalls = 0;
+    const deps: CleanupDeps = {
+      ...defaultCleanupDeps,
+      taskWorktreeStatus: () => 'registered',
+      gh: () => JSON.stringify({ number: 3636, state: 'MERGED', mergedAt: '2026-12-15T00:00:00Z', headRefOid: head, headRefName: 'task/replay', baseRefName: 'auto/integration' }),
+      classify(request, repoDir) { classifyCalls += 1; return defaultCleanupDeps.classify!(request, repoDir); },
+      cleanup() { cleanupCalls += 1; }, now: () => '2026-12-16T00:00:00Z',
+    };
+    const statePath = join(root, '.wavemill', 'workflow-state.json');
+    mkdirSync(dirname(statePath), { recursive: true });
+    writeFileSync(statePath, JSON.stringify(fixtureState(inputs)));
+
+    const decision = await executeRecommendedCleanup(root, statePath, inputs.issue, deps);
+
+    assert.equal(classifyCalls, 2);
+    assert.match(decision.git.dirtyStatus, /!! \.wavemill\/task-size-estimates\.jsonl\n/);
+    assert.equal(decision.status, 'executed');
+    assert.ok(decision.archive?.path, 'ignored owned output was archived before cleanup ran');
+    assert.equal(readFileSync(join(decision.archive!.path, 'untracked/.wavemill/task-size-estimates.jsonl'), 'utf8'), 'terminal-owned output bytes\n');
+    assert.equal(cleanupCalls, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 it('HOK-3605 real classifier and decision reap a solo aborted closed PR', async () => {

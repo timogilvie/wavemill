@@ -10,7 +10,7 @@ import { filterWorktreeDirtyStatus } from './worktree-dirty-status.ts';
 import { computeChangeIdentity } from './change-identity.ts';
 import { settledOutcome } from './task-settlement.ts';
 import { taskWorktreePathStatus } from './task-worktree-resolver.ts';
-import { isMillOwnedEvidencePath, partitionTerminalDirtyStatus } from './mill-owned-paths.ts';
+import { isMillOwnedEvidencePath, millOwnedEntry, partitionTerminalDirtyStatus } from './mill-owned-paths.ts';
 import { archiveTaskEvidence, evidenceReleaseList } from './task-evidence-archive.ts';
 import { resolveTaskArtifact } from './task-artifact-lookup.ts';
 import {
@@ -514,10 +514,24 @@ function collectGitEvidence(repoDir: string, task: JsonRecord | undefined, branc
       // Preserve porcelain before the completion-gate filter: terminal cleanup
       // must still see owned evidence (including untracked evidence) so it can
       // archive and hash-verify it before discard.
-      dirtyStatus = status;
-      const terminalDirt = partitionTerminalDirtyStatus(status);
+      const ignored = registeredWorktreeGit(
+        repoDir, worktree, ['ls-files', '--others', '--ignored', '--exclude-standard', '-z'], deps,
+      );
+      if (ignored === undefined) {
+        worktreeDirty = 'unknown';
+      } else {
+        const ignoredOwnedOutputs = ignored.split('\0').filter((path) => {
+          const owned = millOwnedEntry(path);
+          return Boolean(path && path !== '.wavemill/evals/artifacts' && !path.startsWith('.wavemill/evals/artifacts/')
+            && owned && owned.disposition !== 'evidence');
+        })
+          .map((path) => `!! ${path}`);
+        const lines = [...status.split(/\r?\n/).filter(Boolean), ...ignoredOwnedOutputs];
+        dirtyStatus = lines.length ? `${lines.join('\n')}\n` : '';
+      }
+      const terminalDirt = partitionTerminalDirtyStatus(dirtyStatus);
       const filtered = filterWorktreeDirtyStatus(status);
-      worktreeDirty = filtered.length > 0 || terminalDirt.ownedUntrackedEvidence.length > 0
+      if (worktreeDirty !== 'unknown') worktreeDirty = filtered.length > 0 || terminalDirt.ownedUntrackedEvidence.length > 0
         || terminalDirt.ownedTrackedEvidence.length > 0;
     }
   }

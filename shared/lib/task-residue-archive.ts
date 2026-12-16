@@ -51,11 +51,10 @@ export interface ArchiveTaskResidueOptions {
   prHeadRef?: string;
   /**
    * Return the newest archive instead of writing another one while the residue
-   * is unchanged. Mill-owned untracked files are ignored by that comparison:
-   * the mill rewrites its own markers on every pass. Only a caller that leaves
-   * those files to the mill-owned discard may set this. A caller that resets
-   * and cleans the whole worktree must not, because a reused archive can hold
-   * older copies of them.
+   * is unchanged. Task evidence is compared by its task-evidence inventory;
+   * telemetry outputs are included here so changed bytes cannot reuse an
+   * older archive. Runtime markers may be rewritten during cleanup and do not
+   * invalidate an otherwise unchanged archive.
    */
   reuseUnchanged?: boolean;
   /** `now` injection for deterministic tests. Defaults to `new Date().toISOString()`. */
@@ -115,8 +114,17 @@ function listUntrackedFiles(worktree: string, git: NonNullable<ArchiveTaskResidu
   // files git would not track. We honour .gitignore so build output stays out
   // of the archive. Files are returned as repo-relative paths.
   const out = git(['-C', worktree, 'ls-files', '--others', '--exclude-standard', '-z'], worktree);
-  if (!out) return [];
-  return out.split('\0').filter((entry) => entry.length > 0);
+  const ignored = git(['-C', worktree, 'ls-files', '--others', '--ignored', '--exclude-standard', '-z'], worktree);
+  const paths = out ? out.split('\0').filter((entry) => entry.length > 0) : [];
+  // Owned ignored outputs are absent from the default untracked inventory.
+  // Discover them through MILL_OWNED_PATHS; evidence-class paths are captured
+  // by the task-evidence inventory and the archiver's normal path list.
+  const ownedIgnored = ignored ? ignored.split('\0').filter((path) => {
+    if (!path || path === '.wavemill/evals/artifacts' || path.startsWith('.wavemill/evals/artifacts/')) return false;
+    const owned = millOwnedEntry(path);
+    return Boolean(owned && owned.disposition !== 'evidence');
+  }) : [];
+  return [...new Set([...paths, ...ownedIgnored])].sort();
 }
 
 function copyUntrackedFile(worktree: string, archiveDir: string, relPath: string): boolean {
@@ -155,7 +163,10 @@ function sha256(data: string | Buffer): string {
 
 /** Digest of the task-owned files in `paths` under `root`; throws when one is unreadable. */
 function digestTaskFiles(root: string, paths: string[]): string {
-  const entries = paths.filter((path) => !millOwnedEntry(path)).sort().map((path) => {
+  const entries = paths.filter((path) => {
+    const owned = millOwnedEntry(path);
+    return !owned || owned.disposition === 'telemetry';
+  }).sort().map((path) => {
     const file = join(root, path);
     const stats = statSync(file);
     if (!stats.isFile() || stats.size > MAX_UNTRACKED_BYTES_PER_FILE) throw new Error(`not archivable: ${path}`);
