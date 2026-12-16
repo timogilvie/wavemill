@@ -172,6 +172,38 @@ test('archiveTaskResidue bundles unique local commits for a merged PR arm', () =
   }
 });
 
+test('archiveTaskResidue fingerprints detached worktree HEAD after its branch ref is deleted', () => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-residue-detached-head-'));
+  const worktree = join(root, 'task-worktree');
+  try {
+    initRepo(root);
+    const baseHead = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf-8' }).trim();
+    execFileSync('git', ['-C', root, 'worktree', 'add', '-q', '-b', 'task/demo', worktree, baseHead], { stdio: 'ignore' });
+    writeFileSync(join(worktree, 'unique.txt'), 'detached local commit\n');
+    execFileSync('git', ['-C', worktree, 'add', 'unique.txt'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', worktree, 'commit', '-q', '-m', 'local only'], { stdio: 'ignore' });
+    const localHead = execFileSync('git', ['-C', worktree, 'rev-parse', 'HEAD'], { encoding: 'utf-8' }).trim();
+    execFileSync('git', ['-C', worktree, 'checkout', '-q', '--detach', 'HEAD'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'branch', '-D', 'task/demo'], { stdio: 'ignore' });
+
+    const options = {
+      issue: 'HOK-3636_detached', worktree, repoDir: root, branch: 'task/demo',
+      baseBranch: 'auto/integration', prNumber: '1962', prHeadRef: baseHead,
+      now: () => '2026-12-16T12:00:00Z',
+    };
+    assert.ok(taskResidueFingerprint(options), 'the detached worktree HEAD must fingerprint without its branch ref');
+    const result = archiveTaskResidue(options);
+    assert.equal(result.success, true, result.failureReason);
+    assert.ok(result.residueFingerprint, 'the archived residue must have a stable fingerprint');
+    assert.ok(result.bundlePath, 'the detached local commit must be preserved in the bundle');
+    assert.ok(result.archiveRef, 'the detached local commit must have a durable archive ref');
+    assert.equal(execFileSync('git', ['-C', root, 'rev-parse', result.archiveRef], { encoding: 'utf-8' }).trim(), localHead);
+    assert.match(execFileSync('git', ['bundle', 'list-heads', result.bundlePath!], { encoding: 'utf-8' }), new RegExp(result.archiveRef));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('archiveTaskResidue bundles when an empty range lacks ancestry proof', () => {
   const root = mkdtempSync(join(tmpdir(), 'archive-residue-empty-range-unproven-'));
   try {

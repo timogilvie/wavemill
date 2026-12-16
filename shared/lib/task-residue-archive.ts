@@ -193,15 +193,24 @@ function digestTaskFiles(root: string, paths: string[]): string {
 }
 
 function listUnpublishedCommits(options: ArchiveTaskResidueOptions, git: NonNullable<ArchiveTaskResidueOptions['git']>): string {
-  if (!options.branch) return '';
   const gitRepo = gitRepositoryDir(options, git);
+  const worktreeHead = git(['-C', options.worktree, 'rev-parse', '--verify', 'HEAD^{commit}'], options.worktree).trim();
+  let target = worktreeHead;
+  if (options.branch?.trim()) {
+    try {
+      target = git(['-C', gitRepo, 'rev-parse', '--verify', `${options.branch}^{commit}`], gitRepo).trim();
+    } catch {
+      // A registered detached worktree can outlive its branch ref. Its
+      // verified HEAD is the authoritative tip for the residue fingerprint.
+    }
+  }
   for (const base of resolveBaseRefs(options)) {
     try {
       git(['-C', gitRepo, 'rev-parse', '--verify', `${base}^{commit}`], gitRepo);
     } catch {
       continue;
     }
-    const range = [options.branch, `^${base}`];
+    const range = [target, `^${base}`];
     if (options.prHeadRef?.trim()) {
       try {
         git(['-C', options.repoDir, 'rev-parse', '--verify', `${options.prHeadRef}^{commit}`], options.repoDir);
