@@ -56,7 +56,7 @@
     "tickIntervalSeconds": 30
   },
   "journey": null,
-  "journeyNullReason": "replayed by shared/lib/stage-exit-settle-incident-replay.test.ts, which drives settleStageExit on the recorded uncommitted state; the stage-exit-settle journey covers the live chain",
+  "journeyNullReason": "The terminal cleanup decision is replayed by the test named in incident.metadata.terminalCleanupReplay; this fixture separately runs through IncidentStore to verify the recorded lifecycle converges.",
   "expected": {
     "category": "stale_orphaned_state",
     "rootCauseClass": "arm_parked_awaiting_operator_commit",

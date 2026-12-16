@@ -21,7 +21,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,6 +36,12 @@ import {
 } from '../shared/lib/terminal-inbox-cleanup.ts';
 
 const TEST_DIR = dirname(fileURLToPath(import.meta.url));
+
+function assertRecordedTerminalCleanupReplay(fixtureDir: string, testName: string): void {
+  const path = join(TEST_DIR, 'fixtures', 'incident-replay', 'real', fixtureDir, 'incident.json');
+  const fixture = JSON.parse(readFileSync(path, 'utf8')) as { incident?: { metadata?: Record<string, unknown> } };
+  assert.equal(fixture.incident?.metadata?.terminalCleanupReplay, testName, `${fixtureDir} must select this cleanup replay`);
+}
 
 type PrLike = {
   number: string;
@@ -288,12 +294,12 @@ const FIXTURES: FixtureCase[] = [
     expectedStatus: 'would-archive-and-reap',
   },
   {
-    name: 'HOK-3545 — merged task with tracked review evidence → archive and reap',
+    name: 'HOK-3545 — merged task with tracked review evidence → evidence archive then reap',
     allowAbandon: false,
     inputs: { issue: 'HOK-3545', slug: 'hok-3545', branch: 'task/hok-3545', worktree: WORKTREE,
       pr: { number: '1927', state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', baseRefName: 'auto/integration' },
       workflowOutcome: 'merged', gitStatus: ' M features/hok-3545/.review-result.json\n', localHead: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
-    expectedStatus: 'would-archive-and-reap',
+    expectedStatus: 'would-reap',
   },
   {
     name: 'HOK-3480 — merged task with unique pre-rebase head → archive and reap',
@@ -341,7 +347,7 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
     });
   }
 
-  it('keeps untracked owned evidence visible to terminal partitioning and archives it', () => {
+  it('keeps untracked owned evidence visible to terminal partitioning for evidence archival', () => {
     const inputs: FixtureInputs = {
       issue: 'HOK-3545', slug: 'hok-3545', branch: 'task/hok-3545', worktree: TEST_DIR,
       pr: { number: '1927', state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', baseRefName: 'auto/integration' },
@@ -351,8 +357,8 @@ describe('HOK-3312 replay — 2026-10-22 Backstage retained rows', () => {
     const decision = decideTerminalTask(fixtureState(inputs), inputs.issue, TEST_DIR, 'auto/integration', fixtureDeps(inputs));
     assert.equal(decision.git.dirtyStatus, inputs.gitStatus);
     assert.equal(decision.git.worktreeDirty, true, 'owned evidence is partitioned before the completion-gate filter');
-    assert.equal(decision.status, 'would-archive-and-reap');
-    assert.ok(decision.intendedActions.includes('archive-residue'));
+    assert.equal(decision.status, 'would-reap');
+    assert.ok(!decision.intendedActions.includes('archive-residue'));
   });
 
   it('archives untracked mill-owned output before terminal cleanup', () => {
@@ -552,17 +558,23 @@ async function executeRecommendedCleanup(repoDir: string, stateFile: string, iss
 
 it('HOK-3545 real classifier and decision archive tracked mill evidence', async () => {
   const root = mkdtempSync(join(tmpdir(), 'hok3545-real-cleanup-'));
+  const worktree = join(root, 'task-worktree');
   try {
     initializeRealCleanupRepo(root);
+    writeFileSync(join(root, '.gitignore'), '.wavemill/\n');
+    execFileSync('git', ['-C', root, 'add', '.gitignore']);
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'ignore mill runtime state']);
     const evidence = join(root, 'features/hok-3545/.review-result.json');
     mkdirSync(dirname(evidence), { recursive: true });
     writeFileSync(evidence, '{"status":"completed"}\n');
     execFileSync('git', ['-C', root, 'add', 'features/hok-3545/.review-result.json']);
     execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'review evidence']);
     const localHead = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-    writeFileSync(evidence, '{"status":"completed","edited":true}\n');
+    execFileSync('git', ['-C', root, 'worktree', 'add', '-q', '-b', 'task/hok-3545', worktree, localHead]);
+    const worktreeEvidence = join(worktree, 'features/hok-3545/.review-result.json');
+    writeFileSync(worktreeEvidence, '{"status":"completed","edited":true}\n');
     const inputs: FixtureInputs = {
-      issue: 'HOK-3545', slug: 'hok-3545', branch: 'task/replay', worktree: root,
+      issue: 'HOK-3545', slug: 'hok-3545', branch: 'task/hok-3545', worktree,
       pr: { number: '1927', state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: localHead, baseRefName: 'auto/integration' },
       workflowOutcome: 'merged',
     };
@@ -582,7 +594,11 @@ it('HOK-3545 real classifier and decision archive tracked mill evidence', async 
     assert.equal(classifyCalls, 2);
     assert.match(decision.git.dirtyStatus, / M features\/hok-3545\/.review-result\.json\n/);
     assert.equal(decision.status, 'executed');
-    assert.ok(decision.archive?.path, 'residue was archived before cleanup');
+    assert.equal(decision.archive?.path, undefined, 'tracked evidence uses the task-evidence inventory, not residue archiving');
+    assert.ok(decision.evidenceArchiveFingerprint, 'the evidence inventory was verified before release');
+    const archivedEvidence = join(root, '.wavemill/evals/artifacts/HOK-3545/.review-result.json');
+    assert.equal(readFileSync(archivedEvidence, 'utf8'), '{"status":"completed","edited":true}\n');
+    assert.equal(readFileSync(worktreeEvidence, 'utf8'), '{"status":"completed"}\n', 'tracked evidence is restored only after its archived bytes are verified');
     assert.equal(cleanupCalls, 1, 'the cleanup/reap executor ran without an operator touch');
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -590,7 +606,7 @@ it('HOK-3545 real classifier and decision archive tracked mill evidence', async 
 
 });
 
-it('does not let a stale duplicate row retain a terminal task with present resources', () => {
+it('does not let a stale duplicate row retain a terminal task with evidence-only dirt', () => {
   const fixture = FIXTURES.find(({ inputs }) => inputs.issue === 'HOK-3545')!;
   const inputs = { ...fixture.inputs, worktree: TEST_DIR };
   const state = fixtureState(inputs);
@@ -600,7 +616,7 @@ it('does not let a stale duplicate row retain a terminal task with present resou
     allowAbandon: fixture.allowAbandon,
   });
 
-  assert.equal(decision.status, 'would-archive-and-reap');
+  assert.equal(decision.status, 'would-reap');
   assert.equal(decision.refusalReason, '');
 });
 
@@ -647,6 +663,10 @@ it('archives ignored mill-owned output bytes before terminal cleanup', async () 
 });
 
 it('HOK-3605 real classifier and decision reap a solo aborted closed PR', async () => {
+  assertRecordedTerminalCleanupReplay(
+    'hok3605-solo-aborted-closed-pr',
+    'HOK-3605 real classifier and decision reap a solo aborted closed PR',
+  );
   const root = mkdtempSync(join(tmpdir(), 'hok3605-real-cleanup-'));
   try {
     const { head } = initializeRealCleanupRepo(root);
@@ -679,6 +699,10 @@ it('HOK-3605 real classifier and decision reap a solo aborted closed PR', async 
 });
 
 it('HOK-3480 change identity compares a real pre-rebase local copy against the PR head', async () => {
+  assertRecordedTerminalCleanupReplay(
+    'hok3480-merged-prerebase-local',
+    'HOK-3480 change identity compares a real pre-rebase local copy against the PR head',
+  );
   const root = mkdtempSync(join(tmpdir(), 'hok3480-change-identity-'));
   try {
     execFileSync('git', ['init', '-q', '-b', 'auto/integration', root]);

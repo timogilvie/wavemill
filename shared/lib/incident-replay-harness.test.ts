@@ -240,9 +240,10 @@ async function main(): Promise<void> {
     }
   }
 
-  // HOK-3636: the three terminal-cleanup incident shapes are supplemental
-  // replay fixtures. Run each explicitly so they are schema-validated and
-  // driven through the same IncidentStore cycle as the flat real fixtures.
+  // HOK-3636: each fixture names a focused terminal-cleanup replay in its
+  // metadata. Run that test first; it drives the real cleanup classifier and
+  // executor path. Then run the fixture through IncidentStore to verify its
+  // sanitized incident lifecycle converges as recorded.
   for (const dir of [
     'hok3545-merged-tracked-review-result',
     'hok3480-merged-prerebase-local',

@@ -40,6 +40,7 @@ fakes_linear_add_issue "$ISSUE" "Exercise terminal cleanup evidence archive" Don
 
 WORKTREE="$WORKTREE_ROOT/$SLUG"
 git -C "$REPO_DIR" worktree add -q -b "$BRANCH" "$WORKTREE" "$BASE_SHA"
+git -C "$WORKTREE" ls-files --error-unmatch "features/$SLUG/.review-result.json" >/dev/null
 printf 'local commit after the integration rebase\n' > "$WORKTREE/local-residue.txt"
 git -C "$WORKTREE" add local-residue.txt
 git -C "$WORKTREE" commit -q -m "local commit after integration rebase"
