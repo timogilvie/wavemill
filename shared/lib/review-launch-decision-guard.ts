@@ -30,7 +30,7 @@ export const REVIEW_LAUNCH_DECISION_GUARD: GuardSpec = {
   allowlistFile: 'tools/review-launch-decision-allowlist.txt',
   invariantPaths: [
     'shared/lib/review-launch-decision-guard.ts',
-    'tools/check-review-launch-decision.ts',
+    'tools/check-review-launch-decision.ts', // install-paths: allow invariantPaths list, not an argv target
   ],
   invariantDocs: ['docs/invariants/review-launch-decision.md'],
   patterns: [],
