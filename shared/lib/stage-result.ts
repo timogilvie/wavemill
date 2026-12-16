@@ -413,15 +413,12 @@ function assertValidBlockerResolutions(result: StageResult, submittedArtifacts?:
   const resolutions = rawResolutions;
   if (resolutions.length === 0 && priorBlockers.length === 0) return;
   const reconciliation = reconcileReviewBlockers(priorBlockers, resolutions);
-  if (reconciliation.unknown.length === 0
-      && reconciliation.invalid.length === 0
-      && reconciliation.duplicate.length === 0) return;
+  if (reconciliation.unknown.length === 0 && reconciliation.invalid.length === 0) return;
   throw new Error(
     'Invalid stage result: blockerResolutions must be one { id, status: "fixed" | "disputed", evidence } entry '
     + 'per open prior blocker'
     + (reconciliation.unknown.length ? `; unrecognized id(s) (expected "id", not e.g. "obligationId"/"resolution"): ${reconciliation.unknown.join(', ')}` : '')
-    + (reconciliation.invalid.length ? `; missing/invalid "status" ("fixed"/"disputed") or "evidence" for id(s): ${reconciliation.invalid.join(', ')}` : '')
-    + (reconciliation.duplicate.length ? `; duplicate resolution id(s): ${reconciliation.duplicate.join(', ')}` : ''),
+    + (reconciliation.invalid.length ? `; missing/invalid "status" ("fixed"/"disputed") or "evidence" for id(s): ${reconciliation.invalid.join(', ')}` : ''),
   );
 }
 

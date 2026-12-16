@@ -113,13 +113,6 @@ describe('writeStageResult and readStageResult', () => {
       blockerResolutions: [{ id: 'rb-1', status: 'fixed', evidence: 'x' }] } as unknown as StageResult['artifacts'] });
     await assert.rejects(writeStageResult(testDir, shortEvidence), /Invalid stage result: blockerResolutions/);
 
-    const duplicate = makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers,
-      blockerResolutions: [
-        { id: 'rb-1', status: 'fixed', evidence: 'enough evidence here' },
-        { id: 'rb-1', status: 'fixed', evidence: 'enough evidence here' },
-      ] } as unknown as StageResult['artifacts'] });
-    await assert.rejects(writeStageResult(testDir, duplicate), /duplicate resolution id/);
-
     const valid = makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers,
       blockerResolutions: [{ id: 'rb-1', status: 'fixed', evidence: 'enough evidence here' }] } as unknown as StageResult['artifacts'] });
     await writeStageResult(testDir, valid);

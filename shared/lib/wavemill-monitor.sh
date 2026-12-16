@@ -7520,20 +7520,18 @@ task_spend_remaining_usd() {
 # verdict), then the guard's current .review-scope-stop.json marker (HOK-3457
 # fallback for a reviewer that died before writing its result).
 review_scope_stop_evidence() {
-  local feature_dir="$1" result_file="$2" findings current_head marker_json worktree_path scope_head scope_category
+  local feature_dir="$1" result_file="$2" findings candidates current_head marker_json worktree_path scope_head
   worktree_path="${feature_dir%/features/*}"
   local scope_stop_file="$feature_dir/.review-scope-stop.json"
-  scope_category="$(wavemill_run_tsx_tool "$TOOLS_DIR/check-scope-finding-category.ts" --category 2>/dev/null || true)"
-  [[ -n "$scope_category" ]] || return 1
 
-  findings="$(jq -c --arg scope_category "$scope_category" '
+  candidates="$(jq -c '
     (.artifacts // {}) as $raw
     | (if ($raw.type // "") == "review" then $raw else ($raw.review // {}) end) as $a
     | ($a.reviewHeadSha // "") as $head
     | (([$a.reviewIterations[]? | select(.source == "tool" and .headSha == $head)] | sort_by(.iteration) | last | .findings) // $a.findings // $raw.findings // []) as $findings
-    | [$findings[]? | select(type == "object" and .category == $scope_category)]
-    | unique
+    | [$findings[]? | select(type == "object")]
   ' "$result_file" 2>/dev/null || echo "[]")"
+  findings="$(printf '%s\n' "$candidates" | wavemill_run_tsx_tool "$TOOLS_DIR/check-scope-finding-category.ts" --filter-findings 2>/dev/null || echo "[]")"
   if [[ -n "$findings" && "$findings" != "[]" ]]; then
     scope_head="$(git -C "$worktree_path" rev-parse HEAD 2>/dev/null || true)" # allow-settled-attempt: resolved task worktree for this feature directory
     jq -nc --argjson findings "$findings" --arg head "$scope_head" \
