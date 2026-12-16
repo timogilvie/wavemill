@@ -2232,6 +2232,7 @@ challenge_materialize_challenger_arm() {
     "$resolved_reviewer_agent" "$reviewer_launch_model"
 
   local launch_rc=0
+  # allow-review-launch-decision: first review of a materialised challenge arm
   _run_phase_launch review launch_review_phase "$arm_key" "$arm_slug" "$arm_title" \
     "$challenger_wt_dir" "$arm_branch" "$base_branch" \
     "$reviewer_launch_model" "$resolved_reviewer_agent" "$review_mode" || launch_rc=$?
@@ -9752,6 +9753,16 @@ _prepare_recovery_phase_launch() {
   return 0
 }
 
+# The admitted half of a lost review window's relaunch. 7 = launch surfaces
+# could not be prepared; otherwise the launch status.
+_relaunch_review_in_restored_window() {
+  local issue="$1" slug="$2" title="$3" wt_dir="$4" branch="$5" base_branch="$6"
+  local model="$7" agent="$8" review_mode="$9" feature_dir="${10}" contract_payload="${11}"
+  _prepare_recovery_phase_launch "$issue" "$slug" "review" "$feature_dir" "$wt_dir" "$agent" "$model" "$contract_payload" "review" || return 7
+  # allow-review-launch-decision: run by launch_review_at_head
+  launch_review_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$model" "$agent" "$review_mode"
+}
+
 # Relaunch an in-flight task's phase agent when its tmux window has been lost
 # (typically after a `r`/`a` session resume, which kills the prior tmux session
 # before restarting the monitor).
@@ -9915,12 +9926,16 @@ _restore_inflight_task_window_if_missing() {
       review_mode=$(read_phase_config "$feature_dir" "review" "mode")
       [[ -z "$review_mode" ]] && review_mode=$(get_task_meta "$issue" "reviewMode")
       [[ -z "$review_mode" ]] && review_mode="static"
-      if ! _prepare_recovery_phase_launch "$issue" "$slug" "review" "$feature_dir" "$wt_dir" "$agent_cmd" "$model" "$contract_payload" "review"; then
-        _request_launch_recovery "$issue" "$phase" "$feature_dir" "state_transition_failed" "failed to prepare recovery launch surfaces"
-        return 0
-      fi
-      launch_review_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$BASE_BRANCH" \
-        "$model" "$agent_cmd" "$review_mode" || rc=$?
+      launch_review_at_head "$issue" "$feature_dir" "$wt_dir" \
+        _relaunch_review_in_restored_window "$issue" "$slug" "$title" "$wt_dir" "$branch" "$BASE_BRANCH" \
+        "$model" "$agent_cmd" "$review_mode" "$feature_dir" "$contract_payload" || rc=$?
+      case "$rc" in
+        # Held: the caller's normal review processing consumes the reviewer's
+        # result or exit.
+        6) return 0 ;;
+        7) _request_launch_recovery "$issue" "$phase" "$feature_dir" "state_transition_failed" "failed to prepare recovery launch surfaces"
+           return 0 ;;
+      esac
       ;;
     *)
       log_warn "$issue → Cannot restore window for unsupported phase: $phase"
@@ -10309,9 +10324,12 @@ EOF
       # Resolve agent from model
       if reviewer_agent="$(agent_resolve_from_model "$reviewer_model" "review")"; then
         # Launch review phase agent
-        log "status" "  → Relaunching review agent for $issue (model: $reviewer_model, mode: $review_mode)"
-        launch_review_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$BASE_BRANCH" "$reviewer_model" "$reviewer_agent" "$review_mode"
-        if [[ $? -eq 0 ]]; then
+        local relaunch_rc=0
+        launch_review_at_head "$issue" "$feature_dir" "$wt_dir" \
+          launch_review_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$BASE_BRANCH" "$reviewer_model" "$reviewer_agent" "$review_mode" || relaunch_rc=$?
+        if [[ "$relaunch_rc" -eq 6 ]]; then
+          log "debug" "$issue → Review window kept for PR #$pr without a relaunch"
+        elif [[ "$relaunch_rc" -eq 0 ]]; then
           log "status" "$issue → Review context restored and agent relaunched for PR #$pr"
         else
           log_warn "$issue → Failed to relaunch review agent"
@@ -12419,8 +12437,9 @@ review_gate_decision_json() {
       return 0
     fi
     # The single batch snapshot is authoritative for this pass. If a result or
-    # head changes after it was captured, defer the decision until next pass.
-    printf '{"passes":false,"hasFinalEvidence":false,"infraFailure":true,"fixableBlockers":false,"verdict":null}\n'
+    # head changes after it was captured, the answer is "ask again next pass":
+    # never an infrastructure failure, so no reader can act on it (HOK-3679).
+    printf '{"deferred":true,"passes":false,"hasFinalEvidence":false,"infraFailure":false,"fixableBlockers":false,"verdict":null}\n'
     return 0
   fi
   cache_root="${TMPDIR:-/tmp}/wavemill-review-gate-cache-${USER:-user}"
@@ -12493,6 +12512,7 @@ monitor_refresh_review_gate_batch() {
 }
 review_gate_cache_field() { review_gate_decision_json "$1" | jq -r --arg field "$2" '.[$field] // false'; }
 review_gate_passes() { [[ "$(review_gate_cache_field "$1" passes)" == "true" ]]; }
+review_gate_deferred() { [[ "$(review_gate_cache_field "$1" deferred)" == "true" ]]; }
 review_gate_has_final_evidence() { [[ "$(review_gate_cache_field "$1" hasFinalEvidence)" == "true" ]]; }
 review_gate_missing_final_evidence() {
   local decision verdict evidence
@@ -12503,6 +12523,68 @@ review_gate_missing_final_evidence() {
 }
 review_gate_infra_failure() { [[ "$(review_gate_cache_field "$1" infraFailure)" == "true" ]]; }
 review_gate_has_fixable_blockers() { [[ "$(review_gate_cache_field "$1" fixableBlockers)" == "true" ]]; }
+
+# review_launch_needed <issue> <feature_dir> <wt_dir> <head>  (HOK-3679)
+# The one answer to "does this head need a review launch?". Prints the reason.
+#   0  no-verdict          nothing reviewed this head and nobody is reviewing it
+#   1  verdict-at-head     the tool recorded a verdict here, ready or refused
+#   1  reviewer-in-flight  a reviewer is working
+#   1  reviewer-settled    a reviewer stopped; its running result is unconsumed
+#   2  undetermined        no head, or a probe failed: hold, never launch
+# An infrastructure error is not a verdict. The verdict comes from a live CLI
+# read, never the pass snapshot. Liveness is read first: it is the common
+# answer, and it makes the second process unnecessary.
+review_launch_needed() {
+  local issue="$1" feature_dir="$2" wt_dir="$3" head="$4" disposition kind decision
+  [[ -n "$head" ]] || { printf 'undetermined\n'; return 2; }
+  disposition="$(stage_agent_disposition "$issue" "$feature_dir" "$wt_dir" "$head" review 2>/dev/null || true)"
+  kind="$(jq -r 'if .reason == "progress-unavailable" then "unavailable" else .kind // "unavailable" end' <<<"$disposition" 2>/dev/null || true)"
+  case "$kind" in
+    in-flight) printf 'reviewer-in-flight\n'; return 1 ;;
+    settled) ;;
+    inactive) ;;
+    advanced) ;;
+    *) printf 'undetermined\n'; return 2 ;;
+  esac
+  # allow-stage-artifact-lookup: existence only; the CLI below reads the record
+  if [[ -f "$feature_dir/.review-result.json" ]]; then
+    decision="$(cd "$REPO_DIR" && wavemill_run_tool "${REVIEW_GATE_CLI_PATH:-review-gate-remediation-cli.ts}" \
+      decide-ready --state-dir "$feature_dir" --repo-dir "$REPO_DIR" --head-sha "$head" 2>/dev/null || true)"
+    case "$(jq -r 'if (.infraFailure | type) == "boolean" then .infraFailure else "unavailable" end' <<<"$decision" 2>/dev/null || true)" in
+      false) printf 'verdict-at-head\n'; return 1 ;;
+      true) ;;
+      *) printf 'undetermined\n'; return 2 ;;
+    esac
+  fi
+  [[ "$kind" != settled ]] || { printf 'reviewer-settled\n'; return 1; }
+  printf 'no-verdict\n'
+}
+
+# launch_review_at_head <issue> <feature_dir> <wt_dir> <launch command...>
+# Runs an automatic review launch only when review_launch_needed admits it and
+# returns the launch command's status. 6 means held: nothing was launched and
+# the next pass asks again. A reviewer that settled without a result goes to
+# the shared stage disposition, which fails the stage into its retry budget.
+launch_review_at_head() {
+  local issue="$1" feature_dir="$2" wt_dir="$3" head reason needed_rc=0
+  shift 3
+  # allow-settled-attempt: live head of the caller's resolved task worktree
+  head="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || true)"
+  reason="$(review_launch_needed "$issue" "$feature_dir" "$wt_dir" "$head")" || needed_rc=$?
+  if (( needed_rc == 0 )); then
+    "$@"
+    return $?
+  fi
+  if [[ "$reason" == reviewer-in-flight ]]; then
+    log "debug" "$issue → review launch held at ${head:0:7} ($reason)"
+  else
+    log_warn "$issue → review launch held at ${head:0:7} ($reason)"
+  fi
+  if [[ "$reason" == reviewer-settled ]]; then
+    _stage_disposition_act "$issue" "$feature_dir" "$wt_dir" "" "${WIN:-}" review || true
+  fi
+  return 6
+}
 
 # Typed failure category recorded on the review artifact (HOK-2964), shared
 # taxonomy with shared/lib/stage-result.ts's INFRA_REVIEW_FAILURE_CATEGORIES.
@@ -12961,6 +13043,7 @@ review_recovery_coordinator_locked() {
     return 1
   fi
 
+  # allow-review-launch-decision: admitted by the caller, or the operator re-review command
   launch_review_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" \
     "$reviewer_model" "$reviewer_agent" "$review_mode" || rc=$?
   if [[ "$rc" -eq 2 ]] && check_stage_aborted "$feature_dir"; then
@@ -13156,15 +13239,16 @@ review_artifacts_with_pr_number() {
 record_review_pr_reconciliation() {
   local feature_dir="$1" pr_number="$2" current_agent="${3:-}" model="${4:-}"
   local artifacts_json
-  artifacts_json="$(review_artifacts_with_pr_number "$feature_dir" "$pr_number")"
 
   if review_gate_has_final_evidence "$feature_dir"; then
+    artifacts_json="$(review_artifacts_with_pr_number "$feature_dir" "$pr_number")"
     write_stage_result "$feature_dir" "review" "completed" "$current_agent" "$model" "PR #$pr_number" "$artifacts_json"
     return 0
   fi
 
-  write_stage_result "$feature_dir" "review" "running" "$current_agent" "$model" \
-    "PR #$pr_number exists, but no review verdict is recorded; re-review required" "$artifacts_json"
+  # Not evidence that a review is running: only an admitted launch may claim
+  # the stage (launch_review_for_missing_evidence), so a held launch leaves the
+  # result exactly as review_launch_needed must read it next pass (HOK-3679).
   return 1
 }
 
@@ -13176,6 +13260,9 @@ handle_review_gate_refusal() {
   local review_summary disposition current_agent current_head pr_context open_blockers="[]"
   review_summary="$(review_result_summary "$state_dir")"
   disposition="$(review_gate_decide_disposition "$state_dir")"
+  # Checked after the live read above: if that read saw a newer result or head
+  # than this pass's snapshot, the refusal is not a decision yet (HOK-3679).
+  ! review_gate_deferred "$state_dir" || return 6
   current_agent="$(pass_task_field "$issue" agent)"
   current_head="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || echo "")"
   pr_context=""
@@ -13220,14 +13307,9 @@ handle_review_gate_refusal() {
       # Preserve the recovery launch result: 6 means the recovery was accepted
       # and the monitor must not turn it into a failed Ready transition.
       local recovery_rc=0
-      relaunch_review_after_infra_recovery "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$pr_number" "$state_dir" || recovery_rc=$?
+      launch_review_at_head "$issue" "$state_dir" "$wt_dir" \
+        relaunch_review_after_infra_recovery "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$pr_number" "$state_dir" || recovery_rc=$?
       return "$recovery_rc"
-      ;;
-    passed)
-      # The cached ready-gate snapshot changed during this pass. The current
-      # head has a passing tool verdict; defer this task to the next tick so
-      # the monitor rebuilds its batch instead of treating it as a refusal.
-      return 6
       ;;
     terminal)
       [[ -z "$pr_number" ]] || strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
@@ -13261,8 +13343,10 @@ clear_review_gate_attention() {
   esac
 }
 
+# Call through launch_review_at_head. Claims the review stage for the new
+# attempt, so the launch binds its own attempt and not the replaced one.
 launch_review_for_missing_evidence() {
-  local issue="$1" slug="$2" title="$3" wt_dir="$4" branch="$5" base_branch="$6" feature_dir="$7" current_agent="${8:-}"
+  local issue="$1" slug="$2" title="$3" wt_dir="$4" branch="$5" base_branch="$6" feature_dir="$7" current_agent="${8:-}" pr_number="${9:-}"
   local reviewer_agent reviewer_model review_mode rc=0
 
   reviewer_agent="$(read_phase_config "$feature_dir" "review" "agent" 2>/dev/null || true)"
@@ -13278,6 +13362,12 @@ launch_review_for_missing_evidence() {
   [[ -n "$review_mode" ]] || review_mode="static"
 
   clear_review_gate_attention "$feature_dir"
+  if [[ -n "$pr_number" ]]; then
+    write_stage_result_with_history "$feature_dir" "review" "running" "$reviewer_agent" "$reviewer_model" \
+      "PR #$pr_number exists, but no review verdict is recorded; re-review required" \
+      "$(review_artifacts_with_pr_number "$feature_dir" "$pr_number")"
+  fi
+  # allow-review-launch-decision: run by launch_review_at_head
   launch_review_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$reviewer_model" "$reviewer_agent" "$review_mode" || rc=$?
   return "$rc"
 }
@@ -13932,8 +14022,9 @@ launch_ready_phase() {
     reconciliation_mark_review_stale "$state_dir" "$pr_number" "$recon_old_head" "$recon_new_head" || true
     strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
     log "status" "  ♻ $issue: reconciliation commit ${recon_new_head:0:7} invalidates review at ${recon_old_head:0:7} - relaunching review for PR #$pr_number"
-    launch_review_for_missing_evidence "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$state_dir" "$current_agent" || recon_review_rc=$?
-    if [[ "$recon_review_rc" -eq 0 ]]; then
+    launch_review_at_head "$issue" "$state_dir" "$wt_dir" \
+      launch_review_for_missing_evidence "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$state_dir" "$current_agent" "$pr_number" || recon_review_rc=$?
+    if [[ "$recon_review_rc" -eq 0 || "$recon_review_rc" -eq 6 ]]; then
       return 6
     fi
     if [[ "$recon_review_rc" -eq 2 ]] && check_stage_aborted "$state_dir"; then
@@ -20293,6 +20384,7 @@ handle_re_review_command() {
         "$reviewer_agent" \
         "$reviewer_model" \
         "Manual re-review re-opens PR after review interruption"
+      # allow-review-launch-decision: operator re-review command
       if _run_phase_launch review launch_review_phase "$issue" "$slug" "$title" "$worktree" "$branch" "$base_branch" \
           "$reviewer_model" "$reviewer_agent" "$review_mode"; then
         log "status" "$issue -> re-review launched (will open PR)"
@@ -20699,10 +20791,15 @@ monitor_issue_state() {
     fi
   fi
 
-  # Check if PR exists
-  if [[ -z "$PR" ]]; then
-    PR="$(find_pr_for_branch "$BRANCH")"
-    if [[ -n "$PR" ]]; then
+  # Check if PR exists. A task sent back to coding after its PR opened keeps
+  # that PR and runs the same coding stage as a task without one (HOK-3679).
+  local coding_with_pr=false
+  if [[ -n "$PR" && "$(get_task_phase "$ISSUE")" == "coding" && "$(pr_state "$PR")" == "OPEN" ]]; then
+    coding_with_pr=true
+  fi
+  if [[ -z "$PR" || "$coding_with_pr" == "true" ]]; then
+    [[ -n "$PR" ]] || PR="$(find_pr_for_branch "$BRANCH")"
+    if [[ -n "$PR" && "$coding_with_pr" != "true" ]]; then
       PR_BY_ISSUE["$ISSUE"]="$PR"
       # Preserve agent when updating with PR number
       current_agent=$(pass_task_field "$ISSUE" agent)
@@ -20753,10 +20850,12 @@ monitor_issue_state() {
           || log_warn "$ISSUE → review head publication deferred to Ready: ${PUBLISH_STAGE_HEAD_DETAIL:-no detail}"
       else
         set_task_phase "$ISSUE" "review"
-        if launch_review_for_missing_evidence "$ISSUE" "$SLUG" "$title" "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$FEATURE_DIR" "$current_agent"; then
+        launch_rc=0
+        launch_review_at_head "$ISSUE" "$FEATURE_DIR" "${WORKTREE_ROOT}/${SLUG}" \
+          launch_review_for_missing_evidence "$ISSUE" "$SLUG" "$title" "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$FEATURE_DIR" "$current_agent" "$PR" || launch_rc=$?
+        if [[ "$launch_rc" -eq 0 || "$launch_rc" -eq 6 ]]; then
           set_window_attention_state "$WIN" "clear"
         else
-          launch_rc=$?
           if [[ "$launch_rc" -eq 2 ]] && check_stage_aborted "$FEATURE_DIR"; then
             log_task "status" "$ISSUE" "⛔ $ISSUE → Workflow aborted during review launch"
             set_task_phase "$ISSUE" "aborted"
@@ -21598,6 +21697,7 @@ monitor_issue_state() {
             # Record review stage as running (HOK-1177)
             write_stage_result_with_history "$FEATURE_DIR" "review" "running" "$reviewer_agent" "$reviewer_launch_model"
 
+            # allow-review-launch-decision: first review of the coding stage that just finished
             _run_phase_launch review launch_review_phase "$ISSUE" "$SLUG" "$title" "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$reviewer_launch_model" "$reviewer_agent" "$review_mode"
             local launch_rc=$?
             if ! handle_phase_launch_result "$ISSUE" "$FEATURE_DIR" "review" "coding" "$launch_rc" "$WIN" "$reviewer_agent" "$reviewer_launch_model"; then
@@ -21958,10 +22058,12 @@ monitor_issue_state() {
               fi
             else
               set_task_phase "$ISSUE" "review"
-              if launch_review_for_missing_evidence "$ISSUE" "$SLUG" "$title" "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$FEATURE_DIR" "$current_agent"; then
+              local relaunch_rc=0
+              launch_review_at_head "$ISSUE" "$FEATURE_DIR" "${WORKTREE_ROOT}/${SLUG}" \
+                launch_review_for_missing_evidence "$ISSUE" "$SLUG" "$title" "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$FEATURE_DIR" "$current_agent" "$pr_number" || relaunch_rc=$?
+              if [[ "$relaunch_rc" -eq 0 || "$relaunch_rc" -eq 6 ]]; then
                 set_window_attention_state "$WIN" "clear"
               else
-                local relaunch_rc=$?
                 if [[ "$relaunch_rc" -eq 2 ]] && check_stage_aborted "$FEATURE_DIR"; then
                   log_task "status" "$ISSUE" "⛔ $ISSUE → Workflow aborted during review launch"
                   set_task_phase "$ISSUE" "aborted"
@@ -22565,15 +22667,12 @@ monitor_issue_state() {
           fi
         else
           set_task_phase "$ISSUE" "review"
-          if [[ "$review_status" == "running" ]]; then
-            set_window_attention_state "$WIN" "clear"
-            active_count=$((active_count + 1))
-            return 0
-          fi
-          if launch_review_for_missing_evidence "$ISSUE" "$SLUG" "$title" "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$FEATURE_DIR" "$current_agent"; then
+          launch_rc=0
+          launch_review_at_head "$ISSUE" "$FEATURE_DIR" "${WORKTREE_ROOT}/${SLUG}" \
+            launch_review_for_missing_evidence "$ISSUE" "$SLUG" "$title" "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$FEATURE_DIR" "$current_agent" "$PR" || launch_rc=$?
+          if [[ "$launch_rc" -eq 0 || "$launch_rc" -eq 6 ]]; then
             set_window_attention_state "$WIN" "clear"
           else
-            launch_rc=$?
             if [[ "$launch_rc" -eq 2 ]] && check_stage_aborted "$FEATURE_DIR"; then
               log_task "status" "$ISSUE" "⛔ $ISSUE → Workflow aborted during review launch"
               set_task_phase "$ISSUE" "aborted"
@@ -22633,6 +22732,15 @@ monitor_issue_state() {
         if [[ "${WAVEMILL_TERMINAL_RECONCILER_LOADED:-0}" == "1" ]]; then
           wavemill_reconcile_terminal "$SESSION" "$ISSUE" "ready_complete" "$PR" || true
         fi
+        return 0
+      fi
+
+      # A failed review takes the same bounded recovery with a PR as without
+      # one: findings go back to coding, a dead reviewer is relaunched. It is
+      # never answered by re-reviewing the refused head (HOK-3679).
+      if [[ "$review_status" == "failed" ]]; then
+        _monitor_recover_failed_stage "$ISSUE" "$FEATURE_DIR" "$WIN" "review"
+        active_count=$((active_count + 1))
         return 0
       fi
 

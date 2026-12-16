@@ -91,6 +91,9 @@ extract_function "$MONITOR_SCRIPT_FILE" "review_gate_passes" >> "$LAUNCH_FUNC_FI
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_has_final_evidence" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_missing_final_evidence" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_infra_failure" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_deferred" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_launch_needed" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "launch_review_at_head" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_failure_category" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_review_head_sha" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_decide_disposition" >> "$LAUNCH_FUNC_FILE"
@@ -785,6 +788,8 @@ JQ
         esac
       }
     fi
+    # No reviewer is running in any of these cases.
+    stage_agent_disposition() { printf "%s\n" "{\"kind\":\"inactive\",\"reason\":\"not-running\"}"; }
     npx() {
       if [[ "${2:-}" == "$TOOLS_DIR/review-gate-remediation-cli.ts" ]]; then
         (cd "${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}" && command npx tsx "$REVIEW_GATE_CLI_PATH" "${@:3}")

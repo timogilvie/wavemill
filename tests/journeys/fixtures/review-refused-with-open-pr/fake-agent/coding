@@ -1,0 +1,22 @@
+# shellcheck shell=bash
+# Coder for the review-refused-with-open-pr journey. Run 1 implements the task;
+# its head fails CI. Run 2 is Ready remediation: it commits and pushes the CI
+# fix. Run 3 answers the refused review of that fix through the normal coding
+# stage, so it commits and writes .coding-complete but never pushes.
+runs_file="$FAKE_ROOT/coding-runs"
+run=$(( $(cat "$runs_file" 2>/dev/null || echo 0) + 1 ))
+printf '%s\n' "$run" > "$runs_file"
+
+if (( run == 2 )); then
+  fakes_gh_state_lock
+  jq '.checks.byPr["1"] = [{name: "unit-tests", conclusion: "PENDING"}]' "$FAKE_GH_STATE" > "$FAKE_GH_STATE.tmp.$$" \
+    && mv "$FAKE_GH_STATE.tmp.$$" "$FAKE_GH_STATE"
+  fakes_gh_state_unlock
+  printf 'fixed: unit-tests green\n' >> journey-output.txt
+  git add journey-output.txt
+  git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q -m "$WAVEMILL_ISSUE: fix failing unit-tests"
+  git push -q origin HEAD
+else
+  (( run == 1 )) || printf 'review blocker addressed\n' >> journey-output.txt
+  default_coding
+fi
