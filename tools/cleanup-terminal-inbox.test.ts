@@ -82,6 +82,30 @@ test('merged rebased patch-equivalent task is eligible to reap', () => {
   assert.equal(decision.git.published, true);
 });
 
+test('registered detached worktree HEAD takes precedence over an existing branch ref', () => {
+  const worktree = mkdtempSync(join(tmpdir(), 'cleanup-detached-head-'));
+  try {
+    const decision = decideTerminalTask(state({ worktree }), 'HOK-3005', process.cwd(), 'auto/integration', deps({
+      prs: { 101: mergedPr('101', 'published-head') },
+      git: (args) => {
+        const key = args.join(' ');
+        if (key.includes('status --porcelain')) return '';
+        if (key.includes('ls-files --others')) return '';
+        if (key.startsWith('for-each-ref --format=%(refname) refs/heads/')) return 'refs/heads/task/demo\n';
+        if (key.includes('rev-parse --verify HEAD^{commit}')) return 'detached-unique-head\n';
+        if (key.startsWith('rev-parse --verify refs/remotes/origin/task/')) return 'published-head\n';
+        if (key.startsWith('rev-list --count')) return '1\n';
+        return '';
+      },
+    }));
+    assert.equal(decision.git.localHeadSha, 'detached-unique-head');
+    assert.equal(decision.status, 'would-archive-and-reap');
+    assert.ok(decision.intendedActions.includes('archive-residue'));
+  } finally {
+    rmSync(worktree, { recursive: true, force: true });
+  }
+});
+
 test('default cleanup shell defines logging functions for the terminal reconciler', () => {
   const root = mkdtempSync(join(tmpdir(), 'cleanup-terminal-logging-'));
   try {

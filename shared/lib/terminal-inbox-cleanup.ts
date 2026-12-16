@@ -592,15 +592,21 @@ function collectGitEvidence(repoDir: string, task: JsonRecord | undefined, branc
   const localRefs = branch ? safeGit(deps, ['for-each-ref', '--format=%(refname)', `refs/heads/${branch}`], repoDir) : '';
   const resourceStatusReadable = localRefs !== undefined;
   const localBranchExists = Boolean(branch && localRefs?.split(/\r?\n/).includes(`refs/heads/${branch}`));
-  // A detached task worktree can outlive its branch ref. Its HEAD still owns
-  // committed work, so use that identity when the local branch is absent.
-  const localHeadSha = localBranchExists
-    ? (safeGit(deps, ['rev-parse', '--verify', `${branch}^{commit}`], repoDir)?.trim() ?? '')
-    : worktreeRegistered
-      ? (registeredWorktreeGit(
-        repoDir, worktree, ['rev-parse', '--verify', 'HEAD^{commit}'], deps,
-      )?.trim() ?? '')
-      : '';
+  // The registered worktree's HEAD is authoritative, including when it is
+  // detached while a stale branch ref still exists. Otherwise cleanup could
+  // mistake unique detached commits for the already-published branch tip.
+  const worktreeHead = worktreeRegistered
+    ? registeredWorktreeGit(repoDir, worktree, ['rev-parse', '--verify', 'HEAD^{commit}'], deps)?.trim()
+    : undefined;
+  const localHeadSha = worktreeHead
+    ? worktreeHead
+    : worktreeHead === '' && localBranchExists
+      // A successful `rev-parse` always prints an object id. Empty output is
+      // only possible from a broken adapter; preserve compatibility there.
+      ? (safeGit(deps, ['rev-parse', '--verify', `${branch}^{commit}`], repoDir)?.trim() ?? '')
+      : worktreeHead === undefined && !worktreeRegistered && localBranchExists
+        ? (safeGit(deps, ['rev-parse', '--verify', `${branch}^{commit}`], repoDir)?.trim() ?? '')
+        : '';
   const remoteHeadSha = branch ? (safeGit(deps, ['rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`], repoDir)?.trim() ?? '') : '';
   let remoteContainsHead = false;
   if (localHeadSha && remoteHeadSha) {
