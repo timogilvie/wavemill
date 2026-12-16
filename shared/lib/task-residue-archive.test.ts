@@ -204,6 +204,31 @@ test('archiveTaskResidue fingerprints detached worktree HEAD after its branch re
   }
 });
 
+test('task residue fingerprint includes tracked mill-owned evidence bytes', () => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-residue-tracked-evidence-fingerprint-'));
+  try {
+    initRepo(root);
+    const evidence = join(root, 'features', 'demo', '.review-result.json');
+    mkdirSync(join(root, 'features', 'demo'), { recursive: true });
+    writeFileSync(evidence, '{"verdict":"ready"}\n');
+    execFileSync('git', ['-C', root, 'add', 'features/demo/.review-result.json'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'track review evidence'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'checkout', '-q', '-b', 'task/demo'], { stdio: 'ignore' });
+    writeFileSync(evidence, '{"verdict":"not_ready"}\n');
+
+    const options = { issue: 'HOK-3636', worktree: root, repoDir: root, branch: 'task/demo', baseBranch: 'auto/integration' };
+    const beforeLateWrite = taskResidueFingerprint(options);
+    writeFileSync(evidence, '{"verdict":"ready","late":true}\n');
+    const afterLateWrite = taskResidueFingerprint(options);
+
+    assert.ok(beforeLateWrite);
+    assert.ok(afterLateWrite);
+    assert.notEqual(afterLateWrite, beforeLateWrite, 'the pre-reset fingerprint must detect changed tracked evidence');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('archiveTaskResidue bundles when an empty range lacks ancestry proof', () => {
   const root = mkdtempSync(join(tmpdir(), 'archive-residue-empty-range-unproven-'));
   try {
