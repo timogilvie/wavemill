@@ -56,13 +56,10 @@ row_gone() { [[ "$(jq -r --arg i "$ISSUE" '.tasks[$i] // empty' "$STATE_FILE")" 
 journey_wait_until "$ISSUE" 10 "merged task reaped by the unattended inbox" row_gone
 
 archive_dir="$REPO_DIR/.wavemill/evals/artifacts/$ISSUE"
-archived_review="$(find "$archive_dir" -name '.review-result.json' -print -quit 2>/dev/null || true)"
 archived_bundle="$(find "$archive_dir" -name 'unpublished.bundle' -print -quit 2>/dev/null || true)"
-held_lines="$(sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null | grep "$ISSUE cleanup held" || true)"
-journey_assert "task evidence archived before release" test -n "$archived_review"
+journey_assert_terminal_cleanup_release "$ISSUE" false
 journey_assert "rebased local unique commit included in residue bundle" test -n "$archived_bundle"
 journey_assert "residue bundle contains local branch head" git bundle list-heads "$archived_bundle" "$LOCAL_HEAD"
 journey_assert "tracked review evidence removed after capture" test ! -e "$WORKTREE/features/$SLUG/.review-result.json"
-journey_assert "no cleanup held episode was logged" test -z "$held_lines"
 journey_assert_no_unhandled_fake_calls
 journey_finish

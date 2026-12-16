@@ -488,6 +488,22 @@ journey_task_reaped() {
     && [[ "$(jq -r '.freeSlots // empty' "$STATE_FILE" 2>/dev/null)" == "$JOURNEY_MAX_PARALLEL" ]]
 }
 
+# Shared assertions for the terminal cleanup decision's archive-before-reap
+# path. The caller waits for the row to disappear before checking artifacts.
+journey_assert_terminal_cleanup_release() {
+  local issue="$1" require_head_moves="${2:-true}" archive_dir="$REPO_DIR/.wavemill/evals/artifacts/$1"
+  local archived_review head_moves held_lines
+  archived_review="$(find "$archive_dir" -name '.review-result.json' -print -quit 2>/dev/null || true)"
+  head_moves="$archive_dir/.head-moves.jsonl"
+  held_lines="$(sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null | grep "$issue cleanup held" || true)"
+  journey_assert "terminal cleanup archived task evidence before reap" test -n "$archived_review"
+  if [[ "$require_head_moves" == true ]]; then
+    journey_assert "terminal cleanup preserved the head-move record through reap" test -s "$head_moves"
+  fi
+  journey_assert "terminal cleanup released the task row and worktree" journey_task_reaped "$issue"
+  journey_assert "terminal cleanup produced no held episode" test -z "$held_lines"
+}
+
 # Shared end-state assertions for a task that should have landed.
 journey_assert_landed() {
   local issue="$1"
