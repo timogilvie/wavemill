@@ -138,6 +138,17 @@ function resolveBaseRefs(options: ArchiveTaskResidueOptions): string[] {
   return [`origin/${base}`, base];
 }
 
+/** Use the task worktree as a fallback when the archive/state directory is not a Git checkout. */
+function gitRepositoryDir(options: ArchiveTaskResidueOptions, git: NonNullable<ArchiveTaskResidueOptions['git']>): string {
+  for (const candidate of [options.repoDir, options.worktree]) {
+    try {
+      git(['-C', candidate, 'rev-parse', '--show-toplevel'], candidate);
+      return candidate;
+    } catch { /* try the other repository location */ }
+  }
+  throw new Error('no git repository for residue archive');
+}
+
 function sha256(data: string | Buffer): string {
   return createHash('sha256').update(data).digest('hex');
 }
@@ -155,9 +166,10 @@ function digestTaskFiles(root: string, paths: string[]): string {
 
 function listUnpublishedCommits(options: ArchiveTaskResidueOptions, git: NonNullable<ArchiveTaskResidueOptions['git']>): string {
   if (!options.branch) return '';
+  const gitRepo = gitRepositoryDir(options, git);
   for (const base of resolveBaseRefs(options)) {
     try {
-      git(['-C', options.repoDir, 'rev-parse', '--verify', `${base}^{commit}`], options.repoDir);
+      git(['-C', gitRepo, 'rev-parse', '--verify', `${base}^{commit}`], gitRepo);
     } catch {
       continue;
     }
@@ -168,7 +180,7 @@ function listUnpublishedCommits(options: ArchiveTaskResidueOptions, git: NonNull
         range.push(`^${options.prHeadRef}`);
       } catch { /* the full base..branch range still preserves the work */ }
     }
-    return git(['-C', options.repoDir, 'rev-list', ...range], options.repoDir);
+    return git(['-C', gitRepo, 'rev-list', ...range], gitRepo);
   }
   throw new Error('no resolvable base');
 }
@@ -352,6 +364,13 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
     let bundleFailure = '';
     let bundleTarget = options.branch;
     let uniqueHead = '';
+    let bundleRepo = '';
+    try {
+      bundleRepo = gitRepositoryDir(options, git);
+    } catch (error) {
+      result.failureReason = `archive_bundle_repo_missing:${(error as Error).message}`;
+      return result;
+    }
     try {
       uniqueHead = git(['-C', options.worktree, 'rev-parse', '--verify', 'HEAD^{commit}'], options.worktree).trim();
     } catch (error) {
@@ -359,7 +378,7 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
       return result;
     }
     try {
-      const branchHead = git(['-C', options.repoDir, 'rev-parse', '--verify', `${options.branch}^{commit}`], options.repoDir).trim();
+      const branchHead = git(['-C', bundleRepo, 'rev-parse', '--verify', `${options.branch}^{commit}`], bundleRepo).trim();
       if (branchHead !== uniqueHead) bundleTarget = uniqueHead;
     } catch {
       // A registered detached worktree can outlive its task branch ref. Its
@@ -369,7 +388,7 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
     let range: string[] = [];
     for (const base of resolveBaseRefs(options)) {
       try {
-        git(['-C', options.repoDir, 'rev-parse', '--verify', `${base}^{commit}`], options.repoDir);
+        git(['-C', bundleRepo, 'rev-parse', '--verify', `${base}^{commit}`], bundleRepo);
       } catch {
         continue;
       }
@@ -383,7 +402,7 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
           const prHead = options.prHeadRef?.trim();
           if (prHead) {
             try {
-              git(['-C', options.repoDir, 'rev-parse', '--verify', `${prHead}^{commit}`], options.repoDir);
+              git(['-C', bundleRepo, 'rev-parse', '--verify', `${prHead}^{commit}`], bundleRepo);
               excludes.push(`^${prHead}`);
             } catch {
               // The PR head is not locally available; bundling the full local
@@ -392,7 +411,7 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
           }
         }
         range = [bundleTarget, ...excludes];
-        const commitCount = Number(git(['-C', options.repoDir, 'rev-list', '--count', ...range], options.repoDir).trim());
+        const commitCount = Number(git(['-C', bundleRepo, 'rev-list', '--count', ...range], bundleRepo).trim());
         bundleRequired = Number.isFinite(commitCount) && commitCount > 0;
       } catch (error) {
         bundleFailure = `archive_bundle_range_failed:${(error as Error).message}`;
@@ -401,7 +420,7 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
       if (!bundleRequired) break;
       archiveRef = `refs/archive/wavemill/${options.issue}-${uniqueHead.slice(0, 8)}`;
       try {
-        git(['-C', options.repoDir, 'update-ref', archiveRef, uniqueHead], options.repoDir);
+        git(['-C', bundleRepo, 'update-ref', archiveRef, uniqueHead], bundleRepo);
       } catch (error) {
         result.failureReason = `archive_ref_write_failed:${(error as Error).message}`;
         return result;
@@ -412,7 +431,7 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
       // advertised head; for a detached worktree, use the durable archive ref
       // because a raw object ID is not advertised as a bundle head.
       try {
-        git(['-C', options.repoDir, 'bundle', 'create', bundlePath, ...range], options.repoDir);
+        git(['-C', bundleRepo, 'bundle', 'create', bundlePath, ...range], bundleRepo);
         bundleWritten = existsSync(bundlePath);
         if (bundleWritten) break;
         bundleFailure = 'archive_bundle_missing_after_create';
