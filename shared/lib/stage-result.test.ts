@@ -149,14 +149,83 @@ describe('writeStageResult and readStageResult', () => {
     assert.deepEqual((stored?.artifacts as ReviewArtifacts).priorBlockers, priorBlockers);
   });
 
-  it('rejects an incomplete resolution list at write', async () => {
+  it('accepts a valid partial account at write while the ready gate owns complete coverage', async () => {
     const result = makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers: [
       { id: 'rb-first', description: 'first blocker' },
       { id: 'rb-second', description: 'second blocker' },
     ], blockerResolutions: [
       { id: 'rb-first', status: 'fixed', evidence: 'Verified the first blocker is fixed.' },
     ] } as unknown as StageResult['artifacts'] });
-    await assert.rejects(writeStageResult(testDir, result), /missing resolution\(s\) for id\(s\): rb-second/);
+    await writeStageResult(testDir, result);
+    const stored = await readStageResult(testDir, 'review');
+    assert.equal((stored?.artifacts as ReviewArtifacts).blockerResolutions?.length, 1);
+  });
+
+  it('keeps stored obligations when an update supplies an empty priorBlockers list', async () => {
+    const priorBlockers = [{ id: 'rb-kept', description: 'previous blocker' }];
+    await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', priorBlockers,
+    } as unknown as StageResult['artifacts'] }));
+
+    await updateStageResult(testDir, 'review', { artifacts: {
+      type: 'review', priorBlockers: [], blockerResolutions: [],
+    } as unknown as StageResult['artifacts'] });
+    let stored = await readStageResult(testDir, 'review');
+    assert.deepEqual((stored?.artifacts as ReviewArtifacts).priorBlockers, priorBlockers);
+
+    await assert.rejects(updateStageResult(testDir, 'review', { artifacts: {
+      type: 'review', priorBlockers: [],
+      blockerResolutions: [{ obligationId: 'rb-kept', resolution: 'fixed', evidence: 'enough evidence here' }],
+    } as unknown as StageResult['artifacts'] }), /unrecognized id.*open obligation id\(s\): rb-kept/);
+    stored = await readStageResult(testDir, 'review');
+    assert.deepEqual((stored?.artifacts as ReviewArtifacts).priorBlockers, priorBlockers);
+  });
+
+  it('rejects a write that swaps stored obligations for its own to resolve them', async () => {
+    const priorBlockers = [{ id: 'rb-real', description: 'previous blocker' }];
+    await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', priorBlockers,
+    } as unknown as StageResult['artifacts'] }));
+
+    await assert.rejects(writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', priorBlockers: [{ id: 'rb-invented', description: 'caller-made obligation' }],
+      blockerResolutions: [{ id: 'rb-invented', status: 'fixed', evidence: 'Resolved an obligation the mill never recorded.' }],
+    } as unknown as StageResult['artifacts'] })), /unrecognized id.*rb-invented/);
+    const stored = await readStageResult(testDir, 'review');
+    assert.deepEqual((stored?.artifacts as ReviewArtifacts).priorBlockers, priorBlockers);
+  });
+
+  it('validates and persists against the ledger when the result has no obligations attached yet', async () => {
+    const ledger = [{ id: 'rb-ledger', description: 'blocker the mill recorded' }];
+    await fs.writeFile(path.join(testDir, '.review-blocker-obligations.json'),
+      JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), obligations: ledger }));
+
+    await assert.rejects(writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', priorBlockers: [],
+      blockerResolutions: [{ id: 'rb-other', status: 'fixed', evidence: 'Resolved an id outside the ledger.' }],
+    } as unknown as StageResult['artifacts'] })), /unrecognized id.*open obligation id\(s\): rb-ledger/);
+
+    await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', blockerResolutions: [{ id: 'rb-ledger', status: 'fixed', evidence: 'Verified the ledger blocker is fixed.' }],
+    } as unknown as StageResult['artifacts'] }));
+    const stored = await readStageResult(testDir, 'review');
+    assert.deepEqual((stored?.artifacts as ReviewArtifacts).priorBlockers, ledger);
+  });
+
+  it('accepts the mill replacing obligations from the ledger without re-checking inherited resolutions', async () => {
+    const resolved = { id: 'rb-old', status: 'fixed', evidence: 'Verified the old blocker is fixed.' };
+    await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', priorBlockers: [{ id: 'rb-old', description: 'old blocker' }], blockerResolutions: [resolved],
+    } as unknown as StageResult['artifacts'] }));
+    const ledger = [{ id: 'rb-new', description: 'blocker from the latest refusal' }];
+    await fs.writeFile(path.join(testDir, '.review-blocker-obligations.json'),
+      JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), obligations: ledger }));
+
+    const stored = await readStageResult(testDir, 'review');
+    await writeStageResult(testDir, { ...stored!, artifacts: { ...(stored!.artifacts as ReviewArtifacts), priorBlockers: ledger } as StageResult['artifacts'] });
+    const updated = await readStageResult(testDir, 'review');
+    assert.deepEqual((updated?.artifacts as ReviewArtifacts).priorBlockers, ledger);
+    assert.deepEqual((updated?.artifacts as ReviewArtifacts).blockerResolutions, [resolved]);
   });
 
   it('rejects an unknown entry included alongside a valid partial account', async () => {

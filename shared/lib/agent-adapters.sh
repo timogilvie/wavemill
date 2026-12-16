@@ -1532,6 +1532,8 @@ build_interactive_prompt() {
   local feature_dir="$wt_dir/features/$slug"
   local selected_task_path="$feature_dir/selected-task.json"
   local plan_path="$feature_dir/plan.md"
+  local scope_finding_category
+  scope_finding_category="$(npx tsx "$tools_dir/check-scope-finding-category.ts" --category)" || return 1
 
   cat <<_WVML_PROMPT_
 You are working on: $title ($issue)

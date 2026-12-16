@@ -7513,29 +7513,27 @@ task_spend_remaining_usd() {
 }
 
 # review_scope_stop_evidence <feature_dir> <review_result_file>
-# Typed scope-violation evidence for a review that refused the current head,
+# Typed scope-guard evidence for a review that refused the current head,
 # printed as {source, headSha, reason, findings, offendingPaths}; 1 when none.
 # Sources, in order: the reviewer's own review-result findings (HOK-3545 — the
 # reviewer restores refused paths, records the finding and finishes with a
 # verdict), then the guard's current .review-scope-stop.json marker (HOK-3457
 # fallback for a reviewer that died before writing its result).
 review_scope_stop_evidence() {
-  local feature_dir="$1" result_file="$2" findings candidates current_head marker_json worktree_path scope_head
+  local feature_dir="$1" result_file="$2" findings current_head marker_json worktree_path scope_head
   worktree_path="${feature_dir%/features/*}"
   local scope_stop_file="$feature_dir/.review-scope-stop.json"
 
-  candidates="$(jq -c '
-    (.artifacts // {}) as $raw
-    | (if ($raw.type // "") == "review" then $raw else ($raw.review // {}) end) as $a
-    | ($a.reviewHeadSha // "") as $head
-    | (([$a.reviewIterations[]? | select(.source == "tool" and .headSha == $head)] | sort_by(.iteration) | last | .findings) // $a.findings // $raw.findings // []) as $findings
-    | [$findings[]? | select(type == "object")]
-  ' "$result_file" 2>/dev/null || echo "[]")"
-  findings="$(printf '%s\n' "$candidates" | wavemill_run_tsx_tool "$TOOLS_DIR/check-scope-finding-category.ts" --filter-findings 2>/dev/null || echo "[]")"
+  # The scope category decision is the shared predicate (HOK-3694); callers
+  # reach here only for a refused or failed review, never every pass.
+  findings="[]"
+  if [[ -s "$result_file" ]]; then
+    findings="$(wavemill_run_tsx_tool "$TOOLS_DIR/review-gate-remediation-cli.ts" scope-findings --result-file "$result_file" 2>/dev/null || echo "[]")"
+  fi
   if [[ -n "$findings" && "$findings" != "[]" ]]; then
     scope_head="$(git -C "$worktree_path" rev-parse HEAD 2>/dev/null || true)" # allow-settled-attempt: resolved task worktree for this feature directory
     jq -nc --argjson findings "$findings" --arg head "$scope_head" \
-      '{source:"review-result",headSha:$head,reason:"reviewer recorded scope-violation findings",findings:$findings,offendingPaths:([$findings[].offendingPath // empty] | unique)}'
+      '{source:"review-result",headSha:$head,reason:"reviewer recorded scope-guard findings",findings:$findings,offendingPaths:([$findings[].offendingPath // empty] | unique)}'
     return 0
   fi
 
@@ -13253,7 +13251,7 @@ handle_review_gate_refusal() {
       local review_stage=review
       if review_scope_stop_evidence "$state_dir" "$state_dir/.${review_stage}-result.json" >/dev/null; then
         failure_kind=review-scope-finding
-        failure_notes="Review recorded scope-violation findings ($review_summary); returning to coding"
+        failure_notes="Review recorded scope-guard findings ($review_summary); returning to coding"
       fi
       [[ -z "$pr_number" ]] || strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
       write_stage_result "$state_dir" review failed \

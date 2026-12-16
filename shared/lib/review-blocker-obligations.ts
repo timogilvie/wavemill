@@ -24,7 +24,7 @@
 
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { taskWorktreePathStatus } from './task-worktree-resolver.ts';
 import { isScopeGuardFinding } from './review-scope-guard.ts';
@@ -33,7 +33,10 @@ import {
   existingReviewIterations,
   latestToolIterationAtHead,
   readStageResult,
+  readReviewBlockerObligations,
   reconcileReviewBlockers,
+  REVIEW_BLOCKER_OBLIGATIONS_FILE,
+  reviewBlockerObligationsPath,
   reviewEffectiveBlockerCount,
   reviewResultPassed,
   writeStageResult,
@@ -42,7 +45,10 @@ import {
   type StageResult,
 } from './stage-result.ts';
 
-export const REVIEW_BLOCKER_OBLIGATIONS_FILE = '.review-blocker-obligations.json';
+// The ledger reader lives with the stage-result write seam, which settles
+// every review write's obligations against it (HOK-3694).
+export { readReviewBlockerObligations, REVIEW_BLOCKER_OBLIGATIONS_FILE, reviewBlockerObligationsPath };
+
 export const REVIEW_BLOCKER_OBLIGATIONS_SCHEMA_VERSION = 1;
 
 interface ObligationLedger {
@@ -51,9 +57,6 @@ interface ObligationLedger {
   obligations: ReviewBlockerObligation[];
 }
 
-export function reviewBlockerObligationsPath(featureDir: string): string {
-  return join(featureDir, REVIEW_BLOCKER_OBLIGATIONS_FILE);
-}
 
 /** Stable identity for one blocker: the same finding always maps to the same id. */
 export function reviewBlockerId(input: { location?: string; category?: string; description: string }): string {
@@ -140,33 +143,6 @@ export function openReviewBlockers(result: StageResult | null | undefined, curre
 function dedupe(list: readonly ReviewBlockerObligation[]): ReviewBlockerObligation[] {
   const seen = new Set<string>();
   return list.filter((entry) => !seen.has(entry.id) && Boolean(seen.add(entry.id)));
-}
-
-function isObligation(value: unknown): value is ReviewBlockerObligation {
-  const record = value as Record<string, unknown> | null;
-  return Boolean(record) && typeof record === 'object'
-    && typeof record!.id === 'string' && record!.id !== ''
-    && typeof record!.description === 'string';
-}
-
-/** Open obligations, or [] when none are recorded. A malformed ledger fails closed to one placeholder. */
-export function readReviewBlockerObligations(featureDir: string): ReviewBlockerObligation[] {
-  const path = reviewBlockerObligationsPath(featureDir);
-  if (!existsSync(path)) return [];
-  try {
-    const parsed = JSON.parse(readFileSync(path, 'utf-8')) as Partial<ObligationLedger>;
-    if (Array.isArray(parsed?.obligations) && parsed.obligations.every(isObligation)) {
-      return parsed.obligations;
-    }
-  } catch {
-    // fall through
-  }
-  return [{
-    id: 'rb-ledger-unreadable',
-    category: 'unrecorded',
-    description: `The blocker ledger ${REVIEW_BLOCKER_OBLIGATIONS_FILE} is unreadable; account for the previous review's blockers`,
-    detailsMissing: true,
-  }];
 }
 
 export function writeReviewBlockerObligations(featureDir: string, obligations: readonly ReviewBlockerObligation[]): void {

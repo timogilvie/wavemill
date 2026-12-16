@@ -57,10 +57,22 @@ phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 # relaunch line is written after the fake's startup sleep, and a relaunched
 # coder can be torn down before then on a slow runner.
 coding_relaunched() { test "$(grep -c "phase=coding issue=$ISSUE wt=" "$FAKE_AGENT_LOG" 2>/dev/null)" -ge 2; }
+# The refusal's obligations must have been recorded and be readable: the
+# monitor stores the record-obligations output on the failed review as
+# artifacts.openBlockers. The ledger writer removes an empty ledger, so an
+# absent ledger is only accepted alongside that recorded empty account; a
+# ledger that exists must parse. Neither may name the scope refusal.
 scope_obligation_absent() {
-  local feature_dir
-  feature_dir="$(journey_feature_dir "$ISSUE")"
-  [[ "$(jq -r '[.obligations[]? | select(.category == "scope-violation")] | length' "$feature_dir/.review-blocker-obligations.json" 2>/dev/null || echo 0)" == "0" ]]
+  local feature_dir review ledger
+  feature_dir="$(journey_feature_dir "$ISSUE")" || return 1
+  review="$feature_dir/.review-result.json"
+  ledger="$feature_dir/.review-blocker-obligations.json"
+  local is_scope='select(.category == "scope-violation" or ((.location // "") + " " + (.description // "") | contains("docs/workflow-definitions.md")))'
+  jq -e '.artifacts.failureKind == "review-scope-finding" and (.artifacts.openBlockers | type == "array")' \
+    "$review" >/dev/null 2>&1 || return 1
+  jq -e "[.artifacts.openBlockers[] | $is_scope] | length == 0" "$review" >/dev/null || return 1
+  [[ ! -e "$ledger" ]] && return 0
+  jq -e "(.obligations | type == \"array\") and ([.obligations[] | $is_scope] | length == 0)" "$ledger" >/dev/null 2>&1
 }
 
 journey_wait_until "$ISSUE" 5  "backlog offers $ISSUE" journey_backlog_offers "$ISSUE"
