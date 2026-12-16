@@ -11,9 +11,11 @@ const fixture = JSON.parse(readFileSync(join(fixtureDir, 'stage-result.json'), '
 const expected = JSON.parse(readFileSync(join(fixtureDir, 'expected.json'), 'utf8')) as { scopeObligationCount: number; readyGatePassesAtFinalHead: boolean };
 
 describe('HOK-3654 blocker-obligation replay', () => {
-  it('excludes scope findings from obligations and passes the clean final head', () => {
+  it('excludes the refusal-head scope finding and passes the clean final head', () => {
     const refusalHead = fixture.artifacts!.reviewIterations![0].headSha;
-    assert.equal(openReviewBlockers(fixture, refusalHead).length, expected.scopeObligationCount);
+    const refusalObligations = openReviewBlockers(fixture, refusalHead);
+    assert.equal(refusalObligations.length, expected.scopeObligationCount);
+    assert.deepEqual(refusalObligations, [], 'the legacy scope blocker must not become an obligation at its own head');
     const finalHead = fixture.artifacts!.reviewHeadSha;
     const finalOutcome = extractReviewOutcome(fixture, finalHead);
     assert.equal(reviewOutcomePassesReadyGate(finalOutcome), expected.readyGatePassesAtFinalHead);

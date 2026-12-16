@@ -120,6 +120,20 @@ describe('writeStageResult and readStageResult', () => {
       blockerResolutions: [{ obligationId: 'rb-1', resolution: 'fixed', evidence: 'enough evidence here' }] } as unknown as StageResult['artifacts'] }), /Invalid stage result: blockerResolutions/);
   });
 
+  it('validates resolutions against attached obligations omitted by a replacement update', async () => {
+    const priorBlockers = [{ id: 'rb-attached', description: 'previous blocker' }];
+    await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', priorBlockers,
+    } as unknown as StageResult['artifacts'] }));
+
+    await assert.rejects(updateStageResult(testDir, 'review', { artifacts: {
+      type: 'review', blockerResolutions: [{ obligationId: 'rb-attached', resolution: 'fixed', evidence: 'enough evidence here' }],
+    } as unknown as StageResult['artifacts'] }), /Invalid stage result: blockerResolutions/);
+
+    const stored = await readStageResult(testDir, 'review');
+    assert.deepEqual((stored?.artifacts as ReviewArtifacts).priorBlockers, priorBlockers);
+  });
+
   it('round-trips native agent and model fields', async () => {
     const result = makeResult({
       agent: 'native',

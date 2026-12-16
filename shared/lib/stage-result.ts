@@ -416,6 +416,18 @@ function assertValidBlockerResolutions(result: StageResult): void {
   );
 }
 
+/** Keep mill-attached obligations available when an agent replaces artifacts. */
+function carryForwardAttachedReviewBlockers(current: StageResult, next: StageResult): StageResult {
+  if (next.stage !== 'review') return next;
+  const currentArtifacts = objectRecord(current.artifacts);
+  const nextArtifacts = objectRecord(next.artifacts) ?? {};
+  if (!Array.isArray(currentArtifacts?.priorBlockers) || nextArtifacts.priorBlockers !== undefined) return next;
+  return {
+    ...next,
+    artifacts: { ...nextArtifacts, priorBlockers: currentArtifacts.priorBlockers } as StageArtifacts,
+  };
+}
+
 /** A reproduction/test command the reviewer ran and its observed result. */
 export interface ReviewCommandRecord {
   command: string;
@@ -1448,6 +1460,7 @@ export async function writeStageResult(
         } as StageArtifacts,
       };
     }
+    next = carryForwardAttachedReviewBlockers(current, next);
     assertValidBlockerResolutions(next);
     const validation = validateSeamArtifactValue('stage-result', next);
     if (!validation.ok) throw new Error(`Invalid stage result: ${formatSeamErrors(validation.errors)}`);
@@ -1518,8 +1531,9 @@ export async function updateStageResult(
       const nextArtifacts = patch.artifacts as ReviewArtifacts;
       merged.artifacts = { ...nextArtifacts, reviewIterations: mergeReviewIterationHistory(oldArtifacts, nextArtifacts) } as StageArtifacts;
     }
-    assertValidBlockerResolutions(merged);
-    return merged;
+    const withBlockers = carryForwardAttachedReviewBlockers(existing, merged);
+    assertValidBlockerResolutions(withBlockers);
+    return withBlockers;
   }, { createIfMissing: true, initial });
 }
 
