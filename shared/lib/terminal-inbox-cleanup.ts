@@ -880,7 +880,7 @@ export function decideTerminalTask(
     return decision;
   }
   const legacyClosedOutcome = settledOutcome(task) === null && pr.state === 'CLOSED' && workflowOutcome(task) === 'closed';
-  if ((settledOutcome(task) === null && pr.state !== 'MERGED' && !legacyClosedOutcome)
+  if ((settledOutcome(task) === null && !legacyClosedOutcome)
     || (outcome === 'active' && !legacyClosedOutcome) || pr.state === 'OPEN') {
     decision.status = outcome === 'active' ? 'not-terminal' : 'refused';
     decision.refusalReason = pr.state === 'OPEN' ? 'pr_open' : 'workflow_active';

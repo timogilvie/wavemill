@@ -106,6 +106,28 @@ test('registered detached worktree HEAD takes precedence over an existing branch
   }
 });
 
+test('unreadable ignored-path inventory fails closed before terminal cleanup', () => {
+  const worktree = mkdtempSync(join(tmpdir(), 'cleanup-ignored-inventory-'));
+  try {
+    const decision = decideTerminalTask(state({ worktree }), 'HOK-3005', process.cwd(), 'auto/integration', deps({
+      prs: { 101: mergedPr('101') },
+      git: (args) => {
+        const key = args.join(' ');
+        if (key.includes('status --porcelain')) return '';
+        if (key.includes('ls-files --others')) throw new Error('git inventory unavailable');
+        if (key.startsWith('for-each-ref --format=%(refname) refs/heads/')) return 'refs/heads/task/demo\n';
+        if (key.includes('rev-parse --verify HEAD^{commit}')) return 'local-head\n';
+        if (key.startsWith('rev-parse --verify refs/remotes/origin/task/')) return 'local-head\n';
+        return '';
+      },
+    }));
+    assert.equal(decision.status, 'refused');
+    assert.equal(decision.refusalReason, 'worktree_status_unreadable');
+  } finally {
+    rmSync(worktree, { recursive: true, force: true });
+  }
+});
+
 test('default cleanup shell defines logging functions for the terminal reconciler', () => {
   const root = mkdtempSync(join(tmpdir(), 'cleanup-terminal-logging-'));
   try {
@@ -195,6 +217,12 @@ test('empty local head with unknown publication is retained unless resources are
   assert.equal(decision.git.published, 'unknown');
   assert.equal(decision.status, 'refused');
   assert.equal(decision.refusalReason, 'worktree_status_unreadable');
+});
+
+test('merged PR without a settled task outcome fails closed', () => {
+  const decision = decideTerminalTask(state({ lifecycle: { resourceDisposition: 'retained' } }), 'HOK-3005', process.cwd(), 'auto/integration', deps({ prs: { 101: mergedPr('101') } }));
+  assert.equal(decision.status, 'not-terminal');
+  assert.equal(decision.refusalReason, 'workflow_active');
 });
 
 test('canonical classifier verdict cannot override unique change identity', () => {
