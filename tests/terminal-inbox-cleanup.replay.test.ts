@@ -549,6 +549,21 @@ function initializeRealCleanupRepo(root: string): { head: string; base: string }
   return { head, base };
 }
 
+/**
+ * A replay "ends in reaped with an archive" when the executed decision wrote
+ * its tombstone, the task evidence archive was verified before release, and
+ * that archive is on disk under the repo's eval artifacts.
+ */
+function assertReapedWithArchive(repoDir: string, stateFile: string, decision: TerminalInboxDecision): void {
+  assert.equal(decision.status, 'executed', decision.refusalReason);
+  assert.ok(decision.evidenceArchiveFingerprint, 'the task evidence archive was verified before release');
+  const archived = join(repoDir, '.wavemill', 'evals', 'artifacts', decision.issue, '.review-result.json');
+  assert.ok(existsSync(archived), 'the task review evidence is archived on disk');
+  const state = JSON.parse(readFileSync(stateFile, 'utf8')) as { terminalTaskHistory?: { tasks?: Record<string, { decisionStatus?: string }> } };
+  const tombstone = state.terminalTaskHistory?.tasks?.[decision.issue];
+  assert.ok(tombstone, 'the reap wrote a terminal tombstone');
+}
+
 async function executeRecommendedCleanup(repoDir: string, stateFile: string, issue: string, deps: CleanupDeps) {
   const [dryRun] = await cleanupTerminalInbox({ repoDir, stateFile, issue, execute: false, deps });
   assert.ok(dryRun?.recommendedCommand, `${issue} dry run recommends an executable decision`);
@@ -597,7 +612,7 @@ it('HOK-3545 real classifier and decision archive tracked mill evidence', async 
     const decision = await executeRecommendedCleanup(root, statePath, inputs.issue, deps);
     assert.equal(classifyCalls, 2);
     assert.match(decision.git.dirtyStatus, / M features\/hok-3545\/.review-result\.json\n/);
-    assert.equal(decision.status, 'executed');
+    assertReapedWithArchive(root, statePath, decision);
     assert.equal(decision.archive?.path, undefined, 'tracked evidence uses the task-evidence inventory, not residue archiving');
     assert.ok(decision.evidenceArchiveFingerprint, 'the evidence inventory was verified before release');
     const archivedEvidence = join(root, '.wavemill/evals/artifacts/HOK-3545/.review-result.json');
@@ -672,10 +687,17 @@ it('HOK-3605 real classifier and decision reap a solo aborted closed PR', async 
     'HOK-3605 real classifier and decision reap a solo aborted closed PR',
   );
   const root = mkdtempSync(join(tmpdir(), 'hok3605-real-cleanup-'));
+  const worktree = join(root, 'task-worktree');
   try {
     const { head } = initializeRealCleanupRepo(root);
+    // The task owns a registered linked worktree, as in production, so the
+    // release path archives its evidence before reaping.
+    execFileSync('git', ['-C', root, 'checkout', '-q', 'auto/integration']);
+    execFileSync('git', ['-C', root, 'worktree', 'add', '-q', worktree, 'task/replay']);
+    mkdirSync(join(worktree, 'features/hok-3605'), { recursive: true });
+    writeFileSync(join(worktree, 'features/hok-3605/.review-result.json'), '{"status":"completed"}\n');
     const inputs: FixtureInputs = {
-      issue: 'HOK-3605', slug: 'hok-3605', branch: 'task/replay', worktree: root,
+      issue: 'HOK-3605', slug: 'hok-3605', branch: 'task/replay', worktree,
       pr: { number: '1962', state: 'CLOSED', headRefOid: head, baseRefName: 'auto/integration' },
       workflowOutcome: 'aborted',
     };
@@ -694,7 +716,7 @@ it('HOK-3605 real classifier and decision reap a solo aborted closed PR', async 
     const decision = await executeRecommendedCleanup(root, statePath, inputs.issue, deps);
     assert.equal(classifyCalls, 2);
     assert.equal(decision.git.published, true);
-    assert.equal(decision.status, 'executed');
+    assertReapedWithArchive(root, statePath, decision);
     assert.equal(cleanupCalls, 1, 'the cleanup/reap executor ran without an operator touch');
     assert.notEqual(decision.refusalReason, 'closed_loser_sibling_not_merged');
   } finally {
@@ -731,11 +753,14 @@ it('HOK-3480 change identity compares a real pre-rebase local copy against the P
     execFileSync('git', ['-C', root, 'checkout', '-q', 'auto/integration']);
     const base = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
     execFileSync('git', ['-C', root, 'update-ref', 'refs/remotes/origin/auto/integration', base]);
-    // This directory is the registered task worktree, so its HEAD must be the
-    // pre-rebase local copy rather than the integration checkout.
-    execFileSync('git', ['-C', root, 'checkout', '-q', 'task/hok-3480']);
+    // The task owns a registered linked worktree whose HEAD is the pre-rebase
+    // local copy, as in production, so release archives its evidence first.
+    const worktree = join(root, 'task-worktree');
+    execFileSync('git', ['-C', root, 'worktree', 'add', '-q', worktree, 'task/hok-3480']);
+    mkdirSync(join(worktree, 'features/hok-3480'), { recursive: true });
+    writeFileSync(join(worktree, 'features/hok-3480/.review-result.json'), '{"status":"completed"}\n');
     const inputs: FixtureInputs = {
-      issue: 'HOK-3480', slug: 'hok-3480', branch: 'task/hok-3480', worktree: root,
+      issue: 'HOK-3480', slug: 'hok-3480', branch: 'task/hok-3480', worktree,
       pr: { number: '1925', state: 'MERGED', mergedAt: '2026-12-09T00:00:00Z', headRefOid: prHead, baseRefName: 'auto/integration' },
       workflowOutcome: 'merged',
     };
@@ -754,7 +779,7 @@ it('HOK-3480 change identity compares a real pre-rebase local copy against the P
     const decision = await executeRecommendedCleanup(root, statePath, inputs.issue, deps);
     assert.equal(classifyCalls, 2);
     assert.equal(decision.git.published, true, 'same patch identity is published despite different commit SHAs');
-    assert.equal(decision.status, 'executed');
+    assertReapedWithArchive(root, statePath, decision);
     assert.equal(cleanupCalls, 1, 'the cleanup/reap executor ran without an operator touch');
   } finally {
     rmSync(root, { recursive: true, force: true });

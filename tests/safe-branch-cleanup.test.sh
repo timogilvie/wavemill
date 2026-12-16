@@ -1327,23 +1327,32 @@ case_hok3503_task_size_estimate_replay_reaped() {
     || fail "HOK-3503 replay telemetry was not migrated to milled repo"
 }
 
+# The monitor consumer reaches this classifier with an archive-and-reap
+# verdict; the TypeScript terminal-inbox executor (`wavemill cleanup <issue>
+# --execute`) reaches it as an operator inbox cleanup with a plain reap
+# verdict. Both must push the unique head to origin before deleting it.
 case_terminal_merged_unique_commit_archived_to_ref() {
-  local repo branch wt origin head_at_pr squash_commit local_head fixture out archive_ref
-  repo="$(setup_squash_delivery terminal-merged-unique-ref)"
-  branch="task/terminal-merged-unique-ref"
-  wt="$tmp/terminal-merged-unique-ref/wt"
-  origin="$tmp/terminal-merged-unique-ref/origin.git"
+  local mode="${1:-monitor}" name repo branch wt origin head_at_pr squash_commit local_head fixture out archive_ref
+  name="terminal-merged-unique-ref-${mode}"
+  repo="$(setup_squash_delivery "$name")"
+  branch="task/$name"
+  wt="$tmp/$name/wt"
+  origin="$tmp/$name/origin.git"
   head_at_pr="$(git -C "$wt" rev-parse HEAD)"
   squash_commit="$(git -C "$repo" rev-parse auto/integration)"
   commit_in_worktree "$wt" "terminal-unique.txt" "terminal unique work"
   local_head="$(git -C "$wt" rev-parse HEAD)"
-  fixture="$tmp/terminal-merged-unique-ref/pr.json"
+  fixture="$tmp/$name/pr.json"
   jq -cn --arg headOid "$head_at_pr" --arg mergeSha "$squash_commit" \
     '{number: 4242, state: "MERGED", mergedAt: "2026-09-04T12:00:00Z",
       headRefOid: $headOid, headRefName: "task/fixture",
       baseRefName: "auto/integration", mergeCommit: {oid: $mergeSha}}' > "$fixture"
 
-  out="$(CLEANUP_DECISION_ACTION=archive-and-reap run_helper "$repo" "$wt" "$branch" "auto/integration" "test" "HOK-3636" "4242" "$fixture")"
+  if [[ "$mode" == "inbox" ]]; then
+    out="$(TERMINAL_INBOX_CLEANUP=1 CLEANUP_DECISION_ACTION=reap run_helper "$repo" "$wt" "$branch" "auto/integration" "test" "HOK-3636" "4242" "$fixture")"
+  else
+    out="$(CLEANUP_DECISION_ACTION=archive-and-reap run_helper "$repo" "$wt" "$branch" "auto/integration" "test" "HOK-3636" "4242" "$fixture")"
+  fi
   archive_ref="refs/archive/wavemill/HOK-3636-${local_head:0:8}"
   assert_contains "$out" "rc=0" "terminal merged unique archive-ref return"
   assert_contains "$out" "outcome=safe_terminal_pr_head" "terminal merged unique archive-ref outcome"
@@ -1379,7 +1388,8 @@ case_tend_rebased_pr_head_cherry_only
 case_terminal_evidence_archived_then_discarded
 case_terminal_evidence_archive_failure_retains
 case_live_task_evidence_untouched
-case_terminal_merged_unique_commit_archived_to_ref
+case_terminal_merged_unique_commit_archived_to_ref monitor
+case_terminal_merged_unique_commit_archived_to_ref inbox
 case_terminal_decision_authorizes_solo_closed_pr_reap
 case_wavemill_audit_only_cleaned
 case_wavemill_audit_plus_user_file_retained
