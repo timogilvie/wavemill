@@ -244,7 +244,7 @@ export interface CleanupOptions {
 const terminalStatuses = new Set(['merged', 'complete', 'completed', 'completed-external', 'closed', 'done', 'aborted', 'error', 'superseded']);
 const issuePattern = TASK_ID_RE;
 
-function archiveAndVerifyTaskEvidence(decision: TerminalInboxDecision, context: CleanupExecuteContext): string | undefined {
+function archiveAndVerifyTaskEvidence(decision: TerminalInboxDecision, context: CleanupExecuteContext, discardVerifiedTrackedEvidence = false): string | undefined {
   if (!decision.worktree || !existsSync(decision.worktree)) return undefined;
   const fingerprintInput = {
     issue: decision.issue,
@@ -258,6 +258,7 @@ function archiveAndVerifyTaskEvidence(decision: TerminalInboxDecision, context: 
   const manifest = archiveTaskEvidence({ issueId: decision.issue, slug: decision.slug, repoDir: context.repoDir, worktreeDir: decision.worktree });
   const released = new Set(evidenceReleaseList(manifest).trim().split(/\r?\n/).filter(Boolean));
   const status = execFileSync('git', ['-C', decision.worktree, 'status', '--porcelain', '--untracked-files=all'], { encoding: 'utf-8' });
+  const trackedEvidencePaths: string[] = [];
   for (const line of status.split(/\r?\n/).filter(Boolean)) {
     const match = /^([ MADRCU?!]{2}) (.+)$/.exec(line);
     if (!match) continue;
@@ -266,19 +267,34 @@ function archiveAndVerifyTaskEvidence(decision: TerminalInboxDecision, context: 
     const prefix = `features/${decision.slug}/`;
     const name = path.startsWith(prefix) ? path.slice(prefix.length) : '';
     if (!name) throw new Error(`tracked evidence was not verified by its archive: ${path}`);
+    if (match[1].includes('?') || match[1].includes('!')) continue;
+    trackedEvidencePaths.push(path);
     let digest: string;
     try {
       digest = createHash('sha256').update(readFileSync(join(decision.worktree, path))).digest('hex');
     } catch (error) {
-      if (match[1].includes('D') && (error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      if (match[1].includes('D') && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+        const indexBytes = execFileSync('git', ['-C', decision.worktree, 'show', `:${path}`]);
+        const indexDigest = createHash('sha256').update(indexBytes).digest('hex');
+        if (!released.has(`${indexDigest} ${name}`)) throw new Error(`deleted tracked evidence was not verified by its archive: ${path}`);
+        continue;
+      }
       throw error;
     }
     if (!released.has(`${digest} ${name}`)) throw new Error(`tracked evidence was not verified by its archive: ${path}`);
+    if (match[1][0] !== ' ') {
+      const indexBytes = execFileSync('git', ['-C', decision.worktree, 'show', `:${path}`]);
+      const indexDigest = createHash('sha256').update(indexBytes).digest('hex');
+      if (!released.has(`${indexDigest} ${name}`)) throw new Error(`staged tracked evidence was not verified by its archive: ${path}`);
+    }
   }
   const fingerprintAfter = taskResidueFingerprint(fingerprintInput);
   if (!fingerprintAfter) throw new Error('worktree residue fingerprint is unreadable; retained without cleanup');
   if (context.archiveAndReap && (!decision.archive?.residueFingerprint || fingerprintAfter !== decision.archive.residueFingerprint)) {
     throw new Error('worktree residue changed after its archive snapshot; retained without reset');
+  }
+  if (discardVerifiedTrackedEvidence && trackedEvidencePaths.length) {
+    execFileSync('git', ['-C', decision.worktree, 'restore', '--source=HEAD', '--staged', '--worktree', '--', ...trackedEvidencePaths]);
   }
   return fingerprintAfter;
 }
@@ -1147,7 +1163,11 @@ export async function cleanupTerminalInbox(options: CleanupOptions): Promise<Ter
         && decision.worktree && existsSync(decision.worktree)
         && taskWorktreePathStatus(repoDir, decision.worktree).status === 'registered') {
         try {
-          decision.evidenceArchiveFingerprint = archiveAndVerifyTaskEvidence(decision, context);
+          decision.evidenceArchiveFingerprint = archiveAndVerifyTaskEvidence(
+            decision,
+            context,
+            decision.status === 'would-reap',
+          );
         } catch {
           // Archival or its verification is a prerequisite for release. The
           // shell fallback cannot prove that the same evidence bytes were

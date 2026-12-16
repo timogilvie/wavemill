@@ -574,6 +574,11 @@ test('would-reap archives and verifies task evidence before cleanup', async () =
     assert.equal(readFileSync(join(archiveDir, '.review-result.json'), 'utf8'), '{"stage":"review","status":"completed"}\n');
     const inventory = JSON.parse(readFileSync(join(archiveDir, '.evidence-inventory.json'), 'utf8')) as { artifacts: Array<{ name: string; sha256: string }> };
     assert.ok(inventory.artifacts.some((artifact) => artifact.name === '.review-result.json' && artifact.sha256));
+    assert.equal(
+      readFileSync(join(worktree, 'features', 'demo', '.review-result.json'), 'utf8'),
+      '{"stage":"review","status":"completed"}\n',
+      'verified tracked evidence changes are discarded before the ordinary reap path',
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
