@@ -407,8 +407,10 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
         return result;
       }
       result.archiveRef = archiveRef;
+      if (bundleTarget === uniqueHead) range[0] = archiveRef;
       // Bundle the task branch name so recovery consumers can use its expected
-      // advertised head; the durable archive ref is maintained separately.
+      // advertised head; for a detached worktree, use the durable archive ref
+      // because a raw object ID is not advertised as a bundle head.
       try {
         git(['-C', options.repoDir, 'bundle', 'create', bundlePath, ...range], options.repoDir);
         bundleWritten = existsSync(bundlePath);
