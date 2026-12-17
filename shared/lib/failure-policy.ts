@@ -33,6 +33,7 @@ import { classifyArmFault, isModelQualitySignal } from './arm-failure-taxonomy.t
 import type { CiFailureCategory } from './ci-failure-classifier.ts';
 import { classifyProviderError } from './native-agent/provider-error-classifier.ts';
 import { classifyGitHubCallFailure } from './github.ts';
+import { isDeterministicLaunchRefusal } from './stage-launchability.ts';
 
 export type FailureClass = 'terminal' | 'code-failure' | 'retryable';
 
@@ -107,6 +108,13 @@ export interface FailureEvidence {
    * another run cannot change how much the task may spend.
    */
   budgetExhausted?: { kind?: string | null } | null;
+  /**
+   * HOK-3654: the typed (reason, certification) pair from a launch refusal.
+   * When set, `classifyFailure` checks certification first (transient infra
+   * failures), then `isDeterministicLaunchRefusal(reason)` for the route-reroute
+   * bucket. Empty / unknown pairs are retryable by default (HOK-3176).
+   */
+  launchRefusal?: { reason?: string | null; certification?: string | null } | null;
 }
 
 export interface FailureDecision {
@@ -193,12 +201,6 @@ export const TERMINAL_ALLOWLIST: readonly TerminalCause[] = Object.freeze([
     reason: 'GitHub requires an approval, security, or branch-protection gate that only an operator can satisfy',
     faultClass: 'harness-fault',
     testRef: 'failure-policy.test.ts:terminal:operator-gate',
-  },
-  {
-    code: 'coding-dirty-handoff',
-    reason: 'the HOK-3128 dirty-handoff relaunch budget is already spent; the agent will not commit its own output',
-    faultClass: 'model-fault',
-    testRef: 'failure-policy.test.ts:terminal:coding-dirty-handoff',
   },
   {
     // HOK-3492: a cost-kind stop is the task's recorded budget being spent
@@ -445,6 +447,7 @@ const NATIVE_PRE_PROVIDER_SIGNATURES: ReadonlyArray<readonly [RegExp, string]> =
  * Payment Required)" still classifies as the provider fault.
  */
 const NATIVE_POST_PROVIDER_SIGNATURES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/interrupted: .*agent settled without a result \(codex-model-retirement\)/, 'codex-model-retirement'],
   // HOK-3531: the voluntary-stop wording wins over the generic settled-
   // without-result signature below — the stamp emits this detail only when
   // the agent ended its own turn alive with no terminal result and no
@@ -589,7 +592,6 @@ const NEXT_ACTIONS: Readonly<Record<string, string>> = {
   'review-not-ready': 'the reviewer returned a genuine not_ready verdict with undismissed blockers and Ready kept refusing to launch; the arm was retired (forfeit) so its green sibling proceeds. Inspect the review-result.json blockers on the closed PR',
   'review-identity-mismatch': "the review artifact's reviewer identity disagreed with the arm's assignment (or execution evidence was contradicted); the arm was retired as an invalid challenge (no model forfeit) so its green sibling proceeds. Inspect the review-result.json intendedModel/executedModel on the closed PR",
   'review-unattributed': 'Ready was refused by the review gate but the reviewer identity could not be proven; the arm was retired as an invalid challenge (no model forfeit) so its green sibling proceeds. Inspect the review-result.json executionEvidence on the closed PR',
-  'coding-dirty-handoff': 'the coding agent exited after writing .coding-complete with uncommitted output and did not repair it when relaunched (completion-protocol failure); a challenger is forfeited so the primary proceeds, and a primary keeps its hold so the delivered work can still be reviewed',
   'planning-artifact-invalid': 'the plan artifact failed structural validation after one repair turn. Inspect the recorded validationError; the model for the next attempt is Hokusai\'s decision',
   'review-no-output': 'the review model finished without emitting findings or a terminal verdict. Relaunch the review phase on a stronger reviewer',
   'coding-exited-without-result': 'the coding agent settled without recording a terminal result — either it exited, or a harness tool held the loop until the recovery controller settled it. Inspect the worktree before relaunching coding',
@@ -621,6 +623,23 @@ export function retryBucketFor(stage: FailureStage): string {
 export const DEFAULT_RETRY_ATTEMPTS = 3;
 
 /**
+ * HOK-3654: certification values that indicate a transient resolver / infra
+ * failure, not a deterministic model refusal. A launch refusal carrying any of
+ * these certifications is retried via `coding-launch-resolver`, regardless of
+ * the reason field — a crashed resolver can report `reason=unknown-model` while
+ * the model itself is perfectly launchable. This is the single source of truth;
+ * the shell mirror list (formerly in `coding_launch_refusal_is_transient`) is
+ * deleted and this set is used through the `failure_policy_decide` bridge.
+ */
+export const TRANSIENT_LAUNCH_REFUSAL_CERTIFICATIONS: ReadonlySet<string> = new Set([
+  'missing-tsx',
+  'missing-jq',
+  'mktemp-failed',
+  'resolver-failed',
+  'malformed-json',
+]);
+
+/**
  * The one attribution rule (HOK-3255, extended HOK-3498): a failure is
  * charged to a model only when execution evidence proves which model
  * produced the failing output, and `classifyArmFault` names the failure kind
@@ -641,6 +660,18 @@ function attributionFor(
 }
 
 /**
+ * HOK-3654: classify a launch refusal's (reason, certification) pair.
+ * Shorthand for `classifyFailure({ stage, launchRefusal: { reason, certification } })`.
+ */
+export function classifyLaunchRefusal(
+  reason: string | null | undefined,
+  certification: string | null | undefined,
+  stage: FailureStage = 'coding',
+): FailureDecision {
+  return classifyFailure({ stage, launchRefusal: { reason, certification } });
+}
+
+/**
  * Decide what to do with one failure. Total: never throws, and anything not
  * explicitly allowlisted or recognised as a code failure is retryable.
  */
@@ -652,6 +683,45 @@ export function classifyFailure(evidence: FailureEvidence): FailureDecision {
     ? evidence.failureKind.trim()
     : job?.reason?.trim() || detectFailureKind(detail, evidence.handoffReason);
   const challengeArm = evidence.challengeArm === true;
+
+  // HOK-3654: launch refusals are classified by their (reason, certification)
+  // pair. Certification takes precedence: a transient cert (crashed resolver,
+  // missing tool) retries via coding-launch-resolver even when the reason field
+  // incidentally says unknown-model. A deterministic reason (the resolver
+  // positively refused this model) retries via coding-launch-refused for reroute.
+  // Empty / unknown pairs default to coding-launch-resolver (HOK-3176: retry).
+  if (evidence.launchRefusal != null) {
+    const cert = evidence.launchRefusal.certification ?? '';
+    const reason = evidence.launchRefusal.reason ?? '';
+    if (cert && TRANSIENT_LAUNCH_REFUSAL_CERTIFICATIONS.has(cert)) {
+      return {
+        class: 'retryable',
+        failureKind: cert,
+        retryBucket: 'coding-launch-resolver',
+        rationale: `transient launch-refusal certification: ${cert}`,
+        nextAction: nextActionFor(cert),
+        attribution: 'unattributed',
+      };
+    }
+    if (isDeterministicLaunchRefusal(reason)) {
+      return {
+        class: 'retryable',
+        failureKind: reason,
+        retryBucket: 'coding-launch-refused',
+        rationale: `deterministic launch-refusal reason (reroute): ${reason}`,
+        nextAction: nextActionFor(reason),
+        attribution: 'unattributed',
+      };
+    }
+    return {
+      class: 'retryable',
+      failureKind: reason || 'native-unclassified',
+      retryBucket: 'coding-launch-resolver',
+      rationale: 'empty or unknown launch-refusal reason: retry by default (HOK-3176)',
+      nextAction: nextActionFor(reason || 'native-unclassified'),
+      attribution: 'unattributed',
+    };
+  }
 
   // HOK-3492: a recorded cost-kind budget stop is the task's one spend limit
   // exhausted, not a per-stage timeout — retrying cannot change the ceiling.
@@ -676,7 +746,9 @@ export function classifyFailure(evidence: FailureEvidence): FailureDecision {
   if (!transient) {
     const ciDeterministic = evidence.ciCategory === 'deterministic-local';
     const codeKind = CODE_FAILURE_KINDS.has(canonicalFailureKind(failureKind));
-    const signature = firstMatchingLine(detail, CODE_FAILURE_SIGNATURES);
+    const signature = (!evidence.failureKind?.trim() || codeKind)
+      ? firstMatchingLine(detail, CODE_FAILURE_SIGNATURES)
+      : undefined;
     if (ciDeterministic || signature || (codeKind && evidence.ciCategory !== 'transient-infra')) {
       return {
         class: 'code-failure',

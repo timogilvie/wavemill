@@ -67,6 +67,7 @@ that date to be retired.
 | `DEPS_DRIFT_INTERVAL_SECONDS` | 600 | How often the monitor runs the deps-drift tick, in seconds. | Tuning knob; retained alongside `WAVEMILL_DEPS_DRIFT_*`. |
 | `WAVEMILL_DEPS_DRIFT_DISABLED` | 0 | Operator kill-switch for the HOK-3254 stale-node_modules detector. `1` disables both the monitor tick and the startup preflight. | Safety switch over a path that schedules `npm ci`. |
 | `WAVEMILL_DEPS_DRIFT_AUTOFIX` | 1 | `0` makes the deps-drift tick detect + log + degrade backstage health but not run `npm ci`. | Break-glass over destructive install behavior; detection still runs. |
+| `WAVEMILL_STAGE_SETTLE_GRACE_SECONDS` | 120 | Seconds `stage_agent_teardown` waits after a stage's completion marker before settling the stage's exit (HOK-3602). Falls back to the legacy `WAVEMILL_CODING_DIRTY_HANDOFF_GRACE_SECONDS`; tests set it to `0`. | Tuning knob for the stage-exit settle grace; same shape as `DEPS_DRIFT_INTERVAL_SECONDS`. |
 | `WAVEMILL_CODEX_NO_DAEMON` | 0 | Force Codex to run without its shared app-server daemon. | Recovery escape hatch for stale-cwd daemons (HOK-3137 incident). |
 | `WAVEMILL_SKIP_CERTIFICATION_AUTO_REMEDIATE` | 0 | Keep the deterministic current-suite remediation guard active but require manual re-certification. | Operator opt-out for automatic certification remediation. |
 | `WAVEMILL_SKIP_CERTIFICATION_COVERAGE_GUARD` | 0 | Targeted operator override for the certification coverage guard. | Emergency-only escape hatch (per `docs/native-certification-contract.md`). |

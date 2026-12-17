@@ -98,6 +98,7 @@ runTool({
           stage: stageArg,
           task: args['state-file'] ? readWorkflowState(args['state-file'])?.tasks?.[issue] : undefined,
           stageResult,
+          boundAttemptRef: stageResult?.attemptRef ?? null,
           paneText: target ? termCapture(target, { lines: 200, timeoutMs: 3000 }) ?? undefined : undefined,
           panePid: target ? termListPanes({ target, timeoutMs: 3000 })[0]?.pid ?? null : null,
         });
@@ -114,6 +115,7 @@ runTool({
         stateDir,
         stage: stageArg,
         stageResult,
+        boundAttemptRef: stageResult?.attemptRef ?? null,
         currentHead,
         launchHead,
         getProgress,

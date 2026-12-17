@@ -26,6 +26,12 @@ interface Fixture {
 
 const HISTORICAL_FIXTURES: Fixture[] = [
   {
+    name: 'HOK-3517: Codex retirement chooser is a retryable harness failure',
+    evidence: { stage: 'review', detail: 'Interrupted: review agent settled without a result (codex-model-retirement)' },
+    expectedClass: 'retryable',
+    expectedKind: 'codex-model-retirement',
+  },
+  {
     name: 'HOK-3548: Claude Code environment key prompt',
     evidence: { stage: 'coding', detail: 'Detected a custom API key in your environment. Do you want to use this API key?' },
     expectedClass: 'terminal',
@@ -454,7 +460,6 @@ const ABORT_REASON_FIXTURES: Array<{ abortReason: string; challengeArm: boolean;
   { abortReason: 'invalid_challenge:review-identity-mismatch', challengeArm: true, expectedClass: 'terminal' },
   { abortReason: 'invalid_challenge:ready-unattributed', challengeArm: true, expectedClass: 'terminal' },
   { abortReason: 'terminal_stage_failure:ready-exhausted', challengeArm: true, expectedClass: 'terminal' },
-  { abortReason: 'terminal_stage_failure:coding-dirty-handoff', challengeArm: true, expectedClass: 'terminal' },
   { abortReason: 'varied_model_unresolvable', challengeArm: true, expectedClass: 'terminal' },
 ];
 
@@ -496,6 +501,30 @@ const REPLAY_FAULT_DETAILS: Record<string, { evidence: FailureEvidence; expected
   // HOK-3531: a coding agent that ended its own turn alive with no terminal
   // result is the one voluntary-stop fault class — the fixture mirrors the
   // HOK-3504 / HOK-3529 sessions that first exposed the misclassification.
+  // HOK-3603 provenance: hand-authored cases derived from the sanitized
+  // HOK-3517 incident descriptions; these are policy-boundary fixtures, not
+  // raw production traces. Incidental prose must not override the recorded
+  // typed kind, including when it contains merge-conflict wording.
+  base_merge_failed: {
+    evidence: { stage: 'ready', failureKind: 'base-merge-failed', detail: 'Mill-side base merge failed (dirty-worktree)' },
+    expectedClass: 'retryable', expectedKind: 'base-merge-failed',
+  },
+  base_merge_failed_conflict_detail: {
+    evidence: { stage: 'ready', failureKind: 'base-merge-failed', detail: 'CONFLICT (content): merge conflict in src/app.ts' },
+    expectedClass: 'retryable', expectedKind: 'base-merge-failed',
+  },
+  remote_divergence_publication_refusal: {
+    evidence: { stage: 'ready', failureKind: 'remote-divergence', detail: 'refusing to overwrite the remote branch: non-fast-forward' },
+    expectedClass: 'retryable', expectedKind: 'remote-divergence',
+  },
+  ready_invalid_output: {
+    evidence: { stage: 'ready', failureKind: 'ready-invalid-output', detail: 'Ready output invalid' },
+    expectedClass: 'retryable', expectedKind: 'ready-invalid-output',
+  },
+  reconciliation_capsule_invalid: {
+    evidence: { stage: 'ready', failureKind: 'reconciliation-capsule-invalid', detail: 'capsule invalid' },
+    expectedClass: 'retryable', expectedKind: 'reconciliation-capsule-invalid',
+  },
   coding_stopped_incomplete: {
     evidence: {
       stage: 'coding',
@@ -619,7 +648,7 @@ test('HOK-3498: terminal model-fault causes keep model attribution with direct e
   assert.equal(classifyFailure({ ...fault, executionEvidence: { source: 'provider-response', model: 'verified-model' } }).attribution, 'model');
   assert.equal(classifyFailure({
     stage: 'coding',
-    failureKind: 'coding-dirty-handoff',
+    failureKind: 'completion-protocol',
     executionEvidence: { source: 'provider-response', model: 'verified-model' },
   }).attribution, 'model');
 });
@@ -652,4 +681,18 @@ test('HOK-3493: an eval job refused for an oversize change classifies terminal, 
     classifyFailure({ stage: 'eval', challengeArm: true, job: { reason: 'eval_not_persisted', exitCode: 1, excerpt: '' } }).class,
     'retryable',
   );
+});
+
+// --- HOK-3654: incident replay fixture ---
+// REPLAY_FAULT_DETAILS: {"stage":"coding","launchRefusal":{"reason":"","certification":"resolver-failed"}}
+// A crashed model resolver exits non-zero with empty stderr, leaving reason=""
+// and certification="resolver-failed". Before HOK-3654 this produced an
+// unknown-model (deterministic) class; after the fix it must produce
+// coding-launch-resolver (retryable).
+test('HOK-3654: crashed resolver (empty reason, resolver-failed cert) is retryable via coding-launch-resolver', () => {
+  const result = classifyFailure({ stage: 'coding', launchRefusal: { reason: '', certification: 'resolver-failed' } });
+  assert.equal(result.retryBucket, 'coding-launch-resolver');
+  assert.equal(result.class, 'retryable');
+  // Deterministic class must NOT fire for a pure resolver crash.
+  assert.notEqual(result.failureKind, 'unknown-model');
 });

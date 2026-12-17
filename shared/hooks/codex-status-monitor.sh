@@ -22,12 +22,24 @@ fi
 
 last_state=""
 completed=false
+# HOK-3642: track the Codex thread id as it arrives on the stream. This id
+# is stamped on every hook write as the sessionRef, so the reader in
+# task-progress.ts can filter records to the launched thread. It is NOT read
+# from $WAVEMILL_SESSION: child processes inherit the env.
+last_thread_id=""
 while IFS= read -r line; do
   [[ -n "$line" ]] || continue
 
   # Extract event type and detail from JSONL
   event=$(printf '%s\n' "$line" | jq -r '.type // empty' 2>/dev/null || true)
   [[ -n "$event" ]] || continue
+
+  # HOK-3642: capture thread id on thread.started so every subsequent write
+  # carries the correct sessionRef.
+  if [[ "$event" == "thread.started" ]]; then
+    tid=$(printf '%s\n' "$line" | jq -r '.thread_id // .thread.id // .payload.id // empty' 2>/dev/null || true)
+    [[ -n "$tid" ]] && last_thread_id="$tid"
+  fi
 
   detail=""
   case "$event" in
@@ -36,22 +48,22 @@ while IFS= read -r line; do
       case "$payload_type" in
         function_call)
           detail=$(printf '%s\n' "$line" | jq -r '.payload.function.name // empty' 2>/dev/null || true)
-          wavemill_hook_write "working" "$event" "$detail" "codex"
+          wavemill_hook_write "working" "$event" "$detail" "codex" "" "" "$last_thread_id"
           last_state="working"
           ;;
         function_call_output|tool_result)
-          wavemill_hook_write "working" "$event" "$payload_type" "codex"
+          wavemill_hook_write "working" "$event" "$payload_type" "codex" "" "" "$last_thread_id"
           last_state="working"
           ;;
       esac
       ;;
     exec_command|tool_use|function_call|agent_message)
-      wavemill_hook_write "working" "$event" "" "codex"
+      wavemill_hook_write "working" "$event" "" "codex" "" "" "$last_thread_id"
       last_state="working"
       ;;
     notification)
       detail=$(printf '%s\n' "$line" | jq -r '.message // .text // empty' 2>/dev/null || true)
-      wavemill_hook_write "waiting" "$event" "$detail" "codex"
+      wavemill_hook_write "waiting" "$event" "$detail" "codex" "" "" "$last_thread_id"
       last_state="waiting"
       ;;
     error|agent_error|execution_error|api_error)
@@ -63,14 +75,14 @@ while IFS= read -r line; do
         detail=$(printf '%s\n' "$line" | jq -r '.error // empty' 2>/dev/null | head -c 200 || true)
       fi
       if [[ "$detail" == "$CODEX_CAPACITY_MESSAGE" || "$detail" == *"$CODEX_CAPACITY_MESSAGE"* ]]; then
-        wavemill_hook_write "error" "model_capacity" "${CODEX_CAPACITY_REASON}: $CODEX_CAPACITY_MESSAGE" "codex"
+        wavemill_hook_write "error" "model_capacity" "${CODEX_CAPACITY_REASON}: $CODEX_CAPACITY_MESSAGE" "codex" "" "" "$last_thread_id"
       else
-        wavemill_hook_write "error" "$event" "$detail" "codex"
+        wavemill_hook_write "error" "$event" "$detail" "codex" "" "" "$last_thread_id"
       fi
       last_state="error"
       ;;
     task_complete|agent_turn_complete|response.completed|response_complete)
-      wavemill_hook_write "idle" "$event" "" "codex"
+      wavemill_hook_write "idle" "$event" "" "codex" "" "" "$last_thread_id"
       last_state="idle"
       completed=true
       ;;
@@ -87,12 +99,12 @@ fi
 # agent as still running or cleanly exited.
 if [[ "$last_state" != "error" ]]; then
   if [[ "$completed" == "true" ]]; then
-    wavemill_hook_write "idle" "stream_end" "" "codex"
+    wavemill_hook_write "idle" "stream_end" "" "codex" "" "" "$last_thread_id"
   else
     detail="unexpected termination"
     if [[ -n "$stderr_snippet" ]]; then
       detail="${detail}: ${stderr_snippet}"
     fi
-    wavemill_hook_write "error" "unexpected_eof" "$detail" "codex"
+    wavemill_hook_write "error" "unexpected_eof" "$detail" "codex" "" "" "$last_thread_id"
   fi
 fi

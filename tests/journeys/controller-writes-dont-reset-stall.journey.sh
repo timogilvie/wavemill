@@ -92,6 +92,6 @@ journey_assert "replacement committed the repair after the stalled head" \
 journey_assert "no remediation or pending-ready exhaustion at any point" \
   test "$(( $(mill_log_count "Ready remediation exhausted") + $(mill_log_count "Pending-ready re-checks exhausted") ))" = "0"
 journey_assert_landed "$ISSUE"
-journey_assert_session_ownership "$ISSUE" planning coding review ready-remediation ready-remediation
+journey_assert_session_ownership "$ISSUE" planning coding review ready-remediation ready-remediation review
 
 journey_finish

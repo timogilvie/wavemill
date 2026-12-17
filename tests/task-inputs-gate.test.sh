@@ -204,15 +204,29 @@ JOB_RUNNING=0
 simulate_recovery_success "$fd"
 PHASE=""
 rc=0; ensure_task_inputs_ready JRN-1 raw "$fd" win claude publish || rc=$?
-check_eq "raw: packet recovered after plan.md -> re-plan, not an approval request" "$rc" "1"
-check_no_file "raw: stale plan moved aside" "$fd/plan.md"
-check_eq "raw: re-plan relaunches planning" "$PHASE" "routing"
+check_eq "raw: recovered packet binds and proceeds to approval" "$rc" "0"
+check_eq "raw: recovery binds the current packet" "$(bound_hash "$fd")" "$(current_hash "$fd")"
+check_eq "raw: recovery does not replan" "$PHASE" ""
 check_eq "raw: no approval was given, so no re-approval reason" "$(plan_packet_reapproval_reason "$fd")" ""
-write_plan "$fd" "planned against the expanded packet"
-rc=0; ensure_task_inputs_ready JRN-1 raw "$fd" win claude publish || rc=$?
-check_eq "raw: the re-planned plan is offered (rc 0)" "$rc" "0"
 check_eq "raw: binding names the recovered packet" "$(bound_hash "$fd")" "$(current_hash "$fd")"
 check_eq "raw: exactly one expansion job overall" "$(launch_count)" "1"
+
+# ── HOK-3605 replay: controller binding survives planning and approval ───────
+echo "--- HOK-3605 single-producer replay ---"
+fd="$(new_feature hok3605 "$DETAILED_DESC")"
+write_plan "$fd"
+LOG_OUT=""
+rc=0; ensure_task_inputs_ready JRN-1 hok3605 "$fd" win claude publish || rc=$?
+check_eq "hok-3605: materialized publish proceeds" "$rc" "0"
+hok3605_hash="$(bound_hash "$fd")"
+check_eq "hok-3605: controller bound materialized packet" "$hok3605_hash" "$(current_hash "$fd")"
+# The planner reads the controller packet and leaves its bytes untouched.
+check_eq "hok-3605: packet hash remains stable through planning" "$(current_hash "$fd")" "$hok3605_hash"
+approve_plan "$fd" claude ""
+rc=0; enforce_plan_packet_binding JRN-1 "$fd" win claude || rc=$?
+check_eq "hok-3605: approval proceeds to coding handoff" "$rc" "0"
+check_eq "hok-3605: bound packet stays byte-identical" "$(bound_hash "$fd")" "$hok3605_hash"
+check_eq "hok-3605: no packet mismatch was logged" "$(grep -c 'plan_packet_check result=mismatch' <<<"$LOG_OUT" || true)" "0"
 
 # ── 4. expansion failure is bounded and actionable ──────────────────────────
 echo "--- expansion failure ---"

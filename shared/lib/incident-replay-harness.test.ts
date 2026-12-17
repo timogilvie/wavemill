@@ -189,6 +189,171 @@ async function main(): Promise<void> {
     }
   }
 
+  // HOK-3559: supplemental reliability-run evidence for the
+  // config_drift_base_branch class. It lives in its incident folder so it
+  // coexists with the canonical class fixture (classes are unique per file).
+  {
+    const label = 'hok3559-config-drift-base-branch/incident.json';
+    const fixturePath = join(REAL_FIXTURES_DIR, 'hok3559-config-drift-base-branch', 'incident.json');
+    if (existsSync(fixturePath)) {
+      runs += 1;
+      try {
+        const result = await runRealFixture(fixturePath);
+        if (!result.ok) {
+          failures.push({ fixture: label, reason: result.reason ?? 'assertion failed' });
+          console.error(`  FAIL  ${label} — ${result.reason ?? 'assertion failed'}`);
+        } else {
+          passed += 1;
+          console.log(`  PASS  ${label} — final=${result.cycle.finalLifecycle} occ=${result.cycle.occurrenceCount}`);
+        }
+      } catch (err: unknown) {
+        failures.push({ fixture: label, reason: err instanceof Error ? err.message : String(err) });
+        console.error(`  FAIL  ${label} — ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
+
+  // HOK-3608: the HOK-3600 and HOK-3590 stage-exit incidents were never
+  // recorded in .wavemill/incidents/, so their fixtures are hand-built from
+  // the Linear timelines. Each lives in its incident folder so it can coexist
+  // with the canonical class fixtures (classes are unique per file). The
+  // settle-step replay itself runs in the unit suite
+  // (shared/lib/stage-exit-settle-incident-replay.test.ts); this block
+  // validates the fixture shape and its incident lifecycle oracle.
+  for (const dir of ['hok3600-ready-repair-uncommitted-changes', 'hok3590-reviewer-uncommitted-fix-discarded']) {
+    const label = `${dir}/incident.json`;
+    const fixturePath = join(REAL_FIXTURES_DIR, dir, 'incident.json');
+    if (!existsSync(fixturePath)) continue;
+    runs += 1;
+    try {
+      const result = await runRealFixture(fixturePath);
+      if (!result.ok) {
+        failures.push({ fixture: label, reason: result.reason ?? 'assertion failed' });
+        console.error(`  FAIL  ${label} — ${result.reason ?? 'assertion failed'}`);
+      } else {
+        passed += 1;
+        console.log(`  PASS  ${label} — final=${result.cycle.finalLifecycle} occ=${result.cycle.occurrenceCount}`);
+      }
+    } catch (err: unknown) {
+      failures.push({ fixture: label, reason: err instanceof Error ? err.message : String(err) });
+      console.error(`  FAIL  ${label} — ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  // HOK-3636: each fixture names a focused terminal-cleanup replay in its
+  // metadata. Run that test first; it drives the real cleanup classifier and
+  // executor path. Then run the fixture through IncidentStore to verify its
+  // sanitized incident lifecycle converges as recorded.
+  for (const dir of [
+    'hok3545-merged-tracked-review-result',
+    'hok3480-merged-prerebase-local',
+    'hok3605-solo-aborted-closed-pr',
+  ]) {
+    const label = `${dir}/incident.json`;
+    const fixturePath = join(REAL_FIXTURES_DIR, dir, 'incident.json');
+    if (!existsSync(fixturePath)) throw new Error(`required HOK-3636 replay fixture missing: ${fixturePath}`);
+    runs += 1;
+    try {
+      const fixture = loadIncidentFixture(fixturePath);
+      const cleanupReplay = fixture.incident.metadata.terminalCleanupReplay;
+      if (typeof cleanupReplay !== 'string' || !cleanupReplay.trim()) {
+        throw new Error(`terminal cleanup fixture ${dir} is missing incident.metadata.terminalCleanupReplay`);
+      }
+      // The incident fixture selects a focused cleanup replay. This executes
+      // the fixture's shape through cleanupTerminalInbox with the production
+      // classifier, and asserts archive/reap behavior before the generic
+      // IncidentStore lifecycle replay below.
+      execFileSync('npx', [
+        'tsx', '--test', '--test-name-pattern', cleanupReplay,
+        'tests/terminal-inbox-cleanup.replay.test.ts',
+      ], { cwd: resolve(__dirname, '..', '..'), encoding: 'utf8', stdio: 'pipe' });
+      if (fixture.journey) {
+        const journeyPath = join(JOURNEYS_DIR, `${fixture.journey}.journey.sh`);
+        if (!existsSync(journeyPath) || !registered.has(fixture.journey)) throw new Error(`unregistered journey ${fixture.journey}`);
+        execFileSync('bash', [JOURNEY_RUNNER, fixture.journey], { encoding: 'utf8', stdio: 'pipe' });
+      }
+      const result = await runRealFixture(fixturePath);
+      if (!result.ok) throw new Error(result.reason ?? 'assertion failed');
+      passed += 1;
+      console.log(`  PASS  ${label} — final=${result.cycle.finalLifecycle} occ=${result.cycle.occurrenceCount}`);
+    } catch (err: unknown) {
+      const reason = err instanceof Error ? err.message : String(err);
+      failures.push({ fixture: label, reason });
+      console.error(`  FAIL  ${label} — ${reason}`);
+    }
+  }
+
+  // HOK-3517: nested evidence is a supplemental replay for the Codex
+  // retirement chooser, whose failure must remain visible to recovery.
+  {
+    const fixturePath = join(REAL_FIXTURES_DIR, 'hok3517-codex-model-retirement', 'incident.json');
+    if (existsSync(fixturePath)) {
+      runs += 1;
+      try {
+        const result = await runRealFixture(fixturePath);
+        if (!result.ok) throw new Error(result.reason ?? 'assertion failed');
+        passed += 1;
+        console.log(`  PASS  hok3517-codex-model-retirement/incident.json — final=${result.cycle.finalLifecycle}`);
+      } catch (err: unknown) {
+        const detail = err instanceof Error ? err.message : String(err);
+        failures.push({ fixture: 'hok3517-codex-model-retirement/incident.json', reason: detail });
+        console.error(`  FAIL  hok3517-codex-model-retirement/incident.json — ${detail}`);
+      }
+    }
+  }
+
+  // HOK-3591: preserve the no-PR review recovery failure timeline and couple
+  // it to the live monitor journey. The generic lifecycle replay alone cannot
+  // catch regressions in review_recovery_write_audit or marker reconciliation.
+  {
+    const fixturePath = join(REAL_FIXTURES_DIR, 'hok3591-review-recovery-no-pr', 'incident.json');
+    if (existsSync(fixturePath)) {
+      runs += 1;
+      try {
+        const fixture = loadIncidentFixture(fixturePath);
+        if (fixture.journey !== 'review-error-no-pr-recovery') {
+          throw new Error(`expected the HOK-3591 fixture to bind its live monitor journey, got ${fixture.journey ?? 'none'}`);
+        }
+        execFileSync('bash', [JOURNEY_RUNNER, fixture.journey], { encoding: 'utf8', stdio: 'pipe' });
+        const result = await runRealFixture(fixturePath);
+        if (!result.ok || !result.recovery || result.recovery.outcome !== 'escalated') {
+          const reason = !result.ok ? result.reason ?? 'assertion failed' : `expected recovery escalation, got ${result.recovery?.outcome ?? 'no recovery result'}`;
+          failures.push({ fixture: 'hok3591-review-recovery-no-pr/incident.json', reason });
+          console.error(`  FAIL  hok3591-review-recovery-no-pr/incident.json — ${reason}`);
+        } else {
+          passed += 1;
+          console.log(`  PASS  hok3591-review-recovery-no-pr/incident.json — final=${result.cycle.finalLifecycle} recovery=${result.recovery.outcome}; live monitor journey converged`);
+        }
+        runs += 1;
+        execFileSync('bash', [JOURNEY_RUNNER, 'review-error-no-pr-recovery-success'], { encoding: 'utf8', stdio: 'pipe' });
+        passed += 1;
+        console.log('  PASS  hok3591-review-recovery-no-pr/success-journey — automatic no-PR recovery completed review');
+      } catch (err: unknown) {
+        const detail = err instanceof Error ? err.message : String(err);
+        failures.push({ fixture: 'hok3591-review-recovery-no-pr/incident.json', reason: detail });
+        console.error(`  FAIL  hok3591-review-recovery-no-pr/incident.json — ${detail}`);
+      }
+    }
+  }
+
+  // HOK-3517: the incident timeline captures lifecycle evidence, while its
+  // registered golden journey replays the live Codex pane chooser through the
+  // monitor (detection, no-input teardown, Hokusai reroute, and recovery).
+  // Keep the two coupled here so the recorded incident cannot pass merely by
+  // satisfying the generic incident lifecycle loop.
+  {
+    runs += 1;
+    try {
+      execFileSync('bash', [JOURNEY_RUNNER, 'codex-model-retirement-prompt'], { encoding: 'utf8', stdio: 'pipe' });
+      passed += 1;
+      console.log('  PASS  hok3517-codex-model-retirement/journey-replay — live chooser recovery converged');
+    } catch (err: unknown) {
+      const detail = err instanceof Error ? err.message : String(err);
+      failures.push({ fixture: 'hok3517-codex-model-retirement/journey-replay', reason: detail });
+      console.error(`  FAIL  hok3517-codex-model-retirement/journey-replay — ${detail}`);
+    }
+  }
+
   // HOK-3528: the converted monitor timeline verifies the recovery incident;
   // this companion replay executes the actual aborted-arm cleanup seam with a
   // dirty-tree archive case. It must retain on archive failure and must close

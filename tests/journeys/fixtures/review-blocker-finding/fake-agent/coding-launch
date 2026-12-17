@@ -5,7 +5,8 @@
 # ids in the launch prompt itself (the CLI's last argument); `obligations=`
 # lists the ids on the ledger at launch.
 launch_prompt="${!#}"
-printf '%s phase=coding issue=%s relaunch=%s obligations=%s prompt=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" \
+printf '%s phase=coding issue=%s relaunch=%s obligations=%s realBlocker=%s prompt=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" \
   "$([[ -f "$FEATURE_DIR/.journey-review-count" ]] && echo yes || echo no)" \
   "$(jq -c '[.obligations[]?.id] | sort' "$FEATURE_DIR/.review-blocker-obligations.json" 2>/dev/null || echo '[]')" \
+  "$([[ "$launch_prompt" == *"Real blocker: preserve the task identity"* ]] && echo yes || echo no)" \
   "$({ grep -oE 'rb-[0-9a-f]{12}' <<<"$launch_prompt" || true; } | jq -Rsc 'split("\n") | map(select(length > 0)) | unique')" >> "$FAKE_AGENT_LOG"

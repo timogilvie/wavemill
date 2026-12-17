@@ -106,6 +106,10 @@ journey_wait_until "$ISSUE" 8  "task reaped after merge"     journey_task_reaped
 echo ""
 echo "assertions:"
 journey_assert_landed "$ISSUE"
+# Exercise the same terminal cleanup contract as the focused owned-dirt
+# journey: evidence and the head-move record survive archive-before-reap, with
+# no held episode left for an operator.
+journey_assert_terminal_cleanup_release "$ISSUE"
 # Recovery's run fence must survive the complete normal path and cleanup.
 for stage in planning coding review ready; do
   journey_assert "$stage completion retains the launched task run" \

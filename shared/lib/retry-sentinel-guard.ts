@@ -77,6 +77,28 @@ export const RETRY_SENTINEL_GUARD: GuardSpec = {
       }
       return findings;
     },
+  }, {
+    name: 'exhausted-job-no-stage-failure',
+    description: 'an exhausted tracked-job retry bucket holds its consumer without writing a stage failure',
+    paths: ['shared/lib/monitor-async-jobs.sh'],
+    find(source) {
+      const findings: {line: number; detail: string}[] = [];
+      const lines = source.split('\n');
+      for (let index = 0; index < lines.length; index += 1) {
+        if (!/^\s*(?:exhausted\|exhausted-quiet\)|exhausted\)|exhausted-quiet\))/.test(lines[index])) continue;
+        const branch: string[] = [lines[index]];
+        for (let cursor = index + 1; cursor < lines.length; cursor += 1) {
+          branch.push(lines[cursor]);
+          if (/^\s*;;/.test(lines[cursor])) break;
+        }
+        const suppressed = /(?:#|\/\/) allow-retry-sentinel:\s*\S+/.test(lines[index - 1] ?? '')
+          || /(?:#|\/\/) allow-retry-sentinel:\s*\S+/.test(lines[index]);
+        if (!suppressed && /cross_pr_revert_gate_apply_result|write_stage_result|maybe_retry_failed_stage/.test(branch.join('\n'))) {
+          findings.push({line: index + 1, detail: 'exhausted tracked-job branch writes a stage failure'});
+        }
+      }
+      return findings;
+    },
   }],
   remediation: [
     'Every path that relaunches work after a failure must count attempts through',

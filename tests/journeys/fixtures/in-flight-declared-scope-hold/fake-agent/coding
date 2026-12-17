@@ -1,0 +1,10 @@
+# shellcheck shell=bash
+# HOK-3660: a coder that has not committed yet. Hold the zero-commit window
+# open until the journey has seen the picker's answer (bounded at 5 minutes).
+for ((i = 0; i < 600; i++)); do
+  [[ -f "$JOURNEY_CODER_RELEASE_FILE" ]] && break
+  sleep 0.5
+done
+printf 'export const shared = 2;\n' > config/shared-file.ts
+git add config/shared-file.ts
+default_coding

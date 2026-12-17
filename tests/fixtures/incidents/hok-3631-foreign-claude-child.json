@@ -1,0 +1,15 @@
+{
+  "incident": "HOK-3631",
+  "sanitized": true,
+  "description": "A `claude -p` child process spawned by a Codex coder's test suite inherited WAVEMILL_SESSION/WAVEMILL_ISSUE and wrote Stop hook records. Those records settled the Codex stage as idle, triggering false coding-stopped-incomplete model faults.",
+  "rootCause": "Hook agentRecord was read without filtering by the stage launch's sessionRef. Any process that wrote to the hook file — including a child claude -p spawned in the worktree — could settle the stage.",
+  "fix": "HOK-3642: wavemill_hook_write stamps sessionRef from the writer's own evidence stream; task-progress.ts filters agentRecord to match the stage launch's sessionRef from readOwnedStageLaunch.",
+  "codexCodingStageAt": "2026-11-28T14:10:00Z",
+  "codexThreadId": "thread_codex_abc123",
+  "foreignClaudeChildSessionId": "sess_foreign_child_xyz",
+  "foreignStopEventAt": "2026-11-28T14:22:00Z",
+  "ciBuildId": 44182920000,
+  "affectedTask": "HOK-3600",
+  "observedFaultClass": "coding-stopped-incomplete",
+  "expectedDisposition": "in-flight"
+}

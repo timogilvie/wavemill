@@ -9,6 +9,7 @@ import {
   DEFAULT_IGNORE_PATTERNS,
   augmentPlanWithInFlight,
   computeBranchOwnTouchSet,
+  computeInFlightTouchSet,
   filterIgnoredFiles,
   findFileOverlap,
   isIgnoredPath,
@@ -440,5 +441,89 @@ describe('computeBranchOwnTouchSet', () => {
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
+  });
+});
+
+describe('computeInFlightTouchSet', () => {
+  /** A task branch off `integration` with `diff` committed and the given feature-dir files. */
+  function withTask(
+    input: { diff?: string[]; featureFiles?: Record<string, string> },
+    check: (run: () => ReturnType<typeof computeInFlightTouchSet>) => void,
+  ): void {
+    const repo = mkdtempSync(join(tmpdir(), 'hok-3660-unit-'));
+    const write = (file: string, text: string) => {
+      mkdirSync(dirname(join(repo, file)), { recursive: true });
+      writeFileSync(join(repo, file), text);
+    };
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: repo });
+    try {
+      git('init', '-q', '-b', 'integration');
+      write('.gitignore', 'features/*/\n');
+      for (const file of ['src/a.ts', 'src/c.ts', 'src/dir/one.ts', 'src/dir/two.ts', 'lib/x.sh']) write(file, 'base\n');
+      git('add', '-A');
+      git('commit', '-q', '-m', 'base');
+      git('checkout', '-q', '-b', 'task');
+      for (const file of input.diff ?? []) write(file, 'changed\n');
+      if (input.diff?.length) {
+        git('add', '-A');
+        git('commit', '-q', '-m', 'work');
+      }
+      for (const [name, text] of Object.entries(input.featureFiles ?? {})) write(`features/task/${name}`, text);
+      check(() => computeInFlightTouchSet({ worktree: repo, featureDir: join(repo, 'features', 'task'), baseRef: 'integration' }));
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  }
+
+  it('unions the declared scope with the branch diff', () => {
+    withTask({
+      diff: ['src/b.ts', 'src/c.ts'],
+      featureFiles: { 'plan.md': '## Files to Modify\n- `src/a.ts`\n- `src/c.ts`\n' },
+    }, (run) => {
+      const result = run();
+      assert.deepEqual(result.files, ['src/a.ts', 'src/b.ts', 'src/c.ts']);
+      assert.deepEqual(result.declaredFiles, ['src/a.ts', 'src/c.ts']);
+      assert.deepEqual(result.diffFiles, ['src/b.ts', 'src/c.ts']);
+      assert.equal(result.declaredSource, 'contract');
+    });
+  });
+
+  it('falls back to the packet prediction only when no file list is declared', () => {
+    withTask({ featureFiles: { 'task-packet.md': 'Edit `src/a.ts`.\n' } }, (run) => {
+      assert.deepEqual(run().files, ['src/a.ts']);
+      assert.equal(run().declaredSource, 'prediction');
+    });
+    withTask({ featureFiles: { 'task-packet.md': 'Edit `src/a.ts`.\n', 'plan.md': '## Files to Modify\n- src/c.ts\n' } }, (run) => {
+      assert.deepEqual(run().files, ['src/c.ts']);
+    });
+  });
+
+  it('is empty, not an error, when the task names and changed nothing', () => {
+    withTask({}, (run) => {
+      assert.deepEqual(run().files, []);
+      assert.equal(run().declaredSource, 'none');
+    });
+  });
+
+  it('normalises declared entries and drops paths outside the repo', () => {
+    withTask({
+      featureFiles: { 'plan.md': '## Files to Modify\n- `./src/a.ts`\n- `src/a.ts`\n- `src/new.ts` (new)\n- `/etc/hosts.txt`\n- `../other/x.ts`\n- `package-lock.json`\n' },
+    }, (run) => {
+      assert.deepEqual(run().files, ['src/a.ts', 'src/new.ts']);
+    });
+  });
+
+  it('covers the tracked files under a declared directory or glob', () => {
+    withTask({ featureFiles: { 'plan.md': '## Files to Modify\n- `src/dir/`\n- `lib/*.sh`\n' } }, (run) => {
+      const { files } = run();
+      for (const file of ['src/dir/one.ts', 'src/dir/two.ts', 'lib/x.sh']) assert.ok(files.includes(file), file);
+      assert.ok(!files.includes('src/a.ts'));
+    });
+  });
+
+  it('throws when the diff cannot be computed, so the set reads as unknown', () => {
+    withTask({ featureFiles: { 'plan.md': '## Files to Modify\n- src/a.ts\n' } }, () => {
+      assert.throws(() => computeInFlightTouchSet({ worktree: join(tmpdir(), 'no-such-worktree'), featureDir: tmpdir(), baseRef: 'integration' }));
+    });
   });
 });

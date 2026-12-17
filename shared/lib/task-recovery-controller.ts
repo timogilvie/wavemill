@@ -203,6 +203,17 @@ export function decideTaskRecovery(snapshot: RecoverySnapshot): RecoveryDecision
       `effect ${snapshot.outstandingEffect.kind} applied but acknowledgement is uncertain; verify observed state before acting`);
   }
 
+  // 4c. HOK-3517: a live Codex retirement chooser never clears on its own.
+  //     Ready reports a parked prompt as in flight so nothing relaunches
+  //     behind it, so this ranks ahead of the in-flight rules.
+  if (snapshot.disposition?.blockingPrompt?.id === 'codex_model_retirement'
+    && (snapshot.disposition.kind === 'settled' || snapshot.disposition.kind === 'in-flight')) {
+    return decision(stage, 'retry-stage', 'Codex is waiting at a model-retirement chooser; record a harness failure and re-ask Hokusai', {
+      failureKind: 'codex-model-retirement',
+      nextAction: 'retry',
+    });
+  }
+
   // 4a. HOK-3382: reassessment is due (HOK-3277). The shared stall clock says
   //     the agent has written no progress for its stall window and the
   //     disposition still reports it in flight. A due deadline means

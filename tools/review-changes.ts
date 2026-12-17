@@ -23,12 +23,12 @@ import {
 } from '../shared/lib/review-formatter.ts';
 import { getCurrentOperatingMode, type OperatingMode } from '../shared/lib/operating-mode.ts';
 import {
-  clearReviewAnalysisFindings,
   clearReviewAnalysisIdentity,
   reviewFindingRecords,
-  writeReviewAnalysisFindings,
   writeReviewAnalysisIdentity,
 } from '../shared/lib/review-analysis-identity.ts';
+import { appendToolReviewIterationToFeatureDir, nextReviewIterationNumber, readStageResult } from '../shared/lib/stage-result.ts';
+import { projectTaskAttemptRef } from '../shared/lib/attempt-identity.ts';
 
 const VALID_OPERATING_MODES: readonly OperatingMode[] = ['normal', 'constrained', 'survival'];
 
@@ -184,7 +184,6 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
       if (featureDir) {
         // A crashed run must not leave the previous run's identity behind.
         clearReviewAnalysisIdentity(featureDir);
-        clearReviewAnalysisFindings(featureDir);
       }
       let operatingMode = forcedOperatingMode;
       if (!operatingMode) {
@@ -250,12 +249,26 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
 
       // HOK-3547: record this run's findings for the stage-result writer, so
       // a not_ready verdict carries its blockers whatever the agent copies.
-      if (featureDir && identityHead && (result.verdict === 'ready' || result.verdict === 'not_ready')) {
-        writeReviewAnalysisFindings(featureDir, {
+      if (featureDir && identityHead && result.verdict !== 'error') {
+        const runningReview = await readStageResult({ featureDir, stage: 'review' });
+        const attemptRef = runningReview?.attemptRef
+          ? projectTaskAttemptRef({
+            taskId: runningReview.attemptRef.task_id,
+            sdkRunId: runningReview.attemptRef.run_id,
+            stageAttemptId: runningReview.attemptRef.stage_attempt_id,
+          })
+          : null;
+        await appendToolReviewIterationToFeatureDir(featureDir, {
+          iteration: runningReview?.artifacts && Array.isArray((runningReview.artifacts as { reviewIterations?: unknown[] }).reviewIterations)
+            ? nextReviewIterationNumber(runningReview.artifacts as never) : 1,
+          recordedAt: new Date().toISOString(),
           headSha: identityHead,
           verdict: result.verdict,
           findings: reviewFindingRecords(result),
-        });
+          ...(result.failureCategory ? { failureCategory: result.failureCategory } : {}),
+          ...(result.reviewToolError ? { reviewToolError: result.reviewToolError } : {}),
+          // allow-attempt-lineage: attemptRef was projected from the bound stage result above.
+        }, attemptRef);
       }
 
       // Add iteration to metric

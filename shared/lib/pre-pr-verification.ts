@@ -13,6 +13,7 @@ import { execSync as childExecSync } from 'node:child_process';
 import { writeArtifactAtomicSync } from './artifact-utils.ts';
 import {
   formatReviewScopeGuardResult,
+  isScopeGuardFinding,
   validateReviewScope,
 } from './review-scope-guard.ts';
 import type {
@@ -415,7 +416,7 @@ export function runPrePrSafetyGuard(options: {
   const enforceableBlockers = result.findings.filter((finding) => {
     if (finding.severity !== 'blocker') return false;
     if (finding.kind === 'missing-authority') return false;
-    if (!hasScopeAuthority && finding.kind === 'violation' && finding.category === 'review-scope') {
+    if (!hasScopeAuthority && finding.kind === 'violation' && isScopeGuardFinding(finding)) {
       return false;
     }
     return true;

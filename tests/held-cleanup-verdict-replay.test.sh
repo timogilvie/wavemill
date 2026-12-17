@@ -93,7 +93,7 @@ assert_eq "one decision before the deadline" "1" "$(harness_count "decider-run")
 assert_eq "one warning for the verdict" "1" "$(harness_count "^warn .*cleanup held")"
 assert_eq "the task is recorded as retained" "retained" \
   "$(jq -r --arg i "$ISSUE" '.tasks[$i].lifecycle.resourceDisposition' "$STATE_FILE")"
-assert_eq "the retention reason is the decider's" "retain_dirty" \
+assert_eq "the retention reason is the decider's" "dirty_worktree" \
   "$(jq -r --arg i "$ISSUE" '.tasks[$i].lifecycle.retention.reason' "$STATE_FILE")"
 assert_eq "the worktree is untouched" "yes" "$([[ -d "$WT/.git" ]] && echo yes || echo no)"
 run_passes 22

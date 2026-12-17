@@ -71,6 +71,13 @@ tree, never write `.coding-complete`, report review blockers. An optional
 `<phase>-launch` snippet captures launch-time evidence before the fake agent
 records its session and waits for launch verification.
 
+`bin/codex` delegates to `bin/claude` with the Codex argv. With
+`FAKE_CODEX_ROLLOUT=1` it also writes the session's rollout the way Codex does
+(`$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<ts>-<thread>.jsonl`: `session_meta`,
+the launch prompt with the mill's launch nonce, a final `task_complete`), so
+pending Codex ownership refs resolve. A phase snippet may append its own final
+event to `$FAKE_CODEX_ROLLOUT_FILE` to stand in for a long session (HOK-3635).
+
 Helper-call env vars for `bin/claude`:
 
 | Var | Effect |

@@ -30,6 +30,8 @@
  * - A **control write against a non-current run** (the caller names the
  *   run it acted for through `expectedRunIds`, and the row now carries a
  *   different `runId`) is rejected whether or not the row is settled.
+ * - A challenge arm's **abort is append-only** (HOK-3563): a write to the same
+ *   run, open or settled, may restamp `challengeAborted` but never remove it.
  * - **Evidence and cleanup writes are always accepted**, current run or not.
  * - Deleting a row (reap) and creating one (launch) are never gated. A
  *   launch that replaces a settled row with a fresh row under a new `runId`
@@ -206,7 +208,7 @@ export function taskRunId(task: unknown): string | null {
 }
 
 /** Why a control write was refused. */
-export type SettlementRejectionReason = 'settled-attempt' | 'stale-run-id';
+export type SettlementRejectionReason = 'settled-attempt' | 'stale-run-id' | 'abort-removed';
 
 /** One refused control-field write. */
 export interface SettlementRejection {
@@ -238,6 +240,16 @@ const ABORT_MARKERS = new Set([
   'abortedCleanupReason',
   'supersededAt',
   'supersededReason',
+]);
+
+/** The recorder's stamp: restored as one fact when a write drops `challengeAborted`. */
+const ABORT_STAMP = new Set([
+  'challengeAborted',
+  'challengeAbortedDetail',
+  'challengeAbortedNextAction',
+  'challengeAbortedStage',
+  'abortedAt',
+  'abortedReason',
 ]);
 
 /** Markers whose *clearing* is harmless on a settled row; only setting them relaunches. */
@@ -284,6 +296,16 @@ function consistentWithSettlement(field: string, before: JsonObject, after: Json
   if (ABORT_MARKERS.has(field)) return outcome !== 'merged';
   if (RELAUNCH_MARKERS.has(field)) return !present(next);
   return false;
+}
+
+/**
+ * True when a write to the same run removes its abort (HOK-3563). A row under
+ * another run id never inherits the old run's abort.
+ */
+function removesAbort(before: JsonObject, after: JsonObject): boolean {
+  if (!present(before.challengeAborted) || present(after.challengeAborted)) return false;
+  const nextRunId = taskRunId(after);
+  return nextRunId === null || taskRunId(before) === null || isSameRunId(nextRunId, taskRunId(before));
 }
 
 function attemptedJson(value: unknown): string | null {
@@ -347,7 +369,8 @@ export function applySettlementGate(
     const stale = typeof expected === 'string' && expected.length > 0 && currentRunId !== null
       && !isSameRunId(expected, currentRunId);
     const outcome = settledOutcome(previous);
-    if (!stale && outcome === null) continue;
+    const abortRemoved = removesAbort(previous, row);
+    if (!stale && outcome === null && !abortRemoved) continue;
 
     const fields = new Set([...controlFieldsOf(previous), ...controlFieldsOf(row)]);
     for (const field of fields) {
@@ -357,6 +380,7 @@ export function applySettlementGate(
       let reason: SettlementRejectionReason | null = null;
       if (stale) reason = 'stale-run-id';
       else if (outcome !== null && !consistentWithSettlement(field, previous, row, outcome)) reason = 'settled-attempt';
+      else if (abortRemoved && ABORT_STAMP.has(field) && !present(nextValue)) reason = 'abort-removed';
       if (reason === null) continue;
       rejections.push({
         issue,

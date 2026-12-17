@@ -341,9 +341,8 @@ export function materializeCase(caseItem: CostParityCase): MaterializationContex
 
       // File names carry the session id, as Claude Code / Codex name them, so
       // the SDK's explicit-id discovery finds them.
-      const fileName = session.location === 'codex-sessions'
-        ? `rollout-2026-01-01T00-00-00-${sessionRef}.jsonl`
-        : session.location === 'native-sessions' ? session.fileName : `${sessionRef}.jsonl`;
+      // allow-cost-ownership: the parity harness writes fixture transcripts named by session id; it never looks one up
+      const fileName = session.location === 'codex-sessions' ? `rollout-2026-01-01T00-00-00-${sessionRef}.jsonl` : session.location === 'native-sessions' ? session.fileName : `${sessionRef}.jsonl`;
       writeFileSync(join(targetDir, fileName), sessionContent + '\n');
 
       if (session.owned !== false) {

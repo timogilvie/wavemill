@@ -1,0 +1,1 @@
+# review-launch-decision guard allowlist: <path> [<max findings>]  # <reason>

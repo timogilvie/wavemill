@@ -42,7 +42,12 @@ check_not_contains() {
 }
 
 TMPDIR_TEST="$(mktemp -d)"
-trap 'rm -rf "$TMPDIR_TEST"' EXIT
+TASK_WT="$TMPDIR_TEST/repo"
+cleanup() {
+  git -C "$REPO_DIR" worktree remove --force "$TASK_WT" >/dev/null 2>&1 || true
+  rm -rf "$TMPDIR_TEST"
+}
+trap cleanup EXIT
 
 echo "=== Native Planning Fixture ==="
 NODE_FIXTURE_LOG="$TMPDIR_TEST/native-planning-node-test.log"
@@ -89,7 +94,23 @@ agent_validate_phase_launch() {
   return 0
 }
 
-mkdir -p "$TMPDIR_TEST/repo/features/demo"
+git -C "$REPO_DIR" worktree add --detach "$TASK_WT" HEAD >/dev/null
+mkdir -p "$TASK_WT/features/demo"
+source "$REPO_DIR/tests/lib/state-fixtures.sh"
+export STATE_FILE="$TMPDIR_TEST/workflow-state.json"
+fixture_workflow_state "$STATE_FILE" \
+  HOK-2313_c slug=demo worktree="$TASK_WT" -- \
+  HOK-2315_c slug=demo worktree="$TASK_WT" -- \
+  HOK-3272 slug=demo worktree="$TASK_WT" -- \
+  HOK-3272_c slug=demo worktree="$TASK_WT" -- \
+  HOK-2314 slug=demo worktree="$TASK_WT" -- \
+  HOK-2542 slug=demo worktree="$TASK_WT" -- \
+  HOK-2516 slug=demo worktree="$TASK_WT" -- \
+  HOK-3328 slug=demo worktree="$TASK_WT" -- \
+  HOK-3329 slug=demo worktree="$TASK_WT" -- \
+  HOK-2517 slug=demo worktree="$TASK_WT" -- \
+  HOK-2545 slug=demo worktree="$TASK_WT" -- \
+  HOK-2319_c slug=demo worktree="$TASK_WT"
 WAVEMILL_FEATURE_DIR="$TMPDIR_TEST/repo/features/demo" \
 WAVEMILL_FEATURE_SLUG="demo" \
 WAVEMILL_PLAN_DEPTH="medium" \
@@ -220,7 +241,7 @@ check_not_contains "coding launcher does not execute native provider" "$(cat "$C
 # HOK-3328: a launcher records its session in the task's ownership record
 # before the harness starts. Run the generated launchers against fake CLIs
 # and check the row they wrote names the session the CLI was started with.
-OWN_DIR="$TMPDIR_TEST/own-repo/features/own"
+OWN_DIR="$TASK_WT/features/demo"
 OWN_BIN="$TMPDIR_TEST/own-bin"
 mkdir -p "$OWN_DIR" "$OWN_BIN"
 cat > "$OWN_BIN/codex" <<'FAKE'

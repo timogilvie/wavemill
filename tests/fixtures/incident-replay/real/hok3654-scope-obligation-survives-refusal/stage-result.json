@@ -1,0 +1,22 @@
+{
+  "stage": "review",
+  "status": "completed",
+  "startedAt": "2026-12-15T18:00:00.000Z",
+  "finishedAt": "2026-12-15T18:57:00.000Z",
+  "agent": "claude",
+  "model": "claude-opus-5-5",
+  "notes": "HOK-3654 scope refusal followed by a clean head",
+  "artifacts": {
+    "type": "review",
+    "exitCode": 0,
+    "verdict": "ready",
+    "blockerCount": 0,
+    "reviewHeadSha": "4a94e50000000000000000000000000000000000",
+    "reviewIterations": [
+      { "source": "tool", "iteration": 6, "recordedAt": "2026-12-15T18:06:34.000Z", "headSha": "24b1082300000000000000000000000000000000", "verdict": "not_ready", "findings": [{ "category": "review-scope", "location": "tools/source-text-assertions-allowlist.txt", "severity": "blocker", "description": "Scope guard refused the path", "disposition": "open" }] },
+      { "source": "tool", "iteration": 7, "recordedAt": "2026-12-15T18:30:00.000Z", "headSha": "55951b9f00000000000000000000000000000000", "verdict": "ready", "findings": [] },
+      { "source": "tool", "iteration": 8, "recordedAt": "2026-12-15T18:40:00.000Z", "headSha": "8a343b8900000000000000000000000000000000", "verdict": "ready", "findings": [] },
+      { "source": "tool", "iteration": 9, "recordedAt": "2026-12-15T18:56:30.000Z", "headSha": "4a94e50000000000000000000000000000000000", "verdict": "ready", "findings": [] }
+    ]
+  }
+}

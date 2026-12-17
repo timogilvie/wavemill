@@ -14,9 +14,12 @@
  * - an ad-hoc `tmux kill-server` (fakes_teardown_world owns it);
  * - a `set -m` launch of a long-lived test process (fakes_spawn owns pgid);
  * - the `sleep 86400` placeholder the watcher replaces;
- * - a private `type -P tmux` / `command -v tmux` resolver.
+ * - a private `type -P tmux` / `command -v tmux` resolver;
+ * - sourcing shared/lib/wavemill-status.sh in a test file without setting
+ *   WAVEMILL_SKIP_RELIABILITY_METRIC — the dashboard renderer double-backgrounds
+ *   a wavemill-reliability-refresh.sh that outlives the test world (HOK-3607).
  */
-import type { GuardSpec } from '../../tools/lib/source-guard.ts';
+import type { GuardSpec, StructuralMatch } from '../../tools/lib/source-guard.ts';
 
 export const WORLD_LIFETIME_GUARD: GuardSpec = {
   name: 'world-lifetime',
@@ -94,6 +97,31 @@ export const WORLD_LIFETIME_GUARD: GuardSpec = {
       re: /\$\([^)]*\bcommand\s+-v\s+tmux\b/,
     },
   ],
+  structuralChecks: [
+    {
+      // HOK-3607: sourcing wavemill-status.sh in a test without setting
+      // WAVEMILL_SKIP_RELIABILITY_METRIC leaks a detached
+      // wavemill-reliability-refresh.sh per render subshell. Every test file
+      // that sources the status lib must set the skip flag somewhere in the
+      // same file (either directly, or via fakes_setup / the journey monitor
+      // env, both of which export it inside this check's scope).
+      name: 'status-source-without-skip-flag',
+      description:
+        'sourcing wavemill-status.sh without WAVEMILL_SKIP_RELIABILITY_METRIC — set it (or use fakes_setup) so the dashboard never leaks a detached reliability refresh',
+      scopedPaths: ['tests/'],
+      find(sourceText: string): StructuralMatch[] {
+        if (!/source[^\n]*wavemill-status\.sh/.test(sourceText)) return [];
+        if (/WAVEMILL_SKIP_RELIABILITY_METRIC/.test(sourceText)) return [];
+        const lines = sourceText.split('\n');
+        for (let i = 0; i < lines.length; i += 1) {
+          if (/source[^\n]*wavemill-status\.sh/.test(lines[i])) {
+            return [{ line: i + 1 }];
+          }
+        }
+        return [{ line: 1 }];
+      },
+    },
+  ],
   remediation: [
     'Every test-world host lifetime is owned by tests/fakes/lib.sh:',
     '  fakes_setup records the world, fakes_start_world_host starts its',
@@ -102,5 +130,10 @@ export const WORLD_LIFETIME_GUARD: GuardSpec = {
     '  (tests/fakes/world-watcher.sh) tears the world down when the',
     '  owner shell dies untrapped. The "real tmux" binary resolves',
     '  through term_resolve_real_tmux (shared/lib/terminal-backend.sh).',
+    'Every test that sources wavemill-status.sh must set',
+    '  WAVEMILL_SKIP_RELIABILITY_METRIC=1 in the same file, or rely on',
+    '  fakes_setup / the journey monitor env (both export it); otherwise',
+    '  each render subshell leaks a detached reliability refresh',
+    '  (HOK-3607).',
   ],
 };

@@ -10,10 +10,11 @@ export const MILL_OWNED_PATHS: readonly MillOwnedPath[] = [
   { pattern: 'prompt-registry.jsonl', disposition: 'telemetry', destination: '.wavemill/evals/prompt-registry.jsonl' },
   // Existing eval output is disposable runtime state; the registry row above
   // wins first so its telemetry destination remains explicit.
+  { pattern: '.wavemill/challenge-intents/**', disposition: 'runtime', gitignore: true },
   { pattern: '.wavemill/evals/**', disposition: 'runtime', gitignore: true },
   { pattern: '.wavemill/audits/**', disposition: 'runtime', gitignore: true },
   ...TASK_EVIDENCE_NAMES.map(pattern => ({ pattern: `features/*/${pattern}`, disposition: 'evidence' as const, orphanSafe: isOrphanSafeTaskEvidence(pattern) })), { pattern: 'features/*/.*-result.attempt-*.json', disposition: 'evidence' }, { pattern: 'features/*/.*', disposition: 'runtime' },
-  ...['.needs-attention','.ready-bypass-warned','.coding-complete','.workflow-aborted','.coding-blocked-completion.json','.condition-reconcile.jsonl','.ready-waiting-on.json','.challenge-intent.json','challenge-intent.json','selected-task.json','.phase-config.json','.coding-uncommitted-output*','.coding-recovery-instruction.md','.blocked-completion-announced','.retry-coding-dirty-handoff-*','.plan-approved','.stale-artifacts/**','ready-checked-head','.*/**'].map(pattern => ({ pattern: `features/*/${pattern}`, disposition: 'runtime' as const })),
+  ...['.needs-attention','.ready-bypass-warned','.coding-complete','.workflow-aborted','.coding-blocked-completion.json','.condition-reconcile.jsonl','.ready-waiting-on.json','.challenge-intent.json','challenge-intent.json','selected-task.json','.phase-config.json','.coding-uncommitted-output*','.blocked-completion-announced','.retry-stage-exit-leftover-*','.plan-approved','.stale-artifacts/**','ready-checked-head','.*/**'].map(pattern => ({ pattern: `features/*/${pattern}`, disposition: 'runtime' as const })),
   { pattern: '.claude/settings.local.json', disposition: 'runtime' }, { pattern: '.wavemill-config.local.json', disposition: 'runtime' },
   ...['.wavemill/workflow-state.json','.wavemill/native-status.json','.wavemill/quota-state.json','.wavemill/quota-state.lock','.wavemill/merge-queue-selection.json','.wavemill/registry/resources.jsonl','.wavemill/observer-dedup/prompt-cache/**','.wavemill/cache/**','.wavemill/logs/**','.wavemill/hokusai/**','.wavemill/state/**','.wavemill/locks/**','.wavemill/runs/**','.wavemill/session-events/**','.wavemill/artifacts/**','.wavemill/tool-decisions/**','.wavemill/merge-retry/**','.wavemill/runtime-env/**','.wavemill/linear-retry-drain.last-run','.wavemill/workflow-state.json.bak-*','.wavemill/ledger.sqlite*'].map(pattern => ({ pattern, disposition: 'runtime' as const, gitignore: true })),
 ] as const;
@@ -26,6 +27,32 @@ export function millOwnedEntry(path: string): MillOwnedPath | undefined {
   const normalized = path.replace(/\\/g, '/').replace(/^\.\//, '');
   if (normalized.split('/').includes('..')) return undefined;
   return MILL_OWNED_PATHS.find(entry => globRegex(entry.pattern).test(normalized));
+}
+/** Mill-owned evidence can be discarded at terminal cleanup only after its inventory archive verifies its bytes. */
+export function isMillOwnedEvidencePath(path: string): boolean {
+  return millOwnedEntry(path)?.disposition === 'evidence';
+}
+export interface TerminalDirtyPartition {
+  ownedUntrackedEvidence: string[];
+  ownedUntrackedOutput: string[];
+  ownedTrackedEvidence: string[];
+  foreign: string[];
+}
+/** Terminal cleanup's dirt partition; completion-gate filtering remains unchanged. */
+export function partitionTerminalDirtyStatus(raw: string): TerminalDirtyPartition {
+  const result: TerminalDirtyPartition = { ownedUntrackedEvidence: [], ownedUntrackedOutput: [], ownedTrackedEvidence: [], foreign: [] };
+  for (const line of raw.split(/\r?\n/).filter(Boolean)) {
+    const match = /^([ MADRCU?!]{2}) (.+)$/.exec(line);
+    if (!match) { result.foreign.push(line); continue; }
+    const status = match[1];
+    const path = match[2].split(' -> ').at(-1) ?? match[2];
+    const owned = millOwnedEntry(path);
+    if ((status === '??' || status === '!!') && owned?.disposition === 'evidence') result.ownedUntrackedEvidence.push(line);
+    else if ((status === '??' || status === '!!') && owned) result.ownedUntrackedOutput.push(line);
+    else if (status !== '??' && status !== '!!' && isMillOwnedEvidencePath(path)) result.ownedTrackedEvidence.push(line);
+    else result.foreign.push(line);
+  }
+  return result;
 }
 export function isMillOwnedDirtyLine(line: string): boolean {
   // Only untracked or ignored owned outputs may disappear from the dirty decision.

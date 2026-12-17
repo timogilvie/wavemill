@@ -33,6 +33,8 @@ check_not_contains() {
 
 TEST_TMP="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMP"' EXIT
+READY_ATTEMPT_REF='{"task_id":"HOK-2348","run_id":"019b4a65-7b3a-7e28-b671-47f6a431c216","stage_attempt_id":"019b4a65-7b3a-7e28-b671-47f6a431c217"}'
+export READY_ATTEMPT_REF
 
 extract_function() {
   local source_file="$1"
@@ -64,7 +66,11 @@ extract_function "$MONITOR_SCRIPT_FILE" "pane_release_reason_actionable" >> "$MO
 extract_function "$MONITOR_SCRIPT_FILE" "clear_stale_pane_release_blocked_marker" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "release_task_pane_window_only" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_remediation_disposition" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "ready_recover_retirement_chooser" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "ready_recovery_running" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "stage_agent_disposition" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "challenge_maybe_materialize_deferred_arms" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "challenge_maybe_materialize_expanded_route_arms" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "conflict_remediation_marker_path" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "conflict_remediation_awaiting_ready" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "conflict_remediation_exhausted_hold" >> "$MONITOR_FUNC_FILE"
@@ -94,12 +100,17 @@ extract_function "$MONITOR_SCRIPT_FILE" "_dispatch_failed_stage_recovery" >> "$M
 extract_function "$MONITOR_SCRIPT_FILE" "_execute_recovery_escalation" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "_ready_failure_update_base" >> "$MONITOR_FUNC_FILE"
 
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_passes_ready_gate" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_decision_json" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_cache_field" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_passes" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_summary" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "handle_review_gate_refusal" >> "$MONITOR_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_has_final_evidence" >> "$MONITOR_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_missing_final_evidence" >> "$MONITOR_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_infra_failure" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_has_final_evidence" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_missing_final_evidence" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_infra_failure" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_deferred" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_launch_needed" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "launch_review_at_head" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_queue_field" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_artifacts_with_pr_number" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "record_review_pr_reconciliation" >> "$MONITOR_FUNC_FILE"
@@ -126,6 +137,7 @@ run_monitor_case() {
     source "$SOURCE_REPO_DIR/tests/lib/state-fixtures.sh"
     LIB_DIR="$SOURCE_REPO_DIR/shared/lib"
     TOOLS_DIR="$SOURCE_REPO_DIR/tools"
+    REVIEW_GATE_CLI_PATH="$SOURCE_REPO_DIR/tools/review-gate-remediation-cli.ts"
     source "$MONITOR_FUNC_FILE"
 
     declare -Ag BRANCH_BY_ISSUE=()
@@ -184,9 +196,8 @@ run_monitor_case() {
     READY_DIR="$FEATURE_DIR/ready"
     fixture_workflow_state "$STATE_FILE" "$ISSUE" status=active phase=ready slug="$SLUG" worktree="$WORKTREE_ROOT/$SLUG"
     mkdir -p "$READY_DIR"
-    cat > "$FEATURE_DIR/.review-result.json" <<JSON
-{"stage":"review","status":"completed","artifacts":{"type":"review","prNumber":321,"exitCode":0,"verdict":"ready","iterations":1,"blockerCount":0}}
-JSON
+    review_head="$(git -C "$WORKTREE_ROOT/$SLUG" rev-parse HEAD 2>/dev/null || printf '%s' 'current-head')"
+    jq -cn --arg head "$review_head" "{stage:\"review\",status:\"completed\",artifacts:{type:\"review\",prNumber:321,exitCode:0,verdict:\"ready\",iterations:1,blockerCount:0,reviewHeadSha:\$head,reviewIterations:[{source:\"tool\",headSha:\$head,iteration:1,recordedAt:\"2026-12-01T00:00:00Z\",verdict:\"ready\",findings:[]}]}}" > "$FEATURE_DIR/.review-result.json"
     printf "{\"title\":\"Monitor ready transition\"}\n" > "/tmp/${SESSION}-${ISSUE}-issue.json"
 
     BRANCH_BY_ISSUE["$ISSUE"]="$BRANCH"
@@ -208,13 +219,14 @@ JSON
       ready_conflict_in_flight)
         CURRENT_PHASE="ready"
         READY_STATUS="running"
-        printf "%s\n" "{\"stage\":\"ready\",\"status\":\"running\",\"artifacts\":{\"mergeConflict\":\"CONFLICTED\",\"launchHead\":\"current-head\"}}" > "$READY_DIR/.ready-result.json"
+        jq -cn --argjson ref "$READY_ATTEMPT_REF" "{stage:\"ready\",status:\"running\",artifacts:{mergeConflict:\"CONFLICTED\",launchHead:\"current-head\",remediationAttemptRef:\$ref}}" > "$READY_DIR/.ready-result.json"
         marker_write "$READY_DIR/.conflict-remediation.json" --kind conflict-remediation --head current-head \
-          --expires-on "head,remote,operator-event" --detail-json "{\"launchHead\":\"current-head\"}"
+          --expires-on "head,remote,operator-event" --detail-json "$(jq -cn --argjson ref "$READY_ATTEMPT_REF" "{launchHead:\"current-head\",attemptRef:\$ref}")"
         # Every launch records its ownership row before the child starts (HOK-3328).
         launched_epoch=$(( $(date +%s) - 60 ))
-        printf "{\"schemaVersion\":1,\"type\":\"launch\",\"sessionRef\":\"resolver-1\",\"harness\":\"claude-code\",\"kind\":\"conflict-resolution\",\"model\":\"m\",\"launchedAt\":\"%s\",\"attemptId\":\"conflict-resolution@nohead#%s\"}\n" \
+        printf "{\"schemaVersion\":1,\"type\":\"launch\",\"sessionRef\":\"resolver-1\",\"harness\":\"claude-code\",\"kind\":\"conflict-resolution\",\"model\":\"m\",\"launchedAt\":\"%s\",\"attemptId\":\"conflict-resolution@nohead#%s\",\"attemptRef\":%s}\n" \
           "$(date -u -r "$launched_epoch" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d "@$launched_epoch" +%Y-%m-%dT%H:%M:%S.000Z)" "$launched_epoch" \
+          "$READY_ATTEMPT_REF" \
           > "$READY_DIR/.session-ownership.jsonl"
         ;;
       ready_conflict_exhausted)
@@ -304,16 +316,15 @@ JSON
       ready_remediation_inflight_same_head)
         CURRENT_PHASE="ready"
         READY_STATUS="running"
-        cat > "$READY_DIR/.ready-result.json" <<JSON
-{"stage":"ready","status":"running","artifacts":{"verdict":"fail","remediationAttempts":1,"remediationLaunchHead":"current-head"}}
-JSON
+        jq -cn --argjson ref "$READY_ATTEMPT_REF" "{stage:\"ready\",status:\"running\",artifacts:{verdict:\"fail\",remediationAttempts:1,remediationLaunchHead:\"current-head\",remediationAttemptRef:\$ref}}" > "$READY_DIR/.ready-result.json"
         printf "%s\n" "1" > "$READY_DIR/.retry-ready-remediation-count"
         printf "%s\n" "current-head" > "$READY_DIR/.retry-ready-remediation-head"
         printf "%s\n" "0" > "$READY_DIR/.retry-ready-remediation-last-at"
         # Every launch records its ownership row before the child starts (HOK-3328).
         launched_epoch=$(( $(date +%s) - 60 ))
-        printf "{\"schemaVersion\":1,\"type\":\"launch\",\"sessionRef\":\"fix-1\",\"harness\":\"claude-code\",\"kind\":\"ready-remediation\",\"model\":\"m\",\"launchedAt\":\"%s\",\"attemptId\":\"ready-remediation@nohead#%s\"}\n" \
+        printf "{\"schemaVersion\":1,\"type\":\"launch\",\"sessionRef\":\"fix-1\",\"harness\":\"claude-code\",\"kind\":\"ready-remediation\",\"model\":\"m\",\"launchedAt\":\"%s\",\"attemptId\":\"ready-remediation@nohead#%s\",\"attemptRef\":%s}\n" \
           "$(date -u -r "$launched_epoch" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d "@$launched_epoch" +%Y-%m-%dT%H:%M:%S.000Z)" "$launched_epoch" \
+          "$READY_ATTEMPT_REF" \
           > "$READY_DIR/.session-ownership.jsonl"
         ;;
       # HOK-3322 incident: the remediation agent reran flaky CI without a
@@ -322,18 +333,20 @@ JSON
         CURRENT_PHASE="ready"
         READY_STATUS="running"
         READY_LAUNCH_RC=0
-        cat > "$READY_DIR/.ready-result.json" <<JSON
-{"stage":"ready","status":"running","artifacts":{"verdict":"fail","remediationAttempts":1,"remediationLaunchHead":"current-head"}}
-JSON
+        jq -cn --argjson ref "$READY_ATTEMPT_REF" "{stage:\"ready\",status:\"running\",artifacts:{verdict:\"fail\",remediationAttempts:1,remediationLaunchHead:\"current-head\",remediationAttemptRef:\$ref}}" > "$READY_DIR/.ready-result.json"
         printf "%s\n" "1" > "$READY_DIR/.retry-ready-remediation-count"
         printf "%s\n" "current-head" > "$READY_DIR/.retry-ready-remediation-head"
         printf "%s\n" "0" > "$READY_DIR/.retry-ready-remediation-last-at"
         launched_epoch=$(( $(date +%s) - 600 ))
-        printf "{\"schemaVersion\":1,\"type\":\"launch\",\"sessionRef\":\"fix-1\",\"harness\":\"claude-code\",\"kind\":\"ready-remediation\",\"model\":\"m\",\"launchedAt\":\"%s\",\"attemptId\":\"ready-remediation@nohead#%s\"}\n" \
+        printf "{\"schemaVersion\":1,\"type\":\"launch\",\"sessionRef\":\"fix-1\",\"harness\":\"claude-code\",\"kind\":\"ready-remediation\",\"model\":\"m\",\"launchedAt\":\"%s\",\"attemptId\":\"ready-remediation@nohead#%s\",\"attemptRef\":%s}\n" \
           "$(date -u -r "$launched_epoch" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d "@$launched_epoch" +%Y-%m-%dT%H:%M:%S.000Z)" "$launched_epoch" \
+          "$READY_ATTEMPT_REF" \
           > "$READY_DIR/.session-ownership.jsonl"
+        # The remediation agent Stop record, stamped with its Claude session id
+        # (launched with --session-id fix-1) as claude-status-hook.sh writes it.
+        # HOK-3642: an unstamped record is not admitted once the launch is bound.
         idle_epoch=$(( $(date +%s) - 60 ))
-        printf "{\"state\":\"idle\",\"event\":\"Stop\",\"agent\":\"claude\",\"timestamp\":%s,\"writer\":\"agent\",\"agentRecord\":{\"state\":\"idle\",\"event\":\"Stop\",\"agent\":\"claude\",\"timestamp\":%s}}\n" \
+        printf "{\"state\":\"idle\",\"event\":\"Stop\",\"agent\":\"claude\",\"timestamp\":%s,\"writer\":\"agent\",\"sessionRef\":\"fix-1\",\"agentRecord\":{\"state\":\"idle\",\"event\":\"Stop\",\"agent\":\"claude\",\"timestamp\":%s,\"sessionRef\":\"fix-1\"}}\n" \
           "$idle_epoch" "$idle_epoch" > "/tmp/wavemill-${SESSION}-${ISSUE}.hook"
         ;;
       pending_recheck_backoff_holds)
@@ -668,6 +681,10 @@ JSON
     # the extracted helper is callable here without pulling in the real tool.
     # HOK-3322: the Ready remediation disposition is the real decision, not a stub.
     npx() {
+      if [[ "${2:-}" == "$REVIEW_GATE_CLI_PATH" ]]; then
+        (cd "$SOURCE_REPO_DIR" && command npx "$@")
+        return $?
+      fi
       [[ "${2:-}" == */stage-agent-disposition.ts || "${2:-}" == */task-recovery-controller.ts ]] || return 0
       command npx "$@"
     }
@@ -709,6 +726,7 @@ JSON
         "$WRITE_STAGE_CALLS" \
         "${1-}|${2-}|${3-}|${4-}|${5-}|${6-}|${7-}"
     }
+    write_stage_result_with_history() { write_stage_result "$@"; }
     set_task_phase() {
       CURRENT_PHASE="$2"
       SET_PHASE_TO="$2"

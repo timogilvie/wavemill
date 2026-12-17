@@ -1,5 +1,5 @@
 import { parseTaskId } from './task-identity.ts';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readActiveChallengeComparisons, type StoredChallengeComparison } from './challenge-comparison.ts';
 import { getChallengeConfig, getChallengeEvalHardFailureRetryMaxAttempts, getChallengeGateConfig } from './config.ts';
@@ -8,6 +8,8 @@ import { getChallengeConfig, getChallengeEvalHardFailureRetryMaxAttempts, getCha
 import { isEscalatedEvalFailure } from './failure-policy.ts';
 import { errorMessage } from './error-utils.ts';
 import { normalizeJobs, type MillJob } from './job-tracker.ts';
+import { runIdStartedAt } from './attempt-identity.ts';
+import { resolveTaskArtifact } from './task-artifact-lookup.ts';
 import { readWorkflowState, workflowTaskEntries, type TaskRecord } from './workflow-state.ts';
 import { listOpenIssuesByIdentifierPrefix, type LinearIssueSummary } from './linear.ts';
 import type { PrMetadata } from './pr-metadata.ts';
@@ -336,18 +338,7 @@ export function loadWorkflowStateChallengeData(repoDir: string): WorkflowStateCh
           evalCompleted: task.evalCompleted === true,
           evalHardFailureRetryCount: parseNonNegativeInteger(task.evalHardFailureRetryCount),
           comparisonState: typeof task.comparisonState === 'string' ? task.comparisonState : null,
-          challengeAborted: typeof task.challengeAborted === 'string' && task.challengeAborted
-            ? task.challengeAborted
-            : null,
-          challengeAbortedDetail: typeof task.challengeAbortedDetail === 'string' && task.challengeAbortedDetail
-            ? task.challengeAbortedDetail
-            : null,
-          challengeAbortedNextAction: typeof task.challengeAbortedNextAction === 'string' && task.challengeAbortedNextAction
-            ? task.challengeAbortedNextAction
-            : null,
-          challengeAbortedStage: typeof task.challengeAbortedStage === 'string' && task.challengeAbortedStage
-            ? task.challengeAbortedStage
-            : null,
+          ...projectArmAbort(repoDir, issueId, pairId, role, task),
           challengeExecutionIntent: typeof task.challengeExecutionIntent === 'object' && task.challengeExecutionIntent !== null && !Array.isArray(task.challengeExecutionIntent)
             ? task.challengeExecutionIntent as Record<string, unknown>
             : undefined,
@@ -377,6 +368,92 @@ export function loadWorkflowStateChallengeData(repoDir: string): WorkflowStateCh
       activeJobsByPair: new Map(),
     };
   }
+}
+
+export type ArmAbortProjection = Pick<
+  TaskEvalState,
+  'challengeAborted' | 'challengeAbortedDetail' | 'challengeAbortedNextAction' | 'challengeAbortedStage'
+>;
+
+function textOrNull(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/**
+ * An arm's `.challenge-aborted.json` (live feature dir, then archive), or
+ * `null` when it is missing, malformed, names another arm, or predates the
+ * run `runId` identifies. Artifacts without a pair or role, and rows without a
+ * run id, are owned by the path they were found at.
+ */
+export function readArmAbortArtifact(input: {
+  repoDir: string;
+  taskKey: string;
+  pairId: string;
+  role: ChallengeRole;
+  slug?: string;
+  worktree?: string;
+  runId?: string;
+}): { abort: ArmAbortProjection; model: string | null; abortedAt: number | null } | null {
+  try {
+    const found = resolveTaskArtifact({
+      issueId: input.taskKey,
+      repoDir: input.repoDir,
+      artifactName: '.challenge-aborted.json',
+      ...(input.slug ? { slug: input.slug } : {}),
+      ...(input.worktree ? { worktreeDir: input.worktree } : {}),
+    });
+    if (!found) return null;
+    const artifact = JSON.parse(readFileSync(found.path, 'utf-8')) as Record<string, unknown>;
+    const reason = textOrNull(artifact.reason);
+    if (!reason) return null;
+    if ((textOrNull(artifact.pairId) ?? input.pairId) !== input.pairId) return null;
+    if ((textOrNull(artifact.role) ?? input.role) !== input.role) return null;
+    const abortedAt = parseWorkflowStateTimestamp(artifact.abortedAt);
+    const runStartedAt = runIdStartedAt(input.runId);
+    if (runStartedAt !== null && (abortedAt === null || abortedAt < runStartedAt)) return null;
+    return {
+      abort: {
+        challengeAborted: reason,
+        challengeAbortedDetail: textOrNull(artifact.detail),
+        challengeAbortedNextAction: textOrNull(artifact.nextAction),
+        challengeAbortedStage: textOrNull(artifact.stage),
+      },
+      model: textOrNull(artifact.model),
+      abortedAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The one answer to "was this arm retired?" (HOK-3563): the row's stamp, else
+ * the arm's abort artifact. A row that lost its stamp stays retired, so its
+ * green sibling never waits on a comparison that cannot happen.
+ */
+function projectArmAbort(
+  repoDir: string,
+  taskKey: string,
+  pairId: string,
+  role: ChallengeRole,
+  task: TaskRecord,
+): ArmAbortProjection {
+  const stamped: ArmAbortProjection = {
+    challengeAborted: textOrNull(task.challengeAborted),
+    challengeAbortedDetail: textOrNull(task.challengeAbortedDetail),
+    challengeAbortedNextAction: textOrNull(task.challengeAbortedNextAction),
+    challengeAbortedStage: textOrNull(task.challengeAbortedStage),
+  };
+  if (stamped.challengeAborted) return stamped;
+  return readArmAbortArtifact({
+    repoDir,
+    taskKey,
+    pairId,
+    role,
+    slug: task.slug,
+    worktree: task.worktree,
+    runId: task.runId,
+  })?.abort ?? stamped;
 }
 
 /**

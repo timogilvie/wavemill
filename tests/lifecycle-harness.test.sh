@@ -32,10 +32,7 @@ set -euo pipefail
 #
 # End-to-end chains belong in the golden journeys (tests/journeys/), not here
 # (HOK-3228). Retired in favour of a journey: the plan → coding two-tick
-# handoff (happy-path, inputs-ready-before-approval) and the exited-agent
-# dirty-tree relaunch plus the committed-and-dirty hold
-# (dirty-tree-coding-complete; tests/coding-dirty-handoff.test.sh keeps the
-# exhaustion and live-agent hold branches).
+# handoff (happy-path, inputs-ready-before-approval).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -195,7 +192,7 @@ harness_extract_real_functions() {
     release_task_pane \
     prepare_released_task_for_reconciliation \
     ensure_ready_worker_window \
-    review_result_passes_ready_gate \
+    review_gate_passes \
     reconciliation_review_invalidated_by_commit \
     log_ready_stale_merge_lane_once \
     resolve_pair_on_primary_merge \
@@ -209,7 +206,6 @@ harness_extract_real_functions() {
     blocked_completion_announce_marker \
     blocked_completion_should_announce \
     mark_blocked_completion_announced \
-    emit_blocked_completion_liveness_attention \
     seam_artifact_cli_path \
     seam_validate_artifact \
     seam_validation_error_summary \
@@ -232,21 +228,9 @@ harness_extract_real_functions() {
     wavemill_owned_dirty_path \
     blocked_completion_auto_allowed_dirty_path \
     blocked_completion_worktree_clean_for_auto \
-    coding_uncommitted_output_announce_marker \
-    coding_uncommitted_output_should_announce \
-    mark_coding_uncommitted_output_announced \
-    clear_coding_uncommitted_output_attention \
     coding_compare_commit_counts \
     try_update_branch_from_base \
-    write_coding_uncommitted_output_artifact \
-    coding_recovery_instruction_path \
-    coding_dirty_handoff_path_is_planned \
-    coding_dirty_handoff_quarantine_scratch \
-    coding_dirty_handoff_write_recovery_instruction \
-    coding_dirty_handoff_relaunch \
-    coding_dirty_handoff_terminalize \
     _challenge_side_for_issue \
-    guard_coding_complete_handoff \
     blocked_completion_validate_for_advance \
     archive_stale_coding_artifacts \
     coding_complete_marker_condition_valid \
@@ -289,6 +273,7 @@ harness_extract_real_functions() {
     surface_premature_plan_approval \
     _coding_divergence_announce_marker \
     _detect_coding_pane_divergence \
+    _stage_disposition_act_now \
     emit_pane_divergence_attention \
     coding_pane_replacement_intent_path \
     record_coding_pane_replacement_intent \
@@ -323,7 +308,6 @@ harness_extract_real_functions() {
   stage_failure_retry_key \
     phase_launch_gate \
     coding_launch_refusal_limit \
-    coding_launch_refusal_is_transient \
     log_coding_launch_refusal \
     coding_launch_refusal_hold \
     coding_launch_refusal_clear \
@@ -337,6 +321,8 @@ harness_extract_real_functions() {
     stage_result_is_in_progress \
     conflict_remediation_marker_path \
     ready_remediation_disposition \
+    ready_recover_retirement_chooser \
+    ready_recovery_running \
     conflict_remediation_awaiting_ready \
     conflict_remediation_exhausted_hold \
     _persist_phase \
@@ -350,7 +336,10 @@ harness_extract_real_functions() {
     task_inputs_demote_planning \
     ensure_task_inputs_ready \
     planning_late_coding_complete_reconcile \
-    settle_already_quarantined_coding_pane
+    settle_already_quarantined_coding_pane \
+    challenge_record_implementation_fork_point \
+    coding_launch_after_review_refusal \
+    emit_challenge_stage_failure_quarantine
   do
     local extracted source_file
     # trim_outer_whitespace is defined only in the parent mill script;
@@ -366,6 +355,20 @@ harness_extract_real_functions() {
     fi
     printf '%s\n\n' "$extracted" >> "$REAL_FUNC_FILE"
   done
+  # Lifecycle tests exercise controller behavior, not the review gate CLI.
+  # Keep the old lightweight test seam at this boundary; the dedicated review
+  # gate tests cover the real TypeScript decision path.
+  cat >> "$REAL_FUNC_FILE" <<'EOF'
+review_gate_has_final_evidence() {
+  local result="$1/.review-result.json"
+  [[ -f "$result" ]] && jq -e '.status != "running"' "$result" >/dev/null 2>&1
+}
+review_gate_missing_final_evidence() { ! review_gate_has_final_evidence "$1"; }
+review_gate_passes() {
+  local result="$1/.review-result.json"
+  [[ -f "$result" ]] && jq -e '.artifacts.verdict == "ready" or .artifacts.exitCode == 0' "$result" >/dev/null 2>&1
+}
+EOF
 }
 
 harness_init_repo() {
@@ -522,11 +525,11 @@ harness_read_stage_status() {
   jq -r '.status // empty' "$repo/features/$slug/.${stage}-result.json" 2>/dev/null || true
 }
 
-harness_auto_advance_clear_liveness_setup() {
+harness_auto_advance_settled_disposition_setup() {
   cat <<'EOF'
 CURRENT_PHASE="coding"
-task_progress_json() {
-  printf '%s\n' '{"agentBackgroundLive":false}'
+stage_agent_disposition() {
+  printf '%s\n' '{"kind":"settled","reason":"agent-idle-after-launch"}'
 }
 EOF
 }
@@ -2079,7 +2082,7 @@ test_coding_blocked_completion_auto_advances_when_valid() {
 }
 EOF
 
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$(harness_auto_advance_clear_liveness_setup)
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$(harness_auto_advance_settled_disposition_setup)
 _tmux_task_window_target() { printf \"%s\\n\" \"@7\"; }
 tmux() { printf \"%s\\n\" \"\$*\" >> \"\$REPO_UNDER_TEST/tmux.log\"; return 0; }")"
 
@@ -2120,6 +2123,32 @@ printf "%s\n" "$review_win" > "$REPO_UNDER_TEST/review-window-target"
   check_file_absent "auto blocked completion review: replacement intent consumed" "$repo/features/$slug/.coding-pane-replacement-intent.json"
 }
 
+test_coding_blocked_completion_replay_idle_codex_advances_without_operator_touch() {
+  local slug="coding-blocked-codex-replay" issue="HOK-3544" repo tick commit hook_file fixture setup
+  repo="$(harness_init_repo "$slug")"; harness_setup_runtime_artifacts "$repo"; harness_setup_coding_state "$repo" "$slug" "running"
+  commit="$(git -C "$repo" rev-parse --short HEAD)"
+  fixture="$REPO_DIR/tests/fixtures/incident-replay/real/hok3586-blocked-completion-idle-codex/incident.json"
+  jq --arg commit "$commit" '.blockedCompletion + {commit:$commit}' "$fixture" > "$repo/features/$slug/.coding-blocked-completion.json"
+  hook_file="/tmp/wavemill-lifecycle-harness-${issue}.hook"
+  setup="$(cat <<EOF
+CURRENT_PHASE="coding"
+stage_agent_disposition() {
+  if jq -e '.progress.ownedSession.idle == true and .progress.agentBackgroundLive == null' "$fixture" >/dev/null; then
+    printf '%s\\n' '{"kind":"settled","reason":"agent-idle-after-launch"}'
+  else
+    printf '%s\\n' '{"kind":"in-flight","reason":"background-work"}'
+  fi
+}
+EOF
+)"
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$setup")"
+  check_eq "idle Codex replay: coding completion advances" "completed" "$(harness_read_stage_status "$repo" "$slug" coding)"
+  check_file_exists "idle Codex replay: review handoff audit written" "$repo/features/$slug/.coding-auto-advance.json"
+  check_file_absent "idle Codex replay: no operator hook written" "$hook_file"
+  check_not_contains "idle Codex replay: no needs-user attention" "$(kv_value "$tick" attention)" "needs-user"
+  check_file_absent "idle Codex replay: no attention dedupe marker" "$repo/features/$slug/.blocked-completion-announced"
+}
+
 test_coding_blocked_completion_auto_advances_with_wavemill_metadata_noise() {
   local slug="coding-blocked-metadata-noise"
   local issue="HOK-1758-METADATA"
@@ -2150,7 +2179,7 @@ EOF
   printf '{"issue":"%s"}\n' "$issue" > "$feature_dir/selected-task.json"
   printf '{"prompt":"registry"}\n' > "$repo/prompt-registry.jsonl"
 
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$(harness_auto_advance_clear_liveness_setup)")"
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$(harness_auto_advance_settled_disposition_setup)")"
 
   check_eq "metadata noise: phase remains coding for handoff" "coding" "$(kv_value "$tick" phase)"
   check_eq "metadata noise: coding stage becomes completed" "completed" "$(harness_read_stage_status "$repo" "$slug" coding)"
@@ -2161,102 +2190,29 @@ EOF
   check_file_absent "metadata noise: no dedupe marker written" "$feature_dir/.blocked-completion-announced"
 }
 
-test_coding_blocked_completion_live_background_work_needs_attention() {
-  local slug="coding-blocked-live-process"
-  local issue="HOK-2464-LIVE"
-  local repo tick commit hook_file overrides
-  repo="$(harness_init_repo "$slug")"
-  harness_setup_runtime_artifacts "$repo"
-  harness_setup_coding_state "$repo" "$slug" "running"
+test_coding_blocked_completion_live_background_work_waits_quietly() {
+  local slug="coding-blocked-live-process" issue="HOK-2464-LIVE" repo tick commit hook_file
+  repo="$(harness_init_repo "$slug")"; harness_setup_runtime_artifacts "$repo"; harness_setup_coding_state "$repo" "$slug" "running"
   commit="$(git -C "$repo" rev-parse --short HEAD)"
   hook_file="/tmp/wavemill-lifecycle-harness-${issue}.hook"
+  rm -f "$hook_file"
   cat > "$repo/features/$slug/.coding-blocked-completion.json" <<EOF
-{
-  "stage": "coding",
-  "implementationComplete": true,
-  "committed": true,
-  "commit": "$commit",
-  "passingChecks": ["bash tests/wavemill-mill-advance.test.sh"],
-  "blockingChecks": ["pytest -v"],
-  "blockingReason": "baseline_tests_failing",
-  "evidence": "Repo-level typecheck is failing outside this change.",
-  "recommendedAction": "advance_to_review"
-}
+{"stage":"coding","implementationComplete":true,"committed":true,"commit":"$commit","passingChecks":["focused"],"blockingChecks":["pytest -v --token=PRIVATE-ARGV {\"turn-ended\":\"prompt\"}"],"blockingReason":"baseline_tests_failing","evidence":"Verification blocked.","recommendedAction":"advance_to_review"}
 EOF
-
-  overrides="$(cat <<'EOF'
+  local setup
+  setup="$(cat <<'SETUP'
 CURRENT_PHASE="coding"
-task_progress_json() {
-  printf '%s\n' '{"agentBackgroundLive":true}'
-}
-EOF
+stage_agent_disposition() { printf '%s\n' '{"kind":"in-flight","reason":"background-work"}'; }
+SETUP
 )"
-
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$overrides")"
-
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$setup")"
   check_eq "live background work: coding stage stays running" "running" "$(harness_read_stage_status "$repo" "$slug" coding)"
-  check_eq "live background work: needs-user attention set" "needs-user" "$(kv_value "$tick" attention)"
-  check_contains "live background work: attention log names disposition" "$(kv_value "$tick" log_output)" "agent-owned background work is still running"
+  check_not_contains "live background work: no needs-user attention" "$(kv_value "$tick" attention)" "needs-user"
+  check_eq "live background work: no status log or private artifact data" "" "$(kv_value "$tick" log_output)"
+  check_file_absent "live background work: no hook written" "$hook_file"
   check_file_absent "live background work: no auto audit written" "$repo/features/$slug/.coding-auto-advance.json"
   check_file_absent "live background work: no coding complete marker" "$repo/features/$slug/.coding-complete"
-  check_eq "live background work: hook state blocked" "blocked" "$(jq -r '.state // empty' "$hook_file" 2>/dev/null || true)"
-  check_contains "live background work: hook next action names issue" "$(jq -r '.next_action // empty' "$hook_file" 2>/dev/null || true)" "$issue"
 }
-
-test_coding_blocked_completion_redacts_process_arguments() {
-  local slug="coding-blocked-redact-identity"
-  local issue="HOK-2579-REDACT"
-  local repo tick commit hook_file overrides log_output next_action detail
-  repo="$(harness_init_repo "$slug")"
-  harness_setup_runtime_artifacts "$repo"
-  harness_setup_coding_state "$repo" "$slug" "running"
-  commit="$(git -C "$repo" rev-parse --short HEAD)"
-  hook_file="/tmp/wavemill-lifecycle-harness-${issue}.hook"
-  cat > "$repo/features/$slug/.coding-blocked-completion.json" <<EOF
-{
-  "stage": "coding",
-  "implementationComplete": true,
-  "committed": true,
-  "commit": "$commit",
-  "passingChecks": ["bash tests/wavemill-mill-advance.test.sh"],
-  "blockingChecks": ["pytest -v --token=PRIVATE-ARGV {\"turn-ended\":\"prompt\"}"],
-  "blockingReason": "baseline_tests_failing",
-  "evidence": "Repo-level typecheck is failing outside this change.",
-  "recommendedAction": "advance_to_review"
-}
-EOF
-
-  # HOK-2579 + HOK-3461: the live-work hold is decided from the canonical
-  # agentBackgroundLive fact, which carries no process identity. The check
-  # command the agent recorded (argv, JSON payload) must never reach the
-  # attention log or the hook.
-  overrides="$(cat <<'EOF'
-CURRENT_PHASE="coding"
-task_progress_json() {
-  printf '%s\n' '{"agentBackgroundLive":true}'
-}
-EOF
-)"
-
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$overrides")"
-  log_output="$(kv_value "$tick" log_output)"
-  next_action="$(jq -r '.next_action // empty' "$hook_file" 2>/dev/null || true)"
-  detail="$(jq -r '.detail // empty' "$hook_file" 2>/dev/null || true)"
-
-  check_eq "redact identity: needs-user attention set" "needs-user" "$(kv_value "$tick" attention)"
-  check_contains "redact identity: attention log names generic disposition" "$log_output" "agent-owned background work is still running"
-  check_not_contains "redact identity: log has no check argv" "$log_output" "PRIVATE-ARGV"
-  check_not_contains "redact identity: log has no turn-ended text" "$log_output" "turn-ended"
-  check_eq "redact identity: hook state blocked" "blocked" "$(jq -r '.state // empty' "$hook_file" 2>/dev/null || true)"
-  check_contains "redact identity: hook next action names issue" "$next_action" "$issue"
-  check_not_contains "redact identity: hook next_action has no check argv" "$next_action" "PRIVATE-ARGV"
-  check_not_contains "redact identity: hook next_action has no JSON brace" "$next_action" "{"
-  check_not_contains "redact identity: hook detail has no check argv" "$detail" "PRIVATE-ARGV"
-  check_not_contains "redact identity: hook detail has no JSON brace" "$detail" "{"
-  check_file_absent "redact identity: no auto audit written" "$repo/features/$slug/.coding-auto-advance.json"
-  check_file_absent "redact identity: no coding complete marker" "$repo/features/$slug/.coding-complete"
-}
-
 test_coding_blocked_completion_redacts_malformed_mill_variable() {
   local slug="coding-blocked-redact-malformed"
   local issue="HOK-2579-MALFORMED"
@@ -2275,7 +2231,7 @@ test_coding_blocked_completion_redacts_malformed_mill_variable() {
 }
 EOF
 
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$(harness_auto_advance_clear_liveness_setup)")"
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$(harness_auto_advance_settled_disposition_setup)")"
 
   log_output="$(kv_value "$tick" log_output)"
   matched_line="$(printf '%s\n' "$log_output" | grep -F "live-child" || true)"
@@ -2287,44 +2243,72 @@ EOF
   check_file_absent "redact malformed: no coding complete marker" "$repo/features/$slug/.coding-complete"
 }
 
-test_coding_blocked_completion_indeterminate_liveness_needs_attention() {
-  local slug="coding-blocked-indeterminate"
-  local issue="HOK-2464-INDET"
-  local repo tick commit hook_file
-  repo="$(harness_init_repo "$slug")"
-  harness_setup_runtime_artifacts "$repo"
-  harness_setup_coding_state "$repo" "$slug" "running"
-  commit="$(git -C "$repo" rev-parse --short HEAD)"
-  hook_file="/tmp/wavemill-lifecycle-harness-${issue}.hook"
+test_coding_blocked_completion_indeterminate_liveness_waits_quietly() {
+  local slug="coding-blocked-indeterminate" issue="HOK-2464-INDET" repo tick commit hook_file
+  repo="$(harness_init_repo "$slug")"; harness_setup_runtime_artifacts "$repo"; harness_setup_coding_state "$repo" "$slug" "running"
+  commit="$(git -C "$repo" rev-parse --short HEAD)"; hook_file="/tmp/wavemill-lifecycle-harness-${issue}.hook"
+  rm -f "$hook_file"
   cat > "$repo/features/$slug/.coding-blocked-completion.json" <<EOF
-{
-  "stage": "coding",
-  "implementationComplete": true,
-  "committed": true,
-  "commit": "$commit",
-  "passingChecks": ["bash tests/wavemill-mill-advance.test.sh"],
-  "blockingChecks": ["pytest -v"],
-  "blockingReason": "baseline_tests_failing",
-  "evidence": "Repo-level typecheck is failing outside this change.",
-  "recommendedAction": "advance_to_review"
-}
+{"stage":"coding","implementationComplete":true,"committed":true,"commit":"$commit","passingChecks":["focused"],"blockingChecks":["pytest -v"],"blockingReason":"baseline_tests_failing","evidence":"Verification blocked.","recommendedAction":"advance_to_review"}
 EOF
-
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" '
-    CURRENT_PHASE="coding"
-    task_progress_json() {
-      printf "%s\\n" "{}"
-    }
-  ')"
-
-  check_eq "indeterminate liveness: coding stage stays running" "running" "$(harness_read_stage_status "$repo" "$slug" coding)"
-  check_eq "indeterminate liveness: needs-user attention set" "needs-user" "$(kv_value "$tick" attention)"
-  check_contains "indeterminate liveness: diagnostic log emitted" "$(kv_value "$tick" log_output)" "background-work evidence is unavailable"
-  check_file_absent "indeterminate liveness: no auto audit written" "$repo/features/$slug/.coding-auto-advance.json"
-  check_file_absent "indeterminate liveness: no coding complete marker" "$repo/features/$slug/.coding-complete"
-  check_eq "indeterminate liveness: hook state blocked" "blocked" "$(jq -r '.state // empty' "$hook_file" 2>/dev/null || true)"
+  local setup
+  setup="$(cat <<'SETUP'
+CURRENT_PHASE="coding"
+stage_agent_disposition() { printf '%s\n' '{"kind":"in-flight","reason":"progress-unavailable"}'; }
+SETUP
+)"
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$setup")"
+  check_eq "indeterminate disposition: coding stays running" "running" "$(harness_read_stage_status "$repo" "$slug" coding)"
+  check_not_contains "indeterminate disposition: no needs-user attention" "$(kv_value "$tick" attention)" "needs-user"
+  check_contains "indeterminate disposition: one diagnostic names issue" "$(kv_value "$tick" log_output)" "$issue blocked-completion disposition unavailable"
+  check_file_absent "indeterminate disposition: no hook written" "$hook_file"
+  check_file_absent "indeterminate disposition: no auto audit" "$repo/features/$slug/.coding-auto-advance.json"
+  check_file_absent "indeterminate disposition: no coding complete" "$repo/features/$slug/.coding-complete"
 }
-
+test_coding_blocked_completion_disposition_read_failure_waits_quietly() {
+  local slug="coding-blocked-read-failure" issue="HOK-3586-READ-FAIL" repo tick commit hook_file
+  repo="$(harness_init_repo "$slug")"; harness_setup_runtime_artifacts "$repo"; harness_setup_coding_state "$repo" "$slug" "running"
+  commit="$(git -C "$repo" rev-parse --short HEAD)"; hook_file="/tmp/wavemill-lifecycle-harness-${issue}.hook"
+  rm -f "$hook_file"
+  cat > "$repo/features/$slug/.coding-blocked-completion.json" <<EOF
+{"stage":"coding","implementationComplete":true,"committed":true,"commit":"$commit","passingChecks":["focused"],"blockingChecks":["pytest -v"],"blockingReason":"baseline_tests_failing","evidence":"Verification blocked.","recommendedAction":"advance_to_review"}
+EOF
+  local setup
+  setup="$(cat <<'SETUP'
+CURRENT_PHASE="coding"
+stage_agent_disposition() { return 1; }
+SETUP
+)"
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$setup")"
+  check_eq "disposition read failure: coding remains running" "running" "$(harness_read_stage_status "$repo" "$slug" coding)"
+  check_contains "disposition read failure: one diagnostic names issue" "$(kv_value "$tick" log_output)" "$issue blocked-completion disposition unavailable"
+  check_not_contains "disposition read failure: no needs-user attention" "$(kv_value "$tick" attention)" "needs-user"
+  check_file_absent "disposition read failure: no hook written" "$hook_file"
+  check_file_absent "disposition read failure: no auto audit" "$repo/features/$slug/.coding-auto-advance.json"
+}
+test_coding_blocked_completion_blocking_prompt_escalates_and_does_not_advance() {
+  local slug="coding-blocked-prompt" issue="HOK-3586-PROMPT" repo tick commit
+  repo="$(harness_init_repo "$slug")"; harness_setup_runtime_artifacts "$repo"; harness_setup_coding_state "$repo" "$slug" "running"
+  commit="$(git -C "$repo" rev-parse --short HEAD)"
+  cat > "$repo/features/$slug/.coding-blocked-completion.json" <<EOF
+{"stage":"coding","implementationComplete":true,"committed":true,"commit":"$commit","passingChecks":["focused"],"blockingChecks":["pytest -v"],"blockingReason":"baseline_tests_failing","evidence":"Verification blocked.","recommendedAction":"advance_to_review"}
+EOF
+  local setup
+  setup="$(cat <<'SETUP'
+CURRENT_PHASE="coding"
+stage_agent_disposition() { printf '%s\n' '{"kind":"settled","reason":"blocking-prompt:approval-needed","blockingPrompt":{"id":"approval-needed","detail":"approval-needed"}}'; }
+SETUP
+)"
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$setup")"
+  check_eq "blocking prompt: coding phase remains active" "coding" "$(kv_value "$tick" phase)"
+  check_eq "blocking prompt: needs-user attention set" "needs-user" "$(kv_value "$tick" attention)"
+  check_contains "blocking prompt: existing escalation emitted" "$(kv_value "$tick" log_output)" "needs attention"
+  check_file_absent "blocking prompt: no auto audit" "$repo/features/$slug/.coding-auto-advance.json"
+  check_file_absent "blocking prompt: no coding complete marker" "$repo/features/$slug/.coding-complete"
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$setup")"
+  check_eq "blocking prompt: repeated pass remains coding" "coding" "$(kv_value "$tick" phase)"
+  check_not_contains "blocking prompt: escalation is deduplicated" "$(kv_value "$tick" log_output)" "needs attention"
+}
 test_coding_blocked_completion_missing_blocking_checks_holds_when_nothing_is_live() {
   local slug="coding-blocked-missing-blocking-checks"
   local issue="HOK-2464-MISSING-CHECKS"
@@ -2349,7 +2333,7 @@ EOF
   # Nothing is live (agentBackgroundLive false — the pane-gone case), but an
   # artifact without blockingChecks is not eligible for auto-advance: it is
   # held for the operator instead of advancing.
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$(harness_auto_advance_clear_liveness_setup)")"
+  tick="$(harness_run_tick "$repo" "$slug" "$issue" "$(harness_auto_advance_settled_disposition_setup)")"
 
   check_eq "missing blocking checks: coding stage stays running" "running" "$(harness_read_stage_status "$repo" "$slug" coding)"
   check_eq "missing blocking checks: needs-user attention set" "needs-user" "$(kv_value "$tick" attention)"
@@ -2453,201 +2437,6 @@ EOF
   check_not_contains "coding complete wins: no blocked-attention log" "$(kv_value "$tick" log_output)" "needs attention:"
 }
 
-test_coding_complete_dirty_worktree_without_commits_needs_attention() {
-  local slug="coding-complete-uncommitted-output"
-  local issue="HOK-2266-UNCOMMITTED"
-  local repo tick feature_dir
-  repo="$(harness_init_repo "$slug")"
-  harness_setup_runtime_artifacts "$repo"
-  harness_setup_coding_state "$repo" "$slug" "running"
-  feature_dir="$repo/features/$slug"
-
-  printf '{"stage":"coding","confidence":"high"}\n' > "$feature_dir/.coding-complete"
-  printf 'pending implementation\n' > "$repo/src-uncommitted.ts"
-
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" 'CURRENT_PHASE="coding"')"
-
-  check_eq "uncommitted output: phase stays coding" "coding" "$(kv_value "$tick" phase)"
-  check_eq "uncommitted output: coding stage stays running" "running" "$(harness_read_stage_status "$repo" "$slug" coding)"
-  check_eq "uncommitted output: needs-user attention set" "needs-user" "$(kv_value "$tick" attention)"
-  check_eq "uncommitted output: task remains active" "1" "$(kv_value "$tick" active_count)"
-  check_not_contains "uncommitted output: review does not launch" "$(kv_value "$tick" log_output)" "Launching review phase"
-  check_contains "uncommitted output: actionable log emitted" "$(kv_value "$tick" log_output)" "branch has no commits beyond main and worktree still contains uncommitted coding output"
-  check_file_exists "uncommitted output: artifact written" "$feature_dir/.coding-uncommitted-output.json"
-  check_file_exists "uncommitted output: dedupe marker written" "$feature_dir/.coding-uncommitted-output-announced"
-}
-
-test_coding_complete_uncommitted_output_dedupes_stable_condition() {
-  local slug="coding-complete-uncommitted-output-dedupe"
-  local issue="HOK-2405-DEDUP"
-  local repo tick1 tick2 feature_dir artifact marker backdated_mtime after_mtime
-  repo="$(harness_init_repo "$slug")"
-  harness_setup_runtime_artifacts "$repo"
-  harness_setup_coding_state "$repo" "$slug" "running"
-  feature_dir="$repo/features/$slug"
-  artifact="$feature_dir/.coding-uncommitted-output.json"
-  marker="$feature_dir/.coding-uncommitted-output-announced"
-
-  printf '{"stage":"coding","confidence":"high"}\n' > "$feature_dir/.coding-complete"
-  printf 'pending implementation\n' > "$repo/src-uncommitted.ts"
-
-  tick1="$(harness_run_tick "$repo" "$slug" "$issue" 'CURRENT_PHASE="coding"')"
-  check_contains "stable uncommitted output: first tick logs attention" "$(kv_value "$tick1" log_output)" "branch has no commits beyond main and worktree still contains uncommitted coding output"
-  check_file_exists "stable uncommitted output: artifact written" "$artifact"
-  check_file_exists "stable uncommitted output: marker written" "$marker"
-
-  backdated_mtime="$(harness_backdate_file "$artifact")"
-  printf '%s\n' "$backdated_mtime" > "$marker"
-
-  tick2="$(harness_run_tick "$repo" "$slug" "$issue" 'CURRENT_PHASE="coding"')"
-  after_mtime="$(harness_file_mtime_epoch "$artifact")"
-
-  check_eq "stable uncommitted output: second tick stays coding" "coding" "$(kv_value "$tick2" phase)"
-  check_eq "stable uncommitted output: coding stage stays running" "running" "$(harness_read_stage_status "$repo" "$slug" coding)"
-  check_eq "stable uncommitted output: second tick keeps needs-user attention" "needs-user" "$(kv_value "$tick2" attention)"
-  check_eq "stable uncommitted output: second tick task remains active" "1" "$(kv_value "$tick2" active_count)"
-  check_not_contains "stable uncommitted output: second tick emits no duplicate log" "$(kv_value "$tick2" log_output)" "needs attention:"
-  check_eq "stable uncommitted output: artifact mtime preserved" "$backdated_mtime" "$after_mtime"
-}
-
-test_coding_complete_uncommitted_output_reannounces_on_dirty_path_change() {
-  local slug="coding-complete-uncommitted-output-path-change"
-  local issue="HOK-2405-PATH"
-  local repo tick1 tick2 feature_dir artifact marker backdated_mtime after_mtime
-  repo="$(harness_init_repo "$slug")"
-  harness_setup_runtime_artifacts "$repo"
-  harness_setup_coding_state "$repo" "$slug" "running"
-  feature_dir="$repo/features/$slug"
-  artifact="$feature_dir/.coding-uncommitted-output.json"
-  marker="$feature_dir/.coding-uncommitted-output-announced"
-
-  printf '{"stage":"coding","confidence":"high"}\n' > "$feature_dir/.coding-complete"
-  printf 'pending implementation\n' > "$repo/src-uncommitted.ts"
-
-  tick1="$(harness_run_tick "$repo" "$slug" "$issue" 'CURRENT_PHASE="coding"')"
-  check_contains "dirty path change: first tick logs attention" "$(kv_value "$tick1" log_output)" "branch has no commits beyond main and worktree still contains uncommitted coding output"
-
-  backdated_mtime="$(harness_backdate_file "$artifact")"
-  printf '%s\n' "$backdated_mtime" > "$marker"
-  printf 'second pending file\n' > "$repo/src-second.ts"
-
-  tick2="$(harness_run_tick "$repo" "$slug" "$issue" 'CURRENT_PHASE="coding"')"
-  after_mtime="$(harness_file_mtime_epoch "$artifact")"
-
-  check_contains "dirty path change: second tick reannounces" "$(kv_value "$tick2" log_output)" "branch has no commits beyond main and worktree still contains uncommitted coding output"
-  check_eq "dirty path change: second tick task remains active" "1" "$(kv_value "$tick2" active_count)"
-  check_eq "dirty path change: second tick keeps needs-user attention" "needs-user" "$(kv_value "$tick2" attention)"
-  check_ne "dirty path change: artifact mtime refreshed" "$backdated_mtime" "$after_mtime"
-  check_eq "dirty path change: artifact has two dirty paths" "2" "$(jq -r '.dirtyPaths | length' "$artifact")"
-}
-
-test_coding_complete_uncommitted_output_reannounces_on_ahead_count_change() {
-  local slug="coding-complete-uncommitted-output-ahead-change"
-  local issue="HOK-2405-AHEAD"
-  local repo tick1 tick2 feature_dir artifact marker backdated_mtime tick_overrides
-  repo="$(harness_init_repo "$slug")"
-  harness_setup_runtime_artifacts "$repo"
-  harness_setup_coding_state "$repo" "$slug" "running"
-  feature_dir="$repo/features/$slug"
-  artifact="$feature_dir/.coding-uncommitted-output.json"
-  marker="$feature_dir/.coding-uncommitted-output-announced"
-  tick_overrides='CURRENT_PHASE="coding"; BASE_BRANCH="auto/integration"'
-
-  git -C "$repo" branch auto/integration
-
-  printf '{"stage":"coding","confidence":"high"}\n' > "$feature_dir/.coding-complete"
-  printf 'pending implementation\n' > "$repo/src-uncommitted.ts"
-
-  tick1="$(harness_run_tick "$repo" "$slug" "$issue" "$tick_overrides")"
-  check_contains "ahead change: first tick logs no-commit attention" "$(kv_value "$tick1" log_output)" "branch has no commits beyond auto/integration and worktree still contains uncommitted coding output"
-
-  backdated_mtime="$(harness_backdate_file "$artifact")"
-  printf '%s\n' "$backdated_mtime" > "$marker"
-  printf 'committed implementation\n' >> "$repo/README.md"
-  git -C "$repo" add README.md
-  git -C "$repo" commit -q -m "feat: committed coding output"
-
-  tick2="$(harness_run_tick "$repo" "$slug" "$issue" "$tick_overrides")"
-
-  check_contains "ahead change: second tick logs dirty-tree attention" "$(kv_value "$tick2" log_output)" "worktree still contains uncommitted coding output"
-  check_contains "ahead change: second tick uses clean action" "$(kv_value "$tick2" log_output)" "Clean the dirty paths, then retry review."
-  check_eq "ahead change: reason changed" "coding_output_dirty_tree" "$(jq -r '.reason' "$artifact")"
-  check_eq "ahead change: ahead count changed" "1" "$(jq -r '.aheadCount' "$artifact")"
-}
-
-test_coding_complete_uncommitted_output_resolves_to_jsonl_log() {
-  local slug="coding-complete-uncommitted-output-resolved"
-  local issue="HOK-2894-RESOLVED"
-  local repo tick1 tick2 feature_dir artifact resolved_log first_detected line_count
-  repo="$(harness_init_repo "$slug")"
-  harness_setup_runtime_artifacts "$repo"
-  harness_setup_coding_state "$repo" "$slug" "running"
-  feature_dir="$repo/features/$slug"
-  artifact="$feature_dir/.coding-uncommitted-output.json"
-  resolved_log="$feature_dir/.coding-uncommitted-output.resolved.jsonl"
-
-  printf '{"stage":"coding","confidence":"high"}\n' > "$feature_dir/.coding-complete"
-  printf 'pending implementation\n' > "$repo/src-uncommitted.ts"
-
-  tick1="$(harness_run_tick "$repo" "$slug" "$issue" 'CURRENT_PHASE="coding"')"
-  check_eq "resolved log: first tick keeps needs-user" "needs-user" "$(kv_value "$tick1" attention)"
-  check_file_exists "resolved log: artifact written before resolution" "$artifact"
-  check_file_absent "resolved log: no log entry before resolution" "$resolved_log"
-  first_detected="$(jq -r '.detectedAt' "$artifact")"
-
-  # Operator completes the handoff by committing the agent's uncommitted output.
-  git -C "$repo" add src-uncommitted.ts
-  git -C "$repo" commit -q -m "chore: commit agent output (operator handoff)"
-
-  tick2="$(harness_run_tick "$repo" "$slug" "$issue" 'CURRENT_PHASE="coding"')"
-
-  check_eq "resolved log: second tick clears attention" "" "$(kv_value "$tick2" attention)"
-  check_eq "resolved log: coding stage becomes completed" "completed" "$(harness_read_stage_status "$repo" "$slug" coding)"
-  check_file_absent "resolved log: live artifact removed" "$artifact"
-  check_file_exists "resolved log: resolved jsonl written" "$resolved_log"
-
-  line_count="$(wc -l < "$resolved_log" | tr -d ' ')"
-  check_eq "resolved log: exactly one resolved episode" "1" "$line_count"
-  check_eq "resolved log: detectedAt preserved" "$first_detected" "$(jq -r '.detectedAt' "$resolved_log")"
-  check_ne "resolved log: resolvedAt is recorded" "" "$(jq -r '.resolvedAt' "$resolved_log")"
-  check_contains "resolved log: dirtyPaths preserved" "$(jq -r '.dirtyPaths[]?' "$resolved_log")" "src-uncommitted.ts"
-}
-
-test_write_coding_uncommitted_output_artifact_idempotent() {
-  local slug="coding-uncommitted-output-direct"
-  local feature_dir artifact first_mtime second_mtime third_mtime healed_mtime
-  local first_detected second_detected dirty_paths
-  source "$REPO_DIR/shared/lib/wavemill-common.sh"
-  source "$REAL_FUNC_FILE"
-
-  feature_dir="$TEST_TMP/$slug/features/$slug"
-  mkdir -p "$feature_dir"
-  artifact="$feature_dir/.coding-uncommitted-output.json"
-  dirty_paths="src-uncommitted.ts"
-
-  write_coding_uncommitted_output_artifact "HOK-2405-DIRECT" "$feature_dir" "main" "0" "0" "$dirty_paths" "summary" "action" "coding_output_not_committed"
-  first_detected="$(jq -r '.detectedAt' "$artifact")"
-  first_mtime="$(harness_backdate_file "$artifact")"
-
-  write_coding_uncommitted_output_artifact "HOK-2405-DIRECT" "$feature_dir" "main" "0" "0" "$dirty_paths" "summary" "action" "coding_output_not_committed"
-  second_mtime="$(harness_file_mtime_epoch "$artifact")"
-  second_detected="$(jq -r '.detectedAt' "$artifact")"
-
-  check_eq "direct idempotent: equivalent content preserves mtime" "$first_mtime" "$second_mtime"
-  check_eq "direct idempotent: equivalent content preserves detectedAt" "$first_detected" "$second_detected"
-
-  write_coding_uncommitted_output_artifact "HOK-2405-DIRECT" "$feature_dir" "main" "0" "0" $'src-uncommitted.ts\nsrc-second.ts' "summary" "action" "coding_output_not_committed"
-  third_mtime="$(harness_file_mtime_epoch "$artifact")"
-  check_ne "direct idempotent: dirty path change refreshes mtime" "$first_mtime" "$third_mtime"
-  check_eq "direct idempotent: dirty path change recorded" "src-second.ts" "$(jq -r '.dirtyPaths[1]' "$artifact")"
-
-  printf 'not-json\n' > "$artifact"
-  healed_mtime="$(harness_backdate_file "$artifact")"
-  write_coding_uncommitted_output_artifact "HOK-2405-DIRECT" "$feature_dir" "main" "0" "0" "$dirty_paths" "summary" "action" "coding_output_not_committed"
-  check_ne "direct idempotent: corrupt artifact is replaced" "$healed_mtime" "$(harness_file_mtime_epoch "$artifact")"
-  check_eq "direct idempotent: corrupt artifact heals to valid json" "coding_output_not_committed" "$(jq -r '.reason' "$artifact")"
-}
-
 test_coding_complete_trace_only_dirty_worktree_advances() {
   local slug="coding-complete-trace-only"
   local issue="HOK-2454-TRACE"
@@ -2737,59 +2526,6 @@ test_coding_complete_metadata_only_routing_advances_to_review() {
   check_file_absent "routing only: no dedupe marker written" "$feature_dir/.coding-uncommitted-output-announced"
 }
 
-test_coding_complete_source_dirty_still_blocks() {
-  local slug="coding-complete-feature-source-dirty"
-  local issue="HOK-2446-SOURCE"
-  local repo tick feature_dir
-  repo="$(harness_init_repo "$slug")"
-  harness_setup_runtime_artifacts "$repo"
-  harness_setup_coding_state "$repo" "$slug" "running"
-  feature_dir="$repo/features/$slug"
-
-  printf 'committed change\n' >> "$repo/README.md"
-  git -C "$repo" add README.md
-  git -C "$repo" commit -m "feat: committed coding output" >/dev/null 2>&1
-  printf '{"stage":"coding","confidence":"high"}\n' > "$feature_dir/.coding-complete"
-  printf 'export const extra = true;\n' > "$feature_dir/extra.ts"
-
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" 'CURRENT_PHASE="coding"')"
-
-  check_eq "feature source dirty: phase stays coding" "coding" "$(kv_value "$tick" phase)"
-  check_eq "feature source dirty: coding stage stays running" "running" "$(harness_read_stage_status "$repo" "$slug" coding)"
-  check_eq "feature source dirty: needs-user attention set" "needs-user" "$(kv_value "$tick" attention)"
-  check_eq "feature source dirty: task remains active" "1" "$(kv_value "$tick" active_count)"
-  check_not_contains "feature source dirty: review does not launch" "$(kv_value "$tick" log_output)" "Launching review phase"
-  check_contains "feature source dirty: actionable log emitted" "$(kv_value "$tick" log_output)" "worktree still contains uncommitted coding output"
-  check_file_exists "feature source dirty: artifact written" "$feature_dir/.coding-uncommitted-output.json"
-  check_file_exists "feature source dirty: dedupe marker written" "$feature_dir/.coding-uncommitted-output-announced"
-}
-
-test_coding_complete_trace_and_source_dirty_worktree_needs_attention() {
-  local slug="coding-complete-trace-and-source"
-  local issue="HOK-2454-MIXED"
-  local repo tick feature_dir dirty_paths
-  repo="$(harness_init_repo "$slug")"
-  harness_setup_runtime_artifacts "$repo"
-  harness_setup_coding_state "$repo" "$slug" "running"
-  feature_dir="$repo/features/$slug"
-
-  printf 'committed change\n' >> "$repo/README.md"
-  git -C "$repo" add README.md
-  git -C "$repo" commit -m "feat: committed coding output" >/dev/null 2>&1
-  printf '{"stage":"coding","confidence":"high"}\n' > "$feature_dir/.coding-complete"
-  printf '{"event":"phase_started"}\n' > "$feature_dir/trace.jsonl"
-  printf 'still dirty\n' > "$repo/src-dirty.ts"
-
-  tick="$(harness_run_tick "$repo" "$slug" "$issue" 'CURRENT_PHASE="coding"')"
-  dirty_paths="$(jq -r '.dirtyPaths[]?' "$feature_dir/.coding-uncommitted-output.json")"
-
-  check_eq "trace and source: phase stays coding" "coding" "$(kv_value "$tick" phase)"
-  check_eq "trace and source: coding stays running" "running" "$(harness_read_stage_status "$repo" "$slug" coding)"
-  check_eq "trace and source: needs-user attention set" "needs-user" "$(kv_value "$tick" attention)"
-  check_contains "trace and source: real source reported" "$dirty_paths" "src-dirty.ts"
-  check_not_contains "trace and source: trace omitted from dirty paths" "$dirty_paths" "trace.jsonl"
-}
-
 test_stage_result_trace_events_are_idempotent() {
   local slug="stage-result-trace-idempotent"
   local issue="HOK-2454-TRACE-EVENTS"
@@ -2829,7 +2565,7 @@ test_completed_coding_pane_is_quarantined_best_effort() {
 
   tick="$(harness_run_tick "$repo" "$slug" "$issue" '
     CURRENT_PHASE="coding"
-    WAVEMILL_CODING_DIRTY_HANDOFF_GRACE_SECONDS=0
+    WAVEMILL_STAGE_SETTLE_GRACE_SECONDS=0
     _tmux_task_window_target() { printf "%s\\n" "@7"; }
     # HOK-3359: logs outside the repo under test — teardown now runs (and
     # kills the window) BEFORE the dirty-tree guard checks git status, so a
@@ -3215,7 +2951,7 @@ test_coding_complete_wins_over_capacity_prompt() {
   tick="$(harness_run_tick "$repo" "$slug" "$issue" '
     CURRENT_PHASE="coding"
     WAVEMILL_CAPACITY_STALL_SECONDS=0
-    WAVEMILL_CODING_DIRTY_HANDOFF_GRACE_SECONDS=0
+    WAVEMILL_STAGE_SETTLE_GRACE_SECONDS=0
     _tmux_task_window_target() { printf "%s\n" "@7"; }
     tmux() {
       if [[ "${1:-}" == "capture-pane" ]]; then
@@ -3947,7 +3683,7 @@ test_queue_owned_pane_release_blocks_on_stale_review() {
     ready_base_sha() { jq -r ".artifacts.readyBaseSha // empty" "$1/.ready-result.json"; }
     ready_queue_field() { jq -r ".artifacts.${2} // empty" "$1/.ready-result.json"; }
     task_worktree_release_safety() { printf "%s\n" "ok"; }
-    review_result_passes_ready_gate() { return 1; }
+    review_gate_passes() { return 1; }
     npx() {
       if [[ "$*" == *"reconciliation-capsule.ts validate"* ]]; then
         printf "%s\n" "{\"ok\":true}"
@@ -3995,7 +3731,7 @@ test_reconciliation_returns_to_queue_ownership_after_success() {
       fi
       return 1
     }
-    review_result_passes_ready_gate() { return 0; }
+    review_gate_passes() { return 0; }
     stage_agent_disposition() { printf "%s\n" "{\"kind\":\"inactive\",\"reason\":\"not-running\"}"; }
   ')"
 
@@ -4092,9 +3828,30 @@ test_terminal_cleanup_queue_owned_closed_unmerged_preserves_unsafe_work() {
 echo "=== Mill Lifecycle: Planning to Coding Handoff ==="
 harness_extract_real_functions
 
+if [[ "${LIFECYCLE_HARNESS_ONLY:-}" == "blocked-completion" ]]; then
+  test_coding_blocked_completion_needs_user_without_advancing
+  test_coding_blocked_completion_auto_advances_when_valid
+  test_coding_blocked_completion_replay_idle_codex_advances_without_operator_touch
+  test_coding_blocked_completion_auto_advances_with_wavemill_metadata_noise
+  test_coding_blocked_completion_live_background_work_waits_quietly
+  test_coding_blocked_completion_redacts_malformed_mill_variable
+  test_coding_blocked_completion_indeterminate_liveness_waits_quietly
+  test_coding_blocked_completion_disposition_read_failure_waits_quietly
+  test_coding_blocked_completion_blocking_prompt_escalates_and_does_not_advance
+  test_coding_blocked_completion_missing_blocking_checks_holds_when_nothing_is_live
+  test_coding_blocked_completion_empty_blocking_checks_does_not_auto_advance
+  test_coding_blocked_completion_dedupes_same_artifact
+  test_coding_blocked_completion_reannounces_on_mtime_change
+  test_coding_complete_wins_over_blocked_completion
+  echo ""
+  if [[ "$FAIL" -eq 0 ]]; then echo "All $PASS blocked-completion tests passed"; else echo "$FAIL blocked-completion tests failed ($PASS passed)"; exit 1; fi
+  exit 0
+fi
+
 test_source_edit_blocks_handoff
 test_regression_without_wavemill_allowance
 test_mixed_artifacts_source_edit_wins
+
 test_claude_local_settings_allowed
 test_remote_probe_timeout_does_not_block_plan_approval
 test_coding_uses_expanded_route_over_bootstrap
@@ -4126,29 +3883,23 @@ test_merge_queue_preserved_merged_tasks_do_not_block_ready_pr
 test_merge_queue_closed_unmerged_pr_does_not_block_ready_pr
 test_coding_blocked_completion_needs_user_without_advancing
 test_coding_blocked_completion_auto_advances_when_valid
+test_coding_blocked_completion_replay_idle_codex_advances_without_operator_touch
 test_coding_blocked_completion_auto_advances_with_wavemill_metadata_noise
-test_coding_blocked_completion_live_background_work_needs_attention
-test_coding_blocked_completion_redacts_process_arguments
+test_coding_blocked_completion_live_background_work_waits_quietly
 test_coding_blocked_completion_redacts_malformed_mill_variable
-test_coding_blocked_completion_indeterminate_liveness_needs_attention
+test_coding_blocked_completion_indeterminate_liveness_waits_quietly
+test_coding_blocked_completion_disposition_read_failure_waits_quietly
+test_coding_blocked_completion_blocking_prompt_escalates_and_does_not_advance
 test_coding_blocked_completion_missing_blocking_checks_holds_when_nothing_is_live
 test_coding_blocked_completion_empty_blocking_checks_does_not_auto_advance
 test_coding_blocked_completion_dedupes_same_artifact
 test_coding_blocked_completion_reannounces_on_mtime_change
 test_coding_complete_wins_over_blocked_completion
-test_coding_complete_dirty_worktree_without_commits_needs_attention
-test_coding_complete_uncommitted_output_dedupes_stable_condition
-test_coding_complete_uncommitted_output_reannounces_on_dirty_path_change
-test_coding_complete_uncommitted_output_reannounces_on_ahead_count_change
-test_coding_complete_uncommitted_output_resolves_to_jsonl_log
-test_write_coding_uncommitted_output_artifact_idempotent
 test_coding_complete_trace_only_dirty_worktree_advances
 test_coding_complete_tracked_claude_settings_advances
-test_coding_complete_trace_and_source_dirty_worktree_needs_attention
 test_stage_result_trace_events_are_idempotent
 test_completed_coding_pane_is_quarantined_best_effort
 test_coding_complete_metadata_only_routing_advances_to_review
-test_coding_complete_source_dirty_still_blocks
 test_coding_blocked_completion_malformed_json_falls_back
 test_coding_blocked_completion_missing_required_field_does_not_auto_advance
 test_coding_blocked_completion_empty_passing_checks_does_not_auto_advance

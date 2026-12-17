@@ -230,15 +230,6 @@ plan_packet_recorded_source() {
   jq -r '.source // ""' "$marker" 2>/dev/null || echo ""
 }
 
-# Exit 0 when the recorded binding exists and names the current packet bytes.
-plan_packet_binding_is_current() {
-  local feature_dir="$1" recorded current
-  recorded="$(plan_packet_recorded_packet_hash "$feature_dir")"
-  [[ -n "$recorded" ]] || return 1
-  current="$(plan_packet_current_hash "$feature_dir" 2>/dev/null | awk '{print $1}')"
-  [[ -n "$current" && "$recorded" == "$current" ]]
-}
-
 # Exit 0 when the packet files are strictly newer than plan.md (mtime): the
 # packet was (re)written after the plan was, so the plan was not made from it.
 plan_packet_packet_newer_than_plan() {

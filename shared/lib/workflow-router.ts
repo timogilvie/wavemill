@@ -16,7 +16,7 @@ import { filterDeepSeekModels, type DeepSeekPoolFilterResult } from './deepseek-
 import { filterOpenRouterModels, type OpenRouterPoolFilterResult } from './openrouter-provider.ts';
 import { routeViaHokusai, type HokusaiRouterOptions } from './hokusai-router.ts';
 import type { HokusaiModel30Objective } from './hokusai-schema.ts';
-import { analyzePrompt, loadRouterConfig, recommendModel, resolveAgent, type PromptCharacteristics, type TaskType } from './model-router.ts';
+import { analyzePrompt, loadRouterConfig, recommendModel, resolveAgent, type ModelRecommendation, type PromptCharacteristics, type TaskType } from './model-router.ts';
 import { compareLatencyTier, getConfiguredModelsForDescriptorStage, getEffectiveRegistry, getLadder, hasCapabilityConstraints, isCodexChatgptLaunchEligible, isModelEnabled, type CapabilityConstraints, type LatencyTier, type RegistryTaskType } from './model-registry.ts';
 import { readQuotaSnapshot, type QuotaSnapshot } from './quota-state.ts';
 import {
@@ -190,6 +190,8 @@ export interface LaunchabilityBlocked {
 
 export interface RouteWorkflowOptions {
   repoDir?: string;
+  /** Injectable clock for launchability date boundaries and deterministic tests. */
+  now?: Date;
   modelsAvailable?: string[];
   plannerModelsAvailable?: string[];
   coderModelsAvailable?: string[];
@@ -274,6 +276,26 @@ function withoutExcludedModels(models: string[], options?: RouteWorkflowOptions)
   return models.filter((modelId) => !excluded.includes(modelId));
 }
 
+function launchableModelsForRole(
+  role: LaunchRole,
+  models: string[],
+  options?: RouteWorkflowOptions,
+): string[] {
+  if (options?.repoDir) {
+    const launchable = createLaunchabilityChecker({ repoDir: options.repoDir, now: options.now });
+    return models.filter((modelId) => launchable(modelId, ROLE_TO_LAUNCH_STAGE[role]).ok);
+  }
+  // Repo-local launchability facts (for example certification) are not
+  // available to callers without a repository. Retirement dates are global
+  // model metadata, however, so retain the existing pool semantics while
+  // never offering a retirement-window model to a router or Hokusai.
+  const launchable = createLaunchabilityChecker({ repoDir: process.cwd(), now: options?.now });
+  return models.filter((modelId) => {
+    const check = launchable(modelId, ROLE_TO_LAUNCH_STAGE[role]);
+    return !isStageLaunchRefusal(check) || check.reason !== 'retirement-window';
+  });
+}
+
 function describeRefusal(refusal: StageLaunchRefusal | null): string {
   if (!refusal) {
     return 'excluded';
@@ -340,7 +362,7 @@ export function findLaunchableSubstitute(
   refusedModel: string,
   options: RouteWorkflowOptions & { repoDir: string },
   launchable: (modelId: string, stage: LaunchStage) => StageLaunchability
-    = createLaunchabilityChecker({ repoDir: options.repoDir }),
+    = createLaunchabilityChecker({ repoDir: options.repoDir, now: options.now }),
 ): string | null {
   const stage = ROLE_TO_LAUNCH_STAGE[role];
   const excluded = new Set(options.excludeModels ?? []);
@@ -368,7 +390,8 @@ export function findLaunchableSubstitute(
  * model is kept and recorded in `launchabilityBlocked`, so the monitor's typed
  * refusal path terminalizes with the certify command instead of looping.
  *
- * No-op without `repoDir`, matching the native certification filter.
+ * Without `repoDir`, preserve existing repo-local launchability semantics but
+ * still refuse global retirement-window metadata.
  */
 export function enforceLaunchableRoute<T extends WorkflowRouteDecision>(
   decision: T,
@@ -376,10 +399,26 @@ export function enforceLaunchableRoute<T extends WorkflowRouteDecision>(
 ): T {
   const repoDir = options?.repoDir;
   if (!repoDir) {
-    return decision;
+    const launchable = createLaunchabilityChecker({ repoDir: process.cwd(), now: options?.now });
+    const retirementBlocked = (['planner', 'coder', 'reviewer'] as const)
+      .filter((role) => decision[role] && (role !== 'reviewer' || decision.reviewRecommended !== 'none'))
+      .map((role) => ({ role, model: decision[role], stage: ROLE_TO_LAUNCH_STAGE[role] }))
+      .map(({ role, model, stage }) => ({ role, model, check: launchable(model, stage) }))
+      .filter(({ check }) => isStageLaunchRefusal(check) && check.reason === 'retirement-window');
+    if (retirementBlocked.length === 0) return decision;
+    return {
+      ...decision,
+      reasoning: [...decision.reasoning, ...retirementBlocked.map(({ role, model }) => `No launchable ${role} remains (${model}: retirement-window); launch will be refused`)],
+      launchabilityBlocked: retirementBlocked.map(({ role, model, check }) => ({
+        role,
+        model,
+        reason: 'retirement-window',
+        diagnostic: (check as StageLaunchRefusal).diagnostic,
+      })),
+    };
   }
   const excluded = new Set(options?.excludeModels ?? []);
-  const launchable = createLaunchabilityChecker({ repoDir });
+  const launchable = createLaunchabilityChecker({ repoDir, now: options?.now });
   let substituted = false;
   const blocked: LaunchabilityBlocked[] = [];
   const reasoning: string[] = [];
@@ -401,7 +440,12 @@ export function enforceLaunchableRoute<T extends WorkflowRouteDecision>(
     const refusal = isStageLaunchRefusal(check) ? check : null;
     const reason = describeRefusal(refusal);
 
-    const substitute = findLaunchableSubstitute(role, model, { ...options, repoDir }, launchable);
+    // A retirement is a Hokusai decision boundary.  Keeping the refused route
+    // visible lets the launch gate report the typed refusal; choosing its
+    // successor locally would silently replace Hokusai's selection.
+    const substitute = refusal?.reason === 'retirement-window'
+      ? null
+      : findLaunchableSubstitute(role, model, { ...options, repoDir }, launchable);
 
     if (substitute) {
       next = overrideStageModel(next, role, substitute, {
@@ -1238,7 +1282,7 @@ function resolveStagePool(
       options.repoDir,
     );
     return {
-      models: nativeFiltered.eligible,
+      models: launchableModelsForRole(role, nativeFiltered.eligible, options),
       warnings: providerFiltered.warnings,
       ...(providerFiltered.models.length > 0 && nativeFiltered.eligible.length === 0
         ? { routingFailure: `No eligible ${role} models remain after native certification filtering.` }
@@ -1254,6 +1298,7 @@ function resolveStagePool(
 
   return {
     ...providerFiltered,
+    models: launchableModelsForRole(role, providerFiltered.models, options),
     ...(exclusionFiltered.exclusions.length > 0
       ? { modelExclusions: exclusionFiltered.exclusions }
       : {}),
@@ -1347,7 +1392,7 @@ function resolvePolicyStagePools(
     return null;
   }
 
-  const pool = withoutExcludedModels(getModelPool(repoDir).models, options);
+  const pool = withoutExcludedModels(getEffectiveModelPool(options).models, options);
   const signalContext = buildRoutingSignalContext(prompt, taskDifficulty);
   const characteristics = signalContext.characteristics;
   const riskScore = signalContext.riskScore;
@@ -1363,6 +1408,7 @@ function resolvePolicyStagePools(
     quotaState,
     pool,
     repoDir,
+    now: options.now,
     capabilityConstraints: stageCapabilityConstraints,
   });
 
@@ -1374,6 +1420,7 @@ function buildPolicyStagePools(params: {
   pool: string[];
   quotaState: QuotaSnapshot;
   repoDir?: string;
+  now?: Date;
   capabilityConstraints?: StageCapabilityConstraintSet;
 }): { plannerModels: string[]; coderModels: string[]; reviewerModels: string[] } {
   const basePolicy = {
@@ -1386,8 +1433,13 @@ function buildPolicyStagePools(params: {
   // Pools inherit the healthy frontier sibling substitution rule from resolveModel:
   // when top-of-ladder frontier is degrading/exhausted and a healthy frontier sibling exists,
   // non-frontier models are excluded from viable candidates
-  const toPoolModels = (taskType: 'planning' | 'coding' | 'review'): string[] =>
-    viableCandidatesInPool({
+  const toPoolModels = (taskType: 'planning' | 'coding' | 'review'): string[] => {
+    const role: LaunchRole = taskType === 'planning' ? 'planner' : taskType === 'coding' ? 'coder' : 'reviewer';
+    const rolePool = launchableModelsForRole(role, [...poolSet], {
+      repoDir: params.repoDir,
+      now: params.now,
+    });
+    return viableCandidatesInPool({
       ...basePolicy,
       taskType,
       capabilityConstraints: taskType === 'planning'
@@ -1395,7 +1447,8 @@ function buildPolicyStagePools(params: {
         : taskType === 'coding'
           ? params.capabilityConstraints?.coder
           : params.capabilityConstraints?.reviewer,
-    }, [...poolSet]).modelIds;
+    }, rolePool).modelIds;
+  };
 
   return {
     plannerModels: toPoolModels('planning'),
@@ -1815,12 +1868,27 @@ export function routeWorkflow(prompt: string, options?: RouteWorkflowOptions): W
   const plannerPool = plannerPoolResolution.models;
   const coderPool = coderPoolResolution.models;
   const reviewerPool = reviewerPoolResolution.models;
-  const coderRecommendation = recommendModel(prompt, {
-    ...modelRouterConfig,
-    repoDir,
-    mode: 'heuristic',
-    models: coderPool,
-  });
+  const coderRecommendation: ModelRecommendation = coderPool.length === 0
+    ? {
+        recommendedModel: '',
+        recommendedAgent: '',
+        confidence: 'low',
+        reasoning: 'No launchable coder candidates remain in the resolved stage pool.',
+        taskType: characteristics.taskType,
+        promptCharacteristics: characteristics,
+        candidates: [],
+        insufficientData: true,
+        routingMode: 'heuristic',
+      }
+    : recommendModel(prompt, {
+        ...modelRouterConfig,
+        repoDir,
+        mode: 'heuristic',
+        models: coderPool,
+        // The model router's configured default can age out independently of
+        // its candidate set. Keep fallback selection inside the launchable pool.
+        defaultModel: coderPool[0],
+      });
 
   const planner = planDepth === 'deep'
     ? pickAvailableModel(plannerPool, [...ladderByClass('planning', ['frontier', 'strong_generalist'], repoDir), coderRecommendation.recommendedModel], coderRecommendation.recommendedModel)
@@ -2369,7 +2437,7 @@ export function tryPolicyResolution(
   // Pre-filter each role's candidates through the launcher predicate so the
   // policy ranking chooses among models that can actually launch (HOK-3142).
   // The terminal guard in finalizeDecision remains the structural backstop.
-  const launchable = repoDir ? createLaunchabilityChecker({ repoDir }) : null;
+  const launchable = repoDir ? createLaunchabilityChecker({ repoDir, now: options?.now }) : null;
   const launchablePool = (role: LaunchRole): string[] => launchable
     ? pool.filter((modelId) => launchable(modelId, ROLE_TO_LAUNCH_STAGE[role]).ok)
     : pool;
@@ -2525,10 +2593,18 @@ export async function routeWorkflowHokusai(
     ?? (options?.issueId ? deriveRoutingObjectiveForIssue(options.issueId) : undefined);
   const policyResolution = resolvePolicyStagePools(prompt, options || {});
   const taskDifficulty = policyResolution?.taskDifficulty || resolveTaskDifficulty(options || {}, repoDir);
+  const effectivePool = repoDir ? getEffectiveModelPool(options).models : [];
+  const fallbackPools = !policyResolution && repoDir
+    ? {
+        plannerModels: resolveStagePool('planner', effectivePool, getRouterConfig(repoDir), options).models,
+        coderModels: resolveStagePool('coder', effectivePool, getRouterConfig(repoDir), options).models,
+        reviewerModels: resolveStagePool('reviewer', effectivePool, getRouterConfig(repoDir), options).models,
+      }
+    : undefined;
   const pools: HokusaiAskPools = {
-    plannerModels: policyResolution?.policyStagePools.plannerModels,
-    coderModels: policyResolution?.policyStagePools.coderModels,
-    reviewerModels: policyResolution?.policyStagePools.reviewerModels,
+    plannerModels: policyResolution?.policyStagePools.plannerModels ?? fallbackPools?.plannerModels,
+    coderModels: policyResolution?.policyStagePools.coderModels ?? fallbackPools?.coderModels,
+    reviewerModels: policyResolution?.policyStagePools.reviewerModels ?? fallbackPools?.reviewerModels,
   };
   const decision = await routeViaHokusai(prompt, { ...options, ...pools, objective: routingObjective });
   if (!decision) {

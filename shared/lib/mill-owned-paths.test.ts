@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { filterMillOwnedDirtyStatus, MILL_OWNED_PATHS, millOwnedEntry, renderMillOwnedShell } from './mill-owned-paths.ts';
+import { filterMillOwnedDirtyStatus, MILL_OWNED_PATHS, millOwnedEntry, partitionTerminalDirtyStatus, renderMillOwnedShell } from './mill-owned-paths.ts';
 import { archiveTaskEvidence, evidenceReleaseList } from './task-evidence-archive.ts';
 
 test('declares telemetry, evidence and runtime paths and leaves task context visible', () => {
@@ -37,6 +37,15 @@ test('dirty status drops only untracked or ignored declared output', () => {
   ]);
 });
 
+test('terminal cleanup partitions evidence, other owned outputs, and foreign dirt', () => {
+  assert.deepEqual(partitionTerminalDirtyStatus(' M features/task/.review-result.json\n?? features/task/.coding-result.json\n?? features/task/.coding-complete\n M src/task.ts\n'), {
+    ownedUntrackedEvidence: ['?? features/task/.coding-result.json'],
+    ownedUntrackedOutput: ['?? features/task/.coding-complete'],
+    ownedTrackedEvidence: [' M features/task/.review-result.json'],
+    foreign: [' M src/task.ts'],
+  });
+});
+
 test('generated Bash matcher agrees with the TypeScript corpus', () => {
   const root = join(import.meta.dirname, '..', '..');
   const shellFile = join(root, 'shared/lib/mill-owned-paths.sh');
@@ -47,7 +56,7 @@ test('generated Bash matcher agrees with the TypeScript corpus', () => {
       '.wavemill/task-size-estimates.jsonl', './.wavemill/task-size-estimates.jsonl', '.wavemill/audits/report.json', '.wavemill/audits/deep/report.json',
       '.wavemill/evals/prompt-registry.jsonl', '.wavemill/evals/other.jsonl', '.wavemill/ledger.sqlite-wal', '.wavemill/cache/a/b', '.wavemill/context/task.md', '.wavemill/unknown',
       'features/a/.coding-complete', 'features/a/.review-result.json', 'features/a/plan.md', 'features/a/subdir/.env', 'features/a/subdir/plan.md', 'features/a/file.txt',
-      'prompt-registry.jsonl', '.claude/settings.local.json', '.wavemill-config.local.json', 'src/app.ts', 'features/a/.stale-artifacts/x', 'features/a/.retry-coding-dirty-handoff-1',
+      'prompt-registry.jsonl', '.claude/settings.local.json', '.wavemill-config.local.json', 'src/app.ts', 'features/a/.stale-artifacts/x', 'features/a/.retry-stage-exit-leftover-1',
       'features/a/.fork-snapshot/JRN-5_c/plan.md', 'features/a/sub/.hidden/notes.md', 'features/a/sub/.stale-artifacts/x', 'src/foo/plan.md', '?? features/a/.fork-snapshot/JRN-5_c/.plan-approved',
       'M  .wavemill/task-size-estimates.jsonl', ' M .wavemill/task-size-estimates.jsonl', '?? .wavemill/task-size-estimates.jsonl', '!! .wavemill/evals/prompt-registry.jsonl',
       '?? ./ .wavemill/task-size-estimates.jsonl', 'R  old.ts -> .wavemill/task-size-estimates.jsonl', '?? src/quoted name.ts', '?? features/a/subdir/.env', '?? features/a/.coding-complete',

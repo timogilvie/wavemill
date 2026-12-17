@@ -17,7 +17,7 @@ assert_persisted_merged_without_ready_cleans_up() {
   local feature_dir ready_dir
 
   feature_dir="$(printf '%s\n' "$output" | awk -F= "/^feature_dir=/{print \$2}")"
-  ready_dir="$feature_dir/ready"
+  ready_dir="$feature_dir"
 
   check_contains "persisted merged without ready clears attention" "$output" "attention=clear"
   check_contains "persisted merged without ready cleans up" "$output" "cleanup_count=1"

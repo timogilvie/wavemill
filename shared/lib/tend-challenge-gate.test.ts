@@ -2048,7 +2048,7 @@ describe('classifyChallengeState siblingStalled (HOK-3128)', () => {
 
   it('prefers the aborted classification once the monitor stamped the arm', () => {
     const gate = classify(true, {
-      challenger: { ...pairState.challenger!, challengeAborted: 'terminal_stage_failure:coding-dirty-handoff' },
+      challenger: { ...pairState.challenger!, challengeAborted: 'terminal_stage_failure:completion-protocol' },
     });
     assert.equal((gate as { reason: string }).reason, 'pair-unresolved:sibling-challenge-aborted');
   });

@@ -35,19 +35,22 @@ extract_function() {
 FUNCS_FILE="$TMP_DIR/review-recovery-functions.sh"
 : > "$FUNCS_FILE"
 for fn in \
+  review_gate_decision_json \
+  review_gate_cache_field \
   review_recovery_claim_path \
   review_recovery_write_claim \
   review_recovery_settle_claim \
+  review_recovery_pr_json \
   review_recovery_write_audit \
-  review_recovery_terminal_artifacts_json \
-  review_recovery_restore_terminal_result \
-  review_recovery_running_artifacts_json \
-  review_result_has_final_evidence \
-  review_result_missing_final_evidence \
-  review_result_infra_failure \
+  review_gate_has_final_evidence \
+  review_gate_missing_final_evidence \
+  review_gate_infra_failure \
   review_result_failure_category \
   review_result_review_head_sha \
   review_infra_recovery_category_label \
+  review_infra_recovery_categories_path \
+  review_infra_recovery_record_category \
+  review_infra_recovery_categories_seen \
   review_infra_recovery_next_action \
   review_result_native_timeout_identity \
   review_recovery_timeout_state_path \
@@ -58,13 +61,15 @@ for fn in \
   native_terminal_failure_kind \
   native_stage_failure_envelope_json \
   review_recovery_coordinator \
-  review_recovery_coordinator_locked
+  review_recovery_coordinator_locked \
+  relaunch_review_after_infra_recovery
 do
   extract_function "$fn" >> "$FUNCS_FILE"
   printf '\n' >> "$FUNCS_FILE"
 done
 
 source "$COMMON_SCRIPT"
+source "$REPO_DIR/shared/lib/bounded-retry.sh"
 source "$FUNCS_FILE"
 
 PASS=0
@@ -81,11 +86,20 @@ SESSION="review-recovery-test-$$"
 STATE_FILE="$TMP_DIR/state.json"
 REPO_DIR="$TMP_DIR/repo"
 TOOLS_DIR="$TMP_DIR/tools"
+REVIEW_GATE_CLI_PATH="$REAL_TOOLS_DIR/review-gate-remediation-cli.ts"
 mkdir -p "$REPO_DIR" "$TOOLS_DIR"
 
 log() { :; }
 log_warn() { :; }
 log_error() { :; }
+wavemill_run_tool() {
+  local tool="$1"; shift
+  [[ "${tool##*/}" == "review-gate-remediation-cli.ts" || "${tool##*/}" == "read-stage-failure-envelope.ts" ]] || return 127
+  local cli="$tool"
+  [[ -f "$cli" ]] || cli="$REAL_TOOLS_DIR/$tool"
+  (cd "${REAL_TOOLS_DIR%/tools}" && command node --experimental-strip-types --no-warnings "$cli" "$@")
+}
+marker_clear() { rm -f "$1"; }
 monitor_command_timestamp() { printf '2026-09-11T00:00:00Z\n'; }
 read_phase_config() { printf 'static\n'; }
 agent_validate_phase_launch() { return 0; }
@@ -119,6 +133,14 @@ challenge_abort_pair() {
 challenge_selection_health_record_review_timeout() {
   printf '%s|%s|%s\n' "$1" "$2" "${3:-}" >> "$RECORD_OUTCOME_LOG"
 }
+failure_policy_decide() {
+  if [[ "${FORCE_TERMINAL_REVIEW_POLICY:-0}" == "1" ]]; then
+    printf '{"class":"terminal","nextAction":"manual review"}\n'
+  else
+    printf '{"class":"retryable","nextAction":"retry"}\n'
+  fi
+}
+review_recovery_native_timeout_repeat() { [[ "${FORCE_TIMEOUT_REPEAT:-0}" == "1" ]]; }
 read_stage_status() {
   local feature_dir="$1" stage="$2"
   jq -r '.status // empty' "$feature_dir/.${stage}-result.json" 2>/dev/null || true
@@ -166,6 +188,9 @@ EOF
 
 echo "=== Review Recovery Coordinator ==="
 
+assert_eq "PR JSON normalizes leading zeroes" "12" "$(review_recovery_pr_json 0012)"
+assert_eq "zero PR JSON remains a valid number" "0" "$(review_recovery_pr_json 000)"
+
 setup_case "stale-prior"
 cat > "$FEATURE_DIR/.review-result.json" <<'EOF'
 {"stage":"review","status":"failed","agent":"codex","model":"gpt-5","notes":"old infra failure","artifacts":{"type":"review","prNumber":1378,"failureCategory":"review-tool-error","verdict":"error","history":["kept"]}}
@@ -187,7 +212,7 @@ cat > "$FEATURE_DIR/.review-result.json" <<'EOF'
 EOF
 review_recovery_coordinator "HOK-2999_c" "slug" "Task" "$WT_DIR" "task/slug" "auto/integration" "1378" "$FEATURE_DIR" "test recovery" "manual" "manual" "" 0 "false"
 assert_eq "replay publishes running with the prior verdict" "running|error" "$(jq -r '[.status, .artifacts.verdict] | join("|")' "$FEATURE_DIR/.review-result.json")"
-if review_result_has_final_evidence "$FEATURE_DIR"; then
+if review_gate_has_final_evidence "$FEATURE_DIR"; then
   fail "running replay's prior verdict counted as final evidence"
 else
   pass "running replay's prior verdict is not final evidence"
@@ -227,13 +252,13 @@ assert_eq "duplicate recovery launches at most once" "1" "$(wc -l < "$LAUNCH_LOG
 
 # HOK-3106: absent-credential / unresolved-provider preflight failures ship as
 # `verdict:error + native-runtime-unavailable + empty findings + reviewToolError`.
-# The monitor's `review_result_infra_failure` gate must recognize this shape so
+# The monitor's `review_gate_infra_failure` gate must recognize this shape so
 # pending-ready never treats it as a substantive review verdict.
 setup_case "runtime-unavailable-shape"
 cat > "$FEATURE_DIR/.review-result.json" <<'EOF'
 {"stage":"review","status":"failed","agent":"native","artifacts":{"type":"review","failureCategory":"native-runtime-unavailable","verdict":"error","reviewToolError":"OPENROUTER_API_KEY resolved to an empty value for native review.","codeReviewFindings":[]}}
 EOF
-if review_result_infra_failure "$FEATURE_DIR"; then
+if review_gate_infra_failure "$FEATURE_DIR"; then
   pass "native-runtime-unavailable no-evidence shape is an infra review failure"
 else
   fail "native-runtime-unavailable no-evidence shape is not an infra review failure"
@@ -243,10 +268,9 @@ fi
 # gate — otherwise real defects would be laundered into the recovery bucket and
 # skip the ready budget.
 setup_case "substantive-not-ready-not-infra"
-cat > "$FEATURE_DIR/.review-result.json" <<'EOF'
-{"stage":"review","status":"completed","agent":"native","artifacts":{"type":"review","verdict":"not_ready","codeReviewFindings":[{"severity":"blocker","location":"foo.ts:1","category":"correctness","description":"bug"}]}}
-EOF
-if review_result_infra_failure "$FEATURE_DIR"; then
+head_sha="$(git rev-parse HEAD)"
+jq -n --arg head "$head_sha" '{stage:"review",status:"completed",agent:"native",attemptRef:{task_id:"HOK-2999",run_id:"review-run-test",stage_attempt_id:"review-attempt-test"},artifacts:{type:"review",reviewHeadSha:$head,exitCode:1,verdict:"error",iterations:1,blockerCount:0,reviewIterations:[{source:"tool",iteration:1,headSha:$head,attemptRef:{task_id:"HOK-2999",run_id:"review-run-test",stage_attempt_id:"review-attempt-test"},verdict:"not_ready",findings:[{severity:"blocker",location:"foo.ts:1",category:"correctness",description:"bug"}]}]}}' > "$FEATURE_DIR/.review-result.json"
+if review_gate_infra_failure "$FEATURE_DIR"; then
   fail "substantive not_ready leaked into the infra failure gate"
 else
   pass "substantive not_ready is not an infra review failure"
@@ -256,7 +280,7 @@ setup_case "timeout-classification"
 cat > "$FEATURE_DIR/.review-result.json" <<'EOF'
 {"stage":"review","status":"failed","agent":"native","model":"kimi-k3","artifacts":{"type":"review","failureCategory":"native-review-timeout","verdict":"error","reviewToolError":"Native review exceeded its wall-clock budget before producing a final JSON result.","effectiveNativeTimeoutMs":300000,"nativeTimeoutMaxMs":1200000,"nativeTimeoutMultiplier":2,"reviewInputDiffBytes":9000,"reviewInputTaskPacketBytes":1000,"reviewInputFileCount":4,"reviewExecutedIdentity":{"substantiveAnalysis":{"resolvedModel":"kimi-k3","agent":"native-openrouter"}}}}
 EOF
-if review_result_infra_failure "$FEATURE_DIR"; then
+if review_gate_infra_failure "$FEATURE_DIR"; then
   pass "native-review-timeout is an infra review failure"
 else
   fail "native-review-timeout is not an infra review failure"
@@ -278,7 +302,7 @@ setup_case "malformed-response-classification"
 cat > "$FEATURE_DIR/.review-result.json" <<'EOF'
 {"stage":"review","status":"failed","agent":"native","model":"gemini-3.1-pro-preview","artifacts":{"type":"review","failureCategory":"native-review-malformed-response","verdict":"error","reviewToolError":"Native review returned malformed response: expected JSON","codeReviewFindings":[]}}
 EOF
-if review_result_infra_failure "$FEATURE_DIR"; then
+if review_gate_infra_failure "$FEATURE_DIR"; then
   pass "native-review-malformed-response is an infra review failure (HOK-3169)"
 else
   fail "native-review-malformed-response is not an infra review failure"
@@ -291,7 +315,7 @@ setup_case "scope-empty-classification"
 cat > "$FEATURE_DIR/.review-result.json" <<'EOF'
 {"stage":"review","status":"failed","agent":"native","model":"gemini-3.1-pro-preview","artifacts":{"type":"review","failureCategory":"review-scope-empty","verdict":"error","reviewToolError":"Native review input diff is empty; refusing to invoke the model.","codeReviewFindings":[]}}
 EOF
-if review_result_infra_failure "$FEATURE_DIR"; then
+if review_gate_infra_failure "$FEATURE_DIR"; then
   pass "review-scope-empty is an infra review failure (HOK-3169)"
 else
   fail "review-scope-empty is not an infra review failure"
@@ -310,6 +334,39 @@ fi
 assert_eq "timeout exhaustion aborts only challenger with typed reason" "HOK-2999_c|review|claude-sonnet-5|retry_exhausted:native-review-timeout|single" "$(cat "$CHALLENGE_ABORT_LOG")"
 assert_eq "challenger exhaustion does not double-record selection outcome" "" "$(cat "$RECORD_OUTCOME_LOG")"
 
+# Exhaustion raises attention without rewriting terminal review evidence.
+setup_case "terminal-policy-no-rewrite"
+cat > "$FEATURE_DIR/.review-result.json" <<'EOF'
+{"stage":"review","status":"failed","agent":"native","artifacts":{"type":"review","failureCategory":"review-scope-empty","verdict":"error","reviewToolError":"empty review input"}}
+EOF
+cp "$FEATURE_DIR/.review-result.json" "$CASE_DIR/review-result.before"
+if FORCE_TERMINAL_REVIEW_POLICY=1 review_recovery_coordinator \
+  "HOK-2999" "slug" "Task" "$WT_DIR" "task/slug" "auto/integration" "1378" "$FEATURE_DIR" \
+  "test terminal recovery" "infra" "review-scope-empty" "head:terminal" 1 "false"; then
+  fail "terminal policy recovery returns failure"
+else
+  pass "terminal policy recovery returns failure"
+fi
+assert_eq "terminal policy leaves review evidence unchanged" "yes" "$(cmp -s "$CASE_DIR/review-result.before" "$FEATURE_DIR/.review-result.json" && echo yes || echo no)"
+assert_eq "terminal policy still raises attention" "present" \
+  "$([[ -f "$FEATURE_DIR/.needs-attention" ]] && printf present || printf missing)"
+
+setup_case "repeat-timeout-no-rewrite"
+cat > "$FEATURE_DIR/.review-result.json" <<'EOF'
+{"stage":"review","status":"failed","agent":"native","model":"kimi-k3","artifacts":{"type":"review","failureCategory":"native-review-timeout","verdict":"error","reviewToolError":"timeout"}}
+EOF
+cp "$FEATURE_DIR/.review-result.json" "$CASE_DIR/review-result.before"
+if FORCE_TIMEOUT_REPEAT=1 review_recovery_coordinator \
+  "HOK-2999" "slug" "Task" "$WT_DIR" "task/slug" "auto/integration" "1378" "$FEATURE_DIR" \
+  "test repeated timeout" "infra" "native-review-timeout" "head:timeout" 1 "false"; then
+  fail "repeated timeout recovery returns failure"
+else
+  pass "repeated timeout recovery returns failure"
+fi
+assert_eq "repeated timeout leaves review evidence unchanged" "yes" "$(cmp -s "$CASE_DIR/review-result.before" "$FEATURE_DIR/.review-result.json" && echo yes || echo no)"
+assert_eq "repeated timeout still raises attention" "present" \
+  "$([[ -f "$FEATURE_DIR/.needs-attention" ]] && printf present || printf missing)"
+
 # Primary-side review-timeout exhaustion never aborts the pair, so it must feed
 # the terminal outcome to selection health directly (HOK-3064).
 setup_case "timeout-exhaustion-primary"
@@ -322,7 +379,7 @@ cat > "$FEATURE_DIR/.review-result.json" <<'EOF'
 {"stage":"review","status":"failed","agent":"native","model":"kimi-k2","artifacts":{"type":"review","failureCategory":"native-review-timeout","verdict":"error","reviewToolError":"Native review exceeded its wall-clock budget before producing a final JSON result.","effectiveNativeTimeoutMs":1200000,"nativeTimeoutMaxMs":1200000,"nativeTimeoutMultiplier":2}}
 EOF
 cat > "$FEATURE_DIR/.review-failure-envelope.json" <<'EOF'
-{"schemaVersion":"1.0","stage":"review","cause":"stage-timeout","stopReason":"wall_clock_limit","budgetExhausted":{"kind":"wall_clock","limit":300000,"used":300000,"progress":{"turnsCompleted":8,"toolCallsExecuted":12,"wallClockMs":300000,"mutationFailures":0,"providerWaitMs":0,"providerErrorRetries":0,"interruptedRequest":true}}}
+{"schemaVersion":"1.0","stage":"review","cause":"stage-timeout","stopReason":"wall_clock_limit","budgetExhausted":{"kind":"wall_clock","stopReason":"wall_clock_limit","limit":300000,"used":300000,"progress":{"turnsCompleted":8,"toolCallsExecuted":12,"wallClockMs":300000,"mutationFailures":0,"providerWaitMs":0,"providerErrorRetries":0,"interruptedRequest":true}}}
 EOF
 CONTRACT_AGENT="native-openrouter"
 CONTRACT_MODEL="kimi-k2"
@@ -355,6 +412,37 @@ ENVELOPE_JSON="$(TOOLS_DIR="$REAL_TOOLS_DIR" native_stage_failure_envelope_json 
 assert_eq "review envelope yields typed native-stage-timeout kind" "native-stage-timeout" "$(printf '%s' "$ENVELOPE_JSON" | jq -r '.failureKind')"
 assert_eq "review envelope carries canonical provider identity" "openrouter" "$(printf '%s' "$ENVELOPE_JSON" | jq -r '.provider')"
 assert_eq "review envelope carries canonical model identity" "kimi-k2" "$(printf '%s' "$ENVELOPE_JSON" | jq -r '.model')"
+
+echo "=== Cross-category review recovery budget (HOK-3631) ==="
+setup_case "cross-category-recovery"
+git -C "$WT_DIR" init -q
+git -C "$WT_DIR" config user.email test@example.com
+git -C "$WT_DIR" config user.name Test
+echo baseline > "$WT_DIR/file.txt"
+git -C "$WT_DIR" add file.txt
+git -C "$WT_DIR" commit -qm baseline
+RECOVERY_HEAD="$(git -C "$WT_DIR" rev-parse HEAD)"
+TICK_FILE="$CASE_DIR/tick-clock"
+export WAVEMILL_TICK_CLOCK_FILE="$TICK_FILE"
+export WAVEMILL_TICK_CLOCK_EPOCH=1000000000
+for tick in 0 100 200; do
+  printf '%s 1000000000\n' "$tick" > "$TICK_FILE"
+  category=""
+  case "$tick" in
+    0) category=review-tool-timeout ;;
+    100) category=review-tool-error ;;
+    200) category=review-infrastructure-timeout ;;
+  esac
+  jq -n --arg category "$category" '{stage:"review",status:"failed",artifacts:{type:"review",failureCategory:$category,verdict:"error",reviewToolError:"transient"}}' > "$FEATURE_DIR/.review-result.json"
+  relaunch_review_after_infra_recovery "HOK-2999" "slug" "Task" "$WT_DIR" "task/slug" "auto/integration" "1378" "$FEATURE_DIR" || true
+done
+assert_eq "mixed categories launch twice before limit" "2" "$(wc -l < "$LAUNCH_LOG" | tr -d ' ')"
+if bounded_retry_is_exhausted "$FEATURE_DIR" "review-infra-recovery"; then pass "mixed categories exhaust one head-keyed budget"; else fail "mixed categories did not exhaust shared budget"; fi
+ATTENTION="$(cat "$FEATURE_DIR/.needs-attention")"
+for expected in "${RECOVERY_HEAD:0:7}" review-tool-timeout review-tool-error review-infrastructure-timeout; do
+  if [[ "$ATTENTION" == *"$expected"* ]]; then pass "attention names $expected"; else fail "attention omits $expected"; fi
+done
+unset WAVEMILL_TICK_CLOCK_FILE WAVEMILL_TICK_CLOCK_EPOCH
 
 echo ""
 echo "Passed: $PASS"

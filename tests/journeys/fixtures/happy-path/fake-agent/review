@@ -15,7 +15,8 @@
         cwd: worktree, ownership: { featureDir, helperPurpose: "json-code-review" }
       });
       if (result.error) throw new Error(result.error.message);
-      if (JSON.parse(result.text).verdict !== "ready" || result.reportedModel !== model) throw new Error("review response or executed identity missing");
+      const report = JSON.parse(result.text);
+      if (report.verdict !== "ready" || result.reportedModel !== model) throw new Error("review response or executed identity missing");
     ' "$FAKE_LAUNCH_MODEL" "$WT" "$FEATURE_DIR"
 )
 default_review

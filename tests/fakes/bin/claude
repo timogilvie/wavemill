@@ -224,20 +224,51 @@ default_coding() {
   printf 'implemented %s\n' "$WAVEMILL_ISSUE" >> journey-output.txt
   git add journey-output.txt
   git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q -m "$WAVEMILL_ISSUE: implement"
-  jq -n --arg commit "$(git rev-parse HEAD)" '{stage:"coding",confidence:"high",commit:$commit}' > "$FEATURE_DIR/.coding-complete"
+  local head
+  head="$(git rev-parse HEAD)"
+  jq -n --arg head "$head" '{schemaVersion:1,stage:"coding",confidence:"high",commit:$head,condition:{head:$head,expiresOn:["head"]}}' > "$FEATURE_DIR/.coding-complete"
+}
+
+fake_append_tool_review_iteration() {
+  local head verdict findings
+  head="$(git rev-parse HEAD)"
+  verdict="${1:-ready}"
+  findings="${2:-[]}"
+  (
+    cd "$FAKE_AGENT_TOOLS_DIR/.."
+    node --import tsx --input-type=module - "$FEATURE_DIR" "$head" "$verdict" "$findings" <<'NODE'
+import { appendToolReviewIterationToFeatureDir, bindStageAttempt, readStageResult } from './shared/lib/stage-result.ts';
+import { readLatestStageLaunchForBinding } from './shared/lib/session-ownership.ts';
+const [featureDir, headSha, verdict, findingsJson] = process.argv.slice(2);
+const stage = await readStageResult({ featureDir, stage: 'review' });
+const attemptRef = readLatestStageLaunchForBinding(featureDir, 'review')?.attemptRef ?? stage?.attemptRef;
+if (!attemptRef) throw new Error('fake review attempt identity missing');
+await bindStageAttempt(featureDir, 'review', attemptRef);
+await appendToolReviewIterationToFeatureDir(featureDir, {
+  headSha,
+  verdict,
+  findings: JSON.parse(findingsJson),
+  recordedAt: new Date().toISOString(),
+}, attemptRef);
+NODE
+  )
 }
 
 default_review() {
-  local branch pr_url pr_number artifacts
-  branch="$(git rev-parse --abbrev-ref HEAD)"
-  git push -q -u origin "$branch"
-  pr_url="$(gh pr create --base "$BASE_BRANCH" --head "$branch" --label wavemill \
-    --title "$WAVEMILL_ISSUE: journey change" \
-    --body "$(printf '## Summary\n- journey\n\n## Self-review\nready\n\n<!-- wavemill-meta\ntask: %s\n-->\n' "$WAVEMILL_ISSUE")")"
-  pr_number="${pr_url##*/}"
-  artifacts="$(jq -cn --argjson pr "$pr_number" --arg head "$(git rev-parse HEAD)" \
-    '{type:"review",prNumber:$pr,exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:0,reviewHeadSha:$head}')"
-  run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed --notes "PR #$pr_number created" --artifacts "$artifacts"
+  local artifacts title body head blocker_resolutions
+  title="$WAVEMILL_ISSUE: journey change"
+  body="$(printf '## Summary\n- journey\n\n## Self-review\nready\n\n<!-- wavemill-meta\ntask: %s\n-->\n' "$WAVEMILL_ISSUE")"
+  head="$(git rev-parse HEAD)"
+  fake_append_tool_review_iteration
+  blocker_resolutions='[]'
+  if [[ -f "$FEATURE_DIR/.review-blocker-obligations.json" ]]; then
+    blocker_resolutions="$(jq -c '[.obligations[]? | {id, status:"fixed", evidence:"Verified resolved on the current task head."}]' \
+      "$FEATURE_DIR/.review-blocker-obligations.json" 2>/dev/null || echo '[]')"
+  fi
+  artifacts="$(jq -cn --arg title "$title" --arg body "$body" --arg head "$head" --argjson resolutions "$blocker_resolutions" \
+    '{type:"review",prTitle:$title,prBody:$body,exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:0,reviewHeadSha:$head,findings:[]}
+     + (if ($resolutions | length) > 0 then {blockerResolutions:$resolutions} else {} end)')"
+  run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed --notes "Review complete; PR handoff ready" --artifacts "$artifacts"
 }
 
 # A real agent runs for minutes. Stay alive long enough for the mill's launch

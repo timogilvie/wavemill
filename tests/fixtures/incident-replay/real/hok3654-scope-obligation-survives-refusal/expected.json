@@ -1,0 +1,17 @@
+{
+  "scopeObligationCount": 0,
+  "readyGatePassesAtFinalHead": true,
+  "historicalAttempt": {
+    "obligation": {
+      "id": "rb-ba3de539b389",
+      "location": "tools/source-text-assertions-allowlist.txt",
+      "category": "review-scope",
+      "description": "Scope guard refused the path"
+    },
+    "resolution": {
+      "obligationId": "rb-ba3de539b389",
+      "resolution": "fixed",
+      "evidence": "The row was removed and the diff is empty."
+    }
+  }
+}

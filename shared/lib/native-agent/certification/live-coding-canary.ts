@@ -4,6 +4,7 @@ import { readNativeTranscriptEvents, resolveNativeStageTimeSplit } from '../stag
 import { ProviderIdentityMismatchError, extractProviderReportedIdentity } from '../provider-identity.ts';
 import { createRunTestsTool } from '../tools/command-tools.ts';
 import { recordLaunch } from '../../session-ownership.ts';
+import { projectTaskAttemptRef } from '../../attempt-identity.ts';
 import { meterWorkflowCost } from '../../sdk-task-cost/meter.ts';
 import { redactProviderExecutions, redactStageTaskCost, redactSessionIds } from '../../hokusai-redaction.ts';
 import { buildTechnicalTaskRouterRowV4 } from '../../hokusai-contribution-builder.ts';
@@ -269,6 +270,8 @@ async function runSingleCanaryAttempt(input: {
   let evidenceDir: string | undefined;
   const pricing = options.endpointPricing ?? resolveModelPricing(options);
   const sessionId = randomUUID();
+  const attemptRef = projectTaskAttemptRef({ taskId: sessionId, sdkRunId: sessionId, stageAttemptId: sessionId });
+  if (!attemptRef) throw new Error('Canary attempt identity is invalid');
   let faultClass: ArmFaultClass = 'unknown-fault';
   try {
     const execute = async (): Promise<AttemptOutcome> => {
@@ -284,8 +287,9 @@ async function runSingleCanaryAttempt(input: {
       }
 
       evidenceDir = options.evidenceRoot ? join(options.evidenceRoot, sessionId) : join(workspace.tmpRoot, 'evidence');
+      // allow-attempt-lineage: pass the canonical canary ref to the launch recorder.
       recordLaunch(evidenceDir, { sessionRef: sessionId, harness: 'native', kind: 'coding', model: options.registryModelId,
-        attemptId: sessionId, launchedAt: input.now(), cwd: workspace.repoDir });
+        attemptId: sessionId, attemptRef, launchedAt: input.now(), cwd: workspace.repoDir });
       transcript = new TranscriptWriter({ sessionId, model: options.registryModelId, provider: options.provider,
         api: input.model.api, worktreePath: workspace.repoDir, path: join(evidenceDir, 'native-sessions', `${sessionId}.jsonl`) });
       const evidenceRecorder = createEvidenceRecorder();
@@ -407,10 +411,13 @@ async function runSingleCanaryAttempt(input: {
     const attempt = { attemptId: sessionId, status: outcome.status, ...(outcome.reason ? { reason: outcome.reason } : {}) } as NonNullable<LiveCodingCanaryResult['attemptEvidence']>[number];
     try {
       if (workspace && transcript && evidenceDir) {
+        // allow-stage-artifact-lookup: temporary canary evidence is not a workflow task artifact. allow-attempt-lineage: persist the canonical ref for metering this canary attempt.
+        writeFileSync(join(evidenceDir, '.coding-result.json'), JSON.stringify({ stage: 'coding', status: outcome.status, attemptRef }));
         const metered = await meterWorkflowCost({ repoDir: options.repoDir, worktreePath: workspace.repoDir, featureDir: evidenceDir,
           branchName: '', issueId: sessionId, slug: 'live-canary', label: 'Certification canary',
           ...(pricing ? { pricingTable: { [options.registryModelId]: pricing, [options.subject.providerNativeId]: pricing } } : {}),
-          ownership: [ { sessionRef: sessionId, harness: 'native', kind: 'coding', stage: 'coding', model: options.registryModelId, attemptId: sessionId, launchedAt: input.now().toISOString(), cwd: workspace.repoDir } ],
+          // allow-attempt-lineage: meter the same canonical canary ref written above.
+          ownership: [ { sessionRef: sessionId, harness: 'native', kind: 'coding', stage: 'coding', model: options.registryModelId, attemptId: sessionId, attemptRef, launchedAt: input.now().toISOString(), cwd: workspace.repoDir } ],
           exactPricing: { ...(authEnv && options.provider === 'openrouter' ? { apiKey: authEnv.apiKey } : {}), ...options.exactPricing }, logger: { log() {}, warn() {} } });
         if (metered.outcome.status === 'success' && metered.summaries?.length) {
           const providers = metered.outcome.nativeProviderExecutions ?? [];

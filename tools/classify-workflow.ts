@@ -54,7 +54,9 @@ if (existing) {
   process.exit(0);
 }
 const examples = loadWorkflowExamplePool(examplesPath, decisionsPath);
+const dryRun = process.env.WAVEMILL_DRY_RUN === '1' || process.env.WAVEMILL_DRY_RUN === 'true';
 const result = await classifyWorkflow(inputs, examples, async (prompt) => {
+  if (dryRun) throw new Error('Dry-run skips model workflow classification.');
   const response = await callLLM(prompt, { taskType: 'classify', repoDir, cwd: repoDir, timeout: 90_000, retry: true, maxRetries: 1 });
   return response.text;
 });
@@ -67,5 +69,5 @@ const decision: WorkflowDecision = {
   proposal: result.proposal,
   provenance: result.provenance,
 };
-appendWorkflowDecision(decisionsPath, decision);
+if (!dryRun) appendWorkflowDecision(decisionsPath, decision);
 process.stdout.write(`${JSON.stringify(decision)}\n`);

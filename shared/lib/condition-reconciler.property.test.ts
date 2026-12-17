@@ -19,7 +19,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -128,15 +128,89 @@ condition_reconcile_task "HOK-9999" ${shQuote(fixture.worktree)} ${shQuote(fixtu
   execFileSync('bash', ['-c', script], { encoding: 'utf-8' });
 }
 
-function writePrCache(fixture: Fixture, prNumber: number, headRefOid: string): void {
+function writePrCache(fixture: Fixture, prNumber: number, headRefOid: string, state = 'OPEN'): void {
   writeFileSync(
     fixture.prCache,
     JSON.stringify([
       { number: 42, headRefOid: 'deadbeef' },
-      { number: prNumber, headRefOid },
+      { number: prNumber, headRefOid, state },
     ]),
   );
 }
+
+test('cleanup decision expires when its sibling PR changes from open to merged', () => {
+  const fixture = getFixture();
+  resetFixtureState(fixture);
+  writePrCache(fixture, 1591, 'same-head', 'OPEN');
+  const marker = join(fixture.stateDir, '.cleanup-decision.json');
+  const detail = JSON.stringify({
+    action: 'retain',
+    decision: { siblingPrNumber: '1591', siblingPrState: 'OPEN' },
+  });
+  const script = `${SOURCE_PREFIX}
+export STATE_FILE=${shQuote(fixture.stateFile)}
+export MONITOR_PR_CACHE=${shQuote(fixture.prCache)}
+export SESSION="prop-reconcile"
+marker_write ${shQuote(marker)} --kind cleanup-decision --head ${shQuote(fixture.head)} --expires-on remote --detail-json ${shQuote(detail)}
+condition_reconcile_task "HOK-9999" ${shQuote(fixture.worktree)} ${shQuote(fixture.stateDir)} || true`;
+  execFileSync('bash', ['-c', script], { encoding: 'utf-8' });
+  assert.equal(existsSync(marker), true, 'an unchanged sibling PR state keeps the verdict');
+
+  writePrCache(fixture, 1591, 'same-head', 'MERGED');
+  runReconcile(fixture);
+  assert.equal(existsSync(marker), false, 'a sibling merge invalidates the held verdict');
+});
+
+test('cleanup decision expires after the delivered sibling task row is reaped', () => {
+  const fixture = getFixture();
+  resetFixtureState(fixture);
+  const state = buildWorkflowState({
+    'HOK-9999_c': { pr: '1591', phase: 'review' },
+    'HOK-9999': { pr: '1590', phase: 'done' },
+  });
+  writeFileSync(fixture.stateFile, JSON.stringify(state));
+  const marker = join(fixture.stateDir, '.cleanup-decision.json');
+  const detail = JSON.stringify({
+    action: 'retain',
+    decision: { challengePairId: 'HOK-9999', siblingPrNumber: '1590', siblingTaskPresent: true },
+  });
+  const script = `${SOURCE_PREFIX}
+export STATE_FILE=${shQuote(fixture.stateFile)}
+export MONITOR_PR_CACHE=${shQuote(fixture.prCache)}
+export SESSION="prop-reconcile"
+marker_write ${shQuote(marker)} --kind cleanup-decision --head ${shQuote(fixture.head)} --state-dir ${shQuote(fixture.stateDir)} --expires-on remote --detail-json ${shQuote(detail)}
+condition_reconcile_task "HOK-9999_c" ${shQuote(fixture.worktree)} ${shQuote(fixture.stateDir)} || true`;
+  execFileSync('bash', ['-c', script], { encoding: 'utf-8' });
+  assert.equal(existsSync(marker), true, 'the sibling row keeps the cleanup hold active');
+  const withoutSibling = JSON.parse(readFileSync(fixture.stateFile, 'utf8')) as Record<string, unknown>;
+  (withoutSibling as any).tasks['HOK-9999'] = undefined;
+  writeFileSync(fixture.stateFile, JSON.stringify(withoutSibling));
+  runReconcile(fixture);
+  assert.equal(existsSync(marker), false, 'reaping the sibling row releases the hold');
+});
+
+test('a primary cleanup marker does not mistake its own PR for a sibling PR', () => {
+  const fixture = getFixture();
+  resetFixtureState(fixture);
+  const state = buildWorkflowState({
+    'HOK-9999': { pr: '1590', phase: 'done' },
+    'HOK-9999_c': { phase: 'coding' },
+  });
+  writeFileSync(fixture.stateFile, JSON.stringify(state));
+  const marker = join(fixture.stateDir, '.cleanup-decision.json');
+  const detail = JSON.stringify({
+    action: 'retain',
+    decision: { challengePairId: 'HOK-9999', challengeRole: 'primary', siblingTaskPresent: true },
+  });
+  const script = `${SOURCE_PREFIX}
+export STATE_FILE=${shQuote(fixture.stateFile)}
+export MONITOR_PR_CACHE=${shQuote(fixture.prCache)}
+export SESSION="prop-reconcile"
+marker_write ${shQuote(marker)} --kind cleanup-decision --head ${shQuote(fixture.head)} --expires-on remote --detail-json ${shQuote(detail)}
+condition_reconcile_task "HOK-9999" ${shQuote(fixture.worktree)} ${shQuote(fixture.stateDir)} || true`;
+  execFileSync('bash', ['-c', script], { encoding: 'utf-8' });
+  assert.equal(existsSync(marker), true, 'the primary task PR is not its sibling PR');
+});
 
 test('P1 head-expiry: marker survives at the condition head, clears at a different head', () => {
   assertProperty(

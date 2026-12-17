@@ -8,6 +8,8 @@ import {
   REVIEW_SCOPE_GUARD_COMMITTED_REMEDY_MESSAGE,
   REVIEW_SCOPE_GUARD_NO_COMMIT_MESSAGE,
   REVIEW_SCOPE_GUARD_UNVERIFIED_MESSAGE,
+  REVIEW_SCOPE_VIOLATION_CATEGORY,
+  isScopeGuardFinding,
   ensureReviewScopeBaseline,
   readBaseline,
   validateReviewScope,
@@ -205,7 +207,13 @@ test('validateReviewScope blocks stale staged overwrites of integration-only fil
     assert.deepEqual(result.taskPaths, ['tools/observer.ts']);
     assert.deepEqual(result.outOfScopePaths, ['shared/lib/workflow-router.ts']);
     assert(result.findings.some((finding) =>
-      finding.severity === 'blocker' && finding.path === 'shared/lib/workflow-router.ts'));
+      finding.severity === 'blocker' && finding.path === 'shared/lib/workflow-router.ts'
+      && finding.category === REVIEW_SCOPE_VIOLATION_CATEGORY));
+    assert.equal(isScopeGuardFinding({ category: REVIEW_SCOPE_VIOLATION_CATEGORY, severity: 'blocker' }), true);
+    assert.equal(isScopeGuardFinding(REVIEW_SCOPE_VIOLATION_CATEGORY), true);
+    assert.equal(isScopeGuardFinding({ category: 'review-scope', severity: 'blocker' }), true);
+    assert.equal(isScopeGuardFinding({ category: 'review-scope', severity: 'error' }), true);
+    assert.equal(isScopeGuardFinding({ category: 'review-scope', severity: 'warning' }), false);
     // The violation was caught in the index — no commit was created.
     assert.equal(git(repoDir, 'rev-parse HEAD'), headBefore);
 
@@ -1253,6 +1261,34 @@ test('invariant companion rules admit a required companion while its trigger is 
     );
     // The schema itself is not a companion: it stays out of scope.
     assert.deepEqual(result.outOfScopePaths, ['shared/schemas/thing.schema.json']);
+  } finally {
+    cleanup();
+  }
+});
+
+test('validateReviewScope admits a ratchet count lowered after the review baseline was captured', () => {
+  const { repoDir, featureDir, cleanup } = makeRepo();
+  try {
+    const allowlist = 'tools/retry-sentinel-allowlist.txt';
+    git(repoDir, 'checkout auto/integration');
+    const launchBase = commitFile(
+      repoDir,
+      allowlist,
+      'src/app.ts 6 # bounded retry increments\n',
+      'base ratchet count',
+    );
+    git(repoDir, 'checkout task/scope-guard');
+    git(repoDir, 'merge --ff-only auto/integration');
+
+    commitFile(repoDir, 'src/app.ts', 'export const value = 1;\n', 'coding');
+    validateReviewScope({ repoDir, featureDir, sinceCommit: launchBase, writeBaseline: true });
+
+    commitFile(repoDir, allowlist, 'src/app.ts 5 # bounded retry increments\n', 'lower ratchet count');
+    const result = validateReviewScope({ repoDir, featureDir, writeBaseline: false });
+
+    assert.equal(result.ok, true, result.message);
+    assert.deepEqual(result.ruleAdmittedPaths, [{ path: allowlist, ruleId: 'ratchet-allowlist' }]);
+    assert.equal(result.baselinePaths.includes(allowlist), false);
   } finally {
     cleanup();
   }

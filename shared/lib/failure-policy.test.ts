@@ -6,8 +6,10 @@ import {
   OPERATOR_DECISIONS,
   TERMINAL_ALLOWLIST,
   TERMINAL_CODES_BEFORE_HOK_3176,
+  TRANSIENT_LAUNCH_REFUSAL_CERTIFICATIONS,
   canonicalFailureKind,
   classifyFailure,
+  classifyLaunchRefusal,
   detectFailureKind,
   isOperatorDecisionCode,
   isTerminalKind,
@@ -35,7 +37,7 @@ test('terminal-count-shrinks: fewer distinct terminal codes than before HOK-3176
     `allowlist grew to ${TERMINAL_ALLOWLIST.length} (was ${TERMINAL_CODES_BEFORE_HOK_3176})`,
   );
   const allStage = TERMINAL_ALLOWLIST.filter((cause) => !cause.challengeOnly);
-  assert.equal(allStage.length, 11, 'all-stage terminals changed — update this pin deliberately');
+  assert.equal(allStage.length, 10, 'all-stage terminals changed — update this pin deliberately');
 });
 
 // protects: the one escalation step accepting an operator-decision code that is
@@ -100,7 +102,6 @@ for (const code of [
   'tool-use-unsupported',
   'varied_model_unresolvable',
   'operator-gate',
-  'coding-dirty-handoff',
   'task-budget-exhausted',
 ]) {
   test(`terminal:${code}`, () => {
@@ -184,6 +185,7 @@ test('formerly terminal kinds now retry (HOK-3176 removals)', () => {
 });
 
 test('detectFailureKind keeps the monitor ladder precedence', () => {
+  assert.equal(detectFailureKind('Interrupted: review agent settled without a result (codex-model-retirement)'), 'codex-model-retirement');
   assert.equal(detectFailureKind('Provider finish_reason: error', 'no_completion_artifact'), 'completion-protocol');
   assert.equal(detectFailureKind('anything', 'invalid_completion_artifact'), 'completion-protocol');
   assert.equal(detectFailureKind('who knows', 'provider_error'), 'native-provider-error');
@@ -266,4 +268,62 @@ test('retry buckets and attempts are shared constants', () => {
   assert.equal(retryBucketFor('coding'), 'stage-failure-coding');
   assert.equal(retryBucketFor('tend'), 'tend-transient-recovery');
   assert.equal(DEFAULT_RETRY_ATTEMPTS, 3);
+});
+
+// protects: HOK-3603 — text signatures may classify untyped evidence, but a
+// supplied non-code failure kind is the authoritative signal.
+test('HOK-3603: typed Ready kind takes precedence over code-failure prose', () => {
+  const detail = 'refusing to overwrite the remote branch';
+  const untyped = classifyFailure({ stage: 'ready', detail });
+  assert.equal(untyped.class, 'code-failure');
+
+  const typed = classifyFailure({ stage: 'ready', failureKind: 'remote-divergence', detail });
+  assert.equal(typed.class, 'retryable');
+  assert.equal(typed.failureKind, 'remote-divergence');
+});
+
+// --- HOK-3654: launch-refusal classification via launchRefusal evidence ---
+
+test('HOK-3654: a transient certification maps to coding-launch-resolver', () => {
+  for (const cert of TRANSIENT_LAUNCH_REFUSAL_CERTIFICATIONS) {
+    const result = classifyFailure({ stage: 'coding', launchRefusal: { reason: '', certification: cert } });
+    assert.equal(result.retryBucket, 'coding-launch-resolver', `expected coding-launch-resolver for cert=${cert}`);
+  }
+});
+
+test('HOK-3654: resolver-failed is retryable with coding-launch-resolver bucket', () => {
+  const result = classifyFailure({ stage: 'coding', launchRefusal: { reason: '', certification: 'resolver-failed' } });
+  assert.equal(result.retryBucket, 'coding-launch-resolver');
+  assert.equal(result.class, 'retryable');
+});
+
+test('HOK-3654: a deterministic reason maps to coding-launch-refused (reroutable)', () => {
+  const result = classifyFailure({ stage: 'coding', launchRefusal: { reason: 'unknown-model', certification: null } });
+  assert.equal(result.retryBucket, 'coding-launch-refused');
+  // Deterministic refusals are reroutable (Hokusai picks a different model),
+  // not terminal; they never retry the identical model.
+  assert.equal(result.class, 'retryable');
+});
+
+test('HOK-3654: empty reason + no certification defaults to coding-launch-resolver', () => {
+  const result = classifyFailure({ stage: 'coding', launchRefusal: { reason: '', certification: null } });
+  assert.equal(result.retryBucket, 'coding-launch-resolver');
+});
+
+test('HOK-3654: classifyLaunchRefusal helper produces the same bucket as classifyFailure', () => {
+  const a = classifyLaunchRefusal(null, 'resolver-failed', 'coding');
+  const b = classifyFailure({ stage: 'coding', launchRefusal: { reason: null, certification: 'resolver-failed' } });
+  assert.equal(a.retryBucket, b.retryBucket);
+  assert.equal(a.class, b.class);
+});
+
+test('HOK-3654: uncertified reason is deterministic regardless of certification', () => {
+  const result = classifyFailure({ stage: 'coding', launchRefusal: { reason: 'uncertified', certification: null } });
+  assert.equal(result.retryBucket, 'coding-launch-refused');
+});
+
+test('HOK-3654: certification takes priority over a deterministic reason', () => {
+  // A transient certification wins even when reason would be deterministic.
+  const result = classifyFailure({ stage: 'coding', launchRefusal: { reason: 'uncertified', certification: 'resolver-failed' } });
+  assert.equal(result.retryBucket, 'coding-launch-resolver');
 });

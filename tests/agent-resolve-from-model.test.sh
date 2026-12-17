@@ -91,14 +91,14 @@ rm -f "$stdout_file" "$stderr_file"
 
 stdout_file="$(mktemp)"
 stderr_file="$(mktemp)"
-if run_resolve "$stdout_file" "$stderr_file" agent_resolve_from_model "gpt-5.6-terra" "review"; then
+if run_resolve "$stdout_file" "$stderr_file" agent_resolve_from_model "gpt-6.1-terra" "review"; then
   if [[ "$(tr -d '\n' < "$stdout_file")" == "codex" ]]; then
-    pass "gpt-5.6-terra review resolves to codex"
+    pass "gpt-6.1-terra review resolves to codex"
   else
-    fail "gpt-5.6-terra review resolves to codex" "got: $(cat "$stdout_file")"
+    fail "gpt-6.1-terra review resolves to codex" "got: $(cat "$stdout_file")"
   fi
 else
-  fail "gpt-5.6-terra review resolves to codex" "$(cat "$stderr_file")"
+  fail "gpt-6.1-terra review resolves to codex" "$(cat "$stderr_file")"
 fi
 rm -f "$stdout_file" "$stderr_file"
 
@@ -179,7 +179,7 @@ rm -rf "$stub_dir"
 stdout_file="$(mktemp)"
 stderr_file="$(mktemp)"
 if run_snippet "$stdout_file" "$stderr_file" '
-  agent_resolve_models_for_roles "claude-sonnet-5" "gpt-5.6-terra" "gpt-5.6-sol"
+  agent_resolve_models_for_roles "claude-sonnet-5" "gpt-6.1-terra" "gpt-5.6-sol"
   rc=$?
   printf "planner=%s\n" "$(agent_resolve_batch_agent_for_role planner)"
   printf "coder=%s\n" "$(agent_resolve_batch_agent_for_role coder)"

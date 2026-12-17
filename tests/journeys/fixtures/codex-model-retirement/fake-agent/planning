@@ -1,0 +1,12 @@
+# The first planner launch is a live retirement chooser. Keep the process alive
+# so the monitor sees the pane tail and can classify the harness failure.
+if [[ " ${FAKE_CODEX_RETIREMENT_STAGES:-} " == *" planning "* && ! -e "$FAKE_ROOT/logs/codex-planner-retirement-emitted" ]]; then
+  touch "$FAKE_ROOT/logs/codex-planner-retirement-emitted"
+  printf 'Synthetic model retires on an unspecified date.\n› 1. Try new model\n2. Use existing model\n'
+  while :; do
+    if IFS= read -r -t 1 choice; then
+      printf '%q\n' "$choice" >> "$FAKE_ROOT/logs/codex-retirement-input"
+    fi
+  done
+fi
+default_planning

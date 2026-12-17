@@ -126,7 +126,15 @@ describe('positive-evidence reap for absent resources', () => {
   const deps = (classification: string): CleanupDeps => ({
     now: () => '2026-11-01T00:00:00.000Z',
     gh: () => JSON.stringify({ number: 101, state: 'MERGED', mergedAt: '2026-10-13T00:00:00Z', headRefOid: 'h', headRefName: 'task/demo', baseRefName: 'main', mergeCommit: { oid: 'm' } }),
-    git: () => '',
+    // These fixtures model an absent branch. A successful empty string would
+    // mean `show-ref` succeeded while `rev-parse` failed, which is now
+    // correctly treated as unreadable Git evidence.
+    git: (args) => {
+      // A successful empty ref query proves the branch is absent. Failures on
+      // other commands model lookups for the absent branch/head.
+      if (args[0] === 'for-each-ref') return '';
+      throw new Error('branch absent');
+    },
     classify: () => ({ classification, verificationReason: '', worktreeIdentity: '', verifiedTopLevel: '', cleanupAuthority: 'resources absent', patchEquivalenceScope: '' }),
     cleanup: () => undefined,
   } as any as CleanupDeps);
@@ -151,5 +159,6 @@ describe('positive-evidence reap for absent resources', () => {
   it('keeps safe_noop out of the reap list', () => {
     const decision = decideTerminalTask(buildWorkflowState({ 'HOK-1': merged({ branch: 'main' }) }), 'HOK-1', repo, 'main', deps('safe_noop'));
     assert.equal(decision.status, 'refused');
+    assert.equal(decision.refusalReason, 'worktree_status_unreadable');
   });
 });

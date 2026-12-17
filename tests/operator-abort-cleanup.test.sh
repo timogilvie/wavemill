@@ -103,6 +103,11 @@ cleanup_file="$tmp/operator-abort-cleanup.sh"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "safe_remove_task_worktree_and_branch"
   printf '\n'
+  extract_function "$COMMON_SCRIPT" "cleanup_hold_head"
+  printf '\n'
+  extract_function "$COMMON_SCRIPT" "cleanup_decision_mark_spent"
+  printf '\n'
+  printf 'source %q\n' "$REPO_DIR/shared/lib/transient-marker.sh"
   extract_function "$COMMON_SCRIPT" "monitor_task_registered"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "monitor_deregister_terminal_task"

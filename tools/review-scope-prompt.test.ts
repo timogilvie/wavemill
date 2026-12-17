@@ -30,7 +30,7 @@ function assertScopeRefusalEndsInVerdict(text: string, label: string): void {
   assert.match(text, /git restore --staged --worktree -- <path>/, `${label} must name the restore command`);
   assert.match(
     text,
-    /"category":"scope-violation","offendingPath":"<path>"/,
+    /"category":"(?:scope-violation|\$scope_finding_category)","offendingPath":"<path>"/,
     `${label} must record each refused path as a scope-violation finding`,
   );
   assert.match(text, /verdict \\?`not_ready\\?`/, `${label} must finish with a failing verdict`);

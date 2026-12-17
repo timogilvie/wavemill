@@ -327,7 +327,8 @@ marker_emit_finding() {
 
 # marker_artifact_identity <state_dir> <stage>
 # Prints compact JSON identity from .<stage>-result.json, or null if absent.
-# Shape: {stage, status, startedAt, finishedAt, verdict, failureCategory}
+# Shape: review identity is the attempt and tool verdict; bookkeeping timestamps
+# do not change it. Other stages retain their legacy artifact identity.
 # verdict and failureCategory come from artifacts (review) or artifacts.review (ready)
 marker_artifact_identity() {
   local state_dir="$1"
@@ -347,14 +348,29 @@ marker_artifact_identity() {
   fi
 
   # Extract identity fields
-  jq '{
+  jq 'if .stage == "review" then
+    . as $result
+    | ($result.artifacts // {}) as $artifacts
+    | ($artifacts.reviewHeadSha // "") as $head
+    | ([ $artifacts.reviewIterations[]? | select(.source == "tool" and .headSha == $head) ] | sort_by(.iteration) | last) as $iteration
+    | {
+        stage: "review",
+        status: $result.status,
+        runId: ($result.attemptRef.run_id // $result.attemptRef.runId // null),
+        stageAttemptId: ($result.attemptRef.stage_attempt_id // $result.attemptRef.stageAttemptId // null),
+        verdict: ($iteration.verdict // $artifacts.verdict // null),
+        failureCategory: ($iteration.failureCategory // $artifacts.failureCategory // null)
+      }
+  else {
     stage: .stage,
     status: .status,
     startedAt: .startedAt,
     finishedAt: .finishedAt,
-    verdict: (if .stage == "review" then .artifacts.verdict else .artifacts.review.verdict end),
-    failureCategory: (if .stage == "review" then .artifacts.failureCategory else .artifacts.review.failureCategory end)
-  }' <<< "$body" 2>/dev/null || echo "null"
+    runId: (.attemptRef.run_id // .attemptRef.runId // null),
+    stageAttemptId: (.attemptRef.stage_attempt_id // .attemptRef.stageAttemptId // null),
+    verdict: .artifacts.review.verdict,
+    failureCategory: .artifacts.review.failureCategory
+  } end' <<< "$body" 2>/dev/null || echo "null"
 }
 
 # operator_event_record <state_dir> <command> <issue> [detail]

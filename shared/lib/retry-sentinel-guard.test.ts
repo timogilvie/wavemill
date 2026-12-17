@@ -43,7 +43,7 @@ describe('retry-sentinel guard — forbidden shapes', () => {
 describe('retry-sentinel guard — clean shapes', () => {
   it('ignores the helper API, unrelated dotfiles, and prose', () => {
     const source = [
-      'bounded_retry_increment "$state_dir" "coding-dirty-handoff"',
+      'bounded_retry_increment "$state_dir" "stage-exit-leftover"',
       'if bounded_retry_is_exhausted "$state_dir" "$bucket"; then',
       'cat "$state_dir/.retry-policy.json"',
       'max_attempts=3',
@@ -72,6 +72,18 @@ describe('stage retry input ownership', () => {
       + '  retry_identity="$(stage_failure_retry_key "$issue" "$feature_dir" "$stage")"\n'
       + '  bounded_retry_gate "$feature_dir" "$bucket" "$retry_key" 3\n}\n';
     assert.deepEqual(patternsOf('shared/lib/wavemill-monitor.sh', source), []);
+  });
+});
+
+describe('exhausted tracked-job ownership', () => {
+  it('rejects a stage failure writer in an exhausted branch', () => {
+    const source = 'case "$decision" in\n  exhausted|exhausted-quiet)\n    write_stage_result x\n    ;;\nesac\n';
+    assert.deepEqual(patternsOf('shared/lib/monitor-async-jobs.sh', source), ['exhausted-job-no-stage-failure']);
+  });
+
+  it('accepts exhaustion that only holds the consumer', () => {
+    const source = 'case "$decision" in\n  exhausted|exhausted-quiet)\n    return 4\n    ;;\nesac\n';
+    assert.deepEqual(patternsOf('shared/lib/monitor-async-jobs.sh', source), []);
   });
 });
 

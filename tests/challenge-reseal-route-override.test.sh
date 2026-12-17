@@ -57,21 +57,21 @@ fixture_workflow_state "$STATE_FILE" HOK-3500 coderModel=claude-opus-5-5
 # Sealed launch route: coder claude-opus-5-5 with its (carried) executor —
 # the exact pre-reseal shape the incident recorded.
 jq -n '{
-  planning: {model: "gpt-5.6-terra", provider: "openai", agent: "codex", stageRole: "planning", challengeSide: null, selectedAt: "2026-11-17T16:35:31Z", depth: "light"},
+  planning: {model: "gpt-6.1-terra", provider: "openai", agent: "codex", stageRole: "planning", challengeSide: null, selectedAt: "2026-11-17T16:35:31Z", depth: "light"},
   coding: {model: "claude-opus-5-5", provider: "anthropic", agent: "claude", stageRole: "coding", challengeSide: null, selectedAt: "2026-11-17T16:35:31Z", depth: "light"},
   review: {model: "claude-haiku-4-5-20251001", provider: "anthropic", agent: "claude", stageRole: "review", challengeSide: null, selectedAt: "2026-11-17T16:35:31Z", mode: "static"},
   resolvedAt: "2026-11-17T16:35:31Z", forceModel: null
 }' > "$FEATURE_DIR/.phase-config.json"
-jq -n '{planner: "gpt-5.6-terra", coder: "claude-opus-5-5", reviewer: "claude-haiku-4-5-20251001",
+jq -n '{planner: "gpt-6.1-terra", coder: "claude-opus-5-5", reviewer: "claude-haiku-4-5-20251001",
   planDepth: "light", codeDepth: "light", reviewMode: "static"}' > "$FEATURE_DIR/.routing-complete"
-jq -n '{planner: "gpt-5.6-terra", coder: "claude-opus-5-5", reviewer: "claude-haiku-4-5-20251001",
+jq -n '{planner: "gpt-6.1-terra", coder: "claude-opus-5-5", reviewer: "claude-haiku-4-5-20251001",
   planDepth: "light", codeDepth: "light", reviewMode: "static"}' > "$FEATURE_DIR/.post-expansion-route.json"
 
 # Enriched intent: models only (HOK-3511); the coder moved to a native model.
 INTENT_JSON="$(jq -nc '{
   pairId: "HOK-3500",
   primary: {
-    planner: {model: "gpt-5.6-terra"},
+    planner: {model: "gpt-6.1-terra"},
     coder: {model: "kimi-k2.7-code"},
     reviewer: {model: "claude-haiku-4-5-20251001"}
   }
@@ -91,7 +91,7 @@ check_eq "coding depth preserved across the reseal" "light" \
   "$(jq -r '.coding.depth' "$FEATURE_DIR/.phase-config.json")"
 check_eq "coding selectedAt kept (stage has not launched again)" "2026-11-17T16:35:31Z" \
   "$(jq -r '.coding.selectedAt' "$FEATURE_DIR/.phase-config.json")"
-check_eq "executed planning stage untouched" "gpt-5.6-terra/codex" \
+check_eq "executed planning stage untouched" "gpt-6.1-terra/codex" \
   "$(jq -r '"\(.planning.model)/\(.planning.agent)"' "$FEATURE_DIR/.phase-config.json")"
 check_eq "same-model reviewer untouched" "claude-haiku-4-5-20251001/claude" \
   "$(jq -r '"\(.review.model)/\(.review.agent)"' "$FEATURE_DIR/.phase-config.json")"

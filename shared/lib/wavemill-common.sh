@@ -84,7 +84,7 @@ wavemill_tool_path() {
 
 # The single failure policy (HOK-3176), via shared/lib/failure-policy.ts.
 #
-# Usage: failure_policy_decide <stage> <failure_kind> <detail> [handoff_reason] [challenge_arm] [budget_kind] [execution_evidence_source] [execution_evidence_model]
+# Usage: failure_policy_decide <stage> <failure_kind> <detail> [handoff_reason] [challenge_arm] [budget_kind] [execution_evidence_source] [execution_evidence_model] [launch_refusal_reason] [launch_refusal_certification]
 # Prints one JSON line: {class, failureKind, terminalCode, retryBucket,
 # nextAction, rationale}. class is terminal | code-failure | retryable. Always
 # returns 0: when the bridge cannot run, the decision is the policy default
@@ -101,9 +101,16 @@ wavemill_tool_path() {
 # `coding-stopped-incomplete` with the voluntary-stop model becomes model-
 # attributed reliability signal); absent evidence stays `unattributed` by
 # the one HOK-3255 rule.
+#
+# HOK-3654: `launch_refusal_reason` / `launch_refusal_certification` carry the
+# typed (reason, certification) pair from a launch-refusal diagnostic. When
+# either is set, the policy classifies the refusal instead of the stage failure,
+# routing transient infra faults to `coding-launch-resolver` and deterministic
+# model refusals to `coding-launch-refused`.
 failure_policy_decide() {
   local stage="$1" failure_kind="${2:-}" detail="${3:-}" handoff_reason="${4:-}" challenge_arm="${5:-false}" budget_kind="${6:-}"
   local evidence_source="${7:-}" evidence_model="${8:-}"
+  local launch_refusal_reason="${9:-}" launch_refusal_cert="${10:-}"
   local -a args=(--stage "$stage" "--detail=$detail")
   [[ -z "$failure_kind" ]] || args+=("--failure-kind=$failure_kind")
   [[ -z "$handoff_reason" ]] || args+=("--handoff-reason=$handoff_reason")
@@ -111,6 +118,10 @@ failure_policy_decide() {
   [[ "$challenge_arm" != "true" ]] || args+=(--challenge-arm)
   [[ -z "$evidence_source" ]] || args+=("--execution-evidence-source=$evidence_source")
   [[ -z "$evidence_model" ]] || args+=("--execution-evidence-model=$evidence_model")
+  [[ -z "$launch_refusal_reason" && -z "$launch_refusal_cert" ]] || {
+    args+=("--launch-refusal-reason=$launch_refusal_reason")
+    args+=("--launch-refusal-certification=$launch_refusal_cert")
+  }
   local out=""
   out="$(_failure_policy_cli "${args[@]}")" || out=""
   if [[ -n "$out" ]] && jq -e '.class' <<<"$out" >/dev/null 2>&1; then
@@ -372,6 +383,90 @@ publish_stage_head() {
     PUBLISH_STAGE_HEAD_DETAIL="publish-stage-head failed (rc=$rc) with no JSON output"
   fi
   return $rc
+}
+
+
+# ── Stage-exit settle step (HOK-3602) ────────────────────────────────────────
+# Every stage that can commit (coding, review, Ready remediation, conflict
+# resolution) calls this AFTER stage_agent_teardown and BEFORE
+# publish_stage_head. It reconciles the agent's git state with the last
+# published head: rebuilds a diverged amend/squash/rebase as a mill commit,
+# archives uncommitted leftovers on give-up/failure/refusal, and signals when
+# the agent should be relaunched once to commit staged leftovers.
+#
+# Usage: settle_stage_exit <wt_dir> <state_dir> <repo_dir> <issue> <slug> \
+#          <branch> <base_branch> <stage> <kind> <stage_outcome> <agent_adapter>
+#   stage: coding|review|ready|tend
+#   kind:  coding|review-fix|remediation|conflict|base-merge|rebase
+#   stage_outcome: success|give-up|failure|refusal
+#   agent_adapter: claude|codex|native
+# Sets:  SETTLE_OUTCOME  (settled|applied|archived|relaunch-agent|conflict|failed)
+#        SETTLE_REASON   (typed failure reason; "" on success)
+#        SETTLE_SHA      (publishable SHA for settled|applied; "" otherwise)
+#        SETTLE_ARCHIVE  (archive path for archived; "" otherwise)
+# Returns:  0 settled|applied|archived
+#           2 relaunch-agent
+#          10 conflict (flows to base-merge path)
+#           1 failed
+settle_stage_exit() {
+  local wt_dir="$1" state_dir="$2" repo_dir="$3" issue="$4" slug="$5" \
+        branch="$6" base_branch="$7" stage="$8" kind="$9" \
+        stage_outcome="${10}" agent_adapter="${11}"
+  local out rc=0
+  SETTLE_OUTCOME="" SETTLE_REASON="" SETTLE_SHA="" SETTLE_ARCHIVE="" SETTLE_LEFTOVER_PATHS="[]"
+  out=$(wavemill_run_tool "settle-stage-exit.ts" \
+    --worktree="$wt_dir" --state-dir="$state_dir" --repo-dir="$repo_dir" \
+    --issue="$issue" --slug="$slug" --branch="$branch" \
+    --base-branch="$base_branch" --stage="$stage" --kind="$kind" \
+    --stage-outcome="$stage_outcome" --agent-adapter="$agent_adapter" \
+    2>/dev/null) || rc=$?
+  if [[ -n "$out" ]]; then
+    out=$(printf '%s\n' "$out" | tail -n 1)
+    SETTLE_OUTCOME=$(printf '%s' "$out" | jq -r '.status // empty' 2>/dev/null || true)
+    SETTLE_REASON=$(printf '%s' "$out" | jq -r '.detail // empty' 2>/dev/null || true)
+    SETTLE_SHA=$(printf '%s' "$out" | jq -r '.publishableSha // empty' 2>/dev/null || true)
+    SETTLE_ARCHIVE=$(printf '%s' "$out" | jq -r '.archivePath // empty' 2>/dev/null || true)
+    SETTLE_LEFTOVER_PATHS=$(printf '%s' "$out" | jq -c '.leftoverPaths // []' 2>/dev/null || printf '[]')
+  fi
+  if (( rc != 0 )) && [[ -z "$SETTLE_OUTCOME" ]]; then
+    SETTLE_OUTCOME="failed"
+    SETTLE_REASON="settle-stage-exit exited $rc with no JSON output"
+  fi
+  return $rc
+}
+
+# HOK-3633: force-archive wrapper — bypasses the retry-bucket check and archives
+# leftovers immediately. Called when _coding_leftover_relaunch cannot launch.
+# Same positional args as settle_stage_exit (11 args).
+settle_stage_exit_force_archive() {
+  local wt_dir="$1" state_dir="$2" repo_dir="$3" issue="$4" slug="$5" \
+        branch="$6" base_branch="$7" stage="$8" kind="$9" \
+        stage_outcome="${10}" agent_adapter="${11}"
+  local out rc=0
+  out=$(wavemill_run_tool "settle-stage-exit.ts" \
+    --worktree="$wt_dir" --state-dir="$state_dir" --repo-dir="$repo_dir" \
+    --issue="$issue" --slug="$slug" --branch="$branch" \
+    --base-branch="$base_branch" --stage="$stage" --kind="$kind" \
+    --stage-outcome="$stage_outcome" --agent-adapter="$agent_adapter" \
+    --force-archive-leftovers \
+    2>/dev/null) || rc=$?
+  return $rc
+}
+
+# HOK-3602: map an agent command to the settle-stage-exit adapter enum.
+# Returns "codex" when the agent command is or contains "codex", "native" for
+# native commands, and "claude" otherwise. The adapter is passed to settle_stage_exit.
+_resolve_agent_adapter() {
+  local agent_cmd="${1:-}" env_agent="${2:-}"
+  if declare -F agent_is_native_cmd >/dev/null 2>&1 && agent_is_native_cmd "$agent_cmd"; then
+    printf 'native'
+    return
+  fi
+  if [[ "$agent_cmd" == "codex" || "$env_agent" == "codex" ]]; then
+    printf 'codex'
+    return
+  fi
+  printf 'claude'
 }
 
 # ── The one task-PR opener (HOK-3463) ───────────────────────────────────────
@@ -735,7 +830,7 @@ archive_stage_artifacts() {
   [[ -d "$wt_dir" ]] || return 0
   if ! wavemill_run_tool archive-task-evidence.ts --issue="$issue" --slug="$slug" \
     --repo-dir="$REPO_DIR" --worktree="$wt_dir" >/dev/null; then
-    log_warn "  $issue cleanup could not archive task evidence; keeping resources"
+    log_warn "  $issue cleanup could not archive stage artifacts; keeping task state"
     return 1
   fi
 }
@@ -1170,9 +1265,38 @@ cleanup_hold_record() {
   log_warn "  $issue cleanup held (${reason}); keeping task state"
 }
 
+# cleanup_decision_mark_spent <state_dir> <issue> <head> <reason>
+# The physical step acted on a verdict and retained the task. Replace the
+# verdict with a record that carries no action, so it cannot be consumed again
+# at the same head, and is due at once: the reconciler expires it next tick.
+cleanup_decision_mark_spent() {
+  marker_write "$1/${CLEANUP_DECISION_RESULT_MARKER:-.cleanup-decision.json}" --kind cleanup-decision \
+    --head "$3" --expires-on "head,operator-event,deadline" --recheck-after-seconds 0 \
+    --reason "cleanup verdict spent: $4" --detail-json '{"spent":true}' \
+    || log_warn "  $2 could not retire its spent cleanup verdict"
+}
+
+terminal_inbox_cleanup_active() {
+  [[ "${completion_reason:-}" == "operator terminal inbox cleanup" ]]
+}
+
+# A solo task: neither a challenger task id nor recorded pair metadata. Only
+# a solo closed task is released by the terminal decision alone; a closed
+# challenge-pair arm keeps the losing-arm abandon contract. Fails closed (not
+# solo) when the identity helper is unavailable.
+cleanup_task_is_solo() {
+  local issue="$1"
+  [[ -n "$issue" ]] && declare -F task_identity_is_challenger >/dev/null 2>&1 || return 1
+  task_identity_is_challenger "$issue" && return 1
+  [[ -n "${STATE_FILE:-}" && -f "$STATE_FILE" ]] || return 0
+  jq -e --arg issue "$issue" '.tasks[$issue] // {} | ((.challenge == true)
+    or ((.challengeRole // .lifecycle.challengeRole // .lifecycle.launchContract.challengeRole // "") != "")
+    or ((.challengePairId // "") != "")) | not' "$STATE_FILE" >/dev/null 2>&1
+}
+
 cleanup_episode_should_attempt() {
   local issue="$1" slug="$2" reason="${3:-}" pr="${4:-}" candidate_json stored_json disposition fingerprint stored_fingerprint next_retry_at next_retry_epoch now_epoch wt_dir
-  [[ "${WAVEMILL_TERMINAL_INBOX_CLEANUP:-0}" == "1" ]] && { printf 'attempt\n'; return 0; }
+  terminal_inbox_cleanup_active && { printf 'attempt\n'; return 0; }
   [[ -n "${STATE_FILE:-}" && -f "$STATE_FILE" ]] || { printf 'attempt\n'; return 0; }
   wt_dir="$(jq -r --arg issue "$issue" '.tasks[$issue].worktree // empty' "$STATE_FILE" 2>/dev/null || true)"
   [[ -n "$wt_dir" ]] || wt_dir="${WORKTREE_ROOT:-}/${slug}"
@@ -1744,19 +1868,15 @@ wavemill_branch_deletion_mode() {
   fi
 }
 
-# Build the canonical cleanup evidence JSON from the destructive classifier's
+# Build canonical cleanup evidence JSON from the destructive cleanup seam's
 # in-scope locals (bash dynamic scoping). Publishes WAVEMILL_CLEANUP_EVIDENCE_JSON
 # and echoes it. Called by safe_remove_task_worktree_and_branch at each exit and
 # by wavemill_classify_task_cleanup after delegating to the destructive path in
 # classify-only mode. This is the single canonical evidence shape.
 _wavemill_build_cleanup_evidence_json() {
   WAVEMILL_CLEANUP_EVIDENCE_JSON="$(jq -cn \
-    --arg classification "${classification:-safe_noop}" \
-    --arg verificationReason "${verification_reason:-}" \
     --arg worktreeIdentity "${worktree_identity:-}" \
     --arg verifiedTopLevel "${verified_toplevel:-}" \
-    --arg cleanupAuthority "${cleanup_authority:-}" \
-    --arg patchEquivalenceScope "${patch_equivalence_scope:-}" \
     --arg orphanReason "${orphan_reason:-}" \
     --arg orphanIndependentPaths "${orphan_independent_paths:-}" \
     --arg localHeadSha "${local_head_sha:-}" \
@@ -1767,25 +1887,20 @@ _wavemill_build_cleanup_evidence_json() {
     --arg mergeSha "${pr_merge_sha:-}" \
     --arg baseSha "${base_sha:-}" \
     --arg dirtyStatus "${dirty_status:-}" \
-    --arg patchUniqueShas "${patch_unique_shas:-}" \
-    --arg patchEquivalentShas "${patch_equivalent_shas:-}" \
-    --arg patchPublishedUndeliveredShas "${patch_published_undelivered_shas:-}" \
-    '{classification: $classification, verificationReason: $verificationReason,
-      worktreeIdentity: $worktreeIdentity, verifiedTopLevel: $verifiedTopLevel,
-      cleanupAuthority: $cleanupAuthority, patchEquivalenceScope: $patchEquivalenceScope,
+    --arg changeIdentityReason "${CHANGE_IDENTITY_REASON:-}" \
+    '{worktreeIdentity: $worktreeIdentity, verifiedTopLevel: $verifiedTopLevel,
       orphanReason: $orphanReason, orphanIndependentPaths: $orphanIndependentPaths,
       localHeadSha: $localHeadSha, remoteHeadSha: $remoteHeadSha,
       prHeadOid: $prHeadOid, prState: $prState, prMergedAt: $prMergedAt,
       mergeSha: $mergeSha, baseSha: $baseSha, dirtyStatus: $dirtyStatus,
-      patchUniqueShas: $patchUniqueShas, patchEquivalentShas: $patchEquivalentShas,
-      patchPublishedUndeliveredShas: $patchPublishedUndeliveredShas}')"
+      changeIdentityReason: $changeIdentityReason}')"
 }
 
 # Perform read-only classification of a completed task worktree/branch and
 # emit structured evidence JSON on stdout (WAVEMILL_CLEANUP_EVIDENCE_JSON).
 #
-# This is the canonical classifier consumed by both destructive cleanup and
-# dry-run Terminal Inbox analysis. Internally it delegates to
+# This read-only classifier reports cleanup facts for Terminal Inbox analysis;
+# its internal destruction verdict is not part of the returned evidence. Internally it delegates to
 # safe_remove_task_worktree_and_branch with WAVEMILL_CLASSIFY_ONLY=1, which
 # suppresses all side effects (recording, warning, PR delivery evidence writes,
 # TOCTOU revalidation, worktree/branch removal) while producing the same
@@ -1803,14 +1918,14 @@ wavemill_classify_task_cleanup() {
 
   WAVEMILL_CLEANUP_EVIDENCE_JSON=""
   WAVEMILL_CLEANUP_OUTCOME=""
+  CHANGE_IDENTITY_REASON=""
 
   WAVEMILL_CLASSIFY_ONLY=1 safe_remove_task_worktree_and_branch \
     "$wt_dir" "$task_branch" "$base_branch" "$caller" "$issue" "$pr" >/dev/null 2>&1 \
     || true
 
   if [[ -z "$WAVEMILL_CLEANUP_EVIDENCE_JSON" ]]; then
-    local classification="${WAVEMILL_CLEANUP_OUTCOME:-retain_unverifiable}"
-    local verification_reason="${SAFE_CLEANUP_VERIFICATION_REASON:-classify_delegation_missing_evidence}"
+    local worktree_identity="unverifiable"
     _wavemill_build_cleanup_evidence_json
   fi
 
@@ -2095,67 +2210,40 @@ safe_remove_task_worktree_and_branch() {
               elif [[ "$pr_head_oid" == "$local_head_sha" ]]; then
                 classification="safe_terminal_pr_head"
                 cleanup_authority="PR #${pr} merged into ${base_branch} with headRefOid exactly equal to local head ${local_head_sha}"
-              elif git -C "$REPO_DIR" merge-base --is-ancestor "$pr_head_oid" "$local_head_sha" 2>/dev/null; then
-                if patch_cherry_output="$(git -C "$REPO_DIR" cherry "$base_ref" "$task_branch" "$pr_head_oid" 2>/dev/null)"; then
-                  patch_unique_count="$(printf '%s\n' "$patch_cherry_output" | awk '/^\+/ { count++ } END { print count + 0 }')"
-                  patch_equivalent_count="$(printf '%s\n' "$patch_cherry_output" | awk '/^-/ { count++ } END { print count + 0 }')"
-                  patch_total_count="$(printf '%s\n' "$patch_cherry_output" | awk '/^[+-]/ { count++ } END { print count + 0 }')"
-                  patch_equivalence_scope="post_pr_head"
-                  if [[ "$patch_unique_count" == "0" ]]; then
-                    patch_cherry_status="equivalent"
-                    if [[ -n "$pr_merge_sha" ]]; then
-                      classification="safe_patch_equivalent_pr"
-                      cleanup_authority="PR #${pr} merged into ${base_branch}; post-PR commits are patch-equivalent to base"
-                      patch_equivalent_shas="$(printf '%s\n' "$patch_cherry_output" | awk '/^-/ { print $2 }' | tr '\n' ' ')"
-                    else
-                      classification="retain_unpublished"
-                      verification_reason="changed_after_pr_head"
-                    fi
-                  else
-                    patch_cherry_status="unique"
-                    classification="retain_unpublished"
-                    verification_reason="unique_local_patch"
-                    patch_unique_shas="$(printf '%s\n' "$patch_cherry_output" | awk '/^\+/ { print $2 }' | tr '\n' ' ')"
-                  fi
-                else
-                  patch_cherry_status="failed"
-                  classification="retain_unverifiable"
-                  verification_reason="patch_equivalence_failed"
-                fi
-              elif patch_cherry_output="$(git -C "$REPO_DIR" cherry "$base_ref" "$task_branch" 2>/dev/null)"; then
-                patch_unique_count="$(printf '%s\n' "$patch_cherry_output" | awk '/^\+/ { count++ } END { print count + 0 }')"
-                patch_equivalent_count="$(printf '%s\n' "$patch_cherry_output" | awk '/^-/ { count++ } END { print count + 0 }')"
-                patch_total_count="$(printf '%s\n' "$patch_cherry_output" | awk '/^[+-]/ { count++ } END { print count + 0 }')"
-                patch_equivalence_scope="whole_branch"
-                if [[ "$patch_unique_count" == "0" ]]; then
-                  patch_cherry_status="equivalent"
-                  if [[ -n "$pr_merge_sha" ]]; then
-                    classification="safe_patch_equivalent_pr"
-                    cleanup_authority="PR #${pr} merged into ${base_branch}; git cherry found no unique local patch IDs on ${task_branch}"
-                    patch_equivalent_shas="$(printf '%s\n' "$patch_cherry_output" | awk '/^-/ { print $2 }' | tr '\n' ' ')"
-                  else
-                    classification="retain_unpublished"
-                    verification_reason="changed_after_pr_head"
-                  fi
-                else
-                  patch_cherry_status="unique"
-                  classification="retain_unpublished"
-                  verification_reason="unique_local_patch"
-                  patch_unique_shas="$(printf '%s\n' "$patch_cherry_output" | awk '/^\+/ { print $2 }' | tr '\n' ' ')"
-                fi
+              elif change_identity_fresh "$REPO_DIR" "$pr_head_oid" "$local_head_sha" "$base_ref"; then
+                classification="safe_patch_equivalent_pr"
+                cleanup_authority="PR #${pr} merged into ${base_branch}; local and PR heads have the same change identity"
+                patch_equivalence_scope="shared_base_change_identity"
+                patch_cherry_status="equivalent"
               else
-                patch_cherry_status="failed"
-                classification="retain_unverifiable"
-                verification_reason="patch_equivalence_failed"
+                classification="retain_unpublished"
+                verification_reason="unique_local_patch"
+                patch_cherry_status="unique_or_unverifiable"
               fi
             elif [[ "$pr_state_evidence" == "CLOSED" && -z "$pr_merged_at" ]]; then
-              if [[ "$abandon_issue" == "$issue" ]] \
+              # A solo closed task is released by the terminal decision. A
+              # challenge-pair arm (the decision has verified its merged
+              # sibling) is released by that decision or by operator abandon
+              # only while its head is recoverably published (HOK-3680).
+              local closed_decision_authorized="false"
+              if terminal_inbox_cleanup_active \
+                || [[ "${cleanup_decision_action:-}" == "reap" || "${cleanup_decision_action:-}" == "archive-and-reap" ]]; then
+                closed_decision_authorized="true"
+              fi
+              if [[ "$closed_decision_authorized" == "true" ]] && cleanup_task_is_solo "$issue"; then
+                classification="safe_abandoned_closed_loser"
+                cleanup_authority="terminal release decision authorized the closed task after evidence archive"
+              elif [[ "$abandon_issue" == "$issue" || "$closed_decision_authorized" == "true" ]] \
                 && [[ "$remote_contains_head" == "true" || "$pr_head_oid" == "$local_head_sha" ]]; then
                 classification="safe_abandoned_closed_loser"
-                cleanup_authority="operator abandoned closed PR #${pr}; head is recoverably published"
+                if [[ "$abandon_issue" == "$issue" ]]; then
+                  cleanup_authority="operator abandoned closed PR #${pr}; head is recoverably published"
+                else
+                  cleanup_authority="terminal release decision retired closed pair arm PR #${pr}; head is recoverably published"
+                fi
               else
                 classification="retain_closed_unmerged"
-                if [[ "$abandon_issue" != "$issue" ]]; then
+                if [[ "$abandon_issue" != "$issue" && "$closed_decision_authorized" != "true" ]]; then
                   verification_reason="closed_loser_requires_abandon"
                 elif [[ "$remote_contains_head" != "true" && "$pr_head_oid" != "$local_head_sha" ]]; then
                   verification_reason="closed_loser_head_unpublished"
@@ -2182,43 +2270,6 @@ safe_remove_task_worktree_and_branch() {
           if [[ -z "$classification" ]]; then
             verification_reason="remote_missing_local_head"
           fi
-        fi
-      fi
-    fi
-
-    if [[ "$pr_state_evidence" == "MERGED" && "$classification" == "retain_unpublished" \
-      && "$verification_reason" == "unique_local_patch" ]] \
-      && wavemill_branch_content_matches_base "$base_ref" "$task_branch" "$pr_merge_sha"; then
-      classification="safe_content_equivalent_pr"
-      cleanup_authority="PR #${pr} merged into ${base_branch}; clean merge of ${task_branch} leaves the verified base tree unchanged"
-      verification_reason=""
-    fi
-
-    # HOK-3160 Class A: tend rebases a merged PR's local branch (HOK-3112), so
-    # the checkout keeps SHAs the PR head no longer references but with patches
-    # the PR head still contains. The base-vs-branch cherry above cannot see
-    # that: a squash merge collapses N commits into one and the per-commit
-    # patch IDs no longer appear on origin/base. A direct cherry against the
-    # PR head answers the real question: are the local commits delivered? If
-    # pr_head_oid is locally reachable (git keeps it in the object DB after a
-    # terminal fetch) and every local commit is patch-equivalent (`-`), the
-    # branch is delivered.
-    if [[ "$pr_state_evidence" == "MERGED" && "$classification" == "retain_unpublished" \
-      && "$verification_reason" == "unique_local_patch" \
-      && -n "$pr_head_oid" ]] \
-      && git -C "$REPO_DIR" cat-file -e "${pr_head_oid}^{commit}" 2>/dev/null; then
-      local rebased_cherry_output="" rebased_unique="" rebased_equivalent=""
-      if rebased_cherry_output="$(git -C "$REPO_DIR" cherry "$pr_head_oid" "$task_branch" 2>/dev/null)" \
-          && [[ -n "$rebased_cherry_output" ]]; then
-        rebased_unique="$(printf '%s\n' "$rebased_cherry_output" | awk '/^\+/ { count++ } END { print count + 0 }')"
-        rebased_equivalent="$(printf '%s\n' "$rebased_cherry_output" | awk '/^-/ { count++ } END { print count + 0 }')"
-        if [[ "$rebased_unique" == "0" && "$rebased_equivalent" != "0" ]]; then
-          classification="safe_patch_equivalent_pr"
-          cleanup_authority="PR #${pr} merged into ${base_branch}; local commits are patch-equivalent to the merged PR head ${pr_head_oid} (tend-rebase)"
-          verification_reason=""
-          patch_equivalence_scope="pr_head_rebased"
-          patch_equivalent_shas="$(printf '%s\n' "$rebased_cherry_output" | awk '/^-/ { print $2 }' | tr '\n' ' ')"
-          patch_unique_shas=""
         fi
       fi
     fi
@@ -2279,6 +2330,29 @@ safe_remove_task_worktree_and_branch() {
         retain_*) ;;
         *) classification="retain_unverifiable"; verification_reason="orphan_delivery_unverified" ;;
       esac
+    fi
+
+    if { terminal_inbox_cleanup_active || [[ "${cleanup_decision_action:-}" == "archive-and-reap" ]]; } \
+      && [[ "$pr_state_evidence" == "MERGED" \
+      && "$classification" == "retain_unpublished" \
+      && "$verification_reason" == "unique_local_patch" ]]; then
+      local archive_ref="refs/archive/wavemill/${issue}-${local_head_sha:0:8}"
+      local archive_push_rc=0
+      if [[ "${WAVEMILL_CLASSIFY_ONLY:-0}" == "1" ]]; then
+        classification="safe_terminal_pr_head"
+        cleanup_authority="terminal inbox decision will archive unique local commits to ${archive_ref} before reap"
+        verification_reason=""
+      else
+        wavemill_git_remote_with_timeout "$remote_timeout" -C "$REPO_DIR" push origin \
+          "${local_head_sha}:${archive_ref}" >/dev/null 2>&1 || archive_push_rc=$?
+        if (( archive_push_rc == 0 )); then
+          classification="safe_terminal_pr_head"
+          cleanup_authority="terminal inbox decision archived unique local commits to ${archive_ref} before reap"
+          verification_reason=""
+        else
+          verification_reason="archive_push_failed:${archive_push_rc}"
+        fi
+      fi
     fi
 
     if cleanup_outcome_is_retain "$classification"; then
@@ -2530,9 +2604,13 @@ monitor_task_registered() {
 # residue under `.wavemill/evals/artifacts/<ISSUE>/retired-arm-residue/<ISO>/`
 # BEFORE any destructive cleanup. Returns non-zero when the archive is
 # incomplete; the caller must then retain the task rather than reap it.
+# A fifth argument of `reuse-unchanged` accepts the newest archive when it
+# already holds the current residue (HOK-3538). Only a caller that releases the
+# residue through cleanup_release_archived_residue may pass it; one that resets
+# and cleans the whole worktree needs a fresh archive.
 cleanup_archive_residue_step() {
-  local issue="$1" worktree="$2" branch="${3:-}" pr_number="${4:-}"
-  local base_branch rc=0 output
+  local issue="$1" worktree="$2" branch="${3:-}" pr_number="${4:-}" reuse="${5:-}" pr_head="${6:-}"
+  local base_branch rc=0 output verb="archived"
   CLEANUP_RESIDUE_ARCHIVE_PATH=""
   base_branch="$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")"
   if ! declare -F wavemill_run_tool >/dev/null 2>&1; then
@@ -2545,6 +2623,8 @@ cleanup_archive_residue_step() {
   [[ -n "$branch" ]] && cmd+=(--branch="$branch")
   [[ -n "$base_branch" ]] && cmd+=(--base-branch "$base_branch")
   [[ -n "$pr_number" ]] && cmd+=(--pr-number "$pr_number")
+  [[ -n "$pr_head" ]] && cmd+=(--pr-head "$pr_head")
+  [[ "$reuse" == "reuse-unchanged" ]] && cmd+=(--reuse-unchanged)
   output="$(wavemill_run_tool "${cmd[@]}" 2>/dev/null)" || rc=$?
   if (( rc != 0 )); then
     log_warn "  $issue archive-residue failed: $(printf '%s' "$output" | jq -r '.failureReason // "unknown"' 2>/dev/null || echo "unknown")"
@@ -2552,7 +2632,8 @@ cleanup_archive_residue_step() {
   fi
   local archive_path
   archive_path="$(printf '%s' "$output" | jq -r '.archivePath // empty' 2>/dev/null || true)"
-  [[ -z "$archive_path" ]] || log "info" "  $issue task residue archived at ${archive_path}"
+  [[ "$(printf '%s' "$output" | jq -r '.reused // false' 2>/dev/null || true)" == "true" ]] && verb="archive reused"
+  [[ -z "$archive_path" ]] || log "info" "  $issue task residue ${verb} at ${archive_path}"
   CLEANUP_RESIDUE_ARCHIVE_PATH="$archive_path"
   return 0
 }
@@ -2647,11 +2728,35 @@ cleanup_completed_task() {
   local pr=""
   local cleanup_candidate_json=""
   local cleanup_decision_action=""
+  local cleanup_decision_role="primary"
   local decision_rc=0
 
   pr=$(jq -r --arg i "$issue" '.tasks[$i].pr // empty' "$STATE_FILE" 2>/dev/null || true)
   if [[ -z "$pr" ]] && declare -p PR_BY_ISSUE >/dev/null 2>&1; then
     pr="${PR_BY_ISSUE[$issue]:-}"
+  fi
+
+  # A closed challenge loser can reach cleanup before its sibling's merge is
+  # visible. Keep the primary row until its deferred terminal/Linear
+  # reconciliation is durable; otherwise reaping it loses the only Linear
+  # writer before the sibling merge can move the shared issue to Done.
+  local cleanup_outcome=""
+  cleanup_outcome="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.workflowOutcome // empty' "$STATE_FILE" 2>/dev/null || true)"
+  local cleanup_challenge_role
+  cleanup_challenge_role="$(jq -r --arg issue "$issue" '.tasks[$issue].challengeRole // .tasks[$issue].lifecycle.challengeRole // .tasks[$issue].lifecycle.launchContract.challengeRole // empty' "$STATE_FILE" 2>/dev/null || true)"
+  if [[ "$cleanup_outcome" == "aborted" && "$cleanup_challenge_role" == "challenger" ]]; then
+    cleanup_decision_role="aborted-arm"
+  fi
+  if [[ "$cleanup_outcome" == "closed" && -n "$pr" \
+    && "${WAVEMILL_TERMINAL_RECONCILER_LOADED:-0}" == "1" ]]; then
+    wavemill_reconcile_terminal "$session" "$issue" "pr_closed_unmerged" "$pr" || true
+    local terminal_marker_key terminal_linear_applied
+    terminal_marker_key="$(wavemill_terminal_marker_key "pr_closed_unmerged" "$pr")"
+    terminal_linear_applied="$(wavemill_terminal_marker_field "$issue" "$terminal_marker_key" "linearApplied")"
+    if [[ "$terminal_linear_applied" != "true" ]]; then
+      log "debug" "$issue cleanup deferred until closed-PR terminal reconciliation is durable"
+      return 0
+    fi
   fi
 
   local wt_dir="${WORKTREE_ROOT}/${slug}"
@@ -2671,12 +2776,12 @@ cleanup_completed_task() {
   # decision. The monitor runs it as a tracked async job (HOK-3206) and
   # consumes its condition-keyed verdict; this call site is a thin executor.
   # Pane liveness is NOT an input: lifecycle decides release for terminal tasks.
-  if [[ -n "${WAVEMILL_TERMINAL_INBOX_CLEANUP:-}" ]]; then
+  if terminal_inbox_cleanup_active; then
     # Standalone `wavemill cleanup <issue> --execute` entry: the TS decider
     # already ran in the CLI and decided to execute, so bypass the async job.
     cleanup_decision_action="reap"
   elif declare -F cleanup_decision_launch_job >/dev/null 2>&1; then
-    cleanup_decision_action="$(cleanup_decision_launch_job "$decision_dir" "$issue" "primary" "$feature_dir" "$wt_dir")" || decision_rc=$?
+    cleanup_decision_action="$(cleanup_decision_launch_job "$decision_dir" "$issue" "$cleanup_decision_role" "$feature_dir" "$wt_dir")" || decision_rc=$?
     case "$decision_rc" in
       0) : ;;
       4)
@@ -2700,11 +2805,11 @@ cleanup_completed_task() {
       ;;
     retain)
       local retention_reason
-      retention_reason="$(cleanup_decision_marker_retention_reason "$decision_dir/$CLEANUP_DECISION_RESULT_MARKER" 2>/dev/null || true)"
+      retention_reason="$(jq -r '.detail.decision.refusalReason // empty' "$decision_dir/$CLEANUP_DECISION_RESULT_MARKER" 2>/dev/null || true)"
       [[ -n "$retention_reason" ]] || retention_reason="cleanup-decision-retain"
       set_task_lifecycle_disposition "$issue" "" "retained" "$retention_reason" "cleanup_completed_task" 2>/dev/null || true
       declare -F set_window_attention_state >/dev/null 2>&1 && set_window_attention_state "$win" "needs-user"
-      cleanup_hold_record "$decision_dir" "$issue" "$decision_head" "$retention_reason" "head,operator-event,deadline" \
+      cleanup_hold_record "$decision_dir" "$issue" "$decision_head" "$retention_reason" "head,operator-event,remote,deadline" \
         "$(jq -c '.detail' "$decision_dir/$CLEANUP_DECISION_RESULT_MARKER" 2>/dev/null)" \
         || log_warn "  $issue cleanup verdict 'retain' (${retention_reason}); keeping task state"
       return 0
@@ -2722,13 +2827,28 @@ cleanup_completed_task() {
 
   set_task_lifecycle_disposition "$issue" "" "reaping" "" "cleanup_completed_task" 2>/dev/null || true
 
+  # Preserve the task evidence while its live feature directory still exists.
+  # The archive-and-reap path below resets and cleans the worktree; archiving
+  # afterwards would treat the just-captured stage results as stale prior
+  # artifacts and remove them from the canonical archive.
+  if ! archive_stage_artifacts "$issue" "$slug"; then
+    if [[ -n "$cleanup_candidate_json" ]]; then
+      cleanup_episode_record_outcome "$issue" "transient" "operational" "archive-stage-artifacts-failed" "$cleanup_candidate_json" "" 2>/dev/null || true
+    fi
+    set_task_lifecycle_disposition "$issue" "" "verification-required" "archive-stage-artifacts-failed" "cleanup_completed_task" 2>/dev/null || true
+    log_warn "  $issue cleanup could not archive task evidence; keeping resources"
+    return 0
+  fi
+
   # HOK-3312: for archive-and-reap verdicts, snapshot the residue BEFORE any
   # destructive step. A failure retains the task; the destructive cleanup
   # and tombstone are skipped. The archive directory on disk still carries
   # the inspectable partial residue for operator inspection.
   if [[ "$cleanup_decision_action" == "archive-and-reap" ]]; then
     if declare -F cleanup_archive_residue_step >/dev/null 2>&1; then
-      if ! cleanup_archive_residue_step "$issue" "$wt_dir" "$task_branch" "$pr"; then
+      local pr_head_for_archive
+      pr_head_for_archive="$(jq -r '.detail.decision.pr.headRefOid // .detail.decision.pr.mergeCommitOid // empty' "$decision_dir/$CLEANUP_DECISION_RESULT_MARKER" 2>/dev/null || true)"
+      if ! cleanup_archive_residue_step "$issue" "$wt_dir" "$task_branch" "$pr" "" "$pr_head_for_archive"; then
         set_task_lifecycle_disposition "$issue" "" "verification-required" "archive-residue-failed" "cleanup_completed_task" 2>/dev/null || true
         declare -F set_window_attention_state >/dev/null 2>&1 && set_window_attention_state "$win" "needs-user"
         log_warn "  $issue cleanup archive-residue failed; keeping task state"
@@ -2746,17 +2866,6 @@ cleanup_completed_task() {
     if [[ -z "$pr" ]]; then
       export WAVEMILL_CLEANUP_ABANDON_ISSUE="$issue"
     fi
-  fi
-
-  if ! archive_stage_artifacts "$issue" "$slug"; then
-    if [[ -n "$cleanup_candidate_json" ]]; then
-      cleanup_episode_record_outcome "$issue" "transient" "operational" "archive-stage-artifacts-failed" "$cleanup_candidate_json" "" 2>/dev/null || true
-    fi
-    set_task_lifecycle_disposition "$issue" "" "verification-required" "archive-stage-artifacts-failed" "cleanup_completed_task" 2>/dev/null || true
-    log_warn "  $issue cleanup could not archive stage artifacts; keeping task state"
-    # This expected refusal has been recorded in the cleanup episode. Return
-    # handled success so the monitor does not raise its ERR trap each pass.
-    return 0
   fi
 
   # HOK-3312: pane release is unconditional for terminal tasks. The TS
@@ -6084,15 +6193,6 @@ expansion_recovery_mark_result() {
     --arg exitCode "$exit_code"
 }
 
-# Status of the last expansion recovery ("" when none ran): pending,
-# succeeded, failed or skipped.
-expansion_recovery_status() {
-  local state_file
-  state_file="$(expansion_recovery_state_file "$1")"
-  [[ -f "$state_file" ]] || { echo ""; return 0; }
-  jq -r '.status // ""' "$state_file" 2>/dev/null || echo ""
-}
-
 # Detail recorded by the last expansion recovery ("" when none).
 expansion_recovery_detail() {
   local state_file
@@ -8729,26 +8829,8 @@ blocked_completion_artifact_path() {
   printf '%s\n' "$feature_dir/.coding-blocked-completion.json"
 }
 
-coding_uncommitted_output_artifact_path() {
-  local feature_dir="$1"
-  printf '%s\n' "$feature_dir/.coding-uncommitted-output.json"
-}
-
-# Append-only log of resolved operator-handoff episodes (HOK-2894). Each line
-# preserves a .coding-uncommitted-output.json snapshot after the guard
-# clears, so eval-time manual-edit attribution can still see the interval
-# during which an operator committed the agent's uncommitted output.
-coding_uncommitted_output_resolved_log_path() {
-  local feature_dir="$1"
-  printf '%s\n' "$feature_dir/.coding-uncommitted-output.resolved.jsonl"
-}
-
 blocked_completion_default_summary() {
   printf 'coding done; verification blocked\n'
-}
-
-coding_uncommitted_output_default_summary() {
-  printf 'coding completed marker detected, but review cannot start until the coding output is committed\n'
 }
 
 sanitize_blocked_completion_text() {
@@ -8788,39 +8870,6 @@ read_blocked_completion() {
   fi
 
   printf '%s%s%s%s%s\n' "$summary_raw" "$separator" "$reason_raw" "$separator" "$mtime"
-}
-
-read_coding_uncommitted_output() {
-  local feature_dir="$1"
-  local artifact mtime summary reason action summary_raw reason_raw action_raw
-  local separator=$'\001'
-
-  artifact="$(coding_uncommitted_output_artifact_path "$feature_dir")"
-  [[ -f "$artifact" ]] || return 0
-
-  mtime="$(portable_file_mtime_epoch "$artifact" 2>/dev/null || echo "")"
-  summary="$(coding_uncommitted_output_default_summary)"
-  summary="$(sanitize_blocked_completion_text "$summary")"
-  reason=""
-  action="Commit the coding output, then retry review."
-
-  if [[ ! -s "$artifact" ]] || ! command -v jq >/dev/null 2>&1 || ! jq empty "$artifact" >/dev/null 2>&1; then
-    printf '%s%s%s%s%s%s%s\n' "$summary" "$separator" "$reason" "$separator" "$action" "$separator" "$mtime"
-    return 0
-  fi
-
-  summary_raw="$(jq -r '.summary // empty' "$artifact" 2>/dev/null || true)"
-  reason_raw="$(jq -r '.reason // empty' "$artifact" 2>/dev/null || true)"
-  action_raw="$(jq -r '.action // empty' "$artifact" 2>/dev/null || true)"
-  summary_raw="$(sanitize_blocked_completion_text "$summary_raw")"
-  reason_raw="$(sanitize_blocked_completion_text "$reason_raw")"
-  action_raw="$(sanitize_blocked_completion_text "$action_raw")"
-
-  [[ -n "$summary_raw" ]] && summary="$summary_raw"
-  [[ -n "$reason_raw" ]] && reason="$reason_raw"
-  [[ -n "$action_raw" ]] && action="$action_raw"
-
-  printf '%s%s%s%s%s%s%s\n' "$summary" "$separator" "$reason" "$separator" "$action" "$separator" "$mtime"
 }
 
 project_context_suggestion_set() {

@@ -48,7 +48,7 @@ export const HOOK_TTL_GUARD: GuardSpec = {
     },
     {
       name: 'raw-hook-timestamp-read',
-      description: 'jq read of `.timestamp` from a hook file — use wavemill_hook_read (add --agent-only for the agent record)',
+      description: 'jq read of `.timestamp` from a hook file — use wavemill_hook_read (the agent record is read via task_progress_json `.agentRecord`)',
       lang: 'sh',
       re: /['"]\.(?:agentRecord\.)?timestamp\b[^'"]*['"]\s+"?\$\{?hook/,
     },

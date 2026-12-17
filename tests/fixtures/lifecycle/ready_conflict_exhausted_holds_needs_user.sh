@@ -34,7 +34,7 @@ assert_ready_conflict_exhausted_holds_needs_user() {
   local output="$1"
   local scenario_dir ready_dir
   scenario_dir="$(printf '%s\n' "$output" | awk -F= '$1=="scenario_dir"{print $2}')"
-  ready_dir="$scenario_dir/worktrees/ready_conflict_exhausted_holds_needs_user/features/ready_conflict_exhausted_holds_needs_user/ready"
+  ready_dir="$scenario_dir/worktrees/ready_conflict_exhausted_holds_needs_user/features/ready_conflict_exhausted_holds_needs_user"
 
   check_contains "exhausted conflict budget does not relaunch ready" "$output" "ready_launches=0"
   check_contains "exhausted conflict budget holds at needs-user" "$output" "attention=needs-user"

@@ -1357,8 +1357,8 @@ test('resolver never double-stamps an arm the monitor already aborted (HOK-3128)
   const { repoDir, cleanup } = setupRepoDir();
   try {
     writeWorkflowState(repoDir, stalledPairTasks({
-      challengeAborted: 'terminal_stage_failure:coding-dirty-handoff',
-      challengeAbortedDetail: 'dirty-handoff relaunch exhausted',
+      challengeAborted: 'terminal_stage_failure:completion-protocol',
+      challengeAbortedDetail: 'stage-exit-leftover relaunch exhausted',
       challengeAbortedStage: 'coding',
     }));
     let probed = false;
@@ -1372,23 +1372,23 @@ test('resolver never double-stamps an arm the monitor already aborted (HOK-3128)
     assert.equal(result.status, 'resolved');
     assert.equal(result.reason, 'sibling-challenge-aborted');
     assert.equal(probed, false);
-    assert.equal(result.record.armFailures?.[0].failureKind, 'coding-dirty-handoff');
+    assert.equal(result.record.armFailures?.[0].failureKind, 'completion-protocol');
     assert.equal(result.record.armFailures?.[0].faultClass, 'model-fault');
-    assert.equal(readTasks(repoDir)['HOK-3121_c'].challengeAborted, 'terminal_stage_failure:coding-dirty-handoff');
+    assert.equal(readTasks(repoDir)['HOK-3121_c'].challengeAborted, 'terminal_stage_failure:completion-protocol');
   } finally {
     cleanup();
   }
 });
 
-// Acceptance (HOK-3128): after the monitor terminalizes a dirty-handoff
+// Acceptance (HOK-3602): after the monitor terminalizes a stage-exit-leftover
 // challenger, the pair resolves as a forfeit and the green primary becomes
 // merge-eligible.
-test('dirty-handoff abort resolves the pair and releases the primary PR (HOK-3128)', async () => {
+test('stage-exit-leftover abort resolves the pair and releases the primary PR (HOK-3602)', async () => {
   const { repoDir, cleanup } = setupRepoDir({ challenge: { autoMergeWinner: true } });
   try {
     writeWorkflowState(repoDir, stalledPairTasks({
-      challengeAborted: 'terminal_stage_failure:coding-dirty-handoff',
-      challengeAbortedDetail: 'Coding handoff left 3 uncommitted path(s) after the agent exited',
+      challengeAborted: 'terminal_stage_failure:completion-protocol',
+      challengeAbortedDetail: 'stage-exit-leftover exhausted after 1 attempt(s): uncommitted output',
       challengeAbortedStage: 'coding',
     }));
     const items = [makeWorkItem(1537, 'task/pollution', 'HOK-3121')];

@@ -75,6 +75,36 @@ task_worktree_resolve() {
   [[ "$status" == "registered" ]]
 }
 
+# Resolve the explicit issue to its registered task feature directory. The
+# issue is an identifier; ambient feature paths never choose a write target.
+task_feature_dir_resolve() {
+  local issue="${1:-}" state_file="${2:-${STATE_FILE:-}}" repo_dir="${3:-${REPO_DIR:-}}"
+  local worktree slug kind candidate status
+  worktree="$(jq -r --arg i "$issue" '.tasks[$i].worktree // empty' "$state_file" 2>/dev/null || true)"
+  slug="$(jq -r --arg i "$issue" '.tasks[$i].slug // empty' "$state_file" 2>/dev/null || true)"
+  if [[ -z "$issue" || -z "$worktree" || -z "$slug" ]]; then
+    printf 'none\t\n'
+    return 1
+  fi
+  for kind in features bugs; do
+    candidate="${worktree%/}/$kind/$slug"
+    if [[ -d "$candidate" ]]; then
+      status="$(task_worktree_path_status "$worktree" "$repo_dir")"
+      printf '%s\t%s\n' "$status" "$candidate"
+      [[ "$status" == registered ]] && return 0
+      return 1
+    fi
+  done
+  printf 'missing\t%s/features/%s\n' "$worktree" "$slug"
+  return 1
+}
+
+task_feature_slug_resolve() {
+  local issue="${1:-}" state_file="${2:-${STATE_FILE:-}}"
+  [[ -n "$issue" && -r "$state_file" ]] || return 1
+  jq -er --arg i "$issue" '.tasks[$i].slug | select(type == "string" and length > 0)' "$state_file" 2>/dev/null
+}
+
 task_dir_ensure() {
   local dir="${1:-}" root rel first
   [[ -n "$dir" ]] || return 1

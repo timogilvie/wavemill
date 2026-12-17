@@ -54,6 +54,8 @@ Each fixture is a `schemaVersion: "incident-fixture/1"` object. Fields:
 
 - `chain` — the canonical `rootCauseClass`.
 - `incidents` — original SHA-256 fingerprints (provenance only).
+- `provenance` — for new fixtures, state whether it is a prior-incident repro,
+  a hand-authored case, or a replay of production, and cite the source evidence.
 - `source` — recorded lifecycle, category, timestamps, A5 state snapshot path.
 - `initialState.task` — a sanitised task row for the sandbox.
 - `initialState.jobs` — job-backed detectors (eval, cross-pr-guard,

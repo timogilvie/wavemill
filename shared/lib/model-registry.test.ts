@@ -478,13 +478,13 @@ describe('model-registry', () => {
     assert.equal(resolveModelSuccessor('gpt-5.5', DEFAULT_MODEL_REGISTRY, { stage: 'coding' }), 'gpt-5.6-terra');
   });
 
-  it('registers gpt-6.1-terra as a Codex model descended from gpt-5.6-terra without retiring gpt-5.6-terra yet', () => {
+  it('registers gpt-6.1-terra as a Codex model descended from gpt-5.6-terra with dated launch exclusion', () => {
     const terra61 = DEFAULT_MODEL_REGISTRY.models['gpt-6.1-terra'];
     assert.equal(terra61.agent, 'codex');
     assert.equal(terra61.codexChatgptCapability?.supported, true);
     assert.deepEqual(terra61.identity?.lineage?.predecessors, ['gpt-5.6-terra']);
-    // gpt-5.6-terra is still launchable until OpenAI retires it, so a route
-    // that names it must not be rewritten to its successor yet.
+    // Lineage never rewrites a selected route; the dated exclusion is enforced
+    // by the canonical launchability resolver.
     assert.equal(resolveModelSuccessor('gpt-5.6-terra', DEFAULT_MODEL_REGISTRY, { stage: 'coding' }), null);
   });
 
@@ -862,6 +862,14 @@ describe('model-registry', () => {
     assert.deepEqual(getLadder(merged, 'routing'), getLadder(DEFAULT_MODEL_REGISTRY, 'routing'));
     assert.deepEqual(Object.keys(merged.models).sort(), Object.keys(DEFAULT_MODEL_REGISTRY.models).sort());
     assert.notEqual(merged.models['claude-opus-4-7'], DEFAULT_MODEL_REGISTRY.models['claude-opus-4-7']);
+    assert.equal(
+      merged.models['gpt-5.6-terra'].excludeFromLaunchesOn,
+      DEFAULT_MODEL_REGISTRY.models['gpt-5.6-terra'].excludeFromLaunchesOn,
+    );
+    assert.equal(
+      merged.models['gpt-5.6-terra'].retiresOn,
+      DEFAULT_MODEL_REGISTRY.models['gpt-5.6-terra'].retiresOn,
+    );
   });
 
   it('mergeModelRegistry can add a new model ID', () => {

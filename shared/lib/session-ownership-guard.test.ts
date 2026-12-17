@@ -60,6 +60,17 @@ describe('session-ownership guard — forbidden shapes (HOK-3328)', () => {
     );
   });
 
+  // protects: commit attribution drawing windows from unresolved Codex pending refs (HOK-3635)
+  it('flags a raw ownership read in intervention-detector.ts only', () => {
+    const raw = 'const read = locateOwnershipRows({ repoDir, issueId, slug, worktreePath });\n';
+    assert.deepEqual(patternsOf('shared/lib/intervention-detector.ts', raw), ['raw-attribution-ownership-read']);
+    assert.deepEqual(patternsOf('shared/lib/reliability-metrics.ts', raw), []);
+    assert.deepEqual(
+      patternsOf('shared/lib/intervention-detector.ts', 'const read = locateOwnershipRowsResolved(input, roots);\n'),
+      [],
+    );
+  });
+
   // protects: the guard firing on unrelated code and being suppressed wholesale
   it('does not flag ordinary windows, SDK boundaries, or stageRole reads', () => {
     for (const line of [

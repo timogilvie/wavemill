@@ -380,6 +380,7 @@ function answerAgentItem(input: AttentionTaskInput, nowMs: number, planItem: Att
   const prompt: BlockingPrompt | null = progress.blockingPrompt ?? null;
   const agentWaiting = progress.agentState != null && AGENT_WAITING_STATES.has(progress.agentState);
   if (!prompt && !agentWaiting) return null;
+  // HOK-3642: agentRecord is already filtered by sessionRef in task-progress.ts.
   const record = progress.agentRecord;
   const recordAtMs = typeof record?.timestamp === 'number' ? record.timestamp * 1000 : nowMs;
   const detail = prompt?.detail
