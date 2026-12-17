@@ -2065,7 +2065,14 @@ for t in "${TASKS[@]}"; do
   # Check if task involves database migration
   # Detection order: 1) label match  2) keyword in raw description
   # Note: expanded packet keyword scan moved to planning agent (post-expansion)
-  has_migration_label=$(echo "$issue_json" | jq -r '.labels.nodes[]? | select(.name | ascii_downcase | test("migration|database|schema|alembic")) | .name' 2>/dev/null | head -1)
+  # Accepts both BacklogRecord (flat string array) and old Linear API (.labels.nodes[].name)
+  has_migration_label=$(echo "$issue_json" | jq -r '
+    if (.labels | type) == "array" then
+      .labels[] | select(type == "string") | select(ascii_downcase | test("migration|database|schema|alembic"))
+    else
+      .labels.nodes[]? | select(.name | ascii_downcase | test("migration|database|schema|alembic")) | .name
+    end
+  ' 2>/dev/null | head -1) || true
   is_migration=false
 
   if [[ -n "$has_migration_label" ]]; then
