@@ -7,8 +7,16 @@ runs_file="$feature_dir/.journey-review-runs"
 runs=$(( $(cat "$runs_file" 2>/dev/null || echo 0) + 1 ))
 printf '%s\n' "$runs" > "$runs_file"
 if (( runs == 1 )); then
-  artifacts="$(jq -cn '{type:"review",exitCode:2,verdict:"error",iterations:1,blockerCount:0,warningCount:0,failureCategory:"review-tool-error",reviewToolError:"simulated review tool output loss",codeReviewFindings:[]}')"
-  run_tool stage-result-cli.ts update "$feature_dir" review --status completed --notes "simulated review tool error" --artifacts "$artifacts"
+  head_sha="$(git rev-parse HEAD)"
+  attempt_ref="$(jq -c '.attemptRef // {}' "$feature_dir/.review-result.json" 2>/dev/null || echo '{}')"
+  artifacts="$(jq -cn --arg head "$head_sha" --argjson attempt "$attempt_ref" \
+    '{type:"review",exitCode:2,verdict:"error",iterations:1,blockerCount:0,warningCount:0,
+      failureCategory:"review-tool-error",reviewToolError:"simulated review tool output loss",
+      reviewHeadSha:$head,codeReviewFindings:[],
+      reviewIterations:[{source:"tool",iteration:1,recordedAt:(now|todate),headSha:$head,
+        attemptRef:$attempt,verdict:"error",failureCategory:"review-tool-error",
+        reviewToolError:"simulated review tool output loss",findings:[]}]}')"
+  run_tool stage-result-cli.ts update "$feature_dir" review --notes "simulated review tool error" --artifacts "$artifacts"
   exit 0
 fi
 jq -e '.prNumber == null' "$feature_dir/.review-rerun-request.json" >/dev/null || {
