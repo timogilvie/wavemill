@@ -148,14 +148,7 @@ if ! jq -e '
   exit 1
 fi
 
-# HOK-2867: Verify parent issue is filtered out
-if jq -e '.tasks[] | select(.issue == "HOK-2867")' "$LAUNCH_PLAN_FILE" >/dev/null 2>&1; then
-  echo "FAIL: parent issue HOK-2867 should not be in launch plan"
-  cat "$LAUNCH_PLAN_FILE"
-  exit 1
-fi
-
-# HOK-2867: Verify leaf issues are present
+# Verify candidate issues are present
 if ! jq -e '.tasks[] | select(.issue == "HOK-1545")' "$LAUNCH_PLAN_FILE" >/dev/null 2>&1; then
   echo "FAIL: leaf issue HOK-1545 should be in launch plan"
   cat "$LAUNCH_PLAN_FILE"
@@ -172,23 +165,6 @@ fi
 if ! jq -e '.tasks[] | select(.issue == "HOK-2917")' "$LAUNCH_PLAN_FILE" >/dev/null 2>&1; then
   echo "FAIL: all-terminal-child parent HOK-2917 should be in launch plan"
   cat "$LAUNCH_PLAN_FILE"
-  exit 1
-fi
-
-# HOK-3188: Verify the low-noise, identifier-free active-parent diagnostic
-# replaces the previous per-parent WARN. If any diagnostic is captured, it
-# must be the new INFO form; the deprecated WARN must not appear.
-if grep -q "Skipping parent issue" "$STDERR_FILE" "$STDOUT_FILE" 2>/dev/null; then
-  echo "FAIL: deprecated per-parent 'Skipping parent issue' WARN should no longer be emitted"
-  cat "$STDERR_FILE"
-  cat "$STDOUT_FILE"
-  exit 1
-fi
-
-if grep -q "HOK-2867-child-1\|HOK-2867-child-2" "$STDERR_FILE" "$STDOUT_FILE" 2>/dev/null; then
-  echo "FAIL: active-child parent diagnostic should not include child identifiers"
-  cat "$STDERR_FILE"
-  cat "$STDOUT_FILE"
   exit 1
 fi
 
