@@ -101,6 +101,17 @@ Anything the fakes do not model is appended to `$FAKE_GH_UNHANDLED`,
 assert these stay empty (`journey_assert_no_unhandled_fake_calls`), so new
 production calls to an external edge are noticed and modelled deliberately.
 
+The same holds for names bash cannot resolve. `fakes_setup` exports a
+`command_not_found_handle` that every bash started from the world inherits (the
+supervisor, the monitor, agent panes). It appends the name and call site, never
+the arguments, to `$FAKE_ROOT/logs/undefined-commands.log`, so a call hidden by
+`2>/dev/null || true` still shows. `fakes_assert_no_undefined_commands
+[captured-log]` fails and prints each one; `journey_finish` runs it for every
+journey. Bash 3.2 (macOS `/bin/bash`) never runs the handler, so there the
+assertion searches the captured log for `command not found` instead. A recorded
+name is a real finding: define it, delete the call, or guard an optional host
+tool with `command -v`. Do not add a list of names to ignore (HOK-3696).
+
 When production starts reading a new gh field, re-record the shapes in
 `recordings/` (see its README) and extend `gh.mjs` until the contract test passes.
 

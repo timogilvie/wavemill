@@ -84,6 +84,9 @@ fakes_setup() {
   export FAKE_AGENT_UNHANDLED="$root/logs/agent-unhandled.jsonl"
   export FAKE_AGENT_TOOLS_DIR="$FAKES_INSTALL_DIR/tools"
   export FAKE_TMUX_LOG="$root/logs/tmux.log"
+  # Every bash started from this world reports names it cannot resolve.
+  : > "$root/logs/undefined-commands.log"
+  export -f command_not_found_handle
   : > "$FAKE_GH_LOG"; : > "$FAKE_GH_UNHANDLED"; : > "$FAKE_LINEAR_LOG"; : > "$FAKE_LINEAR_UNHANDLED"; : > "$FAKE_AGENT_UNHANDLED"
 
   # tmux sockets must stay under the ~104-byte sun_path limit, so the socket
@@ -155,6 +158,33 @@ EOF
   # `report-reliability.ts --since 14d` process that outlives the test.
   export WAVEMILL_SKIP_RELIABILITY_METRIC=1
   unset TMUX TMUX_PANE GH_TOKEN GITHUB_TOKEN 2>/dev/null || true
+}
+
+# Bash calls this (4.0+) for a name that is no function, builtin or command, in
+# a child process, so it records to the world's log rather than a variable. It
+# sees calls whose status and stderr the caller discards. Only the name and
+# call site are recorded: arguments can carry credentials.
+command_not_found_handle() {
+  if [[ -d "${FAKE_ROOT:-}/logs" ]]; then
+    printf '%s\t%s:%s\n' "$1" "${BASH_SOURCE[1]:-shell}" "${BASH_LINENO[0]:-0}" \
+      >> "$FAKE_ROOT/logs/undefined-commands.log"
+  fi
+  printf '%s: command not found\n' "$1" >&2
+  return 127
+}
+
+# Fail, naming each one, if anything in this world called an undefined name.
+# Args: optional captured stderr log, searched for bash's own message when this
+# bash is too old (macOS /bin/bash 3.2) to run the handler.
+fakes_assert_no_undefined_commands() {
+  local captured="${1:-}" found
+  found="$(sort -u "${FAKE_ROOT:?fakes_assert_no_undefined_commands: call fakes_setup first}/logs/undefined-commands.log")" || return 1
+  if (( BASH_VERSINFO[0] < 4 )) && [[ -n "$captured" ]]; then
+    found+="$(grep -F 'command not found' "$captured" | sort -u || true)"
+  fi
+  [[ -n "$found" ]] || return 0
+  printf 'undefined command called (name, call site):\n%s\n' "$found" >&2
+  return 1
 }
 
 fakes_require_tmux() {
