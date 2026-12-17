@@ -6,6 +6,15 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { measureBranchBaseDistance, runPromotion, updateBranchWithBase } from './promotion-controller.ts';
 
+/** The dirty-status read updateBranchWithBase issues through its shell runner. */
+function statusRead(repoDir: string): string {
+  return `git '-C' '${repoDir}' 'status' '--porcelain' '-z' '--untracked-files=all'`;
+}
+
+function isStatusRead(cmd: string): boolean {
+  return /^git '-C' '[^']*' 'status' '--porcelain' '-z' /.test(cmd);
+}
+
 function makeRepo(config: Record<string, unknown> = {}): { repoDir: string; cleanup: () => void } {
   const repoDir = mkdtempSync(join(tmpdir(), 'wavemill-promote-'));
   writeFileSync(
@@ -105,7 +114,7 @@ function shellHarness(overrides: {
         if (overrides.fetchError) throw new Error(overrides.fetchError);
         return '';
       }
-      if (cmd === 'git status --porcelain --untracked-files=no') return `${overrides.statusPorcelain ?? ''}`;
+      if (isStatusRead(cmd)) return `${overrides.statusPorcelain ?? ''}`;
       if (cmd === "git switch 'auto/integration'") return '';
       if (cmd === 'git symbolic-ref --quiet --short HEAD') {
         if (overrides.currentBranch === null) throw new Error('detached HEAD');
@@ -363,7 +372,7 @@ describe('runPromotion', () => {
       assert.deepEqual(
         shell.calls.slice(0, 7),
         [
-          'git status --porcelain --untracked-files=no',
+          statusRead(repo.repoDir),
           "git fetch --quiet origin 'main' 'auto/integration'",
           "git switch 'auto/integration'",
           "git rev-parse --verify --quiet 'origin/auto/integration^{commit}'",
@@ -606,13 +615,13 @@ describe('runPromotion', () => {
 
   it('refuses to update when the worktree is dirty', () => {
     const repo = makeRepo();
-    const shell = shellHarness({ statusPorcelain: ' M shared/lib/ready-watchdog.ts' });
+    const shell = shellHarness({ statusPorcelain: ' M shared/lib/ready-watchdog.ts\0' });
 
     try {
       const result = updateBranchWithBase('auto/integration', 'main', repo.repoDir, shell.shellRunner);
       assert.equal(result.status, 'dirty-worktree');
       assert.equal(shell.calls.length, 1);
-      assert.equal(shell.calls[0], 'git status --porcelain --untracked-files=no');
+      assert.equal(shell.calls[0], statusRead(repo.repoDir));
     } finally {
       repo.cleanup();
     }
@@ -620,12 +629,12 @@ describe('runPromotion', () => {
 
   it('proceeds when only untracked files are present (wavemill state must not block auto-update)', () => {
     const repo = makeRepo();
-    const shell = shellHarness({ statusPorcelain: '' });
+    const shell = shellHarness({ statusPorcelain: '?? .wavemill/scratch.json\0?? notes.txt\0' });
 
     try {
       const result = updateBranchWithBase('auto/integration', 'main', repo.repoDir, shell.shellRunner);
       assert.equal(result.status, 'success');
-      assert.equal(shell.calls[0], 'git status --porcelain --untracked-files=no');
+      assert.equal(shell.calls[0], statusRead(repo.repoDir));
     } finally {
       repo.cleanup();
     }
@@ -649,7 +658,7 @@ describe('runPromotion', () => {
     const calls: string[] = [];
     const shellRunner = (cmd: string) => {
       calls.push(cmd);
-      if (cmd === 'git status --porcelain --untracked-files=no') return '';
+      if (isStatusRead(cmd)) return '';
       return '';
     };
 

@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "hok3655_planner_packet_reexpansion",
+  "incidents": ["HOK-3605"],
+  "source": {
+    "category": "product_defect",
+    "rootCauseClass": "inspection_required",
+    "severity": "high",
+    "confidence": "high",
+    "recordedLifecycle": "resolved",
+    "recordedResolution": "HOK-3655 removes planner-side packet production",
+    "occurrenceCount": 1,
+    "firstObservedAt": "2026-12-11T13:13:18Z",
+    "lastObservedAt": "2026-12-11T15:06:00Z",
+    "stateSnapshot": null,
+    "convertedBy": "HOK-3655 sanitized incident replay",
+    "observationsTruncated": false
+  },
+  "initialState": {
+    "task": { "issue": "HOK-3605", "slug": "planner-packet-reexpansion", "phase": "planning", "status": "working" },
+    "jobs": []
+  },
+  "incident": {
+    "category": "product_defect",
+    "rootCauseClass": "inspection_required",
+    "severity": "high",
+    "confidence": "high",
+    "summary": "The controller bound a task packet before approval while the planner prompt still instructed the agent to run expand-issue.ts, replacing the bound bytes after the approval request.",
+    "operatorAction": "The operator approved a second plan after the first approval was discarded.",
+    "metadata": {
+      "plannerSession": "sanitized",
+      "expansionSession": "sanitized",
+      "legacyPlannerInstruction": "{{TOOLS_DIR}}/expand-issue.ts",
+      "timeline": [
+        { "at": "2026-12-11T13:13:21Z", "event": "controller materialized task-packet.md and bound it before approval" },
+        { "at": "2026-12-11T13:13:18Z", "event": "planner followed its prompt and invoked packet expansion" },
+        { "at": "2026-12-11T14:16:00Z", "event": "planner expansion rewrote the task packet after binding" },
+        { "at": "2026-12-11T15:06:00Z", "event": "plan_packet_check found a hash mismatch and discarded the approval" }
+      ],
+      "expectedApprovals": 1,
+      "expectedReplans": 0
+    }
+  },
+  "observations": [],
+  "trailingAbsentCycles": 0,
+  "convergence": { "mustMerge": true, "maxTickCount": 1, "tickIntervalSeconds": 1 },
+  "journey": null,
+  "journeyNullReason": "Replayed by tests/journeys/inputs-ready-before-approval.journey.sh, which runs the planning-to-coding golden journey with a prompt-sensitive legacy expansion actor.",
+  "expected": {
+    "rootCauseClass": "inspection_required",
+    "category": "product_defect",
+    "occurrenceCount": 1,
+    "lifecycleWhilePresent": "resolved",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "HOK-3655",
+    "recurrences": 0
+  }
+}

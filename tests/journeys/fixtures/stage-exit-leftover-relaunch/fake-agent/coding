@@ -1,0 +1,42 @@
+# shellcheck shell=bash
+# Fake coder for the stage-exit-leftover-relaunch journey (HOK-3633).
+#
+# First run: commits journey-output.txt, writes .coding-complete, then
+#   appends a tracked modification (the leftover) WITHOUT committing it, and
+#   leaves a sentinel so the second run knows it is the relaunched attempt.
+#
+# Second run (triggered by _coding_leftover_relaunch): the leftover is still
+#   present in the working tree.  The agent stages and commits it, then writes
+#   a fresh .coding-complete.  The settle step sees an empty tree and rc=0.
+#   Review launches on a clean tree.
+#
+# The journey asserts coding_launches == 2 (first + relaunch).
+SENTINEL="$FEATURE_DIR/.leftover-relaunch-sentinel"
+
+if [[ ! -f "$SENTINEL" ]]; then
+  # ── First run ──────────────────────────────────────────────────────────────
+  printf 'implemented %s\n' "$WAVEMILL_ISSUE" >> journey-output.txt
+  git add journey-output.txt
+  git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q \
+    -m "$WAVEMILL_ISSUE: implement"
+  jq -n --arg commit "$(git rev-parse HEAD)" \
+    '{stage:"coding",confidence:"high",commit:$commit}' > "$FEATURE_DIR/.coding-complete"
+  # Leave a tracked modification as the leftover.
+  printf 'leftover %s: not yet committed\n' "$WAVEMILL_ISSUE" >> journey-output.txt
+  printf '%s phase=coding issue=%s run=1 fault=dirty-tree-after-complete\n' \
+    "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+  # Sentinel so run 2 knows to commit the leftover.
+  touch "$SENTINEL"
+else
+  # ── Second run (leftover-relaunch) ─────────────────────────────────────────
+  git add journey-output.txt
+  git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q \
+    -m "$WAVEMILL_ISSUE: commit leftover"
+  jq -n --arg commit "$(git rev-parse HEAD)" \
+    '{stage:"coding",confidence:"high",commit:$commit}' > "$FEATURE_DIR/.coding-complete"
+  printf '%s phase=coding issue=%s run=2 leftover-committed=true\n' \
+    "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+fi
+
+# Fire the Stop hook so the monitor detects exit.
+printf '{"hook_event_name":"Stop"}' | bash "$FAKE_AGENT_TOOLS_DIR/../shared/hooks/claude-status-hook.sh" || true

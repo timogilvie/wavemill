@@ -80,11 +80,6 @@ import {
   getNativePatchCodingConfig,
   loadWavemillConfig,
 } from '../config.ts';
-import {
-  readCodingRecoveryGuard,
-  RECOVERY_MODE_ALLOWED_TOOLS,
-  type CodingRecoveryGuard,
-} from './coding-recovery-guard.ts';
 import { validateCodingArtifacts, type CodingArtifacts } from './coding-artifacts.ts';
 import {
   buildCompletionArtifactRetryGuidance,
@@ -384,7 +379,6 @@ export function renderCodingSystemPrompt(input: {
   planPath: string;
   slug: string;
   blockedCompletionPath: string;
-  recoveryMode?: { dirtyPaths: readonly string[] };
 }): string {
   const rendered = input.template
     .replace(/\{\{CODE_DEPTH\}\}/g, input.codeDepth)
@@ -413,21 +407,6 @@ export function renderCodingSystemPrompt(input: {
     '- Mill-core definition of done: a change to the plan → code → review → ready → tend merge → reap chain (the `journeys` path filter in `.github/workflows/ci.yml`, e.g. `shared/lib/wavemill-*.sh`, `shared/lib/tend-*.ts`, `shared/lib/ready-*.ts`, `tests/journeys/`, `tests/fakes/`) must pass the journey job (the required Golden Journeys CI check); run affected journeys with `bash tests/journeys/run-journeys.sh <name>`. A fix for an incident on that chain, or for a class a journey already covers, must add or extend a journey in `tests/journeys/` using the shared fakes (`tests/fakes/lib.sh`).',
     '- Incident fixes (HOK-3231): a PR that fixes an incident recorded in `.wavemill/incidents/` must add that incident\'s evidence as a replay fixture under `tests/fixtures/incident-replay/real/` (`npx tsx tools/incident-to-fixture.ts --input <fingerprint> --expect merged|escalated`); the fixture must fail on the base and pass with the fix.',
   ];
-
-  if (input.recoveryMode) {
-    sections.push(
-      '',
-      '### Recovery Mode Tool Restrictions',
-      'Your previous run left the tree dirty. For this turn, tools are restricted to:',
-      `- Allowed: ${RECOVERY_MODE_ALLOWED_TOOLS.join(', ')}.`,
-      input.recoveryMode.dirtyPaths.length > 0
-        ? `- Dirty paths: ${input.recoveryMode.dirtyPaths.join(', ')}.`
-        : '- Dirty paths: (see the recovery instruction above).',
-      '- For each dirty path, either commit it (git_add + git_commit) or discard it (discard_owned_path restores a tracked file to HEAD and deletes an untracked one). Both accept only paths this task created or changed.',
-      '- Never use shell git or rm recipes: run_tests, run_format, apply_patch, and any other mutation tool are refused with recovery_mode_denied. Do not make any other changes.',
-      '- When the tree is clean, write .coding-complete and stop.',
-    );
-  }
 
   return sections.join('\n');
 }
@@ -477,27 +456,6 @@ function buildUserPrompt(options: {
     options.taskPacket ? `Task Packet:\n${options.taskPacket.trim()}\n` : '',
     'State the success criterion and the specific test that would fail if the change were wrong, implement the plan, verify with `bash tests/run-related.sh`, commit intended changes, then write the appropriate coding completion artifact.',
   ].filter(Boolean).join('\n');
-}
-
-/**
- * HOK-3128: monitor-owned instruction written before a dirty-handoff relaunch
- * ("commit or discard these paths"). Kept out of the stale-artifact archive so
- * the relaunched run sees it; the monitor removes it once the tree is clean.
- */
-export const CODING_RECOVERY_INSTRUCTION_FILE = '.coding-recovery-instruction.md';
-
-/**
- * Prepend the dirty-handoff recovery instruction, when present, to the issue
- * context as a `## Recovery instruction` block — the same shape the shell
- * coding prompt uses, so every coding agent gets the same targeted ask.
- */
-export function withCodingRecoveryInstruction(featureDir: string, issueContext?: string): string | undefined {
-  const instruction = readOptional(join(featureDir, CODING_RECOVERY_INSTRUCTION_FILE))?.trim();
-  if (!instruction) {
-    return issueContext;
-  }
-  const block = `## Recovery instruction\n${instruction}\n`;
-  return issueContext?.trim() ? `${block}\n${issueContext}` : block;
 }
 
 /** Read a prompt-driven launch's instruction; a missing or empty file fails the launch. */
@@ -1151,13 +1109,6 @@ export async function launchNativeCoding(options: LaunchNativeCodingOptions): Pr
     };
     await recoverPatchJournal(options.wtDir, patchRecoveryLogger);
 
-    // HOK-3128 dirty-handoff recovery guard (HOK-3145): computed once at
-    // launch. The monitor removes the instruction only when the tree is
-    // clean, so no mid-session re-read is needed.
-    const recoveryGuard: CodingRecoveryGuard | null = readCodingRecoveryGuard(featureDir, options.wtDir);
-    if (recoveryGuard) {
-      writeTextStatus(options.session, options.issue, 'dirty-handoff recovery: tools restricted');
-    }
     const registry = createToolRegistry(descriptors);
     const registryMetadata = options.registryMetadataOverride ?? registry.list();
 
@@ -1363,7 +1314,6 @@ export async function launchNativeCoding(options: LaunchNativeCodingOptions): Pr
         planPath,
         slug: options.slug,
         blockedCompletionPath: relative(options.wtDir, getBlockedCompletionPath(featureDir)),
-        ...(recoveryGuard ? { recoveryMode: { dirtyPaths: recoveryGuard.dirtyPaths } } : {}),
       }),
       messages: [{
         role: 'user',
@@ -1373,7 +1323,7 @@ export async function launchNativeCoding(options: LaunchNativeCodingOptions): Pr
           title: options.title,
           branch: options.branch,
           baseBranch: options.baseBranch,
-          issueContext: withCodingRecoveryInstruction(featureDir, options.issueContext),
+          issueContext: options.issueContext,
           planPath,
           taskPacketPath,
           planText: readOptional(planPath),
@@ -1456,13 +1406,6 @@ export async function launchNativeCoding(options: LaunchNativeCodingOptions): Pr
         }
         : {}),
       beforeToolCall: async (ctx) => {
-        if (recoveryGuard) {
-          const decision = recoveryGuard.evaluate({
-            name: ctx.toolCall.name,
-            args: (ctx.args as Record<string, unknown>) ?? {},
-          });
-          if ('reason' in decision) return { block: true, reason: decision.reason };
-        }
         // HOK-3514: command provenance — the after-call delta against this
         // snapshot is what makes command-created files owned by the task.
         if (COMMAND_PROVENANCE_TOOLS.has(ctx.toolCall.name)) tracker.snapshotCommand(ctx.toolCall.id);

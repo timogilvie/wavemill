@@ -1,0 +1,53 @@
+# shellcheck shell=bash
+# Fake coder for the stage-exit-settle journey (HOK-3602/HOK-3633).
+#
+# Both-dirty-exits scenario: both coding runs write .coding-complete and exit
+# with an uncommitted tracked file. The second run is the leftover-relaunch
+# triggered by HOK-3633; it deliberately does NOT commit anything, so the
+# retry bucket (keyed on exitHead = unchanged HEAD) is exhausted and the
+# settle step archives the leftover. Review then launches on a clean tree.
+#
+# A sentinel file distinguishes the two runs:
+#
+#   Run 1 (no sentinel):
+#     commit journey-output.txt → write .coding-complete → append leftover
+#     (leftover is an uncommitted tracked modification)
+#     settleStageExit: bucket empty → rc=2 (relaunch-agent); bucket incremented
+#
+#   Run 2 (sentinel present):
+#     does NOT commit anything → write .coding-complete at same HEAD →
+#     leftover from run 1 still in working tree (tree is still dirty)
+#     settleStageExit: bucket exhausted (same exitHead = same key) → archive
+#
+# Because run 2 never commits, exitHead stays the same as run 1's HEAD.
+# The bounded-retry key does not change, so gate returns 'deny' on the
+# second call and the settle step archives rather than relaunching again.
+# This prevents the infinite-relaunch loop the journey protects against.
+SENTINEL="$FEATURE_DIR/.settle-both-dirty-sentinel"
+
+if [[ ! -f "$SENTINEL" ]]; then
+  # ── First run ──────────────────────────────────────────────────────────────
+  printf 'implemented %s\n' "$WAVEMILL_ISSUE" >> journey-output.txt
+  git add journey-output.txt
+  git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q \
+    -m "$WAVEMILL_ISSUE: implement"
+  jq -n --arg commit "$(git rev-parse HEAD)" \
+    '{stage:"coding",confidence:"high",commit:$commit}' > "$FEATURE_DIR/.coding-complete"
+  # Leave a tracked modification as the leftover (not committed).
+  printf 'leftover %s: written after .coding-complete, never committed\n' "$WAVEMILL_ISSUE" >> journey-output.txt
+  printf '%s phase=coding issue=%s run=1 fault=dirty-tree-after-complete\n' \
+    "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+  touch "$SENTINEL"
+else
+  # ── Second run (leftover-relaunch) ─────────────────────────────────────────
+  # Intentionally does NOT stage or commit anything.  HEAD stays the same as
+  # run 1's commit, so the settle retry-bucket key is unchanged → budget
+  # exhausted → settle archives the leftover instead of relaunching again.
+  jq -n --arg commit "$(git rev-parse HEAD)" \
+    '{stage:"coding",confidence:"high",commit:$commit}' > "$FEATURE_DIR/.coding-complete"
+  printf '%s phase=coding issue=%s run=2 fault=dirty-tree-after-complete\n' \
+    "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+fi
+
+# Fire the Stop hook so the monitor detects exit.
+printf '{"hook_event_name":"Stop"}' | bash "$FAKE_AGENT_TOOLS_DIR/../shared/hooks/claude-status-hook.sh" || true

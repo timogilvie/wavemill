@@ -13,6 +13,8 @@ source "$script_dir/terminal-backend.sh"
 source "$script_dir/task-identity.sh"
 # shellcheck source=session-ownership.sh
 source "$script_dir/session-ownership.sh"
+# shellcheck source=task-worktree-resolver.sh
+source "$script_dir/task-worktree-resolver.sh"
 
 agent_tmux_target() {
   local session="$1" window="$2"
@@ -97,6 +99,61 @@ AGENT_RESOLVE_LAST_BATCH_JSON=""
 AGENT_RESOLVE_LAST_REASON=""
 AGENT_RESOLVE_LAST_CERTIFICATION=""
 AGENT_RESOLVE_LAST_CERTIFY=""
+
+# HOK-3654: build the diagnostic line emitted when the resolver exits non-zero
+# with empty stderr. The reason field is intentionally empty — a crashed
+# resolver cannot say why the model is unlaunchable. The certification is
+# resolver-failed so failure_policy_decide routes it to coding-launch-resolver
+# (transient retry) rather than coding-launch-refused (reroute / needs-user).
+# Signals above 128 are decoded from rc (rc = 128 + signum, signum 1-15).
+# Args: $1 = model, $2 = phase, $3 = exit code
+_agent_resolve_failed_diagnostic() {
+  local model="$1" phase="$2" rc="$3"
+  local signal="none"
+  if (( rc > 128 )); then
+    local signum=$(( rc - 128 ))
+    local -a sig_names=("" HUP INT QUIT ILL TRAP ABRT BUS FPE KILL USR1 SEGV USR2 PIPE ALRM TERM)
+    if (( signum >= 1 && signum < ${#sig_names[@]} )); then
+      signal="${sig_names[$signum]}"
+    else
+      signal="SIG$signum"
+    fi
+  fi
+  printf '[agent-resolution] model=%s phase=%s provider=unknown reason= certification=resolver-failed certify="unavailable" exit=%s signal=%s\n' \
+    "$model" "$phase" "$rc" "$signal"
+}
+
+# HOK-3654: parse the typed fields from a single agent-resolution diagnostic
+# line and populate AGENT_REFUSAL_LAST_{REASON,CERTIFICATION,CERTIFY,PROVIDER}.
+# This is the shared extraction site; callers (launch_remediation_agent) use
+# this instead of a private `reason=` regex so the guard has exactly one site.
+# Args: $1 = diagnostic line
+agent_parse_refusal_line() {
+  local line="${1:-}"
+  local certify_re='certify="([^"]*)"'
+  AGENT_REFUSAL_LAST_REASON=""
+  AGENT_REFUSAL_LAST_CERTIFICATION=""
+  AGENT_REFUSAL_LAST_CERTIFY=""
+  AGENT_REFUSAL_LAST_PROVIDER=""
+  # A native preflight line carries the typed refusal kind in `code=` and
+  # human prose in `reason=`; the resolver line carries the kind in `reason=`.
+  if [[ "$line" =~ (^|[[:space:]])code=([^[:space:]]+) ]]; then
+    AGENT_REFUSAL_LAST_REASON="${BASH_REMATCH[2]}"
+  elif [[ "$line" =~ (^|[[:space:]])reason=([^[:space:]]*) ]]; then
+    AGENT_REFUSAL_LAST_REASON="${BASH_REMATCH[2]}"
+  fi
+  if [[ "$line" =~ (^|[[:space:]])certification=([^[:space:]]+) ]]; then
+    AGENT_REFUSAL_LAST_CERTIFICATION="${BASH_REMATCH[2]}"
+  fi
+  if [[ "$line" =~ $certify_re ]]; then
+    AGENT_REFUSAL_LAST_CERTIFY="${BASH_REMATCH[1]}"
+  fi
+  [[ "$AGENT_REFUSAL_LAST_CERTIFY" == "unavailable" ]] && AGENT_REFUSAL_LAST_CERTIFY=""
+  if [[ "$line" =~ (^|[[:space:]])provider=([^[:space:]]+) ]]; then
+    AGENT_REFUSAL_LAST_PROVIDER="${BASH_REMATCH[2]}"
+  fi
+  return 0
+}
 
 # Populate the AGENT_RESOLVE_LAST_{REASON,CERTIFICATION,CERTIFY} fields.
 # Prefers the resolver's structured JSON; falls back to the stable key=value
@@ -185,7 +242,7 @@ agent_resolve_from_model() {
   rm -f "$stderr_file"
 
   if [[ "$rc" -ne 0 ]]; then
-    AGENT_RESOLVE_LAST_DIAGNOSTIC="${diagnostic:-[agent-resolution] model=$model phase=$phase provider=unknown reason=unknown-model certification=resolver-failed certify=\"unavailable\"}"
+    AGENT_RESOLVE_LAST_DIAGNOSTIC="${diagnostic:-$(_agent_resolve_failed_diagnostic "$model" "$phase" "$rc")}"
     [[ -n "$diagnostic" ]] || echo "$AGENT_RESOLVE_LAST_DIAGNOSTIC" >&2
     [[ -n "$diagnostic" ]] && echo "$diagnostic" >&2
     _agent_resolve_capture_refusal "$json_output" "$AGENT_RESOLVE_LAST_DIAGNOSTIC"
@@ -194,7 +251,7 @@ agent_resolve_from_model() {
 
   if [[ -z "$json_output" ]] || ! agent="$(printf '%s' "$json_output" | jq -er '.agent')" 2>/dev/null; then
     diagnostic="$(printf '%s' "$json_output" | jq -r '.diagnostic // empty' 2>/dev/null || true)"
-    AGENT_RESOLVE_LAST_DIAGNOSTIC="${diagnostic:-[agent-resolution] model=$model phase=$phase provider=unknown reason=unknown-model certification=malformed-json certify=\"unavailable\"}"
+    AGENT_RESOLVE_LAST_DIAGNOSTIC="${diagnostic:-[agent-resolution] model=$model phase=$phase provider=unknown reason= certification=malformed-json certify=\"unavailable\"}"
     echo "$AGENT_RESOLVE_LAST_DIAGNOSTIC" >&2
     _agent_resolve_capture_refusal "" "$AGENT_RESOLVE_LAST_DIAGNOSTIC"
     return 1
@@ -252,14 +309,14 @@ agent_resolve_models_for_roles() {
   rm -f "$stderr_file"
 
   if [[ -z "$json_output" ]] || ! printf '%s' "$json_output" | jq -e '.results | type == "object"' >/dev/null 2>&1; then
-    AGENT_RESOLVE_LAST_DIAGNOSTIC="${diagnostic:-[agent-resolution] model=batch phase=mixed provider=unknown reason=unknown-model certification=malformed-json certify=\"unavailable\"}"
+    AGENT_RESOLVE_LAST_DIAGNOSTIC="${diagnostic:-[agent-resolution] model=batch phase=mixed provider=unknown reason= certification=malformed-json certify=\"unavailable\"}"
     echo "$AGENT_RESOLVE_LAST_DIAGNOSTIC" >&2
     return 1
   fi
 
   AGENT_RESOLVE_LAST_BATCH_JSON="$json_output"
   if [[ "$rc" -ne 0 ]]; then
-    AGENT_RESOLVE_LAST_DIAGNOSTIC="${diagnostic:-[agent-resolution] model=batch phase=mixed provider=unknown reason=unknown-model certification=resolver-failed certify=\"unavailable\"}"
+    AGENT_RESOLVE_LAST_DIAGNOSTIC="${diagnostic:-$(_agent_resolve_failed_diagnostic "batch" "mixed" "$rc")}"
     [[ -n "$diagnostic" ]] || echo "$AGENT_RESOLVE_LAST_DIAGNOSTIC" >&2
     [[ -n "$diagnostic" ]] && echo "$diagnostic" >&2
     return 1
@@ -522,7 +579,7 @@ agent_model_looks_like_depth_tag() {
 agent_default_model_for_cmd() {
   local agent_cmd="$1"
   case "$agent_cmd" in
-    codex) echo "gpt-5.6-terra" ;;
+    codex) echo "" ;;
     claude) echo "claude-sonnet-5" ;;
     claude-deepseek) echo "deepseek-v4-flash" ;;
     claude-openrouter) echo "" ;;
@@ -611,8 +668,6 @@ export WAVEMILL_PHASE='$phase'
 export WAVEMILL_RESOLVED_MODEL='$model'
 export WAVEMILL_MILLED_REPO_DIR='$repo_dir'
 export WAVEMILL_WT_DIR='$worktree_dir'
-export WAVEMILL_FEATURE_SLUG='$feature_slug'
-export WAVEMILL_SLUG='$feature_slug'
 export WAVEMILL_SESSION_KIND='${WAVEMILL_SESSION_KIND:-}'
 ${phase_exports}
 export WAVEMILL_BRANCH='${WAVEMILL_BRANCH:-}'
@@ -1213,7 +1268,7 @@ agent_supersede_terminal_hook() {
   # shellcheck source=/dev/null
   source "$hooks_dir/wavemill-hook-protocol.sh" 2>/dev/null || return 0
   declare -F wavemill_hook_supersede >/dev/null 2>&1 || return 0
-  WAVEMILL_SESSION="$session" WAVEMILL_ISSUE="$issue" WAVEMILL_FEATURE_DIR="$feature_dir" \
+  WAVEMILL_SESSION="$session" WAVEMILL_ISSUE="$issue" \
     wavemill_hook_supersede "$session" "$issue" "replacement_process_started" || true
 }
 
@@ -1477,6 +1532,8 @@ build_interactive_prompt() {
   local feature_dir="$wt_dir/features/$slug"
   local selected_task_path="$feature_dir/selected-task.json"
   local plan_path="$feature_dir/plan.md"
+  local scope_finding_category
+  scope_finding_category="$(npx tsx "$tools_dir/check-scope-finding-category.ts" --category)" || return 1
 
   cat <<_WVML_PROMPT_
 You are working on: $title ($issue)
@@ -1552,7 +1609,7 @@ This is a REQUIRED step — do not skip it or substitute your own review.
    - Make targeted fixes only — do not refactor unrelated code
    - Run the review scope guard immediately before committing:
      npx tsx $tools_dir/check-review-scope.ts --repo-dir .
-   - If the guard exits 1, do not commit a refused path. Restore each refused staged or working-tree path (\`git restore --staged --worktree -- <path>\`, or delete it when it is a new untracked file; the guard prints the exact commands) and re-run the guard; once it passes, commit the remaining in-scope fixes. Record every refused path as a finding in the review result, \`{"category":"scope-violation","offendingPath":"<path>","message":"<why the change needs it>"}\`, with verdict \`not_ready\`, and finish the review normally — the mill returns the task to coding with those paths. A refused path that is already in committed history cannot be restored in place: record the same finding and finish with verdict \`not_ready\`. No review commit may be created while the guard refuses it, and never end the review without writing its result.
+   - If the guard exits 1, do not commit a refused path. Restore each refused staged or working-tree path (\`git restore --staged --worktree -- <path>\`, or delete it when it is a new untracked file; the guard prints the exact commands) and re-run the guard; once it passes, commit the remaining in-scope fixes. Record every refused path as a finding in the review result, \`{"category":"$scope_finding_category","offendingPath":"<path>","message":"<why the change needs it>"}\`, with verdict \`not_ready\`, and finish the review normally — the mill returns the task to coding with those paths. A refused path that is already in committed history cannot be restored in place: record the same finding and finish with verdict \`not_ready\`. No review commit may be created while the guard refuses it, and never end the review without writing its result.
    - If the guard exits 2, scope could not be verified (tool/git failure — infrastructure, not a violation): capture the guard's stderr, note "review scope unverified (infrastructure)" in the commit message body and PR body, and proceed with the commit. Do not treat exit 2 as a scope violation.
    - If the guard exits 3, scope passed but no PR exists yet for this branch (the normal pre-PR state, not a violation): proceed exactly as for exit 0.
    - Commit fixes: git commit -m "fix: Address self-review findings (iteration N)"
@@ -1692,7 +1749,6 @@ build_planning_prompt() {
   local issue_context="$6" status_file="$7" tools_dir="$8" slug="$9"
   local plan_depth="${10:-light}" agent_cmd="${11:-claude}" operating_mode="${12:-normal}"
   local feature_dir="$wt_dir/features/$slug"
-  local routing_repo_dir="${REPO_DIR:-$wt_dir}"
   local task_context_path="$feature_dir/selected-task.json"
   local plan_path="$feature_dir/plan.md"
   local rubric_snippet=""
@@ -1763,7 +1819,6 @@ Scope the plan to the minimum viable change:
     template_content="${template_content//\{\{TOOLS_DIR\}\}/$tools_dir}"
     template_content="${template_content//\{\{ISSUE\}\}/$issue}"
     template_content="${template_content//\{\{WT_DIR\}\}/$wt_dir}"
-    template_content="${template_content//\{\{ROUTER_REPO_DIR\}\}/$routing_repo_dir}"
     template_content="${template_content//\{\{FEATURE_DIR\}\}/$feature_dir}"
     template_content="${template_content//\{\{TASK_CONTEXT_PATH\}\}/$task_context_path}"
     template_content="${template_content//\{\{PLAN_PATH\}\}/$plan_path}"
@@ -2132,6 +2187,8 @@ build_review_prompt() {
   local reviewer_model="${10:-}" review_mode="${11:-static}" agent_cmd="${12:-claude}" operating_mode="${13:-normal}"
   local feature_dir="$wt_dir/features/$slug"
   local abort_feedback_instruction exit_guard_text review_completion_text
+  local scope_finding_category
+  scope_finding_category="$(npx tsx "$tools_dir/check-scope-finding-category.ts" --category)" || return 1
   abort_feedback_instruction="$(agent_abort_feedback_text "$agent_cmd" "$feature_dir/.workflow-aborted")"
   exit_guard_text="$(agent_exit_guard_text "$agent_cmd" "the PR is created and all review steps are done")"
   review_completion_text="$(agent_completion_text "$agent_cmd")"
@@ -2313,10 +2370,7 @@ agent_launch_autonomous() {
   local role feature_dir launch_phase phase_env
   launch_phase="$(agent_normalize_launch_phase "$window" "$instr_file" 2>/dev/null || true)"
   role="$(agent_role_from_phase "$launch_phase" 2>/dev/null || true)"
-  feature_dir="${WAVEMILL_FEATURE_DIR:-}"
-  if [[ -z "$feature_dir" && -n "${WAVEMILL_FEATURE_SLUG:-}" ]]; then
-    feature_dir="$repo_dir/features/$WAVEMILL_FEATURE_SLUG"
-  fi
+  feature_dir="$(task_feature_dir_resolve "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" "$repo_dir" | awk -F '\t' '$1 == "registered" {print $2}')"
   phase_env="${launch_phase:-$window}"
   local ownership_kind
   ownership_kind="$(session_ownership_kind_for_launch "$launch_phase")"
@@ -2354,8 +2408,10 @@ agent_launch_autonomous() {
   local native_model=""
   local linear_issue
   linear_issue="$(task_identity_linear_id "$issue" 2>/dev/null || printf '%s\n' "$issue")"
-  local worktree_dir="${feature_dir%/features/*}"
-  local feature_slug="${WAVEMILL_FEATURE_SLUG:-${WAVEMILL_SLUG:-}}"
+  local state_file="${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}"
+  local worktree_dir feature_slug
+  worktree_dir="$(task_worktree_resolve "$issue" "$state_file" | awk -F '\t' '$1 == "registered" {print $2}')"
+  feature_slug="$(task_feature_slug_resolve "$issue" "$state_file" 2>/dev/null || true)"
   if agent_is_native_cmd "$agent_cmd"; then
     if ! agent_native_launch_preflight "$issue" "$agent_cmd" "$native_phase" "$model" "$repo_dir"; then
       return 1
@@ -2445,6 +2501,7 @@ cat '$instr_file' | claude${effective_model_flag} --session-id "\$WM_SESSION_REF
 echo "[wavemill] Agent exited (\$?)"
 LAUNCHEOF
       chmod +x "$launcher"
+      agent_launch_exit_trap_inject "$launcher" "$issue" "$feature_dir" "${ownership_kind:-${phase_env:-}}"
       local launcher_cmd
       printf -v launcher_cmd '%q' "$launcher"
       agent_send_tmux_guarded_command "$target" "$launcher_cmd" "$tmux_guard_exports"
@@ -2508,6 +2565,7 @@ cat '$instr_file' | claude${model_flag} --session-id "\$WM_SESSION_REF" --danger
 echo "[wavemill] Agent exited (\$?)"
 LAUNCHEOF
         chmod +x "$launcher"
+        agent_launch_exit_trap_inject "$launcher" "$issue" "$feature_dir" "${ownership_kind:-${phase_env:-}}"
         local launcher_cmd
         printf -v launcher_cmd '%q' "$launcher"
         agent_send_tmux_guarded_command "$target" "$launcher_cmd" "$tmux_guard_exports"
@@ -2525,6 +2583,7 @@ cat '$instr_file' | env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN claude${mod
 echo "[wavemill] Agent exited (\$?)"
 LAUNCHEOF
         chmod +x "$launcher"
+        agent_launch_exit_trap_inject "$launcher" "$issue" "$feature_dir" "${ownership_kind:-${phase_env:-}}"
         local launcher_cmd
         printf -v launcher_cmd '%q' "$launcher"
         agent_send_tmux_guarded_command "$target" "$launcher_cmd" "$tmux_guard_exports"
@@ -2560,6 +2619,7 @@ fi
 echo "[wavemill] Agent exited (codex=\${codex_rc})"
 LAUNCHEOF
       chmod +x "$launcher"
+      agent_launch_exit_trap_inject "$launcher" "$issue" "$feature_dir" "${ownership_kind:-${phase_env:-}}"
       printf -v launcher_cmd '%q' "$launcher"
       agent_send_tmux_guarded_command "$target" "$launcher_cmd" "$tmux_guard_exports"
       ;;
@@ -2719,9 +2779,10 @@ agent_launch_exit_trap_inject() {
     printf '#!/bin/bash\n'
     printf '# HOK-3426 generated launcher exit record. Do not edit.\n'
     printf 'wm_launch_rc="${1:-0}"\n'
+    printf 'wm_attempt_ref="${2:-}"\n'
     printf 'source %q >/dev/null 2>&1 || exit 0\n' "$hooks_dir/wavemill-hook-protocol.sh"
     printf 'declare -F wavemill_hook_write_agent_exit >/dev/null 2>&1 || exit 0\n'
-    printf 'wavemill_hook_write_agent_exit %q %q %q "$wm_launch_rc"\n' \
+    printf 'wavemill_hook_write_agent_exit %q %q %q "$wm_launch_rc" "$wm_attempt_ref"\n' \
       "$issue" "$feature_dir" "$phase"
   } > "$helper" 2>/dev/null || return 0
   chmod +x "$helper" 2>/dev/null || return 0
@@ -2731,7 +2792,7 @@ agent_launch_exit_trap_inject() {
     IFS= read -r first || true
     printf '%s\n' "$first"
     printf '_WM_LAUNCH_EXIT_RECORD=%q\n' "$helper"
-    printf "trap '\$_WM_LAUNCH_EXIT_RECORD \$?' EXIT\n"
+    printf "trap '\$_WM_LAUNCH_EXIT_RECORD \$? \${WM_ATTEMPT_REF:-}' EXIT\n"
     cat
   } < "$launcher" > "$tmp" 2>/dev/null || { rm -f "$tmp" 2>/dev/null; return 0; }
   mv "$tmp" "$launcher" && chmod +x "$launcher" || return 0
@@ -2780,10 +2841,7 @@ agent_launch_interactive() {
     launch_phase="$(agent_normalize_launch_phase "$window" "$prompt_file" 2>/dev/null || true)"
   fi
   role="$(agent_role_from_phase "$launch_phase" 2>/dev/null || true)"
-  feature_dir="${WAVEMILL_FEATURE_DIR:-}"
-  if [[ -z "$feature_dir" && -n "${WAVEMILL_FEATURE_SLUG:-}" ]]; then
-    feature_dir="$repo_dir/features/$WAVEMILL_FEATURE_SLUG"
-  fi
+  feature_dir="$(task_feature_dir_resolve "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" "$repo_dir" | awk -F '\t' '$1 == "registered" {print $2}')"
   phase_env="${launch_phase:-$window}"
   local ownership_kind
   ownership_kind="$(session_ownership_kind_for_launch "$launch_phase")"
@@ -2808,6 +2866,13 @@ agent_launch_interactive() {
       _agent_log_warn "Rejecting depth tag '$model' as model ID for $agent_cmd"
     else
       _agent_log_warn "Rejecting invalid model '$model' for $agent_cmd"
+    fi
+
+    # Codex must execute the model Hokusai routed. An invalid or newly
+    # unlaunchable route cannot be replaced with a launcher-owned default.
+    if [[ "$agent_cmd" == "codex" ]]; then
+      echo "Error: refusing Codex launch for invalid routed model '$model'" >&2
+      return 1
     fi
 
     if [[ -n "$fallback_model" ]]; then
@@ -2879,8 +2944,10 @@ agent_launch_interactive() {
   local native_model=""
   local linear_issue
   linear_issue="$(task_identity_linear_id "$issue" 2>/dev/null || printf '%s\n' "$issue")"
-  local worktree_dir="${feature_dir%/features/*}"
-  local feature_slug="${WAVEMILL_FEATURE_SLUG:-${WAVEMILL_SLUG:-}}"
+  local state_file="${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}"
+  local worktree_dir feature_slug
+  worktree_dir="$(task_worktree_resolve "$issue" "$state_file" | awk -F '\t' '$1 == "registered" {print $2}')"
+  feature_slug="$(task_feature_slug_resolve "$issue" "$state_file" 2>/dev/null || true)"
 
   if agent_is_native_cmd "$agent_cmd"; then
     if ! agent_native_launch_preflight "$issue" "$agent_cmd" "$native_phase" "$model" "$repo_dir"; then
@@ -3275,11 +3342,13 @@ _pane_is_dead_or_idle() {
 #   $1 = tmux session name
 #   $2 = tmux window name
 #   $3 = max wait seconds (optional, default 15)
+#   $4 = --no-input (optional; terminate by process signal only)
 # Returns: 0 if shell is ready, 1 if timed out
 agent_terminate_in_pane() {
   local session="$1"
   local window="$2"
   local max_wait="${3:-15}"
+  local no_input="${4:-}"
   local target
   target="$(agent_tmux_target "$session" "$window")" || return 1
 
@@ -3288,53 +3357,62 @@ agent_terminate_in_pane() {
     return 0
   fi
 
-  # --- Phase 1: Polite exit ---
-  # Ctrl-C interrupts any in-progress generation in Claude Code
-  tmux send-keys -t "$target" Escape 2>/dev/null || true
-  sleep 0.1
-  tmux send-keys -t "$target" C-c 2>/dev/null || true
-  sleep 1
+  # A recognised interactive chooser must never receive a key from teardown:
+  # its default action can be a durable, provider-owned model migration.  Skip
+  # the polite TUI sequence and fall through to the process-signal fallback.
+  # This remains a termination, not an answer to the prompt.
+  if [[ "$no_input" == "--no-input" ]]; then
+    max_wait=0
+  else
 
-  if _pane_is_dead_or_idle "$target"; then return 0; fi
+    # --- Phase 1: Polite exit ---
+    # Ctrl-C interrupts any in-progress generation in Claude Code
+    tmux send-keys -t "$target" Escape 2>/dev/null || true
+    sleep 0.1
+    tmux send-keys -t "$target" C-c 2>/dev/null || true
+    sleep 1
 
-  # /exit is the canonical way to exit Claude Code
-  tmux send-keys -t "$target" "/exit" C-m 2>/dev/null || true
-  sleep 2
+    if _pane_is_dead_or_idle "$target"; then return 0; fi
 
-  if _pane_is_dead_or_idle "$target"; then return 0; fi
+    # /exit is the canonical way to exit Claude Code
+    tmux send-keys -t "$target" "/exit" C-m 2>/dev/null || true
+    sleep 2
 
-  # Ctrl-D (EOF) exits Codex and most other CLIs
-  # ONLY send if a foreground process is still running — Ctrl-D on an idle
-  # shell exits the shell itself, which (without remain-on-exit) destroys
-  # the tmux window and makes the pane unrecoverable.
-  tmux send-keys -t "$target" C-d 2>/dev/null || true
-  sleep 0.3
+    if _pane_is_dead_or_idle "$target"; then return 0; fi
 
-  # --- Phase 2: Poll for exit ---
-  local elapsed=0
-  while (( elapsed < max_wait )); do
+    # Ctrl-D (EOF) exits Codex and most other CLIs
+    # ONLY send if a foreground process is still running — Ctrl-D on an idle
+    # shell exits the shell itself, which (without remain-on-exit) destroys
+    # the tmux window and makes the pane unrecoverable.
+    tmux send-keys -t "$target" C-d 2>/dev/null || true
+    sleep 0.3
+
+    # --- Phase 2: Poll for exit ---
+    local elapsed=0
+    while (( elapsed < max_wait )); do
+      if _pane_is_dead_or_idle "$target"; then
+        return 0
+      fi
+      sleep 1
+      (( elapsed += 1 ))
+    done
+
+    # --- Phase 3: Escalate ---
+    # Double Ctrl-C (rapid) — some CLIs exit on repeated interrupt
+    tmux send-keys -t "$target" C-c C-c 2>/dev/null || true
+    sleep 1
+
     if _pane_is_dead_or_idle "$target"; then
       return 0
     fi
+
+    # Ctrl-\ sends SIGQUIT to the foreground process group
+    tmux send-keys -t "$target" C-\\ 2>/dev/null || true
     sleep 1
-    (( elapsed += 1 ))
-  done
 
-  # --- Phase 3: Escalate ---
-  # Double Ctrl-C (rapid) — some CLIs exit on repeated interrupt
-  tmux send-keys -t "$target" C-c C-c 2>/dev/null || true
-  sleep 1
-
-  if _pane_is_dead_or_idle "$target"; then
-    return 0
-  fi
-
-  # Ctrl-\ sends SIGQUIT to the foreground process group
-  tmux send-keys -t "$target" C-\\ 2>/dev/null || true
-  sleep 1
-
-  if _pane_is_dead_or_idle "$target"; then
-    return 0
+    if _pane_is_dead_or_idle "$target"; then
+      return 0
+    fi
   fi
 
   # Last resort: directly kill child processes of the pane shell

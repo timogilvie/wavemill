@@ -1,0 +1,60 @@
+{
+  "stage": "review",
+  "status": "completed",
+  "attemptRef": {
+    "task_id": "HOK-3517",
+    "run_id": "review-run-2203",
+    "stage_attempt_id": "review-attempt-2203"
+  },
+  "artifacts": {
+    "type": "review",
+    "reviewHeadSha": "cccccccccccccccccccccccccccccccccccccccc",
+    "exitCode": 1,
+    "verdict": "not_ready",
+    "iterations": 1,
+    "blockerCount": 3,
+    "reviewIterations": [
+      {
+        "source": "tool",
+      "attemptRef": {
+        "task_id": "HOK-3517",
+        "run_id": "review-run-2203",
+        "stage_attempt_id": "review-attempt-2203"
+      },
+        "iteration": 1,
+        "iterationId": "tool-review-2203",
+        "recordedAt": "2026-12-04T03:03:40Z",
+        "headSha": "cccccccccccccccccccccccccccccccccccccccc",
+        "verdict": "not_ready",
+        "findings": [
+          {
+            "location": "shared/lib/review-analysis.ts:42",
+            "category": "correctness",
+            "severity": "blocker",
+            "description": "Keep the reviewer findings attached to the head they analyzed.",
+            "disposition": "open"
+          },
+          {
+            "location": "tools/review-changes.ts:118",
+            "category": "correctness",
+            "severity": "blocker",
+            "description": "Persist the tool result before the review stage completes.",
+            "disposition": "open"
+          },
+          {
+            "location": "shared/lib/review-blocker-obligations.ts:121",
+            "category": "correctness",
+            "severity": "blocker",
+            "description": "Pass complete blocker details to the remediation coder.",
+            "disposition": "open"
+          }
+        ]
+      }
+    ],
+    "reviewBlockerObligations": [
+      { "id": "placeholder-1", "description": "Review recorded blocker 1 of 3 without details", "detailsMissing": true },
+      { "id": "placeholder-2", "description": "Review recorded blocker 2 of 3 without details", "detailsMissing": true },
+      { "id": "placeholder-3", "description": "Review recorded blocker 3 of 3 without details", "detailsMissing": true }
+    ]
+  }
+}

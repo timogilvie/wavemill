@@ -14,6 +14,20 @@ const patternsOf = (file: string, source: string) =>
   checkGuardSource(COST_OWNERSHIP_GUARD, file, source).map((finding) => finding.pattern);
 
 describe('cost-ownership guard — forbidden shapes', () => {
+  // protects: a second owned-session lookup that knows only one harness (HOK-3635)
+  it('flags a transcript lookup by sessionRef or a Codex sessions walk outside session-adapters.ts', () => {
+    for (const line of [
+      // allow-template-curly: guard input is literal source text containing a template placeholder
+      'const file = join(dir, `${row.sessionRef}.jsonl`);',
+      "const file = join(dir, launch.sessionRef + '.jsonl');",
+    ]) {
+      assert.deepEqual(patternsOf('shared/lib/task-progress.ts', `${line}\n`), ['transcript-by-session-ref'], line);
+      assert.deepEqual(patternsOf('shared/lib/session-adapters.ts', `${line}\n`), [], line);
+    }
+    assert.deepEqual(patternsOf('shared/lib/task-progress.ts', 'const root = codexSessionsRoot();\n'), ['private-codex-session-walk']);
+    assert.deepEqual(patternsOf('shared/lib/session-adapters.ts', 'const root = codexSessionsRoot();\n'), []);
+  });
+
   it('flags the retired legacy engine wherever it reappears', () => {
     for (const name of [
       'computeWorkflowCost',

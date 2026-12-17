@@ -1,0 +1,21 @@
+{
+  "incident": "HOK-3544",
+  "sourceEval": {
+    "id": "a24b9972-ac6d-4412-a767-627cc426d720",
+    "issueId": "HOK-3544",
+    "challengePairId": "HOK-3544",
+    "challengeSide": "primary",
+    "challengeDivergenceReason": "missing_challenge_intent",
+    "challengeIntent": null,
+    "evaluatedPrHeadSha": "42a37ac2a3f117553d2ecad6363b8f7c92ddd0fa",
+    "invalidChallenge": true
+  },
+  "observedArtifacts": {
+    "pairId": "HOK-3544",
+    "primaryIntentFile": "challenge-intent.json",
+    "challengerIntentFile": "challenge-intent.json",
+    "identical": true,
+    "bytes": 7288
+  },
+  "note": "Intent copied from the post-merge HOK-3544 artifact archive; source eval fields copied from evals.jsonl."
+}

@@ -462,19 +462,16 @@ else
   fi
 fi
 
-# The finding must survive parity with the cleanup dry-run's dirty_worktree
-# refusal: cleanup should refuse to reap the same task for the same reason.
-# We drive the shared TS classifier by running the actual cleanup CLI against
-# the scenario's workflow-state; a refusal with reason "dirty_worktree"
-# proves the two paths agree.
+# This fixture has an error outcome, not a settled terminal outcome. Cleanup
+# must keep it recoverable before the dirty-worktree terminal release rule.
 hok3056_cleanup_json="$(node "$INCIDENT_REPO_DIR/tools/cleanup-terminal-inbox.ts" \
   --repo-dir "$REPO_DIR" --state-file "$STATE_FILE" --base-branch auto/integration \
   --json --dry-run "$HOK3056_ISSUE" 2>"$SCENARIO_DIR/cleanup-stderr.log" || true)"
 hok3056_cleanup_reason="$(printf '%s' "$hok3056_cleanup_json" | jq -r '.decisions[0].refusalReason // ""' 2>/dev/null || echo "")"
-if [[ "$hok3056_cleanup_reason" == "dirty_worktree" ]]; then
-  report_pass "hok3056: cleanup --dry-run refuses with dirty_worktree (shared predicate parity)"
+if [[ "$hok3056_cleanup_reason" == "workflow_active" ]]; then
+  report_pass "hok3056: cleanup --dry-run keeps the unsettled error outcome recoverable"
 else
-  report_fail "hok3056: cleanup --dry-run should refuse with dirty_worktree; got '$hok3056_cleanup_reason', json=$hok3056_cleanup_json"
+  report_fail "hok3056: cleanup --dry-run should refuse the unsettled error outcome; got '$hok3056_cleanup_reason', json=$hok3056_cleanup_json"
 fi
 
 echo "  scenario 4 diagnostics: cleanup_reason=$hok3056_cleanup_reason"

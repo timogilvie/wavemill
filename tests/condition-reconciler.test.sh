@@ -37,7 +37,7 @@ exists() { [[ -e "$1" ]] && echo yes || echo no; }
 # contract (it takes the feature dir, not the result file). Tests set
 # INFRA_REVIEW=1 to make write_review produce an infra-failure artifact.
 INFRA_REVIEW=0
-for fn in review_result_has_final_evidence review_result_missing_final_evidence review_result_infra_failure; do
+for fn in review_gate_decision_json review_gate_cache_field review_gate_has_final_evidence review_gate_missing_final_evidence review_gate_infra_failure; do
   eval "$(sed -n "/^${fn}() {/,/^}/p" "$REPO_DIR/shared/lib/wavemill-monitor.sh")"
   declare -F "$fn" >/dev/null || { echo "could not extract $fn" >&2; exit 1; }
 done
@@ -63,16 +63,33 @@ new_fixture() {
 }
 reconcile() { condition_reconcile_task "$ISSUE" "$WT" "$STATE_DIR"; }
 write_review() { # status finishedAt — infra tool error when INFRA_REVIEW=1
+  REVIEW_RUN_COUNTER=$(( ${REVIEW_RUN_COUNTER:-0} + 1 ))
+  local tool_verdict=not_ready
   local artifacts='{type: "review", verdict: "not_ready", exitCode: 1, iterations: 1, blockerCount: 2}'
-  [[ "$INFRA_REVIEW" == "1" ]] && artifacts='{type: "review", verdict: "error", exitCode: 1, reviewToolError: "claude exited 1"}'
-  jq -n --arg s "$1" --arg f "$2" \
+  if [[ "$INFRA_REVIEW" == "1" ]]; then
+    artifacts='{type: "review", verdict: "error", exitCode: 1, iterations: 1, blockerCount: 0, reviewToolError: "claude exited 1"}'
+    tool_verdict=error
+  fi
+  local attempt_ref
+  attempt_ref="$(jq -cn --arg run "review-run-$REVIEW_RUN_COUNTER" '{task_id:"HOK-9999",run_id:$run}')"
+  jq -n --arg s "$1" --arg f "$2" --arg run "review-run-$REVIEW_RUN_COUNTER" --arg head "$HEAD_SHA" --arg verdict "$tool_verdict" --argjson attempt "$attempt_ref" \
     "{stage: \"review\", status: \$s, startedAt: \"2026-10-06T21:00:00.123Z\", finishedAt: \$f,
-      artifacts: $artifacts}" > "$STATE_DIR/.review-result.json"
+      attemptRef:{task_id:\"HOK-9999\",run_id:\$run}, artifacts: ($artifacts + {reviewHeadSha:\$head,reviewIterations:[{source:\"tool\",headSha:\$head,attemptRef:\$attempt,iteration:1,recordedAt:\"2026-10-06T21:00:00Z\",verdict:\$verdict,findings:[]} + (if \$verdict == \"error\" then {reviewToolError:\"review tool failed\"} else {} end)]})}" > "$STATE_DIR/.review-result.json"
 }
 pr_cache() { # number headRefOid
   jq -n --argjson n "$1" --arg h "$2" '[{number: 42, headRefOid: "deadbeef"}, {number: $n, headRefOid: $h}]' > "$MONITOR_PR_CACHE"
 }
 set_task() { jq --arg i "$ISSUE" ".tasks[\$i] |= ($1)" "$STATE_FILE" > "$STATE_FILE.tmp" && mv "$STATE_FILE.tmp" "$STATE_FILE"; }
+
+echo "=== HOK-3601: coding completion expires when its head moves ==="
+new_fixture
+jq -n --arg head "$HEAD_SHA" '{schemaVersion:1,stage:"coding",confidence:"high",commit:$head,condition:{head:$head,expiresOn:["head"]}}' > "$STATE_DIR/.coding-complete"
+reconcile
+assert_eq "same-head completion remains available" "yes" "$(exists "$STATE_DIR/.coding-complete")"
+git -C "$WT" reset --hard -q "$OLD_HEAD"
+reconcile
+assert_eq "moved-head completion expires" "no" "$(exists "$STATE_DIR/.coding-complete")"
+assert_eq "head expiry is audited" "1" "$(jq -s '[.[] | select(.marker == ".coding-complete" and .trigger == "head")] | length' "$STATE_DIR/.condition-reconcile.jsonl")"
 
 echo "=== HOK-3167: re-review clears status=error ==="
 new_fixture
@@ -111,6 +128,51 @@ assert_eq "retain: the re-decision is announced" "2" "$(warnings)"
 reconcile
 assert_eq "retain: the consumed operator event does not expire the new verdict" "yes" "$(held)"
 
+echo "=== HOK-3591: exhausted review attention survives restored result ==="
+new_fixture
+jq -n '{stage:"review",status:"failed",startedAt:"terminal",finishedAt:"terminal",attemptRef:{run_id:"run-1"},artifacts:{type:"review",reviewHeadSha:"head-1",reviewIterations:[{source:"tool",headSha:"head-1",iteration:1,verdict:"error"}]}}' > "$STATE_DIR/.review-result.json"
+marker_write "$STATE_DIR/.needs-attention" --kind ready-attention --head "$HEAD_SHA" \
+  --reason "review recovery exhausted" --expires-on "head,operator-event,review-artifact" --review-artifact
+reconcile
+reconcile
+assert_eq "same restored review identity keeps attention after repeated reconciliation" "yes" \
+  "$(exists "$STATE_DIR/.needs-attention")"
+jq '.finishedAt = "new-review" | .attemptRef.run_id = "run-2" | .artifacts.reviewIterations[0].verdict = "not_ready"' "$STATE_DIR/.review-result.json" > "$STATE_DIR/.review-result.next"
+mv "$STATE_DIR/.review-result.next" "$STATE_DIR/.review-result.json"
+reconcile
+assert_eq "a genuinely new review result expires attention" "no" \
+  "$(exists "$STATE_DIR/.needs-attention")"
+
+echo "=== HOK-3517 05:13 replay: bookkeeping rewrite preserves the tool verdict identity ==="
+new_fixture
+INCIDENT_FIXTURE="$REPO_DIR/tests/fixtures/incident-replay/real/hok3604-alert-self-clear-0513/identity.json"
+jq --arg head "$HEAD_SHA" '
+  .before as $before
+  | {
+      stage: "review", status: "failed", startedAt: $before.startedAt, finishedAt: $before.finishedAt,
+      attemptRef: {run_id: $before.runId, stage_attempt_id: "review-attempt-0513"},
+      artifacts: {
+        reviewHeadSha: $head,
+        reviewIterations: [{source:"tool", headSha:$head, iteration:1, verdict:$before.verdict, findings:[]}]
+      }
+    }
+' "$INCIDENT_FIXTURE" > "$STATE_DIR/.review-result.json"
+REVIEW_ID_BEFORE=$(marker_artifact_identity "$STATE_DIR" review)
+marker_write "$STATE_DIR/.needs-attention" --kind ready-attention --head "$HEAD_SHA" \
+  --reason "review recovery exhausted" --state-dir "$STATE_DIR" \
+  --expires-on "head,operator-event,review-artifact" --review-artifact
+jq --arg finishedAt "2026-12-04T10:13:22Z" '.finishedAt = $finishedAt' \
+  "$STATE_DIR/.review-result.json" > "$STATE_DIR/.review-result.next"
+mv "$STATE_DIR/.review-result.next" "$STATE_DIR/.review-result.json"
+REVIEW_ID_AFTER=$(marker_artifact_identity "$STATE_DIR" review)
+assert_eq "review identity excludes the recovery finishedAt rewrite" "$REVIEW_ID_BEFORE" "$REVIEW_ID_AFTER"
+reconcile
+assert_eq "05:13 exhaustion marker survives bookkeeping rewrite" "yes" "$(exists "$STATE_DIR/.needs-attention")"
+jq '.artifacts.reviewIterations[0].verdict = "not_ready"' "$STATE_DIR/.review-result.json" > "$STATE_DIR/.review-result.next"
+mv "$STATE_DIR/.review-result.next" "$STATE_DIR/.review-result.json"
+reconcile
+assert_eq "a new tool verdict expires the exhaustion marker" "no" "$(exists "$STATE_DIR/.needs-attention")"
+
 new_fixture
 # A frozen clock: the deadline is exact, however slow the host is.
 CLOCK=1800000000
@@ -146,6 +208,24 @@ marker_write "$STATE_DIR/.cleanup-decision.json" --kind cleanup-decision --head 
   --expires-on "head,operator-event,remote" --reason "cleanup decision role=primary" --detail-json '{"action":"reap"}'
 assert_eq "a reap verdict is not a hold" "no" "$(held)"
 
+echo "=== HOK-3538: a spent cleanup verdict is never consumed twice at one head ==="
+new_fixture
+source "$REPO_DIR/shared/lib/monitor-async-jobs.sh"
+monitor_async_job_stat() { :; }
+monitor_async_job_running() { return 1; }
+monitor_async_job_launch() { echo launched >> "$TMP_DIR/decider.log"; }
+verdict() { cleanup_decision_launch_job "$STATE_DIR" "$ISSUE" aborted-arm "$STATE_DIR" "$WT" || true; }
+marker_write "$STATE_DIR/.cleanup-decision.json" --kind cleanup-decision --head "$HEAD_SHA" \
+  --expires-on "head,operator-event,remote" --detail-json '{"action":"archive-and-reap"}'
+reconcile
+assert_eq "an unspent verdict survives the tick and is consumed" "archive-and-reap" "$(verdict)"
+cleanup_decision_mark_spent "$STATE_DIR" "$ISSUE" "$HEAD_SHA" "remote_missing_local_head"
+assert_eq "spent: not consumed even before the reconciler runs" "" "$(verdict)"
+assert_eq "spent: a fresh decision is launched" "launched" "$(cat "$TMP_DIR/decider.log")"
+assert_eq "spent: does not hold the task" "no" "$(held)"
+reconcile
+assert_eq "spent: the reconciler expires it at the same head" "no" "$(exists "$STATE_DIR/.cleanup-decision.json")"
+
 echo "=== HOK-3168: substantive verdict supersedes same-head infra marker ==="
 new_fixture
 write_review completed "2026-10-06T21:10:00Z"
@@ -159,12 +239,32 @@ reconcile
 assert_eq "review still running: marker kept" "yes" "$(exists "$STATE_DIR/.needs-attention")"
 INFRA_REVIEW=1
 write_review completed "2026-10-06T21:31:00Z"
+assert_eq "infra tool iteration reports error" "error" "$(jq -r '.artifacts.reviewIterations[-1].verdict' "$STATE_DIR/.review-result.json")"
+assert_eq "new infra tool verdict is classified as infrastructure" "true" "$(review_gate_decision_json "$STATE_DIR" | jq -r '.infraFailure')"
+assert_eq "infra wrapper matches the shared gate" "yes" "$(review_gate_infra_failure "$STATE_DIR" && echo yes || echo no)"
 reconcile
 assert_eq "new review is another infra failure: marker kept" "yes" "$(exists "$STATE_DIR/.needs-attention")"
 INFRA_REVIEW=0
 write_review completed "2026-10-06T21:32:00Z"
+assert_eq "tool iteration reports a substantive verdict" "not_ready" "$(jq -r '.artifacts.reviewIterations[-1].verdict' "$STATE_DIR/.review-result.json")"
+assert_eq "substantive tool verdict is not infrastructure" "no" "$(review_gate_infra_failure "$STATE_DIR" && echo yes || echo no)"
 reconcile
 assert_eq "new substantive verdict at same head: marker cleared" "no" "$(exists "$STATE_DIR/.needs-attention")"
+
+echo "=== review-artifact identity includes the stage attempt ==="
+new_fixture
+write_review completed "2026-10-06T21:40:00Z"
+jq '.attemptRef = {task_id:"HOK-9999",run_id:"shared-run",stage_attempt_id:"review-attempt-1"}' \
+  "$STATE_DIR/.review-result.json" > "$STATE_DIR/.review-result.next"
+mv "$STATE_DIR/.review-result.next" "$STATE_DIR/.review-result.json"
+marker_write "$STATE_DIR/.needs-attention" --kind ready-attention --head "$HEAD_SHA" \
+  --reason "Review infrastructure recovery is exhausted" --state-dir "$STATE_DIR" \
+  --expires-on "head,operator-event,review-artifact" --review-artifact
+jq '.finishedAt = "2026-10-06T21:41:00Z" | .attemptRef.stage_attempt_id = "review-attempt-2"' \
+  "$STATE_DIR/.review-result.json" > "$STATE_DIR/.review-result.next"
+mv "$STATE_DIR/.review-result.next" "$STATE_DIR/.review-result.json"
+reconcile
+assert_eq "same run and verdict, new stage attempt expires the marker" "no" "$(exists "$STATE_DIR/.needs-attention")"
 
 echo "=== HOK-3171: waiting on GitHub head lag ==="
 new_fixture

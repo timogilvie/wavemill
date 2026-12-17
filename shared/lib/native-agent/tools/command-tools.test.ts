@@ -262,7 +262,7 @@ describe('native-agent command tools', () => {
 
     const replay = [
       `bash -c 'npm run test:preflight > .wavemill/logs/x.log 2>&1'`,
-      `bash -c 'bash tests/coding-dirty-handoff.test.sh > a.log && bash tests/lifecycle-harness.test.sh > b.log'`,
+      `bash -c 'bash tests/stage-failure-retry.test.sh > a.log && bash tests/lifecycle-harness.test.sh > b.log'`,
       `bash -c 'tmux ls > /tmp/tmux.log'`,
       `sh -c "bash tests/run-unit-tests.sh"`,
       `env bash -lc 'sleep 60'`,

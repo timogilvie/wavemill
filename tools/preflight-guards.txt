@@ -17,6 +17,7 @@ tools/check-shard-balance.ts
 tools/check-template-curly.ts
 tools/check-test-tracked-writes.ts
 tools/check-task-identity.ts
+tools/check-stage-attempt-anchor.ts
 tools/check-task-record-shape.ts
 tools/check-retry-sentinel.ts
 tools/check-session-capabilities.ts
@@ -44,6 +45,7 @@ tools/check-pr-task-lookup-sites.ts
 tools/check-feature-flags.ts
 tools/check-source-text-assertions.ts
 tools/check-cleanup-decision.ts
+tools/check-terminal-release-decision.ts
 tools/check-arm-termination-recorder.ts
 tools/check-settled-attempt.ts
 tools/check-stage-artifact-lookup.ts
@@ -53,6 +55,9 @@ tools/check-command-parse.ts
 tools/check-review-gate-remediation.ts
 tools/check-install-verdict.ts
 tools/check-head-publication.ts
+tools/check-stage-exit-settle.ts
+tools/check-review-verdict-source.ts
+tools/check-review-launch-decision.ts
 tools/check-base-merge.ts
 tools/check-stage-teardown.ts
 tools/check-journey-wall-clock-budget.ts
@@ -70,5 +75,9 @@ tools/check-task-recovery-ownership.ts
 tools/check-native-harness-deadlines.ts
 tools/check-native-patch-fields.ts
 tools/check-scope-stop-record.ts
+tools/check-scope-finding-category.ts
 tools/check-completion-gate.ts
+tools/check-post-refusal-phase.ts
 tools/check-attempt-lineage.ts
+tools/check-one-task-packet-producer.ts
+tools/check-in-flight-touch-set.ts

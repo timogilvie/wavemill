@@ -87,7 +87,7 @@ describe('model-router resolveAgent', () => {
 
   it('resolves hosted claude and gpt models from registry-backed metadata', () => {
     assert.equal(resolveAgent('claude-sonnet-4-6', {}, 'codex'), 'claude');
-    assert.equal(resolveAgent('gpt-5.6-terra', {}, 'claude'), 'codex');
+    assert.equal(resolveAgent('gpt-6.1-terra', {}, 'claude'), 'codex');
     assert.equal(resolveAgent('claude-opus-5-5', {}, 'codex'), 'claude');
     assert.equal(resolveAgent('gpt-6-sol', {}, 'claude', undefined, 'planning'), 'codex');
     assert.equal(resolveAgent('gpt-6-luna', {}, 'claude', undefined, 'coding'), 'codex');
@@ -131,9 +131,9 @@ describe('model-router resolveAgent', () => {
     const repoDir = mkdtempSync(join(tmpdir(), 'model-router-native-default-off-'));
 
     try {
-      writeGlobalCertification(repoDir, 'openai', 'gpt-5.6-terra');
+      writeGlobalCertification(repoDir, 'openai', 'gpt-6.1-terra');
 
-      assert.equal(resolveAgent('gpt-5.6-terra', {}, 'codex', repoDir, 'planning'), 'codex');
+      assert.equal(resolveAgent('gpt-6.1-terra', {}, 'codex', repoDir, 'planning'), 'codex');
     } finally {
       rmSync(repoDir, { recursive: true, force: true });
     }
@@ -393,8 +393,8 @@ describe('model-router resolveAgent', () => {
             id: 'global-1',
             schemaVersion: '1.15.0',
             originalPrompt: 'Fix router bug',
-            modelId: 'gpt-5.6-terra',
-            modelVersion: 'gpt-5.6-terra',
+            modelId: 'gpt-6.1-terra',
+            modelVersion: 'gpt-6.1-terra',
             score: 0.95,
             scoreBand: 'Strong',
             timeSeconds: 20,
@@ -433,7 +433,7 @@ describe('model-router resolveAgent', () => {
       });
 
       assert.equal(recommendation.insufficientData, false);
-      assert.equal(recommendation.recommendedModel, 'gpt-5.6-terra');
+      assert.equal(recommendation.recommendedModel, 'gpt-6.1-terra');
       assert.equal(recommendation.candidates.length, 2);
     } finally {
       if (previousOverride === undefined) {

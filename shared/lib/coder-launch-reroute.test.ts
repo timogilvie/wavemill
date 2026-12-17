@@ -165,6 +165,18 @@ describe('rerouteRefusedCoder', () => {
     });
   });
 
+  it('does not select a local substitute after a retirement refusal', async () => {
+    await withFeature(async ({ repoDir, featureDir }) => {
+      const failing: RouteFn = async () => { throw new Error('hokusai unavailable'); };
+      const result = await rerouteRefusedCoder({
+        repoDir, featureDir, issue: 'HOK-3517', refusedModels: ['qwen-3-coder'],
+        refusal: { reason: 'retirement-window' }, route: failing,
+      });
+      assert.equal(result.status, 'no-eligible');
+      assert.equal(readJson(join(featureDir, '.phase-config.json')).coding.model, 'qwen-3-coder');
+    });
+  });
+
   it('reports no-eligible with the certify command when no launchable coder remains', async () => {
     await withFeature(async ({ repoDir, featureDir }) => {
       const result = await rerouteRefusedCoder({

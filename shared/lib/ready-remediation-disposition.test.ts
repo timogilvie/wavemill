@@ -48,6 +48,7 @@ const { cases } = JSON.parse(readFileSync(fixturePath, 'utf-8')) as { cases: Fix
 
 const CURRENT = 'c0ffee0000000000000000000000000000000001';
 const OTHER = 'c0ffee0000000000000000000000000000000002';
+const READY_ATTEMPT_REF = { task_id: 'HOK-1', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c217' };
 const NOW_MS = Date.parse('2026-10-26T19:30:00.000Z');
 const ago = (sec: number): number => NOW_MS - sec * 1000;
 
@@ -79,7 +80,7 @@ for (const c of cases) {
     const launch = c.launch && c.launch.launchedAgoSec !== null
       ? {
           sessionRef: 'fixture-session',
-          harness: 'claude-code' as const,
+          harness: (c.launch.harness ?? 'claude-code') as 'claude-code' | 'codex',
           launchedAt: new Date(ago(c.launch.launchedAgoSec)).toISOString(),
           attemptId: 'fixture-attempt',
           kind: STAGE[c.launch.remediation],
@@ -97,7 +98,7 @@ for (const c of cases) {
       progress: progressFor(c),
     });
     const disposition = c.launch && launchHead
-      ? readyDispositionFromStage(stageDisposition, { remediation: c.launch.remediation, stage: STAGE[c.launch.remediation], launchHead }, CURRENT)
+      ? readyDispositionFromStage(stageDisposition, { remediation: c.launch.remediation, stage: STAGE[c.launch.remediation], launchHead, attemptRef: null }, CURRENT)
       : stageDisposition;
     assert.deepEqual({ kind: disposition.kind, reason: disposition.reason }, c.expected, c.protects);
   });
@@ -113,7 +114,7 @@ function readyResult(status: StageResult['status'], startedAt: string, mergeConf
   return {
     status,
     startedAt,
-    artifacts: { type: 'ready', verdict: 'fail', ...(mergeConflict ? { mergeConflict } : {}) },
+    artifacts: { type: 'ready', verdict: 'fail', remediationAttemptRef: READY_ATTEMPT_REF, ...(mergeConflict ? { mergeConflict } : {}) },
   };
 }
 
@@ -125,7 +126,22 @@ test('launch reader: CI remediation head comes from the ready-remediation bucket
   try {
     createStateDirRetry('ready-remediation', { maxAttempts: 3 }).increment(dir, CURRENT);
     const launch = readReadyRemediationLaunch(dir, readyResult('running', '2026-10-26T19:00:00.000Z'));
-    assert.deepEqual(launch, { remediation: 'ci', stage: 'ready-remediation', launchHead: CURRENT });
+    assert.deepEqual(launch, { remediation: 'ci', stage: 'ready-remediation', launchHead: CURRENT, attemptRef: READY_ATTEMPT_REF });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// protects: HOK-3603 input-keyed retries being misread as a git head by the
+// liveness decision, which would classify every completed remediation advanced.
+test('launch reader: input-keyed retry bucket does not replace the recorded launch head', () => {
+  const dir = stateDir();
+  try {
+    createStateDirRetry('ready-remediation', { maxAttempts: 3 }).increment(dir, 'input:run-1:base-1:checks');
+    const result = readyResult('running', '2026-10-26T19:00:00.000Z');
+    result.artifacts.remediationLaunchHead = CURRENT;
+    const launch = readReadyRemediationLaunch(dir, result);
+    assert.deepEqual(launch, { remediation: 'ci', stage: 'ready-remediation', launchHead: CURRENT, attemptRef: READY_ATTEMPT_REF });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -160,6 +176,7 @@ test('launch reader: conflict resolver head comes from the condition-keyed marke
       remediation: 'conflict',
       stage: 'conflict-resolution',
       launchHead: CURRENT,
+      attemptRef: null,
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -173,8 +190,8 @@ test('evaluate: the ownership launch row beats a later ready startedAt', () => {
   try {
     createStateDirRetry('ready-remediation', { maxAttempts: 3 }).increment(dir, CURRENT);
     appendOwnershipRow(dir, { sessionRef: 'review-1', harness: 'claude-code', kind: 'review', model: 'm', launchedAt: '2026-10-26T18:00:00.000Z' });
-    appendOwnershipRow(dir, { sessionRef: 'fix-1', harness: 'claude-code', kind: 'ready-remediation', model: 'm', launchedAt: '2026-10-26T19:00:00.000Z' });
-    appendOwnershipRow(dir, { sessionRef: 'fix-2', harness: 'claude-code', kind: 'ready-remediation', model: 'm', launchedAt: '2026-10-26T19:10:00.000Z' });
+    appendOwnershipRow(dir, { sessionRef: 'fix-1', harness: 'claude-code', kind: 'ready-remediation', model: 'm', launchedAt: '2026-10-26T19:00:00.000Z', attemptRef: READY_ATTEMPT_REF });
+    appendOwnershipRow(dir, { sessionRef: 'fix-2', harness: 'claude-code', kind: 'ready-remediation', model: 'm', launchedAt: '2026-10-26T19:10:00.000Z', attemptRef: READY_ATTEMPT_REF });
     const pendingRewrite = readyResult('running', '2026-10-26T19:29:00.000Z');
     const disposition = evaluateReadyRemediationDisposition({
       stateDir: dir,
@@ -210,7 +227,7 @@ test('evaluate: progress is gathered only for a same-head running launch', () =>
   };
   try {
     createStateDirRetry('ready-remediation', { maxAttempts: 3 }).increment(dir, OTHER);
-    appendOwnershipRow(dir, { sessionRef: 'fix-1', harness: 'claude-code', kind: 'ready-remediation', model: 'm', launchedAt: '2026-10-26T19:00:00.000Z' });
+    appendOwnershipRow(dir, { sessionRef: 'fix-1', harness: 'claude-code', kind: 'ready-remediation', model: 'm', launchedAt: '2026-10-26T19:00:00.000Z', attemptRef: READY_ATTEMPT_REF });
     const running = readyResult('running', '2026-10-26T19:00:00.000Z');
     assert.equal(evaluateReadyRemediationDisposition({ stateDir: dir, readyResult: running, currentHead: CURRENT, getProgress }).kind, 'advanced');
     assert.equal(evaluateReadyRemediationDisposition({ stateDir: dir, readyResult: null, currentHead: CURRENT, getProgress }).kind, 'inactive');
@@ -273,6 +290,7 @@ test('replay HOK-3415: owned transcript stop settles remediation with no hook fi
       model: 'claude-opus-4-7',
       launchedAt: '2026-11-04T22:33:08.000Z',
       cwd: worktree,
+      attemptRef: READY_ATTEMPT_REF,
     });
     // The agent's own transcript, in a projects dir resolveProjectsDirs searches
     // under the worktree (so the test never touches the real ~/.claude).
@@ -291,7 +309,7 @@ test('replay HOK-3415: owned transcript stop settles remediation with no hook fi
       status: 'running',
       startedAt: '2026-11-04T22:27:00.768Z',
       finishedAt: null,
-      artifacts: { type: 'ready', verdict: 'fail', prNumber: 1797, lastCiObservedAt: '2026-11-05T14:07:28Z' },
+      artifacts: { type: 'ready', verdict: 'fail', prNumber: 1797, lastCiObservedAt: '2026-11-05T14:07:28Z', remediationLaunchHead: launchHead, remediationAttemptRef: READY_ATTEMPT_REF },
     } as StageResult;
     writeFileSync(join(dir, '.ready-result.json'), JSON.stringify(running));
 
@@ -347,6 +365,7 @@ test('HOK-3422: per-tick ready-result rewrite without agent evidence settles as 
       model: 'claude-opus-4-7',
       launchedAt: '2026-11-05T13:00:00.000Z',
       cwd: worktree,
+      attemptRef: READY_ATTEMPT_REF,
     });
     // The controller's per-tick CI refresh keeps rewriting lastCiObservedAt
     // and the file's mtime. Pre-fix: these advanced lastProgressAt.
@@ -355,7 +374,7 @@ test('HOK-3422: per-tick ready-result rewrite without agent evidence settles as 
       status: 'running',
       startedAt: '2026-11-05T13:00:00.000Z',
       finishedAt: null,
-      artifacts: { type: 'ready', verdict: 'fail', lastCiObservedAt: '2026-11-05T13:44:30.000Z' },
+      artifacts: { type: 'ready', verdict: 'fail', lastCiObservedAt: '2026-11-05T13:44:30.000Z', remediationLaunchHead: launchHead, remediationAttemptRef: READY_ATTEMPT_REF },
     } as StageResult;
     writeFileSync(join(dir, '.ready-result.json'), JSON.stringify(running));
 
@@ -392,7 +411,7 @@ test('HOK-3461: conflict remediation gathers progress from conflict-resolution',
     const running = readyResult('running', '2026-11-05T13:00:00.000Z', 'CONFLICTED');
     writeMarker({ path: join(dir, '.conflict-remediation.json'), kind: 'conflict-remediation' }, {
       headSha: launchHead,
-      detail: { launchHead },
+      detail: { launchHead, attemptRef: READY_ATTEMPT_REF },
     });
     appendOwnershipRow(dir, {
       sessionRef: 'conflict-resolver',
@@ -401,6 +420,7 @@ test('HOK-3461: conflict remediation gathers progress from conflict-resolution',
       model: 'claude-opus-4-7',
       launchedAt: '2026-11-05T13:00:00.000Z',
       cwd: worktree,
+      attemptRef: READY_ATTEMPT_REF,
     });
 
     const disposition = evaluateReadyRemediationDisposition({

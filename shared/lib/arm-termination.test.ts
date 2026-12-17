@@ -122,7 +122,7 @@ it('retainArm records the fault with executed model and fault class but never ma
   mkdirSync(featureDir, { recursive: true });
   const before = readFileSync(statePath, 'utf-8');
   const result = await recordArmTermination({
-    issueId: 'HOK-3424', kind: 'coding-dirty-handoff', actor: 'monitor', stage: 'coding',
+    issueId: 'HOK-3424', kind: 'completion-protocol', actor: 'monitor', stage: 'coding',
     model: 'moonshotai/kimi-k2.7-code', scope: 'single', featureDir, repoDir, stateFile: statePath, retainArm: true,
   });
   assert.equal(result.stateMutated, false);

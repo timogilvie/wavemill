@@ -1,0 +1,50 @@
+{
+  "stage": "review",
+  "status": "completed",
+  "attemptRef": {
+    "run_id": "review-run-0645"
+  },
+  "artifacts": {
+    "type": "review",
+    "reviewHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "exitCode": 2,
+    "verdict": "error",
+    "iterations": 0,
+    "blockerCount": 0,
+    "reviewIterations": [
+      {
+        "source": "tool",
+      "attemptRef": {
+        "run_id": "review-run-0645"
+      },
+        "iteration": 1,
+        "recordedAt": "2026-12-04T11:52:00Z",
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "verdict": "not_ready",
+        "findings": [
+          {
+            "location": "shared/lib/a.ts:12",
+            "category": "correctness",
+            "severity": "blocker",
+            "description": "Preserve the task identity on stage-result updates.",
+            "disposition": "open"
+          },
+          {
+            "location": "tools/b.ts:44",
+            "category": "correctness",
+            "severity": "blocker",
+            "description": "Use the tool verdict when classifying a review result.",
+            "disposition": "open"
+          },
+          {
+            "location": "shared/lib/c.sh:88",
+            "category": "correctness",
+            "severity": "blocker",
+            "description": "Keep the exhaustion marker stable across recovery bookkeeping.",
+            "disposition": "open"
+          }
+        ]
+      }
+    ]
+  }
+}

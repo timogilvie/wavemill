@@ -170,13 +170,13 @@ describe('ClaudeCliAdapter', () => {
 
 describe('CodexCliAdapter', () => {
   it('declares the codex 1,048,576-char input cap', () => {
-    const adapter = new CodexCliAdapter({ model: 'gpt-5.6-terra' });
+    const adapter = new CodexCliAdapter({ model: 'gpt-6.1-terra' });
     assert.equal(adapter.limits.maxInputChars, CODEX_CLI_MAX_INPUT_CHARS);
     assert.equal(adapter.limits.cliHarnessOverheadTokens, 20_000);
   });
 
   it('refuses a prompt that exceeds the char cap with input-too-large', () => {
-    const adapter = new CodexCliAdapter({ model: 'gpt-5.6-terra' });
+    const adapter = new CodexCliAdapter({ model: 'gpt-6.1-terra' });
     const refusal = adapter.preflight('x'.repeat(CODEX_CLI_MAX_INPUT_CHARS + 1));
     assert.ok(refusal);
     assert.equal(refusal!.kind, 'input-too-large');
@@ -185,7 +185,7 @@ describe('CodexCliAdapter', () => {
   });
 
   it('parseResult reports input-too-large when codex writes the char-cap rejection to stderr', () => {
-    const adapter = new CodexCliAdapter({ model: 'gpt-5.6-terra' });
+    const adapter = new CodexCliAdapter({ model: 'gpt-6.1-terra' });
     const stderr = 'Error: Input exceeds the maximum length of 1048576 characters (actual_chars: 2809877)';
     const parsed = adapter.parseResult('', stderr, 1);
     assert.ok(parsed.error);
@@ -195,7 +195,7 @@ describe('CodexCliAdapter', () => {
   });
 
   it('parseResult reports a 429 rate-limit from stderr', () => {
-    const adapter = new CodexCliAdapter({ model: 'gpt-5.6-terra' });
+    const adapter = new CodexCliAdapter({ model: 'gpt-6.1-terra' });
     const parsed = adapter.parseResult('', 'HTTP 429 rate_limit_exceeded', 1);
     assert.ok(parsed.error);
     assert.equal(parsed.error!.kind, 'rate-limit');
@@ -203,7 +203,7 @@ describe('CodexCliAdapter', () => {
   });
 
   it('parseResult extracts agent_message + usage from a JSONL turn stream', () => {
-    const adapter = new CodexCliAdapter({ model: 'gpt-5.6-terra' });
+    const adapter = new CodexCliAdapter({ model: 'gpt-6.1-terra' });
     const stdout = [
       JSON.stringify({ type: 'thread.started', thread_id: 't' }),
       JSON.stringify({ type: 'turn.started' }),
@@ -225,7 +225,7 @@ describe('CodexCliAdapter', () => {
   // protects: HOK-3409 — Codex reports inclusive input, so the cached subset
   // is split into its own bucket instead of being billed as uncached input.
   it('parseResult splits an inclusive Codex input into uncached and cache-read buckets', () => {
-    const adapter = new CodexCliAdapter({ model: 'gpt-5.6-terra' });
+    const adapter = new CodexCliAdapter({ model: 'gpt-6.1-terra' });
     const stdout = [
       JSON.stringify({ type: 'thread.started', thread_id: 't' }),
       JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'hello' } }),
@@ -247,18 +247,18 @@ describe('CodexCliAdapter', () => {
 
 describe('Native adapters', () => {
   it('populate limits from the registry and refuse an outsized prompt', () => {
-    const adapter = new NativeOpenRouterAdapter({ model: 'gpt-5.6-terra' });
+    const adapter = new NativeOpenRouterAdapter({ model: 'gpt-6.1-terra' });
     assert.equal(adapter.kind, 'native-openrouter');
     assert.equal(adapter.limits.cliHarnessOverheadTokens, 0);
     const huge = 'x'.repeat(10_000_000);
     const refusal = adapter.preflight(huge);
-    // The registry has a limit for gpt-5.6-terra, so this must refuse.
+    // The registry has a limit for gpt-6.1-terra, so this must refuse.
     assert.ok(refusal);
     assert.equal(refusal!.kind, 'context-exceeded');
   });
 
   it('invoke and parseResult throw with a clear message (native does not use them)', async () => {
-    const adapter = new NativeOpenAIAdapter({ model: 'gpt-5.6-terra' });
+    const adapter = new NativeOpenAIAdapter({ model: 'gpt-6.1-terra' });
     await assert.rejects(() => adapter.invoke('x'), /no transport-level invoke/);
     assert.throws(() => adapter.parseResult('', '', 0), /parseResult/);
   });
@@ -272,7 +272,7 @@ describe('resolveModelAdapter', () => {
   });
 
   it('returns a codex-cli adapter for a gpt-* model', () => {
-    const result = resolveModelAdapter({ model: 'gpt-5.6-terra', phase: 'review' });
+    const result = resolveModelAdapter({ model: 'gpt-6.1-terra', phase: 'review' });
     assert.equal(result.resolution.ok, true);
     assert.equal(result.adapter?.kind, 'codex-cli');
   });

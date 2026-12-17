@@ -22,7 +22,7 @@ assert_merged_without_ready_dedup() {
 
   scenario_dir="$(printf '%s\n' "$output" | awk -F= "/^scenario_dir=/{print \$2}")"
   feature_dir="$(printf '%s\n' "$output" | awk -F= "/^feature_dir=/{print \$2}")"
-  ready_dir="$feature_dir/ready"
+  ready_dir="$feature_dir"
 
   check_contains "merged without ready keeps ready phase until cleanup" "$output" "phase=ready"
   check_contains "merged without ready clears attention before cleanup" "$output" "attention=clear"

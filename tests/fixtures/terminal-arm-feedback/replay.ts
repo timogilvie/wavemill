@@ -26,11 +26,12 @@ export async function createTerminalFeedbackReplay(repoDir: string, turnLimit?: 
   // contract); the Hokusai submission reads this verbatim instead of re-resolving.
   writeFileSync(join(featureDir, '.planning-result.json'), JSON.stringify({
     stage: 'planning', status: 'failed', agent: 'native', model: 'z-ai/glm-5.3',
+    attemptRef: { task_id: 'REPLAY-1_c', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c217' },
     executedModel: 'z-ai/glm-5.3',
     executionEvidence: { status: 'direct', source: 'provider-response' },
     budgetExhausted: fixture.termination.budgetExhausted,
   }));
-  writeFileSync(join(featureDir, '.session-ownership.jsonl'), JSON.stringify({ schemaVersion: 1, type: 'launch', sessionRef: 'replay-planning', harness: 'native', kind: 'native-arm', stage: 'planning', model: 'z-ai/glm-5.3', launchedAt: '2026-11-08T23:04:40.989Z', attemptId: 'replay-plan', cwd: repoDir })+'\n');
+  writeFileSync(join(featureDir, '.session-ownership.jsonl'), JSON.stringify({ schemaVersion: 1, type: 'launch', sessionRef: 'replay-planning', harness: 'native', kind: 'native-arm', stage: 'planning', model: 'z-ai/glm-5.3', launchedAt: '2026-11-08T23:04:40.989Z', attemptId: 'replay-plan', attemptRef: { task_id: 'REPLAY-1_c', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c216', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c217' }, cwd: repoDir })+'\n');
   writeFileSync(join(featureDir, 'native-sessions/planning-REPLAY-1_c.jsonl'), events);
   const meteredCost = await meterWorkflowCost({ repoDir, worktreePath: repoDir, branchName: '', issueId: 'REPLAY-1_c', label: 'terminal-feedback-replay', now: () => new Date('2026-11-09T00:00:00Z'),
     exactPricing: { enabled: true, fetchGenerationCost: async () => ({ totalCostUsd: 0.01 }) } });

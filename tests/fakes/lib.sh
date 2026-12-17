@@ -149,6 +149,11 @@ EOF
   export LINEAR_API_KEY="fake-linear-key"
   export NODE_OPTIONS="--import=$FAKES_DIR/linear-fetch-preload.mjs${NODE_OPTIONS:+ $NODE_OPTIONS}"
   export PATH="$FAKES_DIR/bin:$PATH"
+  # HOK-3607: never spawn a real reliability refresh from a test world. The
+  # refresh is throttled only by the shell's own SECONDS counter, so every
+  # new render subshell starts from zero and would double-background a
+  # `report-reliability.ts --since 14d` process that outlives the test.
+  export WAVEMILL_SKIP_RELIABILITY_METRIC=1
   unset TMUX TMUX_PANE GH_TOKEN GITHUB_TOKEN 2>/dev/null || true
 }
 
@@ -293,7 +298,20 @@ fakes_teardown_world() {
     rm -f "$sock"
   fi
   if [[ "${JOURNEY_KEEP_TMP:-0}" != "1" && -n "$world" && -d "$world" ]]; then
-    rm -rf "$world"
+    # Shells reparented by the tmux kill-server above take a moment to finish
+    # their own exit traps (zsh writes .zsh_history, bash writes .bash_history,
+    # npm/tsx flush cache writes under $HOME). A race here used to leak files
+    # under world/home that rm -rf could not rmdir; retry a few times, and
+    # KILL anything still rooted in the world between passes (HOK-3607).
+    local attempt
+    for attempt in 1 2 3; do
+      rm -rf "$world" 2>/dev/null && break
+      pkill -KILL -f -- "$world/" 2>/dev/null || true
+      sleep 0.2
+    done
+    # Last-pass failures surface through stderr so run-journeys.sh's hygiene
+    # check still reports anything left behind.
+    [[ -d "$world" ]] && rm -rf "$world"
   fi
   rm -f "$record"
 }

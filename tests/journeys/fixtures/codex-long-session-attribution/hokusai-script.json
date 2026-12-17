@@ -1,0 +1,3 @@
+{
+  "default": {"predictions":{"recommended_strategy":{"planner_model":"claude-sonnet-5","coder_model":"gpt-6.1-terra","reviewer_model":"claude-sonnet-5","plan_depth":"medium","code_depth":"medium","review_mode":"standard","estimated_cost_usd":1,"estimated_success_under_budget":0.8,"confidence":0.8,"objective":"highest_reliability","rationale":"fixture codex coder"}},"metadata":{"request_id":"codex-long-session"},"inference_log_id":"codex-long-session"}
+}

@@ -125,7 +125,6 @@ for fn in \
   stage_failure_retry_key \
   phase_launch_gate \
   coding_launch_refusal_limit \
-  coding_launch_refusal_is_transient \
   log_coding_launch_refusal \
   coding_launch_refusal_hold \
   coding_launch_refusal_clear \
@@ -148,12 +147,20 @@ for fn in \
   conflict_remediation_awaiting_ready \
   conflict_remediation_exhausted_hold \
   ready_remediation_disposition \
+  ready_recover_retirement_chooser \
+  ready_recovery_running \
   inject_depends_on_pr_block \
   dispatch_queued_children_for_parent \
-  review_result_passes_ready_gate \
-  review_result_has_final_evidence \
-  review_result_missing_final_evidence \
+  review_gate_decision_json \
+  review_gate_cache_field \
+  review_gate_passes \
+  review_gate_has_final_evidence \
+  review_gate_missing_final_evidence \
   review_artifacts_with_pr_number \
+  review_gate_infra_failure \
+  review_gate_deferred \
+  review_launch_needed \
+  launch_review_at_head \
   record_review_pr_reconciliation \
   clear_review_gate_attention \
   launch_review_for_missing_evidence \
@@ -167,6 +174,11 @@ for fn in \
   task_inputs_prepare \
   task_inputs_demote_planning \
   ensure_task_inputs_ready \
+  coding_launch_after_review_refusal \
+  stage_result_is_in_progress \
+  planning_late_coding_complete_reconcile \
+  challenge_maybe_materialize_expanded_route_arms \
+  challenge_maybe_materialize_deferred_arms \
   recover_misplaced_coding_complete_marker \
   seam_artifact_cli_path \
   seam_validate_artifact \
@@ -174,28 +186,16 @@ for fn in \
   seam_validation_has_code \
   write_coding_complete_marker \
   wavemill_run_tsx_tool \
-  guard_coding_complete_handoff \
-  coding_recovery_instruction_path \
-  coding_dirty_handoff_grace_seconds \
-  coding_dirty_handoff_path_is_planned \
-  coding_dirty_handoff_quarantine_scratch \
-  coding_dirty_handoff_write_recovery_instruction \
-  coding_dirty_handoff_relaunch \
-  coding_dirty_handoff_terminalize \
   archive_stale_coding_artifacts \
   coding_complete_marker_condition_valid \
   blocked_completion_commit_matches_head \
-  clear_coding_uncommitted_output_attention \
+  blocked_completion_current_head \
   coding_output_dirty_paths \
   wavemill_owned_feature_artifact_path \
   wavemill_owned_dirty_path \
   blocked_completion_auto_allowed_dirty_path \
   coding_compare_commit_counts \
   try_update_branch_from_base \
-  coding_uncommitted_output_announce_marker \
-  coding_uncommitted_output_should_announce \
-  mark_coding_uncommitted_output_announced \
-  write_coding_uncommitted_output_artifact \
   stage_result_field \
   stage_launch_identity \
   stage_agent_disposition \
@@ -240,6 +240,7 @@ for fn in \
   resolve_pair_on_primary_merge \
   cleanup_merged_primary_challenge_task \
   closed_pr_resource_policy \
+  settle_already_quarantined_coding_pane \
   coding_interrupted_late_completion_reconcile \
   blocked_completion_commit_matches_head \
   monitor_issue_state
@@ -582,7 +583,7 @@ JSON
       return 0
     }
     validate_pr_merge() { [[ "$VALIDATE_MERGED" == "true" ]]; }
-    ready_state_dir() { printf "%s\n" "$1/features/$2/ready"; }
+    ready_state_dir() { printf "%s\n" "$1/features/$2"; }
     escalate_operator_attention() {
       # HOK-3360: <state_dir> <basis> <basis_arg> <message> — capture the message.
       printf -v READY_ATTENTION_CALLS "%s%s|%s\n" "$READY_ATTENTION_CALLS" "$1" "$4"
@@ -593,6 +594,7 @@ JSON
     is_challenge_task() { [[ "$CHALLENGE_TASK" == "true" ]]; }
     maybe_run_challenge_eval() { :; }
     maybe_run_challenge_comparison() { :; }
+    maybe_resolve_unresolvable_challenge_pair() { :; }
     challenge_pair_record_exists() { return 1; }
     wavemill_release_terminal_pane() { return 0; }
     get_challenge_sibling_pr() { printf "%s\n" "$CHALLENGE_SIBLING_PR"; }

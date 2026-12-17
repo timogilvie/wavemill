@@ -77,35 +77,42 @@ cat "$REPO_DIR/tests/lib/inline-ready-checks.sh" >> "$LAUNCH_FUNC_FILE"
 # HOK-3371: the failed-ready-recheck wrappers are retired; Ready relaunches
 # through the shared stage-failure-ready bucket (see
 # tests/ready-failure-classify-and-act.test.sh).
+extract_function "$MONITOR_SCRIPT_FILE" "stage_failure_retry_key" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_failure_reason" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_transition_redact" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "log_ready_failure_result" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "log_ready_unparseable_result" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_failure_is_actionable_for_remediation" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_failed_check_summary" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_passes_ready_gate" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_has_final_evidence" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_missing_final_evidence" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_infra_failure" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_decision_json" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_current_worktree_head" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_cache_field" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_passes" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_has_final_evidence" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_missing_final_evidence" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_infra_failure" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_deferred" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_launch_needed" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "launch_review_at_head" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_failure_category" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_result_review_head_sha" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_decide_disposition" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_record_obligations" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_result_has_fixable_blockers" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_has_fixable_blockers" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "read_stage_result" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_scope_stop_evidence" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "stage_result_field" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_infra_recovery_category_label" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_infra_recovery_next_action" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_infra_recovery_record_category" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_infra_recovery_categories_seen" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "recovery_contract_json" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_contract_payload" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_claim_path" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_write_claim" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_settle_claim" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_pr_json" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_write_audit" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_terminal_artifacts_json" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_restore_terminal_result" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_running_artifacts_json" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_clear_ready_handoff_state" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_publish_running" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_window_observable" >> "$LAUNCH_FUNC_FILE"
@@ -127,7 +134,6 @@ extract_function "$MONITOR_SCRIPT_FILE" "post_pr_reconciliation_enabled" >> "$LA
 extract_function "$MONITOR_SCRIPT_FILE" "reconciliation_feature_task_packet" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "reconciliation_capsule_refresh" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "reconciliation_project_prompt" >> "$LAUNCH_FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "reconciliation_reset_retry_if_new_fingerprint" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "reconciliation_record_attempt" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "reconciliation_review_invalidated_by_commit" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "reconciliation_mark_review_stale" >> "$LAUNCH_FUNC_FILE"
@@ -255,13 +261,21 @@ run_launch_case() {
 
     SESSION="ready-phase-test-$TEST_CASE"
     TOOLS_DIR="$CASE_DIR/tools"
+    REVIEW_GATE_CLI_PATH="${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}/tools/review-gate-remediation-cli.ts"
     REPO_DIR="$CASE_DIR/repo"
+    if [[ "$TEST_CASE" == head_sync_* ]]; then REPO_DIR="$CASE_DIR/seed"; fi
     AGENT_CMD="codex"
     mkdir -p "$TOOLS_DIR" "$REPO_DIR"
 
-    STATE_DIR="$CASE_DIR/feature/ready"
+    STATE_DIR="$CASE_DIR/worktree/features/ready"
     WT_DIR="$CASE_DIR/worktree"
-    mkdir -p "$STATE_DIR" "$WT_DIR"
+    if [[ "$TEST_CASE" != head_sync_* ]]; then
+      export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+      command git init -q "$REPO_DIR"
+      command git -C "$REPO_DIR" commit -q --allow-empty -m base
+      command git -C "$REPO_DIR" worktree add -q -b task/fix-failing-ci-tests "$WT_DIR"
+      mkdir -p "$STATE_DIR"
+    fi
     HANDOFF_CLAIM_COUNT_FILE="$CASE_DIR/handoff-claim-count"
     # Every --head the handoff/label tools receive (HOK-3112).
     HANDOFF_HEADS_FILE="$CASE_DIR/handoff-heads"
@@ -276,16 +290,16 @@ run_launch_case() {
       # base from a scratch clone and force-pushed NEW (OLD is not an
       # ancestor of NEW). The worktree origin/<branch> ref still says OLD.
       export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
-      rmdir "$WT_DIR"
       command git init -q --bare --initial-branch=main "$CASE_DIR/origin.git"
       command git -C "$CASE_DIR/origin.git" symbolic-ref HEAD refs/heads/main
-      command git init -q -b main "$CASE_DIR/seed"
-      command git -C "$CASE_DIR/seed" commit -q --allow-empty -m base
+      command git init -q -b main "$REPO_DIR"
+      command git -C "$REPO_DIR" commit -q --allow-empty -m base
       # Push HEAD explicitly: runner Git may create the initial branch under a
       # different name despite `-b main`.
-      command git -C "$CASE_DIR/seed" push -q "$CASE_DIR/origin.git" HEAD:refs/heads/main
-      command git clone -q -b main "$CASE_DIR/origin.git" "$WT_DIR"
-      command git -C "$WT_DIR" checkout -q -b task/fix-failing-ci-tests
+      command git -C "$REPO_DIR" remote add origin "$CASE_DIR/origin.git"
+      command git -C "$REPO_DIR" push -q origin HEAD:refs/heads/main
+      command git -C "$REPO_DIR" worktree add -q -b task/fix-failing-ci-tests "$WT_DIR"
+      mkdir -p "$STATE_DIR"
       printf "work\n" > "$WT_DIR/feature.txt"
       command git -C "$WT_DIR" add feature.txt
       command git -C "$WT_DIR" commit -q -m work
@@ -387,21 +401,21 @@ EOF
         ;;
       remediation_backoff_hold)
         printf "%s\n" "1" > "$STATE_DIR/.retry-ready-remediation-count"
-        printf "%s\n" "abc123" > "$STATE_DIR/.retry-ready-remediation-head"
+        stage_failure_retry_key HOK-1300 "$STATE_DIR" ready ready-remediation "[\"ci-status\"]" | jq -r .head > "$STATE_DIR/.retry-ready-remediation-head"
         printf "%s\n" "$(date +%s)" > "$STATE_DIR/.retry-ready-remediation-last-at"
         ;;
       # HOK-3322: the remediation agent settled at the launch head and CI is
       # still red: the bounded bucket decides (backoff, then a charged relaunch).
       settled_same_head_backoff)
-        bounded_retry_increment "$STATE_DIR" "ready-remediation" "abc123" >/dev/null
+        bounded_retry_increment "$STATE_DIR" "ready-remediation" "$(stage_failure_retry_key HOK-1300 "$STATE_DIR" ready ready-remediation "[\"ci-status\"]" | jq -r .head)" >/dev/null
         ;;
       settled_same_head_due)
-        bounded_retry_increment "$STATE_DIR" "ready-remediation" "abc123" >/dev/null
+        bounded_retry_increment "$STATE_DIR" "ready-remediation" "$(stage_failure_retry_key HOK-1300 "$STATE_DIR" ready ready-remediation "[\"ci-status\"]" | jq -r .head)" >/dev/null
         printf "%s\n" "0" > "$STATE_DIR/.retry-ready-remediation-last-at"
         ;;
       remediation_head_reset)
         printf "%s\n" "2" > "$STATE_DIR/.retry-ready-remediation-count"
-        printf "%s\n" "oldsha" > "$STATE_DIR/.retry-ready-remediation-head"
+        stage_failure_retry_key HOK-1300 "$STATE_DIR" ready ready-remediation "[\"ci-status\"]" | jq -r .head > "$STATE_DIR/.retry-ready-remediation-head"
         printf "%s\n" "$(date +%s)" > "$STATE_DIR/.retry-ready-remediation-last-at"
         ;;
       clean_after_unknown)
@@ -424,7 +438,7 @@ EOF
         ;;
       infra_retry_capped)
         printf "%s\n" "2" > "$STATE_DIR/.retry-review-infra-recovery-count"
-        printf "%s\n" "abc123:native-runtime-unavailable" > "$STATE_DIR/.retry-review-infra-recovery-head"
+        printf "%s\n" "abc123" > "$STATE_DIR/.retry-review-infra-recovery-head"
         cat > "$STATE_DIR/.review-result.json" <<EOF
 {"stage":"review","status":"completed","agent":"native-openrouter","model":"qwen-3-coder","artifacts":{"type":"review","prNumber":304,"exitCode":0,"verdict":"not_ready","iterations":1,"blockerCount":1,"warningCount":0,"failureCategory":"native-runtime-unavailable"}}
 EOF
@@ -447,7 +461,7 @@ EOF
       # Ready blocked and leaves an actionable terminal diagnostic.
       infra_retry_provider_credit_exhausted_capped)
         printf "%s\n" "2" > "$STATE_DIR/.retry-review-infra-recovery-count"
-        printf "%s\n" "abc123:provider-credit-exhausted" > "$STATE_DIR/.retry-review-infra-recovery-head"
+        printf "%s\n" "abc123" > "$STATE_DIR/.retry-review-infra-recovery-head"
         cat > "$STATE_DIR/.review-result.json" <<EOF
 {"stage":"review","status":"completed","agent":"native-openrouter","model":"qwen-3-coder","artifacts":{"type":"review","prNumber":304,"exitCode":0,"verdict":"not_ready","iterations":1,"blockerCount":1,"warningCount":0,"failureCategory":"provider-credit-exhausted"}}
 EOF
@@ -501,6 +515,50 @@ EOF
         TEST_EXECUTOR="operator"
         ;;
     esac
+
+    # The shared review-gate CLI reads current HEAD through the registered
+    # worktree resolver. Give every substantive fake verdict matching tool
+    # evidence at that actual head; copied verdict fields alone are not proof.
+    if [[ -f "$STATE_DIR/.review-result.json" ]]; then
+      fixture_head="$REPLAY_HEAD"
+      [[ "$TEST_CASE" == head_sync_* ]] && fixture_head="$(command git -C "$WT_DIR" rev-parse HEAD)"
+      jq --arg head "$fixture_head" --arg next_head "$SHA_NEW" "$(cat <<\JQ
+        . as $result
+        | .artifacts as $artifacts
+        | if ($artifacts.type == "review" and ($artifacts.verdict | type) == "string") then
+            def iteration($h): ({
+              source: "tool",
+              iteration: ($artifacts.iterations // 1),
+              recordedAt: "2026-04-16T14:12:00.431Z",
+              headSha: $h,
+              verdict: $artifacts.verdict,
+              findings: (
+                if (($artifacts.failureCategory // "") | length) > 0 then []
+                elif ($artifacts.verdict == "ready") then []
+                elif (($artifacts.dismissedBlockers // []) | length) > 0 then
+                  $artifacts.dismissedBlockers | map({
+                    severity: "blocker",
+                    location: .location,
+                    category: (.category // "review-blocking-finding"),
+                    description: (.description // "Fixture blocker"),
+                    disposition: "dismissed",
+                    dismissalJustification: (.justification // ""),
+                    dismissalEvidence: .evidence
+                  })
+                elif (($artifacts.blockerCount // 0) > 0) then
+                  [{severity:"blocker",location:"fixture",category:"review-blocking-finding",description:"Fixture blocker"}]
+                else [] end
+              ),
+              failureCategory: $artifacts.failureCategory,
+              reviewToolError: $artifacts.reviewToolError
+            } | with_entries(select(.value != null)));
+            .artifacts.reviewIterations = [iteration($head)]
+              + (if ($next_head | length) > 0 then [iteration($next_head)] else [] end)
+          else . end
+JQ
+      )" "$STATE_DIR/.review-result.json" > "$STATE_DIR/.review-result.json.tmp"
+      mv "$STATE_DIR/.review-result.json.tmp" "$STATE_DIR/.review-result.json"
+    fi
 
     WRITE_STAGE_CALLS=""
     READY_ATTENTION_CALLS=""
@@ -605,6 +663,8 @@ EOF
     ensure_ready_worker_window() {
       printf "%s\n" "win-1"
     }
+    _ensure_task_window_exists() { printf "%s\n" "win-1"; }
+    persist_task_window_id() { :; }
     build_ready_remediation_prompt() {
       READY_PROMPT_CALLS=$((READY_PROMPT_CALLS + 1))
       READY_PROMPT_SUMMARY="${8-}"
@@ -659,7 +719,7 @@ EOF
         return
       fi
       if [[ "${1:-}" == "-C" && "${3:-}" == "rev-parse" && "${4:-}" == "--show-toplevel" ]]; then
-        printf "%s\n" "$REPO_DIR"
+        printf "%s\n" "$WT_DIR"
         return 0
       fi
       if [[ "${1:-}" == "-C" && "${3:-}" == "rev-parse" && "${4:-}" == "HEAD" ]]; then
@@ -728,8 +788,22 @@ EOF
         esac
       }
     fi
+    # No reviewer is running in any of these cases.
+    stage_agent_disposition() { printf "%s\n" "{\"kind\":\"inactive\",\"reason\":\"not-running\"}"; }
     npx() {
+      if [[ "${2:-}" == "$TOOLS_DIR/review-gate-remediation-cli.ts" ]]; then
+        (cd "${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}" && command npx tsx "$REVIEW_GATE_CLI_PATH" "${@:3}")
+        return $?
+      fi
+      if [[ "${2:-}" == "$REVIEW_GATE_CLI_PATH" ]]; then
+        (cd "${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}" && command npx "$@")
+        return $?
+      fi
       if [[ "${1:-}" != "tsx" ]]; then
+        return 1
+      fi
+
+      if [[ "${2:-}" == "$TOOLS_DIR/stage-launch-attempt-ref.ts" ]]; then
         return 1
       fi
 
@@ -1090,7 +1164,7 @@ run_watchdog_launch_case() {
 
     if [[ "$TEST_CASE" == "remote_head_changed" ]]; then
       printf "%s\n" "1"      > "$STATE_DIR/.retry-ready-remediation-count"
-      printf "%s\n" "abc123" > "$STATE_DIR/.retry-ready-remediation-head"
+      stage_failure_retry_key HOK-1300 "$STATE_DIR" ready ready-remediation "[\"Alembic Check\"]" | jq -r .head > "$STATE_DIR/.retry-ready-remediation-head"
       printf "%s\n" "$(date +%s)" > "$STATE_DIR/.retry-ready-remediation-last-at"
       printf "%s\n" "1"      > "$STATE_DIR/.retry-pending-ready-recheck-count"
       printf "%s\n" "abc123" > "$STATE_DIR/.retry-pending-ready-recheck-head"
@@ -1134,6 +1208,7 @@ run_cross_pr_gate_case() {
     source "$LAUNCH_FUNC_FILE"
 
     TOOLS_DIR="$CASE_DIR/tools"
+    REVIEW_GATE_CLI_PATH="${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}/tools/review-gate-remediation-cli.ts"
     mkdir -p "$TOOLS_DIR"
 
     STATE_DIR="$CASE_DIR/state"
@@ -1147,6 +1222,10 @@ run_cross_pr_gate_case() {
     log() { LOG_OUTPUT+="$*\n"; }
     log_error() { LOG_ERROR_OUTPUT+="$*\n"; }
     npx() {
+      if [[ "${2:-}" == "$REVIEW_GATE_CLI_PATH" ]]; then
+        (cd "${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}" && command npx "$@")
+        return $?
+      fi
       printf "%s\n" "$*" > "$CAPTURED_NPX_ARGS_FILE"
       printf "%s\n" "{\"blocked\":false,\"reverts\":[],\"acknowledged\":[],\"unacknowledged\":[]}"
       return 0
@@ -1357,9 +1436,9 @@ check_contains "settled agent relaunch charges the same-head bucket" "$output" "
 check_not_contains "settled agent with red checks never completes Ready" "$output" "|ready|completed|"
 
 output="$(run_launch_case remediation_head_reset)"
-check_contains "new head re-enables remediation launch" "$output" "launch_calls=1"
-check_contains "new head restarts the attempt counter" "$output" "remediation_retry_count=1"
-check_contains "new head remediation returns in-progress" "$output" "rc=5"
+check_contains "new head alone does not relaunch inside backoff" "$output" "launch_calls=0"
+check_contains "new head alone preserves prior attempts" "$output" "remediation_retry_count=2"
+check_contains "new head alone retains the backoff hold" "$output" "rc=5"
 
 output="$(run_launch_case remediation_disabled)"
 check_contains "disabled remediation falls back to ready failure" "$output" "rc=1"
@@ -1709,14 +1788,14 @@ check_contains "watchdog remote head match invokes agent" "$output" "launch_call
 check_contains "watchdog remote head match returns success" "$output" "rc=0"
 
 # HOK-3051 acceptance: non-empty remote head differing from current_head reports
-# head-changed without launching agents and resets both retry buckets.
+# head-changed without launching agents; only the pending re-check key follows the remote head.
 output="$(run_watchdog_launch_case remote_head_changed)"
 check_contains "watchdog remote head change returns head-changed" "$output" "rc=4"
 check_contains "watchdog remote head change does not launch agent" "$output" "launch_calls=0"
 check_contains "watchdog remote head change writes running stage" "$output" "|ready|running|"
 check_contains "watchdog remote head change records remote sha" "$output" '"readyHeadSha":"def456"'
 check_contains "watchdog remote head change records pending reason" "$output" '"pendingReason":"head-changed"'
-check_contains "watchdog remote head change resets remediation bucket" "$output" "remediation_head_after=cleared"
+check_not_contains "watchdog remote head change preserves remediation input key" "$output" "remediation_head_after=cleared"
 check_contains "watchdog remote head change resets pending recheck bucket" "$output" "pending_head_after=cleared"
 
 # HOK-3051: remote head unavailable (gh fails) must preserve pre-fix behavior.
@@ -1779,7 +1858,7 @@ check_contains "native conflict: passes --prompt-file" "$output" "arg=--prompt-f
 check_contains "native conflict: launcher receives the conflict prompt" "$output" "native_prompt_seen=RESOLVE CONFLICT on PR #304 against main: shared/lib/merge-labels.ts"
 check_contains "native conflict: no needs-user written" "$output" "needs_attention=absent"
 check_contains "native conflict: in-flight marker recorded" "$output" "conflict_marker=present"
-check_contains "native conflict: marker carries head, base, launchHead and PR" "$output" '"detail":{"head":"abc123","base":"main","launchHead":"abc123","prNumber":304}'
+check_contains "native conflict: marker carries head, base, launchHead, PR and nullable attempt" "$output" '"detail":{"head":"abc123","base":"main","launchHead":"abc123","prNumber":304,"attemptRef":null}'
 check_contains "native conflict: marker is condition-keyed" "$output" '"expiresOn":["head","remote","operator-event"]'
 check_contains "native conflict: launch charges exactly one attempt" "$output" "conflict_retry_count=1"$'\n'
 check_contains "native conflict: attempt keyed on (head, base)" "$output" "conflict_retry_key=abc123 main456 "
@@ -1883,14 +1962,15 @@ run_recon_case() {
         printf "%s\n" "{\"ready\":{\"postPrReconciliation\":{\"enabled\":true}}}" > "$WT_DIR/.wavemill-config.json"
         HOME="$CASE_DIR" echo "repo_enabled=$(post_pr_reconciliation_enabled "$WT_DIR")"
         ;;
-      fingerprint_reset)
-        printf "%s\n" "2" > "$STATE_DIR/.retry-ready-remediation-count"
-        reconciliation_reset_retry_if_new_fingerprint "$STATE_DIR" "ready-remediation" "fp-one"
+      input_key_reset)
+        key_one=$(stage_failure_retry_key HOK-1 "$STATE_DIR" ready ready-remediation "[\"lint\",\"unit\"]" | jq -r .head)
+        key_same=$(stage_failure_retry_key HOK-1 "$STATE_DIR" ready ready-remediation "[\"unit\",\"lint\",\"lint\"]" | jq -r .head)
+        key_changed=$(stage_failure_retry_key HOK-1 "$STATE_DIR" ready ready-remediation "[\"lint\"]" | jq -r .head)
+        bounded_retry_increment "$STATE_DIR" "ready-remediation" "$key_one" >/dev/null
+        bounded_retry_reset_if_new_key "$STATE_DIR" "ready-remediation" "$key_same" ""
         echo "same_count=$(bounded_retry_count "$STATE_DIR" "ready-remediation")"
-        reconciliation_reset_retry_if_new_fingerprint "$STATE_DIR" "ready-remediation" "fp-one"
-        echo "repeat_count=$(bounded_retry_count "$STATE_DIR" "ready-remediation")"
-        reconciliation_reset_retry_if_new_fingerprint "$STATE_DIR" "ready-remediation" "fp-two"
-        echo "new_fp_count=$(bounded_retry_count "$STATE_DIR" "ready-remediation")"
+        bounded_retry_reset_if_new_key "$STATE_DIR" "ready-remediation" "$key_changed" ""
+        echo "changed_count=$(bounded_retry_count "$STATE_DIR" "ready-remediation")"
         ;;
       capsule_gate)
         git -C "$CASE_DIR" init -q
@@ -1948,7 +2028,7 @@ EOF
         echo "attempt_new_head_rc=$rc"
         reconciliation_mark_review_stale "$STATE_DIR" 304 "$old_head" "$new_head" || true
         echo "stale_status=$(jq -r .status "$STATE_DIR/.review-result.json")"
-        rc=0; review_result_passes_ready_gate "$STATE_DIR" || rc=$?
+        rc=0; review_gate_passes "$STATE_DIR" || rc=$?
         echo "gate_after_stale_rc=$rc"
         ;;
     esac
@@ -1959,10 +2039,9 @@ output="$(run_recon_case flag_default_off)"
 check_contains "reconciliation flag defaults off" "$output" "default_enabled=false"
 check_contains "reconciliation flag honors repo config" "$output" "repo_enabled=true"
 
-output="$(run_recon_case fingerprint_reset)"
-check_contains "same fingerprint keeps retry budget" "$output" "same_count=2"
-check_contains "repeat fingerprint keeps retry budget" "$output" "repeat_count=2"
-check_contains "new fingerprint starts a new episode" "$output" "new_fp_count=0"
+output="$(run_recon_case input_key_reset)"
+check_contains "same failing checks keep the retry budget" "$output" "same_count=1"
+check_contains "changed failing checks start a new retry allowance" "$output" "changed_count=0"
 
 output="$(run_recon_case capsule_gate)"
 check_contains "malformed capsule refuses projection" "$output" "malformed_rc=1"
@@ -2185,6 +2264,7 @@ run_deadlock_fixture() {
     REPO_DIR="$CASE_DIR/repo"
     WORKTREE_ROOT="$CASE_DIR/worktrees"
     TOOLS_DIR="$CASE_DIR/tools"
+    REVIEW_GATE_CLI_PATH="${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}/tools/review-gate-remediation-cli.ts"
     AGENT_CMD="codex"
     EVAL_LAUNCH_FILE="$CASE_DIR/eval-launches"
     COMPARISON_LAUNCH_FILE="$CASE_DIR/comparison-launches"
@@ -2221,6 +2301,10 @@ run_deadlock_fixture() {
       jq -r --arg issue "$1" --arg field "$2" ".tasks[\$issue][\$field] // empty" "$STATE_FILE"
     }
     npx() {
+      if [[ "${2:-}" == "$REVIEW_GATE_CLI_PATH" ]]; then
+        (cd "${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}" && command npx "$@")
+        return $?
+      fi
       if [[ "$*" == *"challenge-eval-evidence.ts"* ]]; then
         printf "%s\n" "{\"ok\":true,\"evalId\":\"eval-primary\",\"evaluatedPrHeadSha\":\"headA\"}"
         return 0

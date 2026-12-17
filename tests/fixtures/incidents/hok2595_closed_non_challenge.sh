@@ -31,6 +31,7 @@ incident_setup_hok2595_closed_non_challenge() {
 
   git -C "$REPO_DIR" branch "$branch" auto/integration
   git -C "$REPO_DIR" worktree add "$wt_dir" "$branch" >/dev/null 2>&1
+  mkdir -p "$wt_dir/features/$HOK2595_SLUG"
   # No commits beyond auto/integration: the branch is an exact, already
   # fast-forwarded match of base, so no cleanup guard has anything to
   # preserve - the only thing keeping this task's resources alive should be

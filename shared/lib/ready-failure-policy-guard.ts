@@ -77,7 +77,7 @@ export const READY_FAILURE_POLICY_GUARD: GuardSpec = {
   name: 'ready-failure-policy',
   invariantDocs: ['docs/invariants/failure-policy.md'],
   findingNoun: 'unclassified Ready-failure branch(es)',
-  suppressionMarker: 'allow-ready-failure-policy',
+  suppressionMarker: 'allow-ready-failure-',
   allowlistFile: 'tools/ready-failure-policy-allowlist.txt',
   invariantPaths: [
     'shared/lib/ready-failure-policy-guard.ts',
@@ -109,6 +109,44 @@ export const READY_FAILURE_POLICY_GUARD: GuardSpec = {
         const end = Math.min(lines.length, i + MAX_BRANCH_LINES);
         if (!POLICY_CALL.test(lines.slice(i, end).join('\n'))) {
           findings.push({ line: i + 1, detail: `anchor matched line ${i + 1}` });
+        }
+      }
+      return findings;
+    },
+  }, {
+    name: 'ready-free-text-drift-classification',
+    description: 'Ready drift and divergence must come from typed outcomes, not free-text regex matching',
+    paths: ['shared/lib/wavemill-monitor.sh', 'shared/lib/ready-watchdog.ts'],
+    find(source) {
+      const lines = source.split('\n');
+      const findings: StructuralMatch[] = [];
+      const failureText = /non-fast-forward|diverg|dirty-worktree|rejected.*fetch|fetch.*rejected/i;
+      const matcher = /grep\s+-E|\[\[[^\n]*=~|\.(?:match|search|test)\s*\(/;
+      for (let i = 0; i < lines.length; i += 1) {
+        if (isCommentLineEither(lines[i])) continue;
+        if (failureText.test(lines[i]) && matcher.test(lines[i]) && /(?:detail|reason)/i.test(lines[i])) {
+          findings.push({ line: i + 1, detail: 'free-text Ready failure signal' });
+        }
+      }
+      return findings;
+    },
+  }, {
+    name: 'private-refusal-reason-regex',
+    description: 'a private `reason=` regex applied to a refusal line; use agent_parse_refusal_line instead (the single extraction site in agent-adapters.sh)',
+    paths: ['shared/lib/wavemill-monitor.sh'],
+    find(source) {
+      const lines = source.split('\n');
+      const findings: StructuralMatch[] = [];
+      // A line that (a) captures from a REFUSAL or LAUNCH_REFUSAL variable and
+      // (b) uses a regex that names the `reason=` field — but is NOT itself in a
+      // comment — is a private extraction site.
+      const captureRe = /REFUSAL|refusal_line/i;
+      const reasonFieldRe = /reason=/;
+      const matcherRe = /=~|grep|sed/;
+      for (let i = 0; i < lines.length; i += 1) {
+        if (isCommentLineEither(lines[i])) continue;
+        if (captureRe.test(lines[i]) && reasonFieldRe.test(lines[i]) && matcherRe.test(lines[i])) {
+          findings.push({ line: i + 1, detail: 'private reason= extraction from refusal variable' });
         }
       }
       return findings;
@@ -150,6 +188,18 @@ export const READY_FAILURE_POLICY_GUARD: GuardSpec = {
       description: 'the `transition_stage=github-api` default hides the real failure; keep the failure untyped and let the policy classify the detail',
       lang: 'sh',
       re: /transition_stage=["']?github-api["']?/,
+    },
+    {
+      name: 'ready-free-text-drift-classification',
+      description: 'Ready drift and divergence must come from typed outcomes, not free-text matching',
+      lang: 'sh',
+      re: /^(?=.*(?:grep\s+-E|\[\[.*=~))(?=.*(?:detail|reason))(?=.*(?:non-fast-forward|diverg|dirty|rejected)).*$/i,
+    },
+    {
+      name: 'shell-refusal-certification-list',
+      description: 'a private shell list enumerating refusal certifications or reasons; use TRANSIENT_LAUNCH_REFUSAL_CERTIFICATIONS / isDeterministicLaunchRefusal via failure_policy_decide instead',
+      lang: 'sh',
+      re: /(?:transient|deterministic)_(?:certifications?|reasons?)=["' ]/,
     },
     {
       name: 'legacy-failed-ready-recheck-bucket',

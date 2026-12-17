@@ -1,3 +1,4 @@
+import { parseGhJsonOutput } from './gh-json-output.ts';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { buildTaskContract, type TaskContractField } from './task-contract.ts';
@@ -20,6 +21,7 @@ import {
   admitCompanionPaths,
   mergeAddedLines,
   parseAddedLines,
+  parseRemovedLines,
   type RuleAdmittedPath,
 } from './scope-companion-rules.ts';
 
@@ -93,6 +95,18 @@ export const REQUIRED_PATHS: readonly string[] = [
 
 const TEST_COMPANION_PATTERN = /^(?<base>.+)\.(?:test|spec)\.(?<ext>ts|tsx|js|jsx|mjs|cjs|sh)$/;
 
+export const REVIEW_SCOPE_VIOLATION_CATEGORY = 'scope-violation' as const;
+
+export function isScopeGuardFinding(value: unknown): boolean {
+  if (value === REVIEW_SCOPE_VIOLATION_CATEGORY) return true;
+  const finding = value && typeof value === 'object' ? value as { category?: unknown; severity?: unknown } : undefined;
+  return finding?.category === REVIEW_SCOPE_VIOLATION_CATEGORY
+    // Historical review tool iterations recorded guard refusals as
+    // `review-scope`; keep those blockers owned by the guard. New refusals use
+    // the canonical category above, while unverifiable warnings remain warnings.
+    || (finding?.category === 'review-scope' && finding.severity !== 'warning');
+}
+
 export interface ReviewScopeGuardFinding {
   severity: 'blocker' | 'warning';
   /**
@@ -118,7 +132,7 @@ export interface ReviewScopeGuardFinding {
    * an impossible instruction (HOK-2913).
    */
   observedIn?: 'staged' | 'working-tree' | 'committed';
-  category: 'review-scope' | 'deletion-budget' | 'cross-pr-revert';
+  category: 'review-scope' | typeof REVIEW_SCOPE_VIOLATION_CATEGORY | 'deletion-budget' | 'cross-pr-revert';
   path?: string;
   status?: string;
   message: string;
@@ -559,6 +573,13 @@ export function validateReviewScope(options: ReviewScopeGuardOptions): ReviewSco
           uncommittedEntries,
           shellRunner,
         }),
+        removedLines: collectRemovedLines({
+          repoDir,
+          baseRef,
+          headRef,
+          includeWorkingTree,
+          shellRunner,
+        }),
       },
     );
     const ruleAdmittedSet = new Set(ruleAdmittedPaths.map((entry) => entry.path));
@@ -635,7 +656,7 @@ export function validateReviewScope(options: ReviewScopeGuardOptions): ReviewSco
     for (const entry of [...outOfScope.values()].sort((a, b) => a.path.localeCompare(b.path))) {
       findings.push({
         severity: 'blocker',
-        category: 'review-scope',
+        category: REVIEW_SCOPE_VIOLATION_CATEGORY,
         path: entry.path,
         status: entry.status,
         kind: 'violation',
@@ -665,7 +686,7 @@ export function validateReviewScope(options: ReviewScopeGuardOptions): ReviewSco
             : (ciYmlEntry.observedIn ?? 'committed');
         findings.push({
           severity: 'blocker',
-          category: 'review-scope',
+          category: REVIEW_SCOPE_VIOLATION_CATEGORY,
           kind: 'violation',
           observedIn,
           path: '.github/workflows/ci.yml',
@@ -825,7 +846,7 @@ function lookupBranchPr(repoDir: string, shellRunner: ShellRunner): BranchPrLook
       'gh pr view --json number,title,body 2>&1',
       { cwd: repoDir, encoding: 'utf-8' },
     ));
-    const parsed = JSON.parse(output) as { number?: unknown; title?: unknown; body?: unknown };
+    const parsed = parseGhJsonOutput(output) as { number?: unknown; title?: unknown; body?: unknown };
     if (typeof parsed.number !== 'number') {
       return { lookup: 'unavailable', prNumber: null };
     }
@@ -1119,16 +1140,10 @@ function bestEffortFetch(repoDir: string, branch: string, shellRunner: ShellRunn
  * 1. `explicit` — returned as-is (resolved to an absolute path) with no
  *    existence check, preserving the historical semantics for callers that
  *    already know the directory.
- * 2. `WAVEMILL_FEATURE_DIR` env var, when it points at an existing directory.
- * 3. `WAVEMILL_FEATURE_SLUG` / `WAVEMILL_SLUG` env vars (exported by the mill
- *    into every agent shell), joined under `features/` then `bugs/` in
- *    `repoDir`; the first existing candidate wins. This keeps scope resolvable
- *    on detached HEAD (e.g. mid-rebase) where branch derivation fails.
- * 4. Branch-name derivation: `task|feature|bugfix|bug/<slug>` mapped to
+ * 2. Branch-name derivation: `task|feature|bugfix|bug/<slug>` mapped to
  *    `features/<slug>` then `bugs/<slug>` under `repoDir`.
  *
- * Every derived (non-explicit) candidate must exist on disk, so stale env vars
- * from another task cannot resolve to a directory this worktree does not have.
+ * Every derived candidate must exist on disk.
  *
  * @returns Absolute path to the feature directory, or null when none resolves.
  */
@@ -1140,26 +1155,6 @@ export function resolveTaskFeatureDir(
   const resolvedRepoDir = resolve(repoDir);
   if (explicit) {
     return resolve(explicit);
-  }
-
-  const envDir = process.env.WAVEMILL_FEATURE_DIR;
-  if (envDir) {
-    const candidate = resolve(envDir);
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
-
-  for (const slug of [process.env.WAVEMILL_FEATURE_SLUG, process.env.WAVEMILL_SLUG]) {
-    if (!slug) {
-      continue;
-    }
-    for (const root of ['features', 'bugs']) {
-      const candidate = join(resolvedRepoDir, root, slug);
-      if (existsSync(candidate)) {
-        return candidate;
-      }
-    }
   }
 
   let branch = '';
@@ -1625,6 +1620,29 @@ function collectAddedLines(input: {
   return mergeAddedLines(...maps);
 }
 
+function collectRemovedLines(input: {
+  repoDir: string;
+  baseRef: string | null;
+  headRef: string;
+  includeWorkingTree: boolean;
+  shellRunner: ShellRunner;
+}): Map<string, string[]> {
+  const { repoDir, baseRef, headRef, shellRunner } = input;
+  const diff = (command: string): Map<string, string[]> => {
+    try {
+      return parseRemovedLines(runGit(shellRunner, repoDir, command));
+    } catch {
+      return new Map();
+    }
+  };
+  const maps: Map<string, string[]>[] = [diff('git diff -U0 --no-color --no-ext-diff --cached')];
+  if (baseRef) {
+    maps.push(diff(`git diff -U0 --no-color --no-ext-diff ${escapeShellArg(baseRef)} ${escapeShellArg(headRef)}`));
+  }
+  if (input.includeWorkingTree) maps.push(diff('git diff -U0 --no-color --no-ext-diff'));
+  return mergeAddedLines(...maps);
+}
+
 function collectDeletionBudgetFindings(
   repoDir: string,
   baseRef: string,
@@ -1967,14 +1985,14 @@ export function scopeRefusalRestoreCommand(finding: ReviewScopeGuardFinding): st
  */
 function formatScopeRefusalRemedy(result: ReviewScopeGuardResult): string[] {
   const refused = result.findings.filter(
-    (finding) => finding.severity === 'blocker' && finding.category === 'review-scope' && finding.path,
+    (finding) => finding.severity === 'blocker' && isScopeGuardFinding(finding) && finding.path,
   );
   if (refused.length === 0) return [];
   const restore = refused
     .map((finding) => scopeRefusalRestoreCommand(finding))
     .filter((command): command is string => command !== null);
   const findings = refused.map((finding) => ({
-    category: 'scope-violation',
+    category: REVIEW_SCOPE_VIOLATION_CATEGORY,
     offendingPath: finding.path,
     message: '<why the change needs this path>',
   }));

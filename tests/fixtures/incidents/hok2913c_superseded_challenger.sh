@@ -64,6 +64,7 @@ incident_setup_hok2913c_superseded_challenger() {
   # challenge-pair flow: both arms fork from the same point, then race).
   git -C "$REPO_DIR" branch "$challenger_branch" auto/integration
   git -C "$REPO_DIR" worktree add "$challenger_wt" "$challenger_branch" >/dev/null 2>&1
+  mkdir -p "$challenger_wt/features/$HOK2913C_SLUG"
   printf 'challenger approach\n' > "$challenger_wt/approach.txt"
   git -C "$challenger_wt" add approach.txt
   git -C "$challenger_wt" commit -m "challenger: alternate approach" >/dev/null
@@ -74,6 +75,7 @@ incident_setup_hok2913c_superseded_challenger() {
   # merge with nothing for safe_remove_task_worktree_and_branch to preserve.
   git -C "$REPO_DIR" branch "$primary_branch" auto/integration
   git -C "$REPO_DIR" worktree add "$primary_wt" "$primary_branch" >/dev/null 2>&1
+  mkdir -p "$primary_wt/features/$HOK2913_SLUG"
   printf 'primary approach\n' > "$primary_wt/approach.txt"
   git -C "$primary_wt" add approach.txt
   git -C "$primary_wt" commit -m "primary: winning approach" >/dev/null

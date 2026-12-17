@@ -49,6 +49,11 @@ run_render() {
   seed_attention_projection "$state_file" "$behavior_file"
   (
     export WAVEMILL_TIP_INDEX=0
+    # HOK-3607: the status renderer schedules a detached reliability refresh
+    # on every subshell (its throttle is the shell's own SECONDS counter, so
+    # each new render starts from zero). Skip the metric here so run_render
+    # never leaks a `wavemill-reliability-refresh.sh` process beyond the test.
+    export WAVEMILL_SKIP_RELIABILITY_METRIC=1
     if [[ -n "$pane_mode" ]]; then
       set -- "--pane=$pane_mode" test-session "$workspace_root" "$state_file"
     else
@@ -213,7 +218,29 @@ cat > "$BEHAVIOR_ONE" <<'EOF'
 EOF
 
 OUTPUT_ONE="$TMP_DIR/output-one.txt"
+
+# HOK-3607: before any render, verify that run_render — which exports
+# WAVEMILL_SKIP_RELIABILITY_METRIC — does not spawn a detached
+# wavemill-reliability-refresh.sh process from this worktree. The refresh is
+# double-backgrounded, so a leaked process would outlive the test subshell,
+# pile up across journeys, and drive a load spike like the one HOK-3607 fixes.
+count_refreshes() {
+  # pgrep exits 1 with no matches; neutralise under `set -e`. Count newlines
+  # via grep -c (portable: BSD pgrep on macOS has no -c flag).
+  local pattern="$1"
+  pgrep -f "$pattern" 2>/dev/null | grep -c . || true
+}
+refresh_probe_pattern="$REPO_DIR/shared/lib/wavemill-reliability-refresh.sh"
+before_refresh=$(count_refreshes "$refresh_probe_pattern")
 run_render "$STATE_FILE_ONE" "$WORKTREES_DIR" "$BEHAVIOR_ONE" "$OUTPUT_ONE"
+# Give a would-be leaked double-background a moment to appear in pgrep.
+sleep 0.3
+after_refresh=$(count_refreshes "$refresh_probe_pattern")
+if (( after_refresh <= before_refresh )); then
+  pass "run_render does not spawn a detached reliability refresh (before=$before_refresh, after=$after_refresh)"
+else
+  fail "run_render leaked a reliability refresh (before=$before_refresh, after=$after_refresh)"
+fi
 
 if grep -q $'\033\\[K' "${OUTPUT_ONE}.raw"; then
   pass "includes end-of-line clearing in raw dashboard frame"
@@ -2167,6 +2194,9 @@ run_render_with_agent_states() {
   seed_attention_projection "$state_file" "$behavior_file"
   (
     export WAVEMILL_TIP_INDEX=0
+    # HOK-3607: suppress the detached reliability refresh so render_dashboard
+    # here never leaks a wavemill-reliability-refresh.sh process.
+    export WAVEMILL_SKIP_RELIABILITY_METRIC=1
     set -- test-session "$workspace_root" "$state_file"
     source "$REPO_DIR/shared/lib/wavemill-status.sh"
 

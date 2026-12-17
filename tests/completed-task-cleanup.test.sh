@@ -98,6 +98,17 @@ CLEANUP_FILE="$TEST_TMP/cleanup_completed_task.sh"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "cleanup_outcome_is_failed"
   printf '\n'
+  extract_function "$COMMON_SCRIPT" "cleanup_hold_dir"
+  printf '\n'
+  extract_function "$COMMON_SCRIPT" "cleanup_hold_head"
+  printf '\n'
+  extract_function "$COMMON_SCRIPT" "cleanup_hold_current"
+  printf '\n'
+  extract_function "$COMMON_SCRIPT" "terminal_inbox_cleanup_active"
+  printf '\n'
+  printf '%s\n' 'declare -gA _WAVEMILL_CHANGE_ID_CACHE=()'
+  extract_function "$COMMON_SCRIPT" "change_identity_fresh"
+  printf '\n'
   extract_function "$COMMON_SCRIPT" "_wavemill_cleanup_operator_guidance"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "wavemill_load_config"
@@ -156,6 +167,9 @@ extract_function "$COMMON_SCRIPT" "cleanup_remote_task_branch" > "$REMOTE_CLEANU
 # is exercised rather than stubbed.
 RECONCILER_SCRIPT="$REPO_DIR/shared/lib/terminal-reconciler.sh"
 RELEASE_FILE="$TEST_TMP/release_terminal_pane.sh"
+# The extracted production helper resolves the bash resolver next to its
+# defining file; mirror that adjacency in this temp harness.
+cp "$REPO_DIR/shared/lib/task-worktree-resolver.sh" "$TEST_TMP/task-worktree-resolver.sh"
 # HOK-3312: `wavemill_terminal_agent_idle_evidence` is deleted; the release
 # primitive is unconditional for terminal tasks (lifecycle decides release,
 # not pane liveness).
@@ -174,7 +188,8 @@ extract_function "$MILL_SCRIPT" "execute" > "$EXECUTE_FILE"
 run_target_resolution_case() {
   local test_case="$1"
   local case_dir="$TEST_TMP/target-$test_case"
-  mkdir -p "$case_dir/worktrees/task-slug"
+  mkdir -p "$case_dir/worktrees/task-slug/features/task-slug"
+  git -C "$case_dir/worktrees/task-slug" init -q
 
   CASE_DIR="$case_dir" HELPERS_FILE="$HELPERS_FILE" TEST_CASE="$test_case" bash -lc '
     set -euo pipefail
@@ -187,7 +202,7 @@ run_target_resolution_case() {
     WT_DIR="$CASE_DIR/worktrees/$SLUG"
 
     cat > "$STATE_FILE" <<EOF
-{"tasks":{"$ISSUE":{"windowId":"@31"}}}
+{"tasks":{"$ISSUE":{"windowId":"@31","slug":"$SLUG","worktree":"$WT_DIR"}}}
 EOF
 
     tmux() {
@@ -226,7 +241,8 @@ EOF
 run_cleanup_case() {
   local test_case="$1"
   local case_dir="$TEST_TMP/cleanup-$test_case"
-  mkdir -p "$case_dir/repo" "$case_dir/worktrees/task-slug"
+  mkdir -p "$case_dir/repo" "$case_dir/worktrees/task-slug/features/task-slug"
+  git -C "$case_dir/worktrees/task-slug" init -q
 
   CASE_DIR="$case_dir" HELPERS_FILE="$HELPERS_FILE" CLEANUP_FILE="$CLEANUP_FILE" REMOTE_CLEANUP_FILE="$REMOTE_CLEANUP_FILE" RELEASE_FILE="$RELEASE_FILE" TEST_CASE="$test_case" bash -lc '
     set -euo pipefail
@@ -234,6 +250,15 @@ run_cleanup_case() {
     source "$REMOTE_CLEANUP_FILE"
     source "$RELEASE_FILE"
     source "$CLEANUP_FILE"
+    # The harness supplies Git evidence below; model the shared change-identity
+    # primitive for the one case whose PR and local heads carry equal patches.
+    wavemill_run_tool() {
+      if [[ "$TEST_CASE" == "patch-equivalent-rebased" && "${1:-}" == "change-identity.ts" ]]; then
+        printf "{\"fresh\":true,\"reason\":\"same-change-identity\"}\n"
+        return 0
+      fi
+      return 1
+    }
     wavemill_git_remote_with_timeout() { shift; git "$@"; }
     mill_pane_has_live_blocking_process() {
       [[ "$TEST_CASE" == "live-agent-blocks" ]] && return 0
@@ -253,6 +278,7 @@ run_cleanup_case() {
     }
     DISPOSITIONS=""
     set_task_lifecycle_disposition() { DISPOSITIONS+="${3:-}:${4:-};"; }
+    terminal_inbox_cleanup_active() { return 1; }
 
     SESSION="wavemill"
     ISSUE="HOK-2348"
@@ -261,6 +287,7 @@ run_cleanup_case() {
     WORKTREE_ROOT="$CASE_DIR/worktrees"
     STATE_FILE="$CASE_DIR/state.json"
     MILL_LOG_FILE="$CASE_DIR/mill.log"
+    CLEANUP_DECISION_RESULT_MARKER=".cleanup-decision.json"
     API_TIMEOUT=5
     BASE_BRANCH="auto/integration"
     printf "%s\n" "{\"cleanup\":{\"branchDeletion\":{\"enabled\":true}}}" > "$REPO_DIR/.wavemill-config.json"
@@ -275,7 +302,7 @@ run_cleanup_case() {
       workflow_outcome="aborted"
     fi
     cat > "$STATE_FILE" <<EOF
-{"tasks":{"$ISSUE":{"windowId":"@31"$state_pr_json,"lifecycle":{"schemaVersion":1,"workflowOutcome":"$workflow_outcome","resourceDisposition":"reaping","launchContract":{"remoteBranchDeletionPolicy":{"allowed":true,"mode":"merged-pr-task-branch","source":"test"}}}}}}
+{"tasks":{"$ISSUE":{"windowId":"@31","slug":"$SLUG","worktree":"$WORKTREE_ROOT/$SLUG"$state_pr_json,"lifecycle":{"schemaVersion":1,"workflowOutcome":"$workflow_outcome","resourceDisposition":"reaping","launchContract":{"remoteBranchDeletionPolicy":{"allowed":true,"mode":"merged-pr-task-branch","source":"test"}}}}}}
 EOF
     : > "$MILL_LOG_FILE"
 
@@ -299,6 +326,14 @@ EOF
     set_window_attention_state() { ATTENTION="$2"; }
     remove_task_state() { REMOVE_STATE_CALLS=$((REMOVE_STATE_CALLS + 1)); ORDER+="remove-state;"; }
     check_challenge_sibling_merged() { [[ "$TEST_CASE" == "closed-loser-abandoned" ]]; }
+    if [[ "$TEST_CASE" == "closed-unmerged-retained" ]]; then
+      cleanup_decision_launch_job() {
+        mkdir -p "$1"
+        printf "{\"detail\":{\"decision\":{\"refusalReason\":\"closed_loser_sibling_not_merged\"}}}\n" \
+          > "$1/.cleanup-decision.json"
+        printf "retain\n"
+      }
+    fi
     _with_timeout() { shift; "$@"; }
     pr_state() {
       case "$TEST_CASE" in
@@ -557,7 +592,8 @@ EOF
 
 run_common_dry_run_case() {
   local case_dir="$TEST_TMP/common-dry-run"
-  mkdir -p "$case_dir/repo" "$case_dir/worktrees/task-slug"
+  mkdir -p "$case_dir/repo" "$case_dir/worktrees/task-slug/features/task-slug"
+  git -C "$case_dir/worktrees/task-slug" init -q
 
   CASE_DIR="$case_dir" HELPERS_FILE="$HELPERS_FILE" CLEANUP_FILE="$CLEANUP_FILE" REMOTE_CLEANUP_FILE="$REMOTE_CLEANUP_FILE" EXECUTE_FILE="$EXECUTE_FILE" bash -lc '
     set -euo pipefail
@@ -579,7 +615,7 @@ run_common_dry_run_case() {
     printf "%s\n" "{\"cleanup\":{\"branchDeletion\":{\"enabled\":true}}}" > "$REPO_DIR/.wavemill-config.json"
 
     cat > "$STATE_FILE" <<EOF
-{"tasks":{"$ISSUE":{"windowId":"@31","pr":4242,"lifecycle":{"schemaVersion":1,"workflowOutcome":"merged","resourceDisposition":"reaping","launchContract":{"remoteBranchDeletionPolicy":{"allowed":true,"mode":"merged-pr-task-branch","source":"test"}}}}}}
+{"tasks":{"$ISSUE":{"windowId":"@31","pr":4242,"slug":"$SLUG","worktree":"$WORKTREE_ROOT/$SLUG","lifecycle":{"schemaVersion":1,"workflowOutcome":"merged","resourceDisposition":"reaping","launchContract":{"remoteBranchDeletionPolicy":{"allowed":true,"mode":"merged-pr-task-branch","source":"test"}}}}}}
 EOF
     : > "$MILL_LOG_FILE"
 
@@ -688,13 +724,11 @@ check_contains "patch-equivalent cleanup removes state" "$output" "remove_state_
 check_contains "patch-equivalent cleanup writes tombstone before removal" "$output" "tombstone=present"
 
 output="$(run_cleanup_case closed-unmerged-retained)"
-check_contains "closed unmerged work returns non-zero" "$output" "rc=1"
-check_contains "closed unmerged work is classified retain_closed_unmerged" "$output" "outcome=retain_closed_unmerged"
-check_contains "closed unmerged work keeps state" "$output" "remove_state_calls=0"
-check_contains "closed unmerged work requests attention" "$output" "attention=needs-user"
-check_contains "closed unmerged work guidance is scenario-specific" "$output" "closed without merging"
-check_not_contains "closed unmerged work guidance does not suggest blind push" "$output" "Recover with: git"
-check_not_contains "closed unmerged work skips remote cleanup" "$output" "push origin --delete"
+check_contains "closed unmerged retain verdict is handled" "$output" "rc=0"
+check_contains "closed unmerged retain verdict keeps state" "$output" "remove_state_calls=0"
+check_contains "closed unmerged retain verdict requests attention" "$output" "attention=needs-user"
+check_contains "closed unmerged retain reason is preserved" "$output" "retained:closed_loser_sibling_not_merged"
+check_not_contains "closed unmerged retain skips remote cleanup" "$output" "push origin --delete"
 
 output="$(run_cleanup_case closed-loser-abandoned)"
 check_contains "closed loser abandon returns zero" "$output" "rc=0"
@@ -737,7 +771,7 @@ output="$(run_cleanup_case archive-fails)"
 check_contains "handled archive refusal does not fail monitor command" "$output" "rc=0"
 check_contains "archive failure stops before tmux/git" "$output" "order=archive;"
 check_contains "archive failure preserves state" "$output" "remove_state_calls=0"
-check_contains "archive failure warns" "$output" "could not archive stage artifacts"
+check_contains "archive failure warns" "$output" "cleanup could not archive task evidence; keeping resources"
 
 output="$(run_cleanup_case worktree-fails)"
 check_contains "worktree failure returns non-zero" "$output" "rc=1"

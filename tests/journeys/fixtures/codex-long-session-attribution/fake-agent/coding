@@ -1,0 +1,19 @@
+# Fixture provenance: hand-authored HOK-3635 golden-journey fixture, shaped on
+# the 2026-12-08 weekly review evidence (HOK-3586/3591/3601): a Codex coder
+# whose session runs past four hours commits near the end of it.
+# Sourced by tests/fakes/bin/claude under bin/codex with FAKE_CODEX_ROLLOUT=1.
+: "${FAKE_CODEX_ROLLOUT_FILE:?codex-long-session coding must run under the fake Codex rollout}"
+launched="$(jq -r 'select(.type == "launch" and .kind == "coding") | .launchedAt' "$FEATURE_DIR/.session-ownership.jsonl" | tail -n 1)"
+[[ -n "$launched" ]] || { echo "codex-long-session: no coding launch row" >&2; exit 1; }
+# Launch + N seconds, as an ISO timestamp (jq: portable across GNU and BSD date).
+after_launch() { jq -rn --arg t "$launched" --argjson s "$1" '$t | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601 + $s | todateiso8601'; }
+printf 'implemented %s\n' "$WAVEMILL_ISSUE" >> journey-output.txt
+git add journey-output.txt
+# Commit 4 h 05 m after launch, the way HOK-3586's coder did.
+GIT_AUTHOR_DATE="$(after_launch 14700)" \
+  git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q -m "$WAVEMILL_ISSUE: implement"
+head="$(git rev-parse HEAD)"
+printf '%s\n' "$head" > "$FAKE_ROOT/logs/long-codex-commit"
+# The rollout records the session's last event a minute after the commit.
+jq -cn --arg ts "$(after_launch 14760)" '{timestamp:$ts, type:"event_msg", payload:{type:"task_complete"}}' >> "$FAKE_CODEX_ROLLOUT_FILE"
+jq -n --arg head "$head" '{schemaVersion:1,stage:"coding",confidence:"high",commit:$head,condition:{head:$head,expiresOn:["head"]}}' > "$FEATURE_DIR/.coding-complete"

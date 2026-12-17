@@ -82,22 +82,53 @@ export interface OwnedSessionEvidence {
   row: SessionOwnershipRow; status: 'archived' | 'missing' | 'pending' | 'foreign-cwd'; files: OwnedSessionFile[];
 }
 
+function listSessionFiles(root: string): string[] {
+  const files: string[] = [];
+  const visit = (dir: string, depth: number) => {
+    if (!existsSync(dir)) return;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory() && depth < 6) visit(path, depth + 1);
+      else if (entry.isFile() && /\.jsonl(?:\.zst)?$/.test(entry.name)) files.push(path);
+    }
+  };
+  visit(root, 0);
+  return files;
+}
+
+/** Roots and listings memoized across the rows of one discovery pass. */
+type SessionDiscoveryCache = Map<string, string[]>;
+function memo(cache: SessionDiscoveryCache | undefined, key: string, load: () => string[]): string[] {
+  let hit = cache?.get(key);
+  if (!hit) { hit = load(); cache?.set(key, hit); }
+  return hit;
+}
+
+/**
+ * Candidate transcript files for one exact Claude Code or Codex session, live
+ * roots first (HOK-3635). The one place a transcript is looked up by its
+ * sessionRef: evidence discovery reads these, liveness picks one.
+ */
+export function ownedSessionCandidatePaths(
+  row: Pick<SessionOwnershipRow, 'harness' | 'sessionRef' | 'cwd'>,
+  opts: { repoDir?: string; worktreePath?: string; issueId?: string },
+  cache?: SessionDiscoveryCache,
+): string[] {
+  if (isPendingSessionRef(row.sessionRef)) return [];
+  const cwd = row.cwd || opts.worktreePath;
+  const roots = memo(cache, `\0roots\0${row.harness}\0${row.harness === 'claude-code' ? cwd : ''}`, () =>
+    row.harness === 'codex' ? resolveCodexSessionRoots(opts.repoDir, opts.issueId)
+      : row.harness === 'claude-code' && cwd ? resolveClaudeProjectsDirsFor([cwd], opts.repoDir, opts.issueId) : []);
+  const list = (root: string) => memo(cache, root, () => listSessionFiles(root));
+  return [...new Set(roots.flatMap(list).filter(path => {
+    const stem = basename(path).replace(/\.jsonl(?:\.zst)?$/, '');
+    return stem === row.sessionRef || stem.endsWith('-' + row.sessionRef);
+  }))];
+}
+
 /** Exact ownership selection only; decoding is transport, usage remains SDK-owned. */
 export function discoverOwnedSessionEvidence(rows: readonly SessionOwnershipRow[], opts: { repoDir: string; worktreePath: string; issueId: string }): OwnedSessionEvidence[] {
-  const cache = new Map<string, string[]>();
-  const list = (root: string): string[] => {
-    if (cache.has(root)) return cache.get(root)!;
-    const files: string[] = [];
-    const visit = (dir: string, depth: number) => {
-      if (!existsSync(dir)) return;
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const path = join(dir, entry.name);
-        if (entry.isDirectory() && depth < 6) visit(path, depth + 1);
-        else if (entry.isFile() && /\.jsonl(?:\.zst)?$/.test(entry.name)) files.push(path);
-      }
-    };
-    visit(root, 0); cache.set(root, files); return files;
-  };
+  const cache: SessionDiscoveryCache = new Map();
   const nativeRefs = rows.filter(row => row.harness === 'native').map(row => row.sessionRef);
   const native = nativeSessionFiles({ ...opts, sessionRefs: nativeRefs });
   const allowedCwd = (cwd: string) => resolve(cwd) === resolve(opts.repoDir)
@@ -105,14 +136,9 @@ export function discoverOwnedSessionEvidence(rows: readonly SessionOwnershipRow[
   return rows.map(row => {
     if (isPendingSessionRef(row.sessionRef)) return { row, status: 'pending', files: [] };
     if (row.cwd && !allowedCwd(row.cwd)) return { row, status: 'foreign-cwd', files: [] };
-    const roots = row.harness === 'codex' ? resolveCodexSessionRoots(opts.repoDir, opts.issueId)
-      : row.harness === 'claude-code' ? resolveClaudeProjectsDirsFor([row.cwd || opts.worktreePath], opts.repoDir, opts.issueId) : [];
-    const candidates = row.harness === 'native' ? native : roots.flatMap(list).filter(path => {
-      const stem = basename(path).replace(/\.jsonl(?:\.zst)?$/, '');
-      return stem === row.sessionRef || stem.endsWith('-' + row.sessionRef);
-    });
+    const candidates = row.harness === 'native' ? native : ownedSessionCandidatePaths(row, opts, cache);
     const files: OwnedSessionFile[] = [];
-    for (const source of [...new Set(candidates)]) {
+    for (const source of new Set(candidates)) {
       const bytes = readFileSync(source);
       const compressed = source.endsWith('.zst');
       const data = compressed ? zstdDecompressSync(bytes) : bytes;
@@ -131,6 +157,38 @@ export function discoverOwnedSessionEvidence(rows: readonly SessionOwnershipRow[
     }
     return { row, status: files.length ? 'archived' : 'missing', files };
   });
+}
+
+/** Last recorded timestamp (epoch ms) in one transcript's bytes, read from the tail. */
+function lastTimestampMs(data: Buffer): number | undefined {
+  const lines = data.toString('utf8').split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i].includes('"timestamp"')) continue;
+    let entry;
+    try { entry = JSON.parse(lines[i]); } catch { continue; }
+    const ts = typeof entry?.timestamp === 'number' ? entry.timestamp : Date.parse(entry?.timestamp ?? '');
+    if (Number.isFinite(ts)) return ts;
+  }
+  return undefined;
+}
+
+/**
+ * When each owned session ended: the last recorded timestamp across the files
+ * {@link discoverOwnedSessionEvidence} finds for it (HOK-3635). A session with
+ * no transcript has no entry; nothing here guesses an end.
+ */
+export function ownedSessionEndTimes(
+  rows: readonly SessionOwnershipRow[],
+  opts: { repoDir: string; worktreePath: string; issueId?: string },
+): Map<string, number> {
+  const ends = new Map<string, number>();
+  for (const { row, files } of discoverOwnedSessionEvidence(rows, { ...opts, issueId: opts.issueId ?? '' })) {
+    for (const file of files) {
+      const ts = lastTimestampMs(file.data);
+      if (ts !== undefined && ts > (ends.get(row.sessionRef) ?? -Infinity)) ends.set(row.sessionRef, ts);
+    }
+  }
+  return ends;
 }
 
 // ────────────────────────────────────────────────────────────────

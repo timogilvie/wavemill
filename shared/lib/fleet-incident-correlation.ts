@@ -75,7 +75,6 @@ const DIRECT_MODEL_EVIDENCE_KINDS: ReadonlySet<string> = new Set([
   'review-malformed-response',
   'review-not-ready',
   'ready-exhausted',
-  'coding-dirty-handoff',
 ]);
 
 /**

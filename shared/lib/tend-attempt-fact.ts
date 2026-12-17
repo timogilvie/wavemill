@@ -88,7 +88,7 @@ export function tendAttemptBlockReason(phase: TendAttemptPhase): string {
 }
 
 /** Current `.operator-events.jsonl` seq (line count), matching `operator_event_seq`. */
-function currentOperatorEventSeq(featureDir: string): number {
+export function currentOperatorEventSeq(featureDir: string): number {
   const eventsPath = join(featureDir, '.operator-events.jsonl');
   if (!existsSync(eventsPath)) return 0;
   try {

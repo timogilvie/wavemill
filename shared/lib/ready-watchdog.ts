@@ -493,6 +493,7 @@ const defaultDeps: ReadyWatchdogDeps = {
       });
       // HOK-3370: the mill publishes through the one seam so the conflict
       // head move is recorded, never a raw push.
+      // allow-stage-exit-settle: Ready sync rebases onto the remote head — mill-initiated conflict commit, no agent stage exit.
       const published = publishStageHead({
         worktreeDir: snapshot.worktree,
         branch: snapshot.branch,

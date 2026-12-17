@@ -212,7 +212,9 @@ handle_check_job_failure() {
   key="$(jq -r '.key // empty' <<<"$meta" 2>/dev/null || true)"
   if [[ -n "$state_dir" && -n "$bucket" && -n "$key" ]]; then
     bounded_retry_reset_if_new_head "$state_dir" "$bucket" "$key"
-    bounded_retry_increment "$state_dir" "$bucket" "$key" >/dev/null
+    local retry_reason=crash
+    [[ "$reason" == "timed_out" ]] && retry_reason=timeout
+    bounded_retry_increment "$state_dir" "$bucket" "$key" "" "$retry_reason" >/dev/null
   fi
   # The watchdog is advisory: its consumer rate-limits failure logging.
   if [[ "$kind" != "ready-watchdog" ]]; then
@@ -274,9 +276,11 @@ cross_pr_guard_job_run() {
   # 0 = pass, 1 = unacknowledged reverts, 2 + toolError = deterministic tool
   # verdict. Anything else is a crash: no verdict, charge the retry budget.
   if ! { (( rc == 0 || rc == 1 )) || { (( rc == 2 )) && printf '%s' "$result" | jq -e '.toolError' >/dev/null 2>&1; }; }; then
-    jq -cn --argjson rc "$rc" --arg stderr "${raw_error:0:4096}" '{rc: $rc, stderr: $stderr}' \
-      > "$state_dir/.cross-pr-guard-last-failure.json" 2>/dev/null || true
-    echo "cross-pr guard crashed (exit $rc): ${raw_error:0:400}"
+    if (( rc == 143 )); then
+      echo "cross-pr guard timed out (exit $rc): ${raw_error:0:400}"
+    else
+      echo "cross-pr guard crashed (exit $rc): ${raw_error:0:400}"
+    fi
     return 1
   fi
 
@@ -296,7 +300,7 @@ cross_pr_guard_job_run() {
 # (the guard job is running or backing off; caller holds Ready).
 ready_cross_pr_revert_gate() {
   local issue="$1" state_dir="$2" wt_dir="$3" pr_number="$4" base_branch="${5-}"
-  local head_sha base_sha marker detail rc decision job_id meta failure
+  local head_sha base_sha marker detail rc decision job_id meta failure_kind
 
   head_sha="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || true)"
   if [[ -z "$head_sha" ]]; then
@@ -326,18 +330,15 @@ ready_cross_pr_revert_gate() {
   case "$decision" in
     exhausted|exhausted-quiet)
       if [[ "$decision" == "exhausted" ]]; then
+        failure_kind="$(bounded_retry_last_reason "$state_dir" "$CROSS_PR_GUARD_JOB_BUCKET")"
+        [[ "$failure_kind" == "timeout" ]] && failure_kind="timed out" || failure_kind="crashed"
         if bounded_retry_mark_exhausted "$state_dir" "$CROSS_PR_GUARD_JOB_BUCKET" \
-          "Cross-PR revert guard job failed ${ASYNC_CHECK_JOB_RETRY_LIMIT} time(s) at ${head_sha:0:12}"; then
+          "Cross-PR revert guard job ${failure_kind} ${ASYNC_CHECK_JOB_RETRY_LIMIT} time(s) at ${head_sha:0:12}"; then
           escalate_operator_attention "$state_dir" exhausted "$CROSS_PR_GUARD_JOB_BUCKET" \
             "Cross-PR revert guard exhausted at ${head_sha:0:12}" --head "$head_sha" --expires-on head,operator-event || true
         fi
       fi
-      # Terminal for this head: surface the last crash through the inline
-      # gate's generic tool-failure path (attention marker, diagnostic).
-      failure="$(cat "$state_dir/.cross-pr-guard-last-failure.json" 2>/dev/null || echo '{}')"
-      cross_pr_revert_gate_apply_result "$issue" "$state_dir" "$pr_number" "$head_sha" \
-        "$(jq -r '.rc // 3' <<<"$failure")" "" "$(jq -r '.stderr // "cross-pr guard job retries exhausted"' <<<"$failure")"
-      return 1
+      return 4
       ;;
     backoff)
       return 4
@@ -857,32 +858,8 @@ cleanup_decision_marker_action() {
 cleanup_decision_marker_sibling_merged() {
   local marker="$1"
   [[ -f "$marker" ]] || return 1
+  [[ "$(jq -r '.detail.decision.siblingTaskPresent // false' "$marker" 2>/dev/null || echo false)" != "true" ]] || return 1
   jq -e '.detail.decision.siblingPrState == "MERGED"' "$marker" >/dev/null 2>&1
-}
-
-# cleanup_decision_marker_retention_reason <marker>
-# Maps the TS decider's `refusalReason` to the shell retention classification
-# (retain_dirty / retain_unpublished / retain_closed_unmerged /
-# retain_unverifiable) used by set_task_lifecycle_disposition. This preserves
-# the lifecycle.retention.reason categories operators and tests read.
-cleanup_decision_marker_retention_reason() {
-  local marker="$1" refusal
-  [[ -f "$marker" ]] || { printf '\n'; return 0; }
-  refusal="$(jq -r '.detail.decision.refusalReason // empty' "$marker" 2>/dev/null || true)"
-  case "$refusal" in
-    closed_loser_requires_abandon|closed_loser_head_unpublished|closed_loser_sibling_not_merged)
-      printf 'retain_closed_unmerged\n' ;;
-    aborted_pr_less_requires_abandon|unique_local_patch|changed_after_pr_head)
-      printf 'retain_unpublished\n' ;;
-    dirty_worktree)
-      printf 'retain_dirty\n' ;;
-    worktree_status_unreadable|merged_delivery_unverified|pr_state_unverifiable|pr_base_mismatch)
-      printf 'retain_unverifiable\n' ;;
-    '')
-      printf '\n' ;;
-    *)
-      printf 'retain_unverifiable\n' ;;
-  esac
 }
 
 # cleanup_decision_launch_job <state_dir> <issue> <role> <feature_dir>
@@ -901,14 +878,9 @@ cleanup_decision_launch_job() {
 
   if ! marker_is_stale "$marker" "$head_sha"; then
     action="$(cleanup_decision_marker_action "$marker")"
-    # A retained aborted challenge arm must be re-evaluated because its
-    # sibling can merge without changing this arm's head.  An
-    # archive-and-reap verdict, however, has not yet performed its archive:
-    # consume it once and let the physical cleanup invalidate it if it retains
-    # the arm afterwards.
-    if [[ "$role" == "aborted-arm" && "$action" == "retain" ]]; then
-      action=""
-    fi
+    # The TS decider's marker expires on remote changes as well as head and
+    # operator events, so sibling PR transitions invalidate a retained verdict.
+    # Re-deciding here would create a second release decision at consumption.
     if [[ -n "$action" ]]; then
       monitor_async_job_stat cleanup-decision consumed
       printf '%s\n' "$action"
@@ -947,95 +919,100 @@ cleanup_decision_launch_job() {
 
 # ── In-flight touch set (HOK-3306, picker 3/9) ───────────────────────────────
 #
-# The picker needs each in-flight task's actual-diff touch set so it can hold
-# a backlog candidate whose predicted touch set overlaps. `git diff` on the
-# monitor hot pass would violate HOK-3206, so we compute it inside a tracked
+# The picker needs each in-flight task's touch set so it can hold a backlog
+# candidate whose predicted touch set overlaps. `git diff` on the monitor
+# hot pass would violate HOK-3206, so we compute it inside a tracked
 # async job. The result lives in a condition-keyed marker
 # (`--expires-on head,operator-event`); the monitor hot pass reads only the
 # cached marker.
 #
-# HOK-3533: an actual diff is the branch's own changes since its merge base
-# with the origin-first integration ref, so the cache key is the head *and*
-# the base tip it was computed against (`detail.cacheKey`). A base that moved
-# (or a marker written before the key existed) reads as pending and
-# relaunches; the retry budget is keyed the same way, so a moved base gets a
-# fresh budget after an exhausted one. Planning predictions do not depend on
-# the base and carry their own key, so a planning result is never reused as
-# an actual diff at the same head.
+# HOK-3660: the set is the declared scope plus the branch's own diff since its
+# merge base with the origin-first integration ref, in every phase. The cache
+# key is therefore the head, the base tip and a digest of the files that
+# declare the scope (`detail.cacheKey`), all resolved before the marker is
+# read. When any of them moved, the marker reads as pending and relaunches;
+# the retry budget is keyed the same way, so a moved input gets a fresh budget
+# after an exhausted one.
 
 IN_FLIGHT_TOUCH_SET_RESULT_MARKER=".in-flight-touch-set-result.json"
 IN_FLIGHT_TOUCH_SET_JOB_BUCKET="in-flight-touch-set-job"
-IN_FLIGHT_TOUCH_SET_PREDICTED_KEY="predicted-v1"
-IN_FLIGHT_TOUCH_SET_ACTUAL_KEY_PREFIX="branch-own-v2"
+IN_FLIGHT_TOUCH_SET_KEY_PREFIX="in-flight-v3"
+
+# Digest of every file `task-contract.ts` reads the declared scope from (which
+# the packet prediction reads too). Empty only when hashing itself fails.
+in_flight_declared_scope_digest() {
+  local state_dir="$1" name
+  for name in task-packet-details.md task-packet.md task-packet-header.md plan.md; do
+    printf '%s\0' "$name"
+    if [[ -f "$state_dir/$name" ]]; then cat "$state_dir/$name"; fi
+  done 2>/dev/null | shasum -a 256 2>/dev/null | awk '{print substr($1, 1, 12)}' || true
+}
 
 in_flight_touch_set_job_run() {
-  local issue="$1" wt_dir="$2" state_dir="$3" head_sha="$4" base_branch="$5" phase="${6:-}" feature_dir="${7:-}"
-  local base_sha="${8:-}" cache_key="${9:-}"
-  local files_json head_after base_after rc=0
-  local -a tool_args=(--worktree-dir "$wt_dir" --base-branch "$base_branch" --head-sha "$head_sha" --task-id "$issue" --repo-dir "${REPO_DIR:-$PWD}")
-  [[ -n "$phase" ]] && tool_args+=(--phase "$phase")
-  [[ -n "$feature_dir" ]] && tool_args+=(--feature-dir="$feature_dir")
-  [[ -n "$base_sha" ]] && tool_args+=(--base-sha "$base_sha")
+  local issue="$1" wt_dir="$2" state_dir="$3" head_sha="$4" base_branch="$5" base_sha="$6" scope_digest="$7" cache_key="$8"
+  local touch_json head_after base_after rc=0
 
-  files_json=$(wavemill_run_tsx_tool "$TOOLS_DIR/compute-in-flight-touch-set.ts" "${tool_args[@]}") || rc=$?
+  touch_json=$(wavemill_run_tsx_tool "$TOOLS_DIR/compute-in-flight-touch-set.ts" \
+    --worktree-dir "$wt_dir" --feature-dir "$state_dir" --base-branch "$base_branch" \
+    --base-sha "$base_sha" --head-sha "$head_sha" --repo-dir "${REPO_DIR:-$PWD}") || rc=$?
 
   head_after="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || true)"
   if [[ -n "$head_after" && "$head_after" != "$head_sha" ]]; then
     echo "in-flight-touch-set: head moved ${head_sha:0:7} -> ${head_after:0:7} during run; discarding verdict"
     return 0
   fi
-  if [[ -n "$base_sha" ]]; then
-    base_after="$(_async_check_base_sha "$wt_dir" "$base_branch")"
-    if [[ "$base_after" != "$base_sha" ]]; then
-      echo "in-flight-touch-set: base moved ${base_sha:0:7} -> ${base_after:0:7} during run; discarding verdict"
-      return 0
-    fi
+  base_after="$(_async_check_base_sha "$wt_dir" "$base_branch")"
+  if [[ "$base_after" != "$base_sha" ]]; then
+    echo "in-flight-touch-set: base moved ${base_sha:0:7} -> ${base_after:0:7} during run; discarding verdict"
+    return 0
+  fi
+  if [[ "$(in_flight_declared_scope_digest "$state_dir")" != "$scope_digest" ]]; then
+    echo "in-flight-touch-set: declared scope changed during run; discarding verdict"
+    return 0
   fi
 
   if (( rc != 0 )); then
     echo "in-flight-touch-set: compute failed (exit $rc)"
     return 1
   fi
-  if ! printf '%s' "$files_json" | jq -e 'type == "array"' >/dev/null 2>&1; then
-    echo "in-flight-touch-set: non-array output"
+  if ! printf '%s' "$touch_json" | jq -e '.files | type == "array"' >/dev/null 2>&1; then
+    echo "in-flight-touch-set: output has no files array"
     return 1
   fi
 
   local detail
-  detail="$(jq -cn --argjson files "$files_json" --arg phase "$phase" --arg key "$cache_key" \
+  detail="$(jq -cn --argjson touch "$touch_json" --arg key "$cache_key" \
     --arg baseRef "$base_branch" --arg baseSha "$base_sha" \
-    '{files: $files, phase: $phase, cacheKey: $key, baseRef: $baseRef, baseSha: $baseSha}')"
+    '$touch + {cacheKey: $key, baseRef: $baseRef, baseSha: $baseSha}')"
   marker_write "$state_dir/$IN_FLIGHT_TOUCH_SET_RESULT_MARKER" \
     --kind in-flight-touch-set \
     --head "$head_sha" \
     --expires-on "head,operator-event" \
-    --reason "touch set at ${head_sha:0:12}${base_sha:+ vs base ${base_sha:0:12}}" \
+    --reason "touch set at ${head_sha:0:12} vs base ${base_sha:0:12}" \
     --detail-json "$detail"
 }
 
-# in_flight_touch_set_gate <issue> <state_dir> <wt_dir> <head_sha> <base_branch> [<phase>] [<feature_dir>]
+# in_flight_touch_set_gate <issue> <state_dir> <wt_dir> <head_sha> <base_branch>
 # Prints a JSON array of in-flight files to stdout and returns 0 when a
-# verdict for the current head and base tip is cached. Otherwise prints `[]`
-# and returns non-zero: the touch set is unknown, never "touches nothing".
+# verdict for the current head, base tip and declared scope is cached.
+# Otherwise prints `[]` and returns non-zero: the touch set is unknown, never
+# "touches nothing".
 #   1 = pending (job launched, running or backing off)
 #   2 = unavailable (base ref does not resolve, or the retry budget is spent)
 in_flight_touch_set_gate() {
-  local issue="$1" state_dir="$2" wt_dir="$3" head_sha="$4" base_branch="${5-}" phase="${6-}" feature_dir="${7-}"
+  local issue="$1" state_dir="$2" wt_dir="$3" head_sha="$4" base_branch="${5-}"
   local marker="$state_dir/$IN_FLIGHT_TOUCH_SET_RESULT_MARKER"
   local job_id="in-flight-touch-set-$(sanitize_job_token "$issue")"
-  local decision meta base_sha="" cache_key
+  local decision meta base_sha scope_digest cache_key
 
-  if [[ "$phase" == "planning" ]]; then
-    cache_key="$IN_FLIGHT_TOUCH_SET_PREDICTED_KEY"
-  else
-    base_sha="$(_async_check_base_sha "$wt_dir" "$base_branch")"
-    if [[ -z "$base_sha" ]]; then
-      monitor_async_job_stat in-flight-touch-set unavailable
-      echo '[]'
-      return 2
-    fi
-    cache_key="${IN_FLIGHT_TOUCH_SET_ACTUAL_KEY_PREFIX}:${base_sha}"
+  base_sha="$(_async_check_base_sha "$wt_dir" "$base_branch")"
+  scope_digest="$(in_flight_declared_scope_digest "$state_dir")"
+  if [[ -z "$base_sha" || -z "$scope_digest" ]]; then
+    monitor_async_job_stat in-flight-touch-set unavailable
+    echo '[]'
+    return 2
   fi
+  cache_key="${IN_FLIGHT_TOUCH_SET_KEY_PREFIX}:${base_sha}:${scope_digest}"
 
   if [[ -f "$marker" ]] && ! marker_is_stale "$marker" "$head_sha" \
     && [[ "$(jq -r '.detail.cacheKey // ""' "$marker" 2>/dev/null)" == "$cache_key" ]]; then
@@ -1053,10 +1030,10 @@ in_flight_touch_set_gate() {
   decision="$(_async_check_retry_gate "$state_dir" "$IN_FLIGHT_TOUCH_SET_JOB_BUCKET" "${head_sha}:${cache_key}")"
   case "$decision" in
     exhausted|exhausted-quiet)
-      # No touch set for this head and base within the budget: unknown until
-      # the head or base moves (a new key resets the budget).
+      # No touch set for these inputs within the budget: unknown until one of
+      # them moves (a new key resets the budget).
       [[ "$decision" == "exhausted" ]] && bounded_retry_mark_exhausted "$state_dir" "$IN_FLIGHT_TOUCH_SET_JOB_BUCKET" \
-        "In-flight touch-set job failed ${ASYNC_CHECK_JOB_RETRY_LIMIT} time(s) at ${head_sha:0:12}${base_sha:+ vs base ${base_sha:0:12}}" || true
+        "In-flight touch-set job failed ${ASYNC_CHECK_JOB_RETRY_LIMIT} time(s) at ${head_sha:0:12} vs base ${base_sha:0:12}" || true
       echo '[]'
       return 2
       ;;
@@ -1070,7 +1047,7 @@ in_flight_touch_set_gate() {
     '{stateDir: $s, bucket: $b, key: $k}')"
   monitor_async_job_launch in-flight-touch-set "$job_id" "$issue" "" \
     "${WAVEMILL_IN_FLIGHT_TOUCH_SET_TIMEOUT_SECONDS:-30}" "$meta" \
-    in_flight_touch_set_job_run "$issue" "$wt_dir" "$state_dir" "$head_sha" "$base_branch" "$phase" "$feature_dir" "$base_sha" "$cache_key"
+    in_flight_touch_set_job_run "$issue" "$wt_dir" "$state_dir" "$head_sha" "$base_branch" "$base_sha" "$scope_digest" "$cache_key"
   echo '[]'
   return 1
 }

@@ -31,8 +31,7 @@ FAIL=0
 pass() { echo "  PASS  $1"; PASS=$((PASS + 1)); }
 fail() { echo "  FAIL  $1"; FAIL=$((FAIL + 1)); }
 
-# Brace-depth-aware extraction so functions with nested braces survive intact
-# (same approach as tests/coding-dirty-handoff.test.sh).
+# Brace-depth-aware extraction so functions with nested braces survive intact.
 extract_function() {
   local function_name="$1"
   awk -v name="$function_name" '
@@ -384,11 +383,11 @@ fd="$(seed_worktree "reconcile-commit-match")"
 wt="$WORKTREE_ROOT/reconcile-commit-match"
 head="$(git -C "$wt" rev-parse HEAD)"
 write_interrupted_result "$fd" "$finished_iso"
-write_marker "$fd" "${head:0:9}"
+write_marker "$fd" "$head"
 rc=0
 coding_interrupted_late_completion_reconcile "HOK-1" "$fd" "$wt" "HOK-1-reconcile-commit-match" || rc=$?
 if [[ "$rc" == "0" ]] && [[ "$(stage_result_field "$fd" coding status)" == "running" ]]; then
-  pass "a marker commit prefix matching HEAD reconciles"
+  pass "a marker commit matching HEAD reconciles"
 else
   fail "commit-match reconcile wrong (rc=$rc)"
 fi

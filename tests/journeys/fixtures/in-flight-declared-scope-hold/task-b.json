@@ -1,0 +1,7 @@
+{
+  "identifier": "JRN-2",
+  "title": "Change the shared file",
+  "description": "Edit `config/shared-file.ts`.",
+  "state": "Todo",
+  "project": "Journey"
+}

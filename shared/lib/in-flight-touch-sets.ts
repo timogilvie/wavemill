@@ -4,7 +4,7 @@
  * The queue planner sees only the backlog. In-flight tasks (coding, review,
  * ready, merge-queued, or still-planning) do not appear in the planner's
  * input, so a backlog candidate whose predicted touch set overlaps a running
- * task's actual diff would otherwise be offered for launch and collide at
+ * task's touch set would otherwise be offered for launch and collide at
  * tend time. The monitor passes each in-flight task's touch set to the picker
  * through `plan-queue.ts --in-flight-file`; this module synthesizes
  * `sharedSurfaceConflicts` edges from the overlap so the existing
@@ -15,11 +15,14 @@
  * false positives (every merge touches `.wavemill/registry/*`).
  */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { isAbsolute, join, posix } from 'node:path';
 import { compareTaskIds, type ConflictEdge, type QueuePlan } from './plan-queue-utils.ts';
 import { getBranchOwnChanges, type BranchDiffEvidence } from './git-branch-changes.ts';
 import { resolveOriginFirstRef } from './git-base-resolver.ts';
 import { execArgvCommand } from './shell-utils.ts';
+import { assessDeclaredScope } from './task-contract.ts';
+import { createGitRepoProbe, predictTouchSetDeterministic } from './touch-set-predictor.ts';
 
 /** One in-flight task's touch set, as consumed by the picker and plan-queue. */
 export interface InFlightTouchSet {
@@ -183,7 +186,7 @@ function normalizeFiles(raw: unknown, index: number, source: string): string[] {
 /**
  * Augment a queue plan by synthesizing `sharedSurfaceConflicts` edges from
  * the intersection of each backlog candidate's predicted touch set and each
- * in-flight task's actual (or predicted-planning) touch set.
+ * in-flight task's touch set ({@link computeInFlightTouchSet}).
  *
  * Pure: no I/O, deterministic ordering, pre-existing edges preserved, and a
  * duplicate `(candidate, in-flight)` pair unions files without duplication.
@@ -251,13 +254,6 @@ export function augmentPlanWithInFlight(
   return { ...plan, sharedSurfaceConflicts: sortedEdges };
 }
 
-/**
- * Cache discriminator for actual-diff touch sets (HOK-3533). A marker written
- * before branch-own diffs were pinned to the origin-first base carries no
- * algorithm and is never consumed.
- */
-export const BRANCH_OWN_TOUCH_SET_ALGORITHM = 'branch-own-v2';
-
 export interface BranchOwnTouchSetOptions {
   /** Registered task worktree (the caller resolved it, HOK-3373). */
   worktree: string;
@@ -310,4 +306,73 @@ export function computeBranchOwnTouchSet(options: BranchOwnTouchSetOptions): Bra
     files: filterIgnoredFiles([...files].sort(), options.ignorePatterns ?? DEFAULT_IGNORE_PATTERNS),
     evidence,
   };
+}
+
+export interface InFlightTouchSetOptions extends BranchOwnTouchSetOptions {
+  /** Task feature dir holding plan.md and the task packet. */
+  featureDir: string;
+}
+
+export interface ComputedInFlightTouchSet {
+  /** `declaredFiles` ∪ `diffFiles`, sorted. */
+  files: string[];
+  declaredFiles: string[];
+  diffFiles: string[];
+  /** Where `declaredFiles` came from; `none` when the task names no file at all. */
+  declaredSource: 'contract' | 'prediction' | 'none';
+  evidence: BranchDiffEvidence;
+}
+
+/**
+ * The files an in-flight task owns (HOK-3660): its declared scope — the same
+ * `task-contract` file list the review scope guard enforces — unioned with its
+ * branch's own diff. A task that declares no file list falls back to the
+ * packet prediction. The answer does not depend on the workflow stage, so a
+ * coder that has not committed yet still owns everything its plan names.
+ * Throws on any git failure, like {@link computeBranchOwnTouchSet}.
+ */
+export function computeInFlightTouchSet(options: InFlightTouchSetOptions): ComputedInFlightTouchSet {
+  const { worktree, featureDir } = options;
+  const ignore = options.ignorePatterns ?? DEFAULT_IGNORE_PATTERNS;
+  const { files: diffFiles, evidence } = computeBranchOwnTouchSet(options);
+  const scope = assessDeclaredScope(featureDir);
+  const declared = scope.ok ? expandDeclaredPaths(worktree, scope.paths) : predictPacketFiles(worktree, featureDir);
+  const declaredFiles = filterIgnoredFiles([...new Set(declared)].sort(), ignore);
+  return {
+    files: [...new Set([...declaredFiles, ...diffFiles])].sort(),
+    declaredFiles,
+    diffFiles,
+    declaredSource: scope.ok ? 'contract' : declared.length > 0 ? 'prediction' : 'none',
+    evidence,
+  };
+}
+
+/**
+ * Declared entries as repo-relative paths, plus the tracked files a declared
+ * directory or glob covers: the review scope guard admits those, and the
+ * picker compares exact paths. Entries outside the repo are dropped.
+ */
+function expandDeclaredPaths(worktree: string, entries: readonly string[]): string[] {
+  const paths = entries
+    .filter((entry) => !isAbsolute(entry))
+    .map((entry) => posix.normalize(entry))
+    .filter((path) => path !== '.' && path !== './' && path !== '..' && !path.startsWith('../'));
+  if (paths.length === 0) return [];
+  const args = ['ls-files', '-z', '--', ...paths];
+  const result = execArgvCommand('git', args, { cwd: worktree, encoding: 'utf-8' });
+  if (result.exitCode !== 0) {
+    throw new Error(`git ls-files failed in ${worktree}: ${result.stderr.trim()}`);
+  }
+  return [...paths, ...result.stdout.split('\0').filter(Boolean)];
+}
+
+function predictPacketFiles(worktree: string, featureDir: string): string[] {
+  const read = (name: string): string => {
+    const path = join(featureDir, name);
+    return existsSync(path) ? readFileSync(path, 'utf8') : '';
+  };
+  const text = read('task-packet.md') || `${read('task-packet-header.md')}\n${read('task-packet-details.md')}`;
+  if (!text.trim()) return [];
+  return predictTouchSetDeterministic({ id: 'in-flight-task', description: text }, createGitRepoProbe(worktree))
+    .entries.map((entry) => entry.path);
 }

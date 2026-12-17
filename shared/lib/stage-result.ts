@@ -15,7 +15,8 @@
  */
 
 import fs from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import type { CodingArtifacts } from './native-agent/coding-artifacts.ts';
@@ -33,12 +34,13 @@ import type { MergeQueueState } from './merge-queue.ts';
 export type { ReviewExecutedIdentitySet, ExecutedIdentity, ExecutedIdentityRole } from './challenge-execution-contract.ts';
 import type { TaskAttemptRef } from './sdk-task-cost/contract.ts';
 import { isSameRunId, runIdStartedAt } from './attempt-identity.ts';
+import { mutateJsonState } from './state-mutex.ts';
 import { challengeModelIdsEquivalent } from './challenge-comparison.ts';
 import { acquireStateLockSync, releaseStateLock } from './state-lock.ts';
 import { readWorkflowState } from './workflow-state.ts';
 import { resolveBranchTask } from './pr-task-resolver.ts';
 import { archiveLateStageEvidence } from './task-evidence-archive.ts';
-import { readLatestStageLaunch } from './session-ownership.ts';
+import { readLatestStageLaunchForBinding } from './session-ownership.ts';
 
 // ────────────────────────────────────────────────────────────────
 // Types
@@ -397,6 +399,122 @@ export function reconcileReviewBlockers(
   };
 }
 
+/** The mill's open-obligation ledger, written when it acts on a refused verdict (HOK-3547). */
+export const REVIEW_BLOCKER_OBLIGATIONS_FILE = '.review-blocker-obligations.json';
+
+export function reviewBlockerObligationsPath(featureDir: string): string {
+  return path.join(featureDir, REVIEW_BLOCKER_OBLIGATIONS_FILE);
+}
+
+function isReviewBlockerObligation(value: unknown): value is ReviewBlockerObligation {
+  const record = value as Record<string, unknown> | null;
+  return Boolean(record) && typeof record === 'object'
+    && typeof record!.id === 'string' && record!.id !== ''
+    && typeof record!.description === 'string';
+}
+
+/** Open obligations, or [] when none are recorded. A malformed ledger fails closed to one placeholder. */
+export function readReviewBlockerObligations(featureDir: string): ReviewBlockerObligation[] {
+  const ledgerPath = reviewBlockerObligationsPath(featureDir);
+  if (!existsSync(ledgerPath)) return [];
+  try {
+    const parsed = JSON.parse(readFileSync(ledgerPath, 'utf-8')) as { obligations?: unknown };
+    if (Array.isArray(parsed?.obligations) && parsed.obligations.every(isReviewBlockerObligation)) {
+      return parsed.obligations;
+    }
+  } catch {
+    // fall through
+  }
+  return [{
+    id: 'rb-ledger-unreadable',
+    category: 'unrecorded',
+    description: `The blocker ledger ${REVIEW_BLOCKER_OBLIGATIONS_FILE} is unreadable; account for the previous review's blockers`,
+    detailsMissing: true,
+  }];
+}
+
+/**
+ * Settle the `priorBlockers` a review write persists (HOK-3694). The list is
+ * mill-owned: while the ledger holds open obligations, any write that touches
+ * blocker accounting (or a result that already carries obligations) persists
+ * exactly the ledger. With no ledger, obligations already stored are kept, so
+ * a caller can never clear or swap them by supplying its own list. A stored
+ * resolution is dropped once its obligation leaves or changes in the set.
+ */
+function settleReviewPriorBlockers(featureDir: string, current: StageResult | undefined, next: StageResult): StageResult {
+  if (next.stage !== 'review') return next;
+  const nextArtifacts = objectRecord(next.artifacts) ?? {};
+  const storedArtifacts = current?.stage === 'review' ? objectRecord(current.artifacts) : undefined;
+  const stored = Array.isArray(storedArtifacts?.priorBlockers) ? storedArtifacts.priorBlockers as ReviewBlockerObligation[] : undefined;
+  const ledger = readReviewBlockerObligations(featureDir);
+  let settled: ReviewBlockerObligation[] | undefined;
+  if (ledger.length > 0) {
+    const touchesAccounting = stored !== undefined
+      || Object.hasOwn(nextArtifacts, 'priorBlockers')
+      || Object.hasOwn(nextArtifacts, 'blockerResolutions');
+    if (touchesAccounting) settled = ledger;
+  } else if (stored && stored.length > 0) {
+    settled = stored;
+  }
+  if (!settled) return next;
+  // A stored resolution carries forward only while the obligation it answered
+  // is still open and unchanged; a reused id on a changed obligation is stale.
+  const storedObligations = new Map((stored ?? []).map((entry) => [entry.id, JSON.stringify(entry)]));
+  const settledObligations = new Map(settled.map((entry) => [entry.id, JSON.stringify(entry)]));
+  const storedResolutions = new Set((Array.isArray(storedArtifacts?.blockerResolutions) ? storedArtifacts.blockerResolutions : [])
+    .map((entry) => JSON.stringify(entry)));
+  const resolutions = Array.isArray(nextArtifacts.blockerResolutions) ? nextArtifacts.blockerResolutions as unknown[] : undefined;
+  const carried = resolutions?.filter((entry) => {
+    if (!storedResolutions.has(JSON.stringify(entry))) return true;
+    const id = objectRecord(entry)?.id;
+    return typeof id === 'string' && settledObligations.has(id) && settledObligations.get(id) === storedObligations.get(id);
+  });
+  const sameBlockers = JSON.stringify(nextArtifacts.priorBlockers ?? null) === JSON.stringify(settled);
+  if (sameBlockers && carried?.length === resolutions?.length) return next;
+  return {
+    ...next,
+    artifacts: {
+      type: 'review', ...nextArtifacts, priorBlockers: settled, ...(carried ? { blockerResolutions: carried } : {}),
+    } as StageArtifacts,
+  };
+}
+
+/**
+ * Reject malformed resolutions at the review-result write seam (HOK-3694).
+ * Checks the entries this write supplies against the obligations it will
+ * persist. Entries inherited unchanged from the stored result are not
+ * re-validated, and an obligation with no resolution yet is the ready gate's
+ * decision, not the write's.
+ */
+function assertValidBlockerResolutions(current: StageResult | undefined, result: StageResult, submittedArtifacts?: unknown): void {
+  if (result.stage !== 'review') return;
+  const submitted = objectRecord(submittedArtifacts);
+  if (!submitted || !Object.hasOwn(submitted, 'blockerResolutions')) return;
+  const rawResolutions = submitted.blockerResolutions;
+  if (!Array.isArray(rawResolutions)) {
+    throw new Error('Invalid stage result: blockerResolutions must be an array of { id, status: "fixed" | "disputed", evidence } entries');
+  }
+  const storedArtifacts = current?.stage === 'review' ? objectRecord(current.artifacts) : undefined;
+  const inherited = new Set((Array.isArray(storedArtifacts?.blockerResolutions) ? storedArtifacts.blockerResolutions : [])
+    .map((entry) => JSON.stringify(entry)));
+  const supplied = rawResolutions.filter((entry) => !inherited.has(JSON.stringify(entry)));
+  if (supplied.length === 0) return;
+  const artifacts = objectRecord(result.artifacts);
+  const priorBlockers = Array.isArray(artifacts?.priorBlockers) ? artifacts.priorBlockers as ReviewBlockerObligation[] : [];
+  const reconciliation = reconcileReviewBlockers(priorBlockers, supplied);
+  const suppliedIds = new Set(supplied.map((entry) => objectRecord(entry)?.id));
+  const duplicate = reconcileReviewBlockers(priorBlockers, rawResolutions).duplicate.filter((id) => suppliedIds.has(id));
+  if (reconciliation.unknown.length === 0 && reconciliation.invalid.length === 0 && duplicate.length === 0) return;
+  throw new Error(
+    'Invalid stage result: blockerResolutions must be one { id, status: "fixed" | "disputed", evidence } entry '
+    + 'per open prior blocker'
+    + (reconciliation.unknown.length ? `; unrecognized id(s) (expected "id", not e.g. "obligationId"/"resolution"): ${reconciliation.unknown.join(', ')}` : '')
+    + (reconciliation.invalid.length ? `; missing/invalid "status" ("fixed"/"disputed") or "evidence" for id(s): ${reconciliation.invalid.join(', ')}` : '')
+    + (duplicate.length ? `; duplicate resolution id(s): ${duplicate.join(', ')}` : '')
+    + `; open obligation id(s): ${priorBlockers.map((entry) => entry.id).join(', ') || '(none)'}`,
+  );
+}
+
 /** A reproduction/test command the reviewer ran and its observed result. */
 export interface ReviewCommandRecord {
   command: string;
@@ -436,6 +554,13 @@ export interface ReviewIterationRecord {
   commands?: ReviewCommandRecord[];
   reviewerDelta?: ReviewerDeltaRecord;
   headSha?: string;
+  /** Tool-reported failure metadata travels with the authoritative verdict. */
+  failureCategory?: string;
+  reviewToolError?: string;
+  /** Marks an iteration written by the review tool, the verdict authority. */
+  source?: 'tool';
+  iterationId?: string;
+  attemptRef?: TaskAttemptRef;
 }
 
 export interface ReviewArtifacts {
@@ -1090,9 +1215,56 @@ function extractDismissedBlockers(value: unknown): DismissedReviewBlocker[] | un
  * the shell path writes top-level `{type:"review", ...}` artifacts, while the
  * native path historically wrote nested `{review:{...}}` artifacts.
  */
-export function extractReviewOutcome(result: StageResult | null | undefined): ReviewOutcome | null {
+export function extractReviewOutcome(result: StageResult | null | undefined, headSha?: string): ReviewOutcome | null {
   const artifacts = objectRecord(result?.artifacts);
   if (!artifacts) return null;
+
+  // Tool evidence is meaningful only when the caller supplies the task's
+  // current head. An artifact's copied reviewHeadSha cannot establish that
+  // the worktree is still on the reviewed commit.
+  const selectedHead = headSha;
+  const toolIteration = selectedHead ? latestToolIterationAtHead(artifacts as ReviewArtifacts, selectedHead, result?.attemptRef) : null;
+  if (toolIteration) {
+    const findings = Array.isArray(toolIteration.findings) ? toolIteration.findings : [];
+    // Keep the raw count here. The shared readiness gate subtracts only
+    // auditably dismissed blockers when deciding whether this verdict passes.
+    const blockers = findings.filter((finding) => finding.severity === 'blocker').length;
+    const dismissed = findings.filter((finding) => finding.severity === 'blocker' && finding.disposition === 'dismissed');
+    return {
+      exitCode: toolIteration.verdict === 'ready' ? 0 : 1,
+      verdict: toolIteration.verdict,
+      iterations: toolIteration.iteration,
+      blockerCount: blockers,
+      dismissedBlockers: dismissed.map((finding) => ({
+        location: finding.location,
+        category: finding.category,
+        description: finding.description,
+        justification: finding.dismissalJustification ?? '',
+        evidence: finding.dismissalEvidence,
+      })),
+      ...(toolIteration.failureCategory ? { failureCategory: toolIteration.failureCategory } : {}),
+      ...(toolIteration.reviewToolError ? { reviewToolError: toolIteration.reviewToolError } : {}),
+      ...blockerObligationFields(artifacts),
+    };
+  }
+
+  // When the caller supplies the current head, only a matching tool iteration
+  // can establish a substantive verdict. This also covers legacy artifacts
+  // without reviewIterations: copied ready/not_ready fields are not evidence
+  // for the selected head. An error remains an infrastructure signal only
+  // when stamped to this head and a bound stage attempt.
+  if (selectedHead) {
+    const flat = artifacts.type === 'review' ? artifacts : objectRecord(artifacts.review);
+    const copiedVerdict = reviewVerdict(flat?.verdict);
+    if (copiedVerdict === 'error'
+        && (artifacts.reviewHeadSha !== selectedHead || !result?.attemptRef?.stage_attempt_id)) return null;
+    if (copiedVerdict === 'ready' || copiedVerdict === 'not_ready') return null;
+  }
+  const currentHeadErrorFallback = Boolean(selectedHead
+    && reviewVerdict((artifacts.type === 'review' ? artifacts : objectRecord(artifacts.review))?.verdict) === 'error'
+    && artifacts.reviewHeadSha === selectedHead
+    && result?.attemptRef?.stage_attempt_id);
+  if (!currentHeadErrorFallback && existingReviewIterations(artifacts).some((entry) => entry.source === 'tool')) return null;
 
   if (artifacts.type === 'review') {
     const blockerCount = finiteNumber(artifacts.blockerCount) ?? finiteNumber(artifacts.blockingIssues);
@@ -1251,9 +1423,9 @@ export function reviewOutcomePassesReadyGate(outcome: ReviewOutcome | null | und
  * requires a recorded successful final self-review run with zero *effective*
  * blockers — either none were found, or every one was auditably dismissed.
  */
-export function reviewResultPassed(result: StageResult | null | undefined): boolean {
+export function reviewResultPassed(result: StageResult | null | undefined, headSha?: string): boolean {
   if (result?.status !== 'completed') return false;
-  return reviewOutcomePassesReadyGate(extractReviewOutcome(result));
+  return reviewOutcomePassesReadyGate(extractReviewOutcome(result, headSha));
 }
 
 // ────────────────────────────────────────────────────────────────
@@ -1284,16 +1456,49 @@ export function nextReviewIterationNumber(
 
 /**
  * Append (or idempotently replace) one iteration's evidence onto the prior
- * iteration list. Reruns of the same iteration number replace that entry in
- * place; every other prior iteration is preserved — a rerun must never
- * silently drop earlier direct evidence (HOK-2969).
+ * iteration list. Identified entries replace only the same iteration ID;
+ * legacy entries without IDs retain the old number-based replacement rule.
+ * Every other prior iteration is preserved (HOK-2969).
  */
 export function appendReviewIteration(
   existing: ReviewArtifacts | StageArtifacts | null | undefined,
   iteration: ReviewIterationRecord,
 ): ReviewIterationRecord[] {
-  const prior = existingReviewIterations(existing).filter((entry) => entry.iteration !== iteration.iteration);
+  const prior = existingReviewIterations(existing).filter((entry) => iteration.iterationId
+    ? entry.iterationId !== iteration.iterationId
+    : entry.iteration !== iteration.iteration);
   return [...prior, iteration].sort((a, b) => a.iteration - b.iteration);
+}
+
+export function appendToolReviewIteration(
+  existing: ReviewArtifacts | StageArtifacts | null | undefined,
+  iteration: ReviewIterationRecord,
+  attemptRef?: TaskAttemptRef | null,
+): ReviewIterationRecord[] {
+  if (!iteration.headSha || !/^[a-f0-9]{40}$/i.test(iteration.headSha)) throw new Error('Tool review iteration requires a 40-character headSha');
+  if (!iteration.verdict || !['ready', 'not_ready', 'error'].includes(iteration.verdict)) throw new Error('Tool review iteration requires a valid verdict');
+  return appendReviewIteration(existing, {
+    ...iteration,
+    source: 'tool',
+    ...(attemptRef ? { attemptRef } : {}),
+  });
+}
+
+export function latestToolIterationAtHead(
+  artifacts: ReviewArtifacts | StageArtifacts | null | undefined,
+  headSha: string,
+  attemptRef?: TaskAttemptRef | null,
+): ReviewIterationRecord | null {
+  return existingReviewIterations(artifacts)
+    .filter((entry) => {
+      if (entry.source !== 'tool' || entry.headSha !== headSha) return false;
+      const entryRef = entry.attemptRef;
+      if (!attemptRef) return !entryRef;
+      if (!entryRef) return false;
+      return (['task_id', 'run_id', 'stage_attempt_id'] as const)
+        .every((key) => attemptRef[key] === undefined || entryRef[key] === attemptRef[key]);
+    })
+    .sort((a, b) => b.iteration - a.iteration)[0] ?? null;
 }
 
 // ────────────────────────────────────────────────────────────────
@@ -1313,35 +1518,43 @@ export async function writeStageResult(
   featureDir: string,
   result: StageResult,
 ): Promise<void> {
-  await fs.mkdir(featureDir, { recursive: true });
-  if (result.status !== 'running') {
-    const launched = await readStageResult({ featureDir, stage: result.stage });
-    // A completion explicitly naming an older stage must not replace the current one.
-    if (launched?.attemptRef && result.attemptRef
-        && (launched.attemptRef.run_id !== result.attemptRef.run_id
-          || launched.attemptRef.stage_attempt_id !== result.attemptRef.stage_attempt_id
-          || launched.attemptRef.task_id !== result.attemptRef.task_id)) return;
-    // Typed lineage wins; timestamps remain only for legacy unstamped writes.
-    const sameAttempt = launched?.attemptRef?.stage_attempt_id && result.attemptRef?.stage_attempt_id
-      && launched.attemptRef.run_id === result.attemptRef.run_id
-      && launched.attemptRef.stage_attempt_id === result.attemptRef.stage_attempt_id
-      && launched.attemptRef.task_id === result.attemptRef.task_id;
-    if (launched && (sameAttempt || (!result.attemptRef && result.startedAt && launched.startedAt === result.startedAt))) {
-      result = { ...result, runId: result.runId ?? launched.runId, attemptRef: launched.attemptRef ?? result.attemptRef };
-    }
-  }
-
-  const validation = validateSeamArtifactValue('stage-result', result);
-  if (!validation.ok) {
-    throw new Error(`Invalid stage result: ${formatSeamErrors(validation.errors)}`);
-  }
-
   const resultPath = getResultFilePath(featureDir, result.stage);
-  const tmpPath = path.join(featureDir, `.tmp-${result.stage}-result.json`);
-
-  const json = JSON.stringify(result, null, 2) + '\n';
-  await fs.writeFile(tmpPath, json, 'utf-8');
-  await fs.rename(tmpPath, resultPath);
+  await mutateJsonState<StageResult>(resultPath, (current) => {
+    let next = result;
+    if (result.status !== 'running') {
+      // A completion explicitly naming an older stage must not replace the current one.
+      if (current.attemptRef && result.attemptRef
+          && (current.attemptRef.run_id !== result.attemptRef.run_id
+            || current.attemptRef.stage_attempt_id !== result.attemptRef.stage_attempt_id
+            || current.attemptRef.task_id !== result.attemptRef.task_id)) return current;
+      // Typed lineage wins; timestamps remain only for legacy unstamped writes.
+      const sameAttempt = current.attemptRef?.stage_attempt_id && result.attemptRef?.stage_attempt_id
+        && current.attemptRef.run_id === result.attemptRef.run_id
+        && current.attemptRef.stage_attempt_id === result.attemptRef.stage_attempt_id
+        && current.attemptRef.task_id === result.attemptRef.task_id;
+      if (sameAttempt || (!result.attemptRef && result.startedAt && current.startedAt === result.startedAt)) {
+        next = { ...result, runId: result.runId ?? current.runId, attemptRef: current.attemptRef ?? result.attemptRef };
+      }
+    }
+    if (result.stage === 'review' && current !== result && current.stage === 'review' && current.artifacts) {
+      const currentArtifacts = current.artifacts as ReviewArtifacts;
+      const nextArtifacts = (next.artifacts as ReviewArtifacts | undefined) ?? { type: 'review' as const };
+      next = {
+        ...next,
+        artifacts: {
+          ...nextArtifacts,
+          reviewIterations: mergeReviewIterationHistory(currentArtifacts, nextArtifacts),
+        } as StageArtifacts,
+      };
+    }
+    // A missing file seeds `current` with this very result; nothing is stored yet.
+    const stored = current === result ? undefined : current;
+    next = settleReviewPriorBlockers(featureDir, stored, next);
+    assertValidBlockerResolutions(stored, next, result.stage === 'review' ? result.artifacts : undefined);
+    const validation = validateSeamArtifactValue('stage-result', next);
+    if (!validation.ok) throw new Error(`Invalid stage result: ${formatSeamErrors(validation.errors)}`);
+    return next;
+  }, { createIfMissing: true, initial: result });
 }
 
 /**
@@ -1361,7 +1574,9 @@ export async function writeStageResult(
 /** Bind a running result only to the launch that still owns the stage. */
 export async function bindStageAttempt(featureDir: string, stage: StageName, attemptRef: TaskAttemptRef): Promise<boolean> {
   if (stage === 'ready') return false;
-  const launch = readLatestStageLaunch(featureDir, stage);
+  // This read establishes the identity before the result is bound; all later
+  // stage decisions select only the launch matching this immutable ref.
+  const launch = readLatestStageLaunchForBinding(featureDir, stage);
   const existing = await readStageResult({ featureDir, stage });
   if (!existing || existing.status !== 'running' || existing.attemptRef
       || launch?.attemptRef?.stage_attempt_id !== attemptRef.stage_attempt_id
@@ -1376,14 +1591,8 @@ export async function updateStageResult(
   stage: StageName,
   patch: Partial<StageResult>,
 ): Promise<void> {
-  const existing = await readStageResult({ featureDir, stage });
-  // Once bound, updates cannot replace the identity of this attempt.
-  if (existing?.attemptRef && patch.attemptRef
-      && (existing.attemptRef.run_id !== patch.attemptRef.run_id
-        || existing.attemptRef.stage_attempt_id !== patch.attemptRef.stage_attempt_id
-        || existing.attemptRef.task_id !== patch.attemptRef.task_id)) return;
-
-  const merged: StageResult = {
+  const filePath = getResultFilePath(featureDir, stage);
+  const initial = {
     stage,
     status: 'running',
     startedAt: new Date().toISOString(),
@@ -1391,12 +1600,73 @@ export async function updateStageResult(
     agent: '',
     model: '',
     notes: '',
-    ...existing,
-    ...patch,
-    stage, // always enforce stage from argument, not patch
-  };
+  } as StageResult;
+  await mutateJsonState<StageResult>(filePath, (existing) => {
+    // Once bound, updates cannot replace the identity of this attempt.
+    if (existing.attemptRef && patch.attemptRef
+        && (existing.attemptRef.run_id !== patch.attemptRef.run_id
+          || existing.attemptRef.stage_attempt_id !== patch.attemptRef.stage_attempt_id
+          || existing.attemptRef.task_id !== patch.attemptRef.task_id)) return existing;
 
-  await writeStageResult(featureDir, merged);
+    const merged: StageResult = {
+      ...initial,
+      ...existing,
+      ...patch,
+      stage, // always enforce stage from argument, not patch
+    };
+
+    if (stage === 'review' && existing.artifacts && patch.artifacts) {
+      const oldArtifacts = existing.artifacts as ReviewArtifacts;
+      const nextArtifacts = patch.artifacts as ReviewArtifacts;
+      merged.artifacts = { ...nextArtifacts, reviewIterations: mergeReviewIterationHistory(oldArtifacts, nextArtifacts) } as StageArtifacts;
+    }
+    const withBlockers = settleReviewPriorBlockers(featureDir, existing, merged);
+    assertValidBlockerResolutions(existing, withBlockers, patch.artifacts);
+    return withBlockers;
+  }, { createIfMissing: true, initial });
+}
+
+function mergeReviewIterationHistory(
+  current: ReviewArtifacts,
+  incoming: ReviewArtifacts,
+): ReviewIterationRecord[] {
+  const byIdentity = new Map<string, ReviewIterationRecord>();
+  for (const entry of [...existingReviewIterations(current), ...existingReviewIterations(incoming)]) {
+    const identity = entry.iterationId
+      ? `id:${entry.iterationId}`
+      : entry.source === 'tool'
+        ? `tool:${entry.attemptRef?.stage_attempt_id ?? ''}:${entry.headSha ?? ''}:${entry.iteration}:${entry.recordedAt}`
+        : `legacy:${entry.iteration}`;
+    const prior = byIdentity.get(identity);
+    byIdentity.set(identity, prior?.source === 'tool' ? prior : entry);
+  }
+  return [...byIdentity.values()].sort((a, b) => a.iteration - b.iteration || a.recordedAt.localeCompare(b.recordedAt));
+}
+
+/** Append a tool-authoritative review iteration to the live review result. */
+export async function appendToolReviewIterationToFeatureDir(
+  featureDir: string,
+  iteration: ReviewIterationRecord,
+  attemptRef?: TaskAttemptRef | null,
+): Promise<void> {
+  const filePath = getResultFilePath(featureDir, 'review');
+  await mutateJsonState<StageResult>(filePath, (existing) => {
+    if (existing.stage !== 'review') throw new Error('Cannot append tool review iteration to a non-review result');
+    if (attemptRef && existing.attemptRef
+        && (existing.attemptRef.task_id !== attemptRef.task_id
+          || existing.attemptRef.run_id !== attemptRef.run_id
+          || existing.attemptRef.stage_attempt_id !== attemptRef.stage_attempt_id)) {
+      throw new Error('Cannot append tool review iteration to a different stage attempt');
+    }
+    const artifacts = (existing.artifacts as ReviewArtifacts | undefined) ?? { type: 'review' as const };
+    const reviewIterations = appendToolReviewIteration(artifacts, {
+      ...iteration,
+      iteration: nextReviewIterationNumber(artifacts),
+      iterationId: iteration.iterationId ?? randomUUID(),
+      ...(attemptRef ? { attemptRef } : {}),
+    });
+    return { ...existing, artifacts: { ...artifacts, reviewHeadSha: iteration.headSha, reviewIterations } };
+  });
 }
 
 export async function writeStageResultWithHistory(
@@ -1428,18 +1698,14 @@ export async function writeStageResultWithHistory(
     : [];
 
   const result: StageResult = {
-    stage,
-    status: 'running',
-    startedAt: now,
-    finishedAt: null,
+    status: patch.status ?? 'running',
+    startedAt: patch.startedAt ?? now,
+    finishedAt: patch.finishedAt ?? null,
     agent: '',
     model: '',
     notes: '',
     ...patch,
     stage,
-    status: patch.status ?? 'running',
-    startedAt: patch.startedAt ?? now,
-    finishedAt: patch.finishedAt ?? null,
     history: [...existingHistory, ...historyEntry],
   };
 

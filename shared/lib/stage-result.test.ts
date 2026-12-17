@@ -21,6 +21,9 @@ import {
   bindStageAttempt,
   withStageResultRunFence,
   appendReviewIteration,
+  appendToolReviewIterationToFeatureDir,
+  appendToolReviewIteration,
+  latestToolIterationAtHead,
   existingReviewIterations,
   nextReviewIterationNumber,
   stageResultRunIdentity,
@@ -100,6 +103,184 @@ describe('writeStageResult and readStageResult', () => {
     assert.deepEqual(read, result);
   });
 
+  it('rejects malformed blocker resolutions and accepts the documented shape', async () => {
+    const priorBlockers = [{ id: 'rb-1', description: 'previous blocker' }];
+    const malformed = makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers,
+      blockerResolutions: [{ obligationId: 'rb-1', resolution: 'fixed', evidence: 'enough evidence here' }] } as unknown as StageResult['artifacts'] });
+    await assert.rejects(writeStageResult(testDir, malformed), /Invalid stage result: blockerResolutions.*\{ id, status/);
+
+    const shortEvidence = makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers,
+      blockerResolutions: [{ id: 'rb-1', status: 'fixed', evidence: 'x' }] } as unknown as StageResult['artifacts'] });
+    await assert.rejects(writeStageResult(testDir, shortEvidence), /Invalid stage result: blockerResolutions/);
+
+    const withoutObligations = makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers: [],
+      blockerResolutions: [{ obligationId: 'rb-unknown', resolution: 'fixed', evidence: 'The old row was removed.' }] } as unknown as StageResult['artifacts'] });
+    await assert.rejects(writeStageResult(testDir, withoutObligations), /unrecognized id/);
+
+    const duplicate = makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers,
+      blockerResolutions: [
+        { id: 'rb-1', status: 'fixed', evidence: 'enough evidence here' },
+        { id: 'rb-1', status: 'fixed', evidence: 'enough evidence here' },
+      ] } as unknown as StageResult['artifacts'] });
+    await assert.rejects(writeStageResult(testDir, duplicate), /duplicate resolution id/);
+
+    const valid = makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers,
+      blockerResolutions: [{ id: 'rb-1', status: 'fixed', evidence: 'enough evidence here' }] } as unknown as StageResult['artifacts'] });
+    await writeStageResult(testDir, valid);
+  });
+
+  it('rejects malformed blocker resolutions through updateStageResult', async () => {
+    await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers: [] } as unknown as StageResult['artifacts'] }));
+    await assert.rejects(updateStageResult(testDir, 'review', { artifacts: { type: 'review', priorBlockers: [{ id: 'rb-1', description: 'previous blocker' }],
+      blockerResolutions: [{ obligationId: 'rb-1', resolution: 'fixed', evidence: 'enough evidence here' }] } as unknown as StageResult['artifacts'] }), /Invalid stage result: blockerResolutions/);
+  });
+
+  it('validates resolutions against attached obligations omitted by a replacement update', async () => {
+    const priorBlockers = [{ id: 'rb-attached', description: 'previous blocker' }];
+    await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', priorBlockers,
+    } as unknown as StageResult['artifacts'] }));
+
+    await assert.rejects(updateStageResult(testDir, 'review', { artifacts: {
+      type: 'review', blockerResolutions: [{ obligationId: 'rb-attached', resolution: 'fixed', evidence: 'enough evidence here' }],
+    } as unknown as StageResult['artifacts'] }), /Invalid stage result: blockerResolutions/);
+
+    const stored = await readStageResult(testDir, 'review');
+    assert.deepEqual((stored?.artifacts as ReviewArtifacts).priorBlockers, priorBlockers);
+  });
+
+  it('accepts a valid partial account at write while the ready gate owns complete coverage', async () => {
+    const result = makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers: [
+      { id: 'rb-first', description: 'first blocker' },
+      { id: 'rb-second', description: 'second blocker' },
+    ], blockerResolutions: [
+      { id: 'rb-first', status: 'fixed', evidence: 'Verified the first blocker is fixed.' },
+    ] } as unknown as StageResult['artifacts'] });
+    await writeStageResult(testDir, result);
+    const stored = await readStageResult(testDir, 'review');
+    assert.equal((stored?.artifacts as ReviewArtifacts).blockerResolutions?.length, 1);
+  });
+
+  it('keeps stored obligations when an update supplies an empty priorBlockers list', async () => {
+    const priorBlockers = [{ id: 'rb-kept', description: 'previous blocker' }];
+    await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', priorBlockers,
+    } as unknown as StageResult['artifacts'] }));
+
+    await updateStageResult(testDir, 'review', { artifacts: {
+      type: 'review', priorBlockers: [], blockerResolutions: [],
+    } as unknown as StageResult['artifacts'] });
+    let stored = await readStageResult(testDir, 'review');
+    assert.deepEqual((stored?.artifacts as ReviewArtifacts).priorBlockers, priorBlockers);
+
+    await assert.rejects(updateStageResult(testDir, 'review', { artifacts: {
+      type: 'review', priorBlockers: [],
+      blockerResolutions: [{ obligationId: 'rb-kept', resolution: 'fixed', evidence: 'enough evidence here' }],
+    } as unknown as StageResult['artifacts'] }), /unrecognized id.*open obligation id\(s\): rb-kept/);
+    stored = await readStageResult(testDir, 'review');
+    assert.deepEqual((stored?.artifacts as ReviewArtifacts).priorBlockers, priorBlockers);
+  });
+
+  it('rejects a write that swaps stored obligations for its own to resolve them', async () => {
+    const priorBlockers = [{ id: 'rb-real', description: 'previous blocker' }];
+    await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', priorBlockers,
+    } as unknown as StageResult['artifacts'] }));
+
+    await assert.rejects(writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', priorBlockers: [{ id: 'rb-invented', description: 'caller-made obligation' }],
+      blockerResolutions: [{ id: 'rb-invented', status: 'fixed', evidence: 'Resolved an obligation the mill never recorded.' }],
+    } as unknown as StageResult['artifacts'] })), /unrecognized id.*rb-invented/);
+    const stored = await readStageResult(testDir, 'review');
+    assert.deepEqual((stored?.artifacts as ReviewArtifacts).priorBlockers, priorBlockers);
+  });
+
+  it('validates and persists against the ledger when the result has no obligations attached yet', async () => {
+    const ledger = [{ id: 'rb-ledger', description: 'blocker the mill recorded' }];
+    await fs.writeFile(path.join(testDir, '.review-blocker-obligations.json'),
+      JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), obligations: ledger }));
+
+    await assert.rejects(writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', priorBlockers: [],
+      blockerResolutions: [{ id: 'rb-other', status: 'fixed', evidence: 'Resolved an id outside the ledger.' }],
+    } as unknown as StageResult['artifacts'] })), /unrecognized id.*open obligation id\(s\): rb-ledger/);
+
+    await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', blockerResolutions: [{ id: 'rb-ledger', status: 'fixed', evidence: 'Verified the ledger blocker is fixed.' }],
+    } as unknown as StageResult['artifacts'] }));
+    const stored = await readStageResult(testDir, 'review');
+    assert.deepEqual((stored?.artifacts as ReviewArtifacts).priorBlockers, ledger);
+  });
+
+  it('accepts the mill replacing obligations from the ledger and drops the resolution of the obligation it removed', async () => {
+    const resolved = { id: 'rb-old', status: 'fixed', evidence: 'Verified the old blocker is fixed.' };
+    await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', priorBlockers: [{ id: 'rb-old', description: 'old blocker' }], blockerResolutions: [resolved],
+    } as unknown as StageResult['artifacts'] }));
+    const ledger = [{ id: 'rb-new', description: 'blocker from the latest refusal' }];
+    await fs.writeFile(path.join(testDir, '.review-blocker-obligations.json'),
+      JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), obligations: ledger }));
+
+    const stored = await readStageResult(testDir, 'review');
+    await writeStageResult(testDir, { ...stored!, artifacts: { ...(stored!.artifacts as ReviewArtifacts), priorBlockers: ledger } as StageResult['artifacts'] });
+    const updated = await readStageResult(testDir, 'review');
+    assert.deepEqual((updated?.artifacts as ReviewArtifacts).priorBlockers, ledger);
+    assert.deepEqual((updated?.artifacts as ReviewArtifacts).blockerResolutions, []);
+  });
+
+  it('drops a stored resolution whose id is reused by a changed obligation, so the ready gate refuses it', async () => {
+    const stale = { id: 'rb-reused', status: 'fixed', evidence: 'Verified the old blocker is fixed.' };
+    const kept = { id: 'rb-same', status: 'disputed', evidence: 'The unchanged blocker was never valid.' };
+    const same = { id: 'rb-same', description: 'unchanged blocker' };
+    await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', exitCode: 0, verdict: 'ready', iterations: 1, blockerCount: 0,
+      priorBlockers: [{ id: 'rb-reused', description: 'old blocker' }, same], blockerResolutions: [stale, kept],
+    } as unknown as StageResult['artifacts'] }));
+    const ledger = [{ id: 'rb-reused', description: 'a different blocker from the latest refusal' }, same];
+    await fs.writeFile(path.join(testDir, '.review-blocker-obligations.json'),
+      JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), obligations: ledger }));
+
+    const stored = await readStageResult(testDir, 'review');
+    await writeStageResult(testDir, stored!);
+    const updated = await readStageResult(testDir, 'review');
+    assert.deepEqual((updated?.artifacts as ReviewArtifacts).priorBlockers, ledger);
+    assert.deepEqual((updated?.artifacts as ReviewArtifacts).blockerResolutions, [kept]);
+    assert.equal(reviewOutcomePassesReadyGate(extractReviewOutcome(updated)), false);
+
+    await updateStageResult(testDir, 'review', { artifacts: { ...(updated!.artifacts as ReviewArtifacts),
+      blockerResolutions: [kept, { id: 'rb-reused', status: 'fixed', evidence: 'Verified the new blocker is fixed.' }] } as StageResult['artifacts'] });
+    assert.equal(reviewOutcomePassesReadyGate(extractReviewOutcome(await readStageResult(testDir, 'review'))), true);
+  });
+
+  it('rejects an unknown entry included alongside a valid partial account', async () => {
+    const result = makeResult({ stage: 'review', artifacts: { type: 'review', priorBlockers: [
+      { id: 'rb-first', description: 'first blocker' },
+      { id: 'rb-second', description: 'second blocker' },
+    ], blockerResolutions: [
+      { id: 'rb-first', status: 'fixed', evidence: 'Verified the first blocker is fixed.' },
+      { id: 'rb-typo', status: 'fixed', evidence: 'This id does not identify an obligation.' },
+    ] } as unknown as StageResult['artifacts'] });
+    await assert.rejects(writeStageResult(testDir, result), /unrecognized id/);
+  });
+
+  it('does not revalidate a stored resolution on an unrelated update', async () => {
+    const priorBlockers = [{ id: 'rb-stored', description: 'previous blocker' }];
+    await writeStageResult(testDir, makeResult({ stage: 'review', artifacts: {
+      type: 'review', priorBlockers,
+    } as unknown as StageResult['artifacts'] }));
+    const path = getResultFilePath(testDir, 'review');
+    const stored = JSON.parse(await fs.readFile(path, 'utf8')) as StageResult;
+    (stored.artifacts as ReviewArtifacts).blockerResolutions = [{
+      obligationId: 'rb-stored', resolution: 'fixed', evidence: 'historical malformed resolution',
+    }] as never;
+    await fs.writeFile(path, JSON.stringify(stored));
+
+    await updateStageResult(testDir, 'review', { notes: 'monitor status update' });
+    const updated = await readStageResult(testDir, 'review');
+    assert.equal(updated?.notes, 'monitor status update');
+    assert.deepEqual((updated?.artifacts as ReviewArtifacts).priorBlockers, priorBlockers);
+  });
+
   it('round-trips native agent and model fields', async () => {
     const result = makeResult({
       agent: 'native',
@@ -156,10 +337,10 @@ describe('writeStageResult and readStageResult', () => {
     assert.equal(read?.status, 'running');
   });
 
-  it('writes pretty-printed JSON', async () => {
+  it('writes valid JSON through the shared state mutation seam', async () => {
     await writeStageResult(testDir, makeResult());
     const raw = await fs.readFile(getResultFilePath(testDir, 'planning'), 'utf-8');
-    assert.ok(raw.includes('\n  "stage"'), 'Expected 2-space indented JSON');
+    assert.equal(JSON.parse(raw).stage, 'planning');
   });
 
   it('cleans up temp file after atomic write', async () => {
@@ -1222,6 +1403,162 @@ describe('appendReviewIteration', () => {
       makeIteration({ iteration: 1 }),
     );
     assert.deepEqual(result.map((entry) => entry.iteration), [1, 3]);
+  });
+});
+
+describe('tool-authoritative review iterations', () => {
+  const head = 'a'.repeat(40);
+  it('selects the newest tool iteration at the requested head', () => {
+    const older = { ...makeIteration({ iteration: 1, verdict: 'ready' }), source: 'tool' as const, headSha: head };
+    const latest = { ...makeIteration({ iteration: 3, verdict: 'not_ready' }), source: 'tool' as const, headSha: head };
+    const otherHead = { ...makeIteration({ iteration: 4, verdict: 'error' }), source: 'tool' as const, headSha: 'b'.repeat(40) };
+    const untagged = { ...makeIteration({ iteration: 5, verdict: 'error' }), headSha: head };
+    assert.equal(latestToolIterationAtHead({ type: 'review', reviewIterations: [older, latest, otherHead, untagged] }, head), latest);
+  });
+
+  it('does not select a prior attempt tool verdict at the same head', () => {
+    const currentAttempt = { task_id: 'HOK-1', run_id: 'run-2', stage_attempt_id: 'review-2' };
+    const prior = { ...makeIteration({ iteration: 4, verdict: 'not_ready' }), source: 'tool' as const, headSha: head,
+      attemptRef: { task_id: 'HOK-1', run_id: 'run-1', stage_attempt_id: 'review-1' } };
+    const current = { ...makeIteration({ iteration: 1, verdict: 'ready' }), source: 'tool' as const, headSha: head,
+      attemptRef: currentAttempt };
+    assert.equal(latestToolIterationAtHead({ type: 'review', reviewIterations: [prior, current] }, head, currentAttempt), current);
+    assert.equal(latestToolIterationAtHead({ type: 'review', reviewIterations: [prior] }, head, currentAttempt), null);
+    assert.equal(extractReviewOutcome(makeResult({ attemptRef: currentAttempt, artifacts: {
+      type: 'review', reviewHeadSha: head, reviewIterations: [prior],
+    } as ReviewArtifacts }), head), null);
+  });
+
+  it('prefers newest tool iteration at requested head over agent fields', () => {
+    const toolEntry = { ...makeIteration({ iteration: 2, verdict: 'not_ready', findings: [{
+      location: 'src/a.ts:4', category: 'logic', severity: 'blocker' as const, description: 'real blocker', disposition: 'open' as const,
+    }] }), source: 'tool' as const, headSha: head };
+    const result = makeResult({ artifacts: {
+      type: 'review', exitCode: 2, verdict: 'error', blockerCount: 0,
+      reviewIterations: [toolEntry],
+    } as ReviewArtifacts });
+    assert.deepEqual(extractReviewOutcome(result, head), {
+      exitCode: 1, verdict: 'not_ready', iterations: 2, blockerCount: 1,
+      dismissedBlockers: [],
+    });
+    assert.equal(extractReviewOutcome(result), null, 'tool evidence requires the caller-supplied current head');
+    assert.equal(reviewResultPassed({ ...result, status: 'completed' }), false);
+    assert.equal(reviewOutcomePassesReadyGate(extractReviewOutcome(result, head)), false);
+    assert.equal(isInfrastructureReviewFailure(extractReviewOutcome(result, head)), false);
+  });
+
+  it('keeps dismissed tool blockers in the raw count so the shared gate can pass them', () => {
+    const toolEntry = { ...makeIteration({ iteration: 1, verdict: 'not_ready', findings: [{
+      location: 'src/a.ts:4', category: 'logic', severity: 'blocker' as const, description: 'validly dismissed finding',
+      disposition: 'dismissed' as const, dismissalJustification: 'Verified unreachable.',
+    }] }), source: 'tool' as const, headSha: head };
+    const result = makeResult({ status: 'completed', artifacts: {
+      type: 'review', reviewIterations: [toolEntry],
+    } as ReviewArtifacts });
+    const outcome = extractReviewOutcome(result, head);
+    assert.equal(outcome?.blockerCount, 1);
+    assert.equal(outcome?.dismissedBlockers?.length, 1);
+    assert.equal(reviewOutcomePassesReadyGate(outcome), true);
+  });
+
+  it('does not accept copied substantive verdicts without a tool iteration at the selected head', () => {
+    for (const verdict of ['ready', 'not_ready'] as const) {
+      const result = makeResult({ artifacts: {
+        type: 'review', reviewHeadSha: head, exitCode: verdict === 'ready' ? 0 : 1,
+        verdict, iterations: 1, blockerCount: verdict === 'ready' ? 0 : 1,
+        reviewIterations: [],
+      } as ReviewArtifacts });
+      assert.equal(extractReviewOutcome(result, head), null);
+      assert.equal(reviewOutcomePassesReadyGate(extractReviewOutcome(result, head)), false);
+    }
+  });
+
+  it('does not use copied legacy verdicts for a supplied head when iterations are absent', () => {
+    const result = makeResult({ artifacts: {
+      type: 'review', reviewHeadSha: head, exitCode: 0, verdict: 'ready', iterations: 1, blockerCount: 0,
+    } as ReviewArtifacts });
+    assert.equal(extractReviewOutcome(result, head), null);
+    assert.equal(reviewOutcomePassesReadyGate(extractReviewOutcome(result, head)), false);
+    assert.equal(extractReviewOutcome(result)?.verdict, 'ready', 'headless legacy reads retain compatibility');
+  });
+
+  it('accepts only a head-stamped, bound attempt error as the infrastructure fallback', () => {
+    const current = makeResult({
+      stage: 'review', status: 'completed',
+      attemptRef: { task_id: 'HOK-1', run_id: 'run-1', stage_attempt_id: 'review-1' },
+      artifacts: { type: 'review', reviewHeadSha: head, exitCode: 2, verdict: 'error', iterations: 1, blockerCount: 0 },
+    });
+    assert.equal(extractReviewOutcome(current, head)?.verdict, 'error');
+    const stale = { ...current, artifacts: { ...(current.artifacts as ReviewArtifacts), reviewHeadSha: 'b'.repeat(40) } };
+    assert.equal(extractReviewOutcome(stale, head), null);
+    assert.equal(extractReviewOutcome({ ...current, attemptRef: undefined }, head), null);
+  });
+
+  it('validates tool iteration head and verdict', () => {
+    assert.throws(() => appendToolReviewIteration(undefined, makeIteration({ headSha: 'abc' })), /40-character headSha/);
+    assert.throws(() => appendToolReviewIteration(undefined, makeIteration({ headSha: head, verdict: undefined })), /valid verdict/);
+  });
+
+  it('preserves a tool iteration when an agent update sends an empty list', async () => {
+    const dir = await createTestDir();
+    try {
+      const toolEntry = { ...makeIteration({ iteration: 1, verdict: 'not_ready' }), source: 'tool' as const, headSha: head };
+      await writeStageResult(dir, makeResult({ stage: 'review', status: 'running', artifacts: {
+        type: 'review', reviewHeadSha: head, reviewIterations: [toolEntry],
+      } as ReviewArtifacts }));
+      await updateStageResult(dir, 'review', { artifacts: { type: 'review', reviewIterations: [] } as ReviewArtifacts });
+      const stored = await readStageResult({ featureDir: dir, stage: 'review' });
+      assert.deepEqual((stored?.artifacts as ReviewArtifacts).reviewIterations, [toolEntry]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves a tool iteration when an agent writes a replacement result', async () => {
+    const dir = await createTestDir();
+    try {
+      const toolEntry = { ...makeIteration({ iteration: 1, verdict: 'not_ready' }), source: 'tool' as const, headSha: head };
+      await writeStageResult(dir, makeResult({ stage: 'review', status: 'running', artifacts: {
+        type: 'review', reviewHeadSha: head, reviewIterations: [toolEntry],
+      } as ReviewArtifacts }));
+      await writeStageResult(dir, makeResult({ stage: 'review', status: 'completed', artifacts: {
+        type: 'review', exitCode: 2, verdict: 'error', blockerCount: 0, reviewIterations: [],
+      } as ReviewArtifacts }));
+      const stored = await readStageResult({ featureDir: dir, stage: 'review' });
+      assert.deepEqual((stored?.artifacts as ReviewArtifacts).reviewIterations, [toolEntry]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('serializes tool appends with a no-poll agent completion and gives each iteration a unique id', async () => {
+    const dir = await createTestDir();
+    const attemptRef = { task_id: 'HOK-1', run_id: 'run-1', stage_attempt_id: 'review-1' };
+    try {
+      await writeStageResult(dir, makeResult({ stage: 'review', status: 'running', attemptRef, artifacts: { type: 'review' } }));
+      const blocker = makeIteration({ iteration: 1, verdict: 'not_ready', findings: [{
+        location: 'src/blocker.ts:8', category: 'correctness', severity: 'blocker', description: 'Tool found the blocker', disposition: 'open',
+      }] });
+      await Promise.all([
+        appendToolReviewIterationToFeatureDir(dir, { ...blocker, headSha: head }, attemptRef),
+        updateStageResult(dir, 'review', { status: 'completed', attemptRef, artifacts: {
+          type: 'review', exitCode: 2, verdict: 'error', iterations: 1, blockerCount: 0, reviewHeadSha: head,
+        } as ReviewArtifacts }),
+      ]);
+      const afterNoPoll = await readStageResult({ featureDir: dir, stage: 'review' });
+      assert.equal(extractReviewOutcome(afterNoPoll, head)?.verdict, 'not_ready');
+      assert.equal(extractReviewOutcome(afterNoPoll, head)?.blockerCount, 1);
+      assert.deepEqual((afterNoPoll?.artifacts as ReviewArtifacts).reviewIterations?.[0].attemptRef, attemptRef);
+
+      await appendToolReviewIterationToFeatureDir(dir, { ...makeIteration({ iteration: 1 }), headSha: head }, attemptRef);
+      const stored = await readStageResult({ featureDir: dir, stage: 'review' });
+      const iterations = (stored?.artifacts as ReviewArtifacts).reviewIterations ?? [];
+      assert.equal(iterations.length, 2);
+      assert.equal(new Set(iterations.map((entry) => entry.iterationId)).size, 2);
+      assert.deepEqual(iterations.map((entry) => entry.iteration), [1, 2]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

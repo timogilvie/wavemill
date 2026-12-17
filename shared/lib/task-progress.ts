@@ -75,17 +75,17 @@ import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, s
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { projectTaskAttemptRef } from './attempt-identity.ts';
 import {
-  isPendingSessionRef,
   latestStageLaunch,
   readOwnershipRowsResolved,
   type OwnershipKind,
   type OwnershipStage,
 } from './session-ownership.ts';
-import { codexSessionsRoot } from './codex-rollout-resolver.ts';
-import { resolveProjectsDirs } from './wavemill-session-paths.ts';
+import { ownedSessionCandidatePaths } from './session-adapters.ts';
 import { termIsDead, termWindowPresent } from './terminal-backend.ts';
 import type { TaskRecord } from './workflow-state.ts';
+import type { TaskAttemptRef } from './sdk-task-cost/contract.ts';
 
 // ── Hook contract ────────────────────────────────────────────────────────────
 
@@ -116,6 +116,14 @@ export interface HookRecord {
   detail?: string;
   agent: string;
   timestamp: number;
+  /**
+   * HOK-3642: session id written by the hook itself (Claude stdin `.session_id`,
+   * Codex `.thread_id` from the event stream). Absent on legacy records (pre-HOK-3642)
+   * and on process-monitor writes. `task-progress.ts` uses this to filter the record
+   * to the launched stage — an absent sessionRef is treated as unbound and filtered
+   * out when a stage launch is known.
+   */
+  sessionRef?: string;
 }
 
 /** Read-only view of the raw hook file JSON, tolerant of missing fields. */
@@ -326,14 +334,13 @@ export interface TaskProgressGatherOptions {
    */
   agentExitPhase?: string | null;
   /**
-   * HOK-3426: the stage's launch time (ISO). A controller-termination older
-   * than the launch belongs to an earlier attempt and never settles this one.
-   * `undefined` means no time filter; `null` means no agent was ever launched,
-   * so no controller termination can be this stage's exit. Only a non-empty
-   * ISO string arms the terminal-backend slot probe (a launch is known); the
-   * HOK-3206 hot-pass callers leave this unset and never pay for the probe.
+   * Arms the HOK-3544 recorded-window terminal probe when a stage launch is
+   * known. This timestamp never selects launcher exit records; those require
+   * the bound attemptRef. Hot-pass callers leave it unset and skip the probe.
    */
   agentExitSince?: string | null;
+  /** Immutable stage identity; exit evidence is matched only by this ref. */
+  boundAttemptRef?: TaskAttemptRef | null;
   /** Optional pane-process liveness fact; not a progress source. */
   agentProcessLive?: boolean | null;
   /**
@@ -439,6 +446,14 @@ export interface TaskProgressInputs {
   /** HOK-3137: background-work probe result, or `null` when not probed. */
   backgroundWork: AgentBackgroundWorkResult | null;
   blockingPrompt: BlockingPrompt | null;
+  /**
+   * HOK-3642: sessionRef of the stage's current bound launch. When non-null,
+   * `deriveTaskProgress` only admits `hookFile.agentRecord` when its own
+   * `sessionRef` matches. A missing or mismatched `agentRecord.sessionRef`
+   * (foreign process or legacy unstamped record) is silently dropped and never
+   * settles a stage. `null` = no bound launch known → pass through unchanged.
+   */
+  launchedSessionRef?: string | null;
 }
 
 // ── Tolerant JSON reader ─────────────────────────────────────────────────────
@@ -557,6 +572,8 @@ export function readHookFile(hookPath: string): HookFile | null {
         agent: stringField(agentRecordObj.agent) ?? '',
         timestamp: ts,
         ...(stringField(agentRecordObj.detail) ? { detail: stringField(agentRecordObj.detail)! } : {}),
+        // HOK-3642: preserve sessionRef written by the hook; absent on legacy records.
+        ...(stringField(agentRecordObj.sessionRef) ? { sessionRef: stringField(agentRecordObj.sessionRef)! } : {}),
       };
     }
   }
@@ -688,11 +705,25 @@ export function normalizeInteractivePromptText(input: string | undefined): strin
 export function matchInteractivePromptSignature(paneText: string | undefined): InteractivePromptSignature | undefined {
   const normalized = normalizeInteractivePromptText(paneText);
   if (!normalized) return undefined;
+  // A retirement notice is actionable only when the captured live pane ends
+  // with Codex's three-line chooser. Keep the line structure here: flattening
+  // it first would also match a quoted issue/task-packet excerpt ending in the
+  // same words. The stage disposition separately requires a Codex launch.
+  const retirementChooserAtPaneTail = (paneText ?? '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, '')
+    .replace(/\r/g, '')
+    .slice(-INTERACTIVE_PROMPT_MATCH_INPUT_LIMIT)
+    .trimEnd();
   for (const signature of INTERACTIVE_PROMPT_SIGNATURES) {
     const allRequiredPresent = signature.requiredTokens.every((token) =>
       normalized.includes(token.toLowerCase()),
     );
     if (!allRequiredPresent) continue;
+    if (signature.id === 'codex_model_retirement'
+      // Codex renders its selected option with the `›` selector. Requiring it
+      // keeps quoted notices from being mistaken for a live interactive menu.
+      && !/(?:^|\n)\s*[A-Z0-9][^\n]*\bretires on\b[^\n]*\n\s*›\s*1\.?\s*Try\s+new\s+model\s*\n\s*2\.?\s*Use existing model[?.!]*$/i.test(retirementChooserAtPaneTail)) continue;
     const hasExclusion = (signature.exclusionTokens ?? []).some((token) =>
       normalized.includes(token.toLowerCase()),
     );
@@ -1012,7 +1043,23 @@ export function deriveTaskProgress(
 
   // (1) hook. Only the agent's own last record counts, and only when it is not
   //     `idle` — an idle record is the agent's settled state, not progress.
-  const agentRec = inputs.hookFile ? selectAgentRecord(inputs.hookFile) : null;
+  //
+  //     HOK-3642: when the stage's launch sessionRef is known, admit only the
+  //     record whose own sessionRef matches. A foreign process (e.g. a `claude -p`
+  //     child started by a Codex test run) writes a record stamped with its own
+  //     session id, which never equals the launched Codex thread id.
+  //     An unstamped legacy record (no sessionRef field) is also filtered when a
+  //     launch is known — it cannot be verified as the stage's own agent.
+  //     When no launch is known (pre-anchor or unresolvable), the record passes
+  //     through unchanged (backward-compatible with pre-HOK-3642 behaviour).
+  const rawAgentRec = inputs.hookFile ? selectAgentRecord(inputs.hookFile) : null;
+  const agentRec = (() => {
+    if (rawAgentRec === null) return null;
+    const ref = inputs.launchedSessionRef ?? null;
+    if (ref === null) return rawAgentRec; // no bound launch — admit as-is
+    if (!rawAgentRec.sessionRef || rawAgentRec.sessionRef !== ref) return null; // mismatch or unstamped
+    return rawAgentRec;
+  })();
   if (agentRec && agentRec.state && agentRec.state !== 'idle' && agentRec.timestamp > 0) {
     sources.push({
       kind: 'hook',
@@ -1381,9 +1428,10 @@ function readTerminalHistoryIdleAt(historyPath: string): string | null {
 function readExitRecordAt(
   historyPath: string,
   match: { writer: string; kind: string },
-  opts: { phase?: string | null; since?: string | null },
+  phase: string | null | undefined,
+  attemptRef: TaskAttemptRef | null,
 ): string | null {
-  if (opts.since === null) return null;
+  if (!attemptRef) return null;
   if (!existsSync(historyPath)) return null;
   let content: string;
   try {
@@ -1391,7 +1439,6 @@ function readExitRecordAt(
   } catch {
     return null;
   }
-  const sinceMs = opts.since ? parseIsoToMs(opts.since) : null;
   const lines = content.split('\n').filter((l) => l.length > 0);
   let bestMs: number | null = null;
   for (const line of lines) {
@@ -1405,18 +1452,25 @@ function readExitRecordAt(
     if (!payload) continue;
     if (stringField(payload.writer) !== match.writer) continue;
     if (stringField(payload.kind) !== match.kind) continue;
+    const ref = objectField(payload.attemptRef);
+    if (!ref) continue;
+    let recordAttemptRef: TaskAttemptRef | null;
+    try {
+      recordAttemptRef = projectTaskAttemptRef({
+        taskId: stringField(ref.task_id) ?? '',
+        sdkRunId: stringField(ref.run_id) ?? '',
+        stageAttemptId: stringField(ref.stage_attempt_id) ?? '',
+      });
+    } catch {
+      continue;
+    }
+    if (!recordAttemptRef || recordAttemptRef.task_id !== attemptRef.task_id || recordAttemptRef.run_id !== attemptRef.run_id
+      || recordAttemptRef.stage_attempt_id !== attemptRef.stage_attempt_id) continue;
     const entryPhase = stringField(payload.phase) ?? null;
-    if (opts.phase !== undefined && entryPhase !== null && entryPhase !== opts.phase) continue;
+    if (phase !== undefined && entryPhase !== null && entryPhase !== phase) continue;
     const ts = numberField(payload.timestamp);
     if (ts === undefined) continue;
     const ms = ts * 1000;
-    // `payload.timestamp` has second precision (the hook protocol writes epoch
-    // seconds) while `since` carries milliseconds: a record in the launch's own
-    // second must still settle that attempt, otherwise an agent that exits
-    // sub-second after launch is missed until the stall clock. The 999 ms slack
-    // can only admit a same-second record; a same-phase relaunch never starts
-    // that fast.
-    if (sinceMs !== null && ms + 999 < sinceMs) continue;
     if (bestMs === null || ms > bestMs) bestMs = ms;
   }
   if (bestMs === null) return null;
@@ -1512,14 +1566,15 @@ export interface OwnedStageLaunch {
  * Reads through the resolved-ownership primitive (HOK-3554), so a pending
  * Codex ref arrives already substituted with its thread id.
  */
-export function readOwnedStageLaunch(stateDir: string, stage: StageAgentStage): OwnedStageLaunch | null {
+export function readOwnedStageLaunch(stateDir: string, stage: StageAgentStage, boundAttemptRef: TaskAttemptRef | null): OwnedStageLaunch | null {
+  if (!boundAttemptRef) return null;
   let rows;
   try {
     rows = readOwnershipRowsResolved(stateDir).rows;
   } catch {
     return null;
   }
-  const best = latestStageLaunch(rows, stage, { harnesses: OWNED_TRANSCRIPT_HARNESSES });
+  const best = latestStageLaunch(rows, stage, boundAttemptRef, { harnesses: OWNED_TRANSCRIPT_HARNESSES });
   if (!best) return null;
   return {
     sessionRef: best.sessionRef,
@@ -1533,51 +1588,22 @@ export function readOwnedStageLaunch(stateDir: string, stage: StageAgentStage): 
 }
 
 /**
- * Candidate transcript paths for a launch. For Claude Code, the path depends
- * on the cwd slug plus the sessionRef; for Codex, the rollout is named by
- * its (resolved) thread id, nested under a date tree.
+ * The launch's live transcript: a path pick over the one owned-session
+ * discovery (`ownedSessionCandidatePaths`, HOK-3635), live roots first. A
+ * compressed retained copy is never live; a file older than the launch is a
+ * previous session's. The launch arrives with its Codex pending ref already
+ * resolved by readOwnershipRowsResolved (HOK-3554).
  */
 export function resolveOwnedSessionTranscriptPath(launch: OwnedStageLaunch): string | null {
-  if (launch.harness === 'claude-code') {
-    if (!launch.cwd) return null;
-    const dirs = resolveProjectsDirs(launch.cwd);
-    for (const dir of dirs) {
-      const candidate = join(dir, `${launch.sessionRef}.jsonl`);
-      if (existsSync(candidate)) return candidate;
-    }
-    return null;
-  }
-  // codex — the launch arrives with its pending nonce already resolved by
-  // readOwnershipRowsResolved (HOK-3554); a still-pending ref has no rollout.
-  if (isPendingSessionRef(launch.sessionRef)) return null;
-  const threadId = launch.sessionRef;
-  const root = codexSessionsRoot();
-  if (!existsSync(root)) return null;
-  // Rollout name: `rollout-<date>-<threadId>.jsonl`, nested by year/month/day.
-  const stack: string[] = [root];
+  if (launch.harness === 'claude-code' && !launch.cwd) return null;
   const launchMs = Date.parse(launch.launchedAt);
   const minMtimeMs = Number.isFinite(launchMs) ? launchMs - OWNED_SESSION_MTIME_SLACK_MS : -Infinity;
-  let depth = 0;
-  while (stack.length > 0 && depth < 2000) {
-    depth += 1;
-    const dir = stack.shift()!;
-    let entries;
+  for (const path of ownedSessionCandidatePaths(launch, {})) {
+    if (path.endsWith('.zst')) continue;
     try {
-      entries = readdirSync(dir, { withFileTypes: true });
+      if (statSync(path).mtimeMs >= minMtimeMs) return path;
     } catch {
-      continue;
-    }
-    for (const entry of entries) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        stack.push(full);
-      } else if (entry.isFile() && entry.name.startsWith('rollout-') && entry.name.endsWith('.jsonl') && entry.name.includes(threadId)) {
-        try {
-          if (statSync(full).mtimeMs >= minMtimeMs) return full;
-        } catch {
-          // skip
-        }
-      }
+      // vanished between listing and stat
     }
   }
   return null;
@@ -1661,8 +1687,9 @@ export function readOwnedSessionTail(path: string, harness: 'claude-code' | 'cod
 export function readOwnedStageTranscript(
   stateDir: string,
   stage: StageAgentStage,
+  boundAttemptRef: TaskAttemptRef | null,
 ): { lastEventAtMs: number | null; agentIdleAtMs: number | null; harness: 'claude-code' | 'codex' } | null {
-  const launch = readOwnedStageLaunch(stateDir, stage);
+  const launch = readOwnedStageLaunch(stateDir, stage, boundAttemptRef);
   if (!launch) return null;
   const path = resolveOwnedSessionTranscriptPath(launch);
   if (!path) return null;
@@ -1750,7 +1777,15 @@ export function gatherTaskProgressInputs(opts: TaskProgressGatherOptions): TaskP
   }
   const ownershipDir = opts.ownershipStateDir ?? featureDir;
   const ownedSession = ownedSessionStage && ownershipDir
-    ? readOwnedStageTranscript(ownershipDir, ownedSessionStage)
+    ? readOwnedStageTranscript(ownershipDir, ownedSessionStage, opts.boundAttemptRef ?? null)
+    : null;
+
+  // HOK-3642: resolve the stage launch's sessionRef so deriveTaskProgress can
+  // filter the hook agentRecord to the agent that was actually launched.
+  // readOwnedStageLaunch returns null when no boundAttemptRef is known (pre-
+  // anchor tasks), in which case the filter falls through to admit-unchanged.
+  const launchedSessionRef: string | null = ownedSessionStage && ownershipDir && opts.boundAttemptRef
+    ? (readOwnedStageLaunch(ownershipDir, ownedSessionStage, opts.boundAttemptRef)?.sessionRef ?? null)
     : null;
 
   // HOK-3422: controller-authored transition timestamps feed only
@@ -1810,13 +1845,18 @@ export function gatherTaskProgressInputs(opts: TaskProgressGatherOptions): TaskP
   // `failed` in the reported 2026-11-05 stall (no retained production record;
   // the attribution comes from reproducing it against the base-branch rule).
   const exitPhase = opts.agentExitPhase !== undefined ? opts.agentExitPhase : opts.phase;
-  const exitScope = { phase: exitPhase, since: opts.agentExitSince };
+  const boundAttemptRef = opts.boundAttemptRef;
+  const exitAttemptRef = boundAttemptRef ? projectTaskAttemptRef({
+      taskId: boundAttemptRef.task_id,
+      sdkRunId: boundAttemptRef.run_id,
+      stageAttemptId: boundAttemptRef.stage_attempt_id,
+    }) : null;
   const historyPath = featureDir ? join(featureDir, '.terminal-history.jsonl') : null;
   const controllerTerminationAt = historyPath
-    ? readExitRecordAt(historyPath, { writer: 'controller', kind: 'controller-termination' }, exitScope)
+    ? readExitRecordAt(historyPath, { writer: 'controller', kind: 'controller-termination' }, exitPhase, exitAttemptRef)
     : null;
   const launcherExitAt = historyPath
-    ? readExitRecordAt(historyPath, { writer: 'launcher', kind: 'agent-exit' }, exitScope)
+    ? readExitRecordAt(historyPath, { writer: 'launcher', kind: 'agent-exit' }, exitPhase, exitAttemptRef)
     : null;
   const windowId = opts.task?.windowId;
   // Only probe the slot when no record already answered AND an explicit,
@@ -1859,6 +1899,7 @@ export function gatherTaskProgressInputs(opts: TaskProgressGatherOptions): TaskP
     statusFileMtimeAt,
     nativeSessionLastEventAt,
     ownedSession,
+    launchedSessionRef,
     transitionInputs,
     terminal: {
       prState,

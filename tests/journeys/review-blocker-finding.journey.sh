@@ -39,6 +39,30 @@ journey_set_tick_budget 60
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 review_launches() { local n; n="$(grep -c "review-launch issue=$ISSUE " "$FAKE_AGENT_LOG" 2>/dev/null)" || true; [[ "${n:-0}" -ge "$1" ]]; }
 
+remediation_tick_spans() {
+  awk -v issue="$ISSUE" '
+    $0 ~ "remediation-start issue=" issue " " { start=$NF; sub("tick=", "", start); waiting=1; next }
+    waiting && $0 ~ "remediation-commit issue=" issue " " { finish=$NF; sub("tick=", "", finish); if (finish-start < 3) exit 1; count++; waiting=0 }
+    END { if (count != 2 || waiting) exit 1 }
+  ' "$FAKE_AGENT_LOG"
+}
+
+remediation_heads_match_reviews() {
+  local -a coding_heads=() condition_heads=() review_heads=()
+  local head
+  while IFS= read -r head; do coding_heads+=("${head%% *}"); condition_heads+=("${head##*condition-head=}"); done \
+    < <(grep "coding-complete issue=$ISSUE " "$FAKE_AGENT_LOG" | sed -E 's/.* head=//')
+  while IFS= read -r head; do review_heads+=("$head"); done \
+    < <(grep "review-launch issue=$ISSUE " "$FAKE_AGENT_LOG" | sed -E 's/.* head=//')
+  [[ "${#coding_heads[@]}" == 3 && "${#condition_heads[@]}" == 3 && "${#review_heads[@]}" == 3 ]] \
+    && [[ "${coding_heads[0]}" == "${condition_heads[0]}" ]] \
+    && [[ "${coding_heads[1]}" == "${condition_heads[1]}" ]] \
+    && [[ "${coding_heads[2]}" == "${condition_heads[2]}" ]] \
+    && [[ "${coding_heads[1]}" == "${review_heads[1]}" ]] \
+    && [[ "${coding_heads[2]}" == "${review_heads[2]}" ]] \
+    && [[ "${review_heads[0]}" != "${coding_heads[1]}" ]]
+}
+
 # HOK-3558: both remediation coders were launched with a prompt naming exactly
 # the blocker on the ledger, and that is the blocker review 3 accounted for.
 # Reads the fixture's coding-launch line, written before the fake records its
@@ -49,7 +73,7 @@ remediation_prompts_name_blocker() {
   lines="$(grep "phase=coding issue=$ISSUE relaunch=yes " "$log")" || return 1
   [[ "$(wc -l <<<"$lines" | tr -d ' ')" == "2" ]] || return 1
   while IFS= read -r line; do
-    ledger="${line##* obligations=}"; ledger="${ledger%% prompt=*}"
+    ledger="${line##* obligations=}"; ledger="${ledger%% realBlocker=*}"
     prompt="${line##* prompt=}"
     [[ "$prompt" == "$reviewed" && "$ledger" == "$reviewed" ]] || return 1
   done <<<"$lines"
@@ -71,8 +95,14 @@ journey_assert "the not_ready blocker went back to coding through code-failure" 
   grep -q "coding failed (review-blocking-finding, code-failure)" "$JOURNEY_TMP/logs/status.log"
 journey_assert "both refusals relaunched coding (two remediation launches)" \
   test "$(journey_agent_launch_count "$ISSUE" coding)" = "3"
+journey_assert "head-keyed completion markers match commits and next reviews judge each new head" \
+  remediation_heads_match_reviews
+journey_assert "each remediation coder survived at least three monitor passes" \
+  remediation_tick_spans
 journey_assert "both remediation coders' prompts named the recorded blocker" \
   remediation_prompts_name_blocker "$FAKE_AGENT_LOG"
+journey_assert "the coder received the full tool-recorded blocker text" \
+  test "$(grep -c "phase=coding issue=$ISSUE relaunch=yes .* realBlocker=yes" "$FAKE_AGENT_LOG")" = "2"
 # The oracle itself refuses a remediation prompt that names no blocker or a
 # different one.
 sed -E 's/(relaunch=yes .* prompt=).*/\1[]/' "$FAKE_AGENT_LOG" > "$JOURNEY_TMP/agent-log.no-blocker"
@@ -88,7 +118,8 @@ journey_assert "no refusal was parked as a policy verdict" \
   bash -c '! grep -q "Configuration or policy review required" "$1"' _ "$JOURNEY_TMP/logs/status.log"
 journey_assert "the agent CLI got exactly three review launches" \
   test "$(journey_agent_launch_count "$ISSUE" review)" = "3"
-journey_assert "no operator attention needed" test "$JOURNEY_SAW_ATTENTION" = "0"
+journey_assert "no operator attention or manual re-review was needed" \
+  bash -c 'test "$1" = 0 && ! grep -q "re-review" "$2"' _ "$JOURNEY_SAW_ATTENTION" "$JOURNEY_TMP/logs/status.log"
 journey_assert_landed "$ISSUE"
 
 journey_finish

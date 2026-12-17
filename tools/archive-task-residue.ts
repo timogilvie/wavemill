@@ -17,6 +17,8 @@ const options = {
   branch: { type: 'string', description: 'Local task branch (optional; used for bundle range + provenance)' },
   'base-branch': { type: 'string', description: 'Fallback base branch when the task has no launchContract' },
   'pr-number': { type: 'string', description: 'PR number if the task had one' },
+  'pr-head': { type: 'string', description: 'PR head SHA excluded from the unique-commit bundle range' },
+  'reuse-unchanged': { type: 'boolean', description: 'Return the newest archive when it already holds the current residue' },
 } as const;
 
 type CliArgs = ParsedArgs<typeof options>;
@@ -43,6 +45,8 @@ export async function runArchiveTaskResidueCli(argv: string[] = process.argv.sli
         branch: typeof args.branch === 'string' ? args.branch : undefined,
         baseBranch: typeof args['base-branch'] === 'string' ? args['base-branch'] : undefined,
         prNumber: typeof args['pr-number'] === 'string' ? args['pr-number'] : undefined,
+        prHeadRef: typeof args['pr-head'] === 'string' ? args['pr-head'] : undefined,
+        reuseUnchanged: args['reuse-unchanged'] === true,
       });
       console.log(JSON.stringify(result));
       if (!result.success) {

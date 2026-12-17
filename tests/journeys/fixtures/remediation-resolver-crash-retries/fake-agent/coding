@@ -1,0 +1,9 @@
+# shellcheck shell=bash
+# Fake ready-remediation coder for the HOK-3654 resolver-crash journey
+# (sourced by tests/fakes/bin/claude).
+#
+# The fake remediation agent commits a trivial fix and writes .coding-complete
+# so the Ready re-run picks up the new head. The resolver crash happens before
+# this agent is ever launched (the monitor returns rc=4 and holds the slot);
+# when the resolver succeeds on the second attempt, this agent runs normally.
+default_coding

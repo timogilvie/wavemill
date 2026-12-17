@@ -1,0 +1,20 @@
+{
+  "incident": "HOK-3586 / HOK-3544, 2026-12-02 11:06 local",
+  "task": {"issue": "HOK-3544", "stage": "coding", "agent": "codex"},
+  "refusal": {"reason": "evidence unavailable", "operatorTouch": "advance"},
+  "progress": {
+    "agentBackgroundLive": null,
+    "ownedSession": {"idle": true, "event": "turn-ended", "source": "codex-session"}
+  },
+  "blockedCompletion": {
+    "stage": "coding",
+    "implementationComplete": true,
+    "committed": true,
+    "passingChecks": ["focused verification"],
+    "blockingChecks": ["repository verification"],
+    "blockingReason": "baseline_tests_failing",
+    "evidence": "Repository-level verification was blocked.",
+    "recommendedAction": "advance_to_review"
+  },
+  "sanitization": "Issue identifiers and prose are retained as incident provenance. Commands, argv, credentials, paths and source contents are omitted."
+}

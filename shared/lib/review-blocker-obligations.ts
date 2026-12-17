@@ -14,8 +14,8 @@
  *
  * Blocker sources, in order: the tool-recorded findings of the reviewer's
  * last self-review run (`artifacts.reviewIterations`), typed gate findings in
- * the artifacts (scope violations excluded — the scope guard re-checks those
- * itself), then count-only placeholders so a blocker recorded without details
+ * the artifacts (scope-guard findings excluded from both sources — the scope
+ * guard re-checks those itself), then count-only placeholders so a blocker recorded without details
  * is still carried rather than dropped. Finding text is reviewer output:
  * prompts render it as quoted data.
  *
@@ -23,13 +23,20 @@
  */
 
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { taskWorktreePathStatus } from './task-worktree-resolver.ts';
+import { isScopeGuardFinding } from './review-scope-guard.ts';
 import {
   extractReviewOutcome,
   existingReviewIterations,
+  latestToolIterationAtHead,
   readStageResult,
+  readReviewBlockerObligations,
   reconcileReviewBlockers,
+  REVIEW_BLOCKER_OBLIGATIONS_FILE,
+  reviewBlockerObligationsPath,
   reviewEffectiveBlockerCount,
   reviewResultPassed,
   writeStageResult,
@@ -38,7 +45,10 @@ import {
   type StageResult,
 } from './stage-result.ts';
 
-export const REVIEW_BLOCKER_OBLIGATIONS_FILE = '.review-blocker-obligations.json';
+// The ledger reader lives with the stage-result write seam, which settles
+// every review write's obligations against it (HOK-3694).
+export { readReviewBlockerObligations, REVIEW_BLOCKER_OBLIGATIONS_FILE, reviewBlockerObligationsPath };
+
 export const REVIEW_BLOCKER_OBLIGATIONS_SCHEMA_VERSION = 1;
 
 interface ObligationLedger {
@@ -47,9 +57,6 @@ interface ObligationLedger {
   obligations: ReviewBlockerObligation[];
 }
 
-export function reviewBlockerObligationsPath(featureDir: string): string {
-  return join(featureDir, REVIEW_BLOCKER_OBLIGATIONS_FILE);
-}
 
 /** Stable identity for one blocker: the same finding always maps to the same id. */
 export function reviewBlockerId(input: { location?: string; category?: string; description: string }): string {
@@ -83,28 +90,35 @@ function reviewArtifacts(result: StageResult | null | undefined): ReviewArtifact
  * Blockers this review result itself leaves open: empty when its effective
  * blocker count is zero (none found, or every one validly dismissed).
  */
-export function openReviewBlockers(result: StageResult | null | undefined): ReviewBlockerObligation[] {
+export function openReviewBlockers(result: StageResult | null | undefined, currentHeadSha?: string): ReviewBlockerObligation[] {
   const artifacts = reviewArtifacts(result);
-  const outcome = extractReviewOutcome(result);
+  const outcome = extractReviewOutcome(result, currentHeadSha);
   if (!artifacts || !outcome) return [];
   const effective = reviewEffectiveBlockerCount(outcome) ?? 0;
   if (effective <= 0) return [];
-  const head = typeof artifacts.reviewHeadSha === 'string' ? artifacts.reviewHeadSha : undefined;
+  const recordedHead = typeof artifacts.reviewHeadSha === 'string' ? artifacts.reviewHeadSha : undefined;
+  const head = currentHeadSha === undefined ? recordedHead : currentHeadSha;
 
   const found: ReviewBlockerObligation[] = [];
+  let scopeFindings = 0;
   const iterations = existingReviewIterations(artifacts);
-  const last = iterations[iterations.length - 1];
+  const toolIteration = head ? latestToolIterationAtHead(artifacts, head, result?.attemptRef) : null;
+  const hasToolHistory = iterations.some((entry) => entry.source === 'tool');
+  const last = toolIteration ?? (hasToolHistory ? null : iterations[iterations.length - 1]);
   for (const finding of last?.findings ?? []) {
     if (finding.severity !== 'blocker' || finding.disposition !== 'open') continue;
+    if (isScopeGuardFinding(finding)) {
+      scopeFindings += 1;
+      continue;
+    }
     if (typeof finding.description !== 'string' || !finding.description.trim()) continue;
     found.push(obligation(finding, last.headSha ?? head));
   }
   const gateFindings = Array.isArray(artifacts.findings) ? artifacts.findings as unknown[] : [];
-  let scopeFindings = 0;
   for (const raw of gateFindings) {
     const finding = raw as { category?: unknown; message?: unknown; offendingPath?: unknown } | null;
     if (!finding || typeof finding.message !== 'string' || !finding.message.trim()) continue;
-    if (finding.category === 'scope-violation') {
+    if (isScopeGuardFinding({ ...finding, severity: 'blocker' })) {
       scopeFindings += 1;
       continue;
     }
@@ -129,33 +143,6 @@ export function openReviewBlockers(result: StageResult | null | undefined): Revi
 function dedupe(list: readonly ReviewBlockerObligation[]): ReviewBlockerObligation[] {
   const seen = new Set<string>();
   return list.filter((entry) => !seen.has(entry.id) && Boolean(seen.add(entry.id)));
-}
-
-function isObligation(value: unknown): value is ReviewBlockerObligation {
-  const record = value as Record<string, unknown> | null;
-  return Boolean(record) && typeof record === 'object'
-    && typeof record!.id === 'string' && record!.id !== ''
-    && typeof record!.description === 'string';
-}
-
-/** Open obligations, or [] when none are recorded. A malformed ledger fails closed to one placeholder. */
-export function readReviewBlockerObligations(featureDir: string): ReviewBlockerObligation[] {
-  const path = reviewBlockerObligationsPath(featureDir);
-  if (!existsSync(path)) return [];
-  try {
-    const parsed = JSON.parse(readFileSync(path, 'utf-8')) as Partial<ObligationLedger>;
-    if (Array.isArray(parsed?.obligations) && parsed.obligations.every(isObligation)) {
-      return parsed.obligations;
-    }
-  } catch {
-    // fall through
-  }
-  return [{
-    id: 'rb-ledger-unreadable',
-    category: 'unrecorded',
-    description: `The blocker ledger ${REVIEW_BLOCKER_OBLIGATIONS_FILE} is unreadable; account for the previous review's blockers`,
-    detailsMissing: true,
-  }];
 }
 
 export function writeReviewBlockerObligations(featureDir: string, obligations: readonly ReviewBlockerObligation[]): void {
@@ -192,13 +179,13 @@ function validlyResolvedIds(result: StageResult | null | undefined, ids: readonl
  * validly resolve and adds this verdict's own open blockers. Returns the
  * ledger as written.
  */
-export async function recordReviewBlockerObligations(featureDir: string): Promise<ReviewBlockerObligation[]> {
+export async function recordReviewBlockerObligations(featureDir: string, currentHeadSha?: string): Promise<ReviewBlockerObligation[]> {
   const result = await readStageResult({ featureDir, stage: 'review' });
   const ledger = readReviewBlockerObligations(featureDir);
   const resolved = validlyResolvedIds(result, ledger);
   const next = dedupe([
     ...ledger.filter((entry) => !resolved.has(entry.id)),
-    ...openReviewBlockers(result),
+    ...openReviewBlockers(result, currentHeadSha),
   ]);
   writeReviewBlockerObligations(featureDir, next);
   return next;
@@ -224,14 +211,28 @@ export function attachReviewBlockerObligations(
  * clear the ledger once a completed review passes the gate with every
  * obligation accounted for. Returns true when it changed anything.
  */
-export async function applyReviewBlockerObligations(featureDir: string): Promise<boolean> {
+export async function applyReviewBlockerObligations(
+  featureDir: string,
+  currentHeadOverride?: string,
+  repoDir?: string,
+): Promise<boolean> {
   const obligations = readReviewBlockerObligations(featureDir);
   if (obligations.length === 0) return false;
   const result = await readStageResult({ featureDir, stage: 'review' });
   if (!result) return false;
   const attached = attachReviewBlockerObligations(result, obligations);
   if (attached !== result) await writeStageResult(featureDir, attached);
-  if (reviewResultPassed(attached)) {
+  const worktreePath = join(featureDir, '..', '..');
+  let currentHeadSha = currentHeadOverride ?? '';
+  if (currentHeadOverride === undefined && repoDir
+      && taskWorktreePathStatus(repoDir, worktreePath).status === 'registered') {
+    try {
+      currentHeadSha = execFileSync('git', ['-C', worktreePath, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    } catch {
+      // An unreadable worktree head cannot authorize clearing blocker history.
+    }
+  }
+  if (currentHeadSha && reviewResultPassed(attached, currentHeadSha)) {
     writeReviewBlockerObligations(featureDir, []);
     return true;
   }

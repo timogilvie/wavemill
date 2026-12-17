@@ -1500,8 +1500,6 @@ $details_context"
   fi
   export WAVEMILL_RESOLVED_MODEL="$planner_launch_model"
   tmux set-environment -t "=$SESSION" WAVEMILL_RESOLVED_MODEL "$planner_launch_model" 2>/dev/null || true
-  export WAVEMILL_FEATURE_SLUG="$slug"
-  export WAVEMILL_FEATURE_DIR="$feature_dir"
   if ! agent_launch_interactive "$SESSION" "${created_window_id:-$win}" "$planning_prompt" "$planner_agent" "${planner_model:-gpt-5.6-terra}" "" "" "$issue"; then
     if [[ "$challenge" == "true" ]]; then
       challenge_selection_health_release "$challenge_pair" "$challenge_stage" \

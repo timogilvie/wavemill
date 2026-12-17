@@ -56,6 +56,10 @@ capture_settled_harness_hang() {
   tool="$(jq -r '.artifacts.exitEvidence.harnessHold.toolName // empty' "$result" 2>/dev/null || true)"
   [[ "$reason" == "harness-hung" && "$tool" == "run_tests" ]] || return 1
   SETTLED_EVIDENCE="reason=${reason} tool=${tool}"
+  # The clock skew exists only to make the first attempt look stalled. Clear
+  # it as soon as that attempt is settled, before the retry can race another
+  # recovery tick and be mistaken for a stale stage too.
+  rm -f "${FAKE_ROOT:?}/progress-clock-skew-minutes"
   return 0
 }
 journey_wait_until "$ISSUE" 20 "hung harness settled with hold evidence" capture_settled_harness_hang

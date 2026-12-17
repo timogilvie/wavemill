@@ -1,0 +1,33 @@
+# shellcheck shell=bash
+# HOK-3605 / HOK-3642 regression fixture: a coder runs test-like stub agents
+# that append foreign launch and anonymous exit evidence (HOK-3605), and also
+# simulates a foreign claude -p child that writes a Stop hook with its own
+# session_id (HOK-3642). Both records must be ignored by the stage machinery.
+# Provenance: hand-authored deterministic harness fixture based on the
+# production incident replay in tests/fixtures/incident-replay/real/hok3605-stray-launch-settles-coder/.
+set -euo pipefail
+ownership="$FEATURE_DIR/.session-ownership.jsonl"
+history="$FEATURE_DIR/.terminal-history.jsonl"
+# Exercise the real launcher while the task environment is inherited. The
+# shell regression creates its own isolated live/foreign tasks and stub CLI.
+bash "$FAKE_AGENT_TOOLS_DIR/../tests/stage-attempt-anchor-stray-launch.test.sh"
+jq -cn --arg at "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" \
+  '{schemaVersion:1,type:"launch",sessionRef:"stub-AUTO-1",harness:"codex",kind:"coding",stage:"coding",model:"deepseek",launchedAt:$at,attemptId:"coding@stub#1"}' >> "$ownership"
+jq -cn --argjson ts "$(date +%s)" \
+  '{archivedAt:(now|todate),reason:"agent-exit",payload:{state:"error",event:"agent_exit",writer:"launcher",kind:"agent-exit",phase:"coding",timestamp:$ts,exitCode:1}}' >> "$history"
+printf 'coder wrote foreign launch and anonymous exit evidence\n' >> "$FAKE_AGENT_LOG"
+# HOK-3642: simulate a foreign claude -p child that writes a Stop hook with its
+# own session_id. Claude's hook reads .session_id from its stdin payload (never
+# from WAVEMILL_SESSION, which the child inherits). task-progress.ts must filter
+# this record — its sessionRef won't match the coder's launch sessionRef. If the
+# filter fails, the disposition would settle before .coding-complete is written
+# and the journey's "review launched without coding relaunch" assertion would fail.
+printf '{"hook_event_name":"Stop","session_id":"foreign-claude-child-hok3642"}' | \
+  bash "$FAKE_AGENT_TOOLS_DIR/../shared/hooks/claude-status-hook.sh" || true
+printf 'coder wrote foreign claude-child Stop hook (HOK-3642)\n' >> "$FAKE_AGENT_LOG"
+printf 'implemented %s\n' "$WAVEMILL_ISSUE" >> journey-output.txt
+git add journey-output.txt
+git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q -m "$WAVEMILL_ISSUE: implement"
+commit="$(git rev-parse HEAD)"
+jq -n --arg commit "$commit" '{schemaVersion:1,stage:"coding",confidence:"high",commit:$commit,condition:{head:$commit,expiresOn:["head"]}}' > "$FEATURE_DIR/.coding-complete"
+printf '{"hook_event_name":"Stop"}' | bash "$FAKE_AGENT_TOOLS_DIR/../shared/hooks/claude-status-hook.sh" || true

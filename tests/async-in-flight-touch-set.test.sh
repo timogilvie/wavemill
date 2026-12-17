@@ -5,17 +5,22 @@
 #   1. clean head: first call is pending + launches the job; next call reads
 #      a sorted/deduped files list from the marker
 #   2. a head that moves mid-run publishes no verdict (gate re-launches)
-#   3. non-array output from the tool is a job failure (no marker)
+#   3. output without a files array from the tool is a job failure (no marker)
 #   4. a stale marker for an older head reads as pending; relaunches at new head
 #
-# HOK-3533: an actual-diff result is keyed on head *and* the origin-first
-# base tip it was computed against:
+# HOK-3533: the result is keyed on head *and* the origin-first base tip it was
+# computed against:
 #   5. a moved base at the same head reads as pending and relaunches
 #   6. a legacy head-only marker is never consumed
 #   7. a base that moves mid-run publishes no verdict
 #   8. an unresolvable base is unavailable (status 2) and launches nothing
-#   9. a planning prediction is not reused as an actual diff at the same head
+#
+# HOK-3660: one touch set in every phase, also keyed on the declared scope:
+#   9. a changed plan or packet at the same head and base relaunches, and the
+#      set computed from the older scope is never served
 #  10. an exhausted budget is unknown; a moved base gets a fresh budget
+#  11. a scope that changes mid-run publishes no verdict
+#  12. the real tool: zero commits + a declared file is a known set holding it
 
 set -euo pipefail
 
@@ -28,11 +33,10 @@ ISSUE="HOK-7101"
 JOB_ID="in-flight-touch-set-$ISSUE"
 
 GATE_RC=0
-PHASE="coding"
 gate_files() {
   local out
   GATE_RC=0
-  out="$(in_flight_touch_set_gate "$ISSUE" "$STATE" "$WT" "$HEAD_SHA" "${BASE_BRANCH_ARG:-integration}" "$PHASE" "$STATE" 2>/dev/null)" || GATE_RC=$?
+  out="$(in_flight_touch_set_gate "$ISSUE" "$STATE" "$WT" "$HEAD_SHA" "${BASE_BRANCH_ARG:-integration}" 2>/dev/null)" || GATE_RC=$?
   printf '%s\n' "$out"
 }
 gate_rc() { gate_files >/dev/null; printf '%s\n' "$GATE_RC"; }
@@ -49,7 +53,6 @@ new_case() {
   mkdir -p "$STATE"
   : > "$HARNESS_LOG"
   rm -rf "$STATE_DIR/async-jobs"
-  PHASE="coding"
   BASE_BRANCH_ARG=""
 }
 
@@ -63,7 +66,7 @@ has_marker() { [[ -f "$STATE/.in-flight-touch-set-result.json" ]] && echo yes ||
 
 echo "=== 1. clean head: pending, then returns files ==="
 new_case
-harness_tool_set compute-in-flight-touch-set.ts 0 '["shared/lib/a.ts","shared/lib/b.ts"]'
+harness_tool_set compute-in-flight-touch-set.ts 0 '{"files":["shared/lib/a.ts","shared/lib/b.ts"]}'
 gate_files > "$HARNESS_DIR/first.out"
 first="$(cat "$HARNESS_DIR/first.out")"
 assert_eq "first call returns empty while job runs" "[]" "$first"
@@ -81,7 +84,7 @@ assert_eq "no second tool spawn for the same head" "1" "$(harness_count "tool co
 
 echo "=== 2. head moved mid-run publishes nothing ==="
 new_case
-harness_tool_set compute-in-flight-touch-set.ts 0 '["shared/lib/a.ts"]'
+harness_tool_set compute-in-flight-touch-set.ts 0 '{"files":["shared/lib/a.ts"]}'
 printf '1\n' > "$HARNESS_DIR/tools/compute-in-flight-touch-set.ts.sleep"
 gate_files >/dev/null
 harness_commit "$WT" moved >/dev/null
@@ -90,7 +93,7 @@ rm -f "$HARNESS_DIR/tools/compute-in-flight-touch-set.ts.sleep"
 assert_eq "no verdict for an ambiguous head" "no" "$([[ -f "$STATE/.in-flight-touch-set-result.json" ]] && echo yes || echo no)"
 assert_eq "discarded run is not a crash" "true" "$(jq -r '.ok' "$STATE_DIR/async-jobs/$JOB_ID/job-result.json")"
 
-echo "=== 3. non-array output is a job failure ==="
+echo "=== 3. output without a files array is a job failure ==="
 new_case
 harness_tool_set compute-in-flight-touch-set.ts 0 '{"not":"an array"}'
 gate_files >/dev/null
@@ -100,7 +103,7 @@ assert_eq "job result records failure" "false" "$(jq -r '.ok' "$STATE_DIR/async-
 
 echo "=== 4. a stale marker for an older head reads as pending ==="
 new_case
-harness_tool_set compute-in-flight-touch-set.ts 0 '["shared/lib/a.ts"]'
+harness_tool_set compute-in-flight-touch-set.ts 0 '{"files":["shared/lib/a.ts"]}'
 gate_files >/dev/null
 harness_wait_job "$JOB_ID"
 NEW_HEAD="$(harness_commit "$WT" new-commit)"
@@ -112,7 +115,7 @@ assert_eq "marker now keyed on new head" "$NEW_HEAD" "$(marker_head "$STATE/.in-
 
 echo "=== 5. a moved base at the same head relaunches ==="
 new_case
-harness_tool_set compute-in-flight-touch-set.ts 0 '["shared/lib/a.ts"]'
+harness_tool_set compute-in-flight-touch-set.ts 0 '{"files":["shared/lib/a.ts"]}'
 gate_files >/dev/null
 harness_wait_job "$JOB_ID"
 assert_eq "known at the first base" "0" "$(gate_rc)"
@@ -125,7 +128,7 @@ assert_eq "known again at the moved base" "0" "$(gate_rc)"
 
 echo "=== 6. a legacy head-only marker is never consumed ==="
 new_case
-harness_tool_set compute-in-flight-touch-set.ts 0 '["shared/lib/a.ts"]'
+harness_tool_set compute-in-flight-touch-set.ts 0 '{"files":["shared/lib/a.ts"]}'
 marker_write "$STATE/.in-flight-touch-set-result.json" --kind in-flight-touch-set --head "$HEAD_SHA" \
   --expires-on "head,operator-event" --reason legacy \
   --detail-json '{"files":[".github/workflows/ci.yml"],"phase":"coding"}'
@@ -135,7 +138,7 @@ assert_eq "legacy marker replaced" '["shared/lib/a.ts"]' "$(gate_files | jq -c '
 
 echo "=== 7. a base that moves mid-run publishes nothing ==="
 new_case
-harness_tool_set compute-in-flight-touch-set.ts 0 '["shared/lib/a.ts"]'
+harness_tool_set compute-in-flight-touch-set.ts 0 '{"files":["shared/lib/a.ts"]}'
 printf '1\n' > "$HARNESS_DIR/tools/compute-in-flight-touch-set.ts.sleep"
 gate_files >/dev/null
 move_origin_base
@@ -146,29 +149,37 @@ assert_eq "discarded run is not a crash" "true" "$(jq -r '.ok' "$STATE_DIR/async
 
 echo "=== 8. an unresolvable base is unavailable ==="
 new_case
-harness_tool_set compute-in-flight-touch-set.ts 0 '["shared/lib/a.ts"]'
+harness_tool_set compute-in-flight-touch-set.ts 0 '{"files":["shared/lib/a.ts"]}'
 BASE_BRANCH_ARG="no-such-branch"
 assert_eq "unresolvable base is status 2" "2" "$(gate_rc)"
 assert_eq "no job launched" "0" "$(harness_count "launch_tracked_job")"
 
-echo "=== 9. a planning prediction is not an actual diff ==="
+echo "=== 9. a changed declared scope is never served the older set ==="
 new_case
-harness_tool_set compute-in-flight-touch-set.ts 0 '["predicted.ts"]'
-PHASE="planning"
+printf '## Files to Modify\n- old.ts\n' > "$STATE/plan.md"
+harness_tool_set compute-in-flight-touch-set.ts 0 '{"files":["old.ts"],"declaredSource":"contract"}'
 gate_files >/dev/null
 harness_wait_job "$JOB_ID"
-assert_eq "prediction known in planning" '["predicted.ts"]' "$(gate_files | jq -c '.')"
-PHASE="coding"
-harness_tool_set compute-in-flight-touch-set.ts 0 '["actual.ts"]'
-assert_eq "coding at the same head reads pending" "1" "$(gate_rc)"
+assert_eq "set known for the first plan" '["old.ts"]' "$(gate_files | jq -c '.')"
+assert_eq "marker records where the scope came from" "contract" "$(marker_field declaredSource)"
+first_key="$(marker_field cacheKey)"
+printf '## Files to Modify\n- new.ts\n' > "$STATE/plan.md"
+harness_tool_set compute-in-flight-touch-set.ts 0 '{"files":["new.ts"],"declaredSource":"contract"}'
+gate_files > "$HARNESS_DIR/rescoped.out"
+assert_eq "changed plan reads pending (status 1)" "1" "$GATE_RC"
+assert_eq "older set is not served" "[]" "$(cat "$HARNESS_DIR/rescoped.out")"
 harness_wait_job "$JOB_ID"
-assert_eq "actual diff replaces the prediction" '["actual.ts"]' "$(gate_files | jq -c '.')"
+assert_eq "new scope replaces the older set" '["new.ts"]' "$(gate_files | jq -c '.')"
+assert_eq "cache key moved with the scope" "yes" "$([[ "$(marker_field cacheKey)" != "$first_key" ]] && echo yes || echo no)"
+printf '## Key Files\n- packet.ts\n' > "$STATE/task-packet-details.md"
+assert_eq "changed packet reads pending" "1" "$(gate_rc)"
+harness_wait_job "$JOB_ID"
 
 echo "=== 10. exhausted budget is unknown; a moved base retries ==="
 new_case
-harness_tool_set compute-in-flight-touch-set.ts 0 '["shared/lib/a.ts"]'
+harness_tool_set compute-in-flight-touch-set.ts 0 '{"files":["shared/lib/a.ts"]}'
 for _ in 1 2 3 4 5 6; do
-  bounded_retry_increment "$STATE" "$IN_FLIGHT_TOUCH_SET_JOB_BUCKET" "${HEAD_SHA}:branch-own-v2:${BASE_SHA}" >/dev/null
+  bounded_retry_increment "$STATE" "$IN_FLIGHT_TOUCH_SET_JOB_BUCKET" "${HEAD_SHA}:${IN_FLIGHT_TOUCH_SET_KEY_PREFIX}:${BASE_SHA}:$(in_flight_declared_scope_digest "$STATE")" >/dev/null
 done
 assert_eq "exhausted budget is status 2" "2" "$(gate_rc)"
 assert_eq "exhausted budget launches nothing" "0" "$(harness_count "launch_tracked_job")"
@@ -176,5 +187,32 @@ move_origin_base
 assert_eq "moved base is pending, not exhausted" "1" "$(gate_rc)"
 harness_wait_job "$JOB_ID"
 assert_eq "moved base launched a fresh job" "1" "$(harness_count "launch_tracked_job")"
+
+echo "=== 11. a scope that changes mid-run publishes nothing ==="
+new_case
+harness_tool_set compute-in-flight-touch-set.ts 0 '{"files":["old.ts"]}'
+printf '1\n' > "$HARNESS_DIR/tools/compute-in-flight-touch-set.ts.sleep"
+gate_files >/dev/null
+printf '## Files to Modify\n- new.ts\n' > "$STATE/plan.md"
+harness_wait_job "$JOB_ID"
+rm -f "$HARNESS_DIR/tools/compute-in-flight-touch-set.ts.sleep"
+assert_eq "no verdict for an ambiguous scope" "no" "$(has_marker)"
+assert_eq "discarded run is not a crash" "true" "$(jq -r '.ok' "$STATE_DIR/async-jobs/$JOB_ID/job-result.json")"
+
+echo "=== 12. zero commits: the real tool returns the declared scope ==="
+new_case
+git -C "$REPO_DIR" update-ref refs/remotes/origin/integration "$HEAD_SHA"
+printf 'features/*/\n' > "$REPO_DIR/.git/info/exclude"
+# The tool accepts only a registered task worktree, not the milled checkout.
+WT="$REPO_DIR-task"
+git -C "$REPO_DIR" worktree add -q -b task "$WT" "$HEAD_SHA"
+STATE="$WT/features/task"
+mkdir -p "$STATE"
+printf '## Files to Modify\n- `shared/lib/foo.ts`\n' > "$STATE/plan.md"
+wavemill_run_tsx_tool() { (cd "$HARNESS_REPO_DIR" && node --import tsx "$@"); }
+gate_files >/dev/null
+harness_wait_job "$JOB_ID"
+assert_eq "declared file is in flight before the first commit" '["shared/lib/foo.ts"]' "$(gate_files | jq -c '.')"
+assert_eq "set is known (status 0)" "0" "$(gate_rc)"
 
 harness_finish

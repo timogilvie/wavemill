@@ -1,0 +1,224 @@
+{
+  "challengeStage": "implementation",
+  "challenger": {
+    "challengeStage": "implementation",
+    "coder": {
+      "agent": "codex",
+      "model": "gpt-6.1-terra"
+    },
+    "expectedRoute": {
+      "codeDepth": "light",
+      "coder": "gpt-6.1-terra",
+      "planDepth": "light",
+      "planner": "gpt-5.6-terra",
+      "reviewMode": "static",
+      "reviewer": "claude-haiku-4-5-20251001"
+    },
+    "expectedStageAgent": "codex",
+    "expectedStageModel": "gpt-6.1-terra",
+    "inheritedStages": [
+      "plan"
+    ],
+    "key": "HOK-3544_c",
+    "pairId": "HOK-3544",
+    "planner": {
+      "agent": "codex",
+      "model": "gpt-5.6-terra"
+    },
+    "reviewer": {
+      "agent": "claude",
+      "model": "claude-haiku-4-5-20251001"
+    },
+    "role": "challenger",
+    "side": "challenger"
+  },
+  "challengerSource": "least-used-zero-record",
+  "createdAt": "2026-12-02T13:57:28.518Z",
+  "decisionSource": "bootstrap",
+  "forkCommit": "f3b5baf97c20706d28a6f410744cf4dc59f62c3c",
+  "forkStage": "implementation",
+  "issueId": "HOK-3544",
+  "nativeCertificationRejections": [
+    {
+      "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/google/gemini-3.8-flash/v3.json",
+      "certifiedPhase": "workflow",
+      "modelId": "gemini-3.8-flash",
+      "nativeCapability": "certified",
+      "nativeProvider": "openrouter",
+      "reason": "stale-live-canary",
+      "requestedLaunchPhase": "coding",
+      "requestedPhase": "patch",
+      "requiredSuiteVersion": "v3",
+      "role": "coder"
+    },
+    {
+      "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/qwen/qwen3-coder/v3.json",
+      "certifiedPhase": "workflow",
+      "modelId": "qwen-3-coder",
+      "nativeCapability": "certified",
+      "nativeProvider": "openrouter",
+      "reason": "failed-live-canary",
+      "requestedLaunchPhase": "coding",
+      "requestedPhase": "patch",
+      "requiredSuiteVersion": "v3",
+      "role": "coder"
+    },
+    {
+      "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/z-ai/glm-5.3/v3.json",
+      "certifiedPhase": "workflow",
+      "modelId": "glm-5.3",
+      "nativeCapability": "certified",
+      "nativeProvider": "openrouter",
+      "reason": "failed-live-canary",
+      "requestedLaunchPhase": "coding",
+      "requestedPhase": "patch",
+      "requiredSuiteVersion": "v3",
+      "role": "coder"
+    },
+    {
+      "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/moonshotai/kimi-k2.7-code/v3.json",
+      "certifiedPhase": "workflow",
+      "modelId": "kimi-k2.7-code",
+      "nativeCapability": "certified",
+      "nativeProvider": "openrouter",
+      "reason": "stale-live-canary",
+      "requestedLaunchPhase": "coding",
+      "requestedPhase": "patch",
+      "requiredSuiteVersion": "v3",
+      "role": "coder"
+    },
+    {
+      "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/moonshotai/kimi-k3/v3.json",
+      "certifiedPhase": "workflow",
+      "modelId": "kimi-k3",
+      "nativeCapability": "certified",
+      "nativeProvider": "openrouter",
+      "reason": "failed-live-canary",
+      "requestedLaunchPhase": "coding",
+      "requestedPhase": "patch",
+      "requiredSuiteVersion": "v3",
+      "role": "coder"
+    },
+    {
+      "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/moonshotai/kimi-k3.1-pro/v3.json",
+      "certifiedPhase": "workflow",
+      "modelId": "kimi-k3.1-pro",
+      "nativeCapability": "certified",
+      "nativeProvider": "openrouter",
+      "reason": "failed-live-canary",
+      "requestedLaunchPhase": "coding",
+      "requestedPhase": "patch",
+      "requiredSuiteVersion": "v3",
+      "role": "coder"
+    },
+    {
+      "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/z-ai/glm-5.3-flash/v3.json",
+      "certifiedPhase": "workflow",
+      "modelId": "glm-5.3-flash",
+      "nativeCapability": "certified",
+      "nativeProvider": "openrouter",
+      "reason": "failed-live-canary",
+      "requestedLaunchPhase": "coding",
+      "requestedPhase": "patch",
+      "requiredSuiteVersion": "v3",
+      "role": "coder"
+    },
+    {
+      "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/minimax/minimax-m3.1-flash/v3.json",
+      "certifiedPhase": "workflow",
+      "modelId": "minimax-m3.1-flash",
+      "nativeCapability": "certified",
+      "nativeProvider": "openrouter",
+      "reason": "inconclusive-live-canary",
+      "requestedLaunchPhase": "coding",
+      "requestedPhase": "patch",
+      "requiredSuiteVersion": "v3",
+      "role": "coder"
+    },
+    {
+      "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/z-ai/glm-5.3-flashx/v3.json",
+      "certifiedPhase": "workflow",
+      "modelId": "glm-5.3-flashx",
+      "nativeCapability": "certified",
+      "nativeProvider": "openrouter",
+      "reason": "failed-live-canary",
+      "requestedLaunchPhase": "coding",
+      "requestedPhase": "patch",
+      "requiredSuiteVersion": "v3",
+      "role": "coder"
+    },
+    {
+      "artifactPath": "/Users/timothyogilvie/.wavemill/native-agent-certifications/mistralai/mistral-large-4-0/v3.json",
+      "certifiedPhase": "workflow",
+      "modelId": "mistral-large-4",
+      "nativeCapability": "certified",
+      "nativeProvider": "openrouter",
+      "reason": "failed-live-canary",
+      "requestedLaunchPhase": "coding",
+      "requestedPhase": "patch",
+      "requiredSuiteVersion": "v3",
+      "role": "coder"
+    }
+  ],
+  "pairId": "HOK-3544",
+  "primary": {
+    "challengeStage": "implementation",
+    "coder": {
+      "agent": "codex",
+      "model": "gpt-6-luna"
+    },
+    "expectedRoute": {
+      "codeDepth": "light",
+      "coder": "gpt-6-luna",
+      "planDepth": "light",
+      "planner": "gpt-5.6-terra",
+      "reviewMode": "static",
+      "reviewer": "claude-haiku-4-5-20251001"
+    },
+    "expectedStageAgent": "codex",
+    "expectedStageModel": "gpt-6-luna",
+    "inheritedStages": [],
+    "key": "HOK-3544",
+    "pairId": "HOK-3544",
+    "planner": {
+      "agent": "codex",
+      "model": "gpt-5.6-terra"
+    },
+    "reviewer": {
+      "agent": "claude",
+      "model": "claude-haiku-4-5-20251001"
+    },
+    "role": "primary",
+    "side": "primary"
+  },
+  "routeContext": {
+    "decisionSource": "bootstrap"
+  },
+  "schemaVersion": 1,
+  "selectedStage": "implementation",
+  "selectionEvidence": {
+    "attemptCount": 0,
+    "cooldownActive": false,
+    "coverageCount": 0,
+    "priorityTier": null
+  },
+  "selectionPath": "random-roll",
+  "selectionReason": "least-used-zero-record",
+  "sharedPrefix": true,
+  "forkIdentity": {
+    "stage": "implementation",
+    "commit": "f3b5baf97c20706d28a6f410744cf4dc59f62c3c",
+    "tree": "f169a7a376097a8e790749aa1b8e8f3cd7f64952",
+    "taskPacketHash": "c11bbc2afa2dfc65ca86f0f5a1a66469522bd3f11942b969c117ddb43259da24",
+    "planHash": "f31bd667b1eafe042fd90527b8150b0b2cc7b589c35cd22add1913235d27b0bb",
+    "promptHash": "e43fae90d2a224fea49939c6011f82efe0e7d169687d7d40bf390ab548a20c05",
+    "toolConfigHash": null,
+    "sharedPrefix": true,
+    "primaryInheritedStages": [],
+    "challengerInheritedStages": [
+      "plan"
+    ],
+    "producer": "wavemill-monitor@fork-materialize",
+    "producerVersion": "1"
+  }
+}

@@ -131,6 +131,11 @@ cleanup_file="$tmp/aborted-cleanup.sh"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "wavemill_orphan_dir_scan"
   printf '\n'
+  extract_function "$COMMON_SCRIPT" "cleanup_hold_head"
+  printf '\n'
+  extract_function "$COMMON_SCRIPT" "cleanup_decision_mark_spent"
+  printf '\n'
+  printf 'source %q\n' "$REPO_DIR/shared/lib/transient-marker.sh"
   extract_function "$COMMON_SCRIPT" "monitor_task_registered"
   printf '\n'
   # HOK-3454: mark_task_aborted_for_cleanup stamps terminal retention through
@@ -482,7 +487,10 @@ git -C "$WT" add "$(tracked_path 3)"
 printf 'untracked coding output\n' > "$WT/coding-output.txt"
 mkdir -p "$WT/features/$SLUG"
 printf '{}\n' > "$WT/features/$SLUG/.needs-attention"
-if [[ "$TEST_CASE" == "staged-then-edited" ]]; then
+if [[ "$TEST_CASE" == "archive-churn" ]]; then
+  git -C "$WT" commit -q -m "unpublished coding commit"
+fi
+if [[ "$TEST_CASE" == "staged-then-edited" || "$TEST_CASE" == "repeated-attempts" ]]; then
   printf 'edited again after staging\n' >> "$WT/$(tracked_path 3)"
 fi
 BASE_HEAD="$(git -C "$WT" rev-parse HEAD)"
@@ -532,11 +540,17 @@ archive_stage_artifacts() {
 }
 # Injection point 2a: the archive has run, before verified residue release.
 cleanup_decision_marker_sibling_merged() {
-  [[ "$TEST_CASE" == "head-change-after-release" ]] || return 1
-  [[ -f "$CASE_DIR/late-head" ]] || late_commit
+  [[ "$TEST_CASE" == "head-change-after-release" || "$TEST_CASE" == "head-change-before-removal" ]] || return 1
+  [[ "$TEST_CASE" == "head-change-before-removal" || -f "$CASE_DIR/late-head" ]] || late_commit
   # A merged sibling is the abandon authority that would otherwise archive
   # this head to refs/archive and delete the branch.
   return 0
+}
+# Injection point 2c: the release has succeeded, the removal has not started.
+eval "real_release_archived_residue() $(declare -f cleanup_release_archived_residue | tail -n +2)"
+cleanup_release_archived_residue() {
+  real_release_archived_residue "$@" || return $?
+  [[ "$TEST_CASE" != "head-change-before-removal" ]] || late_commit
 }
 # Injection point 2b: inside the final guard, after its first dirty check.
 wavemill_git_remote_with_timeout() {
@@ -560,7 +574,18 @@ printf 'pass1_archives=%s\n' "$(find "$REPO_DIR/.wavemill/evals/artifacts" -name
 
 # Pass 2 is the later cleanup pass.
 rc=0
-cleanup_aborted_challenge_arm "$ISSUE" "$SLUG" "aborted challenge retry" || rc=$?
+for attempt in $(seq 1 "$ATTEMPTS"); do
+  if [[ "$TEST_CASE" == "repeated-attempts" ]]; then
+    # The mill rewrites its own markers between passes; that is not residue.
+    printf '{"attempt":%s}\n' "$attempt" > "$WT/features/$SLUG/.needs-attention"
+    [[ "$attempt" -ne 3 ]] || printf 'edited between attempts\n' >> "$WT/$(tracked_path 1)"
+  fi
+  rc=0
+  cleanup_aborted_challenge_arm "$ISSUE" "$SLUG" "aborted challenge retry" || rc=$?
+done
+printf 'archive_dirs=%s\n' "$(find "$REPO_DIR/.wavemill/evals/artifacts/$ISSUE/retired-arm-residue" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d ' ')"
+printf 'archived_logs=%s\n' "$(grep -c 'task residue archived at' "$CASE_DIR/log.log" || true)"
+printf 'reused_logs=%s\n' "$(grep -c 'task residue archive reused at' "$CASE_DIR/log.log" || true)"
 
 archive="$(find "$REPO_DIR/.wavemill/evals/artifacts/$ISSUE/retired-arm-residue" -name index.json 2>/dev/null | sort | tail -1)"
 archive="${archive%/index.json}"
@@ -601,7 +626,7 @@ real_tracked_count="$(jq -r '.incident.metadata.modifiedTrackedFiles' "$real_fix
 [[ "$real_tracked_count" == "8" ]] || { echo "fixture tracked-file count changed: $real_tracked_count" >&2; exit 1; }
 
 run_real_cleanup_case() {
-  local test_case="$1" case_dir
+  local test_case="$1" attempts="${2:-1}" case_dir
   mkdir -p "$tmp/real-$test_case"
   case_dir="$(cd "$tmp/real-$test_case" && pwd -P)"
   fixture_workflow_state "$case_dir/state.json" "HOK-FIXTURE-3528_c" \
@@ -611,7 +636,7 @@ run_real_cleanup_case() {
     status=active phase=coding challenge=true challengeRole=challenger \
     challengeAborted=terminal_stage_failure
   CASE_DIR="$case_dir" CLEANUP_FILE="$cleanup_file" TEST_CASE="$test_case" INSTALL_DIR="$REPO_DIR" \
-    TRACKED_COUNT="$real_tracked_count" bash "$real_driver"
+    TRACKED_COUNT="$real_tracked_count" ATTEMPTS="$attempts" bash "$real_driver"
 }
 
 real_fail() { echo "$output"; echo "real worktree [$1]: $2" >&2; exit 1; }
@@ -681,5 +706,28 @@ output="$(run_real_cleanup_case staged-then-edited)"
 assert_retained staged-then-edited
 [[ "$output" == *"tracked3_tail=edited again after staging"* && "$output" == *"MM shared/lib/recovered-3.ts"* && "$output" == *"coding_output=untracked coding output"* ]] \
   || real_fail staged-then-edited "a staged-then-edited path was not retained with its index intact"
+
+# 7. Head change between the verified release and the removal, with abandon
+#    authority: only the final guard's expected head can catch this one.
+output="$(run_real_cleanup_case head-change-before-removal)"
+assert_pass1_held head-change-before-removal
+assert_retained head-change-before-removal
+late_head="$(sed -n 's/^late_head=//p' <<<"$output")"
+[[ -n "$late_head" && "$output" == *"branch_head=$late_head"* && "$output" == *"archive_ref="$'\n'* && "$output" == *"local_head_changed"* ]] \
+  || real_fail head-change-before-removal "a head that moved after the release was abandoned instead of retained"
+
+# 8. HOK-3538: a retained arm is archived once per change. The release refuses
+#    this arm, so four attempts see the same residue except for one edit.
+output="$(run_real_cleanup_case repeated-attempts 4)"
+[[ "$output" == *"worktree=present"* && "$output" == *"archive_dirs=2"$'\n'* && "$output" == *"archived_logs=2"$'\n'* && "$output" == *"reused_logs=2"$'\n'* ]] \
+  || real_fail repeated-attempts "an unchanged retained arm was archived again"
+
+# 9. HOK-3538 incident replay: the arm's unpublished commit keeps it retained
+#    after its dirt was archived and released.
+churn_fixture="$REPO_DIR/tests/fixtures/incident-replay/real/hok3538-residue-archive-churn/incident.json"
+output="$(run_real_cleanup_case archive-churn "$(jq -r '.expected.cleanup.attempts' "$churn_fixture")")"
+[[ "$output" == *"worktree=present"* && "$output" == *"$(jq -r '.incident.metadata.retentionReason' "$churn_fixture")"* \
+  && "$output" == *"archive_dirs=$(jq -r '.expected.cleanup.archives' "$churn_fixture")"$'\n'* ]] \
+  || real_fail archive-churn "the recorded archive churn recurred"
 
 echo "aborted-challenge-cleanup test passed"
