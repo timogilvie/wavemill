@@ -45,6 +45,10 @@ test('hard rules classify epic children and live system tasks without calling mo
   const model = async () => { calls++; return {}; };
   const epic = await classifyWorkflow({ ...task, isEpic: true, openChildCount: 2 }, examples, model);
   assert.equal(epic.proposal.workflow, 'decompose');
+  // A non-epic parent with open children routes to decompose (OR, not AND — intentional per HOK-3717 design).
+  const parentWithOpenChildren = await classifyWorkflow({ ...task, isEpic: false, openChildCount: 3 }, examples, model);
+  assert.equal(parentWithOpenChildren.proposal.workflow, 'decompose');
+  assert.equal(parentWithOpenChildren.provenance.kind, 'hard-rule');
   const live = await classifyWorkflow({ ...task, description: 'Execute a mainnet transaction' }, examples, model);
   assert.equal(live.proposal.workflow, 'operate');
   const productionData = await classifyWorkflow({ ...task, description: 'Run migration against production data' }, examples, model);

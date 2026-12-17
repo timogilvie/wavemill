@@ -1,0 +1,101 @@
+{
+  "schemaVersion": "launchable-issue-incident/1",
+  "incident": "hok3717-epics-in-picker",
+  "reconstructed": true,
+  "summary": "2026-12-17: epics appeared in picker under 'Not yet analysed'; tasks blocked by epics were held forever. HOK-3481 and HOK-3539 had no children; HOK-3173 had open children. HOK-3688 and HOK-3693 were each blocked by one of these epics. Relations removed by operator on 2026-12-17.",
+  "oracle": {
+    "filteredIds": ["HOK-3481", "HOK-3539", "HOK-3173"],
+    "candidateIds": ["HOK-3688", "HOK-3693"],
+    "containerWarningTasks": ["HOK-3688", "HOK-3693"]
+  },
+  "backlog": [
+    {
+      "id": "uuid-3481",
+      "identifier": "HOK-3481",
+      "title": "[Epic] The mill runs each workflow its own way — direct, investigate",
+      "description": "Workflow routing initiative.",
+      "state": { "name": "Backlog", "type": "backlog" },
+      "labels": { "nodes": [] },
+      "team": { "id": "team-HOK", "name": "Hokusai", "key": "HOK" },
+      "children": { "nodes": [] }
+    },
+    {
+      "id": "uuid-3539",
+      "identifier": "HOK-3539",
+      "title": "[Epic] Mill deputy — the mill supervises itself and alerts only when a",
+      "description": "Mill self-supervision initiative.",
+      "state": { "name": "Backlog", "type": "backlog" },
+      "labels": { "nodes": [] },
+      "team": { "id": "team-HOK", "name": "Hokusai", "key": "HOK" },
+      "children": { "nodes": [] }
+    },
+    {
+      "id": "uuid-3173",
+      "identifier": "HOK-3173",
+      "title": "[Epic] Unattended mill stop — patching stall shapes, make the mill converge",
+      "description": "Unattended operations initiative.",
+      "state": { "name": "Backlog", "type": "backlog" },
+      "labels": { "nodes": [{ "id": "lbl-decompose", "name": "workflow:decompose" }] },
+      "team": { "id": "team-HOK", "name": "Hokusai", "key": "HOK" },
+      "children": {
+        "nodes": [
+          {
+            "id": "uuid-child-open",
+            "identifier": "HOK-3174",
+            "state": { "name": "In Progress", "type": "started" },
+            "completedAt": null,
+            "canceledAt": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "uuid-3688",
+      "identifier": "HOK-3688",
+      "title": "One plan-approval rule — approve unless high-risk or oversized",
+      "description": "Plan approval simplification.",
+      "state": { "name": "Backlog", "type": "backlog" },
+      "labels": { "nodes": [] },
+      "team": { "id": "team-HOK", "name": "Hokusai", "key": "HOK" },
+      "inverseRelations": {
+        "nodes": [
+          {
+            "type": "blocks",
+            "issue": {
+              "id": "uuid-3481",
+              "identifier": "HOK-3481",
+              "title": "[Epic] The mill runs each workflow its own way — direct, investigate",
+              "labels": { "nodes": [] },
+              "completedAt": null,
+              "canceledAt": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "uuid-3693",
+      "identifier": "HOK-3693",
+      "title": "One record of who acted on a task — owned sessions and head moves",
+      "description": "Session ownership record.",
+      "state": { "name": "Backlog", "type": "backlog" },
+      "labels": { "nodes": [] },
+      "team": { "id": "team-HOK", "name": "Hokusai", "key": "HOK" },
+      "inverseRelations": {
+        "nodes": [
+          {
+            "type": "blocks",
+            "issue": {
+              "id": "uuid-3539",
+              "identifier": "HOK-3539",
+              "title": "[Epic] Mill deputy — the mill supervises itself and alerts only when a",
+              "labels": { "nodes": [] },
+              "completedAt": null,
+              "canceledAt": null
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
