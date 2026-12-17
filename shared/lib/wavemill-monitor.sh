@@ -20724,11 +20724,9 @@ monitor_issue_state() {
     if [[ "$task_status" == "merged" && "$merged_before_ready" == "true" ]]; then
       resolve_pair_on_primary_merge "$ISSUE" "$PR" || true
       if declare -F monitor_cleanup_episode_skip >/dev/null 2>&1 && monitor_cleanup_episode_skip "$ISSUE" "$SLUG" "$PR"; then
-        execute git -C "$REPO_DIR" worktree prune 2>/dev/null || true
         return 0
       fi
       cleanup_merged_primary_challenge_task "$ISSUE" "$SLUG" "post-review cleanup" "$PR"
-      execute git -C "$REPO_DIR" worktree prune 2>/dev/null || true
       return 0
     fi
 
@@ -20743,20 +20741,16 @@ monitor_issue_state() {
     if [[ "$task_status" == "merged" ]]; then
       resolve_pair_on_primary_merge "$ISSUE" "$PR" || true
       if declare -F monitor_cleanup_episode_skip >/dev/null 2>&1 && monitor_cleanup_episode_skip "$ISSUE" "$SLUG" "$PR"; then
-        execute git -C "$REPO_DIR" worktree prune 2>/dev/null || true
         return 0
       fi
       cleanup_merged_primary_challenge_task "$ISSUE" "$SLUG" "post-review cleanup" "$PR"
     else
       if declare -F monitor_cleanup_episode_skip >/dev/null 2>&1 && monitor_cleanup_episode_skip "$ISSUE" "$SLUG" "$PR"; then
-        execute git -C "$REPO_DIR" worktree prune 2>/dev/null || true
         return 0
       fi
       cleanup_completed_task "$ISSUE" "$SLUG" "post-review cleanup"
     fi
 
-    # Prune worktrees after cleanup
-    execute git -C "$REPO_DIR" worktree prune 2>/dev/null || true
     return 0
   fi
 

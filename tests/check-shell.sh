@@ -2,9 +2,8 @@
 set -euo pipefail
 
 # Shell Script Validation Tests
-# Checks bash syntax and verifies heredoc function availability
-# to prevent the bug class from PRs 48 and 52 (undefined functions
-# in the standalone monitor script).
+# Checks bash syntax and that the monitor script, sourced by bash itself,
+# defines its critical functions.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -353,204 +352,86 @@ fi
 unset worktree_deps_status
 
 # ============================================================================
-# TEST 2: Heredoc function-availability check
+# TEST 2: Monitor function availability
 # ============================================================================
-# The monitor script in wavemill-mill.sh is generated as a standalone bash
-# script via heredoc. It does NOT inherit functions from the parent shell.
-# Every function it calls must be:
-#   (a) defined inline in the heredoc, OR
-#   (b) defined in agent-adapters.sh (which is sourced), OR
-#   (c) an external command or bash builtin
-#
-# This test extracts the heredoc, parses function definitions and calls,
-# and flags any function called but not defined.
+# Bash decides which functions the monitor has: source the real script in a
+# fresh process (so this file's own helpers cannot count) and ask it. Calls to
+# undefined names are caught where bash resolves them, by the not-found handler
+# in tests/fakes/lib.sh. Do not add a static call scan here (HOK-3696).
 
 echo ""
-echo "=== Heredoc Function Availability (wavemill-mill.sh monitor script) ==="
+echo "=== Monitor Function Availability (resolved by bash) ==="
 
 MILL_SCRIPT="$LIB_DIR/wavemill-mill.sh"
 MONITOR_FILE="$LIB_DIR/wavemill-monitor.sh"
 
-if [[ ! -f "$MILL_SCRIPT" || ! -f "$LIB_DIR/wavemill-monitor.sh" ]]; then
+if [[ ! -f "$MILL_SCRIPT" || ! -f "$MONITOR_FILE" ]]; then
   fail "wavemill-mill.sh or wavemill-monitor.sh not found"
 else
-  # Read the committed monitor script (formerly embedded as a MONITOR_EOF heredoc)
-  HEREDOC_CONTENT=$(cat "$LIB_DIR/wavemill-monitor.sh")
+  # Later sections grep the monitor text through this variable.
+  HEREDOC_CONTENT=$(cat "$MONITOR_FILE")
 
-  if [[ -z "$HEREDOC_CONTENT" ]]; then
-    fail "Could not read monitor content from wavemill-monitor.sh"
+  # Use the same bash the mill runs under, but fall back for CI/non-macOS systems.
+  MONITOR_BASH="/opt/homebrew/bin/bash"
+  if [[ ! -x "$MONITOR_BASH" ]]; then
+    MONITOR_BASH="bash"
+  fi
+
+  if monitor_syntax_err="$("$MONITOR_BASH" -n "$MONITOR_FILE" 2>&1)"; then
+    pass "monitor script has no syntax errors (bash -n)"
   else
-    # Use the same bash as the generated script shebang, but fall back for CI/non-macOS systems.
-    MONITOR_BASH="/opt/homebrew/bin/bash"
-    if [[ ! -x "$MONITOR_BASH" ]]; then
-      MONITOR_BASH="bash"
-    fi
+    fail "monitor script has syntax errors: $(head -5 <<< "$monitor_syntax_err")"
+  fi
 
-    MONITOR_TMP=$(mktemp /tmp/wavemill-monitor-check-XXXXXX.sh)
-    printf '%s\n' "$HEREDOC_CONTENT" > "$MONITOR_TMP"
-    if "$MONITOR_BASH" -n "$MONITOR_TMP" 2>/dev/null; then
-      pass "monitor script heredoc has no syntax errors (bash -n)"
-    else
-      fail "monitor script heredoc has syntax errors: $("$MONITOR_BASH" -n "$MONITOR_TMP" 2>&1 | head -5)"
-    fi
-    rm -f "$MONITOR_TMP"
+  CRITICAL_FUNCTIONS=(
+    log log_error log_warn
+    save_task_state remove_task_state set_task_phase get_task_phase
+    save_migration_reservation
+    find_pr_for_branch check_pr_exists pr_state validate_pr_merge
+    linear_set_state linear_is_completed
+    check_routing_complete
+    fetch_candidates filter_active_issues
+    launch_task dispatch_task_and_persist mark_task_needs_user_and_defer is_task_packet
+    cleanup_dashboard_pane
+    run_linear_retry_drain_tick
+  )
 
-    # Extract function definitions from the heredoc (name followed by () with optional space and {)
-    HEREDOC_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' <<< "$HEREDOC_CONTENT" | sed 's/()//' | sort -u)
+  MONITOR_SCOPE_TMP="$(mktemp -d "${TMPDIR:-/tmp}/wavemill-monitor-scope.XXXXXX")"
+  mkdir -p "$MONITOR_SCOPE_TMP/repo" "$MONITOR_SCOPE_TMP/state"
+  {
+    printf '%s=%q\n' SESSION "check-shell-$$" REPO_DIR "$MONITOR_SCOPE_TMP/repo" \
+      STATE_DIR "$MONITOR_SCOPE_TMP/state" STATE_FILE "$MONITOR_SCOPE_TMP/state/workflow-state.json" \
+      WORKTREE_ROOT "$MONITOR_SCOPE_TMP/worktrees" TASKS_FILE "$MONITOR_SCOPE_TMP/tasks.txt" \
+      WAVEMILL_INSTALL_DIR "$REPO_DIR" TOOLS_DIR "$REPO_DIR/tools" \
+      LIB_DIR "$LIB_DIR" WAVEMILL_LIB_DIR "$LIB_DIR"
+    printf 'BASE_BRANCH=main\nPOLL_SECONDS=10\nMAX_PARALLEL=1\nDRY_RUN=true\n'
+  } > "$MONITOR_SCOPE_TMP/env.sh"
 
-    # Extract function definitions from agent-adapters.sh (sourced by the heredoc)
-    ADAPTER_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/agent-adapters.sh" | sed 's/()//' | sort -u)
+  # One "<name> yes|no" line per critical function, then a sentinel: sourcing
+  # that exits early prints no sentinel and fails instead of passing empty.
+  MONITOR_SCOPE="$(WAVEMILL_MONITOR_SOURCE_ONLY=1 "$MONITOR_BASH" --noprofile --norc -c '
+    monitor="$1" env_file="$2"; shift 2
+    source "$monitor" "$env_file" >&2
+    for func in "$@"; do
+      if declare -F "$func" >/dev/null; then echo "$func yes"; else echo "$func no"; fi
+    done
+    echo "scope-complete"
+  ' _ "$MONITOR_FILE" "$MONITOR_SCOPE_TMP/env.sh" "${CRITICAL_FUNCTIONS[@]}" 2>"$MONITOR_SCOPE_TMP/stderr")" || true
 
-    # Extract function definitions from wavemill-common.sh (also sourced by monitor)
-    COMMON_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/wavemill-common.sh" | sed 's/()//' | sort -u)
-
-    # Extract function definitions from bounded-retry.sh (sourced by wavemill-common.sh)
-    BOUNDED_RETRY_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/bounded-retry.sh" | sed 's/()//' | sort -u)
-
-    # Extract function definitions from operator-escalation.sh (sourced by wavemill-common.sh, HOK-3360)
-    OPERATOR_ESCALATION_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/operator-escalation.sh" | sed 's/()//' | sort -u)
-
-    # Extract function definitions from mill-clock.sh (sourced by bounded-retry.sh, HOK-3227)
-    MILL_CLOCK_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/mill-clock.sh" | sed 's/()//' | sort -u)
-
-    # Extract function definitions from plan-packet-binding.sh (sourced by monitor, HOK-3099)
-    PLAN_PACKET_BINDING_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/plan-packet-binding.sh" | sed 's/()//' | sort -u)
-
-    # Extract function definitions from task-progress.sh (sourced by wavemill-common.sh, HOK-3101)
-    TASK_PROGRESS_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/task-progress.sh" | sed 's/()//' | sort -u)
-
-    # Extract function definitions from task-identity.sh (sourced by wavemill-common.sh, HOK-3114)
-    TASK_IDENTITY_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/task-identity.sh" "$LIB_DIR/attempt-identity.sh" "$LIB_DIR/task-worktree-resolver.sh" | sed 's/^[^:]*://; s/()//' | sort -u)
-
-    # Extract function definitions from terminal-backend.sh (sourced by wavemill-common.sh, HOK-3293)
-    TERMINAL_BACKEND_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/terminal-backend.sh" | sed 's/()//' | sort -u)
-
-    # Extract function definitions from challenge-arms.sh (also sourced by wavemill-common.sh, HOK-2811)
-    CHALLENGE_ARMS_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/challenge-arms.sh" | sed 's/()//' | sort -u)
-
-    # Extract function definitions from the hook protocol sourced by common helpers.
-    HOOK_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$REPO_DIR/shared/hooks/wavemill-hook-protocol.sh" | sed 's/()//' | sort -u)
-
-    # Extract function definitions from queue-health.sh (also sourced by monitor)
-    QUEUE_HEALTH_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/queue-health.sh" | sed 's/()//' | sort -u)
-
-    # Extract function definitions from transient-marker.sh (also sourced by monitor)
-    MARKER_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/transient-marker.sh" | sed 's/()//' | sort -u)
-
-    # State lock + process identity are sourced by both common and the copied
-    # monitor script, so the heredoc can call the shared implementation.
-    STATE_LOCK_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/state-lock.sh" "$LIB_DIR/process-identity.sh" | sed 's/^[^:]*://; s/()//' | sort -u)
-
-    # Extract function definitions from terminal-reconciler.sh (also sourced by monitor)
-    RECONCILER_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/terminal-reconciler.sh" | sed 's/()//' | sort -u)
-
-    # Extract function definitions from condition-reconciler.sh (also sourced by monitor, HOK-3172)
-    CONDITION_RECONCILER_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/condition-reconciler.sh" | sed 's/()//' | sort -u)
-
-    # Extract function definitions from agent-remediation-delivery.sh (sourced by monitor, HOK-2890)
-    REMEDIATION_DELIVERY_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/agent-remediation-delivery.sh" | sed 's/()//' | sort -u)
-
-    # Extract function definitions from monitor-async-jobs.sh (sourced by monitor, HOK-3206)
-    ASYNC_JOBS_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/monitor-async-jobs.sh" | sed 's/()//' | sort -u)
-
-    # Extract function definitions from wavemill-worktree-deps.sh (sourced by monitor, HOK-2811)
-    WORKTREE_DEPS_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/wavemill-worktree-deps.sh" | sed 's/()//' | sort -u)
-
-    # Extract function definitions from deps-drift.sh (loaded on-demand by monitor, HOK-3254)
-    DEPS_DRIFT_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/deps-drift.sh" | sed 's/()//' | sort -u)
-
-    # Extract function definitions from wavemill-picker.sh (also sourced by monitor, HOK-3305)
-    PICKER_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/wavemill-picker.sh" | sed 's/()//' | sort -u)
-
-    # Extract function definitions from stage-teardown.sh (sourced by wavemill-common.sh, HOK-3359)
-    STAGE_TEARDOWN_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/stage-teardown.sh" | sed 's/()//' | sort -u)
-
-    # Mill-owned path helpers are sourced from the generated shell twin by the monitor.
-    MILL_OWNED_FUNCS=$(grep -oE '^[a-z_][a-z0-9_]*\(\)' "$LIB_DIR/mill-owned-paths.sh" | sed 's/()//' | sort -u)
-
-    # Combine all available function definitions
-    ALL_DEFINED=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' "$ASYNC_JOBS_FUNCS" "$HEREDOC_FUNCS" "$ADAPTER_FUNCS" "$COMMON_FUNCS" "$BOUNDED_RETRY_FUNCS" "$OPERATOR_ESCALATION_FUNCS" "$MILL_CLOCK_FUNCS" "$PLAN_PACKET_BINDING_FUNCS" "$TASK_PROGRESS_FUNCS" "$TASK_IDENTITY_FUNCS" "$TERMINAL_BACKEND_FUNCS" "$CHALLENGE_ARMS_FUNCS" "$HOOK_FUNCS" "$QUEUE_HEALTH_FUNCS" "$MARKER_FUNCS" "$STATE_LOCK_FUNCS" "$RECONCILER_FUNCS" "$CONDITION_RECONCILER_FUNCS" "$REMEDIATION_DELIVERY_FUNCS" "$WORKTREE_DEPS_FUNCS" "$DEPS_DRIFT_FUNCS" "$PICKER_FUNCS" "$STAGE_TEARDOWN_FUNCS" | sort -u)
-    ALL_DEFINED="${ALL_DEFINED}"$'\n'"${MILL_OWNED_FUNCS}"
-
-    # Known external commands and bash builtins that are NOT custom functions
-    # This list covers standard utilities, coreutils, and tools used by wavemill
-    # Tokens below can occur in monitor command data (jq expressions, label
-    # names, and diagnostics) and are not shell function calls.
-    KNOWN_EXTERNALS="bash|cat|cd|chmod|cksum|column|command|continue|cut|date|declare|diff|dirname|disown|echo|eval|exec|exit|export|false|find|fold|git|grep|gh|head|jq|kill|local|ls|mkdir|mktemp|mv|node|npm|npx|printf|ps|pwd|read|readlink|return|rm|sed|set|shift|sleep|sort|source|sqlite3|stat|tail|tee|test|tmux|touch|tr|trap|true|tput|tsx|type|to_entries|uniq|unset|wait|wc|xargs|basename|awk|seq|ascii_downcase|sha256sum|shasum|confirm|decompose|last"
-
-    # Extract function calls from the heredoc.
-    # Restrict matches to actual command positions instead of every bare word;
-    # the monitor body is large enough that tokenizing every identifier turns
-    # this guard into an accidental quadratic scan.
-    # Comment-only lines are never executed, and English prose in them
-    # ("; skip planner attempt", "if watchdog fired") otherwise trips the
-    # command-position patterns below.
-    HEREDOC_CODE=$(grep -vE '^[[:space:]]*#' <<< "$HEREDOC_CONTENT")
-
-    CALLED_FUNCS=$(
-      {
-        grep -oE '^[[:space:]]*[a-z_][a-z0-9_]*[[:space:]]' <<< "$HEREDOC_CODE"
-        grep -oE '(if[[:space:]]+|\$\( *|[;&|][;&|]?[[:space:]]*)[a-z_][a-z0-9_]*([[:space:];)]|$)' <<< "$HEREDOC_CODE"
-      } \
-      | sed -E 's/^[[:space:]]*//; s/^(if[[:space:]]+|\$\( *|[;&|][;&|]?[[:space:]]*)//; s/[[:space:];)]*$//' \
-      | sort -u \
-      | grep -vE "^($KNOWN_EXTERNALS)$" \
-      | grep -vE '^(done|else|elif|esac|fi|for|function|if|in|then|until|while|do|case)$' \
-      | grep -vE '^(err|out|dev|null|tmp|usr|bin|opt|homebrew|lib|etc|var|tmp|home)$' \
-      | grep -vE '^(pipefail|euo|noglob|errexit|nounset)$' \
-      | grep -vE '^(env|stdin|stdout|stderr|json|txt|csv|pid|utf)$' \
-      | grep -vE '^(true|false|yes|string|number|empty|null|undefined)$' \
-      | grep -vE '^(try|catch|def|fromjson|add|rollout_path|thread_id|thread_row|updated_at|exits|setting|falling|select|strings|tostring|unique|valid_dismissal_count|tojson|obj|title|wm_orphan_stub)$' \
-      | grep -vE '^(bad|internal|keeping|marking|monitor|rate|reduce|service|skipping|staying|timed|too|using|wavemill|waiting|will)$' \
-      | grep -vE '^(advance|review)$' \
-      | grep -vE '^(not_eligible|routing_error|invalid_challenge)$' \
-      | grep -vE '^(legacy_stale|stale|settled)$' \
-      | grep -vE '^(a|aborted|already|available|blocked_by_count|break|coding|completed|cp|debug|elapsed|empty_queue|execute|file|fresh|gtimeout|heartbeat_epoch|i|id|launch|length|main|mapfile|missing|next|not|overloaded|plan|rc|ready|required|reservation|slots|staleness|streak|the|they|timeout|todate|todateiso8601|tonumber|tracked|user)$' \
-      | grep -vE '^(capabilities|const|import|throw)$' \
-      | grep -vE '^(and|or)$' \
-      | grep -vE '^(ascii_upcase|first|it|num|retrying|returning|sibling|floor|spawn)$' \
-      | grep -vE '^(decide|defaulting|escalating|investigate|remediation|unknown)$')
-
-    # Check which called names look like they could be custom functions
-    # and verify they're defined
-    MISSING=""
-    while IFS= read -r name; do
-      [[ -z "$name" ]] && continue
-      if ! grep -qx "$name" <<< "$ALL_DEFINED"; then
-        MISSING="$MISSING $name"
-      fi
-    done <<< "$CALLED_FUNCS"
-
-    if [[ -z "$MISSING" ]]; then
-      pass "All function calls in monitor heredoc are defined"
-    else
-      fail "Undefined function(s) called in monitor heredoc:$MISSING"
-    fi
-
-    # Also verify that functions used in the main monitoring loop are defined
-    # These are the critical functions that caused PRs 48 and 52
-    CRITICAL_FUNCTIONS=(
-      log log_error log_warn
-      save_task_state remove_task_state set_task_phase get_task_phase
-      save_migration_reservation
-      find_pr_for_branch check_pr_exists pr_state validate_pr_merge
-      linear_set_state linear_is_completed
-      check_routing_complete
-      fetch_candidates filter_active_issues
-      launch_task dispatch_task_and_persist mark_task_needs_user_and_defer is_task_packet
-      cleanup_dashboard_pane
-      save_migration_reservation
-      run_linear_retry_drain_tick
-    )
-
-    for func in "${CRITICAL_FUNCTIONS[@]}"; do
-      if grep -qx "$func" <<< "$ALL_DEFINED"; then
+  if [[ "${MONITOR_SCOPE##*$'\n'}" == "scope-complete" ]]; then
+    pass "monitor script sources cleanly with every library it loads"
+    while read -r func defined; do
+      [[ "$func" != "scope-complete" ]] || continue
+      if [[ "$defined" == "yes" ]]; then
         pass "Critical function '$func' is defined in monitor scope"
       else
         fail "Critical function '$func' is NOT defined in monitor scope"
       fi
-    done
+    done <<< "$MONITOR_SCOPE"
+  else
+    fail "monitor script could not be sourced: $(tail -5 "$MONITOR_SCOPE_TMP/stderr")"
   fi
+  rm -rf "$MONITOR_SCOPE_TMP"
 fi
 
 # ============================================================================
@@ -703,7 +584,7 @@ echo "=== Monitor PR Detection Regression Guards ==="
 if [[ ! -f "$MILL_SCRIPT" ]]; then
   fail "wavemill-mill.sh not found for monitor regression checks"
 elif [[ -z "${HEREDOC_CONTENT:-}" ]]; then
-  fail "Monitor heredoc content unavailable for regression checks"
+  fail "Monitor content unavailable for regression checks"
 else
   # NOTE: Use here-strings (<<<) instead of echo pipes for grepping HEREDOC_CONTENT.
   # The heredoc is ~84KB; with `echo ... | grep -q`, grep exits on first match and
@@ -832,9 +713,9 @@ else
   fi
   if grep -q '^mark_challenge_eval_running()' <<< "$HEREDOC_CONTENT" \
     && grep -q '^mark_challenge_comparison_running()' <<< "$HEREDOC_CONTENT"; then
-    pass "monitor heredoc defines challenge running-state persistence helpers"
+    pass "monitor defines challenge running-state persistence helpers"
   else
-    fail "monitor heredoc is missing challenge running-state persistence helpers"
+    fail "monitor is missing challenge running-state persistence helpers"
   fi
 
   CHALLENGE_COMPARE_BLOCK=$(awk '
