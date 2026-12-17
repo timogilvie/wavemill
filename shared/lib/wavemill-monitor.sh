@@ -4530,7 +4530,7 @@ _stage_disposition_act_now() {
     finished_kind="$(review_finished_decision "$feature_dir" "$current_head" --settled 2>/dev/null || echo "unavailable")"
     if [[ "$finished_kind" == "completed" ]]; then
       wavemill_run_tool stage-result-cli.ts update "$feature_dir" review         --status completed 2>/dev/null || true
-      log_info "$issue → review completed via tool verdict at head $current_head"
+      log_warn "$issue → review completed via tool verdict at head $current_head"
       return 0
     fi
   fi
