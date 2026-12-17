@@ -4299,6 +4299,23 @@ _stage_stamp_settled_without_result() {
     --argjson evidence "$evidence_json" \
     '{type: $type, terminationClass: "interrupted", exitEvidence: $evidence, validationState: "unknown",
       recoveryAction: "Relaunch the stage from the HOK-3176 stage-failure-<stage> bucket."}' 2>/dev/null || echo '{"type":"'"$result_stage"'"}')"
+  # REQ-F6 (HOK-3690): a review stage's interrupted-stamp preserves evidence the
+  # reviewer recorded — prTitle, prBody, reviewIterations, dismissedBlockers and
+  # blockerResolutions survive the stamp so they are not lost on the next tick.
+  if [[ "$result_stage" == "review" && -f "$feature_dir/.review-result.json" ]] \
+      && command -v jq >/dev/null 2>&1; then
+    local review_preserved
+    review_preserved="$(jq -c '
+      if .artifacts then .artifacts
+        | {prTitle, prBody, reviewIterations, dismissedBlockers, blockerResolutions}
+        | with_entries(select(.value != null))
+      else {} end
+    ' "$feature_dir/.review-result.json" 2>/dev/null || echo "{}")"
+    if [[ -n "$review_preserved" && "$review_preserved" != "{}" ]]; then
+      artifacts_json="$(jq -c --argjson preserved "$review_preserved" '. + $preserved' \
+        <<<"$artifacts_json" 2>/dev/null || printf '%s' "$artifacts_json")"
+    fi
+  fi
   # HOK-3531: hand `executed_model` + `provider-response` as explicit flags so
   # stage-result-cli builds a `direct` evidence block through
   # `executionTruthFields` (the one attribution decision). No hand-written
