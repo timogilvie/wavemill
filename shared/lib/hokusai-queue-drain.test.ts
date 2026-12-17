@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, beforeEach, describe, it } from 'node:test';
+import { after, before, beforeEach, describe, it } from 'node:test';
 import { clearConfigCache } from './config.ts';
 import { saveUserConfig } from './hokusai-consent.ts';
 import type { ContributionRow } from './hokusai-contribution-schema.ts';
@@ -12,6 +12,8 @@ import { drainContributionQueue } from './hokusai-queue-drain.ts';
 import { enqueueContribution, hokusaiQueueStatus, readPending, requeueDeadLetterEntries } from './hokusai-queue.ts';
 
 const tempDirs: string[] = [];
+const previousMilledRepoDir = process.env.WAVEMILL_MILLED_REPO_DIR;
+const previousRepoDir = process.env.REPO_DIR;
 
 function makeTempDir(prefix: string): string {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -59,6 +61,23 @@ after(() => {
   for (const dir of tempDirs) {
     rmSync(dir, { recursive: true, force: true });
   }
+  if (previousMilledRepoDir === undefined) {
+    delete process.env.WAVEMILL_MILLED_REPO_DIR;
+  } else {
+    process.env.WAVEMILL_MILLED_REPO_DIR = previousMilledRepoDir;
+  }
+  if (previousRepoDir === undefined) {
+    delete process.env.REPO_DIR;
+  } else {
+    process.env.REPO_DIR = previousRepoDir;
+  }
+});
+
+before(() => {
+  // Tests load overlays from their temporary repoDir; runner-level checkout
+  // variables must not redirect them to the real checkout.
+  delete process.env.WAVEMILL_MILLED_REPO_DIR;
+  delete process.env.REPO_DIR;
 });
 
 beforeEach(() => {
@@ -280,16 +299,6 @@ describe('hokusai-queue-drain', () => {
 
   it('migrates a legacy local endpoint overlay before posting', async () => {
     const { repoDir, configDir } = makeRepo({ batchSize: 1 });
-    writeFileSync(join(repoDir, '.wavemill-config.local.json'), `${JSON.stringify({
-      hokusai: {
-        contributions: {
-          endpoint: LEGACY_UNSCOPED_ENDPOINT,
-          endpointTokenEnv: 'HOKUSAI_API_KEY',
-        },
-      },
-    }, null, 2)}\n`, 'utf-8');
-    clearConfigCache(repoDir);
-    await enqueueContribution(makeRow('a'), { repoDir, configDir });
     const warnings: string[] = [];
     const originalWarn = console.warn;
     let postedEndpoint = '';
@@ -298,6 +307,16 @@ describe('hokusai-queue-drain', () => {
     };
 
     try {
+      writeFileSync(join(repoDir, '.wavemill-config.local.json'), `${JSON.stringify({
+        hokusai: {
+          contributions: {
+            endpoint: LEGACY_UNSCOPED_ENDPOINT,
+            endpointTokenEnv: 'HOKUSAI_API_KEY',
+          },
+        },
+      }, null, 2)}\n`, 'utf-8');
+      clearConfigCache(repoDir);
+      await enqueueContribution(makeRow('a'), { repoDir, configDir });
       const result = await drainContributionQueue({
         repoDir,
         configDir,
@@ -308,17 +327,16 @@ describe('hokusai-queue-drain', () => {
       });
 
       assert.equal(result.status, 'uploaded');
+      assert.equal(postedEndpoint, HOKUSAI_CONTRIBUTION_ENDPOINT);
+      assert.match(warnings.join('\n'), /migrated legacy unscoped endpoint/);
+      const overlay = JSON.parse(readFileSync(join(repoDir, '.wavemill-config.local.json'), 'utf-8')) as {
+        hokusai: { contributions: { endpoint: string; endpointTokenEnv: string } };
+      };
+      assert.equal(overlay.hokusai.contributions.endpoint, HOKUSAI_CONTRIBUTION_ENDPOINT);
+      assert.equal(overlay.hokusai.contributions.endpointTokenEnv, 'HOKUSAI_API_KEY');
     } finally {
       console.warn = originalWarn;
     }
-
-    assert.equal(postedEndpoint, HOKUSAI_CONTRIBUTION_ENDPOINT);
-    assert.match(warnings.join('\n'), /migrated legacy unscoped endpoint/);
-    const overlay = JSON.parse(readFileSync(join(repoDir, '.wavemill-config.local.json'), 'utf-8')) as {
-      hokusai: { contributions: { endpoint: string; endpointTokenEnv: string } };
-    };
-    assert.equal(overlay.hokusai.contributions.endpoint, HOKUSAI_CONTRIBUTION_ENDPOINT);
-    assert.equal(overlay.hokusai.contributions.endpointTokenEnv, 'HOKUSAI_API_KEY');
   });
 
   it('includes endpoint diagnostics when a permanent 404 occurs', async () => {

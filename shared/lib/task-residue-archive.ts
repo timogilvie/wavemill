@@ -33,6 +33,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { dirname, join, relative, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { millOwnedEntry } from './mill-owned-paths.ts';
+import { taskWorktreePathStatus } from './task-worktree-resolver.ts';
 
 export interface ArchiveTaskResidueOptions {
   /** Task worktree path. */
@@ -47,13 +48,16 @@ export interface ArchiveTaskResidueOptions {
   baseBranch?: string;
   /** PR number if the task had one; empty for a PR-less arm. */
   prNumber?: string;
+  /** PR head used as an additional bundle exclusion for merged tasks. */
+  prHeadRef?: string;
+  /** Test seam matching CleanupDeps; production callers use the shared resolver. */
+  taskWorktreeStatus?(repoDir: string, worktree: string): 'registered' | 'unknown';
   /**
    * Return the newest archive instead of writing another one while the residue
-   * is unchanged. Mill-owned untracked files are ignored by that comparison:
-   * the mill rewrites its own markers on every pass. Only a caller that leaves
-   * those files to the mill-owned discard may set this. A caller that resets
-   * and cleans the whole worktree must not, because a reused archive can hold
-   * older copies of them.
+   * is unchanged. Task evidence is compared by its task-evidence inventory;
+   * telemetry outputs are included here so changed bytes cannot reuse an
+   * older archive. Runtime markers may be rewritten during cleanup and do not
+   * invalidate an otherwise unchanged archive.
    */
   reuseUnchanged?: boolean;
   /** `now` injection for deterministic tests. Defaults to `new Date().toISOString()`. */
@@ -71,9 +75,13 @@ export interface ArchiveTaskResidueResult {
   archivePath: string;
   diffPath: string;
   bundlePath?: string;
+  /** Durable recovery ref for committed work that is unique to the local head. */
+  archiveRef?: string;
   untrackedCount: number;
   /** True when an existing archive already holds this residue. */
   reused: boolean;
+  /** Stable, serialized identity of the residue captured by this archive. */
+  residueFingerprint?: string;
   failureReason?: string;
 }
 
@@ -104,13 +112,36 @@ function sanitizeTimestamp(stamp: string): string {
   return stamp.replace(/[:.]/g, '-');
 }
 
-function listUntrackedFiles(worktree: string, git: NonNullable<ArchiveTaskResidueOptions['git']>): string[] {
+function listUntrackedFiles(options: ArchiveTaskResidueOptions, git: NonNullable<ArchiveTaskResidueOptions['git']>): string[] {
+  const worktree = options.worktree;
+  const probe = (cwd: string, args: string[]): string | null => {
+    try { return git(['-C', cwd, ...args], cwd).trim(); }
+    catch { return null; }
+  };
+  const worktreeStatus = options.taskWorktreeStatus?.(options.repoDir, worktree)
+    ?? taskWorktreePathStatus(options.repoDir, worktree, probe).status;
+  // Unit fixtures may archive the repository checkout directly; production
+  // task paths must always be a registered linked worktree.
+  if (worktreeStatus !== 'registered' && resolve(worktree) !== resolve(options.repoDir)) {
+    throw new Error('task worktree is not registered');
+  }
   // --others --exclude-standard mirrors the porcelain `?? ` output, scoped to
   // files git would not track. We honour .gitignore so build output stays out
   // of the archive. Files are returned as repo-relative paths.
+  // allow-settled-attempt: taskWorktreePathStatus above proves this is registered or exactly the repo checkout.
   const out = git(['-C', worktree, 'ls-files', '--others', '--exclude-standard', '-z'], worktree);
-  if (!out) return [];
-  return out.split('\0').filter((entry) => entry.length > 0);
+  // allow-settled-attempt: taskWorktreePathStatus above proves this is registered or exactly the repo checkout.
+  const ignored = git(['-C', worktree, 'ls-files', '--others', '--ignored', '--exclude-standard', '-z'], worktree);
+  const paths = out ? out.split('\0').filter((entry) => entry.length > 0) : [];
+  // Owned ignored outputs are absent from the default untracked inventory.
+  // Discover them through MILL_OWNED_PATHS; evidence-class paths are captured
+  // by the task-evidence inventory and the archiver's normal path list.
+  const ownedIgnored = ignored ? ignored.split('\0').filter((path) => {
+    if (!path || path === '.wavemill/evals/artifacts' || path.startsWith('.wavemill/evals/artifacts/')) return false;
+    const owned = millOwnedEntry(path);
+    return Boolean(owned && owned.disposition !== 'evidence');
+  }) : [];
+  return [...new Set([...paths, ...ownedIgnored])].sort();
 }
 
 function copyUntrackedFile(worktree: string, archiveDir: string, relPath: string): boolean {
@@ -132,13 +163,27 @@ function resolveBaseRefs(options: ArchiveTaskResidueOptions): string[] {
   return [`origin/${base}`, base];
 }
 
+/** Use the task worktree as a fallback when the archive/state directory is not a Git checkout. */
+function gitRepositoryDir(options: ArchiveTaskResidueOptions, git: NonNullable<ArchiveTaskResidueOptions['git']>): string {
+  for (const candidate of [options.repoDir, options.worktree]) {
+    try {
+      git(['-C', candidate, 'rev-parse', '--show-toplevel'], candidate);
+      return candidate;
+    } catch { /* try the other repository location */ }
+  }
+  throw new Error('no git repository for residue archive');
+}
+
 function sha256(data: string | Buffer): string {
   return createHash('sha256').update(data).digest('hex');
 }
 
 /** Digest of the task-owned files in `paths` under `root`; throws when one is unreadable. */
 function digestTaskFiles(root: string, paths: string[]): string {
-  const entries = paths.filter((path) => !millOwnedEntry(path)).sort().map((path) => {
+  const entries = paths.filter((path) => {
+    const owned = millOwnedEntry(path);
+    return !owned || owned.disposition === 'telemetry';
+  }).sort().map((path) => {
     const file = join(root, path);
     const stats = statSync(file);
     if (!stats.isFile() || stats.size > MAX_UNTRACKED_BYTES_PER_FILE) throw new Error(`not archivable: ${path}`);
@@ -148,14 +193,31 @@ function digestTaskFiles(root: string, paths: string[]): string {
 }
 
 function listUnpublishedCommits(options: ArchiveTaskResidueOptions, git: NonNullable<ArchiveTaskResidueOptions['git']>): string {
-  if (options.prNumber?.trim() || !options.branch) return '';
+  const gitRepo = gitRepositoryDir(options, git);
+  const worktreeHead = git(['-C', options.worktree, 'rev-parse', '--verify', 'HEAD^{commit}'], options.worktree).trim();
+  let target = worktreeHead;
+  if (options.branch?.trim()) {
+    try {
+      target = git(['-C', gitRepo, 'rev-parse', '--verify', `${options.branch}^{commit}`], gitRepo).trim();
+    } catch {
+      // A registered detached worktree can outlive its branch ref. Its
+      // verified HEAD is the authoritative tip for the residue fingerprint.
+    }
+  }
   for (const base of resolveBaseRefs(options)) {
     try {
-      git(['-C', options.repoDir, 'rev-parse', '--verify', `${base}^{commit}`], options.repoDir);
+      git(['-C', gitRepo, 'rev-parse', '--verify', `${base}^{commit}`], gitRepo);
     } catch {
       continue;
     }
-    return git(['-C', options.repoDir, 'rev-list', `${base}..${options.branch}`], options.repoDir);
+    const range = [target, `^${base}`];
+    if (options.prHeadRef?.trim()) {
+      try {
+        git(['-C', options.repoDir, 'rev-parse', '--verify', `${options.prHeadRef}^{commit}`], options.repoDir);
+        range.push(`^${options.prHeadRef}`);
+      } catch { /* the full base..branch range still preserves the work */ }
+    }
+    return git(['-C', gitRepo, 'rev-list', ...range], gitRepo);
   }
   throw new Error('no resolvable base');
 }
@@ -169,12 +231,18 @@ function fingerprintResidue(options: ArchiveTaskResidueOptions, git: NonNullable
       version: 1,
       head,
       diffSha256: sha256(git(['-C', options.worktree, 'diff', '--binary', 'HEAD'], options.worktree)),
-      untrackedSha256: digestTaskFiles(options.worktree, listUntrackedFiles(options.worktree, git)),
+      untrackedSha256: digestTaskFiles(options.worktree, listUntrackedFiles(options, git)),
       unpublishedSha256: sha256(listUnpublishedCommits(options, git)),
     };
   } catch {
     return undefined;
   }
+}
+
+/** Current complete worktree residue identity, or undefined when it cannot be read. */
+export function taskResidueFingerprint(options: ArchiveTaskResidueOptions): string | undefined {
+  const fingerprint = fingerprintResidue(options, options.git ?? defaultGit);
+  return fingerprint ? JSON.stringify(fingerprint) : undefined;
 }
 
 /**
@@ -193,11 +261,12 @@ function findReusableArchive(options: ArchiveTaskResidueOptions, current: Residu
       && index.branch === (options.branch ?? '')
       && index.baseBranch === (options.baseBranch ?? '')
       && index.prNumber === (options.prNumber ?? '')
+      && index.prHeadRef === (options.prHeadRef ?? '')
       && sha256(readFileSync(diffPath)) === current.diffSha256
       && digestTaskFiles(join(archivePath, 'untracked'), index.untrackedFiles) === current.untrackedSha256
       && (!bundlePath || sha256(readFileSync(bundlePath)) === index.bundleSha256);
     if (!matches) return undefined;
-    return { success: true, reused: true, archivePath, diffPath, bundlePath, untrackedCount: index.untrackedCount };
+    return { success: true, reused: true, archivePath, diffPath, bundlePath, archiveRef: index.archiveRef || undefined, untrackedCount: index.untrackedCount, residueFingerprint: JSON.stringify(current) };
   } catch {
     return undefined;
   }
@@ -270,7 +339,7 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
 
   let untracked: string[] = [];
   try {
-    untracked = listUntrackedFiles(options.worktree, git);
+    untracked = listUntrackedFiles(options, git);
   } catch (error) {
     result.failureReason = `archive_untracked_list_failed:${(error as Error).message}`;
     return result;
@@ -316,40 +385,132 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
     }
   }
 
-  // Step 3: bundle unpublished commits for a PR-less arm. For PR-bearing
-  // arms the branch is on the remote already; the bundle would duplicate it.
+  // Step 3: bundle commits not reachable from the base or merged PR head.
+  // A merged PR can still have unique local commits (for example a local
+  // post-merge edit); those must remain recoverable before the branch is reaped.
   const hasPr = Boolean(options.prNumber && options.prNumber.trim());
   const bundlePath = join(archivePath, 'unpublished.bundle');
   let bundleWritten = false;
-  if (!hasPr && options.branch) {
+  let archiveRef: string | undefined;
+  if (options.branch) {
     // Try the configured base refs in order; the first that git can resolve
     // wins. Falls back to the local-only base when `origin/<base>` is not
     // present (fresh clone, test fixtures, or detached worktrees).
     let resolvedBundleBase = '';
     let bundleRequired = false;
     let bundleFailure = '';
+    let bundleTarget = options.branch;
+    let uniqueHead = '';
+    let bundleRepo = '';
+    try {
+      bundleRepo = gitRepositoryDir(options, git);
+    } catch (error) {
+      result.failureReason = `archive_bundle_repo_missing:${(error as Error).message}`;
+      return result;
+    }
+    try {
+      uniqueHead = git(['-C', options.worktree, 'rev-parse', '--verify', 'HEAD^{commit}'], options.worktree).trim();
+    } catch (error) {
+      result.failureReason = `archive_bundle_head_read_failed:${(error as Error).message}`;
+      return result;
+    }
+    try {
+      const branchHead = git(['-C', bundleRepo, 'rev-parse', '--verify', `${options.branch}^{commit}`], bundleRepo).trim();
+      if (branchHead !== uniqueHead) bundleTarget = uniqueHead;
+    } catch {
+      // A registered detached worktree can outlive its task branch ref. Its
+      // verified HEAD remains a valid bundle target in the shared object DB.
+      bundleTarget = uniqueHead;
+    }
+    let range: string[] = [];
     for (const base of resolveBaseRefs(options)) {
       try {
-        git(['-C', options.repoDir, 'rev-parse', '--verify', `${base}^{commit}`], options.repoDir);
+        git(['-C', bundleRepo, 'rev-parse', '--verify', `${base}^{commit}`], bundleRepo);
       } catch {
         continue;
       }
       resolvedBundleBase = base;
       try {
-        const commitCount = Number(git(['-C', options.repoDir, 'rev-list', '--count', `${base}..${options.branch}`], options.repoDir).trim());
+        const excludes = [`^${base}`];
+        if (hasPr) {
+          // The PR head is supplied as a durable ref by cleanup evidence where
+          // available; absent/unresolvable heads still leave base as a valid
+          // archive boundary.
+          const prHead = options.prHeadRef?.trim();
+          if (prHead) {
+            try {
+              git(['-C', bundleRepo, 'rev-parse', '--verify', `${prHead}^{commit}`], bundleRepo);
+              excludes.push(`^${prHead}`);
+            } catch {
+              // The PR head is not locally available; bundling the full local
+              // branch still preserves every unique commit safely.
+            }
+          }
+        }
+        range = [bundleTarget, ...excludes];
+        const commitCount = Number(git(['-C', bundleRepo, 'rev-list', '--count', ...range], bundleRepo).trim());
         bundleRequired = Number.isFinite(commitCount) && commitCount > 0;
+        if (!bundleRequired) {
+          const proofHeads = [base, ...(hasPr && options.prHeadRef?.trim() ? [options.prHeadRef.trim()] : [])];
+          const provenReachable = proofHeads.some((proofHead) => {
+            try {
+              git(['-C', bundleRepo, 'merge-base', '--is-ancestor', bundleTarget, proofHead], bundleRepo);
+              return true;
+            } catch {
+              return false;
+            }
+          });
+          if (!provenReachable) {
+            // An empty exclusion range is not itself proof that the head is
+            // published. Preserve it unless ancestry to PR head or base is
+            // positively verified.
+            bundleRequired = true;
+            range = [bundleTarget];
+          }
+        }
       } catch (error) {
         bundleFailure = `archive_bundle_range_failed:${(error as Error).message}`;
         continue;
       }
       if (!bundleRequired) break;
+      const candidateRef = `refs/archive/wavemill/${options.issue}-${uniqueHead.slice(0, 8)}`;
+      let refPreexisted = false;
       try {
-        git(['-C', options.repoDir, 'bundle', 'create', bundlePath, `${base}..${options.branch}`], options.repoDir);
+        git(['-C', bundleRepo, 'rev-parse', '--verify', '--quiet', candidateRef], bundleRepo);
+        refPreexisted = true;
+      } catch {
+        refPreexisted = false;
+      }
+      try {
+        git(['-C', bundleRepo, 'update-ref', candidateRef, uniqueHead], bundleRepo);
+      } catch (error) {
+        result.failureReason = `archive_ref_write_failed:${(error as Error).message}`;
+        return result;
+      }
+      if (bundleTarget === uniqueHead) range[0] = candidateRef;
+      // Bundle the task branch name so recovery consumers can use its expected
+      // advertised head; for a detached worktree, use the durable archive ref
+      // because a raw object ID is not advertised as a bundle head.
+      try {
+        git(['-C', bundleRepo, 'bundle', 'create', bundlePath, ...range], bundleRepo);
         bundleWritten = existsSync(bundlePath);
-        if (bundleWritten) break;
-        bundleFailure = 'archive_bundle_missing_after_create';
+        if (!bundleWritten) bundleFailure = 'archive_bundle_missing_after_create';
       } catch (error) {
         bundleFailure = `archive_bundle_create_failed:${(error as Error).message}`;
+      }
+      if (bundleWritten) {
+        archiveRef = candidateRef;
+        result.archiveRef = archiveRef;
+        break;
+      }
+      // A failed bundle must not leave behind a durable ref that claims the
+      // commits were archived. Drop the ref this attempt created.
+      if (!refPreexisted) {
+        try {
+          git(['-C', bundleRepo, 'update-ref', '-d', candidateRef], bundleRepo);
+        } catch {
+          // Best effort: the failure reason below still refuses the reap.
+        }
       }
     }
     // A PR-less arm with unpublished commits is only safe to reap after its
@@ -384,6 +545,7 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
     branch: options.branch ?? '',
     baseBranch: options.baseBranch ?? '',
     prNumber: options.prNumber ?? '',
+    prHeadRef: options.prHeadRef ?? '',
     worktree: options.worktree,
     localHead,
     archivedAt: timestamp,
@@ -393,6 +555,7 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
     bundlePath: bundleWritten ? relative(archivePath, bundlePath) : '',
     hasBundle: bundleWritten,
     bundleSha256: bundleWritten ? sha256(readFileSync(bundlePath)) : '',
+    archiveRef: archiveRef ?? '',
     fingerprint: stableFingerprint,
     diffPath: relative(archivePath, diffPath),
     reason: hasPr ? 'retired-arm-residue' : 'pr-less-arm-residue',
@@ -405,6 +568,7 @@ export function archiveTaskResidue(options: ArchiveTaskResidueOptions): ArchiveT
   }
 
   result.success = true;
+  result.residueFingerprint = stableFingerprint ? JSON.stringify(stableFingerprint) : undefined;
   return result;
 }
 

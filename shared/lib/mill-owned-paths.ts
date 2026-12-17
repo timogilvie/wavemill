@@ -28,6 +28,32 @@ export function millOwnedEntry(path: string): MillOwnedPath | undefined {
   if (normalized.split('/').includes('..')) return undefined;
   return MILL_OWNED_PATHS.find(entry => globRegex(entry.pattern).test(normalized));
 }
+/** Mill-owned evidence can be discarded at terminal cleanup only after its inventory archive verifies its bytes. */
+export function isMillOwnedEvidencePath(path: string): boolean {
+  return millOwnedEntry(path)?.disposition === 'evidence';
+}
+export interface TerminalDirtyPartition {
+  ownedUntrackedEvidence: string[];
+  ownedUntrackedOutput: string[];
+  ownedTrackedEvidence: string[];
+  foreign: string[];
+}
+/** Terminal cleanup's dirt partition; completion-gate filtering remains unchanged. */
+export function partitionTerminalDirtyStatus(raw: string): TerminalDirtyPartition {
+  const result: TerminalDirtyPartition = { ownedUntrackedEvidence: [], ownedUntrackedOutput: [], ownedTrackedEvidence: [], foreign: [] };
+  for (const line of raw.split(/\r?\n/).filter(Boolean)) {
+    const match = /^([ MADRCU?!]{2}) (.+)$/.exec(line);
+    if (!match) { result.foreign.push(line); continue; }
+    const status = match[1];
+    const path = match[2].split(' -> ').at(-1) ?? match[2];
+    const owned = millOwnedEntry(path);
+    if ((status === '??' || status === '!!') && owned?.disposition === 'evidence') result.ownedUntrackedEvidence.push(line);
+    else if ((status === '??' || status === '!!') && owned) result.ownedUntrackedOutput.push(line);
+    else if (status !== '??' && status !== '!!' && isMillOwnedEvidencePath(path)) result.ownedTrackedEvidence.push(line);
+    else result.foreign.push(line);
+  }
+  return result;
+}
 export function isMillOwnedDirtyLine(line: string): boolean {
   // Only untracked or ignored owned outputs may disappear from the dirty decision.
   // Every tracked change remains task work, regardless of its path.

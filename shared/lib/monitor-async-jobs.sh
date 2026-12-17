@@ -858,32 +858,8 @@ cleanup_decision_marker_action() {
 cleanup_decision_marker_sibling_merged() {
   local marker="$1"
   [[ -f "$marker" ]] || return 1
+  [[ "$(jq -r '.detail.decision.siblingTaskPresent // false' "$marker" 2>/dev/null || echo false)" != "true" ]] || return 1
   jq -e '.detail.decision.siblingPrState == "MERGED"' "$marker" >/dev/null 2>&1
-}
-
-# cleanup_decision_marker_retention_reason <marker>
-# Maps the TS decider's `refusalReason` to the shell retention classification
-# (retain_dirty / retain_unpublished / retain_closed_unmerged /
-# retain_unverifiable) used by set_task_lifecycle_disposition. This preserves
-# the lifecycle.retention.reason categories operators and tests read.
-cleanup_decision_marker_retention_reason() {
-  local marker="$1" refusal
-  [[ -f "$marker" ]] || { printf '\n'; return 0; }
-  refusal="$(jq -r '.detail.decision.refusalReason // empty' "$marker" 2>/dev/null || true)"
-  case "$refusal" in
-    closed_loser_requires_abandon|closed_loser_head_unpublished|closed_loser_sibling_not_merged)
-      printf 'retain_closed_unmerged\n' ;;
-    aborted_pr_less_requires_abandon|unique_local_patch|changed_after_pr_head)
-      printf 'retain_unpublished\n' ;;
-    dirty_worktree)
-      printf 'retain_dirty\n' ;;
-    worktree_status_unreadable|merged_delivery_unverified|pr_state_unverifiable|pr_base_mismatch)
-      printf 'retain_unverifiable\n' ;;
-    '')
-      printf '\n' ;;
-    *)
-      printf 'retain_unverifiable\n' ;;
-  esac
 }
 
 # cleanup_decision_launch_job <state_dir> <issue> <role> <feature_dir>
@@ -902,14 +878,9 @@ cleanup_decision_launch_job() {
 
   if ! marker_is_stale "$marker" "$head_sha"; then
     action="$(cleanup_decision_marker_action "$marker")"
-    # A retained aborted challenge arm must be re-evaluated because its
-    # sibling can merge without changing this arm's head.  An
-    # archive-and-reap verdict, however, has not yet performed its archive:
-    # consume it once and let the physical cleanup invalidate it if it retains
-    # the arm afterwards.
-    if [[ "$role" == "aborted-arm" && "$action" == "retain" ]]; then
-      action=""
-    fi
+    # The TS decider's marker expires on remote changes as well as head and
+    # operator events, so sibling PR transitions invalidate a retained verdict.
+    # Re-deciding here would create a second release decision at consumption.
     if [[ -n "$action" ]]; then
       monitor_async_job_stat cleanup-decision consumed
       printf '%s\n' "$action"

@@ -45,6 +45,7 @@ tools/check-pr-task-lookup-sites.ts
 tools/check-feature-flags.ts
 tools/check-source-text-assertions.ts
 tools/check-cleanup-decision.ts
+tools/check-terminal-release-decision.ts
 tools/check-arm-termination-recorder.ts
 tools/check-settled-attempt.ts
 tools/check-stage-artifact-lookup.ts

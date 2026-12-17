@@ -23,10 +23,9 @@
 #   - the challenger, which never writes Linear (HOK-3113..HOK-3118), moving
 #     the issue anyway.
 #
-# The loser is retired, not reaped: its closed-unmerged PR leaves work with no
-# delivery evidence, so cleanup keeps its worktree and a terminal closed row
-# (retention retain_closed_unmerged) until the operator abandons it — the same
-# "never delete undelivered work" policy operator-abort-mid-coding pins.
+# Once the sibling PR merges, the shared release decision retires both arms.
+# The comparison's loser.patch artifact preserves the closed arm's change
+# before its row and worktree are reaped.
 #
 # HOK-3312 closed the earlier KNOWN GAP: with the primary no longer stuck on a
 # retained live-pane after its PR is closed-unmerged, the primary's own
@@ -194,16 +193,12 @@ no_missing_intent_rejection() {
 }
 WINNER_PR=""
 winner_merged() { pair_tick; [[ -n "$WINNER_PR" && "$(pr_state "$WINNER_PR")" == "MERGED" ]]; }
-# Winner reaped (row and worktree gone), loser retired (terminal closed row),
-# slot released.
+# Both arms reaped after the winner's merge; the loser's patch is preserved.
 pair_settled() {
   pair_tick
   [[ -z "$(field "$WINNER" phase)" && ! -d "$WORKTREE_ROOT/$WINNER_SLUG" ]] \
-    && [[ "$(field "$LOSER" phase)/$(field "$LOSER" status)" == "closed/closed" ]] \
+    && [[ -z "$(field "$LOSER" phase)" && ! -d "$WORKTREE_ROOT/$LOSER_SLUG" ]] \
     && [[ "$(jq -r '.freeSlots // empty' "$STATE_FILE" 2>/dev/null)" == "1" ]]
-}
-loser_retention() {
-  jq -r --arg id "$LOSER" '.tasks[$id].lifecycle | "\(.resourceDisposition // "")/\(.retention.reason // "")"' "$STATE_FILE" 2>/dev/null
 }
 
 # Budgets are monitor ticks (passes), not seconds.
@@ -279,7 +274,7 @@ LOSER_PR="$(arm_pr "$LOSER")"
 journey_wait_until "$ISSUE" 15 "winner's PR merged by tend"         winner_merged
 WINNER_SLUG="$CHALLENGER_SLUG"
 LOSER_SLUG="$PRIMARY_SLUG"
-journey_wait_until "$ISSUE" 10 "winner reaped, loser retired"       pair_settled
+journey_wait_until "$ISSUE" 10 "both arms reaped after the loser patch was recorded" pair_settled
 
 echo ""
 echo "assertions:"
@@ -309,12 +304,12 @@ journey_assert "a challenger win reaches Linear Done through the primary's recon
   test "$(fakes_linear_state_of "$ISSUE")" = "Done"
 journey_assert "winner $WINNER reaped: no row, no worktree" \
   bash -c '! jq -e --arg w "$2" ".tasks | has(\$w)" "$1" >/dev/null && [[ ! -d "$3" ]]' _ "$STATE_FILE" "$WINNER" "$WORKTREE_ROOT/$WINNER_SLUG"
-journey_assert "loser $LOSER retired: the original row (slug kept), terminal closed, not a stub" \
-  test "$(field "$LOSER" slug)/$(field "$LOSER" phase)/$(field "$LOSER" status)" = "$LOSER_SLUG/closed/closed"
-journey_assert "loser's undelivered work retained for the operator (retain_closed_unmerged)" \
-  test "$(loser_retention)" = "retained/retain_closed_unmerged"
-journey_assert "only the loser's row remains (no stub recreated)" \
-  test "$(jq -r '.tasks | keys | join(",")' "$STATE_FILE")" = "$LOSER"
+journey_assert "loser $LOSER reaped: no row, no worktree" \
+  bash -c '! jq -e --arg w "$2" ".tasks | has(\$w)" "$1" >/dev/null && [[ ! -d "$3" ]]' _ "$STATE_FILE" "$LOSER" "$WORKTREE_ROOT/$LOSER_SLUG"
+journey_assert "closed loser change remains in pair evidence" \
+  test -s "$REPO_DIR/.wavemill/evals/artifacts/$ISSUE/loser.patch"
+journey_assert "no active task rows remain" \
+  test "$(jq -r '.tasks | keys | join(",")' "$STATE_FILE")" = ""
 journey_assert "slot count back to 0 (freeSlots == MAX_PARALLEL)" \
   test "$(jq -r '.freeSlots // empty' "$STATE_FILE")" = "1"
 journey_assert "no .needs-attention at any tick" test "$JOURNEY_SAW_ATTENTION" = "0"
