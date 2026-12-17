@@ -66,8 +66,8 @@ journey_wait_until "$ISSUE" 5 "backlog offers task" journey_backlog_offers "$ISS
 # HOK-3717: epics and decompose containers must never reach the picker.
 journey_assert "parent with done children is offered" journey_backlog_offers "JRN-P"
 journey_assert "task blocked only by epic is offered" journey_backlog_offers "JRN-T"
-epic_absent() { ! grep -q 'JRN-E - ' "$JOURNEY_TMP/logs/monitor.out" 2>/dev/null; }
-decompose_absent() { ! grep -q 'JRN-DC - ' "$JOURNEY_TMP/logs/monitor.out" 2>/dev/null; }
+epic_absent() { ! journey_backlog_offers "JRN-E"; }
+decompose_absent() { ! journey_backlog_offers "JRN-DC"; }
 journey_assert "epic by title never offered" epic_absent
 journey_assert "workflow:decompose issue never offered" decompose_absent
 queue_outage_visible() { grep -q 'Queue planner degraded' "$JOURNEY_TMP/logs/monitor.out" 2>/dev/null; }
