@@ -119,10 +119,10 @@ case "$event" in
     # It must not revive the settled turn. Only approval requests override idle.
     notification_type=$(printf '%s' "$payload" | jq -r '.notification_type // .notificationType // empty' 2>/dev/null || true)
     if [[ -n "$session_id" && "$notification_type" != "approval_request" && "$notification_type" != "approval-request" ]]; then
-      local hook_file="/tmp/wavemill-${WAVEMILL_SESSION}-${WAVEMILL_ISSUE}.hook"
-      if [[ -f "$hook_file" ]]; then
-        prior_agent_state=$(jq -r '.agentRecord.state // empty' "$hook_file" 2>/dev/null || true)
-        prior_session_ref=$(jq -r '.agentRecord.sessionRef // empty' "$hook_file" 2>/dev/null || true)
+      _notif_hook_file="/tmp/wavemill-${WAVEMILL_SESSION}-${WAVEMILL_ISSUE}.hook"
+      if [[ -f "$_notif_hook_file" ]]; then
+        prior_agent_state=$(jq -r '.agentRecord.state // empty' "$_notif_hook_file" 2>/dev/null || true)
+        prior_session_ref=$(jq -r '.agentRecord.sessionRef // empty' "$_notif_hook_file" 2>/dev/null || true)
         if [[ "$prior_agent_state" == "idle" && "$prior_session_ref" == "$session_id" ]]; then
           exit 0
         fi
