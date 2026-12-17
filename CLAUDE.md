@@ -110,6 +110,7 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Post-refusal phase (HOK-3601)** — Refusal persists through coding; a new coding head restores review. Guard: `tools/check-post-refusal-phase.ts`. → [details](docs/invariants/post-refusal-phase.md)
 - **NativePatch (HOK-3500)** — Schema validates; never hand-parse. Guard: `tools/check-native-patch-fields.ts`. → [docs/invariants/native-patch-fields.md](docs/invariants/native-patch-fields.md)
 - **Model transport (HOK-3460)** — Model CLI transport stays in `shared/lib/model-adapters/`. Guard: `tools/check-model-transport.ts`. → [docs/invariants/model-transport.md](docs/invariants/model-transport.md)
+- **Launchable-issue predicate (HOK-3717)** — `isLaunchableIssue` in `shared/lib/workflow-classifier.ts` is the only code that answers "is this Linear issue a launchable task?"; containers are filtered once at backlog emission and never re-derived in shell. Guard: `tools/check-launchable-issue.ts`. → [docs/invariants/launchable-issue.md](docs/invariants/launchable-issue.md)
 - Supporting utilities include prompt, CLI, string, shell, Linear, config, registry, and resource modules.
 
 ### Refactoring Pattern

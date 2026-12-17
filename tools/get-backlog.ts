@@ -38,37 +38,22 @@ async function selectProject(): Promise<string | null> {
 async function displayBacklog(projectName: string | null): Promise<void> {
   try {
     const backlog = await getBacklog(projectName);
+    const { isLaunchableIssue } = await import('../shared/lib/workflow-classifier.ts');
+    const issues = backlog.filter(issue => isLaunchableIssue(issue));
 
-    if (backlog.length === 0) {
+    if (issues.length === 0) {
       console.log(`No issues found${projectName ? ` for project "${projectName}"` : ''}.`);
       return;
     }
 
-    const parentIssues = backlog.filter(issue => !issue.parent);
-
     console.log(`\nBacklog State Items${projectName ? ` for "${projectName}"` : ''} (only showing items in "Backlog" state):`);
-    parentIssues.forEach((issue, index) => {
+    issues.forEach((issue, index) => {
       console.log(`\n${index + 1}. ---`);
       console.log(`Title: ${issue.title}`);
       console.log(`Project: ${issue.project?.name || 'Unknown'}`);
       console.log(`State: ${issue.state?.name || 'Unknown'}`);
       console.log(`Description: ${issue.description || 'No description'}`);
       console.log('Labels:', issue.labels.nodes.map((label) => label.name).join(', ') || 'None');
-
-      if (issue.children?.nodes && issue.children.nodes.length > 0) {
-        console.log(`\n   Sub-tasks (${issue.children.nodes.length}):`);
-        issue.children.nodes.forEach((child, childIndex) => {
-          console.log(`\n   ${index + 1}.${childIndex + 1}. ${child.identifier}: ${child.title}`);
-          console.log(`   State: ${child.state?.name || 'Unknown'}`);
-          if (child.description) {
-            const desc = child.description.length > 100
-              ? child.description.substring(0, 100) + '...'
-              : child.description;
-            console.log(`   Description: ${desc}`);
-          }
-          console.log('   Labels:', child.labels.nodes.map((label) => label.name).join(', ') || 'None');
-        });
-      }
     });
   } catch (error) {
     console.error('Error fetching backlog:', error);

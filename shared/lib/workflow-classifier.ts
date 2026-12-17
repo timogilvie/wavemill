@@ -5,6 +5,45 @@ import { compileSchemaValidator, loadPrecompiledValidator, WORKFLOW_DECISION_AJV
 import { acquireStateLockSync, releaseStateLock } from './state-lock.ts';
 
 export const WORKFLOW_CLASSIFIER_VERSION = 'workflow-classifier-v0.1';
+
+export interface LaunchableIssueCandidate {
+  title: string;
+  labels: ReadonlyArray<{ name: string }>;
+  children?: {
+    nodes: ReadonlyArray<{
+      state?: { type?: string | null } | null;
+      completedAt?: string | null;
+      canceledAt?: string | null;
+    }>;
+  } | null;
+}
+
+/** Returns true when the issue's title or labels mark it as an epic/container. */
+export function hasEpicMarker(issue: Pick<LaunchableIssueCandidate, 'title' | 'labels'>): boolean {
+  const labelNames = issue.labels.map((l) => l.name.trim().toLowerCase());
+  if (labelNames.includes('epic') || labelNames.includes('workflow:decompose')) return true;
+  return /^\s*\[?epic\]?\b/i.test(issue.title);
+}
+
+/**
+ * Returns false (= container, not a launchable task) when any of:
+ * - a label normalises to `workflow:decompose`
+ * - a label normalises to `epic` or the title matches the [Epic] marker
+ * - at least one child has an open state (not completed/canceled)
+ *
+ * Relation targets never carry children; missing children are treated as
+ * "no open child" so label/marker rules still apply.
+ */
+export function isLaunchableIssue(issue: LaunchableIssueCandidate): boolean {
+  if (hasEpicMarker(issue)) return false;
+  const children = issue.children?.nodes ?? [];
+  for (const child of children) {
+    const type = child.state?.type?.toLowerCase() ?? '';
+    const terminal = type === 'completed' || type === 'canceled' || child.completedAt != null || child.canceledAt != null;
+    if (!terminal) return false;
+  }
+  return true;
+}
 export const WORKFLOWS = ['direct', 'standard', 'investigate', 'interactive', 'operate', 'decompose'] as const;
 export type Workflow = (typeof WORKFLOWS)[number];
 
@@ -139,7 +178,8 @@ export function isWorkflowDecision(value: unknown): value is WorkflowDecision {
 }
 
 export function classifyWorkflow(inputs: WorkflowInputs, examples: WorkflowExample[], callModel: (prompt: string) => Promise<unknown>): Promise<{ proposal: WorkflowProposal; provenance: WorkflowDecision['provenance'] }> {
-  if (inputs.isEpic && (inputs.openChildCount ?? 0) > 0) return Promise.resolve({ proposal: { workflow: 'decompose', confidence: 1, reason: 'Epic has open child issues.' }, provenance: { kind: 'hard-rule', rule: 'epic-open-children' } });
+  const epicMarker = inputs.isEpic || (inputs.title ? hasEpicMarker({ title: inputs.title, labels: [] }) : false);
+  if (epicMarker || (inputs.openChildCount ?? 0) > 0) return Promise.resolve({ proposal: { workflow: 'decompose', confidence: 1, reason: 'Issue is a container or has open child issues.' }, provenance: { kind: 'hard-rule', rule: 'epic-open-children' } });
   const text = `${inputs.title}\n${inputs.description}\n${inputs.project}\n${inputs.parent ?? ''}`;
   if (/\b(mainnet|testnet|production[\s-]+(?:data|infrastructure)|model[\s-]+registry)\b/i.test(text)) return Promise.resolve({ proposal: { workflow: 'operate', confidence: 1, reason: 'Task explicitly runs against a live system or production resource.' }, provenance: { kind: 'hard-rule', rule: 'live-system-operation' } });
   return callModel(buildWorkflowPrompt(inputs, retrieveNearestExamples(inputs, examples)))

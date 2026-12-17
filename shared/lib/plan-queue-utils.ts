@@ -6,6 +6,8 @@ import {
   type SizeReason,
   type TaskSizeLimits,
 } from './task-size.ts';
+import { isLaunchableIssue } from './workflow-classifier.ts';
+import type { LinearIssue } from './linear.ts';
 
 export type BacklogRecord = {
   id: string;
@@ -487,6 +489,87 @@ export function extractPlanWarnings(
   }
 
   return warnings;
+}
+
+/**
+ * Convert a LinearIssue into a BacklogRecord, filtering out container relations
+ * and emitting a PlanWarning for each dropped blocker dependency.
+ *
+ * "blocks" = this issue blocks others; "dependsOn" = others block this issue.
+ * A relation to a container (epic) is dropped and surfaced as a plan warning
+ * using the same `prose_reference_unresolved` kind HOK-3308 uses for prose refs.
+ */
+export function emitBacklogRecord(issue: LinearIssue): { record: BacklogRecord; containerWarnings: PlanWarning[] } {
+  const containerWarnings: PlanWarning[] = [];
+
+  const blocks: string[] = [];
+  for (const rel of (issue.relations?.nodes ?? [])) {
+    if (rel.type !== 'blocks' || !rel.relatedIssue?.identifier) continue;
+    if (rel.relatedIssue.completedAt != null || rel.relatedIssue.canceledAt != null) continue;
+    const target = rel.relatedIssue;
+    const targetAsCandidate = {
+      title: target.title ?? '',
+      labels: target.labels?.nodes ?? [],
+    };
+    if (!isLaunchableIssue(targetAsCandidate)) continue;
+    blocks.push(target.identifier);
+  }
+
+  const dependsOn: string[] = [];
+  for (const rel of (issue.inverseRelations?.nodes ?? [])) {
+    if (rel.type !== 'blocks' || !rel.issue?.identifier) continue;
+    if (rel.issue.completedAt != null || rel.issue.canceledAt != null) continue;
+    const blocker = rel.issue;
+    const blockerAsCandidate = {
+      title: blocker.title ?? '',
+      labels: blocker.labels?.nodes ?? [],
+    };
+    if (!isLaunchableIssue(blockerAsCandidate)) {
+      containerWarnings.push({
+        taskId: issue.identifier,
+        kind: 'prose_reference_unresolved',
+        message: `Unresolved dependency: "blocks ${blocker.identifier}" — ${blocker.identifier} is a container (epic); delete the relation or convert it to a parent link.`,
+      });
+      continue;
+    }
+    dependsOn.push(blocker.identifier);
+  }
+
+  blocks.sort(compareTaskIds);
+  dependsOn.sort(compareTaskIds);
+
+  const record: BacklogRecord = {
+    id: issue.identifier,
+    title: issue.title,
+    description: issue.description,
+    labels: issue.labels.nodes.map((label) => label.name).sort((a, b) => a.localeCompare(b)),
+    parentId: issue.parent?.identifier ?? undefined,
+    priority: issue.priority ?? null,
+    priorityLabel: issue.priorityLabel ?? null,
+    estimate: issue.estimate ?? null,
+    state: issue.state.name,
+    dueDate: issue.dueDate ?? null,
+    projectMilestone: issue.projectMilestone ?? null,
+    blocks,
+    dependsOn,
+  };
+  return { record, containerWarnings };
+}
+
+/**
+ * Convert an array of LinearIssues into BacklogRecords, filtering out containers
+ * and their relations, collecting container-relation warnings.
+ */
+export function emitBacklogRecords(issues: LinearIssue[]): { records: BacklogRecord[]; containerWarnings: PlanWarning[] } {
+  const records: BacklogRecord[] = [];
+  const containerWarnings: PlanWarning[] = [];
+  for (const issue of issues) {
+    if (!isLaunchableIssue({ title: issue.title, labels: issue.labels.nodes, children: issue.children })) continue;
+    const { record, containerWarnings: warnings } = emitBacklogRecord(issue);
+    records.push(record);
+    containerWarnings.push(...warnings);
+  }
+  return { records, containerWarnings };
 }
 
 export function buildQueuePlan(edges: DependencyEdge[], result: PlanResult): QueuePlan {

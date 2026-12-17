@@ -5,11 +5,14 @@ import {
   selectLaunchSet,
   extractSizeHolds,
   extractPlanWarnings,
+  emitBacklogRecord,
+  emitBacklogRecords,
   type BacklogRecord,
   type QueuePlan,
   type ConflictEdge,
   type HeldTask,
 } from './plan-queue-utils.ts';
+import type { LinearIssue } from './linear.ts';
 import {
   evaluateTaskSize,
   renderSizeSection,
@@ -641,5 +644,57 @@ describe('selectLaunchSet size holds', () => {
       maxParallel: 2,
     });
     assert.deepEqual(result.wave, ['HOK-2']);
+  });
+});
+
+const baseIssue: LinearIssue = {
+  id: 'uuid-1',
+  identifier: 'HOK-1',
+  title: 'Fix login',
+  state: { id: 'st-1', name: 'Backlog', type: 'backlog', color: '#ccc' },
+  labels: { nodes: [] },
+  team: { id: 'team-1', name: 'Hokusai', key: 'HOK' },
+};
+
+describe('emitBacklogRecord', () => {
+  it('emits a BacklogRecord with no blocks or dependsOn when no relations', () => {
+    const { record, containerWarnings } = emitBacklogRecord(baseIssue);
+    assert.equal(record.id, 'HOK-1');
+    assert.equal(record.state, 'Backlog');
+    assert.deepEqual(record.blocks, []);
+    assert.deepEqual(record.dependsOn, []);
+    assert.equal(containerWarnings.length, 0);
+  });
+
+  it('includes a blocks relation to a plain task', () => {
+    const issue: LinearIssue = { ...baseIssue, relations: { nodes: [{ id: 'r1', type: 'blocks', relatedIssue: { id: 'uuid-2', identifier: 'HOK-2', title: 'Other', state: { id: 'st-1', name: 'Backlog', type: 'backlog', color: '#ccc' }, labels: { nodes: [] }, team: { id: 'team-1', name: 'Hokusai', key: 'HOK' } }, issue: baseIssue }] } };
+    const { record } = emitBacklogRecord(issue);
+    assert.deepEqual(record.blocks, ['HOK-2']);
+  });
+
+  it('drops a blocks relation to a completed target', () => {
+    const issue: LinearIssue = { ...baseIssue, relations: { nodes: [{ id: 'r1', type: 'blocks', relatedIssue: { id: 'uuid-2', identifier: 'HOK-2', title: 'Done', state: { id: 'st-2', name: 'Done', type: 'completed', color: '#0f0' }, labels: { nodes: [] }, team: { id: 'team-1', name: 'Hokusai', key: 'HOK' }, completedAt: '2026-01-01T00:00:00Z' }, issue: baseIssue }] } };
+    const { record } = emitBacklogRecord(issue);
+    assert.deepEqual(record.blocks, []);
+  });
+
+  it('drops a dependsOn relation from an epic blocker and emits a containerWarning', () => {
+    const epicIssue: LinearIssue = { ...baseIssue, identifier: 'HOK-epic', title: 'Normal', labels: { nodes: [{ id: 'lbl-1', name: 'Epic', color: '#f00' }] } };
+    const issue: LinearIssue = { ...baseIssue, inverseRelations: { nodes: [{ id: 'r1', type: 'blocks', issue: epicIssue, relatedIssue: baseIssue }] } };
+    const { record, containerWarnings } = emitBacklogRecord(issue);
+    assert.deepEqual(record.dependsOn, []);
+    assert.equal(containerWarnings.length, 1);
+    assert.match(containerWarnings[0]!.message, /container/i);
+  });
+});
+
+describe('emitBacklogRecords', () => {
+  it('filters out containers and returns only launchable issues', () => {
+    const epic: LinearIssue = { ...baseIssue, identifier: 'HOK-epic', labels: { nodes: [{ id: 'lbl-1', name: 'Epic', color: '#f00' }] } };
+    const task: LinearIssue = { ...baseIssue, identifier: 'HOK-task' };
+    const { records, containerWarnings } = emitBacklogRecords([epic, task]);
+    assert.equal(records.length, 1);
+    assert.equal(records[0]!.id, 'HOK-task');
+    assert.equal(containerWarnings.length, 0);
   });
 });
