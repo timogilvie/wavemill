@@ -1,0 +1,1 @@
+shared/lib/review-runner.ts 1  # HOK-3694: review-scope warning category means scope unverifiable, never a blocker

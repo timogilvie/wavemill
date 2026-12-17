@@ -421,7 +421,7 @@ describe('review-runner', () => {
         findings: [{
           severity: 'blocker',
           kind: 'violation',
-          category: 'review-scope',
+          category: 'scope-violation',
           path: 'rogue.ts',
           message: 'Unexpected review change outside task scope: rogue.ts (M).',
         }],
@@ -431,7 +431,7 @@ describe('review-runner', () => {
 
       assert.equal(result.verdict, 'not_ready');
       assert.equal(result.failureCategory, undefined);
-      const scopeFindings = result.codeReviewFindings.filter((f) => f.category === 'review-scope');
+      const scopeFindings = result.codeReviewFindings.filter((f) => f.category === 'scope-violation');
       assert.equal(scopeFindings.length, 1);
       assert.equal(scopeFindings[0].severity, 'blocker');
     });

@@ -16,7 +16,7 @@
 
 import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import type { CodingArtifacts } from './native-agent/coding-artifacts.ts';
@@ -397,6 +397,122 @@ export function reconcileReviewBlockers(
     duplicate,
     unknown,
   };
+}
+
+/** The mill's open-obligation ledger, written when it acts on a refused verdict (HOK-3547). */
+export const REVIEW_BLOCKER_OBLIGATIONS_FILE = '.review-blocker-obligations.json';
+
+export function reviewBlockerObligationsPath(featureDir: string): string {
+  return path.join(featureDir, REVIEW_BLOCKER_OBLIGATIONS_FILE);
+}
+
+function isReviewBlockerObligation(value: unknown): value is ReviewBlockerObligation {
+  const record = value as Record<string, unknown> | null;
+  return Boolean(record) && typeof record === 'object'
+    && typeof record!.id === 'string' && record!.id !== ''
+    && typeof record!.description === 'string';
+}
+
+/** Open obligations, or [] when none are recorded. A malformed ledger fails closed to one placeholder. */
+export function readReviewBlockerObligations(featureDir: string): ReviewBlockerObligation[] {
+  const ledgerPath = reviewBlockerObligationsPath(featureDir);
+  if (!existsSync(ledgerPath)) return [];
+  try {
+    const parsed = JSON.parse(readFileSync(ledgerPath, 'utf-8')) as { obligations?: unknown };
+    if (Array.isArray(parsed?.obligations) && parsed.obligations.every(isReviewBlockerObligation)) {
+      return parsed.obligations;
+    }
+  } catch {
+    // fall through
+  }
+  return [{
+    id: 'rb-ledger-unreadable',
+    category: 'unrecorded',
+    description: `The blocker ledger ${REVIEW_BLOCKER_OBLIGATIONS_FILE} is unreadable; account for the previous review's blockers`,
+    detailsMissing: true,
+  }];
+}
+
+/**
+ * Settle the `priorBlockers` a review write persists (HOK-3694). The list is
+ * mill-owned: while the ledger holds open obligations, any write that touches
+ * blocker accounting (or a result that already carries obligations) persists
+ * exactly the ledger. With no ledger, obligations already stored are kept, so
+ * a caller can never clear or swap them by supplying its own list. A stored
+ * resolution is dropped once its obligation leaves or changes in the set.
+ */
+function settleReviewPriorBlockers(featureDir: string, current: StageResult | undefined, next: StageResult): StageResult {
+  if (next.stage !== 'review') return next;
+  const nextArtifacts = objectRecord(next.artifacts) ?? {};
+  const storedArtifacts = current?.stage === 'review' ? objectRecord(current.artifacts) : undefined;
+  const stored = Array.isArray(storedArtifacts?.priorBlockers) ? storedArtifacts.priorBlockers as ReviewBlockerObligation[] : undefined;
+  const ledger = readReviewBlockerObligations(featureDir);
+  let settled: ReviewBlockerObligation[] | undefined;
+  if (ledger.length > 0) {
+    const touchesAccounting = stored !== undefined
+      || Object.hasOwn(nextArtifacts, 'priorBlockers')
+      || Object.hasOwn(nextArtifacts, 'blockerResolutions');
+    if (touchesAccounting) settled = ledger;
+  } else if (stored && stored.length > 0) {
+    settled = stored;
+  }
+  if (!settled) return next;
+  // A stored resolution carries forward only while the obligation it answered
+  // is still open and unchanged; a reused id on a changed obligation is stale.
+  const storedObligations = new Map((stored ?? []).map((entry) => [entry.id, JSON.stringify(entry)]));
+  const settledObligations = new Map(settled.map((entry) => [entry.id, JSON.stringify(entry)]));
+  const storedResolutions = new Set((Array.isArray(storedArtifacts?.blockerResolutions) ? storedArtifacts.blockerResolutions : [])
+    .map((entry) => JSON.stringify(entry)));
+  const resolutions = Array.isArray(nextArtifacts.blockerResolutions) ? nextArtifacts.blockerResolutions as unknown[] : undefined;
+  const carried = resolutions?.filter((entry) => {
+    if (!storedResolutions.has(JSON.stringify(entry))) return true;
+    const id = objectRecord(entry)?.id;
+    return typeof id === 'string' && settledObligations.has(id) && settledObligations.get(id) === storedObligations.get(id);
+  });
+  const sameBlockers = JSON.stringify(nextArtifacts.priorBlockers ?? null) === JSON.stringify(settled);
+  if (sameBlockers && carried?.length === resolutions?.length) return next;
+  return {
+    ...next,
+    artifacts: {
+      type: 'review', ...nextArtifacts, priorBlockers: settled, ...(carried ? { blockerResolutions: carried } : {}),
+    } as StageArtifacts,
+  };
+}
+
+/**
+ * Reject malformed resolutions at the review-result write seam (HOK-3694).
+ * Checks the entries this write supplies against the obligations it will
+ * persist. Entries inherited unchanged from the stored result are not
+ * re-validated, and an obligation with no resolution yet is the ready gate's
+ * decision, not the write's.
+ */
+function assertValidBlockerResolutions(current: StageResult | undefined, result: StageResult, submittedArtifacts?: unknown): void {
+  if (result.stage !== 'review') return;
+  const submitted = objectRecord(submittedArtifacts);
+  if (!submitted || !Object.hasOwn(submitted, 'blockerResolutions')) return;
+  const rawResolutions = submitted.blockerResolutions;
+  if (!Array.isArray(rawResolutions)) {
+    throw new Error('Invalid stage result: blockerResolutions must be an array of { id, status: "fixed" | "disputed", evidence } entries');
+  }
+  const storedArtifacts = current?.stage === 'review' ? objectRecord(current.artifacts) : undefined;
+  const inherited = new Set((Array.isArray(storedArtifacts?.blockerResolutions) ? storedArtifacts.blockerResolutions : [])
+    .map((entry) => JSON.stringify(entry)));
+  const supplied = rawResolutions.filter((entry) => !inherited.has(JSON.stringify(entry)));
+  if (supplied.length === 0) return;
+  const artifacts = objectRecord(result.artifacts);
+  const priorBlockers = Array.isArray(artifacts?.priorBlockers) ? artifacts.priorBlockers as ReviewBlockerObligation[] : [];
+  const reconciliation = reconcileReviewBlockers(priorBlockers, supplied);
+  const suppliedIds = new Set(supplied.map((entry) => objectRecord(entry)?.id));
+  const duplicate = reconcileReviewBlockers(priorBlockers, rawResolutions).duplicate.filter((id) => suppliedIds.has(id));
+  if (reconciliation.unknown.length === 0 && reconciliation.invalid.length === 0 && duplicate.length === 0) return;
+  throw new Error(
+    'Invalid stage result: blockerResolutions must be one { id, status: "fixed" | "disputed", evidence } entry '
+    + 'per open prior blocker'
+    + (reconciliation.unknown.length ? `; unrecognized id(s) (expected "id", not e.g. "obligationId"/"resolution"): ${reconciliation.unknown.join(', ')}` : '')
+    + (reconciliation.invalid.length ? `; missing/invalid "status" ("fixed"/"disputed") or "evidence" for id(s): ${reconciliation.invalid.join(', ')}` : '')
+    + (duplicate.length ? `; duplicate resolution id(s): ${duplicate.join(', ')}` : '')
+    + `; open obligation id(s): ${priorBlockers.map((entry) => entry.id).join(', ') || '(none)'}`,
+  );
 }
 
 /** A reproduction/test command the reviewer ran and its observed result. */
@@ -1431,6 +1547,10 @@ export async function writeStageResult(
         } as StageArtifacts,
       };
     }
+    // A missing file seeds `current` with this very result; nothing is stored yet.
+    const stored = current === result ? undefined : current;
+    next = settleReviewPriorBlockers(featureDir, stored, next);
+    assertValidBlockerResolutions(stored, next, result.stage === 'review' ? result.artifacts : undefined);
     const validation = validateSeamArtifactValue('stage-result', next);
     if (!validation.ok) throw new Error(`Invalid stage result: ${formatSeamErrors(validation.errors)}`);
     return next;
@@ -1500,7 +1620,9 @@ export async function updateStageResult(
       const nextArtifacts = patch.artifacts as ReviewArtifacts;
       merged.artifacts = { ...nextArtifacts, reviewIterations: mergeReviewIterationHistory(oldArtifacts, nextArtifacts) } as StageArtifacts;
     }
-    return merged;
+    const withBlockers = settleReviewPriorBlockers(featureDir, existing, merged);
+    assertValidBlockerResolutions(existing, withBlockers, patch.artifacts);
+    return withBlockers;
   }, { createIfMissing: true, initial });
 }
 
