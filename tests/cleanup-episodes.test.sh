@@ -94,7 +94,7 @@ check_eq "retained episode records fingerprint" \
 check_eq "retained episode is held: unchanged input skips" \
   "$(cleanup_episode_should_attempt "HOK-2955" "cleanup-episode" "" "")" "skip"
 check_eq "explicit inbox cleanup retries a retained episode" \
-  "$(WAVEMILL_TERMINAL_INBOX_CLEANUP=1 cleanup_episode_should_attempt "HOK-2955" "cleanup-episode" "" "")" "attempt"
+  "$(completion_reason="operator terminal inbox cleanup" cleanup_episode_should_attempt "HOK-2955" "cleanup-episode" "" "")" "attempt"
 cleanup_episode_record_outcome "HOK-2955" "retained" "expected-preservation" "local-work-preserved" "$candidate"
 check_eq "a held verdict is announced once" "$(held_warnings)" "1"
 

@@ -60,6 +60,9 @@ JOURNEY_TICK_BUDGET=0
 # Optional function name a journey sets to inject faults right before the
 # first tend tick (e.g. move the integration branch, add gh read lag).
 JOURNEY_BEFORE_FIRST_TEND=""
+# Optional function name a journey sets to act right after each tend tick
+# (e.g. change the worktree the moment tend has merged its PR).
+JOURNEY_AFTER_TEND=""
 # Plan approvals the operator will give (-1 = unbounded). Every approval
 # request (planning awaiting_user without .plan-approved) is one episode in
 # $JOURNEY_TMP/approval-episodes.jsonl; a request beyond the budget fails the
@@ -417,6 +420,7 @@ journey_tend_tick() {
   (cd "$JOURNEY_INSTALL_DIR" && node --import tsx tools/tend.ts --once --repo-dir "$REPO_DIR") \
     >> "$JOURNEY_TMP/logs/tend.log" 2>&1 || true
   journey_log "tend tick #$JOURNEY_TEND_TICKS: $(grep -o 'action=[^ ]*' "$JOURNEY_TMP/logs/tend.log" | tail -1)"
+  [[ -z "$JOURNEY_AFTER_TEND" ]] || "$JOURNEY_AFTER_TEND"
 }
 
 # journey_wait_until <issue> <max-ticks> <description> <predicate...>
@@ -486,6 +490,22 @@ journey_task_reaped() {
   [[ -z "$(journey_task_field "$issue" phase)" || "$status" == "merged" || "$status" == "completed" ]] \
     && [[ ! -d "$WORKTREE_ROOT/$slug" ]] \
     && [[ "$(jq -r '.freeSlots // empty' "$STATE_FILE" 2>/dev/null)" == "$JOURNEY_MAX_PARALLEL" ]]
+}
+
+# Shared assertions for the terminal cleanup decision's archive-before-reap
+# path. The caller waits for the row to disappear before checking artifacts.
+journey_assert_terminal_cleanup_release() {
+  local issue="$1" require_head_moves="${2:-true}" archive_dir="$REPO_DIR/.wavemill/evals/artifacts/$1"
+  local archived_review head_moves held_lines
+  archived_review="$(find "$archive_dir" -name '.review-result.json' -print -quit 2>/dev/null || true)"
+  head_moves="$archive_dir/.head-moves.jsonl"
+  held_lines="$(sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null | grep "$issue cleanup held" || true)"
+  journey_assert "terminal cleanup archived task evidence before reap" test -n "$archived_review"
+  if [[ "$require_head_moves" == true ]]; then
+    journey_assert "terminal cleanup preserved the head-move record through reap" test -s "$head_moves"
+  fi
+  journey_assert "terminal cleanup released the task row and worktree" journey_task_reaped "$issue"
+  journey_assert "terminal cleanup produced no held episode" test -z "$held_lines"
 }
 
 # Shared end-state assertions for a task that should have landed.

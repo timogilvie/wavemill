@@ -270,7 +270,6 @@ WAVEMILL_TASK_STALL_MINUTES  # plumbing: internal mill variable (HOK-3235 baseli
 WAVEMILL_TASK_WORKTREE_RESOLVER_SH_LOADED  # plumbing: double-source guard for task-worktree-resolver.sh (HOK-3373)
 WAVEMILL_TERMINAL_CERT_SCENARIOS  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_TERMINAL_CLEANUP_INTERVAL_SECONDS  # plumbing: internal mill variable (HOK-3235 baseline seed)
-WAVEMILL_TERMINAL_INBOX_CLEANUP  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_TERMINAL_PANE_RELEASE  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_TERMINAL_PARENT_ANNOUNCED  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_TERMINAL_RECONCILER_LOADED  # plumbing: internal mill variable (HOK-3235 baseline seed)

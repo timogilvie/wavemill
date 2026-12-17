@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { archiveTaskResidue, findLatestResidueArchive } from './task-residue-archive.ts';
+import { archiveTaskResidue, findLatestResidueArchive, taskResidueFingerprint } from './task-residue-archive.ts';
 
 // HOK-3160 unit coverage for the archive-then-reap residue helper.
 
@@ -53,6 +53,67 @@ test('archiveTaskResidue writes diff + untracked + index for a retired arm with 
   }
 });
 
+test('archiveTaskResidue captures ignored mill-owned output from the shared path inventory', () => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-residue-owned-output-'));
+  try {
+    initRepo(root);
+    writeFileSync(join(root, '.gitignore'), '.wavemill/task-size-estimates.jsonl\n.wavemill/evals/\n');
+    execFileSync('git', ['-C', root, 'add', '.gitignore']);
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'ignore mill runtime output']);
+    const output = join(root, '.wavemill/task-size-estimates.jsonl');
+    mkdirSync(join(root, '.wavemill'), { recursive: true });
+    writeFileSync(output, 'owned estimate bytes\n');
+    assert.equal(execFileSync('git', ['-C', root, 'status', '--porcelain'], { encoding: 'utf8' }), '');
+
+    const result = archiveTaskResidue({
+      issue: 'HOK-3636', worktree: root, repoDir: root,
+      now: () => '2026-12-16T12:00:00Z',
+    });
+
+    assert.equal(result.success, true, result.failureReason);
+    assert.equal(result.untrackedCount, 1);
+    const archivedOutput = join(result.archivePath, 'untracked/.wavemill/task-size-estimates.jsonl');
+    assert.equal(readFileSync(archivedOutput, 'utf8'), 'owned estimate bytes\n');
+    assert.ok(result.residueFingerprint, 'the archived owned output participates in residue identity');
+    const index = JSON.parse(readFileSync(join(result.archivePath, 'index.json'), 'utf8')) as { untrackedFiles: string[] };
+    assert.ok(index.untrackedFiles.includes('.wavemill/task-size-estimates.jsonl'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('tracked mill-owned evidence participates in the residue snapshot fingerprint', () => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-residue-tracked-evidence-'));
+  try {
+    initRepo(root);
+    writeFileSync(join(root, '.review-result.json'), '{"verdict":"ready"}\n');
+    execFileSync('git', ['-C', root, 'add', '.review-result.json']);
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'track review evidence']);
+    writeFileSync(join(root, '.review-result.json'), '{"verdict":"not_ready"}\n');
+    const options = {
+      issue: 'HOK-3636', worktree: root, repoDir: root,
+      now: () => '2026-12-16T12:00:00Z',
+    };
+
+    const archived = archiveTaskResidue(options);
+    assert.equal(archived.success, true, archived.failureReason);
+    assert.ok(archived.residueFingerprint, 'the tracked evidence snapshot is fingerprinted');
+    assert.match(readFileSync(archived.diffPath, 'utf8'), /not_ready/, 'the tracked evidence bytes are archived');
+
+    writeFileSync(join(root, '.review-result.json'), '{"verdict":"late_edit"}\n');
+    assert.notEqual(
+      taskResidueFingerprint(options),
+      archived.residueFingerprint,
+      'a tracked evidence edit after the snapshot changes the current fingerprint',
+    );
+    const later = archiveTaskResidue({ ...options, reuseUnchanged: true, now: () => '2026-12-16T12:01:00Z' });
+    assert.equal(later.success, true, later.failureReason);
+    assert.equal(later.reused, false, 'late tracked evidence bytes cannot reuse the earlier snapshot');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('archiveTaskResidue bundles unpublished commits for a PR-less arm', () => {
   const root = mkdtempSync(join(tmpdir(), 'archive-residue-prless-'));
   try {
@@ -83,6 +144,118 @@ test('archiveTaskResidue bundles unpublished commits for a PR-less arm', () => {
   }
 });
 
+test('archiveTaskResidue bundles unique local commits for a merged PR arm', () => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-residue-merged-unique-'));
+  try {
+    initRepo(root);
+    const prHead = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf-8' }).trim();
+    execFileSync('git', ['-C', root, 'checkout', '-q', '-b', 'task/demo'], { stdio: 'ignore' });
+    writeFileSync(join(root, 'unique.txt'), 'local-only commit\n');
+    execFileSync('git', ['-C', root, 'add', 'unique.txt'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'local only'], { stdio: 'ignore' });
+    const result = archiveTaskResidue({
+      issue: 'HOK-3636', worktree: root, repoDir: root, branch: 'task/demo',
+      baseBranch: 'auto/integration', prNumber: '1962', prHeadRef: prHead,
+      now: () => '2026-12-15T12:00:00Z',
+    });
+    assert.equal(result.success, true, result.failureReason);
+    assert.ok(result.bundlePath, 'merged PR arm must preserve unique local commits');
+    const expectedRef = `refs/archive/wavemill/HOK-3636-${execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf-8' }).trim().slice(0, 8)}`;
+    assert.equal(result.archiveRef, expectedRef);
+    assert.equal(execFileSync('git', ['-C', root, 'rev-parse', expectedRef], { encoding: 'utf-8' }).trim(), execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf-8' }).trim());
+    const index = JSON.parse(readFileSync(join(result.archivePath, 'index.json'), 'utf-8')) as { archiveRef: string };
+    assert.equal(index.archiveRef, expectedRef);
+    const refs = execFileSync('git', ['bundle', 'list-heads', result.bundlePath!], { encoding: 'utf-8' });
+    assert.match(refs, /refs\/heads\/task\/demo/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('archiveTaskResidue fingerprints detached worktree HEAD after its branch ref is deleted', () => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-residue-detached-head-'));
+  const worktree = join(root, 'task-worktree');
+  try {
+    initRepo(root);
+    const baseHead = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf-8' }).trim();
+    execFileSync('git', ['-C', root, 'worktree', 'add', '-q', '-b', 'task/demo', worktree, baseHead], { stdio: 'ignore' });
+    writeFileSync(join(worktree, 'unique.txt'), 'detached local commit\n');
+    execFileSync('git', ['-C', worktree, 'add', 'unique.txt'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', worktree, 'commit', '-q', '-m', 'local only'], { stdio: 'ignore' });
+    const localHead = execFileSync('git', ['-C', worktree, 'rev-parse', 'HEAD'], { encoding: 'utf-8' }).trim();
+    execFileSync('git', ['-C', worktree, 'checkout', '-q', '--detach', 'HEAD'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'branch', '-D', 'task/demo'], { stdio: 'ignore' });
+
+    const options = {
+      issue: 'HOK-3636_detached', worktree, repoDir: root, branch: 'task/demo',
+      baseBranch: 'auto/integration', prNumber: '1962', prHeadRef: baseHead,
+      now: () => '2026-12-16T12:00:00Z',
+    };
+    assert.ok(taskResidueFingerprint(options), 'the detached worktree HEAD must fingerprint without its branch ref');
+    const result = archiveTaskResidue(options);
+    assert.equal(result.success, true, result.failureReason);
+    assert.ok(result.residueFingerprint, 'the archived residue must have a stable fingerprint');
+    assert.ok(result.bundlePath, 'the detached local commit must be preserved in the bundle');
+    assert.ok(result.archiveRef, 'the detached local commit must have a durable archive ref');
+    assert.equal(execFileSync('git', ['-C', root, 'rev-parse', result.archiveRef], { encoding: 'utf-8' }).trim(), localHead);
+    assert.match(execFileSync('git', ['bundle', 'list-heads', result.bundlePath!], { encoding: 'utf-8' }), new RegExp(result.archiveRef));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('task residue fingerprint includes tracked mill-owned evidence bytes', () => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-residue-tracked-evidence-fingerprint-'));
+  try {
+    initRepo(root);
+    const evidence = join(root, 'features', 'demo', '.review-result.json');
+    mkdirSync(join(root, 'features', 'demo'), { recursive: true });
+    writeFileSync(evidence, '{"verdict":"ready"}\n');
+    execFileSync('git', ['-C', root, 'add', 'features/demo/.review-result.json'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'track review evidence'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'checkout', '-q', '-b', 'task/demo'], { stdio: 'ignore' });
+    writeFileSync(evidence, '{"verdict":"not_ready"}\n');
+
+    const options = { issue: 'HOK-3636', worktree: root, repoDir: root, branch: 'task/demo', baseBranch: 'auto/integration' };
+    const beforeLateWrite = taskResidueFingerprint(options);
+    writeFileSync(evidence, '{"verdict":"ready","late":true}\n');
+    const afterLateWrite = taskResidueFingerprint(options);
+
+    assert.ok(beforeLateWrite);
+    assert.ok(afterLateWrite);
+    assert.notEqual(afterLateWrite, beforeLateWrite, 'the pre-reset fingerprint must detect changed tracked evidence');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('archiveTaskResidue bundles when an empty range lacks ancestry proof', () => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-residue-empty-range-unproven-'));
+  try {
+    initRepo(root);
+    const prHead = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf-8' }).trim();
+    execFileSync('git', ['-C', root, 'checkout', '-q', '-b', 'task/demo'], { stdio: 'ignore' });
+    writeFileSync(join(root, 'unique.txt'), 'local-only commit\n');
+    execFileSync('git', ['-C', root, 'add', 'unique.txt'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', root, 'commit', '-q', '-m', 'local only'], { stdio: 'ignore' });
+    const result = archiveTaskResidue({
+      issue: 'HOK-3636_empty_range', worktree: root, repoDir: root, branch: 'task/demo',
+      baseBranch: 'auto/integration', prNumber: '1962', prHeadRef: prHead,
+      now: () => '2026-12-16T12:00:00Z',
+      git(args, cwd) {
+        if (args.includes('rev-list') && args.includes('--count')) return '0\n';
+        if (args.includes('merge-base') && args.includes('--is-ancestor')) throw new Error('ancestry proof unavailable');
+        return execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+      },
+    });
+    assert.equal(result.success, true, result.failureReason);
+    assert.ok(result.bundlePath, 'unproven empty range must preserve the local head in a bundle');
+    assert.ok(existsSync(result.bundlePath));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('archiveTaskResidue retains a PR-less arm when its required bundle fails', () => {
   const root = mkdtempSync(join(tmpdir(), 'archive-residue-bundle-failure-'));
   try {
@@ -106,6 +279,9 @@ test('archiveTaskResidue retains a PR-less arm when its required bundle fails', 
     });
     assert.equal(result.success, false);
     assert.match(result.failureReason ?? '', /^archive_bundle_create_failed:/);
+    assert.equal(result.archiveRef, undefined, 'a failed bundle must not report an archive ref');
+    const archiveRefs = execFileSync('git', ['-C', root, 'for-each-ref', '--format=%(refname)', 'refs/archive/'], { encoding: 'utf-8' }).trim();
+    assert.equal(archiveRefs, '', 'a failed bundle must not leave a durable archive ref behind');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -287,7 +463,7 @@ function withRetainedArm(run: (arm: {
   }
 }
 
-test('reuses the newest archive while only timestamps and mill-owned files change', () => {
+test('reuses across runtime marker churn but archives changed mill-owned telemetry', () => {
   withRetainedArm(({ root, archive }) => {
     const first = archive();
     assert.equal(first.success, true);
@@ -295,7 +471,20 @@ test('reuses the newest archive while only timestamps and mill-owned files chang
     writeFileSync(join(root, 'new.txt'), 'hello');
     mkdirSync(join(root, 'features', 'demo'), { recursive: true });
     writeFileSync(join(root, 'features', 'demo', '.needs-attention'), '{}');
-    assert.deepEqual(archive(), { ...first, reused: true });
+    assert.deepEqual(archive(), { ...first, reused: true }, 'runtime marker churn does not invalidate residue reuse');
+    mkdirSync(join(root, '.wavemill'), { recursive: true });
+    const telemetry = join(root, '.wavemill/task-size-estimates.jsonl');
+    writeFileSync(telemetry, 'estimate v1\n');
+    const changedOwnedFile = archive();
+    assert.equal(changedOwnedFile.success, true);
+    assert.equal(changedOwnedFile.reused, false, 'changed mill-owned telemetry requires a fresh archive');
+    assert.equal(readFileSync(join(changedOwnedFile.archivePath, 'untracked/.wavemill/task-size-estimates.jsonl'), 'utf8'), 'estimate v1\n');
+    writeFileSync(telemetry, 'estimate v2\n');
+    const changedTelemetry = archive();
+    assert.equal(changedTelemetry.success, true);
+    assert.equal(changedTelemetry.reused, false, 'a later telemetry rewrite also requires a fresh archive');
+    assert.equal(readFileSync(join(changedTelemetry.archivePath, 'untracked/.wavemill/task-size-estimates.jsonl'), 'utf8'), 'estimate v2\n');
+    assert.deepEqual(archive(), { ...changedTelemetry, reused: true });
     // A caller that cleans the whole worktree does not opt in and gets a fresh copy.
     const fresh = archive({ reuseUnchanged: false });
     assert.equal(fresh.reused, false);

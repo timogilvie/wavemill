@@ -1,0 +1,77 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "hok3605_solo_aborted_closed_pr",
+  "incidents": [
+    "hok-3605-20261211-terminal-cleanup"
+  ],
+  "initialState": {
+    "task": {
+      "issue": "HOK-FIXTURE-3605",
+      "slug": "hok3605-solo-aborted-closed-pr",
+      "phase": "ready",
+      "status": "working"
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "cleanup_retained_by_policy",
+    "severity": "high",
+    "confidence": "high",
+    "summary": "A solo aborted task with a closed, published PR stayed retained because it had no merged challenge sibling.",
+    "operatorAction": "The solo task settled aborted, its PR closed unmerged, and its head is published on origin with a clean tree. Nothing is at risk; reap it from its own settled outcome. Do not wait for a challenge sibling, because a solo task has none.",
+    "metadata": {
+      "observedOn": "2026-12-11",
+      "taskId": "HOK-3605",
+      "kind": "terminal-cleanup",
+      "stage": "cleanup",
+      "terminalCleanupReplay": "HOK-3605 real classifier and decision reap a solo aborted closed PR"
+    }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "workflow_state",
+          "source": "sanitized monitor timeline",
+          "timestamp": "2026-12-11T14:00:00.000Z",
+          "redactedData": "Cleanup of the solo aborted task refused with closed_loser_sibling_not_merged after its PR closed unmerged; local and origin heads matched and the tree was clean, and --abandon was refused the same way.",
+          "key": "cleanup:HOK-FIXTURE-3605:retained-by-policy:auto/integration"
+        }
+      ]
+    }
+  ],
+  "trailingAbsentCycles": 6,
+  "convergence": {
+    "mustMerge": true,
+    "maxTickCount": 15,
+    "tickIntervalSeconds": 30
+  },
+  "journey": null,
+  "journeyNullReason": "The terminal cleanup decision is replayed by the test named in incident.metadata.terminalCleanupReplay; this fixture separately runs through IncidentStore to verify the recorded lifecycle converges.",
+  "expected": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "cleanup_retained_by_policy",
+    "occurrenceCount": 1,
+    "lifecycleWhilePresent": "observed",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "not re-observed",
+    "recurrences": 0
+  },
+  "source": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "cleanup_retained_by_policy",
+    "severity": "high",
+    "confidence": "high",
+    "recordedLifecycle": "resolved",
+    "recordedResolution": "operator_resolved",
+    "occurrenceCount": 1,
+    "firstObservedAt": "2026-12-11T14:00:00.000Z",
+    "lastObservedAt": "2026-12-11T14:10:00.000Z",
+    "stateSnapshot": null,
+    "convertedBy": "HOK-3636 sanitized incident evidence fixture",
+    "observationsTruncated": false
+  },
+  "provenance": "Prior-incident repro from the HOK-3636 incident evidence for HOK-3605 (PR #1962). On 2026-12-11, the solo task was fully published at local/origin 663d72b6 with a clean tree, but cleanup refused closed_loser_sibling_not_merged after the PR closed unmerged."
+}
