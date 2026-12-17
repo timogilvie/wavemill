@@ -268,7 +268,9 @@ default_review() {
   artifacts="$(jq -cn --arg title "$title" --arg body "$body" --arg head "$head" --argjson resolutions "$blocker_resolutions" \
     '{type:"review",prTitle:$title,prBody:$body,exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:0,reviewHeadSha:$head,findings:[]}
      + (if ($resolutions | length) > 0 then {blockerResolutions:$resolutions} else {} end)')"
-  run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed --notes "Review complete; PR handoff ready" --artifacts "$artifacts"
+  run_tool stage-result-cli.ts update "$FEATURE_DIR" review --notes "Review complete; PR handoff ready" --artifacts "$artifacts"
+  # HOK-3690: the mill derives review completion from the tool verdict at head;
+  # the agent no longer writes --status completed.
 }
 
 # A real agent runs for minutes. Stay alive long enough for the mill's launch

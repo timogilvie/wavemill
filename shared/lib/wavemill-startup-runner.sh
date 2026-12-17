@@ -320,7 +320,6 @@ reset_startup_phase_artifacts() {
     "$feature_dir/.resolved-phase" \
     "$feature_dir/.plan-approved" \
     "$feature_dir/.coding-complete" \
-    "$feature_dir/.review-complete" \
     "$feature_dir/.ready-complete" \
     "$feature_dir/.workflow-aborted" \
     "$feature_dir/plan.md"

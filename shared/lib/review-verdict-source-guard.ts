@@ -35,9 +35,32 @@ export const REVIEW_VERDICT_SOURCE_GUARD: GuardSpec = {
       re: /jq[^\n]*(?:verdict|blockerCount|exitCode)[^\n]*(?:passes|infraFailure|not_ready|blocker)/,
       scopedPaths: ['shared/lib/'],
     },
+    // HOK-3690: guard the three completion-decision seams.
+    {
+      name: 'review-status-completion-read',
+      description: 'review completion must be decided by review_finished_decision / decideReviewFinished, not by reading the status field',
+      lang: 'sh',
+      re: /read_stage_status[^\n]*review[^\n]*completed|jq[^\n]*\.status\s*==\s*["']completed["'][^\n]*review|\.review-result\.json[^\n]*status.*completed/,
+      scopedPaths: ['shared/lib/', 'shared/hooks/'],
+    },
+    {
+      name: 'review-complete-marker-ref',
+      description: 'the .review-complete marker has no writer and must not be referenced outside the invariant guard itself',
+      lang: 'both',
+      re: /\.review-complete\b/,
+      scopedPaths: ['shared/', 'tools/'],
+    },
+    {
+      name: 'review-private-completed-write',
+      description: 'review --status completed must be written only by stage-result-cli.ts via decideReviewFinished; not from review-flow.ts or other harness paths',
+      lang: 'ts',
+      re: /updateStageResult\([^)]*\bstatus:\s*['"]completed['"][^)]*\)|writeStageResult\([^)]*status:\s*['"]completed['"][^)]*review/,
+      scopedPaths: ['shared/lib/', 'tools/'],
+    },
   ],
   remediation: [
     'Use the latest source:"tool" review iteration whose headSha matches the review head.',
     'Use review-gate-remediation-cli.ts for readiness and failure classification.',
+    'Use review_finished_decision (shell) / decideReviewFinished (TS) to decide review completion.',
   ],
 };

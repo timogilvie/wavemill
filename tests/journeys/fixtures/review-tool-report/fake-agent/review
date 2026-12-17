@@ -47,7 +47,7 @@ artifacts="$(printf '%s' "$review_json" | jq -c \
   --argjson blockerCount "$blocker_count" \
   --argjson warningCount "$warning_count" \
   '. + {type:"review",prNumber:$pr,exitCode:0,iterations:$iterations,reviewHeadSha:$head,blockerCount:$blockerCount,warningCount:$warningCount}')"
-run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed --notes "PR #$pr_number created" --artifacts "$artifacts"
+run_tool stage-result-cli.ts update "$FEATURE_DIR" review --notes "PR #$pr_number created" --artifacts "$artifacts"
 
 # Leave the JSON review result where the journey assertions can read it.
 printf '%s\n' "$review_json" > "$FEATURE_DIR/.review-tool-report-result.json"

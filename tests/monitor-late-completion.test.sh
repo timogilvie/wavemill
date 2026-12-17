@@ -232,7 +232,7 @@ decide_coding_disposition() {
     const now = Date.now();
     const d = decideStageAgentDisposition({
       stage: "coding", stageStatus: "running",
-      hasCompletionArtifact: false, hasResultVerdict: false,
+      hasCompletionArtifact: false,
       launch: { sessionRef: "sess-1", harness: "claude-code", launchedAt: new Date(now - 3600e3).toISOString(),
                 attemptId: "coding#1", kind: "coding", stage: "coding" },
       currentHead: null, launchHead: null,

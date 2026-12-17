@@ -91,7 +91,6 @@ for (const c of cases) {
       stage: c.launch ? STAGE[c.launch.remediation] : 'ready-remediation',
       stageStatus: c.readyStatus,
       hasCompletionArtifact: false,
-      hasResultVerdict: c.readyStatus !== 'running',
       launch,
       currentHead: CURRENT,
       launchHead,

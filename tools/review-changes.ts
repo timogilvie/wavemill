@@ -98,6 +98,7 @@ Output Modes:
     // Initialize metrics tracking
     let metric: ReviewMetric | undefined;
     let currentBranch = '';
+    let featureDir: string | null = null;
 
     try {
       // Get current branch name
@@ -179,7 +180,7 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
       // Resolve sinceCommit: explicit flag > auto-detect from selected-task.json
       const sinceCommit = (args['since-commit'] as string | undefined)
         || detectSinceCommit(currentBranch, repoDir, verbose);
-      const featureDir = resolveReviewFeatureDir(repoDir, currentBranch);
+      featureDir = resolveReviewFeatureDir(repoDir, currentBranch);
       const reviewedHeadSha = readHeadSha(repoDir);
       if (featureDir) {
         // A crashed run must not leave the previous run's identity behind.
@@ -249,7 +250,10 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
 
       // HOK-3547: record this run's findings for the stage-result writer, so
       // a not_ready verdict carries its blockers whatever the agent copies.
-      if (featureDir && identityHead && result.verdict !== 'error') {
+      // HOK-3690: also write an infra-error iteration when verdict === 'error'
+      // so the review-finished decider can read the infra-error at head and
+      // route through the existing infra-recovery path.
+      if (featureDir && identityHead) {
         const runningReview = await readStageResult({ featureDir, stage: 'review' });
         const attemptRef = runningReview?.attemptRef
           ? projectTaskAttemptRef({
@@ -263,8 +267,8 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
             ? nextReviewIterationNumber(runningReview.artifacts as never) : 1,
           recordedAt: new Date().toISOString(),
           headSha: identityHead,
-          verdict: result.verdict,
-          findings: reviewFindingRecords(result),
+          verdict: result.verdict ?? 'error',
+          findings: result.verdict !== 'error' ? reviewFindingRecords(result) : [],
           ...(result.failureCategory ? { failureCategory: result.failureCategory } : {}),
           ...(result.reviewToolError ? { reviewToolError: result.reviewToolError } : {}),
           // allow-attempt-lineage: attemptRef was projected from the bound stage result above.
@@ -318,6 +322,37 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
 
         if (verbose && !saved) {
           console.error('Note: Error metric could not be saved, but error is being reported below.');
+        }
+      }
+
+      // HOK-3690: write an infra-error iteration at head so the review-finished
+      // decider sees the error and routes through the infra-recovery path instead
+      // of returning no-usable-verdict.
+      const catchHead = featureDir ? readHeadSha(repoDir) : null;
+      if (featureDir && catchHead) {
+        try {
+          const runningReview = await readStageResult({ featureDir, stage: 'review' });
+          const catchAttemptRef = runningReview?.attemptRef
+            ? projectTaskAttemptRef({
+              taskId: runningReview.attemptRef.task_id,
+              sdkRunId: runningReview.attemptRef.run_id,
+              stageAttemptId: runningReview.attemptRef.stage_attempt_id,
+            })
+            : null;
+          const errorMessage = (error as Error).message ?? String(error);
+          await appendToolReviewIterationToFeatureDir(featureDir, {
+            iteration: runningReview?.artifacts && Array.isArray((runningReview.artifacts as { reviewIterations?: unknown[] }).reviewIterations)
+              ? nextReviewIterationNumber(runningReview.artifacts as never) : 1,
+            recordedAt: new Date().toISOString(),
+            headSha: catchHead,
+            verdict: 'error',
+            findings: [],
+            failureCategory: 'review-infra',
+            reviewToolError: errorMessage.split('\n')[0].slice(0, 400),
+            // allow-attempt-lineage: attemptRef was projected from the bound stage result above.
+          }, catchAttemptRef);
+        } catch {
+          // Defensive: do not mask the original error.
         }
       }
 

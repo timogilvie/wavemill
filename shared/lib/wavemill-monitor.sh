@@ -108,6 +108,27 @@ review_gate_record_obligations() {
   printf '%s\n' "$out"
 }
 
+# HOK-3690: one review-finished decision. Calls the TypeScript decider and
+# returns the kind on stdout: 'in-flight', 'completed', or 'no-usable-verdict'.
+# Returns 0 on success, 1 when the CLI is unavailable (caller keeps default
+# stamp-settled-without-result behaviour).
+#
+# Usage: review_finished_decision <state_dir> <head_sha> [--settled]
+review_finished_decision() {
+  local state_dir="$1" head_sha="$2" settled_flag="${3:-}"
+  local out cli_rc cli_err
+  local settled_arg=()
+  [[ "$settled_flag" != "--settled" ]] || settled_arg=(--settled)
+  cli_err="$(mktemp 2>/dev/null || echo "/tmp/review-finished-decision.$$.err")"
+  out="$(cd "$REPO_DIR" && wavemill_run_tool "${REVIEW_GATE_CLI_PATH:-review-gate-remediation-cli.ts}"     decide-finished --state-dir "$state_dir" --head-sha "$head_sha" "${settled_arg[@]}" 2>"$cli_err")"
+  cli_rc=$?
+  rm -f "$cli_err" 2>/dev/null || true
+  if [[ $cli_rc -ne 0 ]]; then
+    return 1
+  fi
+  jq -r '.kind // "in-flight"' <<<"$out" 2>/dev/null || echo "in-flight"
+}
+
 # Logging functions - defined early so they're available for all error handling
 _log_level_num() {
   case "$1" in
@@ -2116,7 +2137,7 @@ challenge_materialize_challenger_arm() {
   }
   # The varied stage's result is never inherited; drop any stale result or
   # marker left by a prior partial attempt before the review launches.
-  rm -f "$challenger_feature_dir/.review-result.json" "$challenger_feature_dir/.review-complete" 2>/dev/null || true
+  rm -f "$challenger_feature_dir/.review-result.json" 2>/dev/null || true
 
   # Step 4: stamp inherited stage results. The files are jq-additive rewrites
   # so schema validation (source: inherited allowed by
@@ -4482,6 +4503,19 @@ _stage_disposition_act_now() {
     wavemill_run_tool task-recovery-controller.ts --state-dir "$feature_dir" --ack "$recovery_claim" >/dev/null
     log_warn "$issue → ${stage} agent parked at ${blocking_id}, raised one operator-decision escalation"
     return 2
+  fi
+
+  # HOK-3690: for the review stage, ask the TypeScript decider whether we
+  # already have a usable verdict at head. If yes, write `completed` now — the
+  # monitor's next tick sees the terminal status and opens the PR. The agent
+  # writing `--status completed` is no longer required after HOK-3604.
+  if [[ "$result_stage" == "review" ]]; then
+    finished_kind="$(review_finished_decision "$feature_dir" "$current_head" --settled 2>/dev/null || echo "unavailable")"
+    if [[ "$finished_kind" == "completed" ]]; then
+      wavemill_run_tool stage-result-cli.ts update "$feature_dir" review         --status completed 2>/dev/null || true
+      log_info "$issue → review completed via tool verdict at head $current_head"
+      return 0
+    fi
   fi
 
   _stage_stamp_settled_without_result "$issue" "$feature_dir" "$result_stage" "$reason" "$current_head"
