@@ -23,6 +23,7 @@
  */
 
 import type { FailureClass } from './failure-policy.ts';
+import { isScopeGuardFinding, REVIEW_SCOPE_VIOLATION_CATEGORY } from './review-scope-guard.ts';
 import {
   reconcileReviewBlockers,
   reviewEffectiveBlockerCount,
@@ -31,7 +32,7 @@ import {
 } from './stage-result.ts';
 
 export type ReviewGateFindingCategory =
-  | 'scope-violation'
+  | typeof REVIEW_SCOPE_VIOLATION_CATEGORY
   | 'verification-failed'
   | 'review-blocking'
   | 'review-infra'
@@ -86,7 +87,7 @@ export function decideReviewGateRemediation(
   }
 
   const agentFinding = evidence.findings.find(
-    (f) => f.category === 'scope-violation' || f.category === 'verification-failed',
+    (f) => isScopeGuardFinding(f) || f.category === 'verification-failed',
   );
   if (agentFinding) {
     return {
@@ -185,6 +186,29 @@ export function reviewResultFindings(review: ReviewArtifactSignals): ReviewGateF
     }
   }
   return findings;
+}
+
+/**
+ * The scope-guard findings a review result recorded for the head it reviewed
+ * (HOK-3694): the newest tool iteration at `reviewHeadSha`, else the typed
+ * artifact findings. The category decision is `isScopeGuardFinding`; the
+ * monitor asks for this through `review-gate-remediation-cli.ts scope-findings`.
+ */
+export function reviewResultScopeFindings(result: unknown): Record<string, unknown>[] {
+  const record = (value: unknown): Record<string, unknown> | undefined =>
+    value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+  const raw = record(record(result)?.artifacts) ?? {};
+  const artifacts = raw.type === 'review' ? raw : (record(raw.review) ?? {});
+  const head = typeof artifacts.reviewHeadSha === 'string' ? artifacts.reviewHeadSha : '';
+  const iterations = (Array.isArray(artifacts.reviewIterations) ? artifacts.reviewIterations : [])
+    .map(record)
+    .filter((entry): entry is Record<string, unknown> => entry?.source === 'tool' && entry.headSha === head)
+    .sort((a, b) => Number(a.iteration) - Number(b.iteration));
+  const atHead = iterations[iterations.length - 1]?.findings;
+  const findings = [atHead, artifacts.findings, raw.findings].find((value) => value !== undefined && value !== null);
+  return (Array.isArray(findings) ? findings : [])
+    .map(record)
+    .filter((entry): entry is Record<string, unknown> => entry !== undefined && isScopeGuardFinding(entry));
 }
 
 /**

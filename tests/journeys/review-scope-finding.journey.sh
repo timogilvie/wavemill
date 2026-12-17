@@ -57,6 +57,23 @@ phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 # relaunch line is written after the fake's startup sleep, and a relaunched
 # coder can be torn down before then on a slow runner.
 coding_relaunched() { test "$(grep -c "phase=coding issue=$ISSUE wt=" "$FAKE_AGENT_LOG" 2>/dev/null)" -ge 2; }
+# The refusal's obligations must have been recorded and be readable: the
+# monitor stores the record-obligations output on the failed review as
+# artifacts.openBlockers. The ledger writer removes an empty ledger, so an
+# absent ledger is only accepted alongside that recorded empty account; a
+# ledger that exists must parse. Neither may name the scope refusal.
+scope_obligation_absent() {
+  local feature_dir review ledger
+  feature_dir="$(journey_feature_dir "$ISSUE")" || return 1
+  review="$feature_dir/.review-result.json"
+  ledger="$feature_dir/.review-blocker-obligations.json"
+  local is_scope='select(.category == "scope-violation" or ((.location // "") + " " + (.description // "") | contains("docs/workflow-definitions.md")))'
+  jq -e '.artifacts.failureKind == "review-scope-finding" and (.artifacts.openBlockers | type == "array")' \
+    "$review" >/dev/null 2>&1 || return 1
+  jq -e "[.artifacts.openBlockers[] | $is_scope] | length == 0" "$review" >/dev/null || return 1
+  [[ ! -e "$ledger" ]] && return 0
+  jq -e "(.obligations | type == \"array\") and ([.obligations[] | $is_scope] | length == 0)" "$ledger" >/dev/null 2>&1
+}
 
 journey_wait_until "$ISSUE" 5  "backlog offers $ISSUE" journey_backlog_offers "$ISSUE"
 journey_command "select 1"
@@ -64,6 +81,8 @@ journey_wait_until "$ISSUE" 5  "task launched into planning"         phase_is pl
 journey_wait_until "$ISSUE" 10 "coding launched"                     phase_is coding
 journey_wait_until "$ISSUE" 8  "review launched"                     phase_is review
 journey_wait_until "$ISSUE" 20 "coding relaunched on the finding"    coding_relaunched
+journey_assert "the scope refusal created no blocker obligation" scope_obligation_absent
+journey_wait_until "$ISSUE" 30 "task reached Ready after scope remediation" phase_is ready
 journey_wait_until "$ISSUE" 30 "PR merged by tend"                   journey_pr_merged
 journey_wait_until "$ISSUE" 8  "task reaped after merge"             journey_task_reaped "$ISSUE"
 
@@ -80,7 +99,7 @@ journey_assert "after the restore the guard passed in the same review" \
 journey_assert "the monitor failed the review on the recorded finding" \
   grep -q "review refused on fixable findings (review-scope-finding" "$JOURNEY_TMP/logs/status.log"
 journey_assert "coding was relaunched through code-failure on the finding" \
-  grep -q "coding failed (review-scope-stop, code-failure)" "$JOURNEY_TMP/logs/status.log"
+  grep -q "coding failed (review-scope-finding, code-failure)" "$JOURNEY_TMP/logs/status.log"
 journey_assert "no review settled without a result" \
   bash -c '! grep -q "settled without a result" "$1"' _ "$JOURNEY_TMP/logs/status.log"
 journey_assert "the agent CLI got exactly two review launches (one per coding head)" \
@@ -93,6 +112,8 @@ journey_assert "the refused file never landed on integration" \
   bash -c '! git --git-dir "$1" cat-file -e "refs/heads/$2:docs/workflow-definitions.md" 2>/dev/null' \
     _ "$FAKE_GH_ORIGIN" "$JOURNEY_INTEGRATION_BRANCH"
 journey_assert "no operator attention needed" test "$JOURNEY_SAW_ATTENTION" = "0"
+journey_assert "zero operator touches beyond the required plan approval" \
+  test "$(journey_approval_count)" = "1"
 journey_assert_landed "$ISSUE"
 
 journey_finish

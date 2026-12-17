@@ -2,11 +2,13 @@
 import { runTool, resolveRepoDir } from '../shared/lib/tool-runner.ts';
 import {
   REVIEW_SCOPE_GUARD_EXIT_NO_PR,
+  REVIEW_SCOPE_VIOLATION_CATEGORY,
   REVIEW_SCOPE_GUARD_EXIT_OK,
   REVIEW_SCOPE_GUARD_EXIT_POLICY,
   REVIEW_SCOPE_GUARD_EXIT_TOOL,
   REVIEW_SCOPE_GUARD_UNVERIFIED_MESSAGE,
   formatReviewScopeGuardResult,
+  isScopeGuardFinding,
   validateReviewScope,
   resolveTaskFeatureDir,
   type ReviewScopeGuardResult,
@@ -94,9 +96,9 @@ runTool({
             console.warn('Warning: scope-stop marker needs a HEAD sha to be condition-keyed; skipping marker write.');
           } else {
             const findings: ReviewGateFinding[] = result.findings
-              .filter(f => f.severity === 'blocker' && f.kind === 'violation' && f.category === 'review-scope')
+              .filter(f => f.severity === 'blocker' && f.kind === 'violation' && isScopeGuardFinding(f))
               .map(finding => ({
-                category: 'scope-violation',
+                category: REVIEW_SCOPE_VIOLATION_CATEGORY,
                 offendingPath: finding.path,
                 message: finding.message,
               }));

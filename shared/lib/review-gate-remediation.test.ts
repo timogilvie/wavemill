@@ -19,7 +19,9 @@ import {
   dispositionFromReviewArtifactSignals,
   reviewHasActionableBlockers,
   reviewResultFindings,
+  reviewResultScopeFindings,
 } from './review-gate-remediation.ts';
+import { REVIEW_SCOPE_VIOLATION_CATEGORY } from './review-scope-guard.ts';
 
 // protects: a caller invoking the categorical switch without typed findings
 // previously silently returned retryable (reaching the shell CLI with a wrong
@@ -326,4 +328,30 @@ test('HOK-3547: typed review-blocking finding → code-failure; config-error sti
     ],
   });
   assert.strictEqual(config.disposition, 'terminal');
+});
+
+// protects (HOK-3694): the monitor's scope-evidence decision uses the shared
+// predicate on the newest tool iteration at the reviewed head.
+test('reviewResultScopeFindings selects scope findings at the reviewed head', () => {
+  const scope = { category: REVIEW_SCOPE_VIOLATION_CATEGORY, offendingPath: 'docs/x.md', message: 'refused' };
+  const result = {
+    artifacts: {
+      type: 'review',
+      reviewHeadSha: 'b'.repeat(40),
+      findings: [{ category: 'review-blocking', message: 'typed fallback' }],
+      reviewIterations: [
+        { source: 'tool', headSha: 'a'.repeat(40), iteration: 3, findings: [scope] },
+        { source: 'tool', headSha: 'b'.repeat(40), iteration: 1, findings: [scope] },
+        { source: 'tool', headSha: 'b'.repeat(40), iteration: 2, findings: [{ category: 'logic', severity: 'blocker', description: 'not scope' }] },
+      ],
+    },
+  };
+  assert.deepStrictEqual(reviewResultScopeFindings(result), []);
+
+  result.artifacts.reviewIterations.push({ source: 'tool', headSha: 'b'.repeat(40), iteration: 4, findings: [scope] });
+  assert.deepStrictEqual(reviewResultScopeFindings(result), [scope]);
+
+  const typedOnly = { artifacts: { review: { findings: [scope, { category: 'review-blocking', message: 'other' }] } } };
+  assert.deepStrictEqual(reviewResultScopeFindings(typedOnly), [scope]);
+  assert.deepStrictEqual(reviewResultScopeFindings(null), []);
 });

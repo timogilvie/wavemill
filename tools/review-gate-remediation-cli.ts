@@ -4,10 +4,13 @@
  *
  * Usage: npx tsx tools/review-gate-remediation-cli.ts decide --state-dir /path/to/state [--review-model MODEL]
  *        npx tsx tools/review-gate-remediation-cli.ts record-obligations --state-dir /path/to/state
+ *        npx tsx tools/review-gate-remediation-cli.ts scope-findings --result-file /path/to/.review-result.json
  *
  * `decide` prints the disposition class on stdout: `terminal`, `code-failure`, or `retryable`.
  * `record-obligations` records the blockers the refused review leaves open
  * (HOK-3547, shared/lib/review-blocker-obligations.ts) and prints them as JSON.
+ * `scope-findings` prints the scope-guard findings the review result recorded
+ * at its reviewed head as a JSON array (HOK-3694, `reviewResultScopeFindings`).
  *
  * When `.review-result.json` carries typed `findings[]` (top level or in the
  * review artifacts, HOK-3545), disposition is the categorical switch in
@@ -30,6 +33,7 @@ import {
   dispositionFromReviewArtifactSignals,
   reviewHasActionableBlockers,
   reviewResultFindings,
+  reviewResultScopeFindings,
   unwrapArtifactField,
   type ReviewArtifactSignals,
   type ReviewGateEvidence,
@@ -45,6 +49,7 @@ interface CliOptions {
   headSha?: string;
   batch?: string;
   repoDir?: string;
+  resultFile?: string;
 }
 
 function parseArgs(): CliOptions {
@@ -68,6 +73,9 @@ function parseArgs(): CliOptions {
         break;
       case '--repo-dir':
         options.repoDir = args[++i];
+        break;
+      case '--result-file':
+        options.resultFile = args[++i];
         break;
       default:
         break;
@@ -163,12 +171,27 @@ function decideReady(stageResult: StageResult | null, headSha?: string) {
 async function main() {
   const command = process.argv[2];
 
-  if (command !== 'decide' && command !== 'record-obligations' && command !== 'decide-ready') {
+  if (command !== 'decide' && command !== 'record-obligations' && command !== 'decide-ready' && command !== 'scope-findings') {
     console.error(`Unknown command: ${command}`);
     process.exit(1);
   }
 
   const options = parseArgs();
+
+  if (command === 'scope-findings') {
+    if (!options.resultFile) {
+      console.error('--result-file is required');
+      process.exit(1);
+    }
+    let parsed: unknown = null;
+    try {
+      parsed = JSON.parse(readFileSync(options.resultFile, 'utf-8'));
+    } catch {
+      // A missing or unreadable result records no scope findings.
+    }
+    console.log(JSON.stringify(reviewResultScopeFindings(parsed)));
+    process.exit(0);
+  }
 
   if (command === 'decide-ready' && options.batch) {
     try {

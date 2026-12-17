@@ -91,29 +91,6 @@ review_gate_decide_disposition() {
   echo "$result"
 }
 
-# Shell mirror of reviewHasActionableBlockers (review-gate-remediation.ts,
-# HOK-3547), used only when the CLI is unavailable: a not_ready verdict with
-# no failure category and undismissed blockers, or prior blockers the verdict
-# did not account for, is a code failure the coder can fix.
-review_gate_has_fixable_blockers() {
-  local review_json
-  review_json="$(read_stage_result "$1" review)"
-  [[ -n "$review_json" ]] || return 1
-  review_gate_passes "$1" && return 1
-  jq -e '
-    (.artifacts // {}) as $a
-    | (if ($a.type // "") == "review" then $a else ($a + ($a.review // {})) end) as $r
-    | ((($a.priorBlockers // []) | length) > 0 and ((($a.blockerResolutions // []) | length) < (($a.priorBlockers // []) | length)))
-      or (
-        ($r.verdict // "") == "not_ready" and ($r.failureCategory // "") == "" and
-        (($r.blockerCount // $r.blockingIssues // $r.blockingCount // 0) as $raw
-          | ([($r.dismissedBlockers // [])[]? | select(type == "object" and ((.justification? // "") | test("\\S")))] | length) as $valid
-          | ($raw | type) == "number" and $raw > 0
-            and (($valid != (($r.dismissedBlockers // []) | length)) or ($valid < $raw)))
-      )
-  ' <<<"$review_json" >/dev/null 2>&1
-}
-
 # Record the blockers a refused review leaves open as obligations the next
 # review must account for (HOK-3547). Prints the open obligations as a JSON
 # array ([] when the CLI is unavailable; the refusal still proceeds).
@@ -7536,7 +7513,7 @@ task_spend_remaining_usd() {
 }
 
 # review_scope_stop_evidence <feature_dir> <review_result_file>
-# Typed scope-violation evidence for a review that refused the current head,
+# Typed scope-guard evidence for a review that refused the current head,
 # printed as {source, headSha, reason, findings, offendingPaths}; 1 when none.
 # Sources, in order: the reviewer's own review-result findings (HOK-3545 — the
 # reviewer restores refused paths, records the finding and finishes with a
@@ -7547,18 +7524,16 @@ review_scope_stop_evidence() {
   worktree_path="${feature_dir%/features/*}"
   local scope_stop_file="$feature_dir/.review-scope-stop.json"
 
-  findings="$(jq -c '
-    (.artifacts // {}) as $raw
-    | (if ($raw.type // "") == "review" then $raw else ($raw.review // {}) end) as $a
-    | ($a.reviewHeadSha // "") as $head
-    | (([$a.reviewIterations[]? | select(.source == "tool" and .headSha == $head)] | sort_by(.iteration) | last | .findings) // $a.findings // $raw.findings // []) as $findings
-    | [$findings[]? | select(type == "object" and .category == "scope-violation")]
-    | unique
-  ' "$result_file" 2>/dev/null || echo "[]")"
+  # The scope category decision is the shared predicate (HOK-3694); callers
+  # reach here only for a refused or failed review, never every pass.
+  findings="[]"
+  if [[ -s "$result_file" ]]; then
+    findings="$(wavemill_run_tsx_tool "$TOOLS_DIR/review-gate-remediation-cli.ts" scope-findings --result-file "$result_file" 2>/dev/null || echo "[]")"
+  fi
   if [[ -n "$findings" && "$findings" != "[]" ]]; then
     scope_head="$(git -C "$worktree_path" rev-parse HEAD 2>/dev/null || true)" # allow-settled-attempt: resolved task worktree for this feature directory
     jq -nc --argjson findings "$findings" --arg head "$scope_head" \
-      '{source:"review-result",headSha:$head,reason:"reviewer recorded scope-violation findings",findings:$findings,offendingPaths:([$findings[].offendingPath // empty] | unique)}'
+      '{source:"review-result",headSha:$head,reason:"reviewer recorded scope-guard findings",findings:$findings,offendingPaths:([$findings[].offendingPath // empty] | unique)}'
     return 0
   fi
 
@@ -13276,7 +13251,7 @@ handle_review_gate_refusal() {
       local review_stage=review
       if review_scope_stop_evidence "$state_dir" "$state_dir/.${review_stage}-result.json" >/dev/null; then
         failure_kind=review-scope-finding
-        failure_notes="Review recorded scope-violation findings ($review_summary); returning to coding"
+        failure_notes="Review recorded scope-guard findings ($review_summary); returning to coding"
       fi
       [[ -z "$pr_number" ]] || strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
       write_stage_result "$state_dir" review failed \

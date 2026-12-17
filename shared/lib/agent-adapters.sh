@@ -1532,6 +1532,8 @@ build_interactive_prompt() {
   local feature_dir="$wt_dir/features/$slug"
   local selected_task_path="$feature_dir/selected-task.json"
   local plan_path="$feature_dir/plan.md"
+  local scope_finding_category
+  scope_finding_category="$(npx tsx "$tools_dir/check-scope-finding-category.ts" --category)" || return 1
 
   cat <<_WVML_PROMPT_
 You are working on: $title ($issue)
@@ -1607,7 +1609,7 @@ This is a REQUIRED step — do not skip it or substitute your own review.
    - Make targeted fixes only — do not refactor unrelated code
    - Run the review scope guard immediately before committing:
      npx tsx $tools_dir/check-review-scope.ts --repo-dir .
-   - If the guard exits 1, do not commit a refused path. Restore each refused staged or working-tree path (\`git restore --staged --worktree -- <path>\`, or delete it when it is a new untracked file; the guard prints the exact commands) and re-run the guard; once it passes, commit the remaining in-scope fixes. Record every refused path as a finding in the review result, \`{"category":"scope-violation","offendingPath":"<path>","message":"<why the change needs it>"}\`, with verdict \`not_ready\`, and finish the review normally — the mill returns the task to coding with those paths. A refused path that is already in committed history cannot be restored in place: record the same finding and finish with verdict \`not_ready\`. No review commit may be created while the guard refuses it, and never end the review without writing its result.
+   - If the guard exits 1, do not commit a refused path. Restore each refused staged or working-tree path (\`git restore --staged --worktree -- <path>\`, or delete it when it is a new untracked file; the guard prints the exact commands) and re-run the guard; once it passes, commit the remaining in-scope fixes. Record every refused path as a finding in the review result, \`{"category":"$scope_finding_category","offendingPath":"<path>","message":"<why the change needs it>"}\`, with verdict \`not_ready\`, and finish the review normally — the mill returns the task to coding with those paths. A refused path that is already in committed history cannot be restored in place: record the same finding and finish with verdict \`not_ready\`. No review commit may be created while the guard refuses it, and never end the review without writing its result.
    - If the guard exits 2, scope could not be verified (tool/git failure — infrastructure, not a violation): capture the guard's stderr, note "review scope unverified (infrastructure)" in the commit message body and PR body, and proceed with the commit. Do not treat exit 2 as a scope violation.
    - If the guard exits 3, scope passed but no PR exists yet for this branch (the normal pre-PR state, not a violation): proceed exactly as for exit 0.
    - Commit fixes: git commit -m "fix: Address self-review findings (iteration N)"
@@ -2185,6 +2187,8 @@ build_review_prompt() {
   local reviewer_model="${10:-}" review_mode="${11:-static}" agent_cmd="${12:-claude}" operating_mode="${13:-normal}"
   local feature_dir="$wt_dir/features/$slug"
   local abort_feedback_instruction exit_guard_text review_completion_text
+  local scope_finding_category
+  scope_finding_category="$(npx tsx "$tools_dir/check-scope-finding-category.ts" --category)" || return 1
   abort_feedback_instruction="$(agent_abort_feedback_text "$agent_cmd" "$feature_dir/.workflow-aborted")"
   exit_guard_text="$(agent_exit_guard_text "$agent_cmd" "the PR is created and all review steps are done")"
   review_completion_text="$(agent_completion_text "$agent_cmd")"
