@@ -32,6 +32,11 @@ fakes_linear_add_issue "JRN-P" "Parent all children done" Todo
 fakes_linear_add_issue "JRN-T" "Task blocked by epic" Todo
 # Lower priority so they do not displace JRN-1 from position 1 in the picker.
 jq '.issues["JRN-P"].priority = 4 | .issues["JRN-T"].priority = 4' "$FAKE_LINEAR_STATE" > "$_tmp_lstate" && mv "$_tmp_lstate" "$FAKE_LINEAR_STATE"
+# Add a terminal child to JRN-P so the all-children-done case is real, not trivial.
+jq '.issues["JRN-P"].children = [{"identifier":"JRN-PC1","state":"Done","completedAt":"2026-01-01T00:00:00Z"}]' "$FAKE_LINEAR_STATE" > "$_tmp_lstate" && mv "$_tmp_lstate" "$FAKE_LINEAR_STATE"
+# Set up the blocking relation: JRN-E blocks JRN-T.  The epic must be dropped from
+# JRN-T's dependsOn so the task is offered without it counting as a real blocker.
+jq '.issues["JRN-T"].inverseRelations = [{"type":"blocks","issue":{"identifier":"JRN-E","title":"[Epic] Journey epic container","labels":[]}}]' "$FAKE_LINEAR_STATE" > "$_tmp_lstate" && mv "$_tmp_lstate" "$FAKE_LINEAR_STATE"
 journey_write_monitor_env
 workflow_decisions="$JOURNEY_TMP/workflow-decisions.jsonl"
 # Fixture provenance: hand-authored HOK-3480 workflow-decision sidecar for

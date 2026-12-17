@@ -507,6 +507,12 @@ export function emitBacklogRecord(issue: LinearIssue): { record: BacklogRecord; 
     if (rel.type !== 'blocks' || !rel.relatedIssue?.identifier) continue;
     if (rel.relatedIssue.completedAt != null || rel.relatedIssue.canceledAt != null) continue;
     const target = rel.relatedIssue;
+    // When title/labels are absent (old cached data), container status cannot be
+    // determined — keep the relation conservatively.
+    if (target.title == null && target.labels == null) {
+      blocks.push(target.identifier);
+      continue;
+    }
     const targetAsCandidate = {
       title: target.title ?? '',
       labels: target.labels?.nodes ?? [],
@@ -520,6 +526,12 @@ export function emitBacklogRecord(issue: LinearIssue): { record: BacklogRecord; 
     if (rel.type !== 'blocks' || !rel.issue?.identifier) continue;
     if (rel.issue.completedAt != null || rel.issue.canceledAt != null) continue;
     const blocker = rel.issue;
+    // When title/labels are absent (old cached data), container status cannot be
+    // determined — keep the relation conservatively.
+    if (blocker.title == null && blocker.labels == null) {
+      dependsOn.push(blocker.identifier);
+      continue;
+    }
     const blockerAsCandidate = {
       title: blocker.title ?? '',
       labels: blocker.labels?.nodes ?? [],

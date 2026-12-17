@@ -686,6 +686,24 @@ describe('emitBacklogRecord', () => {
     assert.equal(containerWarnings.length, 1);
     assert.match(containerWarnings[0]!.message, /container/i);
   });
+
+  it('conservatively keeps a blocks relation when target title/labels are absent (old cached data)', () => {
+    // Protects: old cached data may lack title/labels on relation targets; without
+    // enough data to identify a container, the relation must be kept.
+    const issue: LinearIssue = { ...baseIssue, relations: { nodes: [{ type: 'blocks', relatedIssue: { id: 'uuid-2', identifier: 'HOK-2' } }] } };
+    const { record, containerWarnings } = emitBacklogRecord(issue);
+    assert.deepEqual(record.blocks, ['HOK-2']);
+    assert.equal(containerWarnings.length, 0);
+  });
+
+  it('conservatively keeps a dependsOn relation when blocker title/labels are absent (old cached data)', () => {
+    // Protects: old cached data may lack title/labels on relation targets; without
+    // enough data to identify a container, the relation must be kept (no warning).
+    const issue: LinearIssue = { ...baseIssue, inverseRelations: { nodes: [{ type: 'blocks', issue: { id: 'uuid-2', identifier: 'HOK-2' } }] } };
+    const { record, containerWarnings } = emitBacklogRecord(issue);
+    assert.deepEqual(record.dependsOn, ['HOK-2']);
+    assert.equal(containerWarnings.length, 0);
+  });
 });
 
 describe('emitBacklogRecords', () => {
