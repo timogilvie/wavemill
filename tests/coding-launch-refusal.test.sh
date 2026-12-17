@@ -77,7 +77,7 @@ extract_function() {
 
 FUNC_FILE="$TEST_TMP/coding_launch_refusal.sh"
 cat "$REPO_DIR/shared/lib/bounded-retry.sh" > "$FUNC_FILE"
-for fn in phase_launch_head phase_launch_base coding_launch_refusal_limit coding_launch_refusal_is_transient \
+for fn in phase_launch_head phase_launch_base coding_launch_refusal_limit \
   log_coding_launch_refusal coding_launch_refusal_hold coding_launch_refusal_clear \
   coding_launch_refusal_terminalize handle_coding_launch_refusal; do
   extract_function "$MONITOR_SCRIPT_FILE" "$fn" >> "$FUNC_FILE"
@@ -163,6 +163,22 @@ npx() {
 wavemill_run_tool() {
   local tool="$1"; shift
   npx tsx "$tool" "$@"
+}
+# HOK-3654: handle_coding_launch_refusal now classifies via failure_policy_decide.
+# Mirror the TRANSIENT_LAUNCH_REFUSAL_CERTIFICATIONS / DETERMINISTIC_REFUSAL_REASONS
+# tables from shared/lib/failure-policy.ts and shared/lib/stage-launchability.ts
+# so the extracted handler can route without the TS bridge.
+failure_policy_decide() {
+  local reason="${9:-}" certification="${10:-}" bucket="coding-launch-resolver"
+  case " missing-tsx missing-jq mktemp-failed resolver-failed malformed-json " in
+    *" $certification "*) bucket="coding-launch-resolver" ;;
+    *)
+      case " uncertified no-native-capability native-unsupported lifecycle-blocked retirement-window role-ineligible tool-support-insufficient context-window-insufficient codex-chatgpt-ineligible unknown-model provider-disabled native-disabled " in
+        *" $reason "*) bucket="coding-launch-refused" ;;
+      esac
+      ;;
+  esac
+  printf '{"class":"retryable","retryBucket":"%s"}\n' "$bucket"
 }
 reroute_calls() { grep -c . "$REROUTE_LOG" || true; }
 reroute_args() { tail -n 1 "$REROUTE_LOG"; }
@@ -348,26 +364,8 @@ check_eq "transient: then holds quietly" "$(simulate_tick "HOK-3138" "$FEATURE_D
 unset WAVEMILL_CODING_LAUNCH_REFUSAL_MAX_ATTEMPTS
 STUB_RESOLVE_DIAG="$UNCERTIFIED_DIAG"
 
-echo "=== refusal classification ==="
-for reason in uncertified no-native-capability lifecycle-blocked role-ineligible unknown-model; do
-  if coding_launch_refusal_is_transient "$reason" "missing_live_canary"; then
-    fail "$reason is deterministic"
-  else
-    pass "$reason is deterministic"
-  fi
-done
-for cert in missing-tsx missing-jq mktemp-failed resolver-failed malformed-json; do
-  if coding_launch_refusal_is_transient "unknown-model" "$cert"; then
-    pass "$cert is transient"
-  else
-    fail "$cert is transient"
-  fi
-done
-if coding_launch_refusal_is_transient "invalid-model-id" "invalid-model-id"; then
-  pass "invalid-model-id is retried, not rerouted"
-else
-  fail "invalid-model-id is retried, not rerouted"
-fi
+# HOK-3654: refusal classification now lives in failure_policy_decide; the
+# dedicated coverage is in tests/launch-refusal-policy.test.sh.
 
 echo "=== agent_resolve_from_model typed refusal fields ==="
 _agent_resolve_capture_refusal '{"ok":false,"reason":"uncertified","certificationStatus":"stale_live_canary","certifyCommand":"cmd --live-coding-canary","diagnostic":"x"}' "$UNCERTIFIED_DIAG"

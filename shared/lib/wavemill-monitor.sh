@@ -8709,20 +8709,6 @@ coding_launch_refusal_limit() {
   printf '%s\n' "$limit"
 }
 
-# Exit 0 when the refusal comes from the resolver plumbing rather than the
-# model, i.e. retrying the identical launch can succeed. Mirrors
-# isDeterministicLaunchRefusal() in shared/lib/stage-launchability.ts; the
-# shell-side resolver failures carry generic reasons, so classify them by
-# their certification tag first.
-coding_launch_refusal_is_transient() {
-  local reason="${1:-}" certification="${2:-}"
-  local transient_certifications=" missing-tsx missing-jq mktemp-failed resolver-failed malformed-json "
-  local deterministic_reasons=" uncertified no-native-capability native-unsupported lifecycle-blocked role-ineligible tool-support-insufficient context-window-insufficient codex-chatgpt-ineligible unknown-model provider-disabled native-disabled "
-  [[ -n "$certification" && "$transient_certifications" == *" $certification "* ]] && return 0
-  [[ -n "$reason" && "$deterministic_reasons" == *" $reason "* ]] && return 1
-  return 0
-}
-
 # Structured, greppable refusal line for the observer (parseLaunchRefusalLine
 # in tools/observer.ts). Logged at warn so the observer's warn/error scan sees
 # it — the HOK-3138 refusal was written as `[info] warn ⚠ …` and never surfaced.
@@ -8817,7 +8803,13 @@ handle_coding_launch_refusal() {
   write_stage_result "$feature_dir" "coding" "failed" "" "$launch_model" "$diagnostic"
   set_task_phase "$issue" "planning"
 
-  if coding_launch_refusal_is_transient "$reason" "$certification"; then
+  local challenge_arm_flag="false"
+  [[ "$(get_task_meta "$issue" "challenge" 2>/dev/null || true)" == "true" ]] && challenge_arm_flag="true"
+  local policy_decision policy_bucket
+  policy_decision="$(failure_policy_decide "coding" "" "$diagnostic" "" "$challenge_arm_flag" "" "" "" "$reason" "$certification")"
+  policy_bucket="$(jq -r '.retryBucket // empty' <<<"$policy_decision")"
+
+  if [[ "$policy_bucket" == "coding-launch-resolver" ]]; then
     attempts="$(bounded_retry_increment "$feature_dir" coding-launch-resolver "$head" "$base")"
     if (( attempts > limit )); then
       coding_launch_refusal_terminalize "$issue" "$feature_dir" "$win" coding-launch-resolver \
@@ -8831,7 +8823,7 @@ handle_coding_launch_refusal() {
     return 0
   fi
 
-  # Deterministic refusal: the identical relaunch can never succeed.
+  # Deterministic refusal (coding-launch-refused) or unknown bucket: the identical relaunch can never succeed.
   if [[ -n "${FORCE_MODEL:-}" || -n "${WAVEMILL_CODER_MODEL:-}" ]]; then
     coding_launch_refusal_terminalize "$issue" "$feature_dir" "$win" coding-launch-refused \
       "$launch_model" "$provider" "$reason" "$certification" "$certify" "coder pinned by operator"
@@ -13670,8 +13662,7 @@ ready_sync_worktree_to_github_head() {
 # Returns: the launch rc
 launch_remediation_agent() {
   local win="$1" agent="$2" model="$3" prompt_file="$4" slug="$5" issue="$6" state_dir="$7" pr="$8" what="$9"
-  local launch_stderr rc=0 kind="" challenge_arm="false"
-  local code_re='(^|[[:space:]])code=([^[:space:]]+)' reason_re='(^|[[:space:]])reason=([a-z0-9_-]+)($|[[:space:]][a-z]+=)'
+  local launch_stderr rc=0 challenge_arm="false"
   REMEDIATION_LAUNCH_REFUSAL="" REMEDIATION_LAUNCH_REFUSAL_DECISION=""
   launch_stderr="$(mktemp -t "wavemill-remediation-launch-XXXXXX" 2>/dev/null || echo /dev/null)"
   # HOK-3328: the session-ownership row names the work this launch does.
@@ -13689,18 +13680,48 @@ launch_remediation_agent() {
   (( rc == 3 )) || return "$rc"
 
   [[ -n "$REMEDIATION_LAUNCH_REFUSAL" ]] || REMEDIATION_LAUNCH_REFUSAL="$agent/$model launch refused without a recorded reason"
-  if [[ "$REMEDIATION_LAUNCH_REFUSAL" =~ $code_re || "$REMEDIATION_LAUNCH_REFUSAL" =~ $reason_re ]]; then
-    kind="${BASH_REMATCH[2]}"
-  fi
+  # HOK-3654: use the shared parser (the single extraction site) instead of a
+  # private reason= regex. AGENT_REFUSAL_LAST_{REASON,CERTIFICATION} carry the
+  # typed pair to failure_policy_decide.
+  agent_parse_refusal_line "$REMEDIATION_LAUNCH_REFUSAL"
   [[ "$(get_task_meta "$issue" "challenge" 2>/dev/null || true)" == "true" ]] && challenge_arm="true"
-  REMEDIATION_LAUNCH_REFUSAL_DECISION="$(failure_policy_decide "ready" "$kind" "$REMEDIATION_LAUNCH_REFUSAL" "" "$challenge_arm" \
+  REMEDIATION_LAUNCH_REFUSAL_DECISION="$(failure_policy_decide "ready" "" "$REMEDIATION_LAUNCH_REFUSAL" "" "$challenge_arm" \
+    "" "" "" "${AGENT_REFUSAL_LAST_REASON:-}" "${AGENT_REFUSAL_LAST_CERTIFICATION:-}" \
     | jq -c --arg reason "$REMEDIATION_LAUNCH_REFUSAL" '. + {refusal: $reason, attempt: false}')"
+  local refusal_bucket policy_action
+  refusal_bucket="$(jq -r '.retryBucket // empty' <<<"$REMEDIATION_LAUNCH_REFUSAL_DECISION")"
+  policy_action="$(jq -r '.class // empty' <<<"$REMEDIATION_LAUNCH_REFUSAL_DECISION")"
+  # Map policy class to log action label (retryable = retry, anything else = needs-user).
+  [[ "$policy_action" == "retryable" ]] && policy_action="retry" || policy_action="needs-user"
   # HOK-3360: the caller writes the failed stage result carrying this refusal
   # decision (launchRefusal); the failure policy classifies it on the next
   # tick. The refusal is not an operator page on its own — never raise
   # attention here.
-  log_coding_launch_refusal "$issue" "$model" "$agent" "${kind:-unclassified}" "" "needs-user" "" ""
+  log_coding_launch_refusal "$issue" "$model" "$agent" "${AGENT_REFUSAL_LAST_REASON:-unclassified}" \
+    "${AGENT_REFUSAL_LAST_CERTIFICATION:-}" "$policy_action" "" ""
   log_error "  $issue: $what launch refused for PR #$pr (not an attempt): $REMEDIATION_LAUNCH_REFUSAL"
+
+  # HOK-3654: on a transient refusal (coding-launch-resolver), increment the
+  # resolver bucket and return rc=4 (transient hold: caller does not write a
+  # failed stage result — the slot is held for the next tick).
+  if [[ "$refusal_bucket" == "coding-launch-resolver" ]]; then
+    local head base resolver_limit resolver_attempts
+    head="$(phase_launch_head "$state_dir" 2>/dev/null || true)"
+    base="$(phase_launch_base "$state_dir" 2>/dev/null || true)"
+    resolver_limit="$(coding_launch_refusal_limit)"
+    resolver_attempts="$(bounded_retry_increment "$state_dir" coding-launch-resolver "$head" "$base")"
+    if (( resolver_attempts > resolver_limit )); then
+      log_error "  $issue: $what resolver failed on all ${resolver_attempts} attempt(s); escalating"
+      coding_launch_refusal_terminalize "$issue" "$state_dir" "$win" coding-launch-resolver \
+        "$model" "${AGENT_REFUSAL_LAST_PROVIDER:-$agent}" \
+        "${AGENT_REFUSAL_LAST_REASON:-}" "${AGENT_REFUSAL_LAST_CERTIFICATION:-}" \
+        "${AGENT_REFUSAL_LAST_CERTIFY:-}" "resolver failed on all ${resolver_attempts} attempt(s)"
+      return 3
+    fi
+    log "warn" "⚠ $issue → $what resolver failure (attempt ${resolver_attempts}/${resolver_limit}), retrying after backoff"
+    return 4
+  fi
+
   return 3
 }
 
@@ -13799,9 +13820,10 @@ _launch_ready_remediation_attempt() {
   launch_rc=$?
   # Bounded-retry bucket (HOK-2924): every launch attempt counts, keyed to the
   # head it launched from; the JSON remediationAttempts mirror below stays for
-  # dashboards and downstream tools. A refused route (rc 3) never ran the arm's
-  # model, so it is not an attempt (HOK-3272).
-  (( launch_rc == 3 )) || bounded_retry_increment "$state_dir" "ready-remediation" "$retry_identity" >/dev/null
+  # dashboards and downstream tools. A refused route (rc 3) or a transient
+  # resolver hold (rc 4, HOK-3654) never ran the arm's model, so it is not an
+  # attempt (HOK-3272).
+  (( launch_rc == 3 )) || (( launch_rc == 4 )) || bounded_retry_increment "$state_dir" "ready-remediation" "$retry_identity" >/dev/null
 
   if [[ "$launch_rc" -eq 0 ]]; then
     local remediation_attempt_ref
@@ -13847,6 +13869,14 @@ _launch_ready_remediation_attempt() {
     reconciliation_lease_release "$state_dir"
     set_task_task_owned "$issue" "active" || true
     return 2
+  fi
+
+  # HOK-3654: rc=4 is a transient resolver hold — the slot is kept, no failed
+  # stage result is written, and the next tick retries.
+  if [[ "$launch_rc" -eq 4 ]]; then
+    reconciliation_lease_release "$state_dir"
+    set_task_task_owned "$issue" "active" || true
+    return 1
   fi
 
   reconciliation_lease_release "$state_dir"
@@ -14364,6 +14394,12 @@ launch_ready_phase() {
     if (( launch_rc == 3 )); then
       # The refused route never ran the arm's model: no marker was written
       # and the budget was not charged, so the next pass may still launch.
+      return 1
+    fi
+    # HOK-3654: rc=4 is a transient resolver hold — slot held, no budget
+    # charged, next tick retries. Same hold behaviour as rc=3 but no stage
+    # result written so the task does not advance to needs-user.
+    if (( launch_rc == 4 )); then
       return 1
     fi
     # HOK-3360: a failed resolver launch is retryable by default; record the
