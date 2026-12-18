@@ -1305,6 +1305,51 @@ export function extractReviewOutcome(result: StageResult | null | undefined, hea
   return null;
 }
 
+// ────────────────────────────────────────────────────────────────
+// Review-Finished Decider (HOK-3690)
+// ────────────────────────────────────────────────────────────────
+
+/** Discriminated union returned by {@link decideReviewFinished}. */
+export type ReviewFinishedKind = 'in-flight' | 'completed' | 'no-usable-verdict';
+
+export interface ReviewFinishedDecision {
+  kind: ReviewFinishedKind;
+  /** Present when kind === 'completed'. The verdict from the bound tool iteration at head. */
+  outcome?: ReviewOutcome;
+  /** Present when kind !== 'completed'. Human-readable explanation. */
+  reason?: string;
+}
+
+/**
+ * One answer to "has this review stage finished, and with what verdict?" (HOK-3690).
+ *
+ * The agent-written status is NOT consulted. Settlement comes from the
+ * stage-agent disposition; the verdict comes from the tool iteration at head.
+ * The mill, not the agent, writes `completed` when this returns `completed`.
+ *
+ * Rules:
+ * - `in-flight`         — agent still live, or settled but verdict unreadable (no head, etc.)
+ * - `completed`         — settled AND a bound tool iteration exists at headSha
+ * - `no-usable-verdict` — settled, no bound iteration at this head
+ */
+export function decideReviewFinished(
+  stageResult: Pick<StageResult, 'status' | 'artifacts' | 'attemptRef'> | null,
+  headSha: string | null,
+  disposition: { settled: boolean } | null,
+): ReviewFinishedDecision {
+  if (!headSha) return { kind: 'in-flight', reason: 'no-head' };
+  if (!disposition?.settled) return { kind: 'in-flight', reason: 'agent-not-settled' };
+
+  // Settled: check for a bound tool iteration at this head.
+  // extractReviewOutcome handles the required binding: it passes attemptRef to
+  // latestToolIterationAtHead so the iteration must belong to the current attempt.
+  const outcome = extractReviewOutcome(stageResult as StageResult | null, headSha);
+  if (outcome && typeof outcome.verdict === 'string') {
+    return { kind: 'completed', outcome };
+  }
+  return { kind: 'no-usable-verdict', reason: 'no-bound-iteration-at-head' };
+}
+
 /**
  * Prior-blocker obligations and resolutions off review artifacts. A malformed
  * (non-array) obligation list is kept as a single placeholder so the gate

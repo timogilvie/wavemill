@@ -9,5 +9,6 @@ fake_append_tool_review_iteration ready '[]'
 artifacts="$(jq -cn --arg head "$(git rev-parse HEAD)" --arg title "$WAVEMILL_ISSUE: journey change opened by the mill" \
   --arg body "$(printf '## Summary\n- journey\n\n## Self-review\nready\n')" \
   '{type:"review",prTitle:$title,prBody:$body,exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:0,reviewHeadSha:$head}')"
-run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed \
+run_tool stage-result-cli.ts update "$FEATURE_DIR" review \
   --notes "Review recorded; PR description ready for the mill" --artifacts "$artifacts"
+# HOK-3690: mill writes completed from the tool verdict at head

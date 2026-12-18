@@ -16,7 +16,7 @@ if [[ "$WAVEMILL_ISSUE" == "JRN-2" ]]; then
   fake_append_tool_review_iteration not_ready "$findings"
   artifacts="$(jq -cn --arg head "$(git rev-parse HEAD)" --argjson findings "$findings" \
     '{type:"review",exitCode:1,verdict:"not_ready",iterations:4,blockerCount:1,warningCount:0,reviewHeadSha:$head,findings:$findings}')"
-  run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed --notes "Verification-only pass retained unresolved blocker" --artifacts "$artifacts"
+  run_tool stage-result-cli.ts update "$FEATURE_DIR" review --notes "Verification-only pass retained unresolved blocker" --artifacts "$artifacts"
   exit 0
 fi
 
@@ -37,4 +37,4 @@ artifacts="$(jq -cn --arg head "$(git rev-parse HEAD)" --arg title "$WAVEMILL_IS
   --arg body "## Self-review\nThird ordinary pass found one blocker; committed fix and automatic verification passed." \
   '{type:"review",prTitle:$title,prBody:$body,exitCode:0,verdict:"ready",iterations:4,blockerCount:0,warningCount:0,reviewHeadSha:$head}')"
 printf '%s\n' "$artifacts" > "$FEATURE_DIR/.journey-verified-review.json"
-run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed --notes "Verification-only pass passed after final finding fix" --artifacts "$artifacts"
+run_tool stage-result-cli.ts update "$FEATURE_DIR" review --notes "Verification-only pass passed after final finding fix" --artifacts "$artifacts"

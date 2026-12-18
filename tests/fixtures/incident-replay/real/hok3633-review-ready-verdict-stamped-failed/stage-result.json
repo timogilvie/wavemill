@@ -1,0 +1,62 @@
+{
+  "attemptRef": {
+    "task_id": "HOK-FIXTURE-1",
+    "run_id": "01a27ad1-9bd8-76d8-8a7d-79540c3d31d8",
+    "stage_attempt_id": "01a27b22-6770-7fb4-87a7-af57e3ca8a3f"
+  },
+  "stage": "review",
+  "status": "running",
+  "startedAt": "2026-12-15T19:16:01.236Z",
+  "finishedAt": null,
+  "agent": "claude",
+  "model": "claude-haiku-4-5-20251001",
+  "intendedModel": "claude-haiku-4-5-20251001",
+  "executedModel": null,
+  "notes": null,
+  "artifacts": {
+    "type": "review",
+    "reviewExecutedIdentity": {
+      "orchestrator": {
+        "role": "review_orchestrator",
+        "requestedModel": "claude-haiku-4-5-20251001",
+        "resolvedModel": "claude-haiku-4-5-20251001",
+        "agent": "claude",
+        "source": "derived",
+        "pinned": false
+      },
+      "substantiveAnalysis": {
+        "role": "substantive_analysis",
+        "requestedModel": "claude-haiku-4-5-20251001",
+        "resolvedModel": "claude-haiku-4-5-20251001",
+        "agent": "claude-cli",
+        "source": "artifact",
+        "pinned": true
+      },
+      "remediation": null
+    },
+    "reviewIterations": [
+      {
+        "iteration": 1,
+        "source": "tool",
+        "verdict": "ready",
+        "headSha": "56fb05d4b305a73e24835cb3b3bd26354b3c19d9",
+        "recordedAt": "2026-12-15T19:21:59.342Z",
+        "iterationId": "8ce6a9bc-bc8f-4389-b98c-5440cc13d271",
+        "attemptRef": {
+          "task_id": "HOK-FIXTURE-1",
+          "run_id": "01a27ad1-9bd8-76d8-8a7d-79540c3d31d8",
+          "stage_attempt_id": "01a27b22-6770-7fb4-87a7-af57e3ca8a3f"
+        },
+        "findings": [
+          {
+            "location": "shared/lib/stage-exit-settle.test.ts:318",
+            "category": "logic",
+            "severity": "warning",
+            "description": "Test for bucket naming checks the function output directly rather than testing behaviour.",
+            "disposition": "open"
+          }
+        ]
+      }
+    ]
+  }
+}

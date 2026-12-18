@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Fake reviewer for the review-tool-infra-error journey.
+# shellcheck shell=bash
+# Run 1: writes a top-level error artifact WITHOUT reviewIterations, exercising
+# the currentHeadErrorFallback path in extractReviewOutcome. The mill's
+# decideReviewFinished sees an error verdict at head and returns completed.
+# review_gate_passes then returns retryable → relaunch_review_after_infra_recovery.
+#
+# Run 2: writes a ready verdict; the mill opens the PR and the task merges.
+set -euo pipefail
+feature_dir="${WAVEMILL_FEATURE_DIR:-$FEATURE_DIR}"
+runs_file="$feature_dir/.journey-review-runs"
+runs=$(( $(cat "$runs_file" 2>/dev/null || echo 0) + 1 ))
+printf '%s\n' "$runs" > "$runs_file"
+
+head_sha="$(git rev-parse HEAD)"
+
+if (( runs == 1 )); then
+  # Phase 2c shape: top-level error at the current head, no reviewIterations.
+  # extractReviewOutcome's currentHeadErrorFallback path handles this.
+  artifacts="$(jq -cn --arg head "$head_sha" \
+    '{type:"review",exitCode:2,verdict:"error",iterations:0,blockerCount:0,warningCount:0,
+      failureCategory:"review-tool-timeout",
+      reviewToolError:"simulated ETIMEDOUT: review tool spawn failed",
+      reviewHeadSha:$head}')"
+  run_tool stage-result-cli.ts update "$feature_dir" review \
+    --notes "simulated review tool infra error (ETIMEDOUT); no reviewIterations" \
+    --artifacts "$artifacts"
+  # HOK-3690: decideReviewFinished sees error verdict via currentHeadErrorFallback
+  # → completed; review_gate_passes → retryable → relaunch_review_after_infra_recovery
+  exit 0
+fi
+
+# Run 2: recovery reviewer — write a ready verdict so the task can merge.
+attempt_ref="$(jq -sc '[.[] | select(.type == "launch" and .stage == "review")][-1].attemptRef // {}' \
+  "$feature_dir/.session-ownership.jsonl")"
+fake_append_tool_review_iteration ready '[]'
+artifacts="$(jq -cn --arg head "$head_sha" \
+  --arg title "$WAVEMILL_ISSUE: infra error recovery review" \
+  --arg body "$(printf '## Summary\n- journey\n\n## Self-review\nready\n\n<!-- wavemill-meta\ntask: %s\n-->\n' "$WAVEMILL_ISSUE")" \
+  '{type:"review",prTitle:$title,prBody:$body,exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:0,reviewHeadSha:$head}')"
+run_tool stage-result-cli.ts update "$feature_dir" review \
+  --attempt-ref "$attempt_ref" \
+  --notes "recovery review completed; mill writes completed via tool verdict at head" \
+  --artifacts "$artifacts"
+# HOK-3690: mill writes completed from the tool verdict at head; no --status completed

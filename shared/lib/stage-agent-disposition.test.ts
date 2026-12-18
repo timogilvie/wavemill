@@ -66,7 +66,6 @@ function baseInput(overrides: Partial<StageAgentDispositionInput> = {}): StageAg
     stage: 'review',
     stageStatus: 'running',
     hasCompletionArtifact: false,
-    hasResultVerdict: false,
     launch: {
       sessionRef: 'sess-1',
       harness: 'codex',
@@ -460,10 +459,8 @@ test('HOK-3277: stageStatus=completed is inactive and hasResultVerdict exposed',
     stage: 'review',
     stageStatus: 'completed',
     hasCompletionArtifact: true,
-    hasResultVerdict: true,
   }));
   assert.equal(d.kind, 'inactive');
-  assert.equal(d.hasResultVerdict, true);
   assert.equal(d.hasCompletionArtifact, true);
 });
 
@@ -472,7 +469,6 @@ test('HOK-3277: stopped-without-result exposes hasResultVerdict=false', () => {
   const d = decideStageAgentDisposition(baseInput({
     stage: 'review',
     hasCompletionArtifact: false,
-    hasResultVerdict: false,
     progress: {
       agentRecord: null,
       agentState: null,
@@ -485,7 +481,6 @@ test('HOK-3277: stopped-without-result exposes hasResultVerdict=false', () => {
     },
   }));
   assert.equal(d.kind, 'settled');
-  assert.equal(d.hasResultVerdict, false);
   assert.equal(d.hasCompletionArtifact, false);
 });
 
