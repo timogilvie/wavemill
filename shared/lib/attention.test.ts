@@ -575,4 +575,18 @@ describe('writeAttentionProjection', () => {
     assert.equal(written.staleAfterMs, PASS + 70_000);
     assert.deepEqual(written.items, []);
   });
+
+  it('keeps display numbers for surviving items and assigns new numbers', () => {
+    const out = join(root, '.wavemill', 'attention.json');
+    const first = { schemaVersion: 1 as const, passStampMs: PASS, staleAfterMs: PASS + 1, computedAt: '', items: [
+      { id: 'a', kind: 'incident' as const, since: NOW, summary: '', evidence: [], commands: [] },
+      { id: 'b', kind: 'incident' as const, since: NOW, summary: '', evidence: [], commands: [] },
+    ] };
+    writeAttentionProjection(out, first);
+    const before = JSON.parse(readFileSync(out, 'utf-8'));
+    writeAttentionProjection(out, { ...first, items: [first.items[1], { ...first.items[0], id: 'c' }] });
+    const after = JSON.parse(readFileSync(out, 'utf-8'));
+    assert.equal(after.items.find((item: AttentionItem) => item.id === 'b').displayNumber, before.items[1].displayNumber);
+    assert.ok(after.items.find((item: AttentionItem) => item.id === 'c').displayNumber > Math.max(...before.items.map((item: AttentionItem) => item.displayNumber!)));
+  });
 });

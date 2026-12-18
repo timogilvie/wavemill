@@ -1073,8 +1073,6 @@ declare -gA ATTENTION_SUMMARY=()
 declare -gA ATTENTION_FIRST_SUMMARY=()
 declare -ga ATTENTION_TASK_ORDER=()
 declare -ga ATTENTION_FREE_ITEMS=()
-declare -gA ATTENTION_ITEM_NUMBERS=()
-declare -gi ATTENTION_NEXT_ITEM_NUMBER=1
 ATTENTION_STATUS="pending"
 ATTENTION_PASS_STAMP_MS=0
 
@@ -1093,15 +1091,6 @@ ui_compact_enabled() {
     [[ -n "$value" ]] && [[ "$value" == true ]] && return 0
   done
   return 1
-}
-
-attention_item_number() {
-  local id="$1"
-  if [[ -z "${ATTENTION_ITEM_NUMBERS[$id]+x}" ]]; then
-    ATTENTION_ITEM_NUMBERS[$id]="$ATTENTION_NEXT_ITEM_NUMBER"
-    ATTENTION_NEXT_ITEM_NUMBER=$((ATTENTION_NEXT_ITEM_NUMBER + 1))
-  fi
-  ATTENTION_ITEM_NUMBER="${ATTENTION_ITEM_NUMBERS[$id]}"
 }
 
 attention_item_age() {
@@ -1127,19 +1116,19 @@ attention_plain_kind_label() {
 }
 
 render_needs_you_section() {
-  local path rows row id kind bucket decision issue since label n count=0 title
+  local path rows id kind bucket decision issue since label n count=0 title
   path="$(attention_projection_path)" || return 0
   if [[ ! -s "$path" ]]; then
     printf '\n%sNEEDS YOU%s (attention projection pending — waiting for the monitor)\n' "$B" "$N" >> "$FRAME"
     return
   fi
-  rows="$(jq -r '["incident","policy-terminal","exhausted","operator-decision","answer-agent","approve-plan","resolve-blocked-completion"] as $order | [.items[]? as $item | select($order | index($item.kind)) | {id: ($item.id // ""), kind: $item.kind, bucket: ($item.bucket // "—"), decision: ($item.decisionClass // "—"), issue: ($item.taskId // $item.incidentId // "—"), since: ($item.since // 0), rank: ($order | index($item.kind))}] | sort_by([.rank, -( .since | tonumber), .id])[] | [.id,.kind,.bucket,.decision,.issue,.since] | @tsv' "$path" 2>/dev/null || true)"
+  rows="$(jq -r '[.items[]? | {id:(.id//""),kind:(.kind//"unknown"),bucket:(.bucket//"—"),decision:(.decisionClass//"—"),issue:(.taskId//.incidentId//.id//"—"),since:(.since//0),number:(.displayNumber//0),rank: (if .kind=="incident" or .kind=="fleet-incident" then 0 elif .kind=="policy-terminal" then 1 elif .kind=="exhausted" then 2 elif .kind=="operator-decision" then 3 elif .kind=="answer-agent" then 4 elif .kind=="approve-plan" then 5 elif .kind=="resolve-blocked-completion" then 6 else 7 end)}] | sort_by([.rank,.since,.id])[] | [.number,.id,.kind,.bucket,.decision,.issue,.since] | @tsv' "$path" 2>/dev/null || true)"
   title='NEEDS YOU'
-  printf '\n%s%s%s (%s)\n' "$B" "$title" "$N" "$(printf '%s\n' "$rows" | awk 'NF{n++} END{print n+0}')" >> "$FRAME"
+  printf '\n%b%s%b (%s)\n' "$B" "$title" "$N" "$(jq -r '.items | length' "$path" 2>/dev/null || echo 0)" >> "$FRAME"
   if [[ -z "$rows" ]]; then printf '  Nothing needs you.\n' >> "$FRAME"; return; fi
-  while IFS=$'\t' read -r id kind bucket decision issue since; do
+  while IFS=$'\t' read -r n id kind bucket decision issue since; do
     [[ -n "$id" ]] || continue
-    attention_item_number "$id"; n="$ATTENTION_ITEM_NUMBER"; label="$(attention_plain_kind_label "$kind" "$bucket" "$decision")"
+    label="$(attention_plain_kind_label "$kind" "$bucket" "$decision")"
     printf '  %s. %s — %s · %s\n' "$n" "$issue" "$label" "$(attention_item_age "$since")" >> "$FRAME"
   done <<< "$rows"
 }

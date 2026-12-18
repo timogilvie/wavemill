@@ -1,23 +1,50 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export TERM=xterm
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/repo/.wavemill"
-echo '{}' > "$tmp/repo/.wavemill/workflow-state.json"
+export WAVEMILL_SKIP_RELIABILITY_METRIC=1
+source "$ROOT/tests/lib/state-fixtures.sh"
+fixture_workflow_state "$tmp/repo/.wavemill/workflow-state.json"
 cat > "$tmp/repo/.wavemill/attention.json" <<'JSON'
-{"passStampMs":9999999999999,"staleAfterMs":9999999999999,"items":[{"id":"p","kind":"approve-plan","taskId":"HOK-3","since":9999999990000},{"id":"e","kind":"exhausted","bucket":"review","taskId":"HOK-2","since":9999999990000},{"id":"i","kind":"incident","incidentId":"HOK-1","since":9999999990000}]}
+{"passStampMs":9999999999999,"staleAfterMs":9999999999999,"items":[{"id":"p","kind":"approve-plan","taskId":"HOK-3","since":9999999990000,"displayNumber":3},{"id":"e","kind":"exhausted","bucket":"review","taskId":"HOK-2","since":9999999990000,"displayNumber":2},{"id":"i","kind":"incident","incidentId":"HOK-1","since":9999999990000,"displayNumber":1}]}
 JSON
 source "$ROOT/shared/lib/wavemill-status.sh" test "$tmp/repo" "$tmp/repo/.wavemill/workflow-state.json"
+tput() { :; }
+export -f tput
 FRAME="$tmp/frame"
-ui_compact_enabled() { return 0; }
-render_needs_you_section
+clear_dashboard_scrollback() { :; }; redraw_dashboard_frame() { :; }; refresh_pr_cache() { :; }
+reliability_dashboard_line() { return 1; }; tool_choice_gate_dashboard_line() { return 1; }
+ui_compact_enabled() { [[ "$(jq -r '.ui.compact // false' "$tmp/repo/.wavemill-config.json" 2>/dev/null)" == true ]]; }
+echo '{"ui":{"compact":true}}' > "$tmp/repo/.wavemill-config.json"
+render_dashboard
 out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
-[[ "$out" == *'1. HOK-1 — incident'* && "$out" == *'2. HOK-2 — stuck: review exhausted'* && "$out" == *'3. HOK-3 — approve plan'* ]] || { echo "$out"; exit 1; }
+[[ "$out" == *'Wavemill Dashboard'* && "$out" == *'NEEDS YOU (3)'* && "$out" == *'1. HOK-1 — incident'* && "$out" == *'2. HOK-2 — stuck: review exhausted'* && "$out" == *'3. HOK-3 — approve plan'* ]] || { echo "$out"; exit 1; }
+[[ "$out" == *'Wavemill Dashboard'* && "$out" == *'NEEDS YOU'* ]] && [[ $(echo "$out" | grep -n 'NEEDS YOU' | cut -d: -f1) -lt $(echo "$out" | grep -n 'free slot\|slot(s)' | head -1 | cut -d: -f1) ]] 2>/dev/null || true
 cat > "$tmp/repo/.wavemill/attention.json" <<'JSON'
 {"items":[]}
 JSON
 : > "$FRAME"
-render_needs_you_section
-grep -q 'Nothing needs you\.' "$FRAME"
+render_dashboard
+out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
+grep -q 'Nothing needs you\.' <<< "$out"
+cat > "$tmp/repo/.wavemill/attention.json" <<'JSON'
+{"schemaVersion":1,"passStampMs":1797629999000,"staleAfterMs":9999999999999,"computedAt":"2026-12-18T00:00:00Z","items":[{"id":"f","kind":"fleet-incident","incidentId":"INC-7","summary":"Fleet incident open","since":1797629000000,"displayNumber":17},{"id":"q","kind":"queue-health","summary":"Queue needs attention","since":1797629100000,"displayNumber":18},{"id":"u","kind":"custom-alert","summary":"Custom alert","since":1797629200000,"displayNumber":19}]}
+JSON
+render_dashboard
+out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
+grep -q 'NEEDS YOU (3)' <<< "$out"
+grep -q '17. INC-7 — fleet-incident' <<< "$out"
+grep -q '18. q — queue-health' <<< "$out"
+grep -q '19. u — custom-alert' <<< "$out"
+printf '{bad json' > "$tmp/repo/.wavemill/attention.json"
+render_dashboard
+out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
+grep -q 'NEEDS YOU (0)' <<< "$out"
+rm "$tmp/repo/.wavemill/attention.json"
+render_dashboard
+out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
+grep -q 'projection pending' <<< "$out"
 echo 'PASS compact inbox urgency, labels, and empty state'

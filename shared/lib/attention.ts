@@ -121,6 +121,8 @@ export interface AttentionEvidence {
 export interface AttentionItem {
   /** Stable identity: (task or incident fingerprint, kind, condition key). */
   id: string;
+  /** Stable dashboard picker number, retained while this item remains present. */
+  displayNumber?: number;
   kind: AttentionKind;
   /** `operator-decision` code. */
   decisionCode?: string;
@@ -746,9 +748,14 @@ export function taskFeatureDir(task: AttentionTaskRecord): string | null {
 
 /** Atomically replace the projection file (single writer: the tracked job). */
 export function writeAttentionProjection(outputPath: string, projection: AttentionProjection): void {
+  let previous: AttentionProjection | null = null;
+  try { previous = JSON.parse(readFileSync(outputPath, 'utf-8')) as AttentionProjection; } catch { /* first projection */ }
+  const numbers = new Map((previous?.items ?? []).filter(item => Number.isInteger(item.displayNumber) && item.displayNumber! > 0).map(item => [item.id, item.displayNumber!]));
+  let next = Math.max(0, ...numbers.values()) + 1;
+  const numbered = { ...projection, items: projection.items.map(item => ({ ...item, displayNumber: numbers.get(item.id) ?? next++ })) };
   mkdirSync(dirname(outputPath), { recursive: true });
   const tmp = `${outputPath}.tmp.${process.pid}`;
-  writeFileSync(tmp, `${JSON.stringify(projection, null, 2)}\n`, 'utf-8');
+  writeFileSync(tmp, `${JSON.stringify(numbered, null, 2)}\n`, 'utf-8');
   renameSync(tmp, outputPath);
 }
 
