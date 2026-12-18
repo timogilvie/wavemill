@@ -1104,7 +1104,7 @@ attention_item_age() {
 
 attention_plain_kind_label() {
   case "$1" in
-    incident) printf 'incident' ;;
+    incident|fleet-incident) printf 'incident' ;;
     policy-terminal) printf 'stuck: %s' "${3/—/policy terminal}" ;;
     exhausted) printf 'stuck: %s exhausted' "${2/—/work}" ;;
     operator-decision) printf 'operator decision' ;;
@@ -1122,9 +1122,13 @@ render_needs_you_section() {
     printf '\n%sNEEDS YOU%s (attention projection pending — waiting for the monitor)\n' "$B" "$N" >> "$FRAME"
     return
   fi
-  rows="$(jq -r '[.items[]? | {id:(.id//""),kind:(.kind//"unknown"),bucket:(.bucket//"—"),decision:(.decisionClass//"—"),issue:(.taskId//.incidentId//.id//"—"),since:(.since//0),number:(.displayNumber//0),rank: (if .kind=="incident" or .kind=="fleet-incident" then 0 elif .kind=="policy-terminal" then 1 elif .kind=="exhausted" then 2 elif .kind=="operator-decision" then 3 elif .kind=="answer-agent" then 4 elif .kind=="approve-plan" then 5 elif .kind=="resolve-blocked-completion" then 6 else 7 end)}] | sort_by([.rank,.since,.id])[] | [.number,.id,.kind,.bucket,.decision,.issue,.since] | @tsv' "$path" 2>/dev/null || true)"
+  if ! jq -e '.items | type == "array"' "$path" >/dev/null 2>&1; then
+    printf '\n%bNEEDS YOU%b (attention projection unavailable)\n' "$B" "$N" >> "$FRAME"
+    return
+  fi
+  rows="$(jq -r '[.items[] | {id:(.id//""),kind:(.kind//"unknown"),bucket:(.bucket//"—"),decision:(.decisionClass//"—"),issue:(if .kind=="fleet-incident" then "fleet" else (.taskId//.incidentId//.id//"—") end),since:(.since//0),number:(.displayNumber//0),rank: (if .kind=="incident" then 0 elif .kind=="policy-terminal" then 1 elif .kind=="exhausted" then 2 elif .kind=="operator-decision" then 3 elif .kind=="answer-agent" then 4 elif .kind=="approve-plan" then 5 elif .kind=="resolve-blocked-completion" then 6 else 99 end)}] | sort_by([.rank,.since,.number])[] | [.number,.id,.kind,.bucket,.decision,.issue,.since] | @tsv' "$path")"
   title='NEEDS YOU'
-  printf '\n%b%s%b (%s)\n' "$B" "$title" "$N" "$(jq -r '.items | length' "$path" 2>/dev/null || echo 0)" >> "$FRAME"
+  printf '\n%b%s%b (%s)\n' "$B" "$title" "$N" "$(jq -r '.items | length' "$path")" >> "$FRAME"
   if [[ -z "$rows" ]]; then printf '  Nothing needs you.\n' >> "$FRAME"; return; fi
   while IFS=$'\t' read -r n id kind bucket decision issue since; do
     [[ -n "$id" ]] || continue

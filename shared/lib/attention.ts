@@ -746,13 +746,26 @@ export function taskFeatureDir(task: AttentionTaskRecord): string | null {
   return existsSync(bugs) ? bugs : null;
 }
 
+/** Preserve surviving display numbers and give new items the lowest free number. */
+export function assignDisplayNumbers(previous: AttentionItem[] | null, current: AttentionItem[]): AttentionItem[] {
+  const prior = new Map((previous ?? []).filter(item => Number.isInteger(item.displayNumber) && item.displayNumber! > 0).map(item => [item.id, item.displayNumber!]));
+  const used = new Set(current.flatMap(item => prior.has(item.id) ? [prior.get(item.id)!] : []));
+  let candidate = 1;
+  return current.map(item => {
+    const existing = prior.get(item.id);
+    if (existing !== undefined) return { ...item, displayNumber: existing };
+    while (used.has(candidate)) candidate++;
+    const displayNumber = candidate++;
+    used.add(displayNumber);
+    return { ...item, displayNumber };
+  });
+}
+
 /** Atomically replace the projection file (single writer: the tracked job). */
 export function writeAttentionProjection(outputPath: string, projection: AttentionProjection): void {
   let previous: AttentionProjection | null = null;
   try { previous = JSON.parse(readFileSync(outputPath, 'utf-8')) as AttentionProjection; } catch { /* first projection */ }
-  const numbers = new Map((previous?.items ?? []).filter(item => Number.isInteger(item.displayNumber) && item.displayNumber! > 0).map(item => [item.id, item.displayNumber!]));
-  let next = Math.max(0, ...numbers.values()) + 1;
-  const numbered = { ...projection, items: projection.items.map(item => ({ ...item, displayNumber: numbers.get(item.id) ?? next++ })) };
+  const numbered = { ...projection, items: assignDisplayNumbers(previous?.items ?? null, projection.items) };
   mkdirSync(dirname(outputPath), { recursive: true });
   const tmp = `${outputPath}.tmp.${process.pid}`;
   writeFileSync(tmp, `${JSON.stringify(numbered, null, 2)}\n`, 'utf-8');

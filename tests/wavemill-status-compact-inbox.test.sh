@@ -36,13 +36,13 @@ JSON
 render_dashboard
 out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
 grep -q 'NEEDS YOU (3)' <<< "$out"
-grep -q '17. INC-7 — fleet-incident' <<< "$out"
+grep -q '17. fleet — incident' <<< "$out"
 grep -q '18. q — queue-health' <<< "$out"
 grep -q '19. u — custom-alert' <<< "$out"
 printf '{bad json' > "$tmp/repo/.wavemill/attention.json"
 render_dashboard
 out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
-grep -q 'NEEDS YOU (0)' <<< "$out"
+grep -q 'attention projection unavailable' <<< "$out"
 rm "$tmp/repo/.wavemill/attention.json"
 render_dashboard
 out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"

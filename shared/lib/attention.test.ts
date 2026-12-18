@@ -587,6 +587,14 @@ describe('writeAttentionProjection', () => {
     writeAttentionProjection(out, { ...first, items: [first.items[1], { ...first.items[0], id: 'c' }] });
     const after = JSON.parse(readFileSync(out, 'utf-8'));
     assert.equal(after.items.find((item: AttentionItem) => item.id === 'b').displayNumber, before.items[1].displayNumber);
-    assert.ok(after.items.find((item: AttentionItem) => item.id === 'c').displayNumber > Math.max(...before.items.map((item: AttentionItem) => item.displayNumber!)));
+    assert.equal(after.items.find((item: AttentionItem) => item.id === 'c').displayNumber, 1);
+  });
+  it('reuses the lowest number freed by a departed item', () => {
+    const out = join(root, '.wavemill', 'attention.json');
+    const first = { schemaVersion: 1 as const, passStampMs: PASS, staleAfterMs: PASS + 1, computedAt: '', items: ['a', 'b', 'c'].map(id => ({ id, kind: 'incident' as const, since: NOW, summary: '', evidence: [], commands: [] })) };
+    writeAttentionProjection(out, first);
+    writeAttentionProjection(out, { ...first, items: [first.items[0], first.items[2], { ...first.items[0], id: 'd' }] });
+    const after = JSON.parse(readFileSync(out, 'utf-8'));
+    assert.deepEqual(after.items.map((item: AttentionItem) => item.displayNumber), [1, 3, 2]);
   });
 });
