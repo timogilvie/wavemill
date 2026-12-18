@@ -46,88 +46,37 @@ EOF
 cat > "$BACKLOG_FILE" <<'EOF'
 [
   {
-    "id": "issue-1",
-    "identifier": "HOK-1545",
+    "id": "HOK-1545",
     "title": "Add dry run launch plan coverage",
     "description": "## 1. Objective\nValidate the full startup launch-plan path.\n\n## Success Criteria\n- Builds a launch plan from fixture data.\n- Never launches tmux.",
     "priority": 2,
     "estimate": 3,
-    "state": { "name": "Backlog" },
-    "labels": {
-      "nodes": [
-        { "name": "Area: Startup" },
-        { "name": "Foundational" }
-      ]
-    },
-    "children": { "nodes": [] },
-    "relations": { "nodes": [] },
-    "inverseRelations": { "nodes": [] }
+    "state": "Backlog",
+    "labels": ["Area: Startup", "Foundational"],
+    "blocks": [],
+    "dependsOn": []
   },
   {
-    "id": "issue-2",
-    "identifier": "HOK-1600",
+    "id": "HOK-1600",
     "title": "Normalize route payload assembly",
     "description": "Route payload assembly must stay valid when review mode and max cost are both present.",
     "priority": 3,
     "estimate": 2,
-    "state": { "name": "Todo" },
-    "labels": {
-      "nodes": [
-        { "name": "Component: Routing" }
-      ]
-    },
-    "children": { "nodes": [] },
-    "relations": { "nodes": [] },
-    "inverseRelations": { "nodes": [] }
+    "state": "Todo",
+    "labels": ["Component: Routing"],
+    "blocks": [],
+    "dependsOn": []
   },
   {
-    "id": "issue-3",
-    "identifier": "HOK-2867",
-    "title": "Parent epic issue",
-    "description": "This is a parent epic that should be filtered out.",
-    "priority": 1,
-    "estimate": 5,
-    "state": { "name": "Backlog" },
-    "labels": {
-      "nodes": [
-        { "name": "Area: Task-Selection" }
-      ]
-    },
-    "children": {
-      "nodes": [
-        { "id": "child-1", "identifier": "HOK-2867-child-1", "state": { "name": "In Progress", "type": "started" } },
-        { "id": "child-2", "identifier": "HOK-2867-child-2", "state": { "name": "Todo", "type": "unstarted" } }
-      ]
-    },
-    "relations": { "nodes": [] },
-    "inverseRelations": { "nodes": [] }
-  },
-  {
-    "id": "issue-4",
-    "identifier": "HOK-2917",
+    "id": "HOK-2917",
     "title": "Finish parent issue after child completion",
     "description": "This parent has only terminal child history and still has parent-level implementation work.",
     "priority": 1,
     "estimate": 3,
-    "state": { "name": "Backlog" },
-    "labels": {
-      "nodes": [
-        { "name": "Area: Task-Selection" }
-      ]
-    },
-    "children": {
-      "nodes": [
-        {
-          "id": "child-done",
-          "identifier": "HOK-2895",
-          "state": { "name": "Done", "type": "completed" },
-          "completedAt": "2026-09-13T12:00:00.000Z",
-          "canceledAt": null
-        }
-      ]
-    },
-    "relations": { "nodes": [] },
-    "inverseRelations": { "nodes": [] }
+    "state": "Backlog",
+    "labels": ["Area: Task-Selection"],
+    "blocks": [],
+    "dependsOn": []
   }
 ]
 EOF
@@ -199,14 +148,7 @@ if ! jq -e '
   exit 1
 fi
 
-# HOK-2867: Verify parent issue is filtered out
-if jq -e '.tasks[] | select(.issue == "HOK-2867")' "$LAUNCH_PLAN_FILE" >/dev/null 2>&1; then
-  echo "FAIL: parent issue HOK-2867 should not be in launch plan"
-  cat "$LAUNCH_PLAN_FILE"
-  exit 1
-fi
-
-# HOK-2867: Verify leaf issues are present
+# Verify candidate issues are present
 if ! jq -e '.tasks[] | select(.issue == "HOK-1545")' "$LAUNCH_PLAN_FILE" >/dev/null 2>&1; then
   echo "FAIL: leaf issue HOK-1545 should be in launch plan"
   cat "$LAUNCH_PLAN_FILE"
@@ -223,31 +165,6 @@ fi
 if ! jq -e '.tasks[] | select(.issue == "HOK-2917")' "$LAUNCH_PLAN_FILE" >/dev/null 2>&1; then
   echo "FAIL: all-terminal-child parent HOK-2917 should be in launch plan"
   cat "$LAUNCH_PLAN_FILE"
-  exit 1
-fi
-
-# HOK-3188: Verify the low-noise, identifier-free active-parent diagnostic
-# replaces the previous per-parent WARN. If any diagnostic is captured, it
-# must be the new INFO form; the deprecated WARN must not appear.
-if grep -q "Skipping parent issue" "$STDERR_FILE" "$STDOUT_FILE" 2>/dev/null; then
-  echo "FAIL: deprecated per-parent 'Skipping parent issue' WARN should no longer be emitted"
-  cat "$STDERR_FILE"
-  cat "$STDOUT_FILE"
-  exit 1
-fi
-
-if grep -q "HOK-2867-child-1\|HOK-2867-child-2" "$STDERR_FILE" "$STDOUT_FILE" 2>/dev/null; then
-  echo "FAIL: active-child parent diagnostic should not include child identifiers"
-  cat "$STDERR_FILE"
-  cat "$STDOUT_FILE"
-  exit 1
-fi
-
-# HOK-2917: Verify all-terminal diagnostic was logged
-if ! grep -q "Keeping parent issue HOK-2917 (all 1 children terminal: HOK-2895)" "$STDERR_FILE" "$STDOUT_FILE" 2>/dev/null; then
-  echo "FAIL: expected all-terminal-child diagnostic for HOK-2917"
-  cat "$STDERR_FILE"
-  cat "$STDOUT_FILE"
   exit 1
 fi
 

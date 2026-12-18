@@ -6646,15 +6646,14 @@ score_and_rank_issues() {
       else 0
       end;
 
-    # Filter to backlog/todo only
-    map(select((.state.name|ascii_downcase) == "todo" or (.state.name|ascii_downcase) == "backlog"))
+    # Filter to backlog/todo only (BacklogRecord has .state as a string)
+    map(select((.state|ascii_downcase) == "todo" or (.state|ascii_downcase) == "backlog"))
 
     # Enrich each task with scoring factors
     | map(. + {
-        # Extract area for conflict detection
+        # Extract area for conflict detection (BacklogRecord has .labels as a flat string array)
         area: (
-          (.labels.nodes // [])
-          | map(.name)
+          (.labels // [])
           | map(select(test("^(Area|Component|Page|Route):")))
           | .[0] // ""
         ),
@@ -6665,26 +6664,20 @@ score_and_rank_issues() {
           | test("##+ (1\\.|Objective|What|Technical Context|Success Criteria|Implementation)")
         ),
 
-        # Check for foundational labels
+        # Check for foundational labels (not epic — containers are filtered before scoring)
         is_foundational: (
-          (.labels.nodes // [])
-          | map(.name | ascii_downcase)
-          | any(test("foundational|architecture|epic|infrastructure"))
+          (.labels // [])
+          | map(ascii_downcase)
+          | any(test("foundational|architecture|infrastructure"))
         ),
 
         # Count how many issues this blocks (foundational work)
-        blocks_count: (
-          (.relations.nodes // [])
-          | map(select(.type == "blocks" and .relatedIssue.completedAt == null and .relatedIssue.canceledAt == null))
-          | length
-        ),
+        # Reads pre-emitted .blocks array from list-backlog-json.ts
+        blocks_count: ((.blocks // []) | length),
 
         # Count how many incomplete issues block this (dependency risk)
-        blocked_by_count: (
-          (.inverseRelations.nodes // [])
-          | map(select(.type == "blocks" and .issue.completedAt == null and .issue.canceledAt == null))
-          | length
-        ),
+        # Reads pre-emitted .dependsOn array from list-backlog-json.ts
+        blocked_by_count: ((.dependsOn // []) | length),
 
         is_focus_milestone: (
           (.projectMilestone.name // "") as $milestone
@@ -6744,12 +6737,13 @@ score_and_rank_issues() {
       })
 
     # Sort by score descending (higher score = higher priority)
-    | sort_by(-.score, .milestone_sort_date, .due_sort_date, .identifier)
+    # BacklogRecord uses .id (not .identifier)
+    | sort_by(-.score, .milestone_sort_date, .due_sort_date, .id)
 
     # Take top candidates for display
     | .[0:$show_limit]
     | .[]
-    | "\(.identifier)|\(.title|ascii_downcase|gsub("[^a-z0-9]+";"-"))|\(.title)|\(.area)|\(.score)|\(.has_detailed_plan)|\(.blocked_by_count)"
+    | "\(.id)|\(.title|ascii_downcase|gsub("[^a-z0-9]+";"-"))|\(.title)|\(.area)|\(.score)|\(.has_detailed_plan)|\(.blocked_by_count)"
   '
 }
 
@@ -6782,60 +6776,6 @@ issue_payload_is_complete() {
   ' 2>/dev/null) || return 1
 
   [[ "$ok" == "true" ]]
-}
-
-# ============================================================================
-# PARENT ISSUE FILTERING (HOK-2867)
-# ============================================================================
-
-# Filter parent/container issues from the backlog JSON.
-# Parents with active children are skipped; parents whose children are all
-# terminal are eligible because they may still have executable parent work.
-# Args: $1 = backlog_json, $2 = optional log_dest (file descriptor for skip warnings)
-# Output: Filtered JSON, warnings/diagnostics to stderr/log
-filter_parent_issues() {
-  local backlog_json="$1"
-  local log_dest="${2:-2}"
-
-  if ! declare -p WAVEMILL_TERMINAL_PARENT_ANNOUNCED >/dev/null 2>&1; then
-    declare -gA WAVEMILL_TERMINAL_PARENT_ANNOUNCED=()
-  fi
-
-  local parent_id child_ids child_count
-  while IFS='|' read -r parent_id child_ids child_count; do
-    [[ -n "$parent_id" ]] || continue
-    if [[ -z "${WAVEMILL_TERMINAL_PARENT_ANNOUNCED[$parent_id]:-}" ]]; then
-      printf 'INFO: Keeping parent issue %s (all %s children terminal: %s)\n' "$parent_id" "$child_count" "$child_ids" >&"$log_dest"
-      WAVEMILL_TERMINAL_PARENT_ANNOUNCED[$parent_id]=1
-    fi
-  done < <(
-    printf '%s\n' "$backlog_json" | jq -r '
-      def child_is_terminal:
-        ((.state.type // "") == "completed")
-        or ((.state.type // "") == "canceled")
-        or (.completedAt != null)
-        or (.canceledAt != null);
-      .[]
-      | (.children.nodes // []) as $children
-      | select(($children | length) > 0)
-      | select($children | all(child_is_terminal))
-      | "\(.identifier)|\(($children | map(.identifier // .id // "<unknown>") | join(",")))|\($children | length)"
-    ' 2>/dev/null
-  )
-
-  # Active-child exclusion is routine filtering; keep backlog refreshes quiet.
-  printf '%s\n' "$backlog_json" | jq '
-    def child_is_terminal:
-      ((.state.type // "") == "completed")
-      or ((.state.type // "") == "canceled")
-      or (.completedAt != null)
-      or (.canceledAt != null);
-    [
-      .[]
-      | (.children.nodes // []) as $children
-      | select(($children | length) == 0 or ($children | all(child_is_terminal)))
-    ]
-  '
 }
 
 # ============================================================================

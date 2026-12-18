@@ -19,6 +19,24 @@ source "$JOURNEY_INSTALL_DIR/shared/lib/queue-health.sh"
 queue_health_record_failure timeout plan_queue_failed 100 100 5 143 "" queue_plan_timeout "" "timeout" ""
 fakes_linear_add_issue "$ISSUE" "Add journey output file" Todo
 fakes_linear_add_issue JRN-2 "Leave a second task in the backlog" Todo
+# HOK-3717: containers must never appear in the picker.
+# [Epic] title marker → filtered by isLaunchableIssue.
+fakes_linear_add_issue "JRN-E" "[Epic] Journey epic container" Todo
+# workflow:decompose label → filtered by isLaunchableIssue.
+fakes_linear_add_issue "JRN-DC" "Journey decompose issue" Todo
+_tmp_lstate="$FAKE_LINEAR_STATE.tmp.$$"
+jq '.issues["JRN-DC"].labels = ["workflow:decompose"]' "$FAKE_LINEAR_STATE" > "$_tmp_lstate" && mv "$_tmp_lstate" "$FAKE_LINEAR_STATE"
+# A parent whose children are all done — launchable; offered by the picker.
+fakes_linear_add_issue "JRN-P" "Parent all children done" Todo
+# A task blocked only by an epic — launchable; offered with a container warning.
+fakes_linear_add_issue "JRN-T" "Task blocked by epic" Todo
+# Lower priority so they do not displace JRN-1 from position 1 in the picker.
+jq '.issues["JRN-P"].priority = 4 | .issues["JRN-T"].priority = 4' "$FAKE_LINEAR_STATE" > "$_tmp_lstate" && mv "$_tmp_lstate" "$FAKE_LINEAR_STATE"
+# Add a terminal child to JRN-P so the all-children-done case is real, not trivial.
+jq '.issues["JRN-P"].children = [{"identifier":"JRN-PC1","state":"Done","completedAt":"2026-01-01T00:00:00Z"}]' "$FAKE_LINEAR_STATE" > "$_tmp_lstate" && mv "$_tmp_lstate" "$FAKE_LINEAR_STATE"
+# Set up the blocking relation: JRN-E blocks JRN-T.  The epic must be dropped from
+# JRN-T's dependsOn so the task is offered without it counting as a real blocker.
+jq '.issues["JRN-T"].inverseRelations = [{"type":"blocks","issue":{"identifier":"JRN-E","title":"[Epic] Journey epic container","labels":[]}}]' "$FAKE_LINEAR_STATE" > "$_tmp_lstate" && mv "$_tmp_lstate" "$FAKE_LINEAR_STATE"
 journey_write_monitor_env
 workflow_decisions="$JOURNEY_TMP/workflow-decisions.jsonl"
 # Fixture provenance: hand-authored HOK-3480 workflow-decision sidecar for
@@ -50,6 +68,13 @@ printf 'WAVEMILL_WORKFLOW_DECISIONS_FILE=%q\n' "$workflow_decisions" >> "$MONITO
 journey_start_monitor
 journey_set_tick_budget 60
 journey_wait_until "$ISSUE" 5 "backlog offers task" journey_backlog_offers "$ISSUE"
+# HOK-3717: epics and decompose containers must never reach the picker.
+# Absence checks can run immediately — if the identifier were visible it would
+# already be in monitor.out.
+epic_absent() { ! journey_backlog_offers "JRN-E"; }
+decompose_absent() { ! journey_backlog_offers "JRN-DC"; }
+journey_assert "epic by title never offered" epic_absent
+journey_assert "workflow:decompose issue never offered" decompose_absent
 queue_outage_visible() { grep -q 'Queue planner degraded' "$JOURNEY_TMP/logs/monitor.out" 2>/dev/null; }
 journey_wait_until "$ISSUE" 5 "planner outage is visible on picker" queue_outage_visible
 workflow_visible() { grep -q 'workflow: direct (90%)' "$JOURNEY_TMP/logs/monitor.out" 2>/dev/null; }
@@ -58,6 +83,12 @@ journey_command "w"
 workflow_override_recorded() { jq -e --arg issue "$ISSUE" 'select(.issueId == $issue) | .resolution.choice == "standard" and .resolution.originalProposal.workflow == "direct"' "$workflow_decisions" >/dev/null 2>&1; }
 journey_wait_until "$ISSUE" 5 "workflow override is durable" workflow_override_recorded
 journey_command "select 1"
+# HOK-3717: JRN-P and JRN-T appear as numbered held entries in the "Held:
+# shares files" section once JRN-1 is in-flight (its unknown touch set holds
+# all peers conservatively).  journey_backlog_offers requires a numbered entry
+# so we wait until after the launch rather than asserting at tick 1.
+journey_wait_until "JRN-P" 5 "parent with done children is offered" journey_backlog_offers "JRN-P"
+journey_wait_until "JRN-T" 5 "task blocked only by epic is offered" journey_backlog_offers "JRN-T"
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 touch_set_tracked() {
   jq -e --arg id "in-flight-touch-set-$ISSUE" \

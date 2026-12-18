@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { WORKFLOW_DEFINITIONS, appendWorkflowDecision, buildWorkflowPrompt, classifyWorkflow, loadGoldWorkflowExamples, loadWorkflowExamplePool, parseWorkflowProposal, readWorkflowDecisions, resolveWorkflowDecision, retrieveNearestExamples, workflowInputsHash, type WorkflowDecision, type WorkflowExample, type WorkflowInputs } from './workflow-classifier.ts';
+import { WORKFLOW_DEFINITIONS, appendWorkflowDecision, buildWorkflowPrompt, classifyWorkflow, hasEpicMarker, isLaunchableIssue, loadGoldWorkflowExamples, loadWorkflowExamplePool, parseWorkflowProposal, readWorkflowDecisions, resolveWorkflowDecision, retrieveNearestExamples, workflowInputsHash, type WorkflowDecision, type WorkflowExample, type WorkflowInputs } from './workflow-classifier.ts';
 import { buildWorkflowShadowReport } from './workflow-shadow-report.ts';
 
 const task: WorkflowInputs = { issueId: 'HOK-1', title: 'Add login page link', description: 'Add a link to the login page.', project: 'website' };
@@ -45,6 +45,10 @@ test('hard rules classify epic children and live system tasks without calling mo
   const model = async () => { calls++; return {}; };
   const epic = await classifyWorkflow({ ...task, isEpic: true, openChildCount: 2 }, examples, model);
   assert.equal(epic.proposal.workflow, 'decompose');
+  // A non-epic parent with open children routes to decompose (OR, not AND — intentional per HOK-3717 design).
+  const parentWithOpenChildren = await classifyWorkflow({ ...task, isEpic: false, openChildCount: 3 }, examples, model);
+  assert.equal(parentWithOpenChildren.proposal.workflow, 'decompose');
+  assert.equal(parentWithOpenChildren.provenance.kind, 'hard-rule');
   const live = await classifyWorkflow({ ...task, description: 'Execute a mainnet transaction' }, examples, model);
   assert.equal(live.proposal.workflow, 'operate');
   const productionData = await classifyWorkflow({ ...task, description: 'Run migration against production data' }, examples, model);
@@ -112,4 +116,47 @@ test('shadow report excludes unresolved rows and counts safety failures', () => 
   const empty = buildWorkflowShadowReport([]);
   assert.equal(empty.overrideRate, null);
   assert.equal(empty.byProposedWorkflow.standard.overrideRate, null);
+});
+
+test('hasEpicMarker detects epic label (case-insensitive)', () => {
+  assert.ok(hasEpicMarker({ title: 'Normal', labels: [{ name: 'Epic' }] }));
+  assert.ok(hasEpicMarker({ title: 'Normal', labels: [{ name: 'EPIC' }] }));
+});
+
+test('hasEpicMarker detects workflow:decompose label', () => {
+  assert.ok(hasEpicMarker({ title: 'Normal', labels: [{ name: 'workflow:decompose' }] }));
+});
+
+test('hasEpicMarker detects [Epic] title prefix', () => {
+  assert.ok(hasEpicMarker({ title: '[Epic] Big feature', labels: [] }));
+  assert.ok(hasEpicMarker({ title: 'Epic: some initiative', labels: [] }));
+});
+
+test('hasEpicMarker returns false for plain tasks', () => {
+  assert.ok(!hasEpicMarker({ title: 'Fix a bug', labels: [{ name: 'bug' }] }));
+});
+
+test('isLaunchableIssue returns true with no children', () => {
+  assert.ok(isLaunchableIssue({ title: 'Leaf task', labels: [], children: { nodes: [] } }));
+});
+
+test('isLaunchableIssue returns false when epic marker present', () => {
+  assert.ok(!isLaunchableIssue({ title: 'Normal', labels: [{ name: 'Epic' }], children: { nodes: [] } }));
+});
+
+test('isLaunchableIssue returns false when any child is non-terminal', () => {
+  assert.ok(!isLaunchableIssue({ title: 'Normal', labels: [], children: { nodes: [{ state: { type: 'started' } }] } }));
+});
+
+test('isLaunchableIssue returns true when all children are terminal', () => {
+  const issue = { title: 'Normal', labels: [], children: { nodes: [{ state: { type: 'completed' } }, { state: { type: 'canceled' } }] } };
+  assert.ok(isLaunchableIssue(issue));
+});
+
+test('isLaunchableIssue returns true when child has completedAt fallback', () => {
+  assert.ok(isLaunchableIssue({ title: 'Normal', labels: [], children: { nodes: [{ completedAt: '2026-01-01T00:00:00Z' }] } }));
+});
+
+test('isLaunchableIssue returns false when child state is unknown', () => {
+  assert.ok(!isLaunchableIssue({ title: 'Normal', labels: [], children: { nodes: [{}] } }));
 });

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { callLLM } from '../shared/lib/llm-cli.ts';
 import { getIssue } from '../shared/lib/linear.ts';
 import { createGitRepoProbe, predictTouchSet } from '../shared/lib/touch-set-predictor.ts';
-import { appendWorkflowDecision, classifyWorkflow, readWorkflowDecisions, loadWorkflowExamplePool, workflowInputsHash, WORKFLOW_CLASSIFIER_VERSION, type WorkflowDecision, type WorkflowInputs } from '../shared/lib/workflow-classifier.ts';
+import { appendWorkflowDecision, classifyWorkflow, hasEpicMarker, readWorkflowDecisions, loadWorkflowExamplePool, workflowInputsHash, WORKFLOW_CLASSIFIER_VERSION, type WorkflowDecision, type WorkflowInputs } from '../shared/lib/workflow-classifier.ts';
 
 const issueId = process.argv[2];
 if (!issueId) throw new Error('usage: classify-workflow.ts <issue-id> [repo-dir]');
@@ -27,6 +27,7 @@ try {
 }
 const children = issue.children?.nodes ?? [];
 const openChildCount = children.filter((child) => !['completed', 'canceled', 'cancelled'].includes(child.state?.name?.toLowerCase() ?? '')).length;
+// isEpic is determined by the label only; the title-regex fallback lives in hasEpicMarker.
 let predictedTouchSet: string[] | null = null;
 try {
   const touchSet = await predictTouchSet({ id: issue.identifier, title: issue.title, description: issue.description }, { probe: createGitRepoProbe(repoDir) });
@@ -38,9 +39,9 @@ const inputs: WorkflowInputs = {
   description: issue.description ?? '',
   project: issue.project?.name ?? '',
   parent: issue.parent ? `${issue.parent.identifier}: ${issue.parent.title}` : null,
-  // Linear's Epic marker is authoritative; retain the title convention for
-  // imported issues whose marker has not been backfilled yet.
-  isEpic: issue.labels.nodes.some((label) => label.name.trim().toLowerCase() === 'epic') || /^\s*\[?epic\]?\b/i.test(issue.title),
+  // isEpic is derived from labels; hasEpicMarker (in workflow-classifier.ts) is
+  // the single implementation of the Epic detection rule.
+  isEpic: hasEpicMarker({ title: issue.title, labels: issue.labels.nodes }),
   openChildCount,
   predictedTouchSet,
 };

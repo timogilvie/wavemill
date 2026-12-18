@@ -137,12 +137,16 @@ export interface LinearRelation {
     identifier: string;
     completedAt?: string | null;
     canceledAt?: string | null;
+    title?: string;
+    labels?: { nodes: Array<{ name: string }> };
   };
   issue?: {
     id: string;
     identifier: string;
     completedAt?: string | null;
     canceledAt?: string | null;
+    title?: string;
+    labels?: { nodes: Array<{ name: string }> };
   };
 }
 
@@ -650,13 +654,13 @@ export async function getBacklog(projectName?: string): Promise<LinearIssue[]> {
           relations {
             nodes {
               type
-              relatedIssue { id identifier completedAt canceledAt }
+              relatedIssue { id identifier completedAt canceledAt title labels { nodes { name } } }
             }
           }
           inverseRelations {
             nodes {
               type
-              issue { id identifier completedAt canceledAt }
+              issue { id identifier completedAt canceledAt title labels { nodes { name } } }
             }
           }
         }
@@ -710,13 +714,13 @@ export async function getBacklogForScoring(projectName?: string): Promise<Linear
           relations {
             nodes {
               type
-              relatedIssue { id identifier completedAt canceledAt }
+              relatedIssue { id identifier completedAt canceledAt title labels { nodes { name } } }
             }
           }
           inverseRelations {
             nodes {
               type
-              issue { id identifier completedAt canceledAt }
+              issue { id identifier completedAt canceledAt title labels { nodes { name } } }
             }
           }
         }
