@@ -38,8 +38,6 @@ export interface MillConfig {
   agentCmd?: string;
   requireConfirm?: boolean;
   planningMode?: PlanningMode;
-  /** Rule inputs for `planningMode: auto-low-risk` (HOK-3471). */
-  planAutoApproval?: PlanAutoApprovalConfig;
   maxRetries?: number;
   retryDelay?: number;
   setupCommand?: string;
@@ -48,15 +46,10 @@ export interface MillConfig {
 }
 
 /**
- * `interactive`: every plan waits for a person. `auto-low-risk` (HOK-3471):
+ * `interactive`: every plan waits for a person. `auto` (HOK-3688):
  * the mill approves a plan whose packet passes `decidePlanAutoApproval`.
  */
-export type PlanningMode = 'interactive' | 'auto-low-risk';
-
-export interface PlanAutoApprovalConfig {
-  /** Path suffixes a low-risk task's predicted files must not touch. */
-  corePaths?: string[];
-}
+export type PlanningMode = 'interactive' | 'auto';
 
 export interface ExpansionHandshakeConfig {
   policy?: 'recover' | 'block' | 'warn';
@@ -2934,20 +2927,11 @@ export const DEFAULT_TASK_SIZE_CORE_FILES = [
 /** The anchor core file; touching it with enough companions is oversized. */
 export const DEFAULT_TASK_SIZE_ANCHOR = 'shared/lib/wavemill-monitor.sh';
 
-/** Core paths a plan auto-approval refuses by default (HOK-3471). */
-export const DEFAULT_PLAN_AUTO_APPROVAL_CORE_PATHS: readonly string[] = [
-  'wavemill-monitor.sh',
-  'wavemill-common.sh',
-  'tend-controller.ts',
-];
-
-/** The planning mode and the auto-approval core paths, with defaults applied. */
-export function getPlanAutoApprovalConfig(repoDir?: string): { mode: PlanningMode; corePaths: string[] } {
+/** The planning mode (HOK-3688). */
+export function getPlanAutoApprovalConfig(repoDir?: string): { mode: PlanningMode } {
   const mill = loadWavemillConfig(repoDir).mill ?? {};
-  const corePaths = mill.planAutoApproval?.corePaths;
   return {
-    mode: mill.planningMode === 'auto-low-risk' ? 'auto-low-risk' : 'interactive',
-    corePaths: corePaths && corePaths.length > 0 ? [...corePaths] : [...DEFAULT_PLAN_AUTO_APPROVAL_CORE_PATHS],
+    mode: mill.planningMode === 'auto' ? 'auto' : 'interactive',
   };
 }
 

@@ -459,14 +459,24 @@ describe('extractRiskLevel (HOK-3471)', () => {
     expect(extractRiskLevel(labels('**Selected**: `Risk: low`\n\n```\n- Risk: Low\n```'))).toBe('Low');
   });
 
-  test('reports a missing, unknown or conflicting selection as undefined', () => {
+  test('reports a missing or unknown selection as undefined', () => {
     expect(extractRiskLevel('# Task\n\nRisk: Low somewhere in prose\n')).toBe(undefined);
     expect(extractRiskLevel(labels('**Selected**: `Risk: [Low/Medium/High]`'))).toBe(undefined);
-    expect(extractRiskLevel(labels('**Selected**: `Risk: Low`\n\n```\n- Risk: Medium\n```'))).toBe(undefined);
     // Definitions copied from the prompt are not selections.
     expect(extractRiskLevel(labels('- `Risk: Low` — Simple\n- `Risk: High` — Breaking\n\n**Selected**: `Risk: Low`'))).toBe('Low');
     // A risk line outside the Proposed Labels section is ignored.
     expect(extractRiskLevel(`${labels('**Selected**: `Risk: Low`')}\n**Selected**: \`Risk: High\`\n`)).toBe('Low');
+  });
+
+  test('returns the highest level on a conflict (HOK-3688)', () => {
+    // Low + Medium conflict → Medium
+    expect(extractRiskLevel(labels('**Selected**: `Risk: Low`\n\n```\n- Risk: Medium\n```'))).toBe('Medium');
+    // Low + High conflict → High
+    expect(extractRiskLevel(labels('**Selected**: `Risk: Low`\n\n```\n- Risk: High\n```'))).toBe('High');
+    // Medium + High conflict → High
+    expect(extractRiskLevel(labels('**Selected**: `Risk: Medium`\n\n```\n- Risk: High\n```'))).toBe('High');
+    // Any unknown level in a conflict → undefined
+    expect(extractRiskLevel(labels('**Selected**: `Risk: Low`\n\n```\n- Risk: Critical\n```'))).toBe(undefined);
   });
 });
 

@@ -3536,7 +3536,8 @@ load_config() {
   SETUP_CMD="${SETUP_CMD:-$_CFG_SETUP_CMD}"
   DEFAULT_MAX_COST_USD="${DEFAULT_MAX_COST_USD:-$_CFG_DEFAULT_MAX_COST_USD}"
 
-  if [[ "$PLANNING_MODE" != "interactive" && "$PLANNING_MODE" != "auto-low-risk" ]]; then
+  # Warn and reset any unknown or legacy planningMode (e.g. auto-low-risk from pre-HOK-3688).
+  if [[ "$PLANNING_MODE" != "interactive" && "$PLANNING_MODE" != "auto" ]]; then
     echo "Warning: planningMode='$PLANNING_MODE' is no longer supported; forcing interactive planning." >&2
     PLANNING_MODE="interactive"
   fi
