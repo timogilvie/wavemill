@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Golden journey: with mill.planningMode auto-low-risk, a low-risk task goes
-# from plan to coding with no operator action, and the approval record says
-# the mill approved it (HOK-3471).
+# Golden journey: with mill.planningMode auto, an unlabelled task goes from
+# plan to coding with no operator action, and the approval record says the
+# mill approved it under rule oversight-v1 (HOK-3688).
 #
-# Protects against: a low-risk plan waiting overnight for a person, an
+# Protects against: an unlabelled plan waiting overnight for a person, an
 # automatic approval written around the inputs-before-approval gate or its
 # record, and an auto-approved plan still paging the operator.
 #
@@ -12,7 +12,7 @@
 #     fails the journey);
 #   - when coding launches, .plan-packet-hash is the preparation binding of
 #     the packet and plan coding launched against, annotated approver
-#     automatic, rule low-risk-v1 (risk Low) and packetDigest == packetHash;
+#     automatic, rule oversight-v1 and packetDigest == packetHash;
 #   - no attention projection ever held an approve-plan item for the task;
 #   - the monitor logged the automatic approval exactly once;
 #   - the agent CLI got one planning and one coding launch.
@@ -29,9 +29,9 @@ FIXTURE_DIR="$(cd "$(dirname "$0")/fixtures/hok-3471" && pwd)"
 ISSUE="$(jq -r '.identifier' "$FIXTURE_DIR/issue.json")"
 export FAKE_AGENT_SCRIPT_DIR="$FIXTURE_DIR/fake-agent"
 # Before journey_init: the monitor env is written there.
-export JOURNEY_PLANNING_MODE=auto-low-risk
+export JOURNEY_PLANNING_MODE=auto
 journey_init plan-auto-approval
-journey_write_config '{"mill": {"planningMode": "auto-low-risk"}}'
+journey_write_config '{"mill": {"planningMode": "auto"}}'
 journey_set_approval_budget 0
 fakes_linear_add_issue_from_file "$FIXTURE_DIR/issue.json"
 
@@ -68,13 +68,13 @@ monitor_log() {
 echo ""
 echo "assertions:"
 journey_assert "no plan approval was requested" test "$(journey_approval_count)" = "0"
-journey_assert "the approval record says the mill approved it under rule low-risk-v1" \
-  coding_snapshot_jq '.binding.approver == "automatic" and .binding.rule.id == "low-risk-v1" and .binding.rule.inputs.risk == "Low" and (.binding.approvedAt | type == "string")'
+journey_assert "the approval record says the mill approved it under rule oversight-v1" \
+  coding_snapshot_jq '.binding.approver == "automatic" and .binding.rule.id == "oversight-v1" and (.binding.approvedAt | type == "string")'
 journey_assert "the automatic approval accepted the preparation binding of the packet coding launched against" \
   coding_snapshot_jq '.binding.source == "preparation" and .binding.packetHash == .packetHash and .binding.packetDigest == .packetHash and .binding.planHash == .planHash'
 journey_assert "no attention projection held an approve-plan item for the task" test ! -s "$APPROVE_ITEMS_SEEN"
 journey_assert "the monitor logged the automatic approval exactly once" \
-  test "$(monitor_log | grep -c "$ISSUE → Plan approved automatically (rule low-risk-v1")" = "1"
+  test "$(monitor_log | grep -c "$ISSUE → Plan approved automatically (rule oversight-v1")" = "1"
 journey_assert "no plan was preserved as stale (no re-plan)" coding_snapshot_jq '.stalePlans == 0'
 journey_assert "the agent CLI got exactly one planning launch" test "$(journey_agent_launch_count "$ISSUE" planning)" = "1"
 journey_assert "the agent CLI got exactly one coding launch" test "$(journey_agent_launch_count "$ISSUE" coding)" = "1"

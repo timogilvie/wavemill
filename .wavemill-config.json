@@ -11,7 +11,7 @@
     "worktreeRoot": "worktrees",
     "agentCmd": "codex",
     "requireConfirm": false,
-    "planningMode": "interactive",
+    "planningMode": "auto",
     "maxRetries": 3,
     "retryDelay": 2,
     "defaultMaxCostUsd": 25

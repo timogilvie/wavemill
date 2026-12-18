@@ -1169,7 +1169,7 @@ describe('prompt-cache hit rate section', () => {
         };
         const auto = (issue: string) => task(issue, {
           packetHash: 'a'.repeat(64), source: 'preparation', approvedAt: '2026-11-05T09:00:00Z',
-          approver: 'automatic', packetDigest: 'a'.repeat(64), rule: { id: 'low-risk-v1' },
+          approver: 'automatic', packetDigest: 'a'.repeat(64), rule: { id: 'oversight-v1' },
         }, false);
         const human = task('HOK-9101', { packetHash: 'b'.repeat(64), approvedAt: '2026-11-05T10:00:00Z', approver: 'human' }, true);
         const legacy = task('HOK-9102', { packetHash: 'c'.repeat(64), approvedAt: '2026-11-05T10:00:00Z' }, true);

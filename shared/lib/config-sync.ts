@@ -378,7 +378,8 @@ export function prepareConfigSync(repoDir: string): PreparedConfigSync {
   const mergedConfig = deepMergeConfig(CANONICAL_CONFIG_TEMPLATE, currentConfig) as WavemillConfig;
   mergedConfig.configVersion = CURRENT_CONFIG_VERSION;
   const planningMode = mergedConfig.mill?.planningMode;
-  if (planningMode !== 'interactive' && planningMode !== 'auto-low-risk') {
+  // Warn and reset any unknown or legacy planningMode (e.g. auto-low-risk).
+  if (planningMode !== 'interactive' && planningMode !== 'auto') {
     mergedConfig.mill = {
       ...(mergedConfig.mill || {}),
       planningMode: 'interactive',

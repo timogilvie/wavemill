@@ -5601,7 +5601,7 @@ maybe_auto_approve_plan() {
   local issue="$1" feature_dir="$2" wt_dir="$3" current_agent="$4"
   local identity cache tool out="" rc=0 decision_approve reason rule_json
 
-  [[ "${PLANNING_MODE:-interactive}" == "auto-low-risk" ]] || return 1
+  [[ "${PLANNING_MODE:-interactive}" == "auto" ]] || return 1
   [[ -f "$feature_dir/plan.md" && ! -f "$feature_dir/.plan-approved" ]] || return 1
   declare -F plan_packet_record_approval >/dev/null 2>&1 || return 1
   command -v jq >/dev/null 2>&1 || return 1
@@ -19387,7 +19387,7 @@ EOF
 
   # Copy details file to worktree and build details context string
   if [[ -f "$details_file" ]]; then
-    if [[ "$PLANNING_MODE" == "interactive" || "$PLANNING_MODE" == "auto-low-risk" ]]; then
+    if [[ "$PLANNING_MODE" == "interactive" || "$PLANNING_MODE" == "auto" ]]; then
       local feature_dir="$wt_dir/features/$slug"
       mkdir -p "$feature_dir"
       cp "$details_file" "$feature_dir/task-packet-details.md"
@@ -19720,7 +19720,7 @@ monitor_github_session_init
 log "status" "Monitoring tasks and managing work queue..."
 case "$PLANNING_MODE" in
   interactive) log "info" "  Planning mode: interactive (watching for plan approval)" ;;
-  auto-low-risk) log "info" "  Planning mode: auto-low-risk (low-risk plans approved by the mill, others watched for approval)" ;;
+  auto) log "info" "  Planning mode: auto (plans approved by the mill unless High-risk or oversized; others watched for approval)" ;;
 esac
 if (( EFFECTIVE_MAX_PARALLEL < MAX_PARALLEL )); then
   log "status" "  Max parallel: $EFFECTIVE_MAX_PARALLEL (reduced from $MAX_PARALLEL - all models degraded)$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")"
@@ -21468,9 +21468,9 @@ monitor_issue_state() {
                 return 0
               fi
               unset "$approval_wait_var" 2>/dev/null || true
-              # HOK-3471: with planningMode auto-low-risk a low-risk plan is
-              # approved by the mill before anyone is asked; any other plan
-              # is offered for approval exactly as before.
+              # HOK-3688: with planningMode auto the mill approves a plan unless
+              # it selects Risk: High or is oversized; any other plan is offered
+              # for approval exactly as before.
               if maybe_auto_approve_plan "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
                 active_count=$((active_count + 1))
                 return 0
@@ -21516,8 +21516,8 @@ monitor_issue_state() {
               active_count=$((active_count + 1))
               return 0
             fi
-            # HOK-3471: with planningMode auto-low-risk the mill approves a
-            # low-risk plan itself, through the same accept seam and record.
+            # HOK-3688: with planningMode auto the mill approves a plan itself,
+            # through the same accept seam and record.
             if maybe_auto_approve_plan "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
               unset "$approval_wait_var" 2>/dev/null || true
               active_count=$((active_count + 1))
