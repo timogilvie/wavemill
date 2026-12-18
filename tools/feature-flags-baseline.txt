@@ -271,7 +271,6 @@ WAVEMILL_TASK_WORKTREE_RESOLVER_SH_LOADED  # plumbing: double-source guard for t
 WAVEMILL_TERMINAL_CERT_SCENARIOS  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_TERMINAL_CLEANUP_INTERVAL_SECONDS  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_TERMINAL_PANE_RELEASE  # plumbing: internal mill variable (HOK-3235 baseline seed)
-WAVEMILL_TERMINAL_PARENT_ANNOUNCED  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_TERMINAL_RECONCILER_LOADED  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_TEST_NOW_EPOCH  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_TICK_CLOCK_EPOCH  # plumbing: internal mill variable (HOK-3235 baseline seed)

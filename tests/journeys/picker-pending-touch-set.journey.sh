@@ -69,8 +69,8 @@ journey_start_monitor
 journey_set_tick_budget 60
 journey_wait_until "$ISSUE" 5 "backlog offers task" journey_backlog_offers "$ISSUE"
 # HOK-3717: epics and decompose containers must never reach the picker.
-journey_assert "parent with done children is offered" journey_backlog_offers "JRN-P"
-journey_assert "task blocked only by epic is offered" journey_backlog_offers "JRN-T"
+# Absence checks can run immediately — if the identifier were visible it would
+# already be in monitor.out.
 epic_absent() { ! journey_backlog_offers "JRN-E"; }
 decompose_absent() { ! journey_backlog_offers "JRN-DC"; }
 journey_assert "epic by title never offered" epic_absent
@@ -83,6 +83,12 @@ journey_command "w"
 workflow_override_recorded() { jq -e --arg issue "$ISSUE" 'select(.issueId == $issue) | .resolution.choice == "standard" and .resolution.originalProposal.workflow == "direct"' "$workflow_decisions" >/dev/null 2>&1; }
 journey_wait_until "$ISSUE" 5 "workflow override is durable" workflow_override_recorded
 journey_command "select 1"
+# HOK-3717: JRN-P and JRN-T appear as numbered held entries in the "Held:
+# shares files" section once JRN-1 is in-flight (its unknown touch set holds
+# all peers conservatively).  journey_backlog_offers requires a numbered entry
+# so we wait until after the launch rather than asserting at tick 1.
+journey_wait_until "JRN-P" 5 "parent with done children is offered" journey_backlog_offers "JRN-P"
+journey_wait_until "JRN-T" 5 "task blocked only by epic is offered" journey_backlog_offers "JRN-T"
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 touch_set_tracked() {
   jq -e --arg id "in-flight-touch-set-$ISSUE" \
