@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { buildWorkflowState } from '../../tests/lib/task-builder.ts';
 import {
   SESSION_OWNERSHIP_FILE,
   appendOwnershipRow,
@@ -291,6 +292,39 @@ session_ownership_append "$DIR" "sess-4" claude-code bogus m "" "" || echo rejec
     assert.match(ref, /^pending:/);
     assert.equal(extractLaunchNonce(nonceLine), ref.slice('pending:'.length));
     assert.equal(readFileSync(join(codexDir, SESSION_OWNERSHIP_FILE), 'utf8').includes(ref), true);
+  });
+
+  // protects (HOK-3690): a recovery relaunch claiming the previous attempt's
+  // stage_attempt_id, which binds the old tool iteration to the new reviewer and
+  // makes the new reviewer's writes refused by the bound-identity fence.
+  it('launch snippet claims only an unclaimed running pre-written attemptRef', () => {
+    const runId = '01a28957-9888-7091-9db4-e697464cc5da';
+    const preMinted = '01a2895a-a9b0-784a-9608-25dc52358637';
+    const previousAttempt = '01a28959-2310-74ad-9b06-c794e646c4e7';
+    const launchedAttempt = (dir: string): string | undefined => {
+      const stateFile = join(dir, 'workflow-state.json');
+      writeFileSync(stateFile, JSON.stringify(buildWorkflowState({ 'HOK-1': { sdkRunId: runId } })));
+      const snippet = shell(`session_ownership_launch_snippet "$DIR" claude-code review claude-sonnet-5 HOK-1 "$STATE"`, { DIR: dir, STATE: stateFile });
+      execFileSync('bash', ['-c', snippet], { encoding: 'utf8' });
+      const rows = readOwnershipRows(dir);
+      return rows[rows.length - 1]?.attemptRef?.stage_attempt_id;
+    };
+    const writeResult = (dir: string, status: string, stageAttemptId: string) => writeFileSync(
+      join(dir, '.review-result.json'),
+      JSON.stringify({ stage: 'review', status, attemptRef: { task_id: 'HOK-1', run_id: runId, stage_attempt_id: stageAttemptId } }),
+    );
+
+    const preWritten = tempDir();
+    writeResult(preWritten, 'running', preMinted);
+    assert.equal(launchedAttempt(preWritten), preMinted);
+    // The same running result is now owned by that launch: a relaunch mints fresh.
+    const relaunched = launchedAttempt(preWritten);
+    assert.ok(relaunched && relaunched !== preMinted);
+
+    const terminal = tempDir();
+    writeResult(terminal, 'completed', previousAttempt);
+    const fresh = launchedAttempt(terminal);
+    assert.ok(fresh && fresh !== previousAttempt);
   });
 });
 

@@ -12855,15 +12855,18 @@ review_recovery_clear_ready_handoff_state() {
 # HOK-3690 Phase 2d: publish the review running result with an atomically pre-minted
 # attemptRef so the tool iteration (review-changes.ts reads attemptRef from the running
 # result) is always bound without relying on a separate bind-attempt call.
-# Usage: publish_review_running_bound <feature_dir> <agent> <model> <issue> [notes] [artifacts_json]
+# A caller publishing AFTER its launch (review recovery) passes that launch's
+# attemptRef so the result binds to the session actually running; a pre-launch
+# publish mints one that the launch snippet then claims.
+# Usage: publish_review_running_bound <feature_dir> <agent> <model> <issue> [notes] [artifacts_json] [launch_attempt_ref_json]
 publish_review_running_bound() {
   local feature_dir="$1" agent="$2" model="$3" issue="$4"
-  local notes="${5:-}" artifacts_json="${6:-}" attempt_ref_json=""
+  local notes="${5:-}" artifacts_json="${6:-}" attempt_ref_json="${7:-}"
 
   # Build the attemptRef using the task's existing sdkRunId so withStageResultRunFence
   # recognises the write as belonging to the current run (not a stale late result).
   # A freshly-minted run_id would not match the task record and be archived instead.
-  if declare -F attempt_identity_project_attempt_ref >/dev/null 2>&1 && [[ -n "$issue" ]]; then
+  if [[ -z "$attempt_ref_json" ]] && declare -F attempt_identity_project_attempt_ref >/dev/null 2>&1 && [[ -n "$issue" ]]; then
     local run_id stage_id
     run_id="$(jq -r --arg i "$issue" '.tasks[$i].sdkRunId // empty' "${STATE_FILE:-/dev/null}" 2>/dev/null || true)"
     [[ -n "$run_id" ]] || run_id="$(attempt_identity_mint_sdk_run_id 2>/dev/null || true)"
@@ -12882,8 +12885,13 @@ review_recovery_publish_running() {
   local artifacts_json
   artifacts_json="$(jq -cn --argjson prNumber "$(review_recovery_pr_json "$pr_number")" --arg source "$source" --arg attempt "$attempt" --argjson contract "$contract_payload" --argjson prior "$prior_json" '($prior.artifacts // {type:"review"}) as $a | (if ($a|type)=="object" then $a else {type:"review"} end) | .type=(.type // "review") | .prNumber=$prNumber | .recoveryReplay={status:"running",preservesPriorVerdict:true,source:$source,attempt:($attempt|tonumber? // null),contract:$contract}' 2>/dev/null)"
   [[ -n "$artifacts_json" ]] || return 1
+  # The recovery reviewer is already launched: bind the running result to the
+  # attemptRef its ownership row recorded, never to a second, unlaunched one.
+  local launch_attempt_ref
+  launch_attempt_ref="$(jq -sc '[.[] | select(.type == "launch" and .stage == "review")][-1].attemptRef // empty' \
+    "$feature_dir/${SESSION_OWNERSHIP_FILE:-.session-ownership.jsonl}" 2>/dev/null || true)"
   if ! publish_review_running_bound "$feature_dir" "$agent" "$model" "$issue" \
-      "Recovery re-review accepted for PR #$pr_number" "$artifacts_json"; then
+      "Recovery re-review accepted for PR #$pr_number" "$artifacts_json" "$launch_attempt_ref"; then
     return 1
   fi
   if [[ -f "${STATE_FILE:-}" ]]; then

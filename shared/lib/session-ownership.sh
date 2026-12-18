@@ -139,10 +139,15 @@ session_ownership_launch_snippet() {
 source $q_lib
 source $q_identity
 WM_SDK_RUN_ID="\$(jq -r --arg i $q_issue '.tasks[\$i].sdkRunId // empty' $q_state_file 2>/dev/null || true)"
-# HOK-3690: reuse a stage_attempt_id already written to the stage result (e.g. by
-# publish_review_running_bound) so the ownership row and the pre-written result share
-# the same attemptRef. Fall back to minting when no prior result exists.
-_WM_STAGE_ATTEMPT_ID="\$(jq -r '.attemptRef.stage_attempt_id // empty' $q_dir/.$q_kind-result.json 2>/dev/null || true)"
+# HOK-3690: reuse the stage_attempt_id pre-written to a running stage result (by
+# publish_review_running_bound) so the ownership row and that result share one
+# attemptRef. Only an unclaimed id is reused: a terminal result, or one whose id a
+# prior launch row already owns, belongs to an earlier attempt, so mint fresh.
+_WM_STAGE_ATTEMPT_ID="\$(jq -r 'select(.status == "running") | .attemptRef.stage_attempt_id // empty' $q_dir/.$q_kind-result.json 2>/dev/null || true)"
+if [[ -n "\$_WM_STAGE_ATTEMPT_ID" ]] && jq -se --arg id "\$_WM_STAGE_ATTEMPT_ID" \
+    'any(.[]; .type == "launch" and .attemptRef.stage_attempt_id == \$id)' $q_dir/\$SESSION_OWNERSHIP_FILE >/dev/null 2>&1; then
+  _WM_STAGE_ATTEMPT_ID=""
+fi
 [[ -n "\$_WM_STAGE_ATTEMPT_ID" ]] || _WM_STAGE_ATTEMPT_ID="\$(attempt_identity_mint_stage_attempt_id)"
 WM_ATTEMPT_REF="\$(attempt_identity_project_attempt_ref $q_issue "\$WM_SDK_RUN_ID" "\$_WM_STAGE_ATTEMPT_ID")"
 WM_SESSION_REF="\$(session_ownership_new_ref)"
