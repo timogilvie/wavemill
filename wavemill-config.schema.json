@@ -3053,6 +3053,11 @@
                     "type": "boolean",
                     "default": false,
                     "description": "Enable creative design review (opt-in, uses frontend-design skill to evaluate aesthetic quality and uniqueness)."
+                },
+                "compact": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Show the compact dashboard inbox first."
                 }
             },
             "additionalProperties": false

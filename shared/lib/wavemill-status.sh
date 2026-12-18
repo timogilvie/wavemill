@@ -1073,12 +1073,75 @@ declare -gA ATTENTION_SUMMARY=()
 declare -gA ATTENTION_FIRST_SUMMARY=()
 declare -ga ATTENTION_TASK_ORDER=()
 declare -ga ATTENTION_FREE_ITEMS=()
+declare -gA ATTENTION_ITEM_NUMBERS=()
+declare -gi ATTENTION_NEXT_ITEM_NUMBER=1
 ATTENTION_STATUS="pending"
 ATTENTION_PASS_STAMP_MS=0
 
 attention_projection_path() {
   [[ -n "${STATE_FILE:-}" ]] || return 1
   printf '%s\n' "$(dirname "$STATE_FILE")/attention.json"
+}
+
+ui_compact_enabled() {
+  local repo_dir config value
+  [[ -n "${STATE_FILE:-}" ]] || return 1
+  repo_dir="$(dirname "$(dirname "$STATE_FILE")")"
+  for config in "$HOME/.wavemill/config.json" "$repo_dir/.wavemill-config.json" "$repo_dir/.wavemill-config.local.json"; do
+    [[ -r "$config" ]] || continue
+    value="$(jq -r '.ui.compact // empty' "$config" 2>/dev/null || true)"
+    [[ -n "$value" ]] && [[ "$value" == true ]] && return 0
+  done
+  return 1
+}
+
+attention_item_number() {
+  local id="$1"
+  if [[ -z "${ATTENTION_ITEM_NUMBERS[$id]+x}" ]]; then
+    ATTENTION_ITEM_NUMBERS[$id]="$ATTENTION_NEXT_ITEM_NUMBER"
+    ATTENTION_NEXT_ITEM_NUMBER=$((ATTENTION_NEXT_ITEM_NUMBER + 1))
+  fi
+  ATTENTION_ITEM_NUMBER="${ATTENTION_ITEM_NUMBERS[$id]}"
+}
+
+attention_item_age() {
+  local since="$1" now delta
+  now=$(( $(date +%s) * 1000 )); [[ "$since" =~ ^[0-9]+$ ]] || { printf '?'; return; }
+  delta=$(( (now - since) / 1000 )); (( delta < 0 )) && delta=0
+  if (( delta < 3600 )); then printf '%sm' "$((delta / 60))"
+  elif (( delta < 86400 )); then printf '%sh%02dm' "$((delta / 3600))" "$(((delta % 3600) / 60))"
+  else printf '%sd' "$((delta / 86400))"; fi
+}
+
+attention_plain_kind_label() {
+  case "$1" in
+    incident) printf 'incident' ;;
+    policy-terminal) printf 'stuck: %s' "${3/—/policy terminal}" ;;
+    exhausted) printf 'stuck: %s exhausted' "${2/—/work}" ;;
+    operator-decision) printf 'operator decision' ;;
+    answer-agent) printf 'agent is asking' ;;
+    approve-plan) printf 'approve plan' ;;
+    resolve-blocked-completion) printf 'blocked completion' ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+render_needs_you_section() {
+  local path rows row id kind bucket decision issue since label n count=0 title
+  path="$(attention_projection_path)" || return 0
+  if [[ ! -s "$path" ]]; then
+    printf '\n%sNEEDS YOU%s (attention projection pending — waiting for the monitor)\n' "$B" "$N" >> "$FRAME"
+    return
+  fi
+  rows="$(jq -r '["incident","policy-terminal","exhausted","operator-decision","answer-agent","approve-plan","resolve-blocked-completion"] as $order | [.items[]? as $item | select($order | index($item.kind)) | {id: ($item.id // ""), kind: $item.kind, bucket: ($item.bucket // "—"), decision: ($item.decisionClass // "—"), issue: ($item.taskId // $item.incidentId // "—"), since: ($item.since // 0), rank: ($order | index($item.kind))}] | sort_by([.rank, -( .since | tonumber), .id])[] | [.id,.kind,.bucket,.decision,.issue,.since] | @tsv' "$path" 2>/dev/null || true)"
+  title='NEEDS YOU'
+  printf '\n%s%s%s (%s)\n' "$B" "$title" "$N" "$(printf '%s\n' "$rows" | awk 'NF{n++} END{print n+0}')" >> "$FRAME"
+  if [[ -z "$rows" ]]; then printf '  Nothing needs you.\n' >> "$FRAME"; return; fi
+  while IFS=$'\t' read -r id kind bucket decision issue since; do
+    [[ -n "$id" ]] || continue
+    attention_item_number "$id"; n="$ATTENTION_ITEM_NUMBER"; label="$(attention_plain_kind_label "$kind" "$bucket" "$decision")"
+    printf '  %s. %s — %s · %s\n' "$n" "$issue" "$label" "$(attention_item_age "$since")" >> "$FRAME"
+  done <<< "$rows"
 }
 
 attention_projection_load() {
@@ -2216,6 +2279,7 @@ render_dashboard() {
   # Build entire frame into a temp file (avoids $() stripping newlines)
   : > "$FRAME"
   printf "${B}Wavemill Dashboard${N}  ${D}%s${N}${EL}\n" "$(date '+%H:%M:%S')" >> "$FRAME"
+  if ui_compact_enabled; then render_needs_you_section; fi
   free_slots=""
   queue_owned_tasks=""
   if [[ -r "$STATE_FILE" && -s "$STATE_FILE" ]]; then

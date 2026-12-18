@@ -398,6 +398,7 @@ export interface UiConfig {
   visualVerification?: boolean;
   designStandards?: boolean;
   creativeDirection?: boolean;
+  compact?: boolean;
 }
 
 export interface ReviewConfig {

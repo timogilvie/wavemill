@@ -2186,13 +2186,14 @@ test('getUiConfig returns ui section', () => {
     writeConfig(
       tmp,
       JSON.stringify({
-        ui: { visualVerification: false, devServer: 'http://localhost:3000' },
+        ui: { visualVerification: false, devServer: 'http://localhost:3000', compact: true },
       }),
     );
 
     const uiConfig = getUiConfig(tmp);
     assert.equal(uiConfig.visualVerification, false);
     assert.equal(uiConfig.devServer, 'http://localhost:3000');
+    assert.equal(uiConfig.compact, true);
   } finally {
     cleanUp(tmp);
   }
