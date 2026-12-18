@@ -2226,8 +2226,8 @@ challenge_materialize_challenger_arm() {
     resolved_reviewer_agent="$(read_phase_config "$challenger_feature_dir" "review" "agent")"
 
   set_task_phase "$arm_key" "review"
-  write_stage_result_with_history "$challenger_feature_dir" "review" "running" \
-    "$resolved_reviewer_agent" "$reviewer_launch_model"
+  publish_review_running_bound "$challenger_feature_dir" "$resolved_reviewer_agent" \
+    "$reviewer_launch_model" "$arm_key"
 
   local launch_rc=0
   # allow-review-launch-decision: first review of a materialised challenge arm
@@ -3961,7 +3961,7 @@ write_stage_result() {
 write_stage_result_with_history() {
   local feature_dir="$1" stage="$2" status="$3"
   local agent="${4:-}" model="${5:-}" notes="${6:-}" artifacts_json="${7:-}"
-  local started_at_override="${8:-}"
+  local started_at_override="${8:-}" attempt_ref_json="${9:-}"
   local result_file="$feature_dir/.${stage}-result.json" previous_status=""
 
   if [[ -f "$result_file" ]]; then
@@ -3976,6 +3976,7 @@ write_stage_result_with_history() {
     [[ -n "$notes" ]] && cli_args+=(--notes "$notes")
     [[ -n "$artifacts_json" ]] && cli_args+=(--artifacts "$artifacts_json")
     [[ -n "$started_at_override" ]] && cli_args+=(--started-at "$started_at_override")
+    [[ -n "$attempt_ref_json" ]] && cli_args+=(--attempt-ref "$attempt_ref_json")
 
     if wavemill_run_tool "stage-result-cli.ts" write-with-history "${cli_args[@]}" 2>/dev/null; then
       _write_stage_result_trace_event "$feature_dir" "$stage" "$status" "$agent" "$model" "$previous_status"
@@ -4237,6 +4238,29 @@ stage_agent_disposition_kind() {
 # The evidence says what was observed. `fallback_agent` covers a result file
 # that is missing or names no agent — a failed result without an agent reads
 # as a monitor terminalization and is never retried. `harness_hold_json`
+# REQ-F6 (HOK-3690): merge reviewer-recorded artifact fields into an interrupted-stamp
+# artifacts JSON. Reads prTitle, prBody, reviewIterations, dismissedBlockers, and
+# blockerResolutions from the current .review-result.json and overlays them onto the
+# stamp artifacts (stamp wins on conflicts so a later completed write is never back-filled).
+# Usage: artifacts_json="$(_stage_stamp_merge_review_artifacts <feature_dir> <artifacts_json>)"
+_stage_stamp_merge_review_artifacts() {
+  local feature_dir="$1" artifacts_json="$2"
+  if [[ -f "$feature_dir/.review-result.json" ]] && command -v jq >/dev/null 2>&1; then
+    local review_preserved
+    review_preserved="$(jq -c '
+      if .artifacts then .artifacts
+        | {prTitle, prBody, reviewIterations, dismissedBlockers, blockerResolutions}
+        | with_entries(select(.value != null))
+      else {} end
+    ' "$feature_dir/.review-result.json" 2>/dev/null || echo "{}")"
+    if [[ -n "$review_preserved" && "$review_preserved" != "{}" ]]; then
+      artifacts_json="$(jq -c --argjson preserved "$review_preserved" '. + $preserved' \
+        <<<"$artifacts_json" 2>/dev/null || printf '%s' "$artifacts_json")"
+    fi
+  fi
+  printf '%s' "$artifacts_json"
+}
+
 # (HOK-3382) is the recovery controller's open-tool-call evidence; when given
 # it is merged into `exitEvidence.harnessHold`, which is what makes the failed
 # attempt attribute to the harness rather than the model.
@@ -4299,22 +4323,9 @@ _stage_stamp_settled_without_result() {
     --argjson evidence "$evidence_json" \
     '{type: $type, terminationClass: "interrupted", exitEvidence: $evidence, validationState: "unknown",
       recoveryAction: "Relaunch the stage from the HOK-3176 stage-failure-<stage> bucket."}' 2>/dev/null || echo '{"type":"'"$result_stage"'"}')"
-  # REQ-F6 (HOK-3690): a review stage's interrupted-stamp preserves evidence the
-  # reviewer recorded — prTitle, prBody, reviewIterations, dismissedBlockers and
-  # blockerResolutions survive the stamp so they are not lost on the next tick.
-  if [[ "$result_stage" == "review" && -f "$feature_dir/.review-result.json" ]] \
-      && command -v jq >/dev/null 2>&1; then
-    local review_preserved
-    review_preserved="$(jq -c '
-      if .artifacts then .artifacts
-        | {prTitle, prBody, reviewIterations, dismissedBlockers, blockerResolutions}
-        | with_entries(select(.value != null))
-      else {} end
-    ' "$feature_dir/.review-result.json" 2>/dev/null || echo "{}")"
-    if [[ -n "$review_preserved" && "$review_preserved" != "{}" ]]; then
-      artifacts_json="$(jq -c --argjson preserved "$review_preserved" '. + $preserved' \
-        <<<"$artifacts_json" 2>/dev/null || printf '%s' "$artifacts_json")"
-    fi
+  # REQ-F6 (HOK-3690): preserve reviewer-recorded artifacts into the interrupted stamp.
+  if [[ "$result_stage" == "review" ]]; then
+    artifacts_json="$(_stage_stamp_merge_review_artifacts "$feature_dir" "$artifacts_json")"
   fi
   # HOK-3531: hand `executed_model` + `provider-response` as explicit flags so
   # stage-result-cli builds a `direct` evidence block through
@@ -12836,12 +12847,36 @@ review_recovery_clear_ready_handoff_state() {
     2>/dev/null || true
 }
 
+# HOK-3690 Phase 2d: publish the review running result with an atomically pre-minted
+# attemptRef so the tool iteration (review-changes.ts reads attemptRef from the running
+# result) is always bound without relying on a separate bind-attempt call.
+# Usage: publish_review_running_bound <feature_dir> <agent> <model> <issue> [notes] [artifacts_json]
+publish_review_running_bound() {
+  local feature_dir="$1" agent="$2" model="$3" issue="$4"
+  local notes="${5:-}" artifacts_json="${6:-}" attempt_ref_json=""
+
+  # Mint a fresh attempt ref. The tool reads attemptRef from the running result and
+  # echoes it into every tool iteration, so latestToolIterationAtHead can confirm binding.
+  if declare -F attempt_identity_mint_sdk_run_id >/dev/null 2>&1 && [[ -n "$issue" ]]; then
+    local run_id stage_id
+    run_id="$(attempt_identity_mint_sdk_run_id 2>/dev/null || true)"
+    stage_id="$(attempt_identity_mint_stage_attempt_id 2>/dev/null || true)"
+    if [[ -n "$run_id" && -n "$stage_id" ]]; then
+      attempt_ref_json="$(attempt_identity_project_attempt_ref "$issue" "$run_id" "$stage_id" 2>/dev/null || true)"
+    fi
+  fi
+
+  write_stage_result_with_history "$feature_dir" "review" "running" "$agent" "$model" \
+    "$notes" "$artifacts_json" "" "$attempt_ref_json"
+}
+
 review_recovery_publish_running() {
   local issue="$1" feature_dir="$2" agent="$3" model="$4" provider="$5" pr_number="$6" source="$7" attempt="$8" contract_payload="$9" prior_json="${10}"
   local artifacts_json
   artifacts_json="$(jq -cn --argjson prNumber "$(review_recovery_pr_json "$pr_number")" --arg source "$source" --arg attempt "$attempt" --argjson contract "$contract_payload" --argjson prior "$prior_json" '($prior.artifacts // {type:"review"}) as $a | (if ($a|type)=="object" then $a else {type:"review"} end) | .type=(.type // "review") | .prNumber=$prNumber | .recoveryReplay={status:"running",preservesPriorVerdict:true,source:$source,attempt:($attempt|tonumber? // null),contract:$contract}' 2>/dev/null)"
   [[ -n "$artifacts_json" ]] || return 1
-  if ! write_stage_result_with_history "$feature_dir" "review" "running" "$agent" "$model" "Recovery re-review accepted for PR #$pr_number" "$artifacts_json"; then
+  if ! publish_review_running_bound "$feature_dir" "$agent" "$model" "$issue" \
+      "Recovery re-review accepted for PR #$pr_number" "$artifacts_json"; then
     return 1
   fi
   if [[ -f "${STATE_FILE:-}" ]]; then
@@ -13381,7 +13416,7 @@ launch_review_for_missing_evidence() {
 
   clear_review_gate_attention "$feature_dir"
   if [[ -n "$pr_number" ]]; then
-    write_stage_result_with_history "$feature_dir" "review" "running" "$reviewer_agent" "$reviewer_model" \
+    publish_review_running_bound "$feature_dir" "$reviewer_agent" "$reviewer_model" "$issue" \
       "PR #$pr_number exists, but no review verdict is recorded; re-review required" \
       "$(review_artifacts_with_pr_number "$feature_dir" "$pr_number")"
   fi
@@ -21750,8 +21785,8 @@ monitor_issue_state() {
               title=$(echo "$issue_json" | jq -r '.title // "Task"' 2>/dev/null || echo "Task")
             fi
 
-            # Record review stage as running (HOK-1177)
-            write_stage_result_with_history "$FEATURE_DIR" "review" "running" "$reviewer_agent" "$reviewer_launch_model"
+            # Record review stage as running with a bound attemptRef (HOK-3690 Phase 2d).
+            publish_review_running_bound "$FEATURE_DIR" "$reviewer_agent" "$reviewer_launch_model" "$ISSUE"
 
             # allow-review-launch-decision: first review of the coding stage that just finished
             _run_phase_launch review launch_review_phase "$ISSUE" "$SLUG" "$title" "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$reviewer_launch_model" "$reviewer_agent" "$review_mode"

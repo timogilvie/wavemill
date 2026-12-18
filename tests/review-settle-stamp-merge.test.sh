@@ -5,26 +5,20 @@
 # must survive the stamp even when the incoming artifacts_json does not carry
 # them (the stamp only writes terminationClass / exitEvidence / etc.).
 #
-# This test drives the jq preservation logic from wavemill-monitor.sh directly
-# (the extract_function pattern used elsewhere in the test suite would pull in
-# too many dependencies). The logic under test is the block at ~4302-4318:
-#
-#   if [[ "$result_stage" == "review" && -f "$feature_dir/.review-result.json" ]]; then
-#     review_preserved="$(jq -c '... {prTitle, prBody, reviewIterations, ...}' ...)"
-#     if [[ -n "$review_preserved" && "$review_preserved" != "{}" ]]; then
-#       artifacts_json="$(jq -c --argjson preserved "$review_preserved" '. + $preserved' ...)"
-#     fi
-#   fi
+# This test exercises the production function _stage_stamp_merge_review_artifacts
+# extracted from wavemill-monitor.sh (via extract_function), not a verbatim copy.
 #
 # Cases:
 #   M1  Running review result with all five fields; stamp merges all five.
 #   M2  Running result with only prTitle and reviewIterations; only those two survive.
 #   M3  Running result with no artifacts; stamp is not affected (no merge).
 #   M4  Running result with null field values; nulls are dropped (not merged).
-#   M5  Stamp artifacts already carry prTitle; merge from result does not overwrite.
+#   M5  Stamp artifacts already carry prTitle; preserved value wins (agent-recorded wins).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+MONITOR_SCRIPT="$REPO_DIR/shared/lib/wavemill-monitor.sh"
 
 PASS=0
 FAIL=0
@@ -40,25 +34,43 @@ fi
 TEST_TMP="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMP"' EXIT
 
-# Reproduce the exact preservation logic from wavemill-monitor.sh ~4302-4318.
-apply_stamp_merge() {
-  local feature_dir="$1"
-  local artifacts_json="$2"
+# Extract and load the production _stage_stamp_merge_review_artifacts function.
+extract_function() {
+  local source_file="$1"
+  local function_name="$2"
+  awk -v name="$function_name" '
+    function brace_delta(line, stripped, opens, closes) {
+      stripped = line
+      gsub(/"([^"\\]|\\.)*"/, "\"\"", stripped)
+      gsub(/\047([^\047\\]|\\.)*\047/, "\047\047", stripped)
+      opens = gsub(/\{/, "{", stripped)
+      closes = gsub(/\}/, "}", stripped)
+      return opens - closes
+    }
+    $0 ~ "^" name "\\(\\)[[:space:]]*\\{" {
+      capture = 1
+      depth = 0
+    }
+    capture {
+      print
+      depth += brace_delta($0)
+      if (depth == 0) exit
+    }
+  ' "$source_file"
+}
 
-  if [[ -f "$feature_dir/.review-result.json" ]] && command -v jq >/dev/null 2>&1; then
-    local review_preserved
-    review_preserved="$(jq -c '
-      if .artifacts then .artifacts
-        | {prTitle, prBody, reviewIterations, dismissedBlockers, blockerResolutions}
-        | with_entries(select(.value != null))
-      else {} end
-    ' "$feature_dir/.review-result.json" 2>/dev/null || echo "{}")"
-    if [[ -n "$review_preserved" && "$review_preserved" != "{}" ]]; then
-      artifacts_json="$(jq -c --argjson preserved "$review_preserved" '. + $preserved' \
-        <<<"$artifacts_json" 2>/dev/null || printf '%s' "$artifacts_json")"
-    fi
-  fi
-  printf '%s' "$artifacts_json"
+merge_fn_file="$TEST_TMP/merge-fn.sh"
+extract_function "$MONITOR_SCRIPT" "_stage_stamp_merge_review_artifacts" > "$merge_fn_file"
+if [[ ! -s "$merge_fn_file" ]]; then
+  echo "ERROR: could not extract _stage_stamp_merge_review_artifacts from $MONITOR_SCRIPT" >&2
+  exit 1
+fi
+# shellcheck disable=SC1090
+source "$merge_fn_file"
+
+# Thin wrapper so test cases use a consistent name.
+apply_stamp_merge() {
+  _stage_stamp_merge_review_artifacts "$1" "$2"
 }
 
 echo "=== M1 — All five fields present in running result: all survive stamp ==="
@@ -168,17 +180,16 @@ EOF
 stamp_with_title='{"type":"review","terminationClass":"interrupted","prTitle":"title from stamp"}'
 result="$(apply_stamp_merge "$state_dir" "$stamp_with_title")"
 title_val="$(jq -r '.prTitle // "missing"' <<<"$result" 2>/dev/null)"
-# The merge uses `. + $preserved`; the preserved value wins over the stamp value
-# when both are present (jq + is a right-bias merge for objects).
-# This is intentional: the agent's recorded value is what we want to keep.
-# If stamp had an explicit value and we don't want it overwritten, the fix is
-# in the caller — the stamp should not set these fields before merging.
-# Here we just verify the merge runs without error and prBody is preserved.
+# `. + $preserved` means the preserved (agent-recorded) value overwrites the stamp
+# when both are present. That is intentional: the stamp only writes termination
+# fields (terminationClass, exitEvidence, etc.) and should not replace what the
+# reviewer recorded. Here we verify prBody is preserved and the preserved prTitle
+# overwrites the stamp's prTitle.
 body_val="$(jq -r '.prBody // "missing"' <<<"$result" 2>/dev/null)"
-if [[ "$body_val" == "body from review result" ]]; then
-  pass "prBody from running result survives even when stamp also carries prTitle"
+if [[ "$body_val" == "body from review result" && "$title_val" == "title from review result" ]]; then
+  pass "Preserved value wins over stamp value; prBody and prTitle from running result survive"
 else
-  fail "M5: prBody missing from merged result (got body=$body_val)"
+  fail "M5: unexpected merged result — title=$title_val body=$body_val"
 fi
 
 echo ""
