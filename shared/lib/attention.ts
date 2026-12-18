@@ -749,10 +749,20 @@ export function taskFeatureDir(task: AttentionTaskRecord): string | null {
 /** Preserve surviving display numbers and give new items the lowest free number. */
 export function assignDisplayNumbers(previous: AttentionItem[] | null, current: AttentionItem[]): AttentionItem[] {
   const prior = new Map((previous ?? []).filter(item => Number.isInteger(item.displayNumber) && item.displayNumber! > 0).map(item => [item.id, item.displayNumber!]));
-  const used = new Set(current.flatMap(item => prior.has(item.id) ? [prior.get(item.id)!] : []));
+  const assigned = new Map<string, number>();
+  const used = new Set<number>();
+  // `current` is already in projection sort order. Resolve malformed duplicate
+  // historical numbers in that order so the first surviving item keeps its ID.
+  for (const item of current) {
+    const number = prior.get(item.id);
+    if (number !== undefined && !used.has(number)) {
+      assigned.set(item.id, number);
+      used.add(number);
+    }
+  }
   let candidate = 1;
   return current.map(item => {
-    const existing = prior.get(item.id);
+    const existing = assigned.get(item.id);
     if (existing !== undefined) return { ...item, displayNumber: existing };
     while (used.has(candidate)) candidate++;
     const displayNumber = candidate++;
