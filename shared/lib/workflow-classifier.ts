@@ -179,7 +179,7 @@ export function isWorkflowDecision(value: unknown): value is WorkflowDecision {
 
 export function classifyWorkflow(inputs: WorkflowInputs, examples: WorkflowExample[], callModel: (prompt: string) => Promise<unknown>): Promise<{ proposal: WorkflowProposal; provenance: WorkflowDecision['provenance'] }> {
   const epicMarker = inputs.isEpic || (inputs.title ? hasEpicMarker({ title: inputs.title, labels: [] }) : false);
-  if (epicMarker || (inputs.openChildCount ?? 0) > 0) return Promise.resolve({ proposal: { workflow: 'decompose', confidence: 1, reason: 'Issue is a container or has open child issues.' }, provenance: { kind: 'hard-rule', rule: 'epic-open-children' } });
+  if (epicMarker || (inputs.openChildCount ?? 0) > 0) return Promise.resolve({ proposal: { workflow: 'decompose', confidence: 1, reason: 'Issue is a container or has open child issues.' }, provenance: { kind: 'hard-rule', rule: 'container-or-open-children' } });
   const text = `${inputs.title}\n${inputs.description}\n${inputs.project}\n${inputs.parent ?? ''}`;
   if (/\b(mainnet|testnet|production[\s-]+(?:data|infrastructure)|model[\s-]+registry)\b/i.test(text)) return Promise.resolve({ proposal: { workflow: 'operate', confidence: 1, reason: 'Task explicitly runs against a live system or production resource.' }, provenance: { kind: 'hard-rule', rule: 'live-system-operation' } });
   return callModel(buildWorkflowPrompt(inputs, retrieveNearestExamples(inputs, examples)))

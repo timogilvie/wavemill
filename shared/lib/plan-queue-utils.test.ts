@@ -667,13 +667,13 @@ describe('emitBacklogRecord', () => {
   });
 
   it('includes a blocks relation to a plain task', () => {
-    const issue: LinearIssue = { ...baseIssue, relations: { nodes: [{ id: 'r1', type: 'blocks', relatedIssue: { id: 'uuid-2', identifier: 'HOK-2', title: 'Other', state: { id: 'st-1', name: 'Backlog', type: 'backlog', color: '#ccc' }, labels: { nodes: [] }, team: { id: 'team-1', name: 'Hokusai', key: 'HOK' } }, issue: baseIssue }] } };
+    const issue: LinearIssue = { ...baseIssue, relations: { nodes: [{ type: 'blocks', relatedIssue: { id: 'uuid-2', identifier: 'HOK-2', title: 'Other', labels: { nodes: [] } }, issue: baseIssue }] } };
     const { record } = emitBacklogRecord(issue);
     assert.deepEqual(record.blocks, ['HOK-2']);
   });
 
   it('drops a blocks relation to a completed target', () => {
-    const issue: LinearIssue = { ...baseIssue, relations: { nodes: [{ id: 'r1', type: 'blocks', relatedIssue: { id: 'uuid-2', identifier: 'HOK-2', title: 'Done', state: { id: 'st-2', name: 'Done', type: 'completed', color: '#0f0' }, labels: { nodes: [] }, team: { id: 'team-1', name: 'Hokusai', key: 'HOK' }, completedAt: '2026-01-01T00:00:00Z' }, issue: baseIssue }] } };
+    const issue: LinearIssue = { ...baseIssue, relations: { nodes: [{ type: 'blocks', relatedIssue: { id: 'uuid-2', identifier: 'HOK-2', title: 'Done', labels: { nodes: [] }, completedAt: '2026-01-01T00:00:00Z' }, issue: baseIssue }] } };
     const { record } = emitBacklogRecord(issue);
     assert.deepEqual(record.blocks, []);
   });
