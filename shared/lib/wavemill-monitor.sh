@@ -17905,10 +17905,6 @@ refresh_backlog_cache() {
     return 0
   fi
 
-  # Filter out parent issues (epics) - HOK-2867
-  # Warnings go to stderr, filtered JSON goes to stdout
-  backlog_json="$(filter_parent_issues "$backlog_json")"
-
   BACKLOG_JSON_CACHE="$backlog_json"
   QUEUE_PLAN_CACHE=""
   LAST_QUEUE_PLAN_FETCH=0
@@ -18254,31 +18250,14 @@ build_queue_plan_once() {
   local plan_input queue_plan tmp_stderr stderr_text cache_key timeout_secs input_snapshot
   local inference_report_file=""
 
-  # Massage backlog into plan input format
+  # list-backlog-json.ts already emits {id,title,description,labels,priority,blocks,dependsOn,...}
+  # Pass-through selecting only the fields plan-queue.ts --stdin needs.
   tmp_stderr="$(mktemp -t wavemill-fqp-stderr.XXXXXX)" || {
     record_fetch_queue_plan_failure "diagnostics_setup_failed" "mktemp failed"
     return 1
   }
 
-  plan_input=$(jq -c '
-    map({
-      id: .identifier,
-      title: .title,
-      description: .description,
-      labels: ((.labels.nodes // []) | map(.name) | sort),
-      priority: (.priority // null),
-      blocks: (
-        (.relations.nodes // [])
-        | map(select(.type == "blocks" and .relatedIssue.identifier != null and .relatedIssue.completedAt == null and .relatedIssue.canceledAt == null) | .relatedIssue.identifier)
-        | sort
-      ),
-      dependsOn: (
-        (.inverseRelations.nodes // [])
-        | map(select(.type == "blocks" and .issue.identifier != null and .issue.completedAt == null and .issue.canceledAt == null) | .issue.identifier)
-        | sort
-      )
-    })
-  ' <<<"$backlog_json" 2>"$tmp_stderr") || {
+  plan_input=$(jq -c 'map({id,title,description,labels,priority,blocks,dependsOn})' <<<"$backlog_json" 2>"$tmp_stderr") || {
     stderr_text="$(cat "$tmp_stderr" 2>/dev/null || true)"
     rm -f "$tmp_stderr"
     record_fetch_queue_plan_failure "jq_massage_failed" "$stderr_text"
@@ -18378,25 +18357,8 @@ maybe_launch_queue_inference_refresh() {
   cache_key="${PROJECT_NAME:-default}"
   timeout_secs=60
 
-  plan_input=$(jq -c '
-    map({
-      id: .identifier,
-      title: .title,
-      description: .description,
-      labels: ((.labels.nodes // []) | map(.name) | sort),
-      priority: (.priority // null),
-      blocks: (
-        (.relations.nodes // [])
-        | map(select(.type == "blocks" and .relatedIssue.identifier != null and .relatedIssue.completedAt == null and .relatedIssue.canceledAt == null) | .relatedIssue.identifier)
-        | sort
-      ),
-      dependsOn: (
-        (.inverseRelations.nodes // [])
-        | map(select(.type == "blocks" and .issue.identifier != null and .issue.completedAt == null and .issue.canceledAt == null) | .issue.identifier)
-        | sort
-      )
-    })
-  ' <<<"$backlog_json" 2>/dev/null) || return 0
+  # list-backlog-json.ts already emits {id,title,description,labels,priority,blocks,dependsOn,...}
+  plan_input=$(jq -c 'map({id,title,description,labels,priority,blocks,dependsOn})' <<<"$backlog_json" 2>/dev/null) || return 0
 
   local task_count explicit_dep_count input_snapshot
   task_count=$(printf '%s' "$plan_input" | jq 'length // 0' 2>/dev/null || echo '0')
