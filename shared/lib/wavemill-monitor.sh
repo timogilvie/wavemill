@@ -4506,6 +4506,24 @@ _stage_disposition_act_now() {
   if [[ "$kind" == "inactive" && "$reason" == "no-launch" ]]; then
     return 3
   fi
+
+  # HOK-3690: for the review stage, ask the TypeScript decider whether we
+  # already have a usable verdict at head. This check runs regardless of the
+  # agent's settlement state: a bound tool verdict at head completes the review
+  # even when the exit fact has not yet been recorded (e.g. the launcher's trap
+  # fires after the monitor's background job reads the disposition). The agent
+  # writing `--status completed` is no longer required after HOK-3604.
+  if [[ "$result_stage" == "review" && "$has_completion" != "true" ]]; then
+    local finished_kind
+    finished_kind="$(review_finished_decision "$feature_dir" "$current_head" --settled 2>/dev/null || echo "unavailable")"
+    if [[ "$finished_kind" == "completed" ]]; then
+      wavemill_run_tool stage-result-cli.ts update "$feature_dir" review \
+        --status completed 2>/dev/null || true
+      log_warn "$issue → review completed via tool verdict at head $current_head"
+      return 0
+    fi
+  fi
+
   case "$kind" in
     inactive|advanced|in-flight) return 0 ;;
     settled) : ;;
@@ -4531,19 +4549,6 @@ _stage_disposition_act_now() {
     wavemill_run_tool task-recovery-controller.ts --state-dir "$feature_dir" --ack "$recovery_claim" >/dev/null
     log_warn "$issue → ${stage} agent parked at ${blocking_id}, raised one operator-decision escalation"
     return 2
-  fi
-
-  # HOK-3690: for the review stage, ask the TypeScript decider whether we
-  # already have a usable verdict at head. If yes, write `completed` now — the
-  # monitor's next tick sees the terminal status and opens the PR. The agent
-  # writing `--status completed` is no longer required after HOK-3604.
-  if [[ "$result_stage" == "review" ]]; then
-    finished_kind="$(review_finished_decision "$feature_dir" "$current_head" --settled 2>/dev/null || echo "unavailable")"
-    if [[ "$finished_kind" == "completed" ]]; then
-      wavemill_run_tool stage-result-cli.ts update "$feature_dir" review         --status completed 2>/dev/null || true
-      log_warn "$issue → review completed via tool verdict at head $current_head"
-      return 0
-    fi
   fi
 
   _stage_stamp_settled_without_result "$issue" "$feature_dir" "$result_stage" "$reason" "$current_head"
@@ -12855,11 +12860,13 @@ publish_review_running_bound() {
   local feature_dir="$1" agent="$2" model="$3" issue="$4"
   local notes="${5:-}" artifacts_json="${6:-}" attempt_ref_json=""
 
-  # Mint a fresh attempt ref. The tool reads attemptRef from the running result and
-  # echoes it into every tool iteration, so latestToolIterationAtHead can confirm binding.
-  if declare -F attempt_identity_mint_sdk_run_id >/dev/null 2>&1 && [[ -n "$issue" ]]; then
+  # Build the attemptRef using the task's existing sdkRunId so withStageResultRunFence
+  # recognises the write as belonging to the current run (not a stale late result).
+  # A freshly-minted run_id would not match the task record and be archived instead.
+  if declare -F attempt_identity_project_attempt_ref >/dev/null 2>&1 && [[ -n "$issue" ]]; then
     local run_id stage_id
-    run_id="$(attempt_identity_mint_sdk_run_id 2>/dev/null || true)"
+    run_id="$(jq -r --arg i "$issue" '.tasks[$i].sdkRunId // empty' "${STATE_FILE:-/dev/null}" 2>/dev/null || true)"
+    [[ -n "$run_id" ]] || run_id="$(attempt_identity_mint_sdk_run_id 2>/dev/null || true)"
     stage_id="$(attempt_identity_mint_stage_attempt_id 2>/dev/null || true)"
     if [[ -n "$run_id" && -n "$stage_id" ]]; then
       attempt_ref_json="$(attempt_identity_project_attempt_ref "$issue" "$run_id" "$stage_id" 2>/dev/null || true)"

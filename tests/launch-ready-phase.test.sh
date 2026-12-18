@@ -114,6 +114,7 @@ extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_settle_claim" >> "$LAUN
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_pr_json" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_write_audit" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_clear_ready_handoff_state" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "publish_review_running_bound" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_publish_running" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_window_observable" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_recovery_coordinator" >> "$LAUNCH_FUNC_FILE"
