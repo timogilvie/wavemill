@@ -48,3 +48,19 @@ render_dashboard
 out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
 grep -q 'projection pending' <<< "$out"
 echo 'PASS compact inbox urgency, labels, and empty state'
+cat > "$tmp/repo/.wavemill/attention.json" <<'JSON'
+{"staleAfterMs":1,"items":[{"id":"b","kind":"custom-alert","since":100,"taskId":null},{"id":"a","kind":"queue-health","since":100,"displayNumber":0,"taskId":null},{"id":"f","kind":"fleet-incident","since":100,"displayNumber":8,"taskId":null}]}
+JSON
+render_dashboard
+out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
+grep -q 'NEEDS YOU — stale (3)' <<< "$out"
+grep -q '1. fleet — incident' <<< "$out"
+grep -q '2. a — queue-health' <<< "$out"
+grep -q '8. b — custom-alert' <<< "$out"
+cat > "$tmp/repo/.wavemill/attention.json" <<'JSON'
+{"staleAfterMs":9999999999999,"items":[{"id":"z","kind":"incident","since":100,"displayNumber":1,"taskId":"Z"},{"id":"a","kind":"incident","since":100,"displayNumber":1,"taskId":"A"}]}
+JSON
+render_dashboard
+out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
+[[ "$(grep -n 'incident ·' <<< "$out" | head -1)" == *'A — incident'* ]]
+echo 'PASS compact inbox packet items, stale marker, id tie, and fallback number'

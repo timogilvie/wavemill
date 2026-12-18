@@ -1104,7 +1104,8 @@ attention_item_age() {
 
 attention_plain_kind_label() {
   case "$1" in
-    incident|fleet-incident) printf 'incident' ;;
+    incident) printf 'incident' ;;
+    fleet-incident) printf 'incident' ;;
     policy-terminal) printf 'stuck: %s' "${3/—/policy terminal}" ;;
     exhausted) printf 'stuck: %s exhausted' "${2/—/work}" ;;
     operator-decision) printf 'operator decision' ;;
@@ -1116,7 +1117,7 @@ attention_plain_kind_label() {
 }
 
 render_needs_you_section() {
-  local path rows id kind bucket decision issue since label n count=0 title
+  local path rows id kind bucket decision issue since label n count=0 title stale now_ms
   path="$(attention_projection_path)" || return 0
   if [[ ! -s "$path" ]]; then
     printf '\n%sNEEDS YOU%s (attention projection pending — waiting for the monitor)\n' "$B" "$N" >> "$FRAME"
@@ -1126,9 +1127,12 @@ render_needs_you_section() {
     printf '\n%bNEEDS YOU%b (attention projection unavailable)\n' "$B" "$N" >> "$FRAME"
     return
   fi
-  rows="$(jq -r '[.items[] | {id:(.id//""),kind:(.kind//"unknown"),bucket:(.bucket//"—"),decision:(.decisionClass//"—"),issue:(if .kind=="fleet-incident" then "fleet" else (.taskId//.incidentId//.id//"—") end),since:(.since//0),number:(.displayNumber//0),rank: (if .kind=="incident" then 0 elif .kind=="policy-terminal" then 1 elif .kind=="exhausted" then 2 elif .kind=="operator-decision" then 3 elif .kind=="answer-agent" then 4 elif .kind=="approve-plan" then 5 elif .kind=="resolve-blocked-completion" then 6 else 99 end)}] | sort_by([.rank,.since,.number])[] | [.number,.id,.kind,.bucket,.decision,.issue,.since] | @tsv' "$path")"
-  title='NEEDS YOU'
-  printf '\n%b%s%b (%s)\n' "$B" "$title" "$N" "$(jq -r '.items | length' "$path")" >> "$FRAME"
+  now_ms=$(( $(date +%s) * 1000 ))
+  stale="$(jq -r --argjson now "$now_ms" '((.staleAfterMs // 0) | tonumber) < $now' "$path" 2>/dev/null)"
+  [[ "$stale" == true ]] && title='NEEDS YOU — stale' || title='NEEDS YOU'
+  rows="$(jq -r '[.items[] | {id:(.id//""),kind:(.kind//"unknown"),bucket:(.bucket//"—"),decision:(.decisionClass//"—"),issue:(if .kind=="fleet-incident" and .taskId==null then "fleet" else (.taskId//.incidentId//.id//"—") end),since:(.since//0),number:(.displayNumber//null),rank: (if .kind=="incident" then 0 elif .kind=="policy-terminal" then 1 elif .kind=="exhausted" then 2 elif .kind=="operator-decision" then 3 elif .kind=="answer-agent" then 4 elif .kind=="approve-plan" then 5 elif .kind=="resolve-blocked-completion" then 6 else 99 end)}] | sort_by([.rank,.since,.number//0,.id]) | to_entries[] | [.value.number//(.key+1),.value.id,.value.kind,.value.bucket,.value.decision,.value.issue,.value.since] | @tsv' "$path" 2>/dev/null)"
+  count="$(jq '.items | length' "$path")"
+  printf '\n%b%s%b (%s)\n' "$B" "$title" "$N" "$count" >> "$FRAME"
   if [[ -z "$rows" ]]; then printf '  Nothing needs you.\n' >> "$FRAME"; return; fi
   while IFS=$'\t' read -r n id kind bucket decision issue since; do
     [[ -n "$id" ]] || continue
