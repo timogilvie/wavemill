@@ -30,6 +30,7 @@ import { join, dirname, resolve, isAbsolute } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ChallengeStage } from './challenge-scheduler.ts';
 import {
+  ARM_FAILURE_KINDS,
   isModelQualitySignal,
   type ArmFailureKind,
   type ArmFaultClass,
@@ -137,35 +138,7 @@ const KIND_ALIAS: Readonly<Record<string, ArmTerminationKind>> = {
 const TERMINAL_PREFIX = 'terminal_stage_failure:';
 
 const VALID_KINDS: ReadonlySet<string> = new Set<string>([
-  'context-exhausted',
-  'context-window-exceeded',
-  'invalid-model-id',
-  'provider-rate-limited',
-  'provider-quota-exhausted',
-  'provider-transient-error',
-  'provider-credit-exhausted',
-  'provider-config-error',
-  'tool-use-unsupported',
-  'empty-model-turn',
-  'native-provider-error',
-  'completion-protocol',
-  'native-stage-timeout',
-  'policy-denied',
-  'cancelled',
-  'native-unclassified',
-  'sibling-stalled',
-  'ready-exhausted',
-  'ready-transition-failed',
-  'ready-unattributed',
-  'review-malformed-response',
-  'review-not-ready',
-  'review-identity-mismatch',
-  'review-unattributed',
-  'route-drift',
-  'multiple-varied-roles',
-  'planning-artifact-invalid',
-  'review-no-output',
-  'coding-exited-without-result',
+  ...ARM_FAILURE_KINDS,
   // `varied_model_unresolvable` is not a member of `ArmFailureKind` but the
   // monitor's `challenge_abort_for_unresolvable_varied_model` passes it as a
   // bare reason (no `terminal_stage_failure:` prefix). `parseAbortFailureKind`
@@ -174,7 +147,7 @@ const VALID_KINDS: ReadonlySet<string> = new Set<string>([
   // the reliability+eval records the pre-HOK-3358 `record-arm-failure.ts`
   // path produced instead of being rejected as unknown.
   'varied_model_unresolvable',
-] as const);
+]);
 
 export function normalizeArmTerminationKind(kind: string): ArmTerminationKind {
   const trimmed = kind.trim();
