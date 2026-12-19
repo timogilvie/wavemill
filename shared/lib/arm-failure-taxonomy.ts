@@ -4,51 +4,52 @@ import { canonicalFailureKind } from './failure-policy.ts';
 
 /**
  * Attribution vocabulary for failed arms: which kinds the mill can name, so
- * reliability metrics can assign a fault class. Being in this union does NOT
- * make a kind terminal — whether a failure parks or retries is decided only by
- * `TERMINAL_ALLOWLIST` in `failure-policy.ts` (HOK-3176).
+ * reliability metrics can assign a fault class. `ArmFailureKind` is derived
+ * from this list, so runtime validators read it instead of keeping a copy.
+ * Being in this list does NOT make a kind terminal — whether a failure parks
+ * or retries is decided only by `TERMINAL_ALLOWLIST` in `failure-policy.ts` (HOK-3176).
  */
-export type ArmFailureKind =
-  | 'context-exhausted'
-  | 'context-window-exceeded'
-  | 'invalid-model-id'
-  | 'provider-rate-limited'
-  | 'provider-quota-exhausted'
-  | 'provider-transient-error'
-  | 'provider-credit-exhausted'
-  | 'provider-config-error'
-  | 'claude-auth-environment-error'
-  | 'recovery_contract_unavailable'
-  | 'tool-use-unsupported'
-  | 'empty-model-turn'
-  | 'native-provider-error'
-  | 'codex-model-retirement'
+export const ARM_FAILURE_KINDS = [
+  'context-exhausted',
+  'context-window-exceeded',
+  'invalid-model-id',
+  'provider-rate-limited',
+  'provider-quota-exhausted',
+  'provider-transient-error',
+  'provider-credit-exhausted',
+  'provider-config-error',
+  'claude-auth-environment-error',
+  'recovery_contract_unavailable',
+  'tool-use-unsupported',
+  'empty-model-turn',
+  'native-provider-error',
+  'codex-model-retirement',
   // HOK-3358: harness-agnostic (`native-completion-protocol` was the pre-rename
   // spelling and is still accepted via `KIND_ALIASES`). "Completion artifact
   // contradicts the delivered work" — model-fault, regardless of harness.
-  | 'completion-protocol'
+  'completion-protocol',
   // Typed native stage-failure kinds (HOK-3064). `native-stage-timeout` is the
   // one budget-exhaustion kind for every native stage (HOK-3362); its fault
   // class is derived from the `budgetExhausted` fact, never fixed. Historical
   // spellings (`native-review-timeout`, `planning-turn-limit`) resolve to it
   // through `KIND_ALIASES`. An explicit abort or a policy denial is our own
   // choice and never model signal.
-  | 'native-stage-timeout'
-  | 'policy-denied'
-  | 'cancelled'
-  | 'native-unclassified'
+  'native-stage-timeout',
+  'policy-denied',
+  'cancelled',
+  'native-unclassified',
   // HOK-3128: a tracked no-PR arm showed no agent progress past the stall
   // grace, so the tend gate / resolver retired it to release its sibling.
-  | 'sibling-stalled'
+  'sibling-stalled',
   // HOK-3147: a challenge arm's Ready was terminally exhausted while its
   // sibling was green. `ready-exhausted` means real checks stayed red after
   // remediation/rechecks ran out (model-attributable); `ready-transition-failed`
   // means checks passed but a handoff transition (route-stamp, review identity,
   // label, GitHub API) failed; `ready-unattributed` means no typed cause was
   // recorded (update-from-base conflict, missing/unparseable ready result).
-  | 'ready-exhausted'
-  | 'ready-transition-failed'
-  | 'ready-unattributed'
+  'ready-exhausted',
+  'ready-transition-failed',
+  'ready-unattributed',
   // HOK-3154: a challenge arm's Ready launch was refused by the review gate
   // (`pending-ready-recheck`) while its sibling was green. The review artifact
   // can never pass the readiness gate, so retiring the arm releases the sibling
@@ -59,18 +60,18 @@ export type ArmFailureKind =
   // an invalid challenge (no winner; tend's `challenge-void` releases the
   // survivor once the retired PR is closed). `review-no-output` already exists
   // above.
-  | 'review-malformed-response'
-  | 'review-not-ready'
-  | 'review-identity-mismatch'
-  | 'review-unattributed'
+  'review-malformed-response',
+  'review-not-ready',
+  'review-identity-mismatch',
+  'review-unattributed',
   // HOK-3156: the arms' routes drifted after sealing (a non-varied role or
   // depth differs) and the one-variable preflight retired the pair before
   // comparison. The harness produced the drift, so no model is forfeited.
-  | 'route-drift'
+  'route-drift',
   // HOK-3156: the pre-review one-variable preflight found the arms' launch
   // routes differing beyond the varied stage and collapsed the pair before the
   // varied stage ran. Same harness-fault semantics as `route-drift`.
-  | 'multiple-varied-roles'
+  'multiple-varied-roles',
   // HOK-3129: recurring native arm-failure signatures the classifier used to
   // default into `native-unclassified`. All are model-attributable (the
   // provider delivered output; the model failed to produce usable content).
@@ -78,18 +79,21 @@ export type ArmFailureKind =
   // shell classifier and matched via a startsWith guard — the taxonomy itself
   // only holds the base variant. (`planning-turn-limit` collapsed into
   // `native-stage-timeout`, HOK-3362.)
-  | 'planning-artifact-invalid'
-  | 'review-no-output'
-  | 'coding-exited-without-result'
+  'planning-artifact-invalid',
+  'review-no-output',
+  'coding-exited-without-result',
   // HOK-3531: the coding model ended its own turn alive, with no terminal
   // result and no blocked-completion note. Distinct from
   // `coding-exited-without-result` (process death or harness hold): the
   // stamp has already screened those paths out of this kind, so this one is
   // unconditionally model-fault.
-  | 'coding-stopped-incomplete'
+  'coding-stopped-incomplete',
   // HOK-3509: a GitHub call failed because the API rate limit is exhausted.
   // An external dependency fault; never model signal.
-  | 'github-rate-limited';
+  'github-rate-limited',
+] as const;
+
+export type ArmFailureKind = (typeof ARM_FAILURE_KINDS)[number];
 
 export type ArmFaultClass =
   | 'harness-fault'
