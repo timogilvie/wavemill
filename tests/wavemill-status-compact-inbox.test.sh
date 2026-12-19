@@ -17,7 +17,13 @@ export -f tput
 FRAME="$tmp/frame"
 clear_dashboard_scrollback() { :; }; redraw_dashboard_frame() { :; }; refresh_pr_cache() { :; }
 reliability_dashboard_line() { return 1; }; tool_choice_gate_dashboard_line() { return 1; }
-ui_compact_enabled() { [[ "$(jq -r '.ui.compact // false' "$tmp/repo/.wavemill-config.json" 2>/dev/null)" == true ]]; }
+echo '{"ui":{"compact":true}}' > "$tmp/repo/.wavemill-config.json"
+# Exercise the real reader: repo false must override global true.
+export HOME="$tmp/home"
+mkdir -p "$HOME/.wavemill"
+echo '{"ui":{"compact":true}}' > "$HOME/.wavemill/config.json"
+echo '{"ui":{"compact":false}}' > "$tmp/repo/.wavemill-config.json"
+if ui_compact_enabled; then echo 'repo false did not override global true'; exit 1; fi
 echo '{"ui":{"compact":true}}' > "$tmp/repo/.wavemill-config.json"
 render_dashboard
 out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
@@ -64,3 +70,11 @@ render_dashboard
 out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
 [[ "$(grep -n 'incident ·' <<< "$out" | head -1)" == *'A — incident'* ]]
 echo 'PASS compact inbox packet items, stale marker, id tie, and fallback number'
+cat > "$tmp/repo/.wavemill/attention.json" <<'JSON'
+{"staleAfterMs":9999999999999,"items":[{"id":"later","kind":"approve-plan","since":100,"taskId":"L"},{"id":"first","kind":"incident","since":100,"taskId":"I","displayNumber":9}]}
+JSON
+render_dashboard
+out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
+grep -q '9. I — incident' <<< "$out"
+grep -q '2. L — approve plan' <<< "$out"
+echo 'PASS unnumbered item uses sorted position after urgency sort'
