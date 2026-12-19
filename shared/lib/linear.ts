@@ -647,7 +647,9 @@ export async function getBacklog(projectName?: string): Promise<LinearIssue[]> {
               identifier
               title
               description
-              state { name }
+              state { name type }
+              completedAt
+              canceledAt
               labels { nodes { name } }
             }
           }
