@@ -2591,8 +2591,7 @@ cp "$SCRIPT_DIR/wavemill-monitor.sh" "$MONITOR_SCRIPT"
 #    - Optional DEBUG_CLEANUP=1 for detailed error context
 #    - Non-fatal error handling preserved
 #
-MONITOR_BASH="/opt/homebrew/bin/bash"
-[[ ! -x "$MONITOR_BASH" ]] && MONITOR_BASH="bash"
+MONITOR_BASH="$(wavemill_control_pane_bash)"
 validate_output=$($MONITOR_BASH -n "$MONITOR_SCRIPT" 2>&1)
 if [[ -n "$validate_output" ]]; then
   log_error "Generated monitor script has syntax errors:"
@@ -2734,9 +2733,17 @@ log "status" "Creating tmux session..."
 create_tmux_session
 
 printf -v STARTUP_CMD '%q %q' "$STARTUP_RUNNER" "$LAUNCH_PLAN_FILE"
-STARTUP_CMD="/opt/homebrew/bin/bash $STARTUP_CMD"
+STARTUP_CMD="$(wavemill_control_pane_bash) $STARTUP_CMD"
   tmux respawn-pane -k -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" "$STARTUP_CMD"
 
+
+# A host with no terminal (a server started by systemd) leaves the session
+# running and returns instead of attaching. See docs/cloud-host.md.
+if [[ "${WAVEMILL_MILL_DETACH:-0}" == "1" ]]; then
+  log "status" "Mill running detached in session: $SESSION"
+  log "info" "  Attach: tmux attach -t =$SESSION"
+  exit 0
+fi
 
 # Now attach to the session
 log "status" "Attaching to session: $SESSION"

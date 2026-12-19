@@ -1,4 +1,4 @@
-#!/opt/homebrew/bin/bash
+#!/usr/bin/env bash
 # Agent Adapter Library
 # Abstracts agent-specific launch patterns so the orchestrator and mill
 # scripts don't need to know how each agent CLI works.

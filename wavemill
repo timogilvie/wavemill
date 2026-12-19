@@ -58,6 +58,7 @@ ${GREEN}Commands:${NC}
                ${CYAN}--reviewer-model <selector>${NC}
                                Override only the review-stage model
                ${CYAN}--no-progress${NC}   Use legacy startup status lines
+               ${CYAN}--detach${NC}        Start the mill session without attaching to it
                ${CYAN}--dry-run${NC}       Build a launch plan without tmux or agents
                ${CYAN}--dry-run-backlog <file>${NC}
                                Read backlog JSON from a fixture file
@@ -1641,6 +1642,10 @@ case "${1:-}" in
           ;;
         --no-progress)
           export WAVEMILL_NO_PROGRESS=1
+          shift
+          ;;
+        --detach)
+          export WAVEMILL_MILL_DETACH=1
           shift
           ;;
         --dry-run)
