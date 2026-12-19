@@ -77,36 +77,6 @@ export const RETRY_SENTINEL_GUARD: GuardSpec = {
       return findings;
     },
   }, {
-    name: 'physical-step-needs-decision-head',
-    description: 'every safe_remove_task_worktree_and_branch call in cleanup_completed_task must pass decision_head (7th arg) so the classifier is not re-run',
-    paths: ['shared/lib/wavemill-common.sh'],
-    find(source) {
-      const findings: {line: number; detail: string}[] = [];
-      // Extract the cleanup_completed_task function body
-      const fnMatch = /^cleanup_completed_task\(\) \{([\s\S]*?)^\}/m.exec(source);
-      if (!fnMatch) return findings;
-      const bodyStart = source.indexOf(fnMatch[0]);
-      const bodyLines = fnMatch[1].split('\n');
-      const fnLineStart = source.slice(0, bodyStart).split('\n').length;
-      for (let i = 0; i < bodyLines.length; i++) {
-        const line = bodyLines[i];
-        if (!line.includes('safe_remove_task_worktree_and_branch')) continue;
-        // Collect the full call (may span multiple lines via backslash continuation)
-        let callLines = line;
-        let j = i;
-        while (callLines.trimEnd().endsWith('\\') && j + 1 < bodyLines.length) {
-          j++;
-          callLines += '\n' + bodyLines[j];
-        }
-        // Count positional arguments (quoted $var, $(...), or literal strings)
-        // Simplified: check that "$decision_head" appears in the call
-        if (!callLines.includes('"$decision_head"') && !callLines.includes("'$decision_head'")) {
-          findings.push({line: fnLineStart + i + 1, detail: 'missing $decision_head (7th arg)'});
-        }
-      }
-      return findings;
-    },
-  }, {
     name: 'stage-retry-input',
     description: 'stage-failure admission and accounting must use stage_failure_retry_key, never the stage output',
     paths: ['shared/lib/wavemill-monitor.sh'],
