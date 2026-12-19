@@ -371,10 +371,6 @@ export interface ConstraintsConfig {
 
 export interface CleanupEpisodesConfig {
   enabled?: boolean;
-  maxAttempts?: number;
-  backoffBaseSeconds?: number;
-  backoffCapSeconds?: number;
-  jitterRatio?: number;
 }
 
 export interface CleanupBranchDeletionConfig {
@@ -2142,10 +2138,6 @@ export function getCleanupConfig(repoDir?: string): Required<CleanupConfig> {
     },
     episodes: {
       enabled: config.episodes?.enabled ?? true,
-      maxAttempts: config.episodes?.maxAttempts ?? 5,
-      backoffBaseSeconds: config.episodes?.backoffBaseSeconds ?? 30,
-      backoffCapSeconds: config.episodes?.backoffCapSeconds ?? 900,
-      jitterRatio: config.episodes?.jitterRatio ?? 0.2,
     },
   };
 }
