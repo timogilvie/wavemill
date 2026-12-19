@@ -1,4 +1,4 @@
-#!/opt/homebrew/bin/bash
+#!/usr/bin/env bash
 set -Eeuo pipefail
 
 command -v git >/dev/null || { echo "Error: git is required but not installed" >&2; exit 1; }

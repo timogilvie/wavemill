@@ -6218,6 +6218,8 @@ wavemill_command_file_path() {
   printf '/tmp/wavemill-%s-commands\n' "$session"
 }
 
+# The bash that runs mill panes: Homebrew's bash 5 on a Mac (macOS ships 3.2),
+# else the bash on PATH (Linux).
 wavemill_control_pane_bash() {
   local shell_bin="/opt/homebrew/bin/bash"
   [[ -x "$shell_bin" ]] || shell_bin="bash"
