@@ -10,7 +10,8 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { recordArmTermination } from './arm-termination.ts';
+import { normalizeArmTerminationKind, recordArmTermination } from './arm-termination.ts';
+import { ARM_FAILURE_KINDS } from './arm-failure-taxonomy.ts';
 import { createTerminalFeedbackReplay } from '../../tests/fixtures/terminal-arm-feedback/replay.ts';
 import { readEvalRecords } from './eval-persistence.ts';
 import type { WorkflowState } from './workflow-state.ts';
@@ -133,4 +134,29 @@ it('retainArm records the fault with executed model and fault class but never ma
   assert.equal(result.reliability.model, 'moonshotai/kimi-k2.7-code');
   assert.equal(result.reliability.challengeRole, 'primary');
   assert.ok(result.evalRecordId, 'the failure eval record is written');
+});
+
+describe('arm-termination kind validation', () => {
+  it('accepts every ArmFailureKind in the taxonomy', () => {
+    for (const kind of ARM_FAILURE_KINDS) {
+      assert.equal(normalizeArmTerminationKind(kind), kind, `kind ${kind} is accepted`);
+    }
+  });
+
+  it('accepts coding-stopped-incomplete', () => {
+    assert.equal(normalizeArmTerminationKind('coding-stopped-incomplete'), 'coding-stopped-incomplete');
+  });
+
+  it('still rejects an unknown kind', () => {
+    assert.throws(() => normalizeArmTerminationKind('not-a-real-kind'), /Unknown arm-termination kind: 'not-a-real-kind'/);
+  });
+
+  it('records a coding-stopped-incomplete fault as model-fault', async () => {
+    const result = await recordArmTermination({
+      issueId: 'HOK-3424', kind: 'coding-stopped-incomplete', actor: 'monitor', stage: 'coding',
+      model: 'moonshotai/kimi-k2.7-code', scope: 'single', repoDir, stateFile: statePath, retainArm: true,
+    });
+    assert.equal(result.abortReason, 'terminal_stage_failure:coding-stopped-incomplete');
+    assert.equal(result.faultClass, 'model-fault');
+  });
 });
