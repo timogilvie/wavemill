@@ -63,6 +63,12 @@ export const RETRY_SENTINEL_GUARD: GuardSpec = {
   structuralChecks: [{
     name: 'no-cleanup-private-counter',
     description: 'cleanupEpisode.attemptCount and cleanup_episode_max_attempts are deleted; a new use in any tracked file is a private retry counter',
+    // No `paths` restriction: these identifiers are deleted everywhere and must
+    // never re-appear in any production file. Cannot self-match because:
+    // (a) this guard file (retry-sentinel-guard.ts) is listed in invariantPaths
+    //     above and is never passed to find(); (b) the source-guard framework
+    //     auto-excludes *.test.* files, so the test fixtures that name these
+    //     patterns as strings are never scanned.
     find(source) {
       const findings: {line: number; detail: string}[] = [];
       const lines = source.split('\n');
