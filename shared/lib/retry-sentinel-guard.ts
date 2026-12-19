@@ -62,8 +62,7 @@ export const RETRY_SENTINEL_GUARD: GuardSpec = {
   ],
   structuralChecks: [{
     name: 'no-cleanup-private-counter',
-    description: 'cleanupEpisode.attemptCount and cleanup_episode_max_attempts are deleted; a new use is a private retry counter',
-    paths: ['shared/lib/wavemill-common.sh'],
+    description: 'cleanupEpisode.attemptCount and cleanup_episode_max_attempts are deleted; a new use in any tracked file is a private retry counter',
     find(source) {
       const findings: {line: number; detail: string}[] = [];
       const lines = source.split('\n');

@@ -2955,6 +2955,26 @@
                             "type": "boolean",
                             "default": true,
                             "description": "Persist terminal cleanup episodes and skip unchanged retained evidence."
+                        },
+                        "maxAttempts": {
+                            "type": "integer",
+                            "deprecated": true,
+                            "description": "DEPRECATED (HOK-3680): the private cleanup retry budget is removed. This field is accepted for backwards compatibility but ignored; the shared bounded-retry bucket governs all cleanup retries."
+                        },
+                        "backoffBaseSeconds": {
+                            "type": "number",
+                            "deprecated": true,
+                            "description": "DEPRECATED (HOK-3680): the private cleanup backoff is removed. This field is accepted for backwards compatibility but ignored."
+                        },
+                        "backoffCapSeconds": {
+                            "type": "number",
+                            "deprecated": true,
+                            "description": "DEPRECATED (HOK-3680): the private cleanup backoff cap is removed. This field is accepted for backwards compatibility but ignored."
+                        },
+                        "jitterRatio": {
+                            "type": "number",
+                            "deprecated": true,
+                            "description": "DEPRECATED (HOK-3680): the private cleanup jitter is removed. This field is accepted for backwards compatibility but ignored."
                         }
                     },
                     "additionalProperties": false
