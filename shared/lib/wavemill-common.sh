@@ -2707,7 +2707,10 @@ cleanup_completed_task() {
     esac
   else
     # Legacy direct-call contexts (older tests): default to reap.
+    # Clear decision_head so the physical step runs the full classifier
+    # (no TS decision was made, so post-decision mode must not be used).
     cleanup_decision_action="reap"
+    decision_head=""
   fi
 
   case "$cleanup_decision_action" in
