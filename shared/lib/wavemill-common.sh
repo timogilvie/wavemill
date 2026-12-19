@@ -2845,10 +2845,22 @@ cleanup_completed_task() {
     fi
     return 1
   elif [[ "$cleanup_rc" -eq 10 ]]; then
-    # rc 10: head drifted between decision and physical step. This is not a
-    # physical failure — hand back to the decider without charging the retry
-    # budget so a benign head change does not exhaust bounded-retry.
-    cleanup_decision_mark_spent "$decision_dir" "$issue" "$decision_head" "head-drift" 2>/dev/null || true
+    if [[ -z "$decision_head" ]] && cleanup_outcome_is_retain "$cleanup_outcome"; then
+      # Legacy path (no TS decider): rc 10 is a retain classification from the
+      # full classifier, not head drift. Reset the "reaping" disposition that was
+      # set before the physical step and do not charge the retry budget.
+      # Always use "retained" (not "verification-required") — without a TS
+      # decider there is nothing to retry, so transient network failures still
+      # leave the worktree in a preserved state.
+      set_task_lifecycle_disposition "$issue" "" "retained" \
+        "${cleanup_outcome:-local-work-preserved}" "cleanup_completed_task" 2>/dev/null || true
+      cleanup_decision_mark_spent "$decision_dir" "$issue" "" "$cleanup_outcome" 2>/dev/null || true
+    else
+      # rc 10 from post-decision mode: head drifted between decision and physical
+      # step. Hand back to the decider without charging the retry budget so a
+      # benign head change does not exhaust bounded-retry.
+      cleanup_decision_mark_spent "$decision_dir" "$issue" "$decision_head" "head-drift" 2>/dev/null || true
+    fi
     return 1
   elif [[ "$cleanup_rc" -ne 0 ]] || cleanup_outcome_is_retain "$cleanup_outcome"; then
     local verification_reason="${SAFE_CLEANUP_VERIFICATION_REASON:-}"
