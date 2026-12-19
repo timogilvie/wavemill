@@ -1073,6 +1073,11 @@ cleanup_episode_record_outcome() {
   resource_disposition="$disposition"
   retention_reason="$last_outcome"
   case "$disposition" in
+    transient)
+      # "transient" is never a valid resourceDisposition value; map to the
+      # schema-safe equivalent so wm_ensure_terminal_retention can apply.
+      resource_disposition="verification-required"
+      ;;
     retained)
       resource_disposition="retained"
       ;;
