@@ -2841,6 +2841,12 @@ cleanup_completed_task() {
       return 0
     fi
     return 1
+  elif [[ "$cleanup_rc" -eq 10 ]]; then
+    # rc 10: head drifted between decision and physical step. This is not a
+    # physical failure — hand back to the decider without charging the retry
+    # budget so a benign head change does not exhaust bounded-retry.
+    cleanup_decision_mark_spent "$decision_dir" "$issue" "$decision_head" "head-drift" 2>/dev/null || true
+    return 1
   elif [[ "$cleanup_rc" -ne 0 ]] || cleanup_outcome_is_retain "$cleanup_outcome"; then
     local verification_reason="${SAFE_CLEANUP_VERIFICATION_REASON:-}"
     local preservation_reason="${SAFE_CLEANUP_PRESERVATION_REASON:-}"

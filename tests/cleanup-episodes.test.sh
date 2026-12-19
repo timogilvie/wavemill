@@ -132,6 +132,27 @@ check_eq "spent marker is not a held verdict" \
 check_eq "spent marker causes should_attempt to attempt" \
   "$(cleanup_episode_should_attempt "HOK-2955" "cleanup-episode" "" "")" "attempt"
 
+echo ""
+echo "=== rc 10 (head-drift) does not charge bounded_retry_increment ==="
+
+# Reset state to a clean reaping state for this test.
+state_mutate "$STATE_FILE" '
+  .tasks["HOK-2955"].lifecycle.resourceDisposition = "reaping"
+  | del(.tasks["HOK-2955"].lifecycle.cleanupEpisode)
+' >/dev/null 2>&1 || true
+
+RETRY_INCREMENT_CALLS=0
+bounded_retry_increment() { RETRY_INCREMENT_CALLS=$((RETRY_INCREMENT_CALLS + 1)); }
+safe_remove_task_worktree_and_branch() { WAVEMILL_CLEANUP_OUTCOME="retain_unverifiable"; return 10; }
+archive_stage_artifacts() { return 0; }
+
+rc10_rc=0
+cleanup_completed_task "HOK-2955" "cleanup-episode" "test" || rc10_rc=$?
+
+check_eq "head-drift (rc 10) does not charge bounded_retry_increment" \
+  "$RETRY_INCREMENT_CALLS" "0"
+check_eq "head-drift (rc 10) returns non-zero (no reap)" "$rc10_rc" "1"
+
 echo
 if [[ "$FAIL" -eq 0 ]]; then
   echo "All $PASS assertions passed."
