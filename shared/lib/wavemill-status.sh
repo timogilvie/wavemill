@@ -1130,6 +1130,10 @@ render_needs_you_section() {
   now_ms=$(( $(date +%s) * 1000 ))
   stale="$(jq -r --argjson now "$now_ms" '((.staleAfterMs // 0) | tonumber) < $now' "$path" 2>/dev/null)"
   [[ "$stale" == true ]] && title='NEEDS YOU — stale' || title='NEEDS YOU'
+  # List all attention items: unknown kinds sort last, and taskId-null fleet
+  # incidents display as "fleet" with incidents. Missing displayNumber uses
+  # its 1-based sorted position for this render, per task packet lines 155,
+  # 170, 234, 270-271 and the 2026-12-18 operator decision.
   rows="$(jq -r '[.items[] | {id:(.id//""),kind:(.kind//"unknown"),bucket:(.bucket//"—"),decision:(.decisionClass//"—"),issue:(if .kind=="fleet-incident" and .taskId==null then "fleet" else (.taskId//.incidentId//.id//"—") end),since:(.since//0),number:(if ((.displayNumber//0) | tonumber) > 0 then (.displayNumber|tonumber) else null end),rank: (if .kind=="incident" or .kind=="fleet-incident" then 0 elif .kind=="policy-terminal" then 1 elif .kind=="exhausted" then 2 elif .kind=="operator-decision" then 3 elif .kind=="answer-agent" then 4 elif .kind=="approve-plan" then 5 elif .kind=="resolve-blocked-completion" then 6 else 99 end)}] | sort_by([.rank,.since,.number//0,.id]) | to_entries[] | [.value.number//(.key+1),.value.id,.value.kind,.value.bucket,.value.decision,.value.issue,.value.since] | @tsv' "$path" 2>/dev/null)"
   count="$(jq '.items | length' "$path")"
   printf '\n%b%s%b (%s)\n' "$B" "$title" "$N" "$count" >> "$FRAME"
