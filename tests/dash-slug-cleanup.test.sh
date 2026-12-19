@@ -34,9 +34,6 @@ safe_remove_task_worktree_and_branch() { WAVEMILL_CLEANUP_OUTCOME="safe_ancestor
 cleanup_remote_task_branch() { return 0; }
 BASE_BRANCH="auto/integration"
 export WAVEMILL_TEST_NOW_EPOCH=1000
-export WAVEMILL_CLEANUP_EPISODE_JITTER_RATIO=0
-export WAVEMILL_CLEANUP_EPISODE_BACKOFF_BASE_SECONDS=10
-export WAVEMILL_CLEANUP_EPISODE_MAX_ATTEMPTS=3
 
 captured=()
 # shellcheck disable=SC2329 # called indirectly by archive_stage_artifacts
@@ -57,64 +54,37 @@ for arg in "${captured[@]}"; do
   }
 done
 
-# Exercise repeated real cleanup callers. Archive refusals must remain handled,
-# back off through the existing cleanup episode, recover on success, and only
-# hold resources after the bounded retry budget is exhausted.
+# Archive refusal must be handled gracefully: the physical step returns 0,
+# worktree is preserved, and the decision is charged to bounded-retry.
 wavemill_run_tool() { return 1; }
 if ! cleanup_completed_task "$issue" "$slug" "post-review cleanup"; then
   echo "archive refusal escaped cleanup as an unhandled failure" >&2
   exit 1
 fi
-[[ "$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.cleanupEpisode.lastOutcome' "$STATE_FILE")" == "archive-stage-artifacts-failed" ]] || {
-  echo "archive refusal was not recorded in the cleanup episode" >&2
+[[ -d "$WORKTREE_ROOT/$slug" ]] || {
+  echo "cleanup released worktree after archive refusal" >&2
   exit 1
 }
-[[ "$(WAVEMILL_TEST_NOW_EPOCH=1005 cleanup_episode_should_attempt "$issue" "$slug")" == "skip" ]] || {
-  echo "archive refusal did not back off before the next retry" >&2
+# Spent decision marker must have been written (bounded-retry charged).
+[[ -f "$WORKTREE_ROOT/$slug/features/$slug/.cleanup-decision.json" ]] || {
+  echo "archive refusal did not write a spent decision marker" >&2
+  exit 1
+}
+# No held verdict: cleanup_episode_should_attempt returns 'attempt' (backoff is
+# in bounded-retry, not the held-marker gate).
+[[ "$(cleanup_episode_should_attempt "$issue" "$slug")" == "attempt" ]] || {
+  echo "archive refusal wrote an unexpected held verdict (expected attempt)" >&2
   exit 1
 }
 
-# A successful archive before exhaustion permits the existing cleanup flow to
-# finish and clears the retained task state rather than leaving a permanent hold.
+# A successful archive on the next call reaps the task and removes state.
 wavemill_run_tool() { return 0; }
-if ! WAVEMILL_TEST_NOW_EPOCH=1010 cleanup_completed_task "$issue" "$slug" "archive recovered"; then
+if ! cleanup_completed_task "$issue" "$slug" "archive recovered"; then
   echo "cleanup did not recover after a later archive success" >&2
   exit 1
 fi
 [[ "$(jq -r --arg issue "$issue" '.tasks[$issue] == null' "$STATE_FILE")" == "true" ]] || {
   echo "successful archive recovery did not reap task state" >&2
-  exit 1
-}
-
-# Re-seed the dash-slug task and exhaust the shared episode budget. The third
-# handled failure creates one held escalation and retains the worktree.
-fixture_workflow_state "$STATE_FILE" "$issue" slug="$slug" title="$title" branch="task/$slug" \
-  worktree="$WORKTREE_ROOT/$slug" pr= status=merged phase=done
-wavemill_run_tool() { return 1; }
-for now in 2000 2010 2030; do
-  [[ "$(WAVEMILL_TEST_NOW_EPOCH="$now" cleanup_episode_should_attempt "$issue" "$slug")" == "attempt" ]] || {
-    echo "cleanup episode did not admit due archive retry at $now" >&2
-    exit 1
-  }
-  if ! WAVEMILL_TEST_NOW_EPOCH="$now" cleanup_completed_task "$issue" "$slug" "persistent archive refusal"; then
-    echo "archive refusal escaped cleanup at attempt $now" >&2
-    exit 1
-  fi
-done
-[[ "$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.cleanupEpisode.disposition' "$STATE_FILE")" == "needs-user" ]] || {
-  echo "archive refusal did not exhaust through the cleanup episode" >&2
-  exit 1
-}
-[[ -d "$WORKTREE_ROOT/$slug" ]] || {
-  echo "cleanup released resources after archive exhaustion" >&2
-  exit 1
-}
-[[ -f "$WORKTREE_ROOT/$slug/features/$slug/.cleanup-decision.json" ]] || {
-  echo "archive exhaustion did not write its single held escalation" >&2
-  exit 1
-}
-[[ "$(WAVEMILL_TEST_NOW_EPOCH=3000 cleanup_episode_should_attempt "$issue" "$slug")" == "skip" ]] || {
-  echo "exhausted archive episode retried unchanged input" >&2
   exit 1
 }
 
