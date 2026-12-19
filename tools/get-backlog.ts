@@ -39,7 +39,9 @@ async function displayBacklog(projectName: string | null): Promise<void> {
   try {
     const backlog = await getBacklog(projectName);
     const { isLaunchableIssue } = await import('../shared/lib/workflow-classifier.ts');
-    const issues = backlog.filter(issue => isLaunchableIssue(issue));
+    const issues = backlog.filter(issue =>
+      isLaunchableIssue({ title: issue.title, labels: issue.labels.nodes, children: issue.children }),
+    );
 
     if (issues.length === 0) {
       console.log(`No issues found${projectName ? ` for project "${projectName}"` : ''}.`);
