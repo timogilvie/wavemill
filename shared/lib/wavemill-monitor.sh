@@ -16488,6 +16488,7 @@ cleanup_aborted_challenge_arm() {
         cleanup_episode_record_outcome "$issue" "transient" "transient" "$episode_outcome" "$cleanup_candidate_json" "" 2>/dev/null || true
       fi
       cleanup_decision_mark_spent "$feature_dir" "$issue" "$(cleanup_hold_head "$wt_dir")" "$episode_outcome" 2>/dev/null || true
+      set_window_attention_state "$win" "needs-user"
       log_warn "  $issue aborted challenge cleanup deferred by physical step ($episode_outcome); next tick retries"
       return 1
     fi
