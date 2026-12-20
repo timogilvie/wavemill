@@ -707,6 +707,19 @@ describe('intervention-detector', () => {
       }
     });
 
+    it('keeps every commit unattributed with no ownership rows or head-move match (REQ-F10)', () => {
+      const ownership = { rows: [], windows: [], hasRows: false } as any;
+      const commits = [
+        { sha: '1111111111111111', date: '2026-08-27T10:00:00Z' },
+        { sha: '2222222222222222', date: '2026-08-27T11:00:00Z' },
+      ];
+      for (const commit of commits) {
+        assert.equal(classifyCommitAttribution(commit, [], [], ownership), 'unattributed');
+      }
+      assert.equal(commits.filter((commit) => classifyCommitAttribution(commit, [], [], ownership) !== 'agent').length, 2);
+      assert.equal(commits.filter((commit) => classifyCommitAttribution(commit, [], [], ownership) === 'operator_out_of_window').length, 0);
+    });
+
     it('honors the 120s grace margin around a window boundary', () => {
       const tmpDir = mkdtempSync(join(tmpdir(), 'wavemill-attribution-grace-'));
       try {
