@@ -998,7 +998,10 @@ export function classifyCommitAttribution(
   if (ownership) {
     if (ownedSessionLaunchedDuringHandoff(commitDateMs, ownership, intervals)) return 'operator_handoff';
     if (isInOwnedSession(commitDateMs, ownership.windows)) return 'agent';
-    if (ownership.hasRows) return inUntranscriptedSession(commitDateMs, ownership) ? 'unattributed' : 'operator_out_of_window';
+    if (ownership.hasRows) {
+      if (inUntranscriptedSession(commitDateMs, ownership)) return 'unattributed';
+      return 'operator_out_of_window';
+    }
   }
 
   return 'unattributed';

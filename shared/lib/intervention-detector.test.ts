@@ -27,6 +27,7 @@ import {
 } from './intervention-detector.ts';
 import { clearConfigCache } from './config.ts';
 import { encodeProjectDir } from './wavemill-session-paths.ts';
+import { SESSION_OWNERSHIP_FILE } from './session-ownership.ts';
 
 // ── Helpers for session JSONL fixtures ──────────────────────────
 
@@ -546,6 +547,15 @@ describe('intervention-detector', () => {
     // so treating it as one disabled manual-edit detection for the entire
     // fleet. These pin the replacement: window/interval-based attribution.
 
+    it('attributes qualifying base-merge and rebase moves, and owned-session commits, to the agent', () => {
+      const date = '2026-08-27T10:45:00Z';
+      const ownership = { rows: [], windows: [{ sessionRef: 's1', kind: 'coding', harness: 'codex', fromMs: Date.parse('2026-08-27T10:40:00Z'), toMs: Date.parse('2026-08-27T10:50:00Z') }], hasRows: true } as any;
+      for (const kind of ['base-merge', 'rebase']) assert.equal(classifyCommitAttribution({ sha: kind, date }, [{ to: kind, kind, actor: 'mill' } as any], [], ownership), 'agent');
+      assert.equal(classifyCommitAttribution({ sha: 'remediation', date }, [{ to: 'remediation', kind: 'remediation', actor: 'mill' } as any], [], ownership), 'agent');
+      const owned = { rows: [], windows: [{ sessionRef: 's1', kind: 'coding', harness: 'codex', fromMs: Date.parse('2026-08-27T10:40:00Z'), toMs: Date.parse('2026-08-27T10:50:00Z') }], hasRows: true } as any;
+      assert.equal(classifyCommitAttribution({ sha: 'owned', date }, [], [], owned), 'agent');
+    });
+
     it('flags an operator handoff commit as manual_edit (high) but does not flag the agent\'s own in-window commit (HOK-2769 regression pin)', () => {
       assert.equal(classifyCommitAttribution(
         { sha: 'operator-commit', date: '2026-08-27T10:45:00Z' },
@@ -553,11 +563,11 @@ describe('intervention-detector', () => {
         [{ detectedAt: Date.parse('2026-08-27T10:30:00Z'), resolvedAt: Date.parse('2026-08-27T10:50:00Z') } as any],
         { rows: [], windows: [], hasRows: false },
       ), 'operator_handoff');
-      return;
       // Mirrors the HOK-2888_c timeline: coding.finishedAt is stamped only
       // after the handoff guard clears, i.e. after the operator's commit —
       // so a naive [startedAt, finishedAt] window alone would swallow it.
       const tmpDir = mkdtempSync(join(tmpdir(), 'wavemill-attribution-handoff-'));
+      const previousCodexHome = process.env.CODEX_HOME;
       try {
         const featureDir = join(tmpDir, 'features', 'devstral-demo');
         mkdirSync(featureDir, { recursive: true });
@@ -570,6 +580,17 @@ describe('intervention-detector', () => {
           model: 'devstral-small',
           notes: '',
         }));
+        process.env.CODEX_HOME = join(tmpDir, 'codex-home');
+        const rolloutDir = join(process.env.CODEX_HOME, 'sessions', '2026', '08', '27');
+        mkdirSync(rolloutDir, { recursive: true });
+        writeFileSync(join(rolloutDir, 'rollout-s1.jsonl'), [
+          { timestamp: '2026-08-27T10:00:00Z', type: 'session_meta', payload: { id: 's1', cwd: tmpDir } },
+          { timestamp: '2026-08-27T10:55:00Z', type: 'event_msg', payload: { type: 'task_complete' } },
+        ].map((line) => JSON.stringify(line)).join('\n') + '\n');
+        writeFileSync(join(featureDir, SESSION_OWNERSHIP_FILE), JSON.stringify({
+          sessionRef: 's1', harness: 'codex', kind: 'coding', stage: 'coding', model: 'devstral-small',
+          launchedAt: '2026-08-27T10:00:00Z', attemptId: 'coding@abcdef0#1787844000', cwd: tmpDir,
+        }) + '\n');
         writeFileSync(join(featureDir, '.coding-uncommitted-output.resolved.jsonl'), JSON.stringify({
           detectedAt: '2026-08-27T10:30:00Z',
           resolvedAt: '2026-08-27T10:50:00Z',
@@ -600,12 +621,13 @@ describe('intervention-detector', () => {
           agentType: 'native-openrouter',
         });
 
-        assert.equal(result.manualEdit.count, 1, 'Only the operator commit should be flagged');
+        assert.equal(result.manualEdit.count, 1, `Only the operator commit should be flagged; got ${JSON.stringify(result.manualEdit.details)}`);
         assert.match(result.manualEdit.details[0], /192f095/);
         assert.match(result.manualEdit.details[0], /operator handoff commit/);
         assert.equal(result.manualEdit.severities?.[0], 'high');
         assert.equal(result.unknownAttribution.count, 0);
       } finally {
+        if (previousCodexHome === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = previousCodexHome;
         rmSync(tmpDir, { recursive: true, force: true });
       }
     });
