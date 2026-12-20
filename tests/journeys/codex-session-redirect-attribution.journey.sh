@@ -9,7 +9,7 @@ source "$(dirname "$0")/harness.sh"
 
 reason="$(journey_skip_reason)"
 if [[ -n "$reason" ]]; then
-  echo "SKIP codex-long-session-attribution journey: $reason"
+  echo "SKIP codex-session-redirect-attribution journey: $reason"
   exit 0
 fi
 
