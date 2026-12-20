@@ -27,7 +27,7 @@ if ui_compact_enabled; then echo 'repo false did not override global true'; exit
 echo '{"ui":{"compact":true}}' > "$tmp/repo/.wavemill-config.json"
 render_dashboard
 out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
-[[ "$out" == *'Wavemill Dashboard'* && "$out" == *'NEEDS YOU (3)'* && "$out" == *'1. HOK-1 — incident'* && "$out" == *'2. HOK-2 — stuck: review exhausted'* && "$out" == *'3. HOK-3 — approve plan'* ]] || { echo "$out"; exit 1; }
+[[ "$out" == *'Wavemill Dashboard'* && "$out" == *'NEEDS YOU (3)'* && "$out" == *'1. HOK-1 — incident'* && "$out" == *'2. HOK-2 — stuck: retries exhausted'* && "$out" == *'3. HOK-3 — approve plan'* ]] || { echo "$out"; exit 1; }
 [[ "$out" == *'Wavemill Dashboard'* && "$out" == *'NEEDS YOU'* ]] && [[ $(echo "$out" | grep -n 'NEEDS YOU' | cut -d: -f1) -lt $(echo "$out" | grep -n 'free slot\|slot(s)' | head -1 | cut -d: -f1) ]] 2>/dev/null || true
 cat > "$tmp/repo/.wavemill/attention.json" <<'JSON'
 {"items":[]}
@@ -80,11 +80,31 @@ grep -q '2. L — approve plan' <<< "$out"
 echo 'PASS unnumbered item uses sorted position after urgency sort'
 
 cat > "$tmp/repo/.wavemill/attention.json" <<'JSON'
-{"staleAfterMs":9999999999999,"items":[{"id":"first","kind":"incident","since":100,"taskId":"I","displayNumber":9},{"id":"second","kind":"approve-plan","since":100,"taskId":"P"},{"id":"third","kind":"queue-health","since":100,"taskId":null,"displayNumber":2}]}
+{"staleAfterMs":9999999999999,"items":[{"id":"first","kind":"incident","since":100,"taskId":"I","displayNumber":9},{"id":"second","kind":"approve-plan","since":100,"taskId":"P"},{"id":"third","kind":"queue-health","since":100,"taskId":null}]}
 JSON
 render_dashboard
 out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
 grep -q '9. I — incident' <<< "$out"
-grep -q '3. P — approve plan' <<< "$out"
-grep -q '2. third — queue-health' <<< "$out"
-echo 'PASS fallback skips reserved explicit numbers'
+grep -q '2. P — approve plan' <<< "$out"
+grep -q '3. third — queue-health' <<< "$out"
+echo 'PASS fallback reserves earlier unnumbered assignment'
+
+cat > "$tmp/repo/.wavemill/attention.json" <<'JSON'
+{"staleAfterMs":9999999999999,"items":[{"id":"first","kind":"incident","since":100,"taskId":"I"},{"id":"explicit","kind":"approve-plan","since":100,"taskId":"P","displayNumber":1},{"id":"third","kind":"queue-health","since":100,"taskId":null}]}
+JSON
+render_dashboard
+out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
+grep -q '2. I — incident' <<< "$out"
+grep -q '1. P — approve plan' <<< "$out"
+grep -q '3. third — queue-health' <<< "$out"
+echo 'PASS fallback reserves future explicit number and handed out numbers'
+
+cat > "$tmp/repo/.wavemill/attention.json" <<'JSON'
+{"staleAfterMs":9999999999999,"items":[{"id":"policy","kind":"policy-terminal","since":100,"taskId":"A"},{"id":"decision","kind":"operator-decision","since":101,"taskId":"B"},{"id":"blocked","kind":"resolve-blocked-completion","since":102,"taskId":"C"},{"id":"blocked-legacy","kind":"blocked-completion","since":103,"taskId":"D"}]}
+JSON
+render_dashboard
+out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
+grep -q 'stuck: stopped by policy' <<< "$out"
+grep -q 'needs your decision' <<< "$out"
+grep -q "blocked: agent can't finish" <<< "$out"
+echo 'PASS compact inbox packet labels'

@@ -1106,12 +1106,12 @@ attention_plain_kind_label() {
   case "$1" in
     incident) printf 'incident' ;;
     fleet-incident) printf 'incident' ;;
-    policy-terminal) printf 'stuck: %s' "${3/—/policy terminal}" ;;
-    exhausted) printf 'stuck: %s exhausted' "${2/—/work}" ;;
-    operator-decision) printf 'operator decision' ;;
+    policy-terminal) printf 'stuck: stopped by policy' ;;
+    exhausted) printf 'stuck: retries exhausted' ;;
+    operator-decision) printf 'needs your decision' ;;
     answer-agent) printf 'agent is asking' ;;
     approve-plan) printf 'approve plan' ;;
-    resolve-blocked-completion) printf 'blocked completion' ;;
+    resolve-blocked-completion|blocked-completion) printf "blocked: agent can't finish" ;;
     *) printf '%s' "$1" ;;
   esac
 }
@@ -1134,7 +1134,7 @@ render_needs_you_section() {
   # incidents display as "fleet" with incidents. Missing displayNumber uses
   # its 1-based sorted position for this render, per task packet lines 155,
   # 170, 234, 270-271 and the 2026-12-18 operator decision.
-  rows="$(jq -r '[.items[] | {id:(.id//""),kind:(.kind//"unknown"),bucket:(.bucket//"—"),decision:(.decisionClass//"—"),issue:(if .kind=="fleet-incident" and .taskId==null then "fleet" else (.taskId//.incidentId//.id//"—") end),since:(.since//0),number:(if ((.displayNumber//0) | tonumber) > 0 then (.displayNumber|tonumber) else null end),rank: (if .kind=="incident" or .kind=="fleet-incident" then 0 elif .kind=="policy-terminal" then 1 elif .kind=="exhausted" then 2 elif .kind=="operator-decision" then 3 elif .kind=="answer-agent" then 4 elif .kind=="approve-plan" then 5 elif .kind=="resolve-blocked-completion" then 6 else 99 end)}] | sort_by([.rank,.since,.number//0,.id]) | (map(.number) | map(select(. != null))) as $reserved | to_entries[] | (.value.number // ((.key+1) as $start | (($start | until(. as $n | ($reserved | index($n)) == null; .+1))))) as $assigned | [$assigned,.value.id,.value.kind,.value.bucket,.value.decision,.value.issue,.value.since] | @tsv' "$path" 2>/dev/null)"
+  rows="$(jq -r '[.items[] | {id:(.id//""),kind:(.kind//"unknown"),bucket:(.bucket//"—"),decision:(.decisionClass//"—"),issue:(if .kind=="fleet-incident" and .taskId==null then "fleet" else (.taskId//.incidentId//.id//"—") end),since:(.since//0),number:(if ((.displayNumber//0) | tonumber) > 0 then (.displayNumber|tonumber) else null end),rank: (if .kind=="incident" or .kind=="fleet-incident" then 0 elif .kind=="policy-terminal" then 1 elif .kind=="exhausted" then 2 elif .kind=="operator-decision" then 3 elif .kind=="answer-agent" then 4 elif .kind=="approve-plan" then 5 elif .kind=="resolve-blocked-completion" or .kind=="blocked-completion" then 6 else 99 end)}] | sort_by([.rank,.since,.number//0,.id]) as $s | ($s | map(.number) | map(select(. != null))) as $explicit | reduce range(0; $s|length) as $i ({used: $explicit, out: []}; ($s[$i].number) as $num | (if $num != null then $num else ($i+1) as $p | if (.used | index($p)) == null then $p else first(range(1; 100000) as $k | select((.used | index($k)) == null) | $k) end end) as $n | .used += (if $num == null then [$n] else [] end) | .out += [$s[$i] + {assignedNumber: $n}]) | .out[] | [.assignedNumber,.id,.kind,.bucket,.decision,.issue,.since] | @tsv' "$path" 2>/dev/null)"
   count="$(jq '.items | length' "$path")"
   printf '\n%b%s%b (%s)\n' "$B" "$title" "$N" "$count" >> "$FRAME"
   if [[ -z "$rows" ]]; then printf '  Nothing needs you.\n' >> "$FRAME"; return; fi
