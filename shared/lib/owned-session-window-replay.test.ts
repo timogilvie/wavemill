@@ -7,12 +7,12 @@
  * from those spans under a temporary HOME / CODEX_HOME.
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { detectManualEdits } from './intervention-detector.ts';
+import { classifyCommitAttribution, detectManualEdits, detectSessionRedirects } from './intervention-detector.ts';
 import { launchNonceLine, pendingNonce, SESSION_OWNERSHIP_FILE } from './session-ownership.ts';
 import { encodeProjectDir } from './wavemill-session-paths.ts';
 
@@ -129,6 +129,24 @@ describe('owned-session windows — weekly review 2026-12-08 replay (HOK-3635)',
       const result = score(materialize(dir, task, { dropSessions: [coding.sessionRef] }), task);
       assert.equal(result.manualEdit.count, 0);
       assert.equal(result.unknownAttribution.count, 1);
+    });
+  });
+
+  it('a Claude trailer without a head move or owned session is not agent attribution', () => {
+    const commit = { sha: 'abc123' + '0'.repeat(34), date: '2026-12-20T12:00:00Z' };
+    assert.equal(classifyCommitAttribution(commit, [], [], { rows: [], windows: [], hasRows: false }), 'unattributed');
+  });
+
+  it('counts a typed Codex message in an owned session as a session redirect', () => {
+    const task = tasks.find((item) => item.sessions.some((session) => session.harness === 'codex'))!;
+    withWorld((dir) => {
+      const repoDir = materialize(dir, task);
+      const session = task.sessions.find((item) => item.harness === 'codex')!;
+      const rolloutDir = join(dir, 'codex', 'sessions', session.first.slice(0, 10).replace(/-/g, '/'));
+      const rollout = readdirSync(rolloutDir).find((file) => file.endsWith(`${session.sessionRef}.jsonl`))!;
+      writeFileSync(join(rolloutDir, rollout), JSON.stringify({ timestamp: session.last, type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Please correct the implementation.' }] } }) + '\n', { flag: 'a' });
+      const result = detectSessionRedirects(worktreeOf(task), `task/${task.slug}`, task.issue, repoDir);
+      assert.equal(result.count, 1);
     });
   });
 });
