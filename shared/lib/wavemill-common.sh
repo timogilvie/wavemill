@@ -2854,12 +2854,25 @@ cleanup_completed_task() {
       # Legacy path (no TS decider): rc 10 is a retain classification from the
       # full classifier, not head drift. Reset the "reaping" disposition that was
       # set before the physical step and do not charge the retry budget.
-      # Always use "retained" (not "verification-required") — without a TS
-      # decider there is nothing to retry, so transient network failures still
-      # leave the worktree in a preserved state.
-      set_task_lifecycle_disposition "$issue" "" "retained" \
+      # unique_local_patch / changed_after_pr_head: the operator must verify
+      # whether local-only commits are safe to drop before anything is deleted —
+      # use verification-required and request attention even on the legacy path.
+      # All other retain outcomes use "retained" (no retry can turn dirty or
+      # truly unpublished work into deletable work).
+      local legacy_verification_reason="${SAFE_CLEANUP_VERIFICATION_REASON:-}"
+      local legacy_disposition="retained"
+      case "$legacy_verification_reason" in
+        unique_local_patch|changed_after_pr_head)
+          legacy_disposition="verification-required"
+          ;;
+      esac
+      set_task_lifecycle_disposition "$issue" "" "$legacy_disposition" \
         "${cleanup_outcome:-local-work-preserved}" "cleanup_completed_task" 2>/dev/null || true
       cleanup_decision_mark_spent "$decision_dir" "$issue" "" "$cleanup_outcome" 2>/dev/null || true
+      if [[ "$legacy_disposition" == "verification-required" ]]; then
+        declare -F set_window_attention_state >/dev/null 2>&1 && set_window_attention_state "$win" "needs-user"
+        log_warn "  $issue cleanup deferred by physical step (${cleanup_outcome:-local-work-preserved}); will retry"
+      fi
     else
       # rc 10 from post-decision mode: head drifted between decision and physical
       # step. Hand back to the decider without charging the retry budget so a
