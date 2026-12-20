@@ -289,6 +289,20 @@ describe('intervention-detector', () => {
   });
 
   describe('detectSessionRedirects', () => {
+    it('counts a typed message in a hand-opened Claude session on the task branch (REQ-F5)', () => {
+      const { worktreePath, projectsDir, cleanup } = setupSessionDir();
+      try {
+        const branch = 'task/my-feature';
+        writeFileSync(join(projectsDir, 'hand-opened.jsonl'), [
+          userEntry({ branch, content: 'Please update the title and heading.' }),
+          assistantEntry({ branch }),
+        ].join('\n'));
+        const event = detectSessionRedirects(worktreePath, branch);
+        assert.equal(event.count, 1);
+        assert.equal(event.details.length, 1);
+      } finally { cleanup(); }
+    });
+
     it('returns count 0 when projects dir does not exist', () => {
       const event = detectSessionRedirects('/nonexistent/worktree', 'task/foo');
       assert.equal(event.type, 'session_redirect');

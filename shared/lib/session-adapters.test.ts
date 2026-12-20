@@ -442,6 +442,11 @@ describe('NativeSessionAdapter cross-task isolation', () => {
 
 describe('decodeCodexSessionEntry', () => {
   const decode = (text: string) => decodeCodexSessionEntry({ type: 'response_item', timestamp: '2026-12-20T03:05:34Z', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } }, { sessionFile: '/tmp/rollout.jsonl', sessionId: 'thread-1', cwd: '/repo/task' });
+
+  it('filters a Codex launch prompt marked with the wavemill launch nonce', () => {
+    const result = decode('<!-- wavemill-launch-nonce: d98c880f-1185-4cd3-84a2-10e382b007c3 -->\nYou are working on: Task (HOK-3693)\nTask instructions...');
+    assert.equal(result, undefined);
+  });
   it('drops Codex environment and injected instruction blocks', () => {
     for (const text of [
       '<environment_context>\nrepo state\n</environment_context>',
