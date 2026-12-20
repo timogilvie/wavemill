@@ -977,13 +977,13 @@ function inUntranscriptedSession(commitDateMs: number, ownership: OwnedSessions)
  * Classify one commit's author-date against recorded evidence.
  *
  * Priority order (HOK-3455):
- * 1. Commit inside an owned session launched during a handoff episode → agent.
- * 2. Commit inside any handoff interval → operator handoff.
- * 3. Commit inside an owned session window → agent.
- * 4. Task has ownership rows, the latest session launched before the commit
+ * 1. Qualifying mill/tend base-merge or rebase head move → agent.
+ * 2. Commit inside an owned session launched during a handoff episode → agent.
+ * 3. Commit inside any handoff interval → operator handoff.
+ * 4. Commit inside an owned session window → agent.
+ * 5. Task has ownership rows, the latest session launched before the commit
  *    has no transcript → unattributed (HOK-3635); otherwise → operator.
- * 5. No ownership rows, commit inside a stage window → agent.
- * 6. No ownership rows, outside all windows → unattributed.
+ * 6. No ownership rows and no matching evidence → unattributed.
  */
 export function classifyCommitAttribution(
   commit: { sha: string; date: string },
@@ -993,6 +993,7 @@ export function classifyCommitAttribution(
 ): CommitAttribution {
   const commitDateMs = parseTimestampMs(commit.date) ?? Date.now();
   if (headMoves.some((row) => sameCommit(row.to, commit.sha) && (row.kind === 'base-merge' || row.kind === 'rebase') && (row.actor === 'mill' || row.actor === 'tend'))) return 'agent';
+  if (ownership && ownedSessionLaunchedDuringHandoff(commitDateMs, ownership, intervals)) return 'agent';
   for (const interval of intervals) {
     if (commitDateMs >= interval.detectedAt && commitDateMs <= interval.resolvedAt) {
       return 'operator_handoff';
@@ -1000,7 +1001,6 @@ export function classifyCommitAttribution(
   }
 
   if (ownership) {
-    if (ownedSessionLaunchedDuringHandoff(commitDateMs, ownership, intervals)) return 'operator_handoff';
     if (isInOwnedSession(commitDateMs, ownership.windows)) return 'agent';
     if (ownership.hasRows) {
       if (inUntranscriptedSession(commitDateMs, ownership)) return 'unattributed';

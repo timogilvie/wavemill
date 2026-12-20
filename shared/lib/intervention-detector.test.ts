@@ -566,6 +566,17 @@ describe('intervention-detector', () => {
       assert.equal(classifyCommitAttribution({ sha: 'owned', date }, [], [], owned), 'agent');
     });
 
+    it('attributes a commit inside a session launched during handoff to the agent (HOK-3128)', () => {
+      const ownership = {
+        rows: [{ sessionRef: 'recovering-session', harness: 'codex', kind: 'coding', model: 'test', launchedAt: '2026-08-27T10:35:00Z', attemptId: 'recovering-session' }],
+        windows: [{ sessionRef: 'recovering-session', kind: 'coding', harness: 'codex', fromMs: Date.parse('2026-08-27T10:35:00Z'), toMs: Date.parse('2026-08-27T10:50:00Z') }],
+        hasRows: true,
+      } as any;
+      const intervals = [{ detectedAt: Date.parse('2026-08-27T10:30:00Z'), resolvedAt: Date.parse('2026-08-27T10:45:00Z') } as any];
+
+      assert.equal(classifyCommitAttribution({ sha: 'recovering-commit', date: '2026-08-27T10:40:00Z' }, [], intervals, ownership), 'agent');
+    });
+
     it('flags an operator handoff commit as manual_edit (high) but does not flag the agent\'s own in-window commit (HOK-2769 regression pin)', () => {
       assert.equal(classifyCommitAttribution(
         { sha: 'operator-commit', date: '2026-08-27T10:45:00Z' },
