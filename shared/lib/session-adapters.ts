@@ -131,7 +131,12 @@ export function decodeCodexSessionEntry(entry: Record<string, unknown>, ctx: { s
   const payload = entry.payload as Record<string, unknown> | undefined;
   if (entry.type !== 'response_item' || payload?.type !== 'message' || payload.role !== 'user') return;
   const parts = Array.isArray(payload.content) ? payload.content : [];
-  const content = parts.filter((part): part is { type: string; text: string } => Boolean(part && typeof part === 'object' && (part as any).type === 'input_text' && typeof (part as any).text === 'string')).map(part => part.text).join('');
+  const isInjectedContext = (text: string) => /<environment_context\b|<\/?user_instructions\b|<\/?AGENTS\.md\b|\bAGENTS\.md\s*(?:instructions|contents)?\b|^# AGENTS\.md\b|^You are Codex, an agent based on/m.test(text);
+  const content = parts
+    .filter((part): part is { type: string; text: string } => Boolean(part && typeof part === 'object' && (part as any).type === 'input_text' && typeof (part as any).text === 'string'))
+    .map(part => part.text)
+    .filter(text => !isInjectedContext(text.trim()))
+    .join('');
   if (!content) return;
   return { content, timestamp: typeof entry.timestamp === 'string' ? entry.timestamp : new Date().toISOString(), sessionId: ctx.sessionId ?? ctx.sessionFile, sessionFile: ctx.sessionFile, cwd: ctx.cwd };
 }

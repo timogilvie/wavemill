@@ -29,6 +29,7 @@ import {
   type OperatorInterventionSeverity,
 } from './operator-intervention.ts';
 import {
+  extractLaunchNonce,
   locateOwnershipRowsResolved,
   ownedSessionWindows,
   indexBySessionRef,
@@ -471,7 +472,10 @@ const LAUNCH_PROMPT_PATTERNS: RegExp[] = [
 ];
 
 function looksLikeLaunchPrompt(content: string): boolean {
-  return LAUNCH_PROMPT_PATTERNS.some((pattern) => pattern.test(content.trim()));
+  const trimmed = content.trim();
+  const nonce = extractLaunchNonce(trimmed);
+  const prompt = nonce ? trimmed.replace(/^<!--[^\n]*-->\s*/, '') : trimmed;
+  return LAUNCH_PROMPT_PATTERNS.some((pattern) => pattern.test(prompt));
 }
 
 /** A user message extracted from a session transcript, with classification facts. */

@@ -15,6 +15,7 @@ import {
   NativeSessionAdapter,
   getNativeProviderMetadata,
   matchesIssue,
+  decodeCodexSessionEntry,
 } from './session-adapters.ts';
 
 // ── Helpers ──────────────────────────────────────────────────────
@@ -436,5 +437,21 @@ describe('NativeSessionAdapter cross-task isolation', () => {
       inputTokens({ worktree: 'reaped-gamma', issueId: 'HOK-200', branchName: 'task/beta' }),
       { sessions: 1, input: 10 },
     );
+  });
+});
+
+describe('decodeCodexSessionEntry', () => {
+  const decode = (text: string) => decodeCodexSessionEntry({ type: 'response_item', timestamp: '2026-12-20T03:05:34Z', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } }, { sessionFile: '/tmp/rollout.jsonl', sessionId: 'thread-1', cwd: '/repo/task' });
+  it('drops Codex environment and injected instruction blocks', () => {
+    for (const text of [
+      '<environment_context>\nrepo state\n</environment_context>',
+      '<user_instructions>\nAGENTS.md instructions\n</user_instructions>',
+      '# AGENTS.md\nInjected project instructions',
+      'You are Codex, an agent based on GPT-6.',
+    ]) assert.equal(decode(text), undefined);
+  });
+  it('keeps a real user message and filters a context part beside it', () => {
+    const result = decodeCodexSessionEntry({ type: 'response_item', timestamp: '2026-12-20T03:05:34Z', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<environment_context>injected</environment_context>' }, { type: 'input_text', text: 'Please fix the failing test.' }] } }, { sessionFile: '/tmp/rollout.jsonl', sessionId: 'thread-1', cwd: '/repo/task' });
+    assert.equal(result?.content, 'Please fix the failing test.');
   });
 });

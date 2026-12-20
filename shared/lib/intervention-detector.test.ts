@@ -301,7 +301,7 @@ describe('intervention-detector', () => {
       try {
         const branch = 'task/my-feature';
         const lines = [
-          userEntry({ branch, content: 'You are working on: My Feature (HOK-100)\n\nTask details...' }),
+          userEntry({ branch, content: '<!-- wavemill-launch-nonce: 7597276a-e6fb-41d2-9d0e-777a1b506a64 -->\nYou are working on: My Feature (HOK-100)\n\nTask details...' }),
           assistantEntry({ branch }),
         ];
         writeFileSync(join(projectsDir, 'session1.jsonl'), lines.join('\n'));
