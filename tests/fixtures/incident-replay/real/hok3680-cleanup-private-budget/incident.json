@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "hok3680_cleanup_private_budget",
+  "incidents": ["hok3680-cleanup-budget-20261219"],
+  "source": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "cleanup_verification_unavailable",
+    "severity": "high",
+    "confidence": "high",
+    "recordedLifecycle": "resolved",
+    "recordedResolution": "operator_resolved",
+    "occurrenceCount": 1,
+    "firstObservedAt": "2026-12-14T07:00:00.000Z",
+    "lastObservedAt": "2026-12-14T07:30:00.000Z",
+    "stateSnapshot": null,
+    "convertedBy": "HOK-3680 hand-built incident fixture",
+    "observationsTruncated": false
+  },
+  "initialState": {
+    "task": {
+      "issue": "HOK-FIXTURE-3680",
+      "slug": "hok3680-cleanup-private-budget",
+      "phase": "ready",
+      "status": "working"
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "cleanup_verification_unavailable",
+    "severity": "high",
+    "confidence": "high",
+    "summary": "HOK-3480 cleanup was stuck in a 'Cleanup retry budget exhausted' loop for 7 days; the private counter never escalated to operator attention.",
+    "operatorAction": "The cleanup bounded-retry is now exhausted; the task has been escalated to operator attention. Run wavemill cleanup <issue> --execute to force-reap after verifying no work is at risk.",
+    "metadata": {
+      "observedOn": "2026-12-14",
+      "taskId": "HOK-3480",
+      "kind": "terminal-cleanup"
+    }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "workflow_state",
+          "source": "sanitized monitor timeline",
+          "timestamp": "2026-12-14T07:00:00.000Z",
+          "redactedData": "Merged task HOK-3480 cleanup failed with archive-stage-artifacts-failed, age 7d, dashboard showed 'Cleanup retry budget exhausted'.",
+          "key": "cleanup:HOK-FIXTURE-3680:verification-unavailable:auto/integration"
+        }
+      ]
+    }
+  ],
+  "trailingAbsentCycles": 6,
+  "convergence": {
+    "mustEscalate": true,
+    "maxTickCount": 15,
+    "tickIntervalSeconds": 30
+  },
+  "journey": "terminal-cleanup-physical-failure-escalates",
+  "expected": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "cleanup_verification_unavailable",
+    "occurrenceCount": 1,
+    "lifecycleWhilePresent": "observed",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "not re-observed",
+    "recurrences": 0
+  }
+}

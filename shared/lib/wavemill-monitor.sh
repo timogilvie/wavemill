@@ -16472,8 +16472,29 @@ cleanup_aborted_challenge_arm() {
   else
     CLEANUP_EPISODE_CURRENT_FINGERPRINT=""
   fi
+  # HOK-3680: safe_remove_task_worktree_and_branch now skips the full
+  # classifier when a 7th argument (expected_head_sha) is provided. The
+  # challenger cleanup path needs the full classifier to run so the physical
+  # guard can still catch retain_unpublished (unpushed commits, failed archive
+  # push) AFTER residue release. Verify the head matches the archived snapshot
+  # here and defer if it changed; then call the physical step without an
+  # expected_head_sha so the full classifier runs.
+  if [[ -n "$archived_head" ]]; then
+    local challenger_current_head=""
+    challenger_current_head="$(git -C "$REPO_DIR" rev-parse --verify "${task_branch}^{commit}" 2>/dev/null || true)"
+    if [[ "$challenger_current_head" != "$archived_head" ]]; then
+      local episode_outcome="local_head_changed"
+      if [[ -n "${cleanup_candidate_json:-}" ]]; then
+        cleanup_episode_record_outcome "$issue" "transient" "transient" "$episode_outcome" "$cleanup_candidate_json" "" 2>/dev/null || true
+      fi
+      cleanup_decision_mark_spent "$feature_dir" "$issue" "$(cleanup_hold_head "$wt_dir")" "$episode_outcome" 2>/dev/null || true
+      set_window_attention_state "$win" "needs-user"
+      log_warn "  $issue aborted challenge cleanup deferred by physical step ($episode_outcome); next tick retries"
+      return 1
+    fi
+  fi
   WAVEMILL_CLEANUP_ABANDON_ISSUE="$abandon_issue" \
-    safe_remove_task_worktree_and_branch "$wt_dir" "$task_branch" "$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")" "cleanup_aborted_challenge_arm" "$issue" "" "$archived_head" || cleanup_rc=$?
+    safe_remove_task_worktree_and_branch "$wt_dir" "$task_branch" "$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")" "cleanup_aborted_challenge_arm" "$issue" "" "" || cleanup_rc=$?
   cleanup_outcome="${WAVEMILL_CLEANUP_OUTCOME:-}"
   CLEANUP_EPISODE_CURRENT_FINGERPRINT=""
   if [[ "$cleanup_rc" -eq 10 ]] || cleanup_outcome_is_retain "$cleanup_outcome"; then

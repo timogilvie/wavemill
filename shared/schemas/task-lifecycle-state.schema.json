@@ -176,7 +176,7 @@
     "cleanupEpisode": {
       "type": "object",
       "additionalProperties": true,
-      "required": ["schemaVersion", "episodeId", "fingerprint", "disposition", "failureClass", "attemptCount", "updatedAt"],
+      "required": ["schemaVersion", "episodeId", "fingerprint", "disposition", "failureClass", "updatedAt"],
       "properties": {
         "schemaVersion": {
           "const": 1

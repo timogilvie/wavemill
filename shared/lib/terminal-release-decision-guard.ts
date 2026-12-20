@@ -34,6 +34,32 @@ export const TERMINAL_RELEASE_DECISION_GUARD: GuardSpec = {
     description: 'decideTerminalTask must treat classifier output as evidence only',
     paths: ['shared/lib/terminal-inbox-cleanup.ts'],
     find: findClassifiedReturn,
+  }, {
+    name: 'physical-step-needs-decision-head',
+    description: 'every safe_remove_task_worktree_and_branch call in cleanup_completed_task must pass decision_head (7th arg) so the classifier is not re-run',
+    paths: ['shared/lib/wavemill-common.sh'],
+    find(source) {
+      const findings: {line: number; detail: string}[] = [];
+      const fnMatch = /^cleanup_completed_task\(\) \{([\s\S]*?)^\}/m.exec(source);
+      if (!fnMatch) return findings;
+      const bodyStart = source.indexOf(fnMatch[0]);
+      const bodyLines = fnMatch[1].split('\n');
+      const fnLineStart = source.slice(0, bodyStart).split('\n').length;
+      for (let i = 0; i < bodyLines.length; i++) {
+        const line = bodyLines[i]!;
+        if (!line.includes('safe_remove_task_worktree_and_branch')) continue;
+        let callLines = line;
+        let j = i;
+        while (callLines.trimEnd().endsWith('\\') && j + 1 < bodyLines.length) {
+          j++;
+          callLines += '\n' + bodyLines[j]!;
+        }
+        if (!callLines.includes('"$decision_head"') && !callLines.includes("'$decision_head'")) {
+          findings.push({line: fnLineStart + i + 1, detail: 'missing $decision_head (7th arg)'});
+        }
+      }
+      return findings;
+    },
   }],
   remediation: ['One release decision lives in decideTerminalTask, using settled outcome, change identity, and owned dirt.', 'The shell classifier reports evidence only; cleanup must not use git cherry.'],
 };
