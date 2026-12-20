@@ -4508,12 +4508,13 @@ _stage_disposition_act_now() {
   fi
 
   # HOK-3690: for the review stage, ask the TypeScript decider whether we
-  # already have a usable verdict at head. This check runs regardless of the
-  # agent's settlement state: a bound tool verdict at head completes the review
-  # even when the exit fact has not yet been recorded (e.g. the launcher's trap
-  # fires after the monitor's background job reads the disposition). The agent
-  # writing `--status completed` is no longer required after HOK-3604.
-  if [[ "$result_stage" == "review" && "$has_completion" != "true" ]]; then
+  # already have a usable verdict at head. The agent writing `--status
+  # completed` is no longer required after HOK-3604. Only a settled reviewer
+  # finishes: the tool writes its verdict before the agent records
+  # blockerResolutions for prior obligations (review-phase step 4), so
+  # completing an in-flight reviewer refused every ready verdict that had open
+  # obligations. An in-flight answer holds until the disposition settles it.
+  if [[ "$result_stage" == "review" && "$has_completion" != "true" && "$kind" == "settled" ]]; then
     local finished_kind
     finished_kind="$(review_finished_decision "$feature_dir" "$current_head" --settled 2>/dev/null || echo "unavailable")"
     if [[ "$finished_kind" == "completed" ]]; then
@@ -13342,8 +13343,8 @@ handle_review_gate_refusal() {
 
   case "$disposition" in
     code-failure)
-      # The reviewer has finished, so there is no live agent to message
-      # (HOK-3545/HOK-3547). Fail the review stage instead; the bounded
+      # The review completes only once its agent settled (_stage_disposition_act_now),
+      # so there is no live agent to message (HOK-3545/HOK-3547). Fail the review stage instead; the bounded
       # stage-failure recovery (stage-failure-review) returns the task to
       # coding with the refused paths or open blockers in its prompt — before
       # and after the PR exists.

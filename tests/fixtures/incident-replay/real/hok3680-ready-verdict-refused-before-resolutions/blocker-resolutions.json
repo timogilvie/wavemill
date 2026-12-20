@@ -1,0 +1,4 @@
+[
+  {"id": "rb-72683108d60d", "status": "fixed", "evidence": "The replay fixture is present in the diff at the named path; its test passes on the head."},
+  {"id": "rb-f40ae59507c9", "status": "fixed", "evidence": "The named journey is present in the diff and passes on the head."}
+]
