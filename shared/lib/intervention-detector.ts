@@ -19,7 +19,7 @@ import { readJsonlFile } from './jsonl-utils.ts';
 import { escapeShellArg, execShellCommand } from './shell-utils.ts';
 import { loadReviewInterventions } from './review-intervention-mapper.ts';
 import { resolveRouteArtifactArchiveDir } from './evals-paths.ts';
-import { locateHeadMoves, type HeadMoveRow } from './head-move-record.ts';
+import { locateHeadMoves, sameCommit, type HeadMoveRow } from './head-move-record.ts';
 import type { StageName, StageResult, StageResultHistoryEntry, StageStatus } from './stage-result.ts';
 import {
   OPERATOR_INTERVENTION_FILENAME,
@@ -992,7 +992,7 @@ export function classifyCommitAttribution(
   ownership?: OwnedSessions & { hasRows: boolean },
 ): CommitAttribution {
   const commitDateMs = parseTimestampMs(commit.date) ?? Date.now();
-  if (headMoves.some((row) => row.to === commit.sha && (row.kind === 'base-merge' || row.kind === 'rebase') && (row.actor === 'mill' || row.actor === 'tend'))) return 'agent';
+  if (headMoves.some((row) => sameCommit(row.to, commit.sha) && (row.kind === 'base-merge' || row.kind === 'rebase') && (row.actor === 'mill' || row.actor === 'tend'))) return 'agent';
   for (const interval of intervals) {
     if (commitDateMs >= interval.detectedAt && commitDateMs <= interval.resolvedAt) {
       return 'operator_handoff';

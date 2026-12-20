@@ -10,6 +10,7 @@ import os from 'node:os';
 
 import {
   appendHeadMove,
+  sameCommit,
   headMoveContributionInputs,
   lastRecordedHead,
   readHeadMoves,
@@ -31,6 +32,10 @@ function tmpStateDir(): string {
 }
 
 describe('head-move record', () => {
+  it('matches an abbreviated head-move SHA to a full commit SHA', () => {
+    assert.equal(sameCommit('abcdef1', 'abcdef1234567890'), true);
+  });
+
   it('appends and reads rows round-trip', () => {
     // protects: a recorded publication must be readable back with the same
     // identity fields (authorship summaries depend on it).
