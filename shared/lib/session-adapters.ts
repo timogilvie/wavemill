@@ -131,11 +131,22 @@ export function decodeCodexSessionEntry(entry: Record<string, unknown>, ctx: { s
   const payload = entry.payload as Record<string, unknown> | undefined;
   if (entry.type !== 'response_item' || payload?.type !== 'message' || payload.role !== 'user') return;
   const parts = Array.isArray(payload.content) ? payload.content : [];
-  const isInjectedContext = (text: string) => /^(?:<environment_context>|<user_instructions>|# AGENTS\.md instructions for )/.test(text);
   const content = parts
     .filter((part): part is { type: string; text: string } => Boolean(part && typeof part === 'object' && (part as any).type === 'input_text' && typeof (part as any).text === 'string'))
-    .map(part => part.text)
-    .filter(text => !isInjectedContext(text.trim()))
+    .map(part => {
+      const text = part.text.trim();
+      if (text.startsWith('# AGENTS.md instructions for ')) return '';
+      for (const tag of ['environment_context', 'user_instructions']) {
+        const opening = `<${tag}>`;
+        const closing = `</${tag}>`;
+        if (text.startsWith(opening)) {
+          const end = text.indexOf(closing, opening.length);
+          return end < 0 ? '' : text.slice(end + closing.length).trim();
+        }
+      }
+      return text;
+    })
+    .filter(text => text.length > 0)
     .join('');
   if (!content) return;
   return { content, timestamp: typeof entry.timestamp === 'string' ? entry.timestamp : new Date().toISOString(), sessionId: ctx.sessionId ?? ctx.sessionFile, sessionFile: ctx.sessionFile, cwd: ctx.cwd };
