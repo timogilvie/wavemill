@@ -78,3 +78,13 @@ out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
 grep -q '9. I — incident' <<< "$out"
 grep -q '2. L — approve plan' <<< "$out"
 echo 'PASS unnumbered item uses sorted position after urgency sort'
+
+cat > "$tmp/repo/.wavemill/attention.json" <<'JSON'
+{"staleAfterMs":9999999999999,"items":[{"id":"first","kind":"incident","since":100,"taskId":"I","displayNumber":9},{"id":"second","kind":"approve-plan","since":100,"taskId":"P"},{"id":"third","kind":"queue-health","since":100,"taskId":null,"displayNumber":2}]}
+JSON
+render_dashboard
+out="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME")"
+grep -q '9. I — incident' <<< "$out"
+grep -q '3. P — approve plan' <<< "$out"
+grep -q '2. third — queue-health' <<< "$out"
+echo 'PASS fallback skips reserved explicit numbers'
