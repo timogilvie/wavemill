@@ -1087,7 +1087,7 @@ ui_compact_enabled() {
   repo_dir="$(dirname "$(dirname "$STATE_FILE")")"
   for config in "$HOME/.wavemill/config.json" "$repo_dir/.wavemill-config.json" "$repo_dir/.wavemill-config.local.json"; do
     [[ -r "$config" ]] || continue
-    value="$(jq -r '.ui.compact | select(type == "boolean") | tostring' "$config" 2>/dev/null || true)"
+    value="$(jq -r 'if (.ui | type == "object") and (.ui | has("compact")) then (.ui.compact == true) else empty end' "$config" 2>/dev/null || true)"
     [[ -n "$value" ]] && enabled="$value"
   done
   [[ "$enabled" == true ]]
