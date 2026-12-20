@@ -303,6 +303,25 @@ describe('intervention-detector', () => {
       } finally { cleanup(); }
     });
 
+    it('does not count a Codex launch prompt marked with the wavemill launch nonce', () => {
+      const { tmpHome, worktreePath, cleanup } = setupSessionDir();
+      const previousCodexHome = process.env.CODEX_HOME;
+      try {
+        process.env.CODEX_HOME = join(tmpHome, 'codex-home');
+        const rolloutDir = join(process.env.CODEX_HOME, 'sessions', '2026', '08', '27');
+        mkdirSync(rolloutDir, { recursive: true });
+        writeFileSync(join(rolloutDir, 'rollout-launch.jsonl'), [
+          { type: 'session_meta', payload: { id: 'launch-session', cwd: worktreePath } },
+          { type: 'response_item', timestamp: '2026-08-27T10:00:00Z', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<!-- wavemill-launch-nonce: d98c880f-1185-4cd3-84a2-10e382b007c3 -->\\nYou are working on: Task (HOK-3693)' }] } },
+        ].map((line) => JSON.stringify(line)).join('\\n') + '\\n');
+        const event = detectSessionRedirects(worktreePath, 'task/my-feature');
+        assert.equal(event.count, 0);
+      } finally {
+        if (previousCodexHome === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = previousCodexHome;
+        cleanup();
+      }
+    });
+
     it('returns count 0 when projects dir does not exist', () => {
       const event = detectSessionRedirects('/nonexistent/worktree', 'task/foo');
       assert.equal(event.type, 'session_redirect');
