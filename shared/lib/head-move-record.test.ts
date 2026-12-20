@@ -32,8 +32,12 @@ function tmpStateDir(): string {
 }
 
 describe('head-move record', () => {
-  it('matches an abbreviated head-move SHA to a full commit SHA', () => {
-    assert.equal(sameCommit('abcdef1', 'abcdef1234567890'), true);
+  it('matches full SHAs case-insensitively', () => {
+    assert.equal(sameCommit('a'.repeat(39) + 'F', 'a'.repeat(39) + 'f'), true);
+  });
+
+  it('does not match an abbreviated SHA', () => {
+    assert.equal(sameCommit('abcdef1', 'abcdef1' + '0'.repeat(33)), false);
   });
 
   it('appends and reads rows round-trip', () => {

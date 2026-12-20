@@ -27,12 +27,9 @@ export const HEAD_MOVE_SCHEMA = 'head-move/v1';
 /** File name inside the task state dir. */
 export const HEAD_MOVES_FILE = '.head-moves.jsonl';
 
-/** Compare full or abbreviated Git object IDs when the abbreviation is unambiguous by length. */
+/** Compare canonical full Git object IDs only. */
 export function sameCommit(a: string, b: string): boolean {
-  const left = a.toLowerCase();
-  const right = b.toLowerCase();
-  const shorter = Math.min(left.length, right.length);
-  return shorter >= 7 && (left.startsWith(right) || right.startsWith(left));
+  return /^[0-9a-f]{40}$/i.test(a) && /^[0-9a-f]{40}$/i.test(b) && a.toLowerCase() === b.toLowerCase();
 }
 
 /** Which workflow stage the branch head moved for. */
