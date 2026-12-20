@@ -121,3 +121,24 @@ grep -q 'stuck: stopped by policy' <<< "$out"
 grep -q 'needs your decision' <<< "$out"
 grep -q "blocked: agent can't finish" <<< "$out"
 echo 'PASS compact inbox packet labels'
+
+# Property: picker numbers are unique. Each assigned fallback number joins the
+# used set before the next item is numbered, so no two items share a number.
+RANDOM=42
+for trial in $(seq 1 100); do
+  n=$((RANDOM % 6 + 1)); items=""; used=" "
+  for i in $(seq 1 "$n"); do
+    dn=""
+    if (( RANDOM % 2 )); then
+      k=$((RANDOM % 7 + 1))
+      [[ "$used" == *" $k "* ]] || { dn=",\"displayNumber\":$k"; used+="$k "; }
+    fi
+    items+="{\"id\":\"t$i\",\"kind\":\"approve-plan\",\"taskId\":\"T$i\",\"since\":$((100 + i))$dn},"
+  done
+  printf '{"staleAfterMs":9999999999999,"items":[%s]}\n' "${items%,}" > "$tmp/repo/.wavemill/attention.json"
+  render_dashboard
+  nums="$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$FRAME" | grep -oE '^ *[0-9]+\. T[0-9]+ ' | grep -oE '[0-9]+\.' )"
+  [[ "$(wc -l <<< "$nums" | tr -d ' ')" == "$n" ]] || { echo "FAIL trial $trial: expected $n rows"; exit 1; }
+  [[ -z "$(sort <<< "$nums" | uniq -d)" ]] || { echo "FAIL trial $trial: duplicate picker number"; exit 1; }
+done
+echo 'PASS picker numbers unique across 100 seeded projections'
