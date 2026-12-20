@@ -547,6 +547,16 @@ describe('intervention-detector', () => {
     // so treating it as one disabled manual-edit detection for the entire
     // fleet. These pin the replacement: window/interval-based attribution.
 
+    it('leaves commits unattributed when the latest owned session has no transcript window', () => {
+      const commit = { sha: 'b'.repeat(40), date: '2026-08-27T11:00:00Z' };
+      const ownership = {
+        rows: [{ sessionRef: 'latest', harness: 'codex', kind: 'coding', model: 'test', launchedAt: '2026-08-27T10:55:00Z', attemptId: 'latest' }],
+        windows: [],
+        hasRows: true,
+      } as any;
+      assert.equal(classifyCommitAttribution(commit, [], [], ownership), 'unattributed');
+    });
+
     it('attributes qualifying base-merge and rebase moves, and owned-session commits, to the agent', () => {
       const date = '2026-08-27T10:45:00Z';
       const ownership = { rows: [], windows: [{ sessionRef: 's1', kind: 'coding', harness: 'codex', fromMs: Date.parse('2026-08-27T10:40:00Z'), toMs: Date.parse('2026-08-27T10:50:00Z') }], hasRows: true } as any;
