@@ -23,6 +23,7 @@ interface ReplayTask {
   ownership: Array<Record<string, unknown>>;
   sessions: ReplaySession[];
   commits: Array<{ sha: string; date: string; subject: string }>;
+  headMoves?: Array<Record<string, unknown>>;
   expected: 'agent' | 'operator_out_of_window';
 }
 
@@ -45,6 +46,7 @@ function materialize(root: string, task: ReplayTask, opts: { pendingOnly?: boole
   mkdirSync(archive, { recursive: true });
   const ownership = task.ownership.filter((row) => !opts.pendingOnly || row.type !== 'resolution');
   writeFileSync(join(archive, SESSION_OWNERSHIP_FILE), ownership.map((row) => JSON.stringify(row)).join('\n') + '\n');
+  writeFileSync(join(archive, '.head-moves.jsonl'), (task.headMoves ?? []).map((row) => JSON.stringify({ ...row, to: `${row.to}${'0'.repeat(33)}` })).join('\n') + (task.headMoves?.length ? '\n' : ''));
 
   const pendingOf = new Map<string, string>();
   for (const row of task.ownership) {
@@ -82,7 +84,6 @@ function score(repoDir: string, task: ReplayTask) {
     repoDir,
     worktreePath: worktreeOf(task),
     issueId: task.issue,
-    attributeByWindows: true,
   });
 }
 
