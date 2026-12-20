@@ -147,7 +147,7 @@ export function decodeCodexSessionEntry(entry: Record<string, unknown>, ctx: { s
       return text;
     })
     .filter(text => text.length > 0)
-    .join('');
+    .join('\n');
   if (!content) return;
   return { content, timestamp: typeof entry.timestamp === 'string' ? entry.timestamp : new Date().toISOString(), sessionId: ctx.sessionId ?? ctx.sessionFile, sessionFile: ctx.sessionFile, cwd: ctx.cwd };
 }

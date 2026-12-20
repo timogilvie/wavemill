@@ -452,6 +452,10 @@ describe('decodeCodexSessionEntry', () => {
   it('keeps an operator message that mentions AGENTS.md', () => {
     assert.equal(decode('please re-read AGENTS.md')?.content, 'please re-read AGENTS.md');
   });
+  it('separates adjacent typed input parts with a newline', () => {
+    const result = decodeCodexSessionEntry({ type: 'response_item', timestamp: '2026-12-20T03:05:34Z', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'first part' }, { type: 'input_text', text: 'second part' }] } }, { sessionFile: '/tmp/rollout.jsonl', sessionId: 'thread-1', cwd: '/repo/task' });
+    assert.equal(result?.content, 'first part\nsecond part');
+  });
   it('keeps typed text following an injected context block in the same part', () => {
     assert.equal(decode('<environment_context>x</environment_context>\nPlease fix the test')?.content, 'Please fix the test');
   });
