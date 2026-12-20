@@ -446,9 +446,11 @@ describe('decodeCodexSessionEntry', () => {
     for (const text of [
       '<environment_context>\nrepo state\n</environment_context>',
       '<user_instructions>\nAGENTS.md instructions\n</user_instructions>',
-      '# AGENTS.md\nInjected project instructions',
-      'You are Codex, an agent based on GPT-6.',
+      '# AGENTS.md instructions for /repo/task\nInjected project instructions',
     ]) assert.equal(decode(text), undefined);
+  });
+  it('keeps an operator message that mentions AGENTS.md', () => {
+    assert.equal(decode('please re-read AGENTS.md')?.content, 'please re-read AGENTS.md');
   });
   it('keeps a real user message and filters a context part beside it', () => {
     const result = decodeCodexSessionEntry({ type: 'response_item', timestamp: '2026-12-20T03:05:34Z', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<environment_context>injected</environment_context>' }, { type: 'input_text', text: 'Please fix the failing test.' }] } }, { sessionFile: '/tmp/rollout.jsonl', sessionId: 'thread-1', cwd: '/repo/task' });

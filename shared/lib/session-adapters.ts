@@ -131,7 +131,7 @@ export function decodeCodexSessionEntry(entry: Record<string, unknown>, ctx: { s
   const payload = entry.payload as Record<string, unknown> | undefined;
   if (entry.type !== 'response_item' || payload?.type !== 'message' || payload.role !== 'user') return;
   const parts = Array.isArray(payload.content) ? payload.content : [];
-  const isInjectedContext = (text: string) => /<environment_context\b|<\/?user_instructions\b|<\/?AGENTS\.md\b|\bAGENTS\.md\s*(?:instructions|contents)?\b|^# AGENTS\.md\b|^You are Codex, an agent based on/m.test(text);
+  const isInjectedContext = (text: string) => /^(?:<environment_context>|<user_instructions>|# AGENTS\.md instructions for )/.test(text);
   const content = parts
     .filter((part): part is { type: string; text: string } => Boolean(part && typeof part === 'object' && (part as any).type === 'input_text' && typeof (part as any).text === 'string'))
     .map(part => part.text)
