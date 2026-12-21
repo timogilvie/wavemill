@@ -495,7 +495,7 @@ export function checkFeatureFlags(options: CheckOptions = {}): FeatureFlagResult
   for (const row of doc.rows) {
     if (row.table === 'permanent') continue;
     const switchCell = row.cells[0] ?? '';
-    const isConfigKey = /^(cleanup|harness|observer|router)\./i.test(switchCell) || switchCell === '—' || switchCell === '-';
+    const isConfigKey = /^(cleanup|harness|observer|router|ui)\./i.test(row.name) || switchCell === '—' || switchCell === '-';
     if (isConfigKey) continue;
     const present = row.isPrefix
       ? Array.from(foundTokens).some((t) => t.startsWith(row.name))

@@ -344,6 +344,7 @@
     "cleanupAfterMerge": false
   },
   "ui": {
+    "compact": true,
     "visualVerification": true,
     "designStandards": true,
     "creativeDirection": false

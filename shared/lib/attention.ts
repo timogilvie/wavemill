@@ -121,6 +121,8 @@ export interface AttentionEvidence {
 export interface AttentionItem {
   /** Stable identity: (task or incident fingerprint, kind, condition key). */
   id: string;
+  /** Stable dashboard picker number, retained while this item remains present. */
+  displayNumber?: number;
   kind: AttentionKind;
   /** `operator-decision` code. */
   decisionCode?: string;
@@ -744,11 +746,47 @@ export function taskFeatureDir(task: AttentionTaskRecord): string | null {
   return existsSync(bugs) ? bugs : null;
 }
 
+/** Preserve surviving display numbers and give new items the lowest free number. */
+export function assignDisplayNumbers(previous: AttentionItem[] | null, current: AttentionItem[]): AttentionItem[] {
+  const prior = new Map<string, number>();
+  const claimed = new Set<number>();
+  for (const item of previous ?? []) {
+    const number = item.displayNumber;
+    if (Number.isInteger(number) && number! > 0 && !claimed.has(number!)) {
+      prior.set(item.id, number!);
+      claimed.add(number!);
+    }
+  }
+  const assigned = new Map<string, number>();
+  const used = new Set<number>();
+  // `current` is already in projection sort order. Resolve malformed duplicate
+  // historical numbers in that order so the first surviving item keeps its ID.
+  for (const item of current) {
+    const number = prior.get(item.id);
+    if (number !== undefined && !used.has(number)) {
+      assigned.set(item.id, number);
+      used.add(number);
+    }
+  }
+  let candidate = 1;
+  return current.map(item => {
+    const existing = assigned.get(item.id);
+    if (existing !== undefined) return { ...item, displayNumber: existing };
+    while (used.has(candidate)) candidate++;
+    const displayNumber = candidate++;
+    used.add(displayNumber);
+    return { ...item, displayNumber };
+  });
+}
+
 /** Atomically replace the projection file (single writer: the tracked job). */
 export function writeAttentionProjection(outputPath: string, projection: AttentionProjection): void {
+  let previous: AttentionProjection | null = null;
+  try { previous = JSON.parse(readFileSync(outputPath, 'utf-8')) as AttentionProjection; } catch { /* first projection */ }
+  const numbered = { ...projection, items: assignDisplayNumbers(previous?.items ?? null, projection.items) };
   mkdirSync(dirname(outputPath), { recursive: true });
   const tmp = `${outputPath}.tmp.${process.pid}`;
-  writeFileSync(tmp, `${JSON.stringify(projection, null, 2)}\n`, 'utf-8');
+  writeFileSync(tmp, `${JSON.stringify(numbered, null, 2)}\n`, 'utf-8');
   renameSync(tmp, outputPath);
 }
 
