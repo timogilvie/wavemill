@@ -175,7 +175,7 @@ sudo -u mill ln -sfn /data/wavemill/commands /data/home/mill/.claude/commands
 sudo tee /usr/local/bin/mill-monitor >/dev/null <<'EOS'
 #!/bin/bash
 sudo /usr/local/sbin/wavemill-env || echo "Continuing without the mill environment" >&2
-exec sudo -u mill -H bash -c 'set -a; [ -r /run/wavemill/env ] && . /run/wavemill/env; set +a; cd /data/wavemill; exec tmux -L monitor new-session -A -s monitor claude'
+exec sudo -u mill -H bash -lc 'set -a; [ -r /run/wavemill/env ] && . /run/wavemill/env; set +a; cd /data/wavemill; exec tmux -L monitor new-session -A -s monitor claude'
 EOS
 sudo chmod 755 /usr/local/bin/mill-monitor
 ```
