@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url';
  * I11-mill-code-behind-base reads it to decide whether a base-branch commit
  * changed code the running mill executes. `tools/prompts/` is under `tools/`.
  */
-export const WAVEMILL_OWNED_INSTALL_ROOTS = [
+export const INSTALL_OWNED_ROOTS = [
   'tools/',
   'shared/',
   'dspy/artifacts/',
@@ -41,7 +41,7 @@ export const WAVEMILL_OWNED_INSTALL_ROOTS = [
 /** True iff the repo-relative `path` sits under a wavemill-owned install root. */
 export function isWavemillOwnedInstallPath(path: string): boolean {
   const normalized = path.replace(/^\.\//, '');
-  return WAVEMILL_OWNED_INSTALL_ROOTS.some((root) => normalized.startsWith(root));
+  return INSTALL_OWNED_ROOTS.some((root) => normalized.startsWith(root));
 }
 
 export type NativeLauncherPhase = 'planning' | 'coding' | 'review';

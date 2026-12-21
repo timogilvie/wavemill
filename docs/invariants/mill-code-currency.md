@@ -13,7 +13,7 @@
 - **One evaluator.** I11 runs every invariant tick. It applies only when the
   install's git common dir is the milled repo's. It fires when either
   - a commit in `millCodeSha..origin/<baseBranch>` changes a path under
-    `WAVEMILL_OWNED_INSTALL_ROOTS` (`shared/lib/native-agent/install-paths.ts`), or
+    `INSTALL_OWNED_ROOTS` (`shared/lib/native-agent/install-paths.ts`), or
   - the install `HEAD` is no longer `millCodeSha` (a mixed-version run: the
     frozen monitor copy sits on live libraries and tools).
 
