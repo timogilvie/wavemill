@@ -339,6 +339,37 @@ async function main(): Promise<void> {
     }
   }
 
+  // HOK-3680: classify once, retry through bounded-retry, delete private
+  // counter. The incident fixture records the HOK-3480 cleanup-stuck event
+  // (private counter never escalated). The golden journey drives repeated
+  // physical-step failures through bounded_retry_increment → exhaustion →
+  // operator attention, confirming no "Cleanup retry budget exhausted" string.
+  {
+    const fixturePath = join(REAL_FIXTURES_DIR, 'hok3680-cleanup-private-budget', 'incident.json');
+    if (existsSync(fixturePath)) {
+      runs += 1;
+      try {
+        const fixture = loadIncidentFixture(fixturePath);
+        if (!fixture.journey) {
+          throw new Error('HOK-3680 fixture must bind its golden journey');
+        }
+        const journeyPath = join(JOURNEYS_DIR, `${fixture.journey}.journey.sh`);
+        if (!existsSync(journeyPath) || !registered.has(fixture.journey)) {
+          throw new Error(`unregistered journey ${fixture.journey}`);
+        }
+        execFileSync('bash', [JOURNEY_RUNNER, fixture.journey], { encoding: 'utf8', stdio: 'pipe' });
+        const result = await runRealFixture(fixturePath);
+        if (!result.ok) throw new Error(result.reason ?? 'assertion failed');
+        passed += 1;
+        console.log(`  PASS  hok3680-cleanup-private-budget/incident.json — final=${result.cycle.finalLifecycle} occ=${result.cycle.occurrenceCount}; live monitor journey converged`);
+      } catch (err: unknown) {
+        const detail = err instanceof Error ? err.message : String(err);
+        failures.push({ fixture: 'hok3680-cleanup-private-budget/incident.json', reason: detail });
+        console.error(`  FAIL  hok3680-cleanup-private-budget/incident.json — ${detail}`);
+      }
+    }
+  }
+
   // HOK-3517: the incident timeline captures lifecycle evidence, while its
   // registered golden journey replays the live Codex pane chooser through the
   // monitor (detection, no-input teardown, Hokusai reroute, and recovery).

@@ -914,35 +914,6 @@ cleanup_episode_enabled() {
   [[ "$enabled" != "false" && "$enabled" != "0" ]]
 }
 
-cleanup_episode_max_attempts() {
-  local value="${WAVEMILL_CLEANUP_EPISODE_MAX_ATTEMPTS:-}"
-  [[ -z "$value" ]] && value="$(cleanup_episode_config_value '.cleanup.episodes.maxAttempts' '5')"
-  [[ "$value" =~ ^[0-9]+$ && "$value" -gt 0 ]] || value=5
-  printf '%s\n' "$value"
-}
-
-cleanup_episode_backoff_base_seconds() {
-  local value="${WAVEMILL_CLEANUP_EPISODE_BACKOFF_BASE_SECONDS:-}"
-  [[ -z "$value" ]] && value="$(cleanup_episode_config_value '.cleanup.episodes.backoffBaseSeconds' '30')"
-  [[ "$value" =~ ^[0-9]+$ ]] || value=30
-  printf '%s\n' "$value"
-}
-
-cleanup_episode_backoff_cap_seconds() {
-  local value="${WAVEMILL_CLEANUP_EPISODE_BACKOFF_CAP_SECONDS:-}"
-  [[ -z "$value" ]] && value="$(cleanup_episode_config_value '.cleanup.episodes.backoffCapSeconds' '900')"
-  [[ "$value" =~ ^[0-9]+$ && "$value" -gt 0 ]] || value=900
-  printf '%s\n' "$value"
-}
-
-cleanup_episode_jitter_ratio() {
-  local value="${WAVEMILL_CLEANUP_EPISODE_JITTER_RATIO:-}"
-  [[ -z "$value" ]] && value="$(cleanup_episode_config_value '.cleanup.episodes.jitterRatio' '0.2')"
-  case "$value" in
-    ''|*[!0-9.]*|*.*.*) printf '0.2\n' ;;
-    *) printf '%s\n' "$value" ;;
-  esac
-}
 
 cleanup_episode_now_epoch() {
   if [[ -n "${WAVEMILL_TEST_NOW_EPOCH:-}" && "$WAVEMILL_TEST_NOW_EPOCH" =~ ^[0-9]+$ ]]; then
@@ -1089,39 +1060,11 @@ cleanup_episode_required_action() {
   esac
 }
 
-cleanup_episode_backoff_delay_seconds() {
-  local attempt="$1" fingerprint="${2:-}"
-  local base cap ratio raw delay jitter_range hash_digit jitter_offset
-  base="$(cleanup_episode_backoff_base_seconds)"
-  cap="$(cleanup_episode_backoff_cap_seconds)"
-  [[ "$attempt" =~ ^[0-9]+$ && "$attempt" -gt 0 ]] || attempt=1
-  raw="$base"
-  local i=1
-  while (( i < attempt )); do
-    raw=$((raw * 2))
-    (( raw >= cap )) && { raw="$cap"; break; }
-    i=$((i + 1))
-  done
-  delay="$raw"
-  (( delay > cap )) && delay="$cap"
-  ratio="$(cleanup_episode_jitter_ratio)"
-  jitter_range="$(awk -v d="$delay" -v r="$ratio" 'BEGIN { printf "%d", d * r }' 2>/dev/null || printf '0')"
-  if [[ "$jitter_range" =~ ^[0-9]+$ && "$jitter_range" -gt 0 ]]; then
-    hash_digit="$(printf '%s:%s' "$fingerprint" "$attempt" | cleanup_episode_sha256 | cut -c1-4)"
-    jitter_offset=$(( (16#$hash_digit % (jitter_range * 2 + 1)) - jitter_range ))
-    delay=$((delay + jitter_offset))
-    (( delay < 1 )) && delay=1
-    (( delay > cap )) && delay="$cap"
-  fi
-  printf '%s\n' "$delay"
-}
-
 cleanup_episode_record_outcome() {
   local issue="$1" disposition="$2" failure_class="$3" last_outcome="$4" candidate_json="$5"
-  local required_action="${6:-}" max_attempts now_epoch now_iso next_retry_at="" resource_disposition retention_reason branch
+  local required_action="${6:-}" now_epoch now_iso resource_disposition retention_reason branch
 
   [[ -n "$issue" && -n "$candidate_json" && -n "${STATE_FILE:-}" && -f "$STATE_FILE" ]] || return 1
-  max_attempts="$(cleanup_episode_max_attempts)"
   now_epoch="$(cleanup_episode_now_epoch)"
   now_iso="$(cleanup_episode_iso_from_epoch "$now_epoch")"
   branch="$(printf '%s' "$candidate_json" | jq -r '.fingerprintInputs.branch // empty' 2>/dev/null || true)"
@@ -1131,27 +1074,8 @@ cleanup_episode_record_outcome() {
   retention_reason="$last_outcome"
   case "$disposition" in
     transient)
-      resource_disposition="verification-required"
-      retention_reason="$last_outcome"
-      local prior_count next_attempt delay next_epoch
-      prior_count="$(jq -r --arg issue "$issue" --arg fp "$(printf '%s' "$candidate_json" | jq -r '.fingerprint')" '
-        .tasks[$issue].lifecycle.cleanupEpisode as $e
-        | if ($e.fingerprint // "") == $fp and (($e.attemptCount // 0) | type == "number") then ($e.attemptCount // 0) else 0 end
-      ' "$STATE_FILE" 2>/dev/null || echo 0)"
-      [[ "$prior_count" =~ ^[0-9]+$ ]] || prior_count=0
-      next_attempt=$((prior_count + 1))
-      if (( next_attempt >= max_attempts )); then
-        disposition="needs-user"
-        resource_disposition="verification-required"
-        required_action="Cleanup retry budget exhausted. Inspect evidence with wavemill cleanup ${issue} --dry-run; finalize with --execute only after the decision is safe."
-        next_retry_at=""
-      else
-        delay="$(cleanup_episode_backoff_delay_seconds "$next_attempt" "$(printf '%s' "$candidate_json" | jq -r '.fingerprint')")"
-        next_epoch=$((now_epoch + delay))
-        next_retry_at="$(cleanup_episode_iso_from_epoch "$next_epoch")"
-      fi
-      ;;
-    needs-user)
+      # "transient" is never a valid resourceDisposition value; map to the
+      # schema-safe equivalent so wm_ensure_terminal_retention can apply.
       resource_disposition="verification-required"
       ;;
     retained)
@@ -1169,7 +1093,6 @@ cleanup_episode_record_outcome() {
       | ($existing.lifecycle // {}) as $l
       | ($candidate.fingerprint // "") as $fp
       | ($l.cleanupEpisode // {}) as $prior
-      | (if (($prior.fingerprint // "") == $fp) then (($prior.attemptCount // 0) + 1) else 1 end) as $attemptCount
       | .tasks[$issue].lifecycle = ($l + {
           schemaVersion: 1,
           workflowOutcome: ($l.workflowOutcome // (if (($existing.status // "") == "merged") then "merged" elif (($existing.status // "") == "aborted") then "aborted" elif (($existing.status // "") == "error") then "error" else "closed" end)),
@@ -1183,9 +1106,6 @@ cleanup_episode_record_outcome() {
             failureClass: $failureClass,
             firstAttemptAt: (if (($prior.fingerprint // "") == $fp and (($prior.firstAttemptAt // "") != "")) then $prior.firstAttemptAt else $nowIso end),
             lastAttemptAt: $nowIso,
-            attemptCount: $attemptCount,
-            maxAttempts: $maxAttempts,
-            nextRetryAt: (if $nextRetryAt == "" then null else $nextRetryAt end),
             requiredOperatorAction: $requiredAction,
             lastOutcome: $lastOutcome,
             updatedAt: $nowIso
@@ -1213,15 +1133,7 @@ cleanup_episode_record_outcome() {
     --arg lastOutcome "$last_outcome" \
     --arg requiredAction "$required_action" \
     --arg nowIso "$now_iso" \
-    --arg nextRetryAt "$next_retry_at" \
-    --argjson maxAttempts "$max_attempts" \
     --argjson candidate "$candidate_json" || return 1
-  # Preserved work is re-decided at the recheck deadline; a spent budget only on new input.
-  [[ "$disposition" == "retained" || "$disposition" == "needs-user" ]] || return 0
-  local wt_dir expires_on="head,operator-event"
-  wt_dir="$(printf '%s' "$candidate_json" | jq -r '.fingerprintInputs.worktree // empty' 2>/dev/null || true)"
-  [[ "$disposition" == "retained" ]] && expires_on+=",deadline"
-  cleanup_hold_record "$(cleanup_hold_dir "$issue" "$wt_dir")" "$issue" "$(cleanup_hold_head "$wt_dir")" "${disposition}:${last_outcome}" "$expires_on" || true
 }
 
 # Held cleanup verdicts (decider `retain`, preserved local work, a spent retry
@@ -1295,34 +1207,15 @@ cleanup_task_is_solo() {
 }
 
 cleanup_episode_should_attempt() {
-  local issue="$1" slug="$2" reason="${3:-}" pr="${4:-}" candidate_json stored_json disposition fingerprint stored_fingerprint next_retry_at next_retry_epoch now_epoch wt_dir
+  local issue="$1" slug="$2" reason="${3:-}" pr="${4:-}"
+  local wt_dir
   terminal_inbox_cleanup_active && { printf 'attempt\n'; return 0; }
   [[ -n "${STATE_FILE:-}" && -f "$STATE_FILE" ]] || { printf 'attempt\n'; return 0; }
   wt_dir="$(jq -r --arg issue "$issue" '.tasks[$issue].worktree // empty' "$STATE_FILE" 2>/dev/null || true)"
   [[ -n "$wt_dir" ]] || wt_dir="${WORKTREE_ROOT:-}/${slug}"
-  cleanup_hold_current "$(cleanup_hold_dir "$issue" "$wt_dir")" "$(cleanup_hold_head "$wt_dir")" && { printf 'skip\n'; return 0; }
-  cleanup_episode_enabled || { printf 'attempt\n'; return 0; }
-  stored_json="$(cleanup_episode_get "$issue" || true)"
-  [[ -n "$stored_json" ]] || { printf 'attempt\n'; return 0; }
-
-  candidate_json="$(cleanup_episode_candidate_json "$issue" "$slug" "$reason" "$pr")"
-  fingerprint="$(printf '%s' "$candidate_json" | jq -r '.fingerprint')"
-  stored_fingerprint="$(printf '%s' "$stored_json" | jq -r '.fingerprint // empty' 2>/dev/null || true)"
-  disposition="$(printf '%s' "$stored_json" | jq -r '.disposition // empty' 2>/dev/null || true)"
-  if [[ -z "$stored_fingerprint" || "$fingerprint" != "$stored_fingerprint" ]]; then
-    printf 'attempt\n'
-    return 0
-  fi
-  # Only a transient episode waits here (retry backoff); held verdicts are the marker above.
-  next_retry_at="$(printf '%s' "$stored_json" | jq -r '.nextRetryAt // empty' 2>/dev/null || true)"
-  [[ "$disposition" == "transient" && -n "$next_retry_at" ]] || { printf 'attempt\n'; return 0; }
-  next_retry_epoch="$(jq -nr --arg t "$next_retry_at" '$t | fromdateiso8601? // 0' 2>/dev/null || echo 0)"
-  now_epoch="$(cleanup_episode_now_epoch)"
-  if [[ "$next_retry_epoch" =~ ^[0-9]+$ ]] && (( now_epoch < next_retry_epoch )); then
-    printf 'skip\n'
-  else
-    printf 'attempt\n'
-  fi
+  cleanup_hold_current "$(cleanup_hold_dir "$issue" "$wt_dir")" "$(cleanup_hold_head "$wt_dir")" \
+    && { printf 'skip\n'; return 0; }
+  printf 'attempt\n'
 }
 
 # Bounded incident-record basename for a task branch (HOK-3208).
@@ -2045,6 +1938,28 @@ safe_remove_task_worktree_and_branch() {
     fi
   fi
 
+  # Post-decision mode: the TS decider already classified; skip the full
+  # classifier and verify only the head the decider recorded.  When the head
+  # has changed since the decision (force-push or new commit), hand back to the
+  # decider (return 10) so it re-evaluates the new evidence.
+  local skip_classification="false"
+  if [[ -n "$expected_head_sha" ]] && [[ "${WAVEMILL_CLASSIFY_ONLY:-0}" != "1" ]]; then
+    local current_head=""
+    if current_head="$(git -C "$REPO_DIR" rev-parse --verify "${task_branch}^{commit}" 2>/dev/null)" \
+        && [[ "$current_head" == "$expected_head_sha" ]]; then
+      classification="safe_post_decision"
+      local_branch_exists="true"
+      local_head_sha="$current_head"
+      initial_head_sha="$current_head"
+      skip_classification="true"
+    else
+      WAVEMILL_CLEANUP_OUTCOME="retain_unverifiable"
+      return 10
+    fi
+  fi
+
+  if [[ "$skip_classification" == "false" ]]; then
+
   if [[ -n "$wt_dir" && -d "$wt_dir" ]]; then
     worktree_identity="$(wavemill_task_worktree_identity "$wt_dir" "$REPO_DIR")"
     if [[ "$worktree_identity" != "valid" ]]; then
@@ -2407,6 +2322,8 @@ safe_remove_task_worktree_and_branch() {
     _wavemill_build_cleanup_evidence_json
     return 0
   fi
+
+  fi # skip_classification
 
   # TOCTOU guard: re-verify the worktree and branch head immediately before
   # deletion so a commit or edit landing after classification retains the
@@ -2795,7 +2712,10 @@ cleanup_completed_task() {
     esac
   else
     # Legacy direct-call contexts (older tests): default to reap.
+    # Clear decision_head so the physical step runs the full classifier
+    # (no TS decision was made, so post-decision mode must not be used).
     cleanup_decision_action="reap"
+    decision_head=""
   fi
 
   case "$cleanup_decision_action" in
@@ -2832,9 +2752,9 @@ cleanup_completed_task() {
   # afterwards would treat the just-captured stage results as stale prior
   # artifacts and remove them from the canonical archive.
   if ! archive_stage_artifacts "$issue" "$slug"; then
-    if [[ -n "$cleanup_candidate_json" ]]; then
-      cleanup_episode_record_outcome "$issue" "transient" "operational" "archive-stage-artifacts-failed" "$cleanup_candidate_json" "" 2>/dev/null || true
-    fi
+    cleanup_decision_mark_spent "$decision_dir" "$issue" "$decision_head" "archive-stage-artifacts-failed" 2>/dev/null || true
+    bounded_retry_increment "$decision_dir" "${CLEANUP_DECISION_JOB_BUCKET:-cleanup-decision-job}" \
+      "$decision_head" "" "archive-stage-artifacts-failed" >/dev/null 2>&1 || true
     set_task_lifecycle_disposition "$issue" "" "verification-required" "archive-stage-artifacts-failed" "cleanup_completed_task" 2>/dev/null || true
     log_warn "  $issue cleanup could not archive task evidence; keeping resources"
     return 0
@@ -2889,9 +2809,9 @@ cleanup_completed_task() {
 
   if [[ "$release_rc" -ne 0 ]]; then
     local release_reason="${WAVEMILL_PANE_RELEASE_BLOCK_REASON:-tmux-window-close-failed}"
-    if [[ -n "$cleanup_candidate_json" ]]; then
-      cleanup_episode_record_outcome "$issue" "transient" "operational" "$release_reason" "$cleanup_candidate_json" "" 2>/dev/null || true
-    fi
+    cleanup_decision_mark_spent "$decision_dir" "$issue" "$decision_head" "$release_reason" 2>/dev/null || true
+    bounded_retry_increment "$decision_dir" "${CLEANUP_DECISION_JOB_BUCKET:-cleanup-decision-job}" \
+      "$decision_head" "" "$release_reason" >/dev/null 2>&1 || true
     set_task_lifecycle_disposition "$issue" "" "verification-required" "$release_reason" "cleanup_completed_task" 2>/dev/null || true
     declare -F set_window_attention_state >/dev/null 2>&1 && set_window_attention_state "$win" "needs-user"
     log_warn "  $issue cleanup could not close tmux window (${release_reason}); keeping task state"
@@ -2908,7 +2828,7 @@ cleanup_completed_task() {
   else
     CLEANUP_EPISODE_CURRENT_FINGERPRINT=""
   fi
-  safe_remove_task_worktree_and_branch "$wt_dir" "$task_branch" "$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")" "cleanup_completed_task" "$issue" "$pr" || cleanup_rc=$?
+  safe_remove_task_worktree_and_branch "$wt_dir" "$task_branch" "$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")" "cleanup_completed_task" "$issue" "$pr" "$decision_head" || cleanup_rc=$?
   cleanup_outcome="${WAVEMILL_CLEANUP_OUTCOME:-}"
   CLEANUP_EPISODE_CURRENT_FINGERPRINT=""
   # HOK-3312: safe_remove_* operates on the physical steps the TS decider
@@ -2919,14 +2839,45 @@ cleanup_completed_task() {
     local cleanup_failure_reason="worktree-or-local-branch-cleanup-failed"
     [[ "$SAFE_CLEANUP_VERIFICATION_REASON" == "evidence_archive_failed" ]] \
       && cleanup_failure_reason="archive-stage-artifacts-failed"
-    if [[ -n "$cleanup_candidate_json" ]]; then
-      cleanup_episode_record_outcome "$issue" "transient" "operational" "$cleanup_failure_reason" "$cleanup_candidate_json" "" 2>/dev/null || true
-    fi
+    cleanup_decision_mark_spent "$decision_dir" "$issue" "$decision_head" "$cleanup_failure_reason" 2>/dev/null || true
+    bounded_retry_increment "$decision_dir" "${CLEANUP_DECISION_JOB_BUCKET:-cleanup-decision-job}" \
+      "$decision_head" "" "$cleanup_failure_reason" >/dev/null 2>&1 || true
     set_task_lifecycle_disposition "$issue" "" "verification-required" "$cleanup_failure_reason" "cleanup_completed_task" 2>/dev/null || true
     if [[ "$SAFE_CLEANUP_VERIFICATION_REASON" == "evidence_archive_failed" ]]; then
       # Retain and retry through the cleanup episode; this is a handled
       # evidence refusal, not an unexpected monitor command failure.
       return 0
+    fi
+    return 1
+  elif [[ "$cleanup_rc" -eq 10 ]]; then
+    if [[ -z "$decision_head" ]] && cleanup_outcome_is_retain "$cleanup_outcome"; then
+      # Legacy path (no TS decider): rc 10 is a retain classification from the
+      # full classifier, not head drift. Reset the "reaping" disposition that was
+      # set before the physical step and do not charge the retry budget.
+      # unique_local_patch / changed_after_pr_head: the operator must verify
+      # whether local-only commits are safe to drop before anything is deleted —
+      # use verification-required and request attention even on the legacy path.
+      # All other retain outcomes use "retained" (no retry can turn dirty or
+      # truly unpublished work into deletable work).
+      local legacy_verification_reason="${SAFE_CLEANUP_VERIFICATION_REASON:-}"
+      local legacy_disposition="retained"
+      case "$legacy_verification_reason" in
+        unique_local_patch|changed_after_pr_head)
+          legacy_disposition="verification-required"
+          ;;
+      esac
+      set_task_lifecycle_disposition "$issue" "" "$legacy_disposition" \
+        "${cleanup_outcome:-local-work-preserved}" "cleanup_completed_task" 2>/dev/null || true
+      cleanup_decision_mark_spent "$decision_dir" "$issue" "" "$cleanup_outcome" 2>/dev/null || true
+      if [[ "$legacy_disposition" == "verification-required" ]]; then
+        declare -F set_window_attention_state >/dev/null 2>&1 && set_window_attention_state "$win" "needs-user"
+        log_warn "  $issue cleanup deferred by physical step (${cleanup_outcome:-local-work-preserved}); will retry"
+      fi
+    else
+      # rc 10 from post-decision mode: head drifted between decision and physical
+      # step. Hand back to the decider without charging the retry budget so a
+      # benign head change does not exhaust bounded-retry.
+      cleanup_decision_mark_spent "$decision_dir" "$issue" "$decision_head" "head-drift" 2>/dev/null || true
     fi
     return 1
   elif [[ "$cleanup_rc" -ne 0 ]] || cleanup_outcome_is_retain "$cleanup_outcome"; then
@@ -2967,16 +2918,11 @@ cleanup_completed_task() {
     esac
     local log_detail="$episode_outcome"
     [[ -n "$verification_reason" ]] && log_detail="${episode_outcome}: ${verification_reason}"
-    if cleanup_episode_enabled; then
-      cleanup_candidate_json="$(cleanup_episode_candidate_json "$issue" "$slug" "" "$pr" 2>/dev/null || printf '%s' "$cleanup_candidate_json")"
-    fi
-    if [[ -n "$cleanup_candidate_json" ]]; then
-      cleanup_episode_record_outcome "$issue" "$episode_disposition" "$episode_failure_class" "$episode_outcome" "$cleanup_candidate_json" "" 2>/dev/null || true
-    fi
+    cleanup_decision_mark_spent "$decision_dir" "$issue" "$decision_head" "$episode_outcome" 2>/dev/null || true
+    bounded_retry_increment "$decision_dir" "${CLEANUP_DECISION_JOB_BUCKET:-cleanup-decision-job}" \
+      "$decision_head" "" "$episode_outcome" >/dev/null 2>&1 || true
     set_task_lifecycle_disposition "$issue" "" "$lifecycle_resource_disposition" "$episode_outcome" "cleanup_completed_task" 2>/dev/null || true
     declare -F set_window_attention_state >/dev/null 2>&1 && set_window_attention_state "$win" "needs-user"
-    # Preserved work is a held verdict once recorded; a failed lookup is not.
-    [[ "$episode_disposition" == "retained" ]] && cleanup_hold_current "$decision_dir" "$(cleanup_hold_head "$wt_dir")" && return 0
     log_warn "  $issue cleanup deferred by physical step (${log_detail}); will retry"
     return 1
   fi
@@ -2991,9 +2937,9 @@ cleanup_completed_task() {
   fi
 
   if [[ "${cleanup_remote_status:-0}" -ne 0 ]]; then
-    if [[ -n "$cleanup_candidate_json" ]]; then
-      cleanup_episode_record_outcome "$issue" "transient" "transient" "remote-branch-cleanup-unverified" "$cleanup_candidate_json" "" 2>/dev/null || true
-    fi
+    cleanup_decision_mark_spent "$decision_dir" "$issue" "$decision_head" "remote-branch-cleanup-unverified" 2>/dev/null || true
+    bounded_retry_increment "$decision_dir" "${CLEANUP_DECISION_JOB_BUCKET:-cleanup-decision-job}" \
+      "$decision_head" "" "remote-branch-cleanup-unverified" >/dev/null 2>&1 || true
     set_task_lifecycle_disposition "$issue" "" "verification-required" "remote-branch-cleanup-unverified" "cleanup_completed_task" 2>/dev/null || true
     return 1
   fi
@@ -6218,6 +6164,8 @@ wavemill_command_file_path() {
   printf '/tmp/wavemill-%s-commands\n' "$session"
 }
 
+# The bash that runs mill panes: Homebrew's bash 5 on a Mac (macOS ships 3.2),
+# else the bash on PATH (Linux).
 wavemill_control_pane_bash() {
   local shell_bin="/opt/homebrew/bin/bash"
   [[ -x "$shell_bin" ]] || shell_bin="bash"

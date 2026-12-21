@@ -1,8 +1,8 @@
 {
   "name": "wavemill-config",
   "schemaPath": "wavemill-config.schema.json",
-  "schemaSha256": "815495905b2a82ba9a16d16490a82da95b17d73322587048631a5046ba0d3e9f",
-  "codeSha256": "3aef671b5789ae5b5e505be0cc269be8950a56a3c9451e838f6c5d88cddb6c72",
+  "schemaSha256": "0846a204bfb5b2541977907f510c582cf0d2e32a821c0dec3d4f5d969c0f089d",
+  "codeSha256": "7bf53d130e6fe27ec51a5f249497cae8c55220aaecf9073eaae9df2f89949995",
   "ajvOptions": {
     "allErrors": true,
     "strict": false
