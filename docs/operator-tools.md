@@ -18,6 +18,7 @@ To add a tool, add a row. A tool that the mill, a script, a prompt or another do
 
 | Tool | What it does | Writes |
 | -- | -- | -- |
+| `tools/abort-task.ts` | Kills a running task: marks it aborted with a typed cause (default `cancelled`, a harness fault) so the mill tears it down on its next poll, without stopping the mill. A task with a PR keeps its worktree and branch. Publish any work worth keeping first | `workflow-state.json` (task row), plus the attribution record |
 | `tools/challenge-recover.ts` | Reopens PRs wrongly closed as `wm:superseded` after an invalid challenge comparison | GitHub: reopens PRs and removes labels (`--dry-run` available) |
 | `tools/quarantine-challenge.ts` | Marks challenge records that broke the one-variable rule as ineligible for stage-level learning | Rewrites `.wavemill/evals/challenge-records.jsonl` (`--dry-run` available) |
 | `tools/challenge-replay-capture.ts` | Builds a replay instance from a recorded incident and prints it as JSON | No |
