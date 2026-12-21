@@ -19,7 +19,7 @@ case "$count" in
   1)
     artifacts="$(jq -cn --arg head "$head_sha" --argjson attempt "$attempt_ref" \
       '{type:"review",prTitle:"journey",prBody:"## Summary\n- journey",exitCode:2,verdict:"error",iterations:0,blockerCount:0,warningCount:0,reviewHeadSha:$head,reviewIterations:[{source:"tool",iteration:1,recordedAt:(now|todate),headSha:$head,attemptRef:$attempt,verdict:"not_ready",findings:[{location:"src/fix-me.ts:12",category:"correctness",severity:"blocker",description:"Real blocker: preserve the task identity when writing the record.",disposition:"open"}]}]}')"
-    run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed \
+    run_tool stage-result-cli.ts update "$FEATURE_DIR" review \
       --notes "Review recorded; the journey does not cover the reaped-row case" --artifacts "$artifacts"
     printf '%s review-result issue=%s n=%s agent=error tool=not_ready blockers=1 head=%s\n' \
       "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$count" "$head_sha" >> "$FAKE_AGENT_LOG"
@@ -27,7 +27,7 @@ case "$count" in
   2)
     artifacts="$(jq -cn --arg head "$head_sha" --argjson attempt "$attempt_ref" --argjson iteration "$count" \
       '{type:"review",prTitle:"journey",prBody:"## Summary\n- journey",exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:1,reviewHeadSha:$head,reviewIterations:[{source:"tool",iteration:$iteration,recordedAt:(now|todate),headSha:$head,attemptRef:$attempt,verdict:"ready",findings:[]}]}')"
-    run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed \
+    run_tool stage-result-cli.ts update "$FEATURE_DIR" review \
       --notes "Review recorded; ready" --artifacts "$artifacts"
     ;;
   *)
@@ -41,6 +41,6 @@ case "$count" in
     pr_number="${pr_url##*/}"
     artifacts="$(jq -cn --argjson pr "$pr_number" --arg head "$head_sha" --argjson resolutions "$resolutions" --argjson attempt "$attempt_ref" --argjson iteration "$count" \
       '{type:"review",prNumber:$pr,exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:0,reviewHeadSha:$head,blockerResolutions:$resolutions,reviewIterations:[{source:"tool",iteration:$iteration,recordedAt:(now|todate),headSha:$head,attemptRef:$attempt,verdict:"ready",findings:[]}]}')"
-    run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed --notes "PR #$pr_number created" --artifacts "$artifacts"
+    run_tool stage-result-cli.ts update "$FEATURE_DIR" review --notes "PR #$pr_number created" --artifacts "$artifacts"
     ;;
 esac

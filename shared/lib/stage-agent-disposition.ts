@@ -187,7 +187,6 @@ export interface StageAgentDisposition {
   stage: StageAgentStage;
   stageStatus: string | null;
   hasCompletionArtifact: boolean;
-  hasResultVerdict: boolean;
   blockingPrompt: BlockingPrompt | null;
   waitingOn: StageAgentWaitingOn | null;
   evidenceConfidence: StageAgentEvidenceConfidence;
@@ -219,8 +218,6 @@ export interface StageAgentDispositionInput {
   stageStatus: string | null;
   /** Completion marker present (e.g. `.coding-complete`) OR terminal status. */
   hasCompletionArtifact: boolean;
-  /** Stage-result verdict present (status != `running` and non-null). */
-  hasResultVerdict: boolean;
   launch: StageAgentLaunch | null;
   currentHead: string | null;
   launchHead: string | null;
@@ -345,7 +342,6 @@ export function decideStageAgentDisposition(input: StageAgentDispositionInput): 
     stage: input.stage,
     stageStatus: input.stageStatus,
     hasCompletionArtifact: input.hasCompletionArtifact,
-    hasResultVerdict: input.hasResultVerdict,
     blockingPrompt,
     launch: {
       launchedAt: input.launch?.launchedAt ?? null,
@@ -492,7 +488,7 @@ function completionMarkerPathsForStage(stateDir: string, stage: StageAgentStage)
     case 'coding':
       return [join(stateDir, '.coding-complete')];
     case 'review':
-      return [join(stateDir, '.review-complete')];
+      return []; // HOK-3690: no agent-written marker; completion comes from the tool verdict
     default:
       return [join(stateDir, `.${stage}-complete`)];
   }
@@ -517,11 +513,6 @@ function stageHasCompletionArtifact(
   return !!stageResult?.status && terminalStatuses.has(stageResult.status);
 }
 
-function stageHasResultVerdict(stageResult: Pick<StageResult, 'status'> | null): boolean {
-  if (!stageResult?.status) return false;
-  return stageResult.status !== 'running';
-}
-
 /**
  * Compose: read launch identity, decide. Progress is gathered lazily — only a
  * same-head running launch needs liveness. A throwing probe is a failed probe
@@ -533,14 +524,12 @@ export function evaluateStageAgentDisposition(
   const launch = readStageAgentLaunch(opts.stateDir, opts.stage, opts.boundAttemptRef);
   const stageStatus = opts.stageResult?.status ?? null;
   const hasCompletionArtifact = stageHasCompletionArtifact(opts.stateDir, opts.stage, opts.stageResult, opts.completionMarkerPath);
-  const hasResultVerdict = stageHasResultVerdict(opts.stageResult);
   const launchHead = opts.launchHead ?? null;
 
   const input: StageAgentDispositionInput = {
     stage: opts.stage,
     stageStatus,
     hasCompletionArtifact,
-    hasResultVerdict,
     launch,
     currentHead: opts.currentHead,
     launchHead,
@@ -585,7 +574,7 @@ export function evaluateStageAgentDisposition(
     const hasCompletionArtifactNow = hasCompletionArtifact
       || stageHasCompletionArtifact(opts.stateDir, opts.stage, currentResult, opts.completionMarkerPath);
     return decideStageAgentDisposition({ ...input, stageStatus: currentResult?.status ?? null,
-      hasResultVerdict: stageHasResultVerdict(currentResult), hasCompletionArtifact: hasCompletionArtifactNow, progress });
+      hasCompletionArtifact: hasCompletionArtifactNow, progress });
   } catch {
     return withoutProgress;
   }

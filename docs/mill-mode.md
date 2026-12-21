@@ -88,7 +88,7 @@ Startup launches tasks concurrently by phase. The default startup worker limit i
 WAVEMILL_STARTUP_CONCURRENCY=8 wavemill mill
 ```
 
-Values are clamped to `1` through `16`. Use `wavemill mill --no-progress` to force the legacy `[N/M] launching ...` status lines. The table is also disabled automatically when stderr is not a TTY, such as in CI logs or redirected output.
+Values are clamped to `1` through `16`. Use `wavemill mill --no-progress` to force the legacy `[N/M] launching ...` status lines. Use `wavemill mill --detach` to start the session without attaching to it, as a server does under systemd ([cloud host](cloud-host.md)). The table is also disabled automatically when stderr is not a TTY, such as in CI logs or redirected output.
 
 ## Why Mill Mode Is The Core Workflow
 

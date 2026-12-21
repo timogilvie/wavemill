@@ -53,6 +53,7 @@ that date to be retired.
 
 | Flag | Default | Purpose | Owner issue | Added | Removal criterion | Removal issue | Remove by |
 |---|---|---|---|---|---|---|---|
+| `ui.compact` | false | Lead the dashboard with the projection-backed NEEDS YOU list. | HOK-3442 | 2026-12-18 | HOK-3441's epic review decides to keep or drop the compact screen; then remove the flag and pre-compact-only branch. | HOK-3441 | 2027-01-17 |
 | `WAVEMILL_DISABLE_SCHEMA_STAMP` | 0 | Debug: force full schema validation, skipping the HOK-3205 Ajv validation-stamp cache (`shared/lib/schema-validators.ts`). Unrelated to the retired ledger, despite the historical HOK-3183 attribution. | HOK-3205 | 2026-10-20 | Remove when the validation-stamp cache is made unconditional. | HOK-3205 | 2026-12-19 (extended from 2026-11-19, HOK-3205: decoupled from the HOK-3274 ledger retirement; the stamp cache is still live) |
 | `WAVEMILL_OBSERVER_LINEAR_ENABLED` | 0 | Legacy env override for `observer.linear.enabled`. HOK-2846 landed the Linear writer and HOK-3243 moved filing to shadow mode: operators now set `observer.linear.mode: shadow` in `.wavemill-config.local.json` instead. | HOK-3243 | 2026-10-20 | Shadow trial clean for a release cycle and no operator uses the env override. | HOK-3278 | 2026-11-19 |
 | `WAVEMILL_SETTLEMENT_GATE_SHADOW` | 0 | `1` keeps the HOK-3373 settlement gate log-only: control writes against a settled or non-current run are still recorded in `.wavemill/mutator-rejections.jsonl` (and so I9) but are applied instead of reverted. | HOK-3373 | 2026-11-01 | 14 days of enforce mode with no I9 finding that names a legitimate writer; then delete the flag and the shadow branch in `task-settlement.ts`. | HOK-3373 | 2026-11-30 |
@@ -64,6 +65,7 @@ that date to be retired.
 | `cleanup.branchDeletion.enabled` | true | Disable branch deletion while preserving branches. | Operator off switch. |
 | `WAVEMILL_NO_CAFFEINATE` | 0 | Opt out of macOS `caffeinate` wrapping of the mill. | Operator preference; not expected to be removed. |
 | `WAVEMILL_NO_PROGRESS` | 0 | Suppress interactive progress bars in long-running commands. | UI opt-out for CI / non-tty environments; not expected to be removed. |
+| `WAVEMILL_MILL_DETACH` | 0 | `1` (set by `wavemill mill --detach`) starts the mill session and returns instead of attaching to it, for a host with no terminal such as a server started by systemd (HOK-3744, [cloud host](cloud-host.md)). | Operator setting for headless hosts; not expected to be removed. |
 | `DEPS_DRIFT_INTERVAL_SECONDS` | 600 | How often the monitor runs the deps-drift tick, in seconds. | Tuning knob; retained alongside `WAVEMILL_DEPS_DRIFT_*`. |
 | `WAVEMILL_DEPS_DRIFT_DISABLED` | 0 | Operator kill-switch for the HOK-3254 stale-node_modules detector. `1` disables both the monitor tick and the startup preflight. | Safety switch over a path that schedules `npm ci`. |
 | `WAVEMILL_DEPS_DRIFT_AUTOFIX` | 1 | `0` makes the deps-drift tick detect + log + degrade backstage health but not run `npm ci`. | Break-glass over destructive install behavior; detection still runs. |

@@ -108,6 +108,27 @@ review_gate_record_obligations() {
   printf '%s\n' "$out"
 }
 
+# HOK-3690: one review-finished decision. Calls the TypeScript decider and
+# returns the kind on stdout: 'in-flight', 'completed', or 'no-usable-verdict'.
+# Returns 0 on success, 1 when the CLI is unavailable (caller keeps default
+# stamp-settled-without-result behaviour).
+#
+# Usage: review_finished_decision <state_dir> <head_sha> [--settled]
+review_finished_decision() {
+  local state_dir="$1" head_sha="$2" settled_flag="${3:-}"
+  local out cli_rc cli_err
+  local settled_arg=()
+  [[ "$settled_flag" != "--settled" ]] || settled_arg=(--settled)
+  cli_err="$(mktemp 2>/dev/null || echo "/tmp/review-finished-decision.$$.err")"
+  out="$(cd "$REPO_DIR" && wavemill_run_tool "${REVIEW_GATE_CLI_PATH:-review-gate-remediation-cli.ts}"     decide-finished --state-dir "$state_dir" --head-sha "$head_sha" "${settled_arg[@]}" 2>"$cli_err")"
+  cli_rc=$?
+  rm -f "$cli_err" 2>/dev/null || true
+  if [[ $cli_rc -ne 0 ]]; then
+    return 1
+  fi
+  jq -r '.kind // "in-flight"' <<<"$out" 2>/dev/null || echo "in-flight"
+}
+
 # Logging functions - defined early so they're available for all error handling
 _log_level_num() {
   case "$1" in
@@ -2116,7 +2137,7 @@ challenge_materialize_challenger_arm() {
   }
   # The varied stage's result is never inherited; drop any stale result or
   # marker left by a prior partial attempt before the review launches.
-  rm -f "$challenger_feature_dir/.review-result.json" "$challenger_feature_dir/.review-complete" 2>/dev/null || true
+  rm -f "$challenger_feature_dir/.review-result.json" 2>/dev/null || true
 
   # Step 4: stamp inherited stage results. The files are jq-additive rewrites
   # so schema validation (source: inherited allowed by
@@ -2205,8 +2226,8 @@ challenge_materialize_challenger_arm() {
     resolved_reviewer_agent="$(read_phase_config "$challenger_feature_dir" "review" "agent")"
 
   set_task_phase "$arm_key" "review"
-  write_stage_result_with_history "$challenger_feature_dir" "review" "running" \
-    "$resolved_reviewer_agent" "$reviewer_launch_model"
+  publish_review_running_bound "$challenger_feature_dir" "$resolved_reviewer_agent" \
+    "$reviewer_launch_model" "$arm_key"
 
   local launch_rc=0
   # allow-review-launch-decision: first review of a materialised challenge arm
@@ -3940,7 +3961,7 @@ write_stage_result() {
 write_stage_result_with_history() {
   local feature_dir="$1" stage="$2" status="$3"
   local agent="${4:-}" model="${5:-}" notes="${6:-}" artifacts_json="${7:-}"
-  local started_at_override="${8:-}"
+  local started_at_override="${8:-}" attempt_ref_json="${9:-}"
   local result_file="$feature_dir/.${stage}-result.json" previous_status=""
 
   if [[ -f "$result_file" ]]; then
@@ -3955,6 +3976,7 @@ write_stage_result_with_history() {
     [[ -n "$notes" ]] && cli_args+=(--notes "$notes")
     [[ -n "$artifacts_json" ]] && cli_args+=(--artifacts "$artifacts_json")
     [[ -n "$started_at_override" ]] && cli_args+=(--started-at "$started_at_override")
+    [[ -n "$attempt_ref_json" ]] && cli_args+=(--attempt-ref "$attempt_ref_json")
 
     if wavemill_run_tool "stage-result-cli.ts" write-with-history "${cli_args[@]}" 2>/dev/null; then
       _write_stage_result_trace_event "$feature_dir" "$stage" "$status" "$agent" "$model" "$previous_status"
@@ -4216,6 +4238,29 @@ stage_agent_disposition_kind() {
 # The evidence says what was observed. `fallback_agent` covers a result file
 # that is missing or names no agent — a failed result without an agent reads
 # as a monitor terminalization and is never retried. `harness_hold_json`
+# REQ-F6 (HOK-3690): merge reviewer-recorded artifact fields into an interrupted-stamp
+# artifacts JSON. Reads prTitle, prBody, reviewIterations, dismissedBlockers, and
+# blockerResolutions from the current .review-result.json and overlays them onto the
+# stamp artifacts (stamp wins on conflicts so a later completed write is never back-filled).
+# Usage: artifacts_json="$(_stage_stamp_merge_review_artifacts <feature_dir> <artifacts_json>)"
+_stage_stamp_merge_review_artifacts() {
+  local feature_dir="$1" artifacts_json="$2"
+  if [[ -f "$feature_dir/.review-result.json" ]] && command -v jq >/dev/null 2>&1; then
+    local review_preserved
+    review_preserved="$(jq -c '
+      if .artifacts then .artifacts
+        | {prTitle, prBody, reviewIterations, dismissedBlockers, blockerResolutions}
+        | with_entries(select(.value != null))
+      else {} end
+    ' "$feature_dir/.review-result.json" 2>/dev/null || echo "{}")"
+    if [[ -n "$review_preserved" && "$review_preserved" != "{}" ]]; then
+      artifacts_json="$(jq -c --argjson preserved "$review_preserved" '. + $preserved' \
+        <<<"$artifacts_json" 2>/dev/null || printf '%s' "$artifacts_json")"
+    fi
+  fi
+  printf '%s' "$artifacts_json"
+}
+
 # (HOK-3382) is the recovery controller's open-tool-call evidence; when given
 # it is merged into `exitEvidence.harnessHold`, which is what makes the failed
 # attempt attribute to the harness rather than the model.
@@ -4278,6 +4323,10 @@ _stage_stamp_settled_without_result() {
     --argjson evidence "$evidence_json" \
     '{type: $type, terminationClass: "interrupted", exitEvidence: $evidence, validationState: "unknown",
       recoveryAction: "Relaunch the stage from the HOK-3176 stage-failure-<stage> bucket."}' 2>/dev/null || echo '{"type":"'"$result_stage"'"}')"
+  # REQ-F6 (HOK-3690): preserve reviewer-recorded artifacts into the interrupted stamp.
+  if [[ "$result_stage" == "review" ]]; then
+    artifacts_json="$(_stage_stamp_merge_review_artifacts "$feature_dir" "$artifacts_json")"
+  fi
   # HOK-3531: hand `executed_model` + `provider-response` as explicit flags so
   # stage-result-cli builds a `direct` evidence block through
   # `executionTruthFields` (the one attribution decision). No hand-written
@@ -4457,6 +4506,25 @@ _stage_disposition_act_now() {
   if [[ "$kind" == "inactive" && "$reason" == "no-launch" ]]; then
     return 3
   fi
+
+  # HOK-3690: for the review stage, ask the TypeScript decider whether we
+  # already have a usable verdict at head. The agent writing `--status
+  # completed` is no longer required after HOK-3604. Only a settled reviewer
+  # finishes: the tool writes its verdict before the agent records
+  # blockerResolutions for prior obligations (review-phase step 4), so
+  # completing an in-flight reviewer refused every ready verdict that had open
+  # obligations. An in-flight answer holds until the disposition settles it.
+  if [[ "$result_stage" == "review" && "$has_completion" != "true" && "$kind" == "settled" ]]; then
+    local finished_kind
+    finished_kind="$(review_finished_decision "$feature_dir" "$current_head" --settled 2>/dev/null || echo "unavailable")"
+    if [[ "$finished_kind" == "completed" ]]; then
+      wavemill_run_tool stage-result-cli.ts update "$feature_dir" review \
+        --status completed 2>/dev/null || true
+      log_warn "$issue → review completed via tool verdict at head $current_head"
+      return 0
+    fi
+  fi
+
   case "$kind" in
     inactive|advanced|in-flight) return 0 ;;
     settled) : ;;
@@ -5534,7 +5602,7 @@ maybe_auto_approve_plan() {
   local issue="$1" feature_dir="$2" wt_dir="$3" current_agent="$4"
   local identity cache tool out="" rc=0 decision_approve reason rule_json
 
-  [[ "${PLANNING_MODE:-interactive}" == "auto-low-risk" ]] || return 1
+  [[ "${PLANNING_MODE:-interactive}" == "auto" ]] || return 1
   [[ -f "$feature_dir/plan.md" && ! -f "$feature_dir/.plan-approved" ]] || return 1
   declare -F plan_packet_record_approval >/dev/null 2>&1 || return 1
   command -v jq >/dev/null 2>&1 || return 1
@@ -12785,12 +12853,46 @@ review_recovery_clear_ready_handoff_state() {
     2>/dev/null || true
 }
 
+# HOK-3690 Phase 2d: publish the review running result with an atomically pre-minted
+# attemptRef so the tool iteration (review-changes.ts reads attemptRef from the running
+# result) is always bound without relying on a separate bind-attempt call.
+# A caller publishing AFTER its launch (review recovery) passes that launch's
+# attemptRef so the result binds to the session actually running; a pre-launch
+# publish mints one that the launch snippet then claims.
+# Usage: publish_review_running_bound <feature_dir> <agent> <model> <issue> [notes] [artifacts_json] [launch_attempt_ref_json]
+publish_review_running_bound() {
+  local feature_dir="$1" agent="$2" model="$3" issue="$4"
+  local notes="${5:-}" artifacts_json="${6:-}" attempt_ref_json="${7:-}"
+
+  # Build the attemptRef using the task's existing sdkRunId so withStageResultRunFence
+  # recognises the write as belonging to the current run (not a stale late result).
+  # A freshly-minted run_id would not match the task record and be archived instead.
+  if [[ -z "$attempt_ref_json" ]] && declare -F attempt_identity_project_attempt_ref >/dev/null 2>&1 && [[ -n "$issue" ]]; then
+    local run_id stage_id
+    run_id="$(jq -r --arg i "$issue" '.tasks[$i].sdkRunId // empty' "${STATE_FILE:-/dev/null}" 2>/dev/null || true)"
+    [[ -n "$run_id" ]] || run_id="$(attempt_identity_mint_sdk_run_id 2>/dev/null || true)"
+    stage_id="$(attempt_identity_mint_stage_attempt_id 2>/dev/null || true)"
+    if [[ -n "$run_id" && -n "$stage_id" ]]; then
+      attempt_ref_json="$(attempt_identity_project_attempt_ref "$issue" "$run_id" "$stage_id" 2>/dev/null || true)"
+    fi
+  fi
+
+  write_stage_result_with_history "$feature_dir" "review" "running" "$agent" "$model" \
+    "$notes" "$artifacts_json" "" "$attempt_ref_json"
+}
+
 review_recovery_publish_running() {
   local issue="$1" feature_dir="$2" agent="$3" model="$4" provider="$5" pr_number="$6" source="$7" attempt="$8" contract_payload="$9" prior_json="${10}"
   local artifacts_json
   artifacts_json="$(jq -cn --argjson prNumber "$(review_recovery_pr_json "$pr_number")" --arg source "$source" --arg attempt "$attempt" --argjson contract "$contract_payload" --argjson prior "$prior_json" '($prior.artifacts // {type:"review"}) as $a | (if ($a|type)=="object" then $a else {type:"review"} end) | .type=(.type // "review") | .prNumber=$prNumber | .recoveryReplay={status:"running",preservesPriorVerdict:true,source:$source,attempt:($attempt|tonumber? // null),contract:$contract}' 2>/dev/null)"
   [[ -n "$artifacts_json" ]] || return 1
-  if ! write_stage_result_with_history "$feature_dir" "review" "running" "$agent" "$model" "Recovery re-review accepted for PR #$pr_number" "$artifacts_json"; then
+  # The recovery reviewer is already launched: bind the running result to the
+  # attemptRef its ownership row recorded, never to a second, unlaunched one.
+  local launch_attempt_ref
+  launch_attempt_ref="$(jq -sc '[.[] | select(.type == "launch" and .stage == "review")][-1].attemptRef // empty' \
+    "$feature_dir/${SESSION_OWNERSHIP_FILE:-.session-ownership.jsonl}" 2>/dev/null || true)"
+  if ! publish_review_running_bound "$feature_dir" "$agent" "$model" "$issue" \
+      "Recovery re-review accepted for PR #$pr_number" "$artifacts_json" "$launch_attempt_ref"; then
     return 1
   fi
   if [[ -f "${STATE_FILE:-}" ]]; then
@@ -13241,8 +13343,8 @@ handle_review_gate_refusal() {
 
   case "$disposition" in
     code-failure)
-      # The reviewer has finished, so there is no live agent to message
-      # (HOK-3545/HOK-3547). Fail the review stage instead; the bounded
+      # The review completes only once its agent settled (_stage_disposition_act_now),
+      # so there is no live agent to message (HOK-3545/HOK-3547). Fail the review stage instead; the bounded
       # stage-failure recovery (stage-failure-review) returns the task to
       # coding with the refused paths or open blockers in its prompt — before
       # and after the PR exists.
@@ -13330,7 +13432,7 @@ launch_review_for_missing_evidence() {
 
   clear_review_gate_attention "$feature_dir"
   if [[ -n "$pr_number" ]]; then
-    write_stage_result_with_history "$feature_dir" "review" "running" "$reviewer_agent" "$reviewer_model" \
+    publish_review_running_bound "$feature_dir" "$reviewer_agent" "$reviewer_model" "$issue" \
       "PR #$pr_number exists, but no review verdict is recorded; re-review required" \
       "$(review_artifacts_with_pr_number "$feature_dir" "$pr_number")"
   fi
@@ -16371,8 +16473,29 @@ cleanup_aborted_challenge_arm() {
   else
     CLEANUP_EPISODE_CURRENT_FINGERPRINT=""
   fi
+  # HOK-3680: safe_remove_task_worktree_and_branch now skips the full
+  # classifier when a 7th argument (expected_head_sha) is provided. The
+  # challenger cleanup path needs the full classifier to run so the physical
+  # guard can still catch retain_unpublished (unpushed commits, failed archive
+  # push) AFTER residue release. Verify the head matches the archived snapshot
+  # here and defer if it changed; then call the physical step without an
+  # expected_head_sha so the full classifier runs.
+  if [[ -n "$archived_head" ]]; then
+    local challenger_current_head=""
+    challenger_current_head="$(git -C "$REPO_DIR" rev-parse --verify "${task_branch}^{commit}" 2>/dev/null || true)"
+    if [[ "$challenger_current_head" != "$archived_head" ]]; then
+      local episode_outcome="local_head_changed"
+      if [[ -n "${cleanup_candidate_json:-}" ]]; then
+        cleanup_episode_record_outcome "$issue" "transient" "transient" "$episode_outcome" "$cleanup_candidate_json" "" 2>/dev/null || true
+      fi
+      cleanup_decision_mark_spent "$feature_dir" "$issue" "$(cleanup_hold_head "$wt_dir")" "$episode_outcome" 2>/dev/null || true
+      set_window_attention_state "$win" "needs-user"
+      log_warn "  $issue aborted challenge cleanup deferred by physical step ($episode_outcome); next tick retries"
+      return 1
+    fi
+  fi
   WAVEMILL_CLEANUP_ABANDON_ISSUE="$abandon_issue" \
-    safe_remove_task_worktree_and_branch "$wt_dir" "$task_branch" "$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")" "cleanup_aborted_challenge_arm" "$issue" "" "$archived_head" || cleanup_rc=$?
+    safe_remove_task_worktree_and_branch "$wt_dir" "$task_branch" "$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")" "cleanup_aborted_challenge_arm" "$issue" "" "" || cleanup_rc=$?
   cleanup_outcome="${WAVEMILL_CLEANUP_OUTCOME:-}"
   CLEANUP_EPISODE_CURRENT_FINGERPRINT=""
   if [[ "$cleanup_rc" -eq 10 ]] || cleanup_outcome_is_retain "$cleanup_outcome"; then
@@ -17804,10 +17927,6 @@ refresh_backlog_cache() {
     return 0
   fi
 
-  # Filter out parent issues (epics) - HOK-2867
-  # Warnings go to stderr, filtered JSON goes to stdout
-  backlog_json="$(filter_parent_issues "$backlog_json")"
-
   BACKLOG_JSON_CACHE="$backlog_json"
   QUEUE_PLAN_CACHE=""
   LAST_QUEUE_PLAN_FETCH=0
@@ -18153,31 +18272,14 @@ build_queue_plan_once() {
   local plan_input queue_plan tmp_stderr stderr_text cache_key timeout_secs input_snapshot
   local inference_report_file=""
 
-  # Massage backlog into plan input format
+  # list-backlog-json.ts already emits {id,title,description,labels,priority,blocks,dependsOn,...}
+  # Pass-through selecting only the fields plan-queue.ts --stdin needs.
   tmp_stderr="$(mktemp -t wavemill-fqp-stderr.XXXXXX)" || {
     record_fetch_queue_plan_failure "diagnostics_setup_failed" "mktemp failed"
     return 1
   }
 
-  plan_input=$(jq -c '
-    map({
-      id: .identifier,
-      title: .title,
-      description: .description,
-      labels: ((.labels.nodes // []) | map(.name) | sort),
-      priority: (.priority // null),
-      blocks: (
-        (.relations.nodes // [])
-        | map(select(.type == "blocks" and .relatedIssue.identifier != null and .relatedIssue.completedAt == null and .relatedIssue.canceledAt == null) | .relatedIssue.identifier)
-        | sort
-      ),
-      dependsOn: (
-        (.inverseRelations.nodes // [])
-        | map(select(.type == "blocks" and .issue.identifier != null and .issue.completedAt == null and .issue.canceledAt == null) | .issue.identifier)
-        | sort
-      )
-    })
-  ' <<<"$backlog_json" 2>"$tmp_stderr") || {
+  plan_input=$(jq -c 'map({id,title,description,labels,priority,blocks,dependsOn})' <<<"$backlog_json" 2>"$tmp_stderr") || {
     stderr_text="$(cat "$tmp_stderr" 2>/dev/null || true)"
     rm -f "$tmp_stderr"
     record_fetch_queue_plan_failure "jq_massage_failed" "$stderr_text"
@@ -18277,25 +18379,8 @@ maybe_launch_queue_inference_refresh() {
   cache_key="${PROJECT_NAME:-default}"
   timeout_secs=60
 
-  plan_input=$(jq -c '
-    map({
-      id: .identifier,
-      title: .title,
-      description: .description,
-      labels: ((.labels.nodes // []) | map(.name) | sort),
-      priority: (.priority // null),
-      blocks: (
-        (.relations.nodes // [])
-        | map(select(.type == "blocks" and .relatedIssue.identifier != null and .relatedIssue.completedAt == null and .relatedIssue.canceledAt == null) | .relatedIssue.identifier)
-        | sort
-      ),
-      dependsOn: (
-        (.inverseRelations.nodes // [])
-        | map(select(.type == "blocks" and .issue.identifier != null and .issue.completedAt == null and .issue.canceledAt == null) | .issue.identifier)
-        | sort
-      )
-    })
-  ' <<<"$backlog_json" 2>/dev/null) || return 0
+  # list-backlog-json.ts already emits {id,title,description,labels,priority,blocks,dependsOn,...}
+  plan_input=$(jq -c 'map({id,title,description,labels,priority,blocks,dependsOn})' <<<"$backlog_json" 2>/dev/null) || return 0
 
   local task_count explicit_dep_count input_snapshot
   task_count=$(printf '%s' "$plan_input" | jq 'length // 0' 2>/dev/null || echo '0')
@@ -19324,7 +19409,7 @@ EOF
 
   # Copy details file to worktree and build details context string
   if [[ -f "$details_file" ]]; then
-    if [[ "$PLANNING_MODE" == "interactive" || "$PLANNING_MODE" == "auto-low-risk" ]]; then
+    if [[ "$PLANNING_MODE" == "interactive" || "$PLANNING_MODE" == "auto" ]]; then
       local feature_dir="$wt_dir/features/$slug"
       mkdir -p "$feature_dir"
       cp "$details_file" "$feature_dir/task-packet-details.md"
@@ -19657,7 +19742,7 @@ monitor_github_session_init
 log "status" "Monitoring tasks and managing work queue..."
 case "$PLANNING_MODE" in
   interactive) log "info" "  Planning mode: interactive (watching for plan approval)" ;;
-  auto-low-risk) log "info" "  Planning mode: auto-low-risk (low-risk plans approved by the mill, others watched for approval)" ;;
+  auto) log "info" "  Planning mode: auto (plans approved by the mill unless High-risk or oversized; others watched for approval)" ;;
 esac
 if (( EFFECTIVE_MAX_PARALLEL < MAX_PARALLEL )); then
   log "status" "  Max parallel: $EFFECTIVE_MAX_PARALLEL (reduced from $MAX_PARALLEL - all models degraded)$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")"
@@ -20724,11 +20809,9 @@ monitor_issue_state() {
     if [[ "$task_status" == "merged" && "$merged_before_ready" == "true" ]]; then
       resolve_pair_on_primary_merge "$ISSUE" "$PR" || true
       if declare -F monitor_cleanup_episode_skip >/dev/null 2>&1 && monitor_cleanup_episode_skip "$ISSUE" "$SLUG" "$PR"; then
-        execute git -C "$REPO_DIR" worktree prune 2>/dev/null || true
         return 0
       fi
       cleanup_merged_primary_challenge_task "$ISSUE" "$SLUG" "post-review cleanup" "$PR"
-      execute git -C "$REPO_DIR" worktree prune 2>/dev/null || true
       return 0
     fi
 
@@ -20743,20 +20826,16 @@ monitor_issue_state() {
     if [[ "$task_status" == "merged" ]]; then
       resolve_pair_on_primary_merge "$ISSUE" "$PR" || true
       if declare -F monitor_cleanup_episode_skip >/dev/null 2>&1 && monitor_cleanup_episode_skip "$ISSUE" "$SLUG" "$PR"; then
-        execute git -C "$REPO_DIR" worktree prune 2>/dev/null || true
         return 0
       fi
       cleanup_merged_primary_challenge_task "$ISSUE" "$SLUG" "post-review cleanup" "$PR"
     else
       if declare -F monitor_cleanup_episode_skip >/dev/null 2>&1 && monitor_cleanup_episode_skip "$ISSUE" "$SLUG" "$PR"; then
-        execute git -C "$REPO_DIR" worktree prune 2>/dev/null || true
         return 0
       fi
       cleanup_completed_task "$ISSUE" "$SLUG" "post-review cleanup"
     fi
 
-    # Prune worktrees after cleanup
-    execute git -C "$REPO_DIR" worktree prune 2>/dev/null || true
     return 0
   fi
 
@@ -21411,9 +21490,9 @@ monitor_issue_state() {
                 return 0
               fi
               unset "$approval_wait_var" 2>/dev/null || true
-              # HOK-3471: with planningMode auto-low-risk a low-risk plan is
-              # approved by the mill before anyone is asked; any other plan
-              # is offered for approval exactly as before.
+              # HOK-3688: with planningMode auto the mill approves a plan unless
+              # it selects Risk: High or is oversized; any other plan is offered
+              # for approval exactly as before.
               if maybe_auto_approve_plan "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
                 active_count=$((active_count + 1))
                 return 0
@@ -21459,8 +21538,8 @@ monitor_issue_state() {
               active_count=$((active_count + 1))
               return 0
             fi
-            # HOK-3471: with planningMode auto-low-risk the mill approves a
-            # low-risk plan itself, through the same accept seam and record.
+            # HOK-3688: with planningMode auto the mill approves a plan itself,
+            # through the same accept seam and record.
             if maybe_auto_approve_plan "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
               unset "$approval_wait_var" 2>/dev/null || true
               active_count=$((active_count + 1))
@@ -21705,8 +21784,8 @@ monitor_issue_state() {
               title=$(echo "$issue_json" | jq -r '.title // "Task"' 2>/dev/null || echo "Task")
             fi
 
-            # Record review stage as running (HOK-1177)
-            write_stage_result_with_history "$FEATURE_DIR" "review" "running" "$reviewer_agent" "$reviewer_launch_model"
+            # Record review stage as running with a bound attemptRef (HOK-3690 Phase 2d).
+            publish_review_running_bound "$FEATURE_DIR" "$reviewer_agent" "$reviewer_launch_model" "$ISSUE"
 
             # allow-review-launch-decision: first review of the coding stage that just finished
             _run_phase_launch review launch_review_phase "$ISSUE" "$SLUG" "$title" "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$BASE_BRANCH" "$reviewer_launch_model" "$reviewer_agent" "$review_mode"

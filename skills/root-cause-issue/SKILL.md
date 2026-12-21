@@ -41,9 +41,18 @@ Save the raw evidence somewhere that will last (the incident dir or the issue bo
 
    If the rows disagree on signal or outcome, that disagreement is the root cause. If there really is only one site, say so explicitly and check Step 3 harder.
 
+   **Search by the state the decision acts on, not only by its name.** A site that never mentions the decision can still make it. Examples are a failure or refusal handler, a recovery path, a settle or stamp step, or a gate that reads the same stage result or marker and moves the task. Grep for writers and readers of the state fields and markers the decision consumes and produces, and add every site that changes the task's phase or status from them. Example: HOK-3690 made "is the review finished?" wait for the agent to settle on the main path, but `handle_review_gate_refusal` made the same decision from the same stage result without waiting. Searching for "review finished" never found it.
+
 ## Step 2b — Decompose the fix before designing it
 
 The decision that failed is rarely the only decision the fix makes. Before checking primitives, write your intended Change as a list of the **decisions it makes and mechanisms it adds**: every check, timer, deadline, counter, tracker, parser, stored field, classification and recovery action. Each one is a decision in its own right and goes through Steps 3–4 on its own, exactly like the decision that failed. A fix that adds a mechanism nobody has checked is not done.
+
+**Map each decider's inputs to their writers and timing.** For every decider the fix creates or moves, list each input it reads, who writes it (the mill, a tool, a stage agent, an operator), and when, relative to the moment the decider runs:
+
+| Decider | Input | Writer | Written when | Present when the decider runs? |
+|---|---|---|---|---|
+
+If two writers on different clocks feed one decision (for example, a tool that writes a verdict at minute 0 and an agent that writes resolutions a minute later), the decider must not run until the last required input exists, or one writer must own all of them. Prefer moving ownership to one writer. Name the ordering in the Change, and require a test whose fake writes the inputs at separate times in the real order. A fake that writes everything at once hides this class of bug. Example: HOK-3690 moved review completion to the tool verdict while blocker resolutions stayed with the agent's later step, so every re-review with open obligations was refused before the agent could close them.
 
 Also ask the reverse of Step 2: **does the mechanism that fired answer more than one question?** Example: a fixed wall-clock timeout answering both "is the model looping?" and "is the harness hung?". If it does, the fix splits it so each question goes to its own primitive. Tuning it (raising the limit, clamping inputs to it, re-labelling who gets blamed) is not a fix.
 
@@ -144,6 +153,8 @@ Reject the draft and rewrite it if any of these is true:
 - Nothing is named for deletion, or the "one decider" still leaves other sites deciding.
 - The fix leaves net production lines higher and no `Consolidation Exception: <reason>` is recorded on the PR (HOK-3470). Consolidation means the deletion lands in the same PR, not in a follow-up.
 - Acceptance only reproduces this incident. It needs the general journey too.
+- A decider reads inputs from two writers on different clocks, and the draft has no input-timing table (Step 2b) or no test that writes them at separate times.
+- The fix changes when a stage counts as complete, and its golden journey is deferred.
 - It re-derives something a documented primitive already provides.
 - It duplicates an open issue instead of adding evidence to it.
 - It answers a model failure by changing which model runs (a minimum model strength, a pin, avoiding a model for some files, pausing challenges). Model selection is Hokusai's decision (`AGENTS.md`). Rewrite the fix so the failure reaches Hokusai: executed model, correct fault class, cost, outcome.

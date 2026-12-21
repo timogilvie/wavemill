@@ -96,11 +96,6 @@ extract_monitor_heredoc > "$MONITOR_BODY"
 
 FUNCTIONS_FILE="$TEST_TMP/task-selection-renderer-funcs.sh"
 {
-  # refresh_backlog_cache calls filter_parent_issues, which the real monitor
-  # gets by sourcing wavemill-common.sh. Extract it so the isolated harness
-  # exercises the real implementation rather than a stub.
-  extract_function "$COMMON_SCRIPT" "filter_parent_issues"
-  echo
   extract_function "$COMMON_SCRIPT" "_wavemill_tsx_invoker"
   echo
   extract_function "$COMMON_SCRIPT" "wavemill_tool_path"
@@ -171,11 +166,11 @@ CANDIDATES=$'HOK-10|foundation-task|Foundation task|core|98|0\nHOK-11|depends-on
 
 LINEAR_BACKLOG_JSON=$(cat <<'EOF'
 [
-  { "identifier": "HOK-10", "title": "Foundation task", "inverseRelations": { "nodes": [] } },
-  { "identifier": "HOK-11", "title": "Depends on foundation", "inverseRelations": { "nodes": [{ "type": "blocks", "issue": { "identifier": "HOK-10" } }] } },
-  { "identifier": "HOK-12", "title": "Also depends on foundation", "inverseRelations": { "nodes": [{ "type": "blocks", "issue": { "identifier": "HOK-10" } }] } },
-  { "identifier": "HOK-13", "title": "Shares surface with HOK-11", "sharedSurface": ["HOK-11"], "inverseRelations": { "nodes": [] } },
-  { "identifier": "HOK-14", "title": "Broken dependency", "inverseRelations": { "nodes": [{ "type": "blocks", "issue": { "identifier": "HOK-99" } }] } }
+  { "id": "HOK-10", "title": "Foundation task", "state": "Backlog", "labels": [], "priority": null, "blocks": ["HOK-11", "HOK-12"], "dependsOn": [] },
+  { "id": "HOK-11", "title": "Depends on foundation", "state": "Backlog", "labels": [], "priority": null, "blocks": [], "dependsOn": ["HOK-10"] },
+  { "id": "HOK-12", "title": "Also depends on foundation", "state": "Backlog", "labels": [], "priority": null, "blocks": [], "dependsOn": ["HOK-10"] },
+  { "id": "HOK-13", "title": "Shares surface with HOK-11", "state": "Backlog", "labels": [], "priority": null, "blocks": [], "dependsOn": [] },
+  { "id": "HOK-14", "title": "Broken dependency", "state": "Backlog", "labels": [], "priority": null, "blocks": [], "dependsOn": ["HOK-99"] }
 ]
 EOF
 )
@@ -340,200 +335,6 @@ EOF
   check_contains "parent cached candidates available" "$output" "parent_candidates=present"
   check_contains "queue plan builds after parent refresh" "$output" "queue_plan=present"
   check_contains "queue plan has expected shape" "$output" "queue_plan_shape=ok"
-}
-
-test_filter_keeps_issue_with_no_children() {
-  local backlog output ids
-  backlog='[
-    { "identifier": "HOK-leaf", "title": "Leaf", "children": { "nodes": [] } }
-  ]'
-
-  output=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" BACKLOG_JSON="$backlog" bash -lc '
-    set -euo pipefail
-    # shellcheck source=/dev/null
-    source "$FUNCTIONS_FILE"
-    filter_parent_issues "$BACKLOG_JSON"
-  ')
-  ids="$(jq -r '.[].identifier' <<<"$output")"
-
-  check_eq "filter keeps issue with no children" "HOK-leaf" "$ids"
-}
-
-test_filter_drops_issue_with_active_children() {
-  local backlog output stderr_text stderr_file
-  stderr_file="$TEST_TMP/filter-active.err"
-  backlog='[
-    {
-      "identifier": "HOK-active-parent",
-      "children": {
-        "nodes": [
-          { "id": "child-active", "identifier": "HOK-active-child", "state": { "type": "started" } }
-        ]
-      }
-    }
-  ]'
-
-  output=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" BACKLOG_JSON="$backlog" bash -lc '
-    set -euo pipefail
-    # shellcheck source=/dev/null
-    source "$FUNCTIONS_FILE"
-    filter_parent_issues "$BACKLOG_JSON"
-  ' 2>"$stderr_file")
-  stderr_text="$(cat "$stderr_file")"
-
-  check_eq "filter drops issue with active children" "0" "$(jq 'length' <<<"$output")"
-  check_not_contains "filter active child is quiet" "$stderr_text" "INFO: Excluding parent issues"
-  if grep -q "WARN: Skipping parent issue" "$stderr_file"; then
-    check_eq "filter active child does not emit per-parent WARN" "0" "1"
-  fi
-  if grep -q "HOK-active-parent" "$stderr_file"; then
-    check_eq "filter active child diagnostic has no issue identifiers" "0" "1"
-  fi
-}
-
-test_filter_keeps_parent_with_all_terminal_children() {
-  local backlog output stderr_text stderr_file
-  stderr_file="$TEST_TMP/filter-terminal.err"
-  backlog='[
-    {
-      "identifier": "HOK-2917",
-      "state": { "name": "Backlog" },
-      "children": {
-        "nodes": [
-          { "id": "child-done", "identifier": "HOK-2895", "state": { "name": "Done", "type": "completed" } }
-        ]
-      }
-    }
-  ]'
-
-  output=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" BACKLOG_JSON="$backlog" bash -lc '
-    set -euo pipefail
-    # shellcheck source=/dev/null
-    source "$FUNCTIONS_FILE"
-    filter_parent_issues "$BACKLOG_JSON"
-  ' 2>"$stderr_file")
-  stderr_text="$(cat "$stderr_file")"
-
-  check_eq "filter keeps all-terminal parent" "HOK-2917" "$(jq -r '.[0].identifier' <<<"$output")"
-  check_contains "filter all-terminal info" "$stderr_text" "INFO: Keeping parent issue HOK-2917 (all 1 children terminal: HOK-2895)"
-}
-
-test_filter_uses_completed_at_fallback() {
-  local backlog output
-  backlog='[
-    {
-      "identifier": "HOK-terminal-fallback",
-      "children": {
-        "nodes": [
-          { "id": "child-done", "identifier": "HOK-done-child", "completedAt": "2026-09-13T12:00:00.000Z" }
-        ]
-      }
-    }
-  ]'
-
-  output=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" BACKLOG_JSON="$backlog" bash -lc '
-    set -euo pipefail
-    # shellcheck source=/dev/null
-    source "$FUNCTIONS_FILE"
-    filter_parent_issues "$BACKLOG_JSON"
-  ' 2>/dev/null)
-
-  check_eq "filter uses completedAt fallback" "HOK-terminal-fallback" "$(jq -r '.[0].identifier' <<<"$output")"
-}
-
-test_filter_treats_unknown_state_as_nonterminal() {
-  local backlog output stderr_text stderr_file
-  stderr_file="$TEST_TMP/filter-unknown.err"
-  backlog='[
-    {
-      "identifier": "HOK-unknown-parent",
-      "children": {
-        "nodes": [
-          { "id": "child-unknown", "identifier": "HOK-unknown-child" }
-        ]
-      }
-    }
-  ]'
-
-  output=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" BACKLOG_JSON="$backlog" bash -lc '
-    set -euo pipefail
-    # shellcheck source=/dev/null
-    source "$FUNCTIONS_FILE"
-    filter_parent_issues "$BACKLOG_JSON"
-  ' 2>"$stderr_file")
-  stderr_text="$(cat "$stderr_file")"
-
-  check_eq "filter treats unknown child state as nonterminal" "0" "$(jq 'length' <<<"$output")"
-  check_not_contains "filter unknown state is quiet" "$stderr_text" "INFO: Excluding parent issues"
-  if grep -q "WARN: Skipping parent issue" "$stderr_file"; then
-    check_eq "filter unknown state does not emit per-parent WARN" "0" "1"
-  fi
-  if grep -q "HOK-unknown-parent" "$stderr_file"; then
-    check_eq "filter unknown state diagnostic has no issue identifiers" "0" "1"
-  fi
-}
-
-test_filter_dedupes_all_terminal_info() {
-  local backlog stderr_text stderr_file info_count
-  stderr_file="$TEST_TMP/filter-dedupe.err"
-  backlog='[
-    {
-      "identifier": "HOK-2917",
-      "children": {
-        "nodes": [
-          { "id": "child-done", "identifier": "HOK-2895", "state": { "type": "completed" } }
-        ]
-      }
-    }
-  ]'
-
-  FUNCTIONS_FILE="$FUNCTIONS_FILE" BACKLOG_JSON="$backlog" bash -lc '
-    set -euo pipefail
-    # shellcheck source=/dev/null
-    source "$FUNCTIONS_FILE"
-    filter_parent_issues "$BACKLOG_JSON" >/dev/null
-    filter_parent_issues "$BACKLOG_JSON" >/dev/null
-  ' 2>"$stderr_file"
-  stderr_text="$(cat "$stderr_file")"
-  info_count="$(grep -c "INFO: Keeping parent issue HOK-2917" "$stderr_file" || true)"
-
-  check_eq "filter dedupes all-terminal info" "1" "$info_count"
-  check_contains "filter dedupe still announces once" "$stderr_text" "all 1 children terminal"
-}
-
-test_filter_active_parents_stay_quiet_across_refreshes() {
-  local backlog stderr_file
-  stderr_file="$TEST_TMP/filter-active-dedupe.err"
-  backlog='[
-    {
-      "identifier": "HOK-active-parent-a",
-      "children": {
-        "nodes": [
-          { "id": "child-active-a", "identifier": "HOK-active-child-a", "state": { "type": "started" } }
-        ]
-      }
-    },
-    {
-      "identifier": "HOK-active-parent-b",
-      "children": {
-        "nodes": [
-          { "id": "child-active-b", "identifier": "HOK-active-child-b", "state": { "type": "started" } }
-        ]
-      }
-    }
-  ]'
-
-  FUNCTIONS_FILE="$FUNCTIONS_FILE" BACKLOG_JSON="$backlog" bash -lc '
-    set -euo pipefail
-    # shellcheck source=/dev/null
-    source "$FUNCTIONS_FILE"
-    filtered="$(filter_parent_issues "$BACKLOG_JSON")"
-    filtered="$(filter_parent_issues "$BACKLOG_JSON")"
-  ' 2>"$stderr_file"
-  check_not_contains "filter stays quiet across multiple parents and subshell refreshes" "$(cat "$stderr_file")" "INFO: Excluding parent issues"
-  if grep -q "WARN: Skipping parent issue" "$stderr_file"; then
-    check_eq "filter dedupe does not emit per-parent WARN" "0" "1"
-  fi
 }
 
 test_invoke_first_wave_helper_packs_priority_without_violating_dependencies() {
@@ -797,28 +598,28 @@ test_scoring_boosts_focus_and_near_milestones() {
     backlog_json=$(cat <<'"'"'EOF'"'"'
 [
   {
-    "identifier": "HOK-200",
+    "id": "HOK-200",
     "title": "Later launch urgent task",
     "description": "",
-    "state": { "name": "Backlog" },
-    "labels": { "nodes": [] },
+    "state": "Backlog",
+    "labels": [],
     "priority": 1,
     "estimate": null,
-    "projectMilestone": { "name": "Phase 7: Mainnet deploy", "targetDate": "2026-05-29" },
-    "relations": { "nodes": [] },
-    "inverseRelations": { "nodes": [] }
+    "blocks": [],
+    "dependsOn": [],
+    "projectMilestone": { "name": "Phase 7: Mainnet deploy", "targetDate": "2026-05-29" }
   },
   {
-    "identifier": "HOK-201",
+    "id": "HOK-201",
     "title": "Focused milestone task",
     "description": "",
-    "state": { "name": "Backlog" },
-    "labels": { "nodes": [] },
+    "state": "Backlog",
+    "labels": [],
     "priority": 2,
     "estimate": null,
-    "projectMilestone": { "name": "Three Contracts Tested", "targetDate": "2026-05-19" },
-    "relations": { "nodes": [] },
-    "inverseRelations": { "nodes": [] }
+    "blocks": [],
+    "dependsOn": [],
+    "projectMilestone": { "name": "Three Contracts Tested", "targetDate": "2026-05-19" }
   }
 ]
 EOF
@@ -1305,13 +1106,6 @@ test_foreign_parent_paths_cannot_redirect_helpers() {
 echo "=== Task Selection Renderer ==="
 test_fetch_queue_plan_transforms_linear_backlog
 test_backlog_refresh_persists_cache_in_parent_shell
-test_filter_keeps_issue_with_no_children
-test_filter_drops_issue_with_active_children
-test_filter_keeps_parent_with_all_terminal_children
-test_filter_uses_completed_at_fallback
-test_filter_treats_unknown_state_as_nonterminal
-test_filter_dedupes_all_terminal_info
-test_filter_active_parents_stay_quiet_across_refreshes
 test_invoke_first_wave_helper_packs_priority_without_violating_dependencies
 test_grouped_render_with_fixture_output
 test_grouped_render_orders_available_by_score

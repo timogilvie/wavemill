@@ -1095,26 +1095,10 @@ build_mill_queue_plan_once() {
   if [[ -z "$backlog_json" || "$backlog_json" == "[]" ]]; then
     return 0
   fi
+  # list-backlog-json.ts already emits {id,title,description,labels,priority,blocks,dependsOn,...}
+  # Pass-through selecting only the fields plan-queue.ts --stdin needs.
   local plan_input
-  plan_input=$(jq -c '
-    map({
-      id: .identifier,
-      title: .title,
-      description: .description,
-      labels: ((.labels.nodes // []) | map(.name) | sort),
-      priority: (.priority // null),
-      blocks: (
-        (.relations.nodes // [])
-        | map(select(.type == "blocks" and .relatedIssue.identifier != null and .relatedIssue.completedAt == null and .relatedIssue.canceledAt == null) | .relatedIssue.identifier)
-        | sort
-      ),
-      dependsOn: (
-        (.inverseRelations.nodes // [])
-        | map(select(.type == "blocks" and .issue.identifier != null and .issue.completedAt == null and .issue.canceledAt == null) | .issue.identifier)
-        | sort
-      )
-    })
-  ' <<<"$backlog_json" 2>/dev/null) || return 0
+  plan_input=$(jq -c 'map({id,title,description,labels,priority,blocks,dependsOn})' <<<"$backlog_json" 2>/dev/null) || return 0
   printf '%s' "$plan_input" | _with_timeout "${QUEUE_PICKER_TIMEOUT_SECS:-5}" \
     wavemill_run_tool "plan-queue.ts" --stdin --json --no-infer \
     --cache-key "${PROJECT_NAME:-default}" 2>/dev/null
@@ -1141,9 +1125,6 @@ exclude_size_held_candidates() {
 # render reflects the new sub-issues and labels.
 refresh_startup_candidates() {
   BACKLOG="$(linear_list_backlog 2>/dev/null)" || BACKLOG=""
-  if [[ -n "$BACKLOG" && "$BACKLOG" != "[]" ]]; then
-    BACKLOG="$(filter_parent_issues "$BACKLOG")"
-  fi
   CANDIDATES="$(pick_candidates "$BACKLOG")"
   UNBLOCKED=$(echo "$CANDIDATES" | awk -F'|' '$6 == 0 || $6 == ""')
   BLOCKED=$(echo "$CANDIDATES" | awk -F'|' '$6 > 0')
@@ -1629,10 +1610,6 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
     exit 0
   fi
 
-  # Filter out parent issues (epics) - HOK-2867
-  # Warnings go to stderr, filtered JSON goes to stdout
-  BACKLOG="$(filter_parent_issues "$BACKLOG")"
-
   CANDIDATES="$(pick_candidates "$BACKLOG")"
   if [[ -z "$CANDIDATES" ]]; then
     log "status" "No backlog candidates found."
@@ -2037,7 +2014,7 @@ if (( ${#TASKS[@]} > 0 )); then
 
       if [[ -n "${BACKLOG:-}" ]]; then
         backlog_record=$(printf '%s' "$BACKLOG" | jq -c --arg id "$ISSUE" \
-          '.[] | select(.identifier == $id)' 2>/dev/null || true)
+          '.[] | select(.id == $id)' 2>/dev/null || true)
       fi
 
       if [[ -n "$backlog_record" ]] && issue_payload_is_complete "$backlog_record"; then
@@ -2088,7 +2065,14 @@ for t in "${TASKS[@]}"; do
   # Check if task involves database migration
   # Detection order: 1) label match  2) keyword in raw description
   # Note: expanded packet keyword scan moved to planning agent (post-expansion)
-  has_migration_label=$(echo "$issue_json" | jq -r '.labels.nodes[]? | select(.name | ascii_downcase | test("migration|database|schema|alembic")) | .name' 2>/dev/null | head -1)
+  # Accepts both BacklogRecord (flat string array) and old Linear API (.labels.nodes[].name)
+  has_migration_label=$(echo "$issue_json" | jq -r '
+    if (.labels | type) == "array" then
+      .labels[] | select(type == "string") | select(ascii_downcase | test("migration|database|schema|alembic"))
+    else
+      .labels.nodes[]? | select(.name | ascii_downcase | test("migration|database|schema|alembic")) | .name
+    end
+  ' 2>/dev/null | head -1) || true
   is_migration=false
 
   if [[ -n "$has_migration_label" ]]; then
@@ -2607,8 +2591,7 @@ cp "$SCRIPT_DIR/wavemill-monitor.sh" "$MONITOR_SCRIPT"
 #    - Optional DEBUG_CLEANUP=1 for detailed error context
 #    - Non-fatal error handling preserved
 #
-MONITOR_BASH="/opt/homebrew/bin/bash"
-[[ ! -x "$MONITOR_BASH" ]] && MONITOR_BASH="bash"
+MONITOR_BASH="$(wavemill_control_pane_bash)"
 validate_output=$($MONITOR_BASH -n "$MONITOR_SCRIPT" 2>&1)
 if [[ -n "$validate_output" ]]; then
   log_error "Generated monitor script has syntax errors:"
@@ -2750,9 +2733,17 @@ log "status" "Creating tmux session..."
 create_tmux_session
 
 printf -v STARTUP_CMD '%q %q' "$STARTUP_RUNNER" "$LAUNCH_PLAN_FILE"
-STARTUP_CMD="/opt/homebrew/bin/bash $STARTUP_CMD"
+STARTUP_CMD="$(wavemill_control_pane_bash) $STARTUP_CMD"
   tmux respawn-pane -k -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" "$STARTUP_CMD"
 
+
+# A host with no terminal (a server started by systemd) leaves the session
+# running and returns instead of attaching. See docs/cloud-host.md.
+if [[ "${WAVEMILL_MILL_DETACH:-0}" == "1" ]]; then
+  log "status" "Mill running detached in session: $SESSION"
+  log "info" "  Attach: tmux attach -t =$SESSION"
+  exit 0
+fi
 
 # Now attach to the session
 log "status" "Attaching to session: $SESSION"

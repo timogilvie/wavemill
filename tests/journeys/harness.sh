@@ -588,6 +588,7 @@ journey_trace() {
   if [[ -s "${FAKE_AGENT_UNHANDLED:-/dev/null}" ]]; then
     echo "unhandled agent CLI calls:"; sed 's/^/  /' "$FAKE_AGENT_UNHANDLED" | head -5
   fi
+  fakes_assert_no_undefined_commands "$JOURNEY_TMP/logs/monitor.out" 2>&1 || true
   if [[ -s "$JOURNEY_TMP/approval-episodes.jsonl" ]]; then
     echo "approval requests:"; cut -c1-300 "$JOURNEY_TMP/approval-episodes.jsonl" | sed 's/^/  /'
   fi
@@ -629,6 +630,9 @@ journey_finish() {
     printf '  FAIL  journey ran %s monitor ticks, over its %s-tick budget\n' "$ticks" "$JOURNEY_TICK_BUDGET"
     JOURNEY_FAILURES=$((JOURNEY_FAILURES + 1))
   fi
+  # Every name the monitor and its children called must resolve (HOK-3696).
+  journey_assert "every called command or function is defined" \
+    fakes_assert_no_undefined_commands "$JOURNEY_TMP/logs/monitor.out"
   if (( JOURNEY_FAILURES > 0 )); then
     journey_trace
     JOURNEY_KEEP_TMP=1

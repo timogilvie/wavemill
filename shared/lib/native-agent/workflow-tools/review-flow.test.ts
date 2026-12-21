@@ -734,7 +734,9 @@ describe('runReviewFlow', () => {
       status: string;
       artifacts: { type: string; exitCode: number; verdict: string; iterations: number; reviewToolError: string };
     };
-    assert.equal(stored.status, 'failed');
+    // REQ-F4 (HOK-3690): a bound error iteration at head means the reviewer ran;
+    // the stage is completed even though the review errored.
+    assert.equal(stored.status, 'completed');
     assert.equal(stored.artifacts.type, 'review');
     assert.equal(stored.artifacts.exitCode, 2);
     assert.equal(stored.artifacts.verdict, 'error');
@@ -865,7 +867,9 @@ describe('runReviewFlow', () => {
         diagnostics?: { metadata?: { effectiveNativeTimeoutMs?: number } };
       };
     };
-    assert.equal(stored.status, 'failed');
+    // REQ-F4 (HOK-3690): a bound error iteration at head means the reviewer ran;
+    // the stage is completed even though the review timed out.
+    assert.equal(stored.status, 'completed');
     assert.equal(stored.artifacts.verdict, 'error');
     assert.equal(stored.artifacts.failureCategory, 'native-review-timeout');
     assert.equal(stored.artifacts.missingReviewEvidence, true);
@@ -922,7 +926,9 @@ describe('runReviewFlow', () => {
 
     const stageFile = path.join(featureDir, '.review-result.json');
     const stored = JSON.parse(readFileSync(stageFile, 'utf8')) as { status: string; artifacts: { failureReason: string } };
-    assert.equal(stored.status, 'failed');
+    // REQ-F4 (HOK-3690): the reviewer produced a verdict; the stage is completed.
+    // The PR creation failure is recorded in artifacts but does not change the stage status.
+    assert.equal(stored.status, 'completed');
     assert.match(stored.artifacts.failureReason, /GitHub create PR failed/);
     assertNoMergeOperations(recorder.transcriptEvents, recorder.stageArtifactEntries);
   });
@@ -997,7 +1003,9 @@ describe('runReviewFlow', () => {
       status: string;
       artifacts: { failureReason: string; failureCategory: string; branchPublication: { reason: string; recoveryCommand: string } };
     };
-    assert.equal(stored.status, 'failed');
+    // REQ-F4 (HOK-3690): the reviewer produced a verdict; the stage is completed.
+    // The branch publication failure is recorded in artifacts but does not change stage status.
+    assert.equal(stored.status, 'completed');
     assert.equal(stored.artifacts.failureCategory, 'branch-publication');
     assert.equal(stored.artifacts.branchPublication.reason, 'push-failed');
     assert.match(stored.artifacts.failureReason, /push-failed/);

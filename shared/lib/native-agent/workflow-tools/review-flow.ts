@@ -10,6 +10,7 @@ import {
 } from '../../review-blocker-obligations.ts';
 import {
   appendToolReviewIteration,
+  decideReviewFinished,
   nextReviewIterationNumber,
   readStageResult,
   reviewOutcomePassesReadyGate,
@@ -25,6 +26,7 @@ import {
   type ReviewOutcomeVerdict,
   type StageStatus,
 } from '../../stage-result.ts';
+import type { TaskAttemptRef } from '../../sdk-task-cost/contract.ts';
 import { projectTaskAttemptRef } from '../../attempt-identity.ts';
 import { loadChallengeIntentFromFeatureDir } from '../../challenge-execution-contract.ts';
 import {
@@ -583,9 +585,19 @@ async function writeTerminalStageResult(
     reviewExecutedIdentity?: ReviewExecutedIdentitySet;
     priorBlockers?: ReviewBlockerObligation[];
     blockerResolutions?: ReviewBlockerResolution[];
+    attemptRef?: TaskAttemptRef | null;
   },
 ): Promise<Awaited<ReturnType<typeof executeWriteStageResult>>> {
-  const status: StageStatus = input.ok ? 'completed' : 'failed';
+  // REQ-F4 (HOK-3690): one completion rule for every harness. The decider
+  // determines completed/failed from the tool iteration at head, not from the
+  // outer operation's ok flag, so CLI and native review share the same rule.
+  const inMemoryResult = {
+    status: 'running' as const,
+    artifacts: { type: 'review' as const, reviewIterations: input.reviewIterations ?? [] },
+    attemptRef: input.attemptRef ?? null,
+  };
+  const decision = decideReviewFinished(inMemoryResult, options.headSha, { settled: true });
+  const status: StageStatus = decision.kind === 'completed' ? 'completed' : 'failed';
   const written = await executeWriteStageResult({
     featureDir: options.featureDir,
     issueId: options.issueId,
@@ -700,6 +712,7 @@ export async function runReviewFlow(options: ReviewFlowOptions): Promise<ReviewF
       failureReason: reviewCall.message,
       failureCategory: reviewCall.failureCategory,
       reviewIterations: appendIteration({ verdict: 'error', findings: [] }),
+      attemptRef: boundAttemptRef,
       ...(reviewCall.executedIdentity ? {
         reviewExecutedIdentity: {
           ...reviewCall.executedIdentity,
@@ -739,6 +752,7 @@ export async function runReviewFlow(options: ReviewFlowOptions): Promise<ReviewF
       warnings,
       failureReason: message,
       reviewIterations: appendIteration({ verdict: 'error', findings: [] }),
+      attemptRef: boundAttemptRef,
     });
     return {
       ok: false,
@@ -877,6 +891,7 @@ export async function runReviewFlow(options: ReviewFlowOptions): Promise<ReviewF
       labels,
       warnings,
       reviewIterations,
+      attemptRef: boundAttemptRef,
       ...(reviewExecutedIdentity ? { reviewExecutedIdentity } : {}),
       ...blockerAccount,
     });
@@ -971,6 +986,7 @@ export async function runReviewFlow(options: ReviewFlowOptions): Promise<ReviewF
       failureReason: `branch publication failed (${branchPublication.reason}): ${branchPublication.message}; recover with: ${branchPublication.recoveryCommand}`,
       failureCategory,
       reviewIterations,
+      attemptRef: boundAttemptRef,
       ...(reviewExecutedIdentity ? { reviewExecutedIdentity } : {}),
       ...blockerAccount,
     });
@@ -1053,6 +1069,7 @@ export async function runReviewFlow(options: ReviewFlowOptions): Promise<ReviewF
       failureReason,
       failureCategory: translated ? 'branch-publication' : 'pr-orchestration',
       reviewIterations,
+      attemptRef: boundAttemptRef,
       ...(reviewExecutedIdentity ? { reviewExecutedIdentity } : {}),
       ...blockerAccount,
     });
@@ -1140,6 +1157,7 @@ export async function runReviewFlow(options: ReviewFlowOptions): Promise<ReviewF
     labels,
     warnings,
     reviewIterations,
+    attemptRef: boundAttemptRef,
     ...(reviewExecutedIdentity ? { reviewExecutedIdentity } : {}),
     ...blockerAccount,
   });

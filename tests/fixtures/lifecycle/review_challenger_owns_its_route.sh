@@ -59,6 +59,8 @@ source "$REPO_ROOT/shared/lib/challenge-arms.sh"
 source "$REPO_ROOT/shared/lib/bounded-retry.sh"
 # shellcheck source=../../../shared/lib/task-identity.sh
 source "$REPO_ROOT/shared/lib/task-identity.sh"
+# shellcheck source=../../../shared/lib/attempt-identity.sh
+source "$REPO_ROOT/shared/lib/attempt-identity.sh"
 
 extract_function() {
   awk -v name="$2" '
@@ -80,6 +82,7 @@ for fn in \
   challenge_collapse_route_drift \
   challenge_pre_review_route_preflight \
   challenge_varied_stage_model \
+  publish_review_running_bound \
   resolve_stage_result_model \
   read_phase_config; do
   eval "$(extract_function "$MONITOR_SCRIPT_FILE" "$fn")"
@@ -171,7 +174,9 @@ save_task_state() {
 set_task_phase() { echo "$1=$2" >> "$TMP_DIR/phases.txt"; }
 write_stage_result_with_history() {
   jq -n --arg stage "$2" --arg status "$3" --arg agent "${4:-}" --arg model "${5:-}" \
-    '{stage: $stage, status: $status, agent: $agent, model: $model, intendedModel: $model}' \
+    --argjson ref "${9:-null}" \
+    '{stage: $stage, status: $status, agent: $agent, model: $model, intendedModel: $model}
+     + (if $ref != null then {attemptRef: $ref} else {} end)' \
     > "$1/.$2-result.json"
 }
 _run_phase_launch() { printf '%s\n' "$*" >> "$TMP_DIR/launches.txt"; }
@@ -289,6 +294,8 @@ check_eq "primary phase-config untouched" "gpt-5.6-terra" "$(jq -r '.review.mode
 check_eq "running review result names the challenger reviewer (not the primary's)" "kimi-k2" \
   "$(jq -r '.intendedModel' "$CH_FEATURE/.review-result.json")"
 check_eq "running review result is the challenger's own run" "running" "$(jq -r '.status' "$CH_FEATURE/.review-result.json")"
+check_eq "running review result is bound to the challenger's own attempt" "$CH_KEY" \
+  "$(jq -r '.attemptRef.task_id // empty' "$CH_FEATURE/.review-result.json")"
 check_eq "challengeModel is the varied reviewer" "kimi-k2" "$(jq -r --arg k "$CH_KEY" '.tasks[$k].challengeModel' "$STATE_FILE")"
 check_eq "challengeVariedModel is the varied reviewer" "kimi-k2" "$(jq -r --arg k "$CH_KEY" '.tasks[$k].challengeVariedModel' "$STATE_FILE")"
 check_eq "coderModel stays the shared coder" "claude-opus-4-7" "$(jq -r --arg k "$CH_KEY" '.tasks[$k].coderModel' "$STATE_FILE")"

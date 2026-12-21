@@ -45,6 +45,7 @@ import {
   reviewResultPassed,
   NATIVE_CONTEXT_WINDOW_EXCEEDED_CATEGORY,
   PROVIDER_CREDIT_EXHAUSTED_CATEGORY,
+  decideReviewFinished,
 } from './stage-result.ts';
 import type {
   StageResult,
@@ -2026,5 +2027,118 @@ describe('reconcileReviewBlockers / ready gate (HOK-3547)', () => {
       artifacts: { type: 'review', ...passingReady, priorBlockers: 'oops' } as never,
     });
     assert.equal(reviewOutcomePassesReadyGate(malformed), false);
+  });
+});
+
+// ────────────────────────────────────────────────────────────────
+// decideReviewFinished (HOK-3690)
+// ────────────────────────────────────────────────────────────────
+
+
+const HEAD = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2';
+const ATTEMPT_REF = { task_id: 'HOK-9999', run_id: 'run-aaa', stage_attempt_id: 'attempt-bbb' };
+
+function makeReviewResult(overrides: Partial<StageResult> = {}): StageResult {
+  return {
+    stage: 'review',
+    status: 'running',
+    startedAt: '2026-12-15T14:16:00Z',
+    finishedAt: null,
+    agent: 'claude',
+    model: 'claude-haiku-4-5',
+    notes: '',
+    attemptRef: ATTEMPT_REF,
+    ...overrides,
+  };
+}
+
+function makeReadyIteration(headSha: string): ReviewIterationRecord {
+  return {
+    iteration: 1,
+    source: 'tool',
+    verdict: 'ready',
+    headSha,
+    recordedAt: '2026-12-15T14:21:59Z',
+    findings: [],
+    attemptRef: ATTEMPT_REF,
+  };
+}
+
+describe('decideReviewFinished', () => {
+  it('returns in-flight when no head', () => {
+    const result = decideReviewFinished(null, null, { settled: true });
+    assert.equal(result.kind, 'in-flight');
+    assert.equal(result.reason, 'no-head');
+  });
+
+  it('returns in-flight when agent not settled', () => {
+    const sr = makeReviewResult({
+      artifacts: { type: 'review', reviewIterations: [makeReadyIteration(HEAD)] } as never,
+    });
+    const result = decideReviewFinished(sr, HEAD, { settled: false });
+    assert.equal(result.kind, 'in-flight');
+  });
+
+  it('returns in-flight when disposition is null', () => {
+    const result = decideReviewFinished(null, HEAD, null);
+    assert.equal(result.kind, 'in-flight');
+  });
+
+  it('returns completed with ready verdict when settled + bound iteration at head', () => {
+    const sr = makeReviewResult({
+      artifacts: { type: 'review', reviewIterations: [makeReadyIteration(HEAD)] } as never,
+    });
+    const result = decideReviewFinished(sr, HEAD, { settled: true });
+    assert.equal(result.kind, 'completed');
+    assert.equal(result.outcome?.verdict, 'ready');
+  });
+
+  it('returns completed with not_ready verdict when settled + bound not_ready iteration at head', () => {
+    const iteration: ReviewIterationRecord = {
+      iteration: 1, source: 'tool', verdict: 'not_ready', headSha: HEAD,
+      recordedAt: '2026-12-15T14:21:59Z', findings: [], attemptRef: ATTEMPT_REF,
+    };
+    const sr = makeReviewResult({
+      artifacts: { type: 'review', reviewIterations: [iteration] } as never,
+    });
+    const result = decideReviewFinished(sr, HEAD, { settled: true });
+    assert.equal(result.kind, 'completed');
+    assert.equal(result.outcome?.verdict, 'not_ready');
+  });
+
+  it('returns no-usable-verdict when settled but iteration is at a different head', () => {
+    const OTHER_HEAD = 'b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3';
+    const sr = makeReviewResult({
+      artifacts: { type: 'review', reviewIterations: [makeReadyIteration(OTHER_HEAD)] } as never,
+    });
+    const result = decideReviewFinished(sr, HEAD, { settled: true });
+    assert.equal(result.kind, 'no-usable-verdict');
+    assert.equal(result.reason, 'no-bound-iteration-at-head');
+  });
+
+  it('returns no-usable-verdict when settled but iteration is from a different attempt', () => {
+    const differentAttempt = { task_id: 'HOK-9999', run_id: 'run-ccc', stage_attempt_id: 'attempt-ddd' };
+    const iteration: ReviewIterationRecord = {
+      iteration: 1, source: 'tool', verdict: 'ready', headSha: HEAD,
+      recordedAt: '2026-12-15T14:21:59Z', findings: [], attemptRef: differentAttempt,
+    };
+    const sr = makeReviewResult({
+      artifacts: { type: 'review', reviewIterations: [iteration] } as never,
+    });
+    const result = decideReviewFinished(sr, HEAD, { settled: true });
+    assert.equal(result.kind, 'no-usable-verdict');
+  });
+
+  it('returns no-usable-verdict when settled but no iteration at all', () => {
+    const sr = makeReviewResult({
+      artifacts: { type: 'review' } as never,
+    });
+    const result = decideReviewFinished(sr, HEAD, { settled: true });
+    assert.equal(result.kind, 'no-usable-verdict');
+  });
+
+  it('returns no-usable-verdict when stage result is null', () => {
+    const result = decideReviewFinished(null, HEAD, { settled: true });
+    assert.equal(result.kind, 'no-usable-verdict');
   });
 });

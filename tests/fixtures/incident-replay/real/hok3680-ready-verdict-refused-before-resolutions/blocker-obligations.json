@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-19T19:32:27.000Z",
+  "obligations": [
+    {
+      "id": "rb-72683108d60d",
+      "location": "tests/fixtures/incident-replay/real/hok3680-cleanup-private-budget/incident.json",
+      "category": "requirements",
+      "description": "The HOK-3231 invariant requires that a PR fixing a recorded incident include the incident's evidence as a replay fixture under tests/fixtures/incident-replay/real/.",
+      "reviewedHeadSha": "3bfc50b3cfbb0beddabda504dce3c5b66dfb0a76"
+    },
+    {
+      "id": "rb-f40ae59507c9",
+      "location": "tests/journeys/terminal-cleanup-physical-failure-escalates.journey.sh",
+      "category": "requirements",
+      "description": "The required golden journey 'terminal-cleanup-physical-failure-escalates.journey.sh' is absent from the diff.",
+      "reviewedHeadSha": "3bfc50b3cfbb0beddabda504dce3c5b66dfb0a76"
+    }
+  ]
+}

@@ -671,8 +671,6 @@ cat > "$STATE_FILE_CLEANUP_EPISODE" <<EOF
           "fingerprint": "abc123def4567890",
           "disposition": "retained",
           "failureClass": "expected-preservation",
-          "attemptCount": 1,
-          "nextRetryAt": null,
           "requiredOperatorAction": "Push task/cleanup-episode-task to origin or explicitly abandon it.",
           "lastOutcome": "local-work-preserved",
           "updatedAt": "2026-09-08T12:00:00Z"

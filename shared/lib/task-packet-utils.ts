@@ -368,8 +368,9 @@ function proposedLabelSections(markdown: string): string[] {
  * The packet's selected risk level, read only from its Proposed Labels
  * section (`**Selected**: \`Risk: X\`` or a Label Summary `- Risk: X` line).
  *
- * Returns undefined when the section or the selection is missing, when a
- * selection is not one of Low/Medium/High, or when two selections disagree.
+ * Returns undefined when the section or the selection is missing or unknown.
+ * When multiple valid levels are found (conflict), returns the highest one
+ * (High > Medium > Low), so a conflict that includes High still waits.
  * A missing value is reported, never defaulted.
  */
 export function extractRiskLevel(markdown: string): RiskLevel | undefined {
@@ -380,8 +381,16 @@ export function extractRiskLevel(markdown: string): RiskLevel | undefined {
       if (match) selected.add(match[1].toLowerCase());
     }
   }
-  if (selected.size !== 1) return undefined;
-  return RISK_LEVELS[[...selected][0]];
+  if (selected.size === 0) return undefined;
+  if (selected.size === 1) return RISK_LEVELS[[...selected][0]];
+  // Multiple selections: resolve to the highest valid level.
+  const RANK: Record<string, number> = { low: 1, medium: 2, high: 3 };
+  let highest = '';
+  for (const key of selected) {
+    if (!RISK_LEVELS[key]) return undefined; // unknown level in the set
+    if (!highest || (RANK[key] ?? 0) > (RANK[highest] ?? 0)) highest = key;
+  }
+  return highest ? RISK_LEVELS[highest] : undefined;
 }
 
 /**

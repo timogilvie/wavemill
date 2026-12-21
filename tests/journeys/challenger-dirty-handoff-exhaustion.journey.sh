@@ -82,13 +82,6 @@ printf 'CHALLENGE_AUTO_MERGE=true\n' >> "$MONITOR_ENV"
 # (default 600s). The journey runs on monitor ticks, so let the retained arm
 # be re-checked on the pass after its sibling merges instead of waiting it out.
 printf 'WAVEMILL_RETAINED_CHECK_INTERVAL_SECONDS=0\n' >> "$MONITOR_ENV"
-# A deferred cleanup is retried on a wall-clock backoff (30s doubling, five
-# attempts). The journey holds the arm across the primary's reap and counts
-# monitor passes, so let every pass retry and keep the attempt budget out of
-# reach instead of racing the backoff.
-printf 'WAVEMILL_CLEANUP_EPISODE_BACKOFF_BASE_SECONDS=1\n' >> "$MONITOR_ENV"
-printf 'WAVEMILL_CLEANUP_EPISODE_BACKOFF_CAP_SECONDS=1\n' >> "$MONITOR_ENV"
-printf 'WAVEMILL_CLEANUP_EPISODE_MAX_ATTEMPTS=1000\n' >> "$MONITOR_ENV"
 # Ahead of the shared fake for the monitor's children (the eval job) only;
 # agent panes keep the plain fake.
 export PATH="$JOURNEY_INSTALL_DIR/tests/journeys/fixtures/challenge-pair-eval/bin:$PATH"

@@ -35,7 +35,6 @@ import {
   getIntegrationReadyPolicy,
   getMillConfig,
   getPlanAutoApprovalConfig,
-  DEFAULT_PLAN_AUTO_APPROVAL_CORE_PATHS,
   getExpansionHandshakeConfig,
   getMaxCostUsd,
   getModeBudget,
@@ -2186,13 +2185,14 @@ test('getUiConfig returns ui section', () => {
     writeConfig(
       tmp,
       JSON.stringify({
-        ui: { visualVerification: false, devServer: 'http://localhost:3000' },
+        ui: { visualVerification: false, devServer: 'http://localhost:3000', compact: true },
       }),
     );
 
     const uiConfig = getUiConfig(tmp);
     assert.equal(uiConfig.visualVerification, false);
     assert.equal(uiConfig.devServer, 'http://localhost:3000');
+    assert.equal(uiConfig.compact, true);
   } finally {
     cleanUp(tmp);
   }
@@ -5691,25 +5691,21 @@ test('reliability.promptCache.minHitRate outside [0, 1] is rejected by schema va
   }
 });
 
-test('mill.planningMode defaults to interactive with the default auto-approval core paths (HOK-3471)', () => {
+test('mill.planningMode defaults to interactive; auto returns auto (HOK-3688)', () => {
   const tmp = makeTempRepo();
   try {
     clearConfigCache();
     writeConfig(tmp, JSON.stringify({}));
-    assert.deepEqual(getPlanAutoApprovalConfig(tmp), {
-      mode: 'interactive',
-      corePaths: ['wavemill-monitor.sh', 'wavemill-common.sh', 'tend-controller.ts'],
-    });
-    assert.deepEqual([...DEFAULT_PLAN_AUTO_APPROVAL_CORE_PATHS], ['wavemill-monitor.sh', 'wavemill-common.sh', 'tend-controller.ts']);
+    assert.deepEqual(getPlanAutoApprovalConfig(tmp), { mode: 'interactive' });
     clearConfigCache();
-    writeConfig(tmp, JSON.stringify({ mill: { planningMode: 'auto-low-risk', planAutoApproval: { corePaths: ['tend.ts'] } } }));
-    assert.deepEqual(getPlanAutoApprovalConfig(tmp), { mode: 'auto-low-risk', corePaths: ['tend.ts'] });
+    writeConfig(tmp, JSON.stringify({ mill: { planningMode: 'auto' } }));
+    assert.deepEqual(getPlanAutoApprovalConfig(tmp), { mode: 'auto' });
   } finally {
     cleanUp(tmp);
   }
 });
 
-test('mill.planningMode and planAutoApproval.corePaths are schema-validated (HOK-3471)', () => {
+test('mill.planningMode is schema-validated (HOK-3688)', () => {
   if (!hasAjv) {
     console.log('        SKIP  Ajv not installed');
     return;
@@ -5719,9 +5715,6 @@ test('mill.planningMode and planAutoApproval.corePaths are schema-validated (HOK
     clearConfigCache();
     writeConfig(tmp, JSON.stringify({ mill: { planningMode: 'bogus' } }));
     assert.throws(() => loadWavemillConfig(tmp), /planningMode/);
-    clearConfigCache();
-    writeConfig(tmp, JSON.stringify({ mill: { planAutoApproval: { corePaths: [''] } } }));
-    assert.throws(() => loadWavemillConfig(tmp), /Config validation failed/);
   } finally {
     cleanUp(tmp);
   }

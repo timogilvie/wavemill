@@ -87,6 +87,71 @@ describe('exhausted tracked-job ownership', () => {
   });
 });
 
+describe('no-cleanup-private-counter structural check', () => {
+  it('fires on cleanupEpisode.attemptCount in a TypeScript file', () => {
+    const source = [
+      'function getAttempts(ep: CleanupEpisode) {',
+      '  return ep.cleanupEpisode.attemptCount ?? 0;',
+      '}',
+    ].join('\n');
+    const findings = checkGuardSource(RETRY_SENTINEL_GUARD, 'shared/lib/cleanup-controller.ts', source);
+    const f = findings.filter((x) => x.pattern === 'no-cleanup-private-counter');
+    assert.equal(f.length, 1);
+    assert.equal(f[0]!.line, 2);
+  });
+
+  it('fires on cleanup_episode_max_attempts in a shell file', () => {
+    const source = [
+      'local max',
+      'max="$(cleanup_episode_max_attempts)"',
+      '[[ $count -ge $max ]] && return 1',
+    ].join('\n');
+    const findings = checkGuardSource(RETRY_SENTINEL_GUARD, 'shared/lib/wavemill-monitor.sh', source);
+    const f = findings.filter((x) => x.pattern === 'no-cleanup-private-counter');
+    assert.equal(f.length, 1);
+    assert.equal(f[0]!.line, 2);
+  });
+
+  it('fires on cleanupEpisode.attemptCount in any TypeScript file', () => {
+    const source = 'const n = state.cleanupEpisode.attemptCount;\n';
+    const findings = checkGuardSource(RETRY_SENTINEL_GUARD, 'shared/lib/cleanup-reporter.ts', source);
+    const f = findings.filter((x) => x.pattern === 'no-cleanup-private-counter');
+    assert.equal(f.length, 1);
+  });
+
+  it('accepts clean source with no private counter references', () => {
+    const source = [
+      'function runCleanup() {',
+      '  bounded_retry_increment "$dir" "$bucket" "$head" "" "physical-step-failure";',
+      '}',
+    ].join('\n');
+    const findings = checkGuardSource(RETRY_SENTINEL_GUARD, 'shared/lib/wavemill-common.sh', source);
+    const f = findings.filter((x) => x.pattern === 'no-cleanup-private-counter');
+    assert.equal(f.length, 0);
+  });
+
+  it('suppresses when allow-retry-sentinel comment is present', () => {
+    const source = [
+      '// allow-retry-sentinel: observer use — reads attempt count for display only',
+      'const count = ep.cleanupEpisode.attemptCount;',
+    ].join('\n');
+    const findings = checkGuardSource(RETRY_SENTINEL_GUARD, 'shared/lib/status-renderer.ts', source);
+    const f = findings.filter((x) => x.pattern === 'no-cleanup-private-counter');
+    assert.equal(f.length, 0);
+  });
+
+  it('guard source and test files are excluded — the description string cannot cause a self-match', () => {
+    // The check description contains both banned patterns as documentation text.
+    // invariantPaths excludes 'shared/lib/retry-sentinel-guard.ts' and includeTests:false
+    // excludes *.test.ts files, so runSourceGuard never scans either.
+    const result = runSourceGuard(RETRY_SENTINEL_GUARD, repoRoot);
+    assert.equal(
+      result.findings.filter((f) => f.pattern === 'no-cleanup-private-counter').length,
+      0,
+    );
+  });
+});
+
 describe('retry-sentinel guard — repository', () => {
   it('passes at HEAD with the seeded allowlist', () => {
     const result = runSourceGuard(RETRY_SENTINEL_GUARD, repoRoot);

@@ -1,0 +1,5 @@
+# Allowlist for the launchable-issue guard (HOK-3717).
+# Each non-comment line is a file path (relative to repo root) that is
+# permitted to contain matches for one or more of the guard's patterns.
+# Add an entry here only after confirming the site uses a suppression marker
+# or is a legitimate exception; prefer deleting the site instead.

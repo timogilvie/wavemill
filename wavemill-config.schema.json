@@ -147,30 +147,10 @@
                     "type": "string",
                     "enum": [
                         "interactive",
-                        "auto-low-risk"
+                        "auto"
                     ],
                     "default": "interactive",
-                    "description": "How plans are approved. interactive: every plan waits for a person. auto-low-risk (HOK-3471): the mill approves a plan whose packet selects Risk: Low, is within the taskSize limits, and predicts no planAutoApproval.corePaths file; every other plan waits for a person."
-                },
-                "planAutoApproval": {
-                    "type": "object",
-                    "description": "Rule inputs for planningMode auto-low-risk (HOK-3471).",
-                    "properties": {
-                        "corePaths": {
-                            "type": "array",
-                            "items": {
-                                "type": "string",
-                                "minLength": 1
-                            },
-                            "default": [
-                                "wavemill-monitor.sh",
-                                "wavemill-common.sh",
-                                "tend-controller.ts"
-                            ],
-                            "description": "Path suffixes (whole segments, case-insensitive) that block automatic plan approval when a predicted file or glob could match them."
-                        }
-                    },
-                    "additionalProperties": false
+                    "description": "How plans are approved. interactive: every plan waits for a person. auto (HOK-3688): the mill approves a plan unless it selects Risk: High or evaluateTaskSize says it is oversized; every other plan waits for a person."
                 },
                 "maxRetries": {
                     "type": "integer",
@@ -2978,28 +2958,23 @@
                         },
                         "maxAttempts": {
                             "type": "integer",
-                            "default": 5,
-                            "minimum": 1,
-                            "description": "Maximum cleanup attempts for retryable cleanup failures before needs-user."
+                            "deprecated": true,
+                            "description": "DEPRECATED (HOK-3680): the private cleanup retry budget is removed. This field is accepted for backwards compatibility but ignored; the shared bounded-retry bucket governs all cleanup retries."
                         },
                         "backoffBaseSeconds": {
-                            "type": "integer",
-                            "default": 30,
-                            "minimum": 0,
-                            "description": "Initial cleanup retry backoff in seconds."
+                            "type": "number",
+                            "deprecated": true,
+                            "description": "DEPRECATED (HOK-3680): the private cleanup backoff is removed. This field is accepted for backwards compatibility but ignored."
                         },
                         "backoffCapSeconds": {
-                            "type": "integer",
-                            "default": 900,
-                            "minimum": 1,
-                            "description": "Maximum cleanup retry backoff in seconds."
+                            "type": "number",
+                            "deprecated": true,
+                            "description": "DEPRECATED (HOK-3680): the private cleanup backoff cap is removed. This field is accepted for backwards compatibility but ignored."
                         },
                         "jitterRatio": {
                             "type": "number",
-                            "default": 0.2,
-                            "minimum": 0,
-                            "maximum": 1,
-                            "description": "Deterministic jitter ratio applied to cleanup retry backoff."
+                            "deprecated": true,
+                            "description": "DEPRECATED (HOK-3680): the private cleanup jitter is removed. This field is accepted for backwards compatibility but ignored."
                         }
                     },
                     "additionalProperties": false
@@ -3053,6 +3028,11 @@
                     "type": "boolean",
                     "default": false,
                     "description": "Enable creative design review (opt-in, uses frontend-design skill to evaluate aesthetic quality and uniqueness)."
+                },
+                "compact": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Show the compact dashboard inbox first."
                 }
             },
             "additionalProperties": false

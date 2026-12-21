@@ -26,6 +26,7 @@ pr_url="$(gh pr create --base "$BASE_BRANCH" --head "$branch" --label wavemill \
   --title "$WAVEMILL_ISSUE: journey change" \
   --body "$(printf '## Summary\n- journey\n\n## Self-review\nready\n\n<!-- wavemill-meta\ntask: %s\n-->\n' "$WAVEMILL_ISSUE")")"
 pr_number="${pr_url##*/}"
+fake_append_tool_review_iteration ready '[]'
 artifacts="$(jq -cn --argjson pr "$pr_number" --arg head "$(git rev-parse HEAD)" \
   '{type:"review",prNumber:$pr,exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:0,reviewHeadSha:$head}')"
-run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed --notes "PR #$pr_number created" --artifacts "$artifacts"
+run_tool stage-result-cli.ts update "$FEATURE_DIR" review --notes "PR #$pr_number created" --artifacts "$artifacts"

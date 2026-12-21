@@ -82,7 +82,7 @@ export interface OwnedSessionEvidence {
   row: SessionOwnershipRow; status: 'archived' | 'missing' | 'pending' | 'foreign-cwd'; files: OwnedSessionFile[];
 }
 
-function listSessionFiles(root: string): string[] {
+export function listSessionFiles(root: string): string[] {
   const files: string[] = [];
   const visit = (dir: string, depth: number) => {
     if (!existsSync(dir)) return;
@@ -94,6 +94,96 @@ function listSessionFiles(root: string): string[] {
   };
   visit(root, 0);
   return files;
+}
+
+/** Uniform user-message evidence decoded from Claude Code and Codex sessions. */
+export interface DecodedSessionMessage {
+  content: string;
+  timestamp: string;
+  sessionId: string;
+  sessionFile: string;
+  cwd?: string;
+  firstInSession?: boolean;
+  provenance?: { isMeta?: boolean; isCompactSummary?: boolean; originKind?: string; promptSource?: string; entrypoint?: string };
+}
+
+export function decodeClaudeSessionEntry(entry: Record<string, unknown>, sessionFile: string): DecodedSessionMessage | undefined {
+  if (entry.type !== 'user') return;
+  const message = entry.message as Record<string, unknown> | undefined;
+  if (typeof message?.content !== 'string') return;
+  const nested = entry.provenance as Record<string, unknown> | undefined;
+  const flag = (key: string) => entry[key] !== undefined ? entry[key] : nested?.[key];
+  return {
+    content: message.content,
+    timestamp: typeof entry.timestamp === 'string' ? entry.timestamp : new Date().toISOString(),
+    sessionId: typeof entry.sessionId === 'string' ? entry.sessionId : sessionFile,
+    sessionFile,
+    provenance: {
+      isMeta: Boolean(flag('isMeta')), isCompactSummary: Boolean(flag('isCompactSummary')),
+      originKind: typeof flag('originKind') === 'string' ? flag('originKind') as string : undefined,
+      promptSource: typeof flag('promptSource') === 'string' ? flag('promptSource') as string : undefined,
+      entrypoint: typeof flag('entrypoint') === 'string' ? flag('entrypoint') as string : undefined,
+    },
+  };
+}
+
+export function decodeCodexSessionEntry(entry: Record<string, unknown>, ctx: { sessionFile: string; sessionId?: string; cwd?: string }): DecodedSessionMessage | undefined {
+  const payload = entry.payload as Record<string, unknown> | undefined;
+  if (entry.type !== 'response_item' || payload?.type !== 'message' || payload.role !== 'user') return;
+  const parts = Array.isArray(payload.content) ? payload.content : [];
+  const content = parts
+    .filter((part): part is { type: string; text: string } => Boolean(part && typeof part === 'object' && (part as any).type === 'input_text' && typeof (part as any).text === 'string'))
+    .map(part => {
+      const text = part.text.trim();
+      if (text.startsWith('# AGENTS.md instructions for ')) return '';
+      for (const tag of ['environment_context', 'user_instructions']) {
+        const opening = `<${tag}>`;
+        const closing = `</${tag}>`;
+        if (text.startsWith(opening)) {
+          const end = text.indexOf(closing, opening.length);
+          return end < 0 ? '' : text.slice(end + closing.length).trim();
+        }
+      }
+      return text;
+    })
+    .filter(text => text.length > 0)
+    .join('\n');
+  if (!content) return;
+  return { content, timestamp: typeof entry.timestamp === 'string' ? entry.timestamp : new Date().toISOString(), sessionId: ctx.sessionId ?? ctx.sessionFile, sessionFile: ctx.sessionFile, cwd: ctx.cwd };
+}
+
+/** Discover user messages through the shared Claude/Codex session roots. */
+export function discoverSessionUserMessages(opts: { worktreePath: string; branchName: string; repoDir?: string; issueId?: string }): { messages: DecodedSessionMessage[]; filesRead: number } {
+  const messages: DecodedSessionMessage[] = [];
+  let filesRead = 0;
+  const seen = new Set<string>();
+  const allowed = (cwd: string) => resolve(cwd) === resolve(opts.worktreePath) || resolve(cwd).startsWith(resolve(opts.worktreePath) + '/');
+  const read = (file: string, harness: 'claude' | 'codex') => {
+    try {
+      const raw = readFileSync(file);
+      const data = file.endsWith('.zst') ? zstdDecompressSync(raw) : raw;
+      let sessionId: string | undefined; let cwd: string | undefined; let first = true;
+      filesRead++;
+      for (const line of data.toString('utf8').split('\n')) {
+        let entry: Record<string, unknown>; try { entry = JSON.parse(line); } catch { continue; }
+        if (harness === 'codex' && entry.type === 'session_meta') {
+          const meta = entry.payload as Record<string, unknown> | undefined;
+          if (typeof meta?.id === 'string') sessionId = meta.id;
+          if (typeof meta?.cwd === 'string') cwd = meta.cwd;
+          continue;
+        }
+        const decoded = harness === 'claude' ? decodeClaudeSessionEntry(entry, file) : decodeCodexSessionEntry(entry, { sessionFile: file, sessionId, cwd });
+        if (!decoded || (harness === 'claude' ? entry.gitBranch !== opts.branchName : !cwd || !allowed(cwd))) continue;
+        const key = JSON.stringify([decoded.sessionId, decoded.timestamp, decoded.content]); if (seen.has(key)) continue; seen.add(key);
+        decoded.firstInSession = first; first = false; messages.push(decoded);
+      }
+    } catch { /* unreadable session files are skipped */ }
+  };
+  for (const root of resolveClaudeProjectsDirsFor([opts.worktreePath], opts.repoDir, opts.issueId)) if (existsSync(root)) {
+    try { for (const name of readdirSync(root)) if (name.endsWith('.jsonl')) read(join(root, name), 'claude'); } catch { /* inaccessible root */ }
+  }
+  for (const root of resolveCodexSessionRoots(opts.repoDir, opts.issueId)) for (const file of listSessionFiles(root)) read(file, 'codex');
+  return { messages, filesRead };
 }
 
 /** Roots and listings memoized across the rows of one discovery pass. */

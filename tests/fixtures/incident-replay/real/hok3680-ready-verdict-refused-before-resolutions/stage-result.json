@@ -1,0 +1,96 @@
+{
+  "attemptRef": {
+    "task_id": "HOK-FIXTURE-2",
+    "run_id": "01a28ad3-b908-7187-8e61-1d355f473f32",
+    "stage_attempt_id": "01a28fca-8d10-7e53-95cd-ef5cd82e7f56"
+  },
+  "stage": "review",
+  "status": "running",
+  "startedAt": "2026-12-19T19:32:27.223Z",
+  "finishedAt": null,
+  "agent": "claude",
+  "model": "claude-sonnet-4-6",
+  "intendedModel": "claude-sonnet-4-6",
+  "executedModel": null,
+  "notes": null,
+  "artifacts": {
+    "type": "review",
+    "reviewHeadSha": "d8c234c60284f0a5440a1be47558047dcdd75084",
+    "priorBlockers": [
+      {
+        "id": "rb-72683108d60d",
+        "location": "tests/fixtures/incident-replay/real/hok3680-cleanup-private-budget/incident.json",
+        "category": "requirements",
+        "description": "The HOK-3231 invariant requires that a PR fixing a recorded incident include the incident's evidence as a replay fixture under tests/fixtures/incident-replay/real/.",
+        "reviewedHeadSha": "3bfc50b3cfbb0beddabda504dce3c5b66dfb0a76"
+      },
+      {
+        "id": "rb-f40ae59507c9",
+        "location": "tests/journeys/terminal-cleanup-physical-failure-escalates.journey.sh",
+        "category": "requirements",
+        "description": "The required golden journey 'terminal-cleanup-physical-failure-escalates.journey.sh' is absent from the diff.",
+        "reviewedHeadSha": "3bfc50b3cfbb0beddabda504dce3c5b66dfb0a76"
+      }
+    ],
+    "reviewIterations": [
+      {
+        "iteration": 1,
+        "recordedAt": "2026-12-19T16:58:59.978Z",
+        "headSha": "3bfc50b3cfbb0beddabda504dce3c5b66dfb0a76",
+        "verdict": "not_ready",
+        "findings": [
+          {
+            "location": "tests/fixtures/incident-replay/real/hok3680-cleanup-private-budget/incident.json",
+            "category": "requirements",
+            "severity": "blocker",
+            "description": "The HOK-3231 invariant requires that a PR fixing a recorded incident include the incident's evidence as a replay fixture under tests/fixtures/incident-replay/real/.",
+            "disposition": "open"
+          },
+          {
+            "location": "tests/journeys/terminal-cleanup-physical-failure-escalates.journey.sh",
+            "category": "requirements",
+            "severity": "blocker",
+            "description": "The required golden journey 'terminal-cleanup-physical-failure-escalates.journey.sh' is absent from the diff.",
+            "disposition": "open"
+          }
+        ],
+        "iterationId": "ccfaf311-98b7-4486-a5cb-6ef26967582f",
+        "attemptRef": {
+          "task_id": "HOK-FIXTURE-2",
+          "run_id": "01a28ad3-b908-7187-8e61-1d355f473f32",
+          "stage_attempt_id": "01a28f39-3220-7d12-9a49-e5e2ae377c1d"
+        },
+        "source": "tool"
+      },
+      {
+        "iteration": 5,
+        "recordedAt": "2026-12-19T19:42:23.663Z",
+        "headSha": "d8c234c60284f0a5440a1be47558047dcdd75084",
+        "verdict": "ready",
+        "findings": [
+          {
+            "location": "shared/lib/retry-sentinel-guard.ts:62",
+            "category": "architecture",
+            "severity": "warning",
+            "description": "The new `no-cleanup-private-counter` structural check lacks a `paths` field.",
+            "disposition": "open"
+          },
+          {
+            "location": "tools/retry-sentinel-allowlist.txt",
+            "category": "plan_compliance",
+            "severity": "warning",
+            "description": "Plan Step 5 explicitly states: 'Remove the allowlist entries that covered the now-deleted `cleanup_episode_max_attempts` and `cleanupEpisode.attemptCount` sites in `wavemill-common.sh` (currently 4 entries).' This file does not appear in the diff.",
+            "disposition": "open"
+          }
+        ],
+        "iterationId": "1a356dc8-6a28-4072-94a3-79d949b72eec",
+        "attemptRef": {
+          "task_id": "HOK-FIXTURE-2",
+          "run_id": "01a28ad3-b908-7187-8e61-1d355f473f32",
+          "stage_attempt_id": "01a28fca-8d10-7e53-95cd-ef5cd82e7f56"
+        },
+        "source": "tool"
+      }
+    ]
+  }
+}

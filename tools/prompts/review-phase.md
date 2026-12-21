@@ -20,7 +20,7 @@ The implementation is complete. Your job is to review it and write the PR descri
    Run this command exactly as written, including any `--model` flag: it selects the model that performs the review analysis.
    - Exit code 0 = review passed → proceed to step 3
    - Exit code 1 = issues found → fix blockers and re-run (step 2)
-   - Exit code 2 = error → log comprehensive diagnostics; the review tool records the failure in the stage result. Proceed to step 3 without readiness certification
+   - Exit code 2 = error → log comprehensive diagnostics; the mill records the failure. Proceed to step 3 without readiness certification
    The output is structured JSON with verdict, codeReviewFindings, and optional uiFindings.
 
    When exit code 2 occurs, you MUST log the following diagnostics to help debug the failure:

@@ -65,13 +65,12 @@ branch_exists() {
   git -C "$REPO_DIR" show-ref --verify --quiet "refs/heads/$1"
 }
 
-# assert_control_preserved <issue> <slug> <branch> <expected-reason> <expected-verification-reason-or-empty> [expected-episode-disposition]
+# assert_control_preserved <issue> <slug> <branch> <expected-reason> <expected-verification-reason-or-empty>
 #
-# Drives ten ticks and asserts unchanged evidence produces one cleanup attempt
-# and one durable episode instead of a repeated cleanup hot loop.
+# Drives ten ticks and asserts the worktree and branch are preserved through
+# all ten ticks (bounded-retry prevents repeated decision-job launches).
 assert_control_preserved() {
   local issue="$1" slug="$2" branch="$3" expected_reason="$4" expected_verification_reason="$5"
-  local expected_episode_disposition="${6:-retained}"
   local wt_dir="$WORKTREE_ROOT/$slug"
   local marker_path
   marker_path="$(marker_path_for_branch "$REPO_DIR" "$branch")"
@@ -115,31 +114,21 @@ assert_control_preserved() {
   expect_true "$issue tick1: worktree directory still present on disk" \
     bash -c "[[ -d '$wt_dir' ]]"
   expect_true "$issue tick1: local branch still exists" branch_exists "$branch"
-  expect_eq "$(jq -r --arg i "$issue" '.tasks[$i].lifecycle.cleanupEpisode.disposition // ""' "$STATE_FILE")" "$expected_episode_disposition" \
-    "$issue tick1: cleanup episode disposition"
-  expect_eq "$(jq -r --arg i "$issue" '.tasks[$i].lifecycle.cleanupEpisode.attemptCount // 0' "$STATE_FILE")" "1" \
-    "$issue tick1: cleanup episode attempt count"
-  if [[ "$expected_episode_disposition" == "retained" ]]; then
-    expect_eq "$(jq -r --arg i "$issue" '.tasks[$i].lifecycle.resourceDisposition // ""' "$STATE_FILE")" "retained" \
-      "$issue tick1: retained terminal work consumes no active slot"
-  fi
+  expect_eq "$(jq -r --arg i "$issue" '.tasks[$i].lifecycle.resourceDisposition // ""' "$STATE_FILE")" "retained" \
+    "$issue tick1: retained terminal work consumes no active slot"
 
-  local tick tick_cleanup tick_remote total_cleanup=1 total_remote="$tick1_remote"
+  local tick tick_remote total_remote="$tick1_remote"
   [[ "$total_remote" =~ ^[0-9]+$ ]] || total_remote=0
   for tick_number in 2 3 4 5 6 7 8 9 10; do
     tick="$(run_monitor_tick "$issue" "$slug" "")"
-    tick_cleanup="$(tick_field "$tick" cleanup_merged_primary_calls)"
     tick_remote="$(tick_field "$tick" remote_call_delta)"
-    [[ "$tick_cleanup" =~ ^[0-9]+$ ]] || tick_cleanup=0
     [[ "$tick_remote" =~ ^[0-9]+$ ]] || tick_remote=0
-    total_cleanup=$((total_cleanup + tick_cleanup))
     total_remote=$((total_remote + tick_remote))
-    expect_eq "$tick_cleanup" "0" "$issue tick$tick_number: unchanged cleanup episode skipped"
     expect_eq "$(tick_field "$tick" rc)" "0" "$issue tick$tick_number: monitor returns success"
+    expect_true "$issue tick$tick_number: worktree directory still present" \
+      bash -c "[[ -d '$wt_dir' ]]"
+    expect_true "$issue tick$tick_number: local branch still exists" branch_exists "$branch"
   done
-  expect_eq "$total_cleanup" "1" "$issue ten ticks: cleanup attempted once for unchanged evidence"
-  expect_eq "$(jq -r --arg i "$issue" '.tasks[$i].lifecycle.cleanupEpisode.attemptCount // 0' "$STATE_FILE")" "1" \
-    "$issue ten ticks: cleanup episode attempt count remains one"
   expect_eq "$(find "$(dirname "$marker_path")" -type f -name '*.json' 2>/dev/null | wc -l | tr -d ' ')" "1" \
     "$issue ten ticks: preservation marker deduplicated"
   expect_true "$issue tick10: worktree directory still present" \

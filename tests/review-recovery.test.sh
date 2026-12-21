@@ -57,6 +57,7 @@ for fn in \
   review_recovery_write_timeout_state \
   review_recovery_native_timeout_repeat \
   review_recovery_clear_ready_handoff_state \
+  publish_review_running_bound \
   review_recovery_publish_running \
   native_terminal_failure_kind \
   native_stage_failure_envelope_json \
