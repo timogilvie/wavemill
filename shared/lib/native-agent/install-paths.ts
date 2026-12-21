@@ -24,6 +24,26 @@
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/**
+ * The wavemill-owned roots named above, as repo-relative path prefixes. The
+ * one classifier for "is this path wavemill's own code?" — HOK-3749's
+ * I11-mill-code-behind-base reads it to decide whether a base-branch commit
+ * changed code the running mill executes. `tools/prompts/` is under `tools/`.
+ */
+export const WAVEMILL_OWNED_INSTALL_ROOTS = [
+  'tools/',
+  'shared/',
+  'dspy/artifacts/',
+  'claude/',
+  'codex/',
+] as const;
+
+/** True iff the repo-relative `path` sits under a wavemill-owned install root. */
+export function isWavemillOwnedInstallPath(path: string): boolean {
+  const normalized = path.replace(/^\.\//, '');
+  return WAVEMILL_OWNED_INSTALL_ROOTS.some((root) => normalized.startsWith(root));
+}
+
 export type NativeLauncherPhase = 'planning' | 'coding' | 'review';
 
 const LAUNCHER_FILENAMES: Record<NativeLauncherPhase, string> = {

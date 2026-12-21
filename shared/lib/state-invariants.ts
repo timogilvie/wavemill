@@ -24,6 +24,8 @@
  *  - I10 A settled run has not converged: it still occupies a slot, is
  *        reappearing as active work after delivery, or owes Linear its
  *        rendered state, for ≥ N ticks (HOK-3373)
+ *  - I11 The running mill's code (`millCodeSha`) is behind its base on a
+ *        wavemill-owned path, or the install HEAD moved under it (HOK-3749)
  *
  * The library is pure. All IO (progress CLI, filesystem reads, PR cache)
  * happens in the CLI wrapper (`tools/state-invariants.ts`); callers pass
@@ -50,6 +52,7 @@ import { linearSyncPending } from './linear-state-renderer.ts';
 import { isSettled, type MutatorRejectionRecord } from './task-settlement.ts';
 import { slotConsumesResource, isResourceDisposition } from './task-lifecycle.ts';
 import { TEND_BLOCKED_LANE_FRESH_MS } from './wavemill-incident-tend-candidates.ts';
+import { isWavemillOwnedInstallPath } from './native-agent/install-paths.ts';
 
 // ── Public types ─────────────────────────────────────────────────────────────
 
@@ -63,7 +66,8 @@ export type InvariantId =
   | 'I7-missing-condition-companion'
   | 'I8-bake-gate-stall'
   | 'I9-rejected-control-write'
-  | 'I10-settled-non-convergence';
+  | 'I10-settled-non-convergence'
+  | 'I11-mill-code-behind-base';
 
 export interface InvariantViolation {
   invariantId: InvariantId;
@@ -223,6 +227,25 @@ export interface EvaluateInvariantsInputs {
    * rejection window (the CLI reads them; the evaluator stays pure).
    */
   mutatorRejections?: ReadonlyArray<MutatorRejectionRecord>;
+  /**
+   * HOK-3749 I11 input: the install's git facts, read by the CLI. Absent
+   * (or null) means the CLI could not read them, and I11 cannot fire.
+   */
+  millCode?: MillCodeInputs | null;
+}
+
+/** Git facts about the running mill's own install (HOK-3749). */
+export interface MillCodeInputs {
+  /** Base branch the mill merges into (e.g. `auto/integration`). */
+  baseBranch: string;
+  /** `refs/remotes/origin/<baseBranch>` tip the commits were listed against. */
+  originBaseSha?: string;
+  /** Current install HEAD. */
+  installHeadSha?: string;
+  /** True iff the install's git common dir is the milled repo's. */
+  installIsMilledRepo: boolean;
+  /** `millCodeSha..origin/<baseBranch>` with changed files (bounded read). */
+  commitsSinceMillCode: ReadonlyArray<{ sha: string; files: string[] }>;
 }
 
 /** Current tend heartbeat read for the bake gate (HOK-3238). */
@@ -302,6 +325,7 @@ export function evaluateInvariants(inputs: EvaluateInvariantsInputs): EvaluateIn
   checkInvariant8BakeGate(inputs, violations, config);
   checkInvariant9RejectedControlWrites(inputs, violations);
   checkInvariant10SettledNonConvergence(inputs, violations, nextCache, config);
+  checkInvariant11MillCodeBehindBase(inputs, violations);
 
   // Update signatures journal: first-seen (new) and last-seen (repeat).
   const nowIso = new Date(inputs.stateInspection.nowMs).toISOString();
@@ -854,6 +878,55 @@ export function checkInvariant9RejectedControlWrites(
       signature: `I9:${key}`,
     });
   }
+}
+
+// ── I11: mill code behind its base (HOK-3749) ──────────────────────────────
+
+/**
+ * The one evaluator of mill-code currency. The run record carries
+ * `millCodeSha` (install HEAD at startup); this fires when the mill merges
+ * into a base whose wavemill-owned code has moved past it, or when the install
+ * HEAD moved mid-run (the frozen monitor copy now sits on live libraries).
+ * Applies only when the install is the milled repo. Signature is keyed on
+ * `(runEpoch, origin base SHA)`: stable across ticks, and it clears once a new
+ * run's `millCodeSha` catches up.
+ */
+export function checkInvariant11MillCodeBehindBase(
+  inputs: EvaluateInvariantsInputs,
+  out: InvariantViolation[],
+): void {
+  const mill = inputs.millCode;
+  if (!mill || !mill.installIsMilledRepo) return;
+  const millCodeSha = typeof inputs.state.millCodeSha === 'string' ? inputs.state.millCodeSha : '';
+  if (!millCodeSha) return;
+  const runEpoch = typeof inputs.state.runEpoch === 'string' ? inputs.state.runEpoch : 'unknown-run';
+
+  const millCommits = mill.commitsSinceMillCode.filter((c) => c.files.some(isWavemillOwnedInstallPath));
+  const installMoved = Boolean(mill.installHeadSha) && mill.installHeadSha !== millCodeSha;
+  if (millCommits.length === 0 && !installMoved) return;
+
+  const millFiles = [...new Set(millCommits.flatMap((c) => c.files.filter(isWavemillOwnedInstallPath)))];
+  const reason = millCommits.length > 0 ? 'base-ahead-on-mill-code' : 'install-head-moved';
+  const tip = mill.originBaseSha || mill.installHeadSha || 'unknown';
+  out.push({
+    invariantId: 'I11-mill-code-behind-base',
+    severity: 'urgent',
+    detectedAt: new Date(inputs.stateInspection.nowMs).toISOString(),
+    evidence: {
+      action: millCommits.length > 0
+        ? `restart the mill: ${millCommits.length} commits touching mill code since start`
+        : 'restart the mill: install HEAD moved since start (mixed-version run)',
+      reason,
+      runEpoch,
+      millCodeSha,
+      ...(mill.installHeadSha ? { installHeadSha: mill.installHeadSha } : {}),
+      ...(mill.originBaseSha ? { originBaseSha: mill.originBaseSha } : {}),
+      baseBranch: mill.baseBranch,
+      commitsSinceMillCount: millCommits.length,
+      filesChanged: millFiles.slice(0, 10),
+    },
+    signature: `I11:${runEpoch}:${tip}`,
+  });
 }
 
 // ── I10: settled non-convergence (HOK-3373) ──────────────────────────────────
