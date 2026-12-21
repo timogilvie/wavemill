@@ -28,6 +28,7 @@ import { buildBudgetExhaustions } from './stage-eval-evidence.ts';
 import { isLaunchableIssue, type LaunchableIssueCandidate } from './workflow-classifier.ts';
 import { emitBacklogRecord } from './plan-queue-utils.ts';
 import type { LinearIssue } from './linear.ts';
+import { millCodeReplayFailure, replayMillCodeIncident } from '../../tests/lib/mill-code-replay.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -517,6 +518,24 @@ async function main(): Promise<void> {
       failures.push({ fixture: 'hok3717-epics-in-picker', reason: err instanceof Error ? err.message : String(err) });
       console.error(`  FAIL  hok3717-epics-in-picker — ${err instanceof Error ? err.message : String(err)}`);
     }
+  }
+
+  // HOK-3749: the mill-behind-base incident replays through the real I11.
+  const hok3749FixturePath = join(REAL_FIXTURES_DIR, 'hok3749-mill-behind-base', 'incident.json');
+  if (!existsSync(hok3749FixturePath)) throw new Error(`required HOK-3749 replay fixture missing: ${hok3749FixturePath}`);
+  runs += 1;
+  try {
+    const reason = millCodeReplayFailure(replayMillCodeIncident(hok3749FixturePath));
+    if (reason) {
+      failures.push({ fixture: 'hok3749-mill-behind-base', reason });
+      console.error(`  FAIL  hok3749-mill-behind-base — ${reason}`);
+    } else {
+      passed += 1;
+      console.log('  PASS  hok3749-mill-behind-base — one I11 finding, cleared after restart');
+    }
+  } catch (err: unknown) {
+    failures.push({ fixture: 'hok3749-mill-behind-base', reason: err instanceof Error ? err.message : String(err) });
+    console.error(`  FAIL  hok3749-mill-behind-base — ${err instanceof Error ? err.message : String(err)}`);
   }
 
   console.log('');

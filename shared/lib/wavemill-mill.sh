@@ -891,21 +891,6 @@ init_state_ledger() {
   cleanup_background_jobs_startup
 }
 
-# HOK-3749: the one mill-code fact. Records the install HEAD this run started
-# on, beside runEpoch on the run record; tasks join it via
-# launchContract.runEpoch. I11-mill-code-behind-base (state-invariants.ts) is
-# its only evaluator. Called once, after the base preflight and before the
-# monitor copy.
-record_mill_code_sha() {
-  local mill_code_sha
-  # allow-mill-code-currency: the one millCodeSha writer
-  mill_code_sha="$(git -C "$WAVEMILL_INSTALL_DIR" rev-parse --verify -q HEAD 2>/dev/null || true)"
-  [[ -n "$mill_code_sha" ]] || return 0
-  state_mutate "$STATE_FILE" \
-    '.millCodeSha = $millCodeSha | .updated = (now | todateiso8601)' \
-    --arg millCodeSha "$mill_code_sha" >/dev/null 2>&1 || true
-}
-
 
 # challenge_eval_hard_failure_max_retries() is provided by wavemill-common.sh
 # (HOK-2924); the retired challenge-eval-soft ceiling is gone (HOK-3255).
@@ -2619,7 +2604,7 @@ fi
 log "info" "$(wavemill_base_ref_report "$WAVEMILL_BASE_REF_PREFLIGHT_JSON")"
 # HOK-3749: the preflight above fast-forwards a clean, checked-out install, so
 # the mill's code SHA is read after it and the monitor is copied after it.
-record_mill_code_sha
+wavemill_record_mill_code_sha
 
 if [[ ! -f "$SCRIPT_DIR/wavemill-monitor.sh" ]]; then
   echo "Error: shared/lib/wavemill-monitor.sh not found beside wavemill-mill.sh" >&2

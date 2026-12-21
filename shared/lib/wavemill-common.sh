@@ -3954,6 +3954,22 @@ wavemill_base_ref_local_staleness_json() {
     + {localFastForwarded: ($fastForwarded == "true")}'
 }
 
+# HOK-3749: the one mill-code fact. Records the install HEAD this run started
+# on as .millCodeSha on the run record, beside .runEpoch; tasks join it via
+# lifecycle.launchContract.runEpoch. I11-mill-code-behind-base
+# (state-invariants.ts) is its only evaluator. wavemill-mill.sh calls it once,
+# after the base preflight (which may fast-forward the install) and before the
+# monitor copy.
+wavemill_record_mill_code_sha() {
+  local state_file="${1:-${STATE_FILE:-}}" mill_code_sha
+  [[ -n "$state_file" && -f "$state_file" ]] || return 0
+  mill_code_sha="$(git -C "$WAVEMILL_INSTALL_DIR" rev-parse --verify -q HEAD 2>/dev/null || true)"
+  [[ -n "$mill_code_sha" ]] || return 0
+  state_mutate "$state_file" \
+    '.millCodeSha = $millCodeSha | .updated = (now | todateiso8601)' \
+    --arg millCodeSha "$mill_code_sha" >/dev/null 2>&1 || true
+}
+
 # The one startup report of the base-ref preflight (HOK-3749): a single
 # provenance line, e.g. `Base auto/integration → refs/remotes/origin/... @ abc1234
 # (local auto/integration: 3 behind, fast-forwarded)`. It reports and decides

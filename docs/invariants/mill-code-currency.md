@@ -6,8 +6,8 @@
 `I11-mill-code-behind-base` in `shared/lib/state-invariants.ts`.**
 
 - **One fact.** At startup, after the base preflight and before the monitor is
-  copied to `/tmp/<session>-monitor.sh`, `record_mill_code_sha`
-  (`shared/lib/wavemill-mill.sh`) writes the install `HEAD` once to the run
+  copied to `/tmp/<session>-monitor.sh`, `wavemill_record_mill_code_sha`
+  (`shared/lib/wavemill-common.sh`, called by `wavemill-mill.sh`) writes the install `HEAD` once to the run
   record as `millCodeSha`, beside `runEpoch`. It is run-level; tasks join it
   through `lifecycle.launchContract.runEpoch`.
 - **One evaluator.** I11 runs every invariant tick. It applies only when the
@@ -36,7 +36,7 @@
   `.localFastForwarded` fields to warn or decide (the deleted startup warn
   twins in `wavemill-mill.sh` and `wavemill-startup-runner.sh`).
 - Asking the install's git for its `HEAD`, or a `rev-list` against it,
-  outside `record_mill_code_sha` and `tools/state-invariants.ts`.
+  outside `wavemill-common.sh` and `tools/state-invariants.ts`.
 - Treating "base-relative comparisons use origin" as proof that a stale
   install is harmless, or the supervisor's exit code as the only restart
   signal.
@@ -46,7 +46,7 @@
 `tools/check-mill-code-currency.ts` (spec `shared/lib/mill-code-currency-guard.ts`,
 registered in `tools/preflight-guards.txt`). Invariant paths:
 `shared/lib/wavemill-common.sh`, `shared/lib/state-invariants.ts`,
-`tools/state-invariants.ts`. Suppress one line with
+`tools/state-invariants.ts` and the guard spec. Suppress one line with
 `# allow-mill-code-currency: <reason>`.
 
 ## Not here

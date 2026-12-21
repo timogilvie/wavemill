@@ -544,6 +544,7 @@ async function runCheck(args: ToolArgs): Promise<void> {
         subsystem: 'state-invariants',
         title: `invariant ${v.invariantId} violated`,
         body: formatFindingBody(v),
+        ...(typeof v.evidence.action === 'string' ? { recommendation: v.evidence.action } : {}),
         severity: 'urgent',
         at: v.detectedAt,
         context: {

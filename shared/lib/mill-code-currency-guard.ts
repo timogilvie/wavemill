@@ -2,7 +2,7 @@
  * Preflight guard for the one-mill-code-currency invariant (HOK-3749):
  * "is the running mill on the code it merges into?" is answered once, by
  * I11-mill-code-behind-base in shared/lib/state-invariants.ts, over the
- * `millCodeSha` that `record_mill_code_sha` (wavemill-mill.sh) writes and the
+ * `millCodeSha` that `wavemill_record_mill_code_sha` (wavemill-common.sh) writes and the
  * staleness facts that `wavemill_base_ref_local_staleness_json`
  * (wavemill-common.sh) computes.
  *
@@ -46,7 +46,7 @@ export const MILL_CODE_CURRENCY_GUARD: GuardSpec = {
     },
   ],
   remediation: [
-    'The mill records its code SHA once (record_mill_code_sha → workflow-state .millCodeSha) and',
+    'The mill records its code SHA once (wavemill_record_mill_code_sha → workflow-state .millCodeSha) and',
     'I11-mill-code-behind-base (shared/lib/state-invariants.ts) is its only evaluator; it reaches the',
     'operator through the urgent-finding → incident → attention path. Log the base preflight with',
     'wavemill_base_ref_report; never compare the install against origin privately.',
