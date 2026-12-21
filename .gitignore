@@ -95,3 +95,16 @@ __pycache__/
 .wavemill/workflow-state.json.bak-*
 .wavemill/ledger.sqlite*
 # END GENERATED MILL-OWNED PATHS
+
+# Local mill environment file (holds API keys); never commit
+mill-env.json
+
+# Mill runtime scratch: per-pass stamps, retry counters, spawn tallies, temp writes
+.wavemill/.spawn-tally.*
+.wavemill/.retry-*
+.wavemill/.*-last-at
+.wavemill/.*-next-at
+.wavemill/.*-last-refresh.json
+.wavemill/.queue-warn-episode
+.wavemill/workflow-state.json.tmp.*
+.wavemill/*.lock.tmp-*

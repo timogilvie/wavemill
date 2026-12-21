@@ -37,7 +37,7 @@ Expect the clock to jump. Sessions get suspended for hours or days. After any ga
 
 - **Plan approval.** Never `touch .plan-approved`. Read the plan, summarise it in a few lines (decision, scope, anything the operator should weigh), and give the exact `! touch …/.plan-approved` command. With `mill.planningMode: auto` the mill approves plans unless they select `Risk: High` or are oversized (`Plan approved automatically` in the log, `approver: automatic` in `.plan-packet-hash`); a plan that still waits logs why (`automatic approval declined (reason=…)`).
 - **Merging PRs** (task, hotfix and promotion) and **promotions to main**. Open them; the operator merges.
-- **Answering prompts inside agent panes** (model-retirement notices, "continue"). Auto mode blocks this. Tell the operator which window, and what to choose.
+- **Answering decision prompts inside agent panes** (model-retirement choosers, anything that picks a model or approves scope). Tell the operator which window, and what to choose. Routine "continue" nudges are yours: see the stall playbook.
 - **Spending, scope and config:** budgets, local config, `~/.codex/config.toml` and other user settings. Propose a change; make it only after an explicit yes, and keep a backup.
 - **Model choice belongs to Hokusai.** Never reroute, pin or accept a model migration to work around a failure. Make the failure visible with attribution instead.
 
@@ -56,6 +56,7 @@ Use `AskUserQuestion` for real decisions, with a recommended option first. Don't
 | Retire an arm or record a termination | `source .env`, then `npx tsx tools/record-arm-termination.ts --issue … --kind cancelled\|policy-denied … --feature-dir <the arm's own feature dir>` | Editing abort records |
 | Re-run review or Ready | type `re-review <ID>` into the mill pane (review/ready phase only) | Clearing markers by hand |
 | Move finished coding to review | `advance <ID>` (needs a blocked-completion note whose `commit` is the current head) | Writing `.coding-complete` |
+| Kill (abort) a task | First publish any work worth keeping to its task branch through `publish-stage-head`. Then `npx tsx tools/abort-task.ts <ID> --reason "<why>"` (default kind `cancelled`, a harness fault; a model-fault kind needs `--evidence`). The mill cleans up on its next poll; a task with a PR keeps its worktree and branch. Then move the Linear issue back to Backlog. Operator's call. | `stage_agent_teardown` alone (the mill relaunches the stage within minutes), `remove_task_state` while the mill runs, or stopping the whole mill |
 
 Before any write: back up what you'll change to the scratchpad, and say what you changed and where the backup is. **Check your target path.** A glob can pick a stray directory (`features/*` once matched an unrelated tracked folder), so use exact paths.
 
@@ -66,7 +67,7 @@ Match the symptom, check it, then fix it.
 **Mill frozen; every write logs "Timed out acquiring state lock".** Cause: an ownerless lock dir (`.wavemill/<state>.lock` with no `owner.json`). Runtime reclaim needs an owner, so it never clears on its own. Check: same inode/mtime across 15 s, and `lsof +D <lock>` is empty. Then move it to the scratchpad. Check every `*.lock` (for example `quota-state.lock` too). A restart also clears it.
 
 **A stage is "running" but the agent is idle.** For example: an idle Codex prompt, "Ask Codex to do anything", a coder that ended its turn without `.coding-complete`, or "command execution host is missing". The mill counts a live pane as progress. Read the agent's last message from its pane, or its session file (`~/.codex/sessions/…/rollout-*.jsonl`, `~/.claude/projects/…`). Then:
-- If it stopped half-done, have the operator type a nudge in its window.
+- If it stopped half-done, nudge it yourself: `tmux send-keys -t "=wavemill:<win>.0" -l "<specific nudge>"`, then `Enter`, and confirm the pane shows it working. Name what failed and what to do next, and tell it to write its completion marker only when verification passes. Don't wait for the operator.
 - If the reviewer is dead, run `stage_agent_teardown`. Then write the review result as `failed` with `--model-attribution-eligible false` and a reason like "Interrupted: … (agent-stalled)", and send `re-review`.
 
 **Review "settled without a result (agent-idle-after-launch)", repeatedly.** Read the reviewer's session. It usually stopped at the **review-scope guard**. Run `npx tsx tools/check-review-scope.ts --repo-dir <wt> --feature-dir <fd>` yourself:
@@ -90,6 +91,13 @@ Verify the tree is unchanged, then publish through the seam.
 
 **Retry counters "attempt 1/3" every time.** Each remediation commit resets the budget. Check whether each round fixes a *different* failure (it's converging, so let it run) or the same one (it's spinning, so step in).
 
+**Review refuses round after round and the findings don't shrink.** Count the tool iterations and open obligations in `.review-result.json` and `.review-blocker-obligations.json`. **Two rounds without progress is the limit.** That means the open obligations didn't fall, a finding came back that a committed test or an earlier ruling already settled, or findings contradict each other or the approved plan. Stop nudging the coder through findings one at a time. Instead, escalate with `AskUserQuestion` and a `PushNotification`. Give the round count, the repeated or contradicted findings with the evidence against each one, and the options:
+- the operator overrides the review gate: `open-task-pr` at the reviewed head, and record the override on the Linear issue for attribution;
+- the operator amends `plan.md` with a decision;
+- the operator aborts the task.
+
+On 2026-12-19..21, per-finding nudging ran HOK-3442 to 13 rounds and HOK-3693 to 7 before an override closed both (HOK-3753, HOK-3758). Never add or correct a finding in a nudge without reading the code first: two wrong nudges made those loops longer.
+
 **"Recorded task spend budget exhausted".** The budget lives in the task's route record (`maxCostUsd`), not only in config, and spend counts all of the task's owned sessions. That label can also be misapplied to other terminal causes, so read the actual detail. Raising it is the operator's call.
 
 **Merged issues keep returning to In Progress.** Look at the reopen times. If they're about daily and stop while the mill is down, check `.wavemill/registry/linear-retry-queue.jsonl` for a stale pending write before blaming Linear's settings. After any promotion, list In Progress issues and re-close the ones whose PRs are merged (`gh pr list --state merged`).
@@ -108,11 +116,18 @@ When fixes on the integration branch need to reach the mill, or the process carr
 
 ## Root causes, not just unsticks
 
-Every manual unstick is evidence of a harness defect. Before filing, search Linear for an existing issue. File new ones in Backlog with the symptom, the exact evidence (log lines, file contents, timestamps), hypotheses marked as unverified, and "Done when" criteria. Keep issue IDs out of PR titles, branch names and commit subjects for supporting PRs; put them in the body. Use the `root-cause-issue` skill when the operator wants a full consolidation write-up.
+Every manual unstick is evidence of a harness defect. **File every issue through the `root-cause-issue` skill. No exceptions, and no quick symptom-level issues.** The skill's full backlog review, primitive search and regression history are what keep the fix from becoming one more case-specific check. Each issue must answer:
+- **Which decision is duplicated?** And which existing primitive should own it?
+- **How did we get here?** Find the change that introduced or reopened the gap: `git log -S`/`-G` on the deciding code, plus the PRs and issues that last touched it. Say whether it's a regression and from which change.
+- **What gets deleted?**
+
+If the skill can't run (for example, Linear is down), say so and draft the issue to the same standard. Keep issue IDs out of PR titles, branch names and commit subjects for supporting PRs; put them in the body.
 
 ## Delegation
 
 Hand a fix that needs reproduction and real edits (a failing journey, a test restore, a review blocker) to a subagent. Give it: the exact worktree path, the evidence, the constraints from `CLAUDE.md`, that it commits locally and doesn't push, and what to report. Run tests one file at a time when memory is tight. You publish its commit through the seam afterwards. Don't run a subagent's work in parallel with a live stage agent in the same worktree.
+
+**Verify before you call a head done.** `tests/run-related.sh` runs about 40 tests and leaves the rest (about 440) to CI. Both CI failures on #1985 were outside that selection: a stale `tests/ci-test-weights.json` entry, and a test in another module that pinned the old behaviour. Before you publish a head you or a subagent wrote, or tell the operator it's ready, run the full unit suite (`bash tests/run-unit-tests.sh`, sharded if memory is tight, for example `--shard 1/7` … `7/7`). Also run `npx tsx tools/check-shard-balance.ts` when tests were added, renamed or deleted. A green related-tests run is not verification.
 
 ## Reporting
 
