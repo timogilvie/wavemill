@@ -1,4 +1,4 @@
-#!/opt/homebrew/bin/bash
+#!/usr/bin/env bash
 # Wavemill Status Dashboard - Real-time task status for tmux control panel
 #
 # Usage: wavemill-status.sh [--pane=jobs|--pane=queued-pending] <session> <worktree_root> [state_file]
@@ -1338,7 +1338,7 @@ render_task_row() {
   local task_status="$6" task_phase="$7" state_pr="$8" agent_state="$9"
   local t st_str pr_str pr_info checks phase_str plan_status ready_status ready_queue_state attention_detail planning_detail reported ds pane watchdog_classification watchdog_detail running_detail coding_blocked_detail coding_auto_detail
   local execution_owner pane_state resource_disposition workflow_outcome lifecycle_retention_reason queue_handoff_at queue_wait_age queue_gate queue_head
-  local cleanup_disposition cleanup_attempt_count cleanup_next_retry cleanup_outcome cleanup_fingerprint cleanup_action
+  local cleanup_disposition cleanup_outcome cleanup_fingerprint cleanup_action
   local effective_config_json effective_base_branch effective_base_source repo_base_drift effective_require_confirm effective_confirm_source repo_confirm_drift
 
   t=$(elapsed "$worktree")
@@ -1349,8 +1349,6 @@ render_task_row() {
   workflow_outcome=""
   lifecycle_retention_reason=""
   cleanup_disposition=""
-  cleanup_attempt_count=""
-  cleanup_next_retry=""
   cleanup_outcome=""
   cleanup_fingerprint=""
   cleanup_action=""
@@ -1367,8 +1365,6 @@ render_task_row() {
     workflow_outcome="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.workflowOutcome // empty' "$STATE_FILE" 2>/dev/null || true)"
     lifecycle_retention_reason="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.retention.reason // empty' "$STATE_FILE" 2>/dev/null || true)"
     cleanup_disposition="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.cleanupEpisode.disposition // empty' "$STATE_FILE" 2>/dev/null || true)"
-    cleanup_attempt_count="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.cleanupEpisode.attemptCount // empty' "$STATE_FILE" 2>/dev/null || true)"
-    cleanup_next_retry="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.cleanupEpisode.nextRetryAt // empty' "$STATE_FILE" 2>/dev/null || true)"
     cleanup_outcome="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.cleanupEpisode.lastOutcome // empty' "$STATE_FILE" 2>/dev/null || true)"
     cleanup_fingerprint="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.cleanupEpisode.fingerprint // empty' "$STATE_FILE" 2>/dev/null || true)"
     cleanup_action="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.cleanupEpisode.requiredOperatorAction // empty' "$STATE_FILE" 2>/dev/null || true)"
@@ -1606,8 +1602,6 @@ render_task_row() {
   if [[ -n "$cleanup_disposition" && "$cleanup_disposition" != "reaped" ]]; then
     local cleanup_detail
     cleanup_detail="cleanup: ${cleanup_disposition}"
-    [[ -n "$cleanup_next_retry" ]] && cleanup_detail+=" retry_at=${cleanup_next_retry}"
-    [[ -n "$cleanup_attempt_count" ]] && cleanup_detail+=" attempts=${cleanup_attempt_count}"
     [[ -n "$cleanup_outcome" ]] && cleanup_detail+=" outcome=${cleanup_outcome}"
     [[ -n "$cleanup_fingerprint" ]] && cleanup_detail+=" fp=${cleanup_fingerprint:0:12}"
     [[ -n "$cleanup_action" ]] && cleanup_detail+=" action=${cleanup_action}"

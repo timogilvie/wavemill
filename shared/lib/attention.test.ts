@@ -336,7 +336,7 @@ describe('deriveAttentionItems — conditions expire items without a clear call'
     const packet = '# Task packet\nDo the thing.\n';
     const automatic = {
       packetHash: sha256(packet), packetKind: 'single', source: 'preparation',
-      approvedAt: '2026-11-05T11:00:00Z', approver: 'automatic', packetDigest: sha256(packet), rule: { id: 'low-risk-v1' },
+      approvedAt: '2026-11-05T11:00:00Z', approver: 'automatic', packetDigest: sha256(packet), rule: { id: 'oversight-v1' },
     };
     write(fd, '.plan-packet-hash', automatic);
     assert.deepEqual(byTask((await project()).items, 'HOK-1'), []);

@@ -65,6 +65,7 @@ that date to be retired.
 | `cleanup.branchDeletion.enabled` | true | Disable branch deletion while preserving branches. | Operator off switch. |
 | `WAVEMILL_NO_CAFFEINATE` | 0 | Opt out of macOS `caffeinate` wrapping of the mill. | Operator preference; not expected to be removed. |
 | `WAVEMILL_NO_PROGRESS` | 0 | Suppress interactive progress bars in long-running commands. | UI opt-out for CI / non-tty environments; not expected to be removed. |
+| `WAVEMILL_MILL_DETACH` | 0 | `1` (set by `wavemill mill --detach`) starts the mill session and returns instead of attaching to it, for a host with no terminal such as a server started by systemd (HOK-3744, [cloud host](cloud-host.md)). | Operator setting for headless hosts; not expected to be removed. |
 | `DEPS_DRIFT_INTERVAL_SECONDS` | 600 | How often the monitor runs the deps-drift tick, in seconds. | Tuning knob; retained alongside `WAVEMILL_DEPS_DRIFT_*`. |
 | `WAVEMILL_DEPS_DRIFT_DISABLED` | 0 | Operator kill-switch for the HOK-3254 stale-node_modules detector. `1` disables both the monitor tick and the startup preflight. | Safety switch over a path that schedules `npm ci`. |
 | `WAVEMILL_DEPS_DRIFT_AUTOFIX` | 1 | `0` makes the deps-drift tick detect + log + degrade backstage health but not run `npm ci`. | Break-glass over destructive install behavior; detection still runs. |

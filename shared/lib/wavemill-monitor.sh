@@ -4508,12 +4508,13 @@ _stage_disposition_act_now() {
   fi
 
   # HOK-3690: for the review stage, ask the TypeScript decider whether we
-  # already have a usable verdict at head. This check runs regardless of the
-  # agent's settlement state: a bound tool verdict at head completes the review
-  # even when the exit fact has not yet been recorded (e.g. the launcher's trap
-  # fires after the monitor's background job reads the disposition). The agent
-  # writing `--status completed` is no longer required after HOK-3604.
-  if [[ "$result_stage" == "review" && "$has_completion" != "true" ]]; then
+  # already have a usable verdict at head. The agent writing `--status
+  # completed` is no longer required after HOK-3604. Only a settled reviewer
+  # finishes: the tool writes its verdict before the agent records
+  # blockerResolutions for prior obligations (review-phase step 4), so
+  # completing an in-flight reviewer refused every ready verdict that had open
+  # obligations. An in-flight answer holds until the disposition settles it.
+  if [[ "$result_stage" == "review" && "$has_completion" != "true" && "$kind" == "settled" ]]; then
     local finished_kind
     finished_kind="$(review_finished_decision "$feature_dir" "$current_head" --settled 2>/dev/null || echo "unavailable")"
     if [[ "$finished_kind" == "completed" ]]; then
@@ -5601,7 +5602,7 @@ maybe_auto_approve_plan() {
   local issue="$1" feature_dir="$2" wt_dir="$3" current_agent="$4"
   local identity cache tool out="" rc=0 decision_approve reason rule_json
 
-  [[ "${PLANNING_MODE:-interactive}" == "auto-low-risk" ]] || return 1
+  [[ "${PLANNING_MODE:-interactive}" == "auto" ]] || return 1
   [[ -f "$feature_dir/plan.md" && ! -f "$feature_dir/.plan-approved" ]] || return 1
   declare -F plan_packet_record_approval >/dev/null 2>&1 || return 1
   command -v jq >/dev/null 2>&1 || return 1
@@ -13342,8 +13343,8 @@ handle_review_gate_refusal() {
 
   case "$disposition" in
     code-failure)
-      # The reviewer has finished, so there is no live agent to message
-      # (HOK-3545/HOK-3547). Fail the review stage instead; the bounded
+      # The review completes only once its agent settled (_stage_disposition_act_now),
+      # so there is no live agent to message (HOK-3545/HOK-3547). Fail the review stage instead; the bounded
       # stage-failure recovery (stage-failure-review) returns the task to
       # coding with the refused paths or open blockers in its prompt — before
       # and after the PR exists.
@@ -16472,8 +16473,29 @@ cleanup_aborted_challenge_arm() {
   else
     CLEANUP_EPISODE_CURRENT_FINGERPRINT=""
   fi
+  # HOK-3680: safe_remove_task_worktree_and_branch now skips the full
+  # classifier when a 7th argument (expected_head_sha) is provided. The
+  # challenger cleanup path needs the full classifier to run so the physical
+  # guard can still catch retain_unpublished (unpushed commits, failed archive
+  # push) AFTER residue release. Verify the head matches the archived snapshot
+  # here and defer if it changed; then call the physical step without an
+  # expected_head_sha so the full classifier runs.
+  if [[ -n "$archived_head" ]]; then
+    local challenger_current_head=""
+    challenger_current_head="$(git -C "$REPO_DIR" rev-parse --verify "${task_branch}^{commit}" 2>/dev/null || true)"
+    if [[ "$challenger_current_head" != "$archived_head" ]]; then
+      local episode_outcome="local_head_changed"
+      if [[ -n "${cleanup_candidate_json:-}" ]]; then
+        cleanup_episode_record_outcome "$issue" "transient" "transient" "$episode_outcome" "$cleanup_candidate_json" "" 2>/dev/null || true
+      fi
+      cleanup_decision_mark_spent "$feature_dir" "$issue" "$(cleanup_hold_head "$wt_dir")" "$episode_outcome" 2>/dev/null || true
+      set_window_attention_state "$win" "needs-user"
+      log_warn "  $issue aborted challenge cleanup deferred by physical step ($episode_outcome); next tick retries"
+      return 1
+    fi
+  fi
   WAVEMILL_CLEANUP_ABANDON_ISSUE="$abandon_issue" \
-    safe_remove_task_worktree_and_branch "$wt_dir" "$task_branch" "$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")" "cleanup_aborted_challenge_arm" "$issue" "" "$archived_head" || cleanup_rc=$?
+    safe_remove_task_worktree_and_branch "$wt_dir" "$task_branch" "$(effective_task_base_branch "$issue" 2>/dev/null || printf '%s\n' "${BASE_BRANCH:-main}")" "cleanup_aborted_challenge_arm" "$issue" "" "" || cleanup_rc=$?
   cleanup_outcome="${WAVEMILL_CLEANUP_OUTCOME:-}"
   CLEANUP_EPISODE_CURRENT_FINGERPRINT=""
   if [[ "$cleanup_rc" -eq 10 ]] || cleanup_outcome_is_retain "$cleanup_outcome"; then
@@ -19387,7 +19409,7 @@ EOF
 
   # Copy details file to worktree and build details context string
   if [[ -f "$details_file" ]]; then
-    if [[ "$PLANNING_MODE" == "interactive" || "$PLANNING_MODE" == "auto-low-risk" ]]; then
+    if [[ "$PLANNING_MODE" == "interactive" || "$PLANNING_MODE" == "auto" ]]; then
       local feature_dir="$wt_dir/features/$slug"
       mkdir -p "$feature_dir"
       cp "$details_file" "$feature_dir/task-packet-details.md"
@@ -19720,7 +19742,7 @@ monitor_github_session_init
 log "status" "Monitoring tasks and managing work queue..."
 case "$PLANNING_MODE" in
   interactive) log "info" "  Planning mode: interactive (watching for plan approval)" ;;
-  auto-low-risk) log "info" "  Planning mode: auto-low-risk (low-risk plans approved by the mill, others watched for approval)" ;;
+  auto) log "info" "  Planning mode: auto (plans approved by the mill unless High-risk or oversized; others watched for approval)" ;;
 esac
 if (( EFFECTIVE_MAX_PARALLEL < MAX_PARALLEL )); then
   log "status" "  Max parallel: $EFFECTIVE_MAX_PARALLEL (reduced from $MAX_PARALLEL - all models degraded)$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")"
@@ -21468,9 +21490,9 @@ monitor_issue_state() {
                 return 0
               fi
               unset "$approval_wait_var" 2>/dev/null || true
-              # HOK-3471: with planningMode auto-low-risk a low-risk plan is
-              # approved by the mill before anyone is asked; any other plan
-              # is offered for approval exactly as before.
+              # HOK-3688: with planningMode auto the mill approves a plan unless
+              # it selects Risk: High or is oversized; any other plan is offered
+              # for approval exactly as before.
               if maybe_auto_approve_plan "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
                 active_count=$((active_count + 1))
                 return 0
@@ -21516,8 +21538,8 @@ monitor_issue_state() {
               active_count=$((active_count + 1))
               return 0
             fi
-            # HOK-3471: with planningMode auto-low-risk the mill approves a
-            # low-risk plan itself, through the same accept seam and record.
+            # HOK-3688: with planningMode auto the mill approves a plan itself,
+            # through the same accept seam and record.
             if maybe_auto_approve_plan "$ISSUE" "$FEATURE_DIR" "$WT_DIR" "$current_agent"; then
               unset "$approval_wait_var" 2>/dev/null || true
               active_count=$((active_count + 1))

@@ -30,3 +30,5 @@ enforces that admission and accounting both consume the shared adapter.
 Behavioral contract and pilot: [retry contract pilot](../retry-contract-pilot.md).
 
 The `cross-pr-guard-job` bucket is the sole retry budget for a guard that has not produced a verdict; exhaustion escalates once and holds Ready without writing a stage failure.
+
+The `cleanup-decision-job` bucket (HOK-3680) is the sole retry budget for the terminal cleanup physical step (`safe_remove_task_worktree_and_branch`). The old private `cleanupEpisode.attemptCount` counter and `cleanup_episode_max_attempts` ceiling are removed. Drift between decision and action (changed head or porcelain status) is not a failure — it triggers handback to the decider without charging the bucket.

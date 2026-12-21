@@ -1,4 +1,4 @@
-#!/opt/homebrew/bin/bash
+#!/usr/bin/env bash
 # Cycle tmux focus through wavemill agent windows that recently finished work.
 #
 # Intended usage:
