@@ -69,6 +69,12 @@ restart the service with `sudo systemctl restart wavemill-mill`.
 
 ## 3. Set up the repo
 
+`/data` belongs to root, so first create the repo folder for the `mill` user:
+
+```bash
+sudo install -d -o mill -g mill /data/wavemill
+```
+
 In the SSM session, `mill-shell` opens a shell as the `mill` user with the
 secret's variables set:
 
@@ -92,8 +98,15 @@ Then change two things in it for the server:
   so alerts reach your phone. Desktop notices do nothing on a server.
 - Set `eval.aggregation.repos` to `[]`, or to paths that exist on the server.
 
+Copy your Mac's native-agent certifications to the server's
+`~/.wavemill/native-agent-certifications` (owned by `mill`). They aren't tied
+to a host. Without them the mill's preflight finds no certifications, then
+certifies every model again and runs live coding canaries, which costs money.
+
 Run `claude` once in `/data/wavemill` to finish its first-run screens and
-trust the folder, then exit. Do the same for `codex`. Agents launched by the
+trust the folder, then exit. Do the same for `codex`; to use a ChatGPT subscription instead of
+`OPENAI_API_KEY`, run `codex login --device-auth` first. Start `claude` inside
+tmux (`tmux new -s setup claude`); a bare SSM session may close it at once. Agents launched by the
 mill cannot answer those screens.
 
 Leave `mill-shell` (`exit`), then put the `wavemill` command on the path:
@@ -137,6 +150,10 @@ wavemill mill --dry-run
 
 - **Watch the mill:** `mill-attach`. Leave with Ctrl+B then D; the mill keeps
   running.
+- **Monitor the mill with Claude:** `mill-monitor` starts Claude Code as
+  `mill` in its own tmux server, or reattaches to it; then run
+  `/loop /mill-monitor`. It needs the skills linked into the `mill` user's
+  `~/.claude` (below). Leave with Ctrl+B then D.
 - **Service log:** `journalctl -u wavemill-mill`. The mill's own logs are where
   they are on a Mac, under `/data/wavemill/.wavemill/`.
 - **Restart:** `sudo systemctl restart wavemill-mill`.
@@ -144,6 +161,29 @@ wavemill mill --dry-run
   system check fails, and reboots it when the operating system stops
   responding. Both alert the `hokusai-alerts-development` SNS topic. The mill's
   own alerts go to the ntfy topic.
+
+## Set up the monitor
+
+First boot doesn't install this; do it once in an SSM session:
+
+```bash
+sudo -u mill mkdir -p /data/home/mill/.claude/skills
+for s in mill-monitor root-cause-issue; do
+  sudo -u mill ln -sfn /data/wavemill/skills/$s /data/home/mill/.claude/skills/$s
+done
+sudo -u mill ln -sfn /data/wavemill/commands /data/home/mill/.claude/commands
+sudo tee /usr/local/bin/mill-monitor >/dev/null <<'EOS'
+#!/bin/bash
+sudo /usr/local/sbin/wavemill-env || echo "Continuing without the mill environment" >&2
+exec sudo -u mill -H bash -c 'set -a; [ -r /run/wavemill/env ] && . /run/wavemill/env; set +a; cd /data/wavemill; exec tmux -L monitor new-session -A -s monitor claude'
+EOS
+sudo chmod 755 /usr/local/bin/mill-monitor
+```
+
+The monitor uses its own tmux server because stopping the mill service kills
+the mill's tmux server. From a Mac, open it directly with
+`aws ssm start-session --target "$id" --document-name AWS-StartInteractiveCommand --parameters 'command=["mill-monitor"]'`
+(the same works with `mill-shell` and `mill-attach`).
 
 ## Move back to the Mac
 
