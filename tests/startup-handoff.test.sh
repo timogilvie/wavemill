@@ -496,6 +496,7 @@ cp "$REPO_DIR/shared/lib/process-identity.sh" "$TEST_REPO/shared/lib/"
 # HOK-3360: wavemill-common.sh unconditionally sources operator-escalation.sh.
 cp "$REPO_DIR/shared/lib/operator-escalation.sh" "$TEST_REPO/shared/lib/"
 cp "$REPO_DIR/shared/lib/bounded-retry.sh" "$TEST_REPO/shared/lib/"
+cp "$REPO_DIR/shared/lib/file-mtime.sh" "$TEST_REPO/shared/lib/"
 cp "$REPO_DIR/shared/lib/task-progress.sh" "$TEST_REPO/shared/lib/"
 cp "$REPO_DIR/shared/lib/challenge-arms.sh" "$TEST_REPO/shared/lib/"
 cp "$REPO_DIR/shared/lib/task-identity.sh" "$TEST_REPO/shared/lib/"

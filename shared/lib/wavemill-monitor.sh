@@ -16644,7 +16644,7 @@ _monitor_terminal_cleanup_lock_available() {
   pid="$(cat "$lock_file" 2>/dev/null || echo "")"
   if [[ -n "$pid" && "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
     # Stale lock protection: a hung child older than 2× interval is replaced.
-    lock_mtime=$(stat -f %m "$lock_file" 2>/dev/null || stat -c %Y "$lock_file" 2>/dev/null || echo 0)
+    lock_mtime=$(wavemill_file_mtime "$lock_file")
     now=$(date +%s)
     max_age=$(( interval * 2 ))
     if (( now - lock_mtime > max_age )); then

@@ -126,7 +126,7 @@ refresh_pr_cache() {
   local now
   now=$(date +%s)
   local mtime=0
-  [[ -f "$PR_CACHE" ]] && mtime=$(stat -c %Y "$PR_CACHE" 2>/dev/null || stat -f %m "$PR_CACHE" 2>/dev/null || echo 0)
+  [[ -f "$PR_CACHE" ]] && mtime=$(wavemill_file_mtime "$PR_CACHE")
   if (( now - mtime >= PR_TTL )); then
     # HOK-3206: while the monitor keeps the batched cache fresh (its meta
     # sidecar is recent), the dashboard reads it instead of overwriting it
@@ -420,7 +420,7 @@ render_plan_model_routing() {
     "$routing_jsonl_file"
   do
     if [[ -n "$candidate" && -f "$candidate" ]]; then
-      mtime=$(stat -f %m "$candidate" 2>/dev/null || stat -c %Y "$candidate" 2>/dev/null || echo 0)
+      mtime=$(wavemill_file_mtime "$candidate")
       artifact_key+="${candidate}:${mtime}|"
     fi
   done
@@ -609,7 +609,7 @@ render_artifact_status_segment() {
     "$feature_dir/trace.jsonl"
   do
     if [[ -f "$candidate" ]]; then
-      mtime=$(stat -f %m "$candidate" 2>/dev/null || stat -c %Y "$candidate" 2>/dev/null || echo 0)
+      mtime=$(wavemill_file_mtime "$candidate")
       cache_key+="${candidate}:${mtime}|"
     fi
   done
@@ -2215,7 +2215,7 @@ reliability_schedule_refresh() {
   local stamp_mtime=0 now
   now=$(date +%s 2>/dev/null || printf '%s' "$SECONDS")
   if [[ -e "$stamp_file" ]]; then
-    stamp_mtime=$(stat -f %m "$stamp_file" 2>/dev/null || stat -c %Y "$stamp_file" 2>/dev/null || echo 0)
+    stamp_mtime=$(wavemill_file_mtime "$stamp_file")
   fi
   if (( now - stamp_mtime < max_age )); then
     _RELIABILITY_LAST_REFRESH_AT=$SECONDS
