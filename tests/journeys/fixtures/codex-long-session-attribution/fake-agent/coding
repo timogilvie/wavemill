@@ -15,5 +15,8 @@ GIT_AUTHOR_DATE="$(after_launch 14700)" \
 head="$(git rev-parse HEAD)"
 printf '%s\n' "$head" > "$FAKE_ROOT/logs/long-codex-commit"
 # The rollout records the session's last event a minute after the commit.
+if [[ "${FAKE_CODEX_USER_REDIRECT:-0}" == 1 ]]; then
+  jq -cn --arg ts "$(after_launch 14640)" '{timestamp:$ts, type:"response_item", payload:{type:"message", role:"user", content:[{type:"input_text", text:"Please correct the implementation."}]}}' >> "$FAKE_CODEX_ROLLOUT_FILE"
+fi
 jq -cn --arg ts "$(after_launch 14760)" '{timestamp:$ts, type:"event_msg", payload:{type:"task_complete"}}' >> "$FAKE_CODEX_ROLLOUT_FILE"
 jq -n --arg head "$head" '{schemaVersion:1,stage:"coding",confidence:"high",commit:$head,condition:{head:$head,expiresOn:["head"]}}' > "$FEATURE_DIR/.coding-complete"

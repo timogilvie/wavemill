@@ -46,7 +46,6 @@ To add a tool, add a row. A tool that the mill, a script, a prompt or another do
 | `tools/analyze-challenges.ts` | Aggregates challenge comparison results | No |
 | `tools/generate-skip-report.ts` | Reports how often challenge pairs ended with no comparison | No |
 | `tools/show-hokusai-ledger.ts` | Shows the local Hokusai contribution reward ledger | No |
-| `tools/audit-manual-edit-attribution.ts` | Finds eval records where operator commits were scored as model work | No |
 | `tools/correct-false-coding-stopped-incomplete.ts` | Finds and optionally re-classifies false `coding-stopped-incomplete` eval records caused by HOK-3631 (foreign claude child writing hook records before HOK-3642) | Rewrites eval records (`--dry-run` available) |
 
 ## Backfills
