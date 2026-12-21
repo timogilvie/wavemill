@@ -257,7 +257,7 @@ function archiveAndVerifyTaskEvidence(decision: TerminalInboxDecision, context: 
   };
   const manifest = archiveTaskEvidence({ issueId: decision.issue, slug: decision.slug, repoDir: context.repoDir, worktreeDir: decision.worktree });
   const released = new Set(evidenceReleaseList(manifest).trim().split(/\r?\n/).filter(Boolean));
-  const status = execFileSync('git', ['-C', decision.worktree, 'status', '--porcelain', '--untracked-files=all'], { encoding: 'utf-8' });
+  const status = execFileSync('git', ['-C', decision.worktree, 'status', '--porcelain', '--untracked-files=all'], { encoding: 'utf-8', maxBuffer: CLEANUP_CHILD_MAX_BUFFER });
   const trackedEvidencePaths: string[] = [];
   for (const line of status.split(/\r?\n/).filter(Boolean)) {
     const match = /^([ MADRCU?!]{2}) (.+)$/.exec(line);
@@ -274,7 +274,7 @@ function archiveAndVerifyTaskEvidence(decision: TerminalInboxDecision, context: 
       digest = createHash('sha256').update(readFileSync(join(decision.worktree, path))).digest('hex');
     } catch (error) {
       if (match[1].includes('D') && (error as NodeJS.ErrnoException).code === 'ENOENT') {
-        const indexBytes = execFileSync('git', ['-C', decision.worktree, 'show', `:${path}`]);
+        const indexBytes = execFileSync('git', ['-C', decision.worktree, 'show', `:${path}`], { maxBuffer: CLEANUP_CHILD_MAX_BUFFER });
         const indexDigest = createHash('sha256').update(indexBytes).digest('hex');
         if (!released.has(`${indexDigest} ${name}`)) throw new Error(`deleted tracked evidence was not verified by its archive: ${path}`);
         continue;
@@ -283,7 +283,7 @@ function archiveAndVerifyTaskEvidence(decision: TerminalInboxDecision, context: 
     }
     if (!released.has(`${digest} ${name}`)) throw new Error(`tracked evidence was not verified by its archive: ${path}`);
     if (match[1][0] !== ' ') {
-      const indexBytes = execFileSync('git', ['-C', decision.worktree, 'show', `:${path}`]);
+      const indexBytes = execFileSync('git', ['-C', decision.worktree, 'show', `:${path}`], { maxBuffer: CLEANUP_CHILD_MAX_BUFFER });
       const indexDigest = createHash('sha256').update(indexBytes).digest('hex');
       if (!released.has(`${indexDigest} ${name}`)) throw new Error(`staged tracked evidence was not verified by its archive: ${path}`);
     }
@@ -301,12 +301,18 @@ function archiveAndVerifyTaskEvidence(decision: TerminalInboxDecision, context: 
   return fingerprintAfter;
 }
 
+// Node's default child-process output cap is 1 MiB. A worktree's ignored-file
+// listing passes that once node_modules is installed, and a capped read throws,
+// which cleanup reads as "worktree status unreadable" and refuses every reap
+// (HOK-3744). Reads in this module get a cap far above any real listing.
+export const CLEANUP_CHILD_MAX_BUFFER = 256 * 1024 * 1024;
+
 export const defaultCleanupDeps: CleanupDeps = {
   git(args, cwd) {
-    return execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: CLEANUP_CHILD_MAX_BUFFER });
   },
   gh(args, cwd) {
-    return execFileSync('gh', args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return execFileSync('gh', args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: CLEANUP_CHILD_MAX_BUFFER });
   },
   classify(request, repoDir) {
     try {
@@ -324,7 +330,7 @@ export const defaultCleanupDeps: CleanupDeps = {
         WAVEMILL_CLASSIFY_ISSUE: request.issue || '',
         WAVEMILL_CLASSIFY_PR: request.pr || '',
       };
-      const output = execFileSync('bash', ['-lc', script], { cwd: repoDir, env, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+      const output = execFileSync('bash', ['-lc', script], { cwd: repoDir, env, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: CLEANUP_CHILD_MAX_BUFFER });
       const evidence = JSON.parse(output.trim()) as ClassifyEvidence;
       return evidence;
     } catch (error) {
