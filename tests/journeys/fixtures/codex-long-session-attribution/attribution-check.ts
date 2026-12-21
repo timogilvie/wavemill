@@ -4,11 +4,12 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { detectManualEdits } from '../../../../shared/lib/intervention-detector.ts';
+import { detectManualEdits, detectSessionRedirects } from '../../../../shared/lib/intervention-detector.ts';
 import { readOwnershipFiles, SESSION_OWNERSHIP_FILE } from '../../../../shared/lib/session-ownership.ts';
 import { resolveCodexSessionRoots } from '../../../../shared/lib/session-adapters.ts';
 
-const [repoDir, issue, origin, sha] = process.argv.slice(2);
+const [repoDir, issue, origin, sha, expectedArg] = process.argv.slice(2);
+const expectedTouches = Number(expectedArg ?? '0');
 const archive = join(repoDir, '.wavemill', 'evals', 'artifacts', issue);
 const coding = readOwnershipFiles([join(archive, SESSION_OWNERSHIP_FILE)]).rows.find((row) => row.kind === 'coding');
 assert.equal(coding?.harness, 'codex', 'coding ran on the Codex harness');
@@ -22,9 +23,10 @@ const score = () => detectManualEdits({
   branchName, repoDir, worktreePath: coding.cwd, issueId: issue, attributeByWindows: true,
 });
 const live = score();
-assert.deepEqual(live.manualEdit.details, [], 'the Codex coder commit is not an operator push');
-assert.deepEqual(live.unknownAttribution.details, [], 'the Codex coder commit is attributed');
-console.log('PASS: a Codex coder commit 4 h after launch scores zero operator touches');
+const redirects = detectSessionRedirects(coding.cwd, branchName, issue, repoDir);
+const touchCount = live.manualEdit.count + live.unknownAttribution.count + redirects.count;
+assert.equal(touchCount, expectedTouches, `expected ${expectedTouches} total operator touches`);
+console.log(`PASS: the Codex task scores ${expectedTouches} operator touches`);
 
 // The archived rollout alone answers the same after the live sessions go.
 for (const root of resolveCodexSessionRoots().slice(0, 2)) rmSync(root, { recursive: true, force: true });

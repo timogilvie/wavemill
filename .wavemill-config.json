@@ -11,7 +11,7 @@
     "worktreeRoot": "worktrees",
     "agentCmd": "codex",
     "requireConfirm": false,
-    "planningMode": "interactive",
+    "planningMode": "auto",
     "maxRetries": 3,
     "retryDelay": 2,
     "defaultMaxCostUsd": 25
@@ -344,6 +344,7 @@
     "cleanupAfterMerge": false
   },
   "ui": {
+    "compact": true,
     "visualVerification": true,
     "designStandards": true,
     "creativeDirection": false
@@ -467,9 +468,12 @@
       "Golden Journey (challenger-dirty-handoff-exhaustion)": "bash tests/journeys/run-journeys.sh challenger-dirty-handoff-exhaustion",
       "Golden Journey (mill-owned-output-reap)": "bash tests/journeys/run-journeys.sh mill-owned-output-reap",
       "Golden Journey (monitor-supervisor-recovery)": "bash tests/journeys/run-journeys.sh monitor-supervisor-recovery",
+      "Golden Journey (monitor-undefined-function)": "bash tests/journeys/run-journeys.sh monitor-undefined-function",
       "Golden Journey (codex-model-retirement-prompt)": "bash tests/journeys/run-journeys.sh codex-model-retirement-prompt",
       "Golden Journey (codex-model-retirement-planner-prompt)": "bash tests/journeys/run-journeys.sh codex-model-retirement-planner-prompt",
       "Golden Journey (codex-model-retirement-ready-prompt)": "bash tests/journeys/run-journeys.sh codex-model-retirement-ready-prompt",
+      "Golden Journey (review-prompt-contract)": "bash tests/journeys/run-journeys.sh review-prompt-contract",
+      "Golden Journey (review-tool-infra-error)": "bash tests/journeys/run-journeys.sh review-tool-infra-error",
       "Golden Journeys": "bash tests/run-related.sh"
     },
     "postPrReconciliation": {

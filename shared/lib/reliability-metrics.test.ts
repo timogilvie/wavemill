@@ -787,7 +787,7 @@ describe('reliability-metrics', () => {
       }
     });
 
-    it('manual push: commits outside the recorded agent windows are touches', () => {
+    it('manual push: without ownership rows, commits are unattributed (plan rule 5)', () => {
       const tmp = makeTmpDir();
       try {
         const archiveDir = join(tmp, '.wavemill', 'evals', 'artifacts', 'HOK-9');
@@ -800,10 +800,12 @@ describe('reliability-metrics', () => {
           { event: 'committed', at: '2026-10-08T14:53:26Z', sha: 'bbbbbbb2', message: 'Operator review + fixes', author: 'tim' },
         ];
         const touches = readManualPushTouches({ ...task, archiveDir }, commits, { repoDir: tmp });
-        assert.equal(touches.length, 1);
-        assert.equal(touches[0].kind, 'manual-push');
-        assert.match(touches[0].detail!, /^bbbbbbb: Operator review/);
-        assert.equal(touches[0].at, '2026-10-08T14:53:26Z');
+        // Stage-result windows no longer attribute commits. With no ownership
+        // rows, every commit is unattributed: reported, never scored as human.
+        assert.equal(touches.length, 2);
+        assert.deepEqual(touches.map((t) => t.kind), ['manual-push', 'manual-push']);
+        assert.deepEqual(touches.map((t) => t.commitAttribution), ['unattributed', 'unattributed']);
+        assert.deepEqual(touches.map((t) => t.at).sort(), ['2026-10-08T10:30:00Z', '2026-10-08T14:53:26Z']);
       } finally {
         rmSync(tmp, { recursive: true, force: true });
       }
@@ -1169,7 +1171,7 @@ describe('prompt-cache hit rate section', () => {
         };
         const auto = (issue: string) => task(issue, {
           packetHash: 'a'.repeat(64), source: 'preparation', approvedAt: '2026-11-05T09:00:00Z',
-          approver: 'automatic', packetDigest: 'a'.repeat(64), rule: { id: 'low-risk-v1' },
+          approver: 'automatic', packetDigest: 'a'.repeat(64), rule: { id: 'oversight-v1' },
         }, false);
         const human = task('HOK-9101', { packetHash: 'b'.repeat(64), approvedAt: '2026-11-05T10:00:00Z', approver: 'human' }, true);
         const legacy = task('HOK-9102', { packetHash: 'c'.repeat(64), approvedAt: '2026-11-05T10:00:00Z' }, true);

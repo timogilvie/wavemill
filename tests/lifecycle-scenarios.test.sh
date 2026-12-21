@@ -163,6 +163,7 @@ for fn in \
   launch_review_at_head \
   record_review_pr_reconciliation \
   clear_review_gate_attention \
+  publish_review_running_bound \
   launch_review_for_missing_evidence \
   reroute_expanded_packets_for_coding_handoff \
   handle_expanded_reroute_handoff_failure \

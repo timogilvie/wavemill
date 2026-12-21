@@ -1,0 +1,18 @@
+# shellcheck shell=bash
+# Advance the base during review only for the no-operator-input variant.
+if [[ -z "${FAKE_CODEX_USER_REDIRECT:-}" ]]; then
+  (
+    contender="$FAKE_ROOT/contender-clone"
+    [[ -d "$contender/.git" ]] || git clone -q "$FAKE_GH_ORIGIN" "$contender"
+    cd "$contender"
+    git fetch -q origin
+    git checkout -q -B "$BASE_BRANCH" "origin/$BASE_BRANCH"
+    if [[ ! -f base-advance.txt ]]; then
+      printf 'unrelated base work\n' > base-advance.txt
+      git add base-advance.txt
+      git -c user.name=contender -c user.email=contender@example.invalid commit -q -m 'unrelated base advance'
+      git push -q origin "$BASE_BRANCH"
+    fi
+  )
+fi
+default_review

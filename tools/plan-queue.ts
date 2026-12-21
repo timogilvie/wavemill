@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import process from 'node:process';
 import { runTool } from '../shared/lib/tool-runner.ts';
-import { getBacklog, type LinearIssue } from '../shared/lib/linear.ts';
+import { getBacklog } from '../shared/lib/linear.ts';
 import {
   planTaskDependencies,
   TaskDependencyPlannerError,
@@ -26,6 +26,7 @@ import {
   extractPlanWarnings,
   buildQueuePlan,
   compareTaskIds,
+  emitBacklogRecords,
   type BacklogRecord,
   type QueuePlan,
 } from '../shared/lib/plan-queue-utils.ts';
@@ -78,46 +79,9 @@ function renderGroundedPreview(grounded: GroundedPlanResult): string {
   ].join('\n');
 }
 
-async function loadBacklogFromLinear(projectName?: string): Promise<BacklogRecord[]> {
-  const blockers = (issue: LinearIssue) =>
-    (issue.inverseRelations?.nodes ?? [])
-      .filter(
-        (relation) =>
-          relation.type === 'blocks' &&
-          relation.issue?.identifier &&
-          relation.issue.completedAt == null &&
-          relation.issue.canceledAt == null,
-      )
-      .map((relation) => relation.issue!.identifier)
-      .sort(compareTaskIds);
-  const blockingRelationIds = (issue: LinearIssue) =>
-    (issue.relations?.nodes ?? [])
-      .filter(
-        (relation) =>
-          relation.type === 'blocks' &&
-          relation.relatedIssue?.identifier &&
-          relation.relatedIssue.completedAt == null &&
-          relation.relatedIssue.canceledAt == null,
-      )
-      .map((relation) => relation.relatedIssue!.identifier)
-      .sort(compareTaskIds)
-      .filter((identifier, index, all) => identifier !== all[index - 1]);
-
-  return (await getBacklog(projectName)).map((issue) => ({
-    id: issue.identifier,
-    title: issue.title,
-    description: issue.description,
-    labels: issue.labels.nodes.map((label) => label.name).sort((a, b) => a.localeCompare(b)),
-    parentId: issue.parent?.identifier ?? undefined,
-    priority: issue.priority ?? null,
-    priorityLabel: issue.priorityLabel ?? null,
-    estimate: issue.estimate ?? null,
-    state: issue.state.name,
-    dueDate: issue.dueDate ?? null,
-    projectMilestone: issue.projectMilestone ?? null,
-    blocks: blockingRelationIds(issue),
-    dependsOn: blockers(issue),
-  }));
+async function loadBacklogFromLinear(projectName?: string): Promise<{ records: BacklogRecord[]; containerWarnings: ReturnType<typeof emitBacklogRecords>['containerWarnings'] }> {
+  const issues = await getBacklog(projectName);
+  return emitBacklogRecords(issues);
 }
 
 function readBacklogFile(path: string): BacklogRecord[] {
@@ -272,11 +236,17 @@ runTool({
     const shouldUseCache = !args['no-cache'] && typeof cacheKey === 'string' && cacheKey.length > 0;
     const noInfer = args['no-infer'] === true;
     const queueClassifierDeadlineMs = parseQueueClassifierBudget(args);
-    const records = args['backlog-file']
-      ? readBacklogFile(args['backlog-file'])
-      : args.stdin
-      ? readBacklogStdin()
-      : await loadBacklogFromLinear(args.project);
+    let records: BacklogRecord[];
+    let linearContainerWarnings: ReturnType<typeof emitBacklogRecords>['containerWarnings'] = [];
+    if (args['backlog-file']) {
+      records = readBacklogFile(args['backlog-file']);
+    } else if (args.stdin) {
+      records = readBacklogStdin();
+    } else {
+      const loaded = await loadBacklogFromLinear(args.project);
+      records = loaded.records;
+      linearContainerWarnings = loaded.containerWarnings;
+    }
     const fingerprintTasks = records.map(toCacheTask);
     let cacheBeforePrune: CacheFile | undefined = undefined;
     if (shouldUseCache) {
@@ -384,10 +354,9 @@ runTool({
     }
     const blockedTaskIds = new Set(queuePlan.queuedAfterDependencies.map((entry) => entry.taskId));
     const planWarnings = extractPlanWarnings(records, blockedTaskIds, operatorHolds, sizeHolds);
-    if (planWarnings.length > 0) {
-      queuePlan.planWarnings = planWarnings.concat(proseWarnings);
-    } else if (proseWarnings.length > 0) {
-      queuePlan.planWarnings = proseWarnings;
+    const allWarnings = [...planWarnings, ...proseWarnings, ...linearContainerWarnings];
+    if (allWarnings.length > 0) {
+      queuePlan.planWarnings = allWarnings;
     }
     // HOK-3306: augment the plan with synthesized shared-surface edges between
     // backlog candidates (via the cached grounded touch sets) and in-flight

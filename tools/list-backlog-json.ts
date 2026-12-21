@@ -1,6 +1,7 @@
 #!/usr/bin/env -S npx tsx
 import { runTool } from '../shared/lib/tool-runner.ts';
 import { getBacklogForScoring } from '../shared/lib/linear.ts';
+import { emitBacklogRecords } from '../shared/lib/plan-queue-utils.ts';
 
 // Hard process-level timeout
 const PROCESS_TIMEOUT_MS = 30_000;
@@ -11,7 +12,7 @@ setTimeout(() => {
 
 runTool({
   name: 'list-backlog-json',
-  description: 'Fetch Linear backlog and output as JSON',
+  description: 'Fetch Linear backlog and output as JSON (containers filtered out)',
   options: {
   },
   positional: {
@@ -25,7 +26,8 @@ runTool({
   async run({ positional }) {
     const projectName = positional[0] || null;
 
-    const backlog = await getBacklogForScoring(projectName);
-    console.log(JSON.stringify(backlog, null, 2));
+    const issues = await getBacklogForScoring(projectName);
+    const { records } = emitBacklogRecords(issues);
+    console.log(JSON.stringify(records, null, 2));
   },
 });

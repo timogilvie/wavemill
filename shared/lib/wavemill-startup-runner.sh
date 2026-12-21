@@ -1,4 +1,4 @@
-#!/opt/homebrew/bin/bash
+#!/usr/bin/env bash
 set -Eeuo pipefail
 
 command -v git >/dev/null || { echo "Error: git is required but not installed" >&2; exit 1; }
@@ -24,7 +24,7 @@ RESOLVED_BASE_REF="$(jq -r '.resolvedBaseRef // empty' "$PLAN_FILE")"
 BASE_REF_PREFLIGHT_JSON="$(jq -c '.baseRefPreflight // empty' "$PLAN_FILE" 2>/dev/null || true)"
 WORKTREE_ROOT="$(jq -r '.worktreeRoot' "$PLAN_FILE")"
 PLANNING_MODE="$(jq -r '.planningMode' "$PLAN_FILE")"
-if [[ "$PLANNING_MODE" != "interactive" && "$PLANNING_MODE" != "auto-low-risk" ]]; then
+if [[ "$PLANNING_MODE" != "interactive" && "$PLANNING_MODE" != "auto" ]]; then
   startup_log "Warning: planningMode='$PLANNING_MODE' is no longer supported; forcing interactive planning."
   PLANNING_MODE="interactive"
 fi
@@ -320,7 +320,6 @@ reset_startup_phase_artifacts() {
     "$feature_dir/.resolved-phase" \
     "$feature_dir/.plan-approved" \
     "$feature_dir/.coding-complete" \
-    "$feature_dir/.review-complete" \
     "$feature_dir/.ready-complete" \
     "$feature_dir/.workflow-aborted" \
     "$feature_dir/plan.md"

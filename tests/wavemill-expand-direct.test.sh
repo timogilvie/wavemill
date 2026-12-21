@@ -194,7 +194,7 @@ test_no_arg_mode_still_fetches_backlog_and_prompts() {
     MAX_SELECT=3 \
     MAX_DISPLAY=9 \
     FAKE_NPX_LOG="$case_dir/npx.log" \
-    FAKE_BACKLOG_JSON='[{"identifier":"HOK-1494","title":"Fix direct expand","url":"https://linear.app/hokusai/issue/HOK-1494/fix-direct-expand","priority":2,"estimate":3,"state":{"name":"Todo"},"description":"Short description","labels":{"nodes":[]},"relations":{"nodes":[]},"inverseRelations":{"nodes":[]},"labels":{"nodes":[]},"project":{"name":"wavemill"},"team":{"name":"Hokusai","key":"HOK"},"parent":null,"children":{"nodes":[]}}]' \
+    FAKE_BACKLOG_JSON='[{"id":"HOK-1494","title":"Fix direct expand","priority":2,"estimate":3,"state":"Todo","description":"Short description","labels":[],"blocks":[],"dependsOn":[]}]' \
     bash "$EXPAND_SCRIPT" >"$case_dir/stdout" 2>"$case_dir/stderr"
   status=$?
   set -e

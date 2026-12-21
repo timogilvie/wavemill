@@ -10,7 +10,7 @@ printf '%s review-head issue=%s n=%s head=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_
 if (( run == 2 )); then
   fake_append_tool_review_iteration not_ready \
     '[{"location":"journey-output.txt:1","category":"correctness","severity":"blocker","description":"The CI fix drops a required line.","disposition":"open"}]'
-  run_tool stage-result-cli.ts update "$FEATURE_DIR" review --status completed --notes "Review recorded; one blocker" \
+  run_tool stage-result-cli.ts update "$FEATURE_DIR" review --notes "Review recorded; one blocker" \
     --artifacts "$(jq -cn --arg head "$(git rev-parse HEAD)" \
       '{type:"review",prNumber:1,exitCode:1,verdict:"not_ready",iterations:1,blockerCount:1,warningCount:0,reviewHeadSha:$head}')"
 else

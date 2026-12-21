@@ -40,7 +40,7 @@ import {
   type ReviewGateFinding,
 } from '../shared/lib/review-gate-remediation.ts';
 import { recordReviewBlockerObligations } from '../shared/lib/review-blocker-obligations.ts';
-import { extractReviewOutcome, isInfrastructureReviewFailure, latestToolIterationAtHead, readStageResult, reviewOutcomePassesReadyGate, type StageResult } from '../shared/lib/stage-result.ts';
+import { extractReviewOutcome, isInfrastructureReviewFailure, latestToolIterationAtHead, readStageResult, reviewOutcomePassesReadyGate, decideReviewFinished, type StageResult } from '../shared/lib/stage-result.ts';
 import { taskWorktreePathStatus } from '../shared/lib/task-worktree-resolver.ts';
 
 interface CliOptions {
@@ -50,6 +50,7 @@ interface CliOptions {
   batch?: string;
   repoDir?: string;
   resultFile?: string;
+  settled?: boolean;
 }
 
 function parseArgs(): CliOptions {
@@ -76,6 +77,9 @@ function parseArgs(): CliOptions {
         break;
       case '--result-file':
         options.resultFile = args[++i];
+        break;
+      case '--settled':
+        options.settled = true;
         break;
       default:
         break;
@@ -171,7 +175,7 @@ function decideReady(stageResult: StageResult | null, headSha?: string) {
 async function main() {
   const command = process.argv[2];
 
-  if (command !== 'decide' && command !== 'record-obligations' && command !== 'decide-ready' && command !== 'scope-findings') {
+  if (command !== 'decide' && command !== 'record-obligations' && command !== 'decide-ready' && command !== 'scope-findings' && command !== 'decide-finished') {
     console.error(`Unknown command: ${command}`);
     process.exit(1);
   }
@@ -190,6 +194,23 @@ async function main() {
       // A missing or unreadable result records no scope findings.
     }
     console.log(JSON.stringify(reviewResultScopeFindings(parsed)));
+    process.exit(0);
+  }
+
+  // HOK-3690: one review-finished decision. Reads the stage result and calls
+  // decideReviewFinished with the settlement state passed as a flag.
+  if (command === 'decide-finished') {
+    if (!options.stateDir) {
+      console.error('--state-dir is required');
+      process.exit(1);
+    }
+    if (!options.headSha) {
+      console.log(JSON.stringify({ kind: 'in-flight', reason: 'no-head' }));
+      process.exit(0);
+    }
+    const stageResult = await readStageResult(options.stateDir, 'review').catch(() => null);
+    const decision = decideReviewFinished(stageResult, options.headSha, { settled: options.settled === true });
+    console.log(JSON.stringify(decision));
     process.exit(0);
   }
 

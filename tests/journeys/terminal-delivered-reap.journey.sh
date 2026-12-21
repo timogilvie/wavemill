@@ -21,7 +21,7 @@ ISSUE="JRN-1"
 # override before init so the coder stamps the waiting hook as it exits.
 export FAKE_AGENT_SCRIPT_DIR="$FIXTURE_DIR/fake-agent"
 journey_init terminal-delivered-reap
-fakes_linear_add_issue "$ISSUE" "[Epic] Terminal cleanup under a live hook" Todo
+fakes_linear_add_issue "$ISSUE" "[HOK-3312] Terminal cleanup under a live hook" Todo
 
 journey_start_monitor
 journey_set_tick_budget 70

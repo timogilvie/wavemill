@@ -1,4 +1,4 @@
-#!/opt/homebrew/bin/bash
+#!/usr/bin/env bash
 # Wavemill Status Dashboard - Real-time task status for tmux control panel
 #
 # Usage: wavemill-status.sh [--pane=jobs|--pane=queued-pending] <session> <worktree_root> [state_file]
@@ -1081,6 +1081,70 @@ attention_projection_path() {
   printf '%s\n' "$(dirname "$STATE_FILE")/attention.json"
 }
 
+ui_compact_enabled() {
+  local repo_dir config value enabled=false
+  [[ -n "${STATE_FILE:-}" ]] || return 1
+  repo_dir="$(dirname "$(dirname "$STATE_FILE")")"
+  for config in "$HOME/.wavemill/config.json" "$repo_dir/.wavemill-config.json" "$repo_dir/.wavemill-config.local.json"; do
+    [[ -r "$config" ]] || continue
+    value="$(jq -r 'if (.ui | type == "object") and (.ui | has("compact")) then (.ui.compact == true) else empty end' "$config" 2>/dev/null || true)"
+    [[ -n "$value" ]] && enabled="$value"
+  done
+  [[ "$enabled" == true ]]
+}
+
+attention_item_age() {
+  local since="$1" now delta
+  now=$(( $(date +%s) * 1000 )); [[ "$since" =~ ^[0-9]+$ ]] || { printf '?'; return; }
+  delta=$(( (now - since) / 1000 )); (( delta < 0 )) && delta=0
+  if (( delta < 3600 )); then printf '%sm' "$((delta / 60))"
+  elif (( delta < 86400 )); then printf '%sh%02dm' "$((delta / 3600))" "$(((delta % 3600) / 60))"
+  else printf '%sd' "$((delta / 86400))"; fi
+}
+
+attention_plain_kind_label() {
+  case "$1" in
+    incident) printf 'incident' ;;
+    fleet-incident) printf 'incident' ;;
+    policy-terminal) printf 'stuck: stopped by policy' ;;
+    exhausted) printf 'stuck: retries exhausted' ;;
+    operator-decision) printf 'needs your decision' ;;
+    answer-agent) printf 'agent is asking' ;;
+    approve-plan) printf 'approve plan' ;;
+    resolve-blocked-completion|blocked-completion) printf "blocked: agent can't finish" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+render_needs_you_section() {
+  local path rows id kind bucket decision issue since label n count=0 title stale now_ms
+  path="$(attention_projection_path)" || return 0
+  if [[ ! -s "$path" ]]; then
+    printf '\n%sNEEDS YOU%s (attention projection pending — waiting for the monitor)\n' "$B" "$N" >> "$FRAME"
+    return
+  fi
+  if ! jq -e '.items | type == "array"' "$path" >/dev/null 2>&1; then
+    printf '\n%bNEEDS YOU%b (attention projection unavailable)\n' "$B" "$N" >> "$FRAME"
+    return
+  fi
+  now_ms=$(( $(date +%s) * 1000 ))
+  stale="$(jq -r --argjson now "$now_ms" '((.staleAfterMs // 0) | tonumber) < $now' "$path" 2>/dev/null)"
+  [[ "$stale" == true ]] && title='NEEDS YOU — stale' || title='NEEDS YOU'
+  # List all attention items: unknown kinds sort last, and taskId-null fleet
+  # incidents display as "fleet" with incidents. Missing displayNumber uses
+  # its 1-based sorted position for this render, per task packet lines 155,
+  # 170, 234, 270-271 and the 2026-12-18 operator decision.
+  rows="$(jq -r '[.items[] | {id:(.id//""),kind:(.kind//"unknown"),bucket:(.bucket//"—"),decision:(.decisionClass//"—"),issue:(if .kind=="fleet-incident" and .taskId==null then "fleet" else (.taskId//.incidentId//.id//"—") end),since:(.since//0),number:(if ((.displayNumber//0) | tonumber) > 0 then (.displayNumber|tonumber) else null end),rank: (if .kind=="incident" or .kind=="fleet-incident" then 0 elif .kind=="policy-terminal" then 1 elif .kind=="exhausted" then 2 elif .kind=="operator-decision" then 3 elif .kind=="answer-agent" then 4 elif .kind=="approve-plan" then 5 elif .kind=="resolve-blocked-completion" or .kind=="blocked-completion" then 6 else 99 end)}] | sort_by([.rank,.since,.number//0,.id]) as $s | ($s | map(.number) | map(select(. != null))) as $explicit | reduce range(0; $s|length) as $i ({used: $explicit, out: []}; ($s[$i].number) as $num | (if $num != null then $num else ($i+1) as $p | if (.used | index($p)) == null then $p else first(range(1; 100000) as $k | select((.used | index($k)) == null) | $k) end end) as $n | .used += (if $num == null then [$n] else [] end) | .out += [$s[$i] + {assignedNumber: $n}]) | .out[] | [.assignedNumber,.id,.kind,.bucket,.decision,.issue,.since] | @tsv' "$path" 2>/dev/null)"
+  count="$(jq '.items | length' "$path")"
+  printf '\n%b%s%b (%s)\n' "$B" "$title" "$N" "$count" >> "$FRAME"
+  if [[ -z "$rows" ]]; then printf '  Nothing needs you.\n' >> "$FRAME"; return; fi
+  while IFS=$'\t' read -r n id kind bucket decision issue since; do
+    [[ -n "$id" ]] || continue
+    label="$(attention_plain_kind_label "$kind" "$bucket" "$decision")"
+    printf '  %s. %s — %s · %s\n' "$n" "$issue" "$label" "$(attention_item_age "$since")" >> "$FRAME"
+  done <<< "$rows"
+}
+
 attention_projection_load() {
   local path lines now_ms sep=$'\037'
   local kind task summary sources affected
@@ -1274,7 +1338,7 @@ render_task_row() {
   local task_status="$6" task_phase="$7" state_pr="$8" agent_state="$9"
   local t st_str pr_str pr_info checks phase_str plan_status ready_status ready_queue_state attention_detail planning_detail reported ds pane watchdog_classification watchdog_detail running_detail coding_blocked_detail coding_auto_detail
   local execution_owner pane_state resource_disposition workflow_outcome lifecycle_retention_reason queue_handoff_at queue_wait_age queue_gate queue_head
-  local cleanup_disposition cleanup_attempt_count cleanup_next_retry cleanup_outcome cleanup_fingerprint cleanup_action
+  local cleanup_disposition cleanup_outcome cleanup_fingerprint cleanup_action
   local effective_config_json effective_base_branch effective_base_source repo_base_drift effective_require_confirm effective_confirm_source repo_confirm_drift
 
   t=$(elapsed "$worktree")
@@ -1285,8 +1349,6 @@ render_task_row() {
   workflow_outcome=""
   lifecycle_retention_reason=""
   cleanup_disposition=""
-  cleanup_attempt_count=""
-  cleanup_next_retry=""
   cleanup_outcome=""
   cleanup_fingerprint=""
   cleanup_action=""
@@ -1303,8 +1365,6 @@ render_task_row() {
     workflow_outcome="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.workflowOutcome // empty' "$STATE_FILE" 2>/dev/null || true)"
     lifecycle_retention_reason="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.retention.reason // empty' "$STATE_FILE" 2>/dev/null || true)"
     cleanup_disposition="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.cleanupEpisode.disposition // empty' "$STATE_FILE" 2>/dev/null || true)"
-    cleanup_attempt_count="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.cleanupEpisode.attemptCount // empty' "$STATE_FILE" 2>/dev/null || true)"
-    cleanup_next_retry="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.cleanupEpisode.nextRetryAt // empty' "$STATE_FILE" 2>/dev/null || true)"
     cleanup_outcome="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.cleanupEpisode.lastOutcome // empty' "$STATE_FILE" 2>/dev/null || true)"
     cleanup_fingerprint="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.cleanupEpisode.fingerprint // empty' "$STATE_FILE" 2>/dev/null || true)"
     cleanup_action="$(jq -r --arg issue "$issue" '.tasks[$issue].lifecycle.cleanupEpisode.requiredOperatorAction // empty' "$STATE_FILE" 2>/dev/null || true)"
@@ -1542,8 +1602,6 @@ render_task_row() {
   if [[ -n "$cleanup_disposition" && "$cleanup_disposition" != "reaped" ]]; then
     local cleanup_detail
     cleanup_detail="cleanup: ${cleanup_disposition}"
-    [[ -n "$cleanup_next_retry" ]] && cleanup_detail+=" retry_at=${cleanup_next_retry}"
-    [[ -n "$cleanup_attempt_count" ]] && cleanup_detail+=" attempts=${cleanup_attempt_count}"
     [[ -n "$cleanup_outcome" ]] && cleanup_detail+=" outcome=${cleanup_outcome}"
     [[ -n "$cleanup_fingerprint" ]] && cleanup_detail+=" fp=${cleanup_fingerprint:0:12}"
     [[ -n "$cleanup_action" ]] && cleanup_detail+=" action=${cleanup_action}"
@@ -2216,6 +2274,7 @@ render_dashboard() {
   # Build entire frame into a temp file (avoids $() stripping newlines)
   : > "$FRAME"
   printf "${B}Wavemill Dashboard${N}  ${D}%s${N}${EL}\n" "$(date '+%H:%M:%S')" >> "$FRAME"
+  if ui_compact_enabled; then render_needs_you_section; fi
   free_slots=""
   queue_owned_tasks=""
   if [[ -r "$STATE_FILE" && -s "$STATE_FILE" ]]; then

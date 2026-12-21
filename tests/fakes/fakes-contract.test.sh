@@ -145,7 +145,7 @@ run_tool() { (cd "$FAKES_INSTALL_DIR" && node --experimental-strip-types --no-wa
 check "get-issue.ts --json returns the issue" \
   bash -c 'cd "$1" && node --experimental-strip-types --no-warnings tools/get-issue.ts CON-7 --json | jq -e ".identifier == \"CON-7\""' _ "$FAKES_INSTALL_DIR"
 check "list-backlog-json.ts includes a Todo issue" \
-  bash -c 'cd "$1" && node --experimental-strip-types --no-warnings tools/list-backlog-json.ts | jq -e "map(.identifier) | index(\"CON-7\") != null"' _ "$FAKES_INSTALL_DIR"
+  bash -c 'cd "$1" && node --experimental-strip-types --no-warnings tools/list-backlog-json.ts | jq -e "map(.id) | index(\"CON-7\") != null"' _ "$FAKES_INSTALL_DIR"
 run_tool set-issue-state.ts CON-7 "In Progress" >/dev/null
 check "set-issue-state.ts transitions the issue" test "$(fakes_linear_state_of CON-7)" = "In Progress"
 check "the transition is recorded" \

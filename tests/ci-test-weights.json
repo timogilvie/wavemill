@@ -637,7 +637,6 @@
       "shared/lib/linear-write-gate.test.ts": 297,
       "shared/lib/linear.test.ts": 358,
       "shared/lib/llm-cli.test.ts": 11862,
-      "shared/lib/manual-edit-attribution-audit.test.ts": 684,
       "shared/lib/merge-labels.test.ts": 451,
       "shared/lib/merge-queue.test.ts": 373,
       "shared/lib/migration-ast.test.ts": 1075,

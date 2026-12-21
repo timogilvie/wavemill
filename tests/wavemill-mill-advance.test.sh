@@ -120,6 +120,7 @@ for fn in \
   review_recovery_pr_json \
   review_recovery_write_audit \
   review_recovery_clear_ready_handoff_state \
+  publish_review_running_bound \
   review_recovery_publish_running \
   review_recovery_coordinator \
   review_recovery_coordinator_locked \

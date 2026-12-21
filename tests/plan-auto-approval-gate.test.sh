@@ -96,12 +96,12 @@ stub_tool() {
 real_tool() { eval "$REAL_TSX_RUNNER"; }
 tool_calls() { grep -c . "$TOOL_CALLS" 2>/dev/null || true; }
 
-LOW_PACKET=$'# Task\n\n### Key Files\n- `docs/example.md`: write it\n\n## 3. Implementation Approach\nEstimated added lines: 40\n\n## 10. Proposed Labels\n\n**Selected**: `Risk: Low`\n'
-RULE='{"id":"low-risk-v1","inputs":{"risk":"Low","addedLines":40}}'
+AUTO_PACKET=$'# Task\n\n### Key Files\n- `docs/example.md`: write it\n\n## 3. Implementation Approach\nEstimated added lines: 40\n'
+RULE='{"id":"oversight-v1","inputs":{"addedLines":40}}'
 APPROVE_REPLY="{\"approve\":true,\"rule\":$RULE,\"packetDigest\":\"x\",\"planDigest\":\"y\"}"
 
 new_bound_feature() {
-  local name="$1" packet="${2:-$LOW_PACKET}" fd
+  local name="$1" packet="${2:-$AUTO_PACKET}" fd
   fd="$TMP/worktrees/$name/features/$name"
   mkdir -p "$fd"
   printf '%s' "$packet" > "$fd/task-packet.md"
@@ -120,7 +120,7 @@ bound="$(field "$fd" .packetHash)"
 rc=0; plan_packet_record_approval "$fd" automatic "$RULE" || rc=$?
 check_eq "automatic record succeeds on a current preparation binding" "$rc" "0"
 check_eq "record says automatic" "$(field "$fd" .approver)" "automatic"
-check_eq "record names the rule" "$(field "$fd" .rule.id)" "low-risk-v1"
+check_eq "record names the rule" "$(field "$fd" .rule.id)" "oversight-v1"
 check_eq "record carries the bound packet digest" "$(field "$fd" .packetDigest)" "$bound"
 check_eq "binding hashes are untouched" "$(field "$fd" .packetHash)" "$bound"
 check_eq "recorded approver reads automatic" "$(plan_packet_recorded_approver "$fd")" "automatic"
@@ -171,15 +171,15 @@ rc=0; maybe_auto_approve_plan JRN-1 "$fd" "$TMP/worktrees/mode-off" claude || rc
 check_eq "interactive mode never asks the decision tool" "$rc:$(tool_calls)" "1:0"
 check_eq "interactive mode leaves the plan awaiting a person" "$(planning_status "$fd")" "awaiting_user"
 
-PLANNING_MODE=auto-low-risk
+PLANNING_MODE=auto
 fd="$(new_bound_feature approves)"
 : > "$TOOL_CALLS"; TOOL_REPLY="$APPROVE_REPLY"; TOOL_RC=0; LOG_OUT=""
 rc=0; maybe_auto_approve_plan JRN-1 "$fd" "$TMP/worktrees/approves" claude || rc=$?
 check_eq "an approving decision approves" "$rc" "0"
 check_eq "planning is completed" "$(planning_status "$fd")" "completed"
-check_contains "the stage result names the rule" "$(jq -r .notes "$fd/.planning-result.json")" "low-risk-v1"
+check_contains "the stage result names the rule" "$(jq -r .notes "$fd/.planning-result.json")" "oversight-v1"
 check_eq "the record says automatic" "$(field "$fd" .approver)" "automatic"
-check_contains "the approval is logged at status level" "$LOG_OUT" "Plan approved automatically (rule low-risk-v1, risk=Low)"
+check_contains "the approval is logged at status level" "$LOG_OUT" "Plan approved automatically (rule oversight-v1"
 record="$(cat "$fd/.plan-packet-hash")"
 rc=0; maybe_auto_approve_plan JRN-1 "$fd" "$TMP/worktrees/approves" claude || rc=$?
 check_eq "a restart re-decides nothing and records no second approval" "$rc:$(tool_calls):$(cat "$fd/.plan-packet-hash")" "1:1:$record"
@@ -190,12 +190,12 @@ rc=0; maybe_auto_approve_plan JRN-1 "$fd" "$TMP/worktrees/operator-first" claude
 check_eq "an operator approval already given wins; the tool is not asked" "$rc:$(tool_calls)" "1:0"
 
 fd="$(new_bound_feature declines)"
-: > "$TOOL_CALLS"; TOOL_REPLY='{"approve":false,"reason":"risk_not_low"}'; LOG_OUT=""
+: > "$TOOL_CALLS"; TOOL_REPLY='{"approve":false,"reason":"risk_high"}'; LOG_OUT=""
 maybe_auto_approve_plan JRN-1 "$fd" "$TMP/worktrees/declines" claude
 maybe_auto_approve_plan JRN-1 "$fd" "$TMP/worktrees/declines" claude
 check_eq "a declined plan is decided once per plan/packet identity" "$(tool_calls)" "1"
 check_eq "a declined plan keeps waiting" "$(planning_status "$fd"):$(plan_packet_recorded_approver "$fd")" "awaiting_user:"
-check_eq "the decline reason is logged once" "$(grep -c 'reason=risk_not_low' <<<"$LOG_OUT")" "1"
+check_eq "the decline reason is logged once" "$(grep -c 'reason=risk_high' <<<"$LOG_OUT")" "1"
 printf 'regenerated\n' >> "$fd/task-packet.md"
 plan_packet_record_binding "$fd" "preparation"
 maybe_auto_approve_plan JRN-1 "$fd" "$TMP/worktrees/declines" claude
@@ -243,15 +243,20 @@ validate_planning_phase_output() { return 0; }
 
 echo "--- real decision tool ---"
 real_tool
-printf '{"mill":{"planningMode":"auto-low-risk"}}\n' > "$TMP/repo/.wavemill-config.json"
-fd="$(new_bound_feature real-low)"
-rc=0; maybe_auto_approve_plan JRN-1 "$fd" "$TMP/worktrees/real-low" claude || rc=$?
-check_eq "the real tool approves a low-risk packet" "$rc:$(field "$fd" .approver):$(field "$fd" .rule.id)" "0:automatic:low-risk-v1"
-fd="$(new_bound_feature real-medium "${LOW_PACKET/Risk: Low/Risk: Medium}")"
+printf '{"mill":{"planningMode":"auto"}}\n' > "$TMP/repo/.wavemill-config.json"
+HIGH_PACKET=$'# Task\n\n### Key Files\n- `docs/example.md`: write it\n\n## 3. Implementation Approach\nEstimated added lines: 40\n\n## 10. Proposed Labels\n\n**Selected**: `Risk: High`\n'
+fd="$(new_bound_feature real-unlabelled)"
+rc=0; maybe_auto_approve_plan JRN-1 "$fd" "$TMP/worktrees/real-unlabelled" claude || rc=$?
+check_eq "the real tool approves an unlabelled packet under oversight-v1" "$rc:$(field "$fd" .approver):$(field "$fd" .rule.id)" "0:automatic:oversight-v1"
+fd="$(new_bound_feature real-medium "$AUTO_PACKET")"
 LOG_OUT=""
 rc=0; maybe_auto_approve_plan JRN-1 "$fd" "$TMP/worktrees/real-medium" claude || rc=$?
-check_eq "the real tool leaves a medium-risk plan waiting" "$rc:$(planning_status "$fd")" "1:awaiting_user"
-check_contains "the medium-risk reason is logged" "$LOG_OUT" "reason=risk_not_low"
+check_eq "the real tool approves a medium-risk plan" "$rc:$(planning_status "$fd"):$(field "$fd" .approver)" "0:completed:automatic"
+fd="$(new_bound_feature real-high "$HIGH_PACKET")"
+LOG_OUT=""
+rc=0; maybe_auto_approve_plan JRN-1 "$fd" "$TMP/worktrees/real-high" claude || rc=$?
+check_eq "the real tool leaves a high-risk plan waiting" "$rc:$(planning_status "$fd")" "1:awaiting_user"
+check_contains "the high-risk reason is logged" "$LOG_OUT" "reason=risk_high"
 
 echo ""
 echo "Passed: $PASS  Failed: $FAIL"

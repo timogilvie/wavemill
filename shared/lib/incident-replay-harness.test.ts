@@ -11,7 +11,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +25,9 @@ import {
 import { loadIncidentFixture } from './incident-fixture-converter.ts';
 import { classifyArmFault } from './arm-failure-taxonomy.ts';
 import { buildBudgetExhaustions } from './stage-eval-evidence.ts';
+import { isLaunchableIssue, type LaunchableIssueCandidate } from './workflow-classifier.ts';
+import { emitBacklogRecord } from './plan-queue-utils.ts';
+import type { LinearIssue } from './linear.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -336,6 +339,37 @@ async function main(): Promise<void> {
     }
   }
 
+  // HOK-3680: classify once, retry through bounded-retry, delete private
+  // counter. The incident fixture records the HOK-3480 cleanup-stuck event
+  // (private counter never escalated). The golden journey drives repeated
+  // physical-step failures through bounded_retry_increment → exhaustion →
+  // operator attention, confirming no "Cleanup retry budget exhausted" string.
+  {
+    const fixturePath = join(REAL_FIXTURES_DIR, 'hok3680-cleanup-private-budget', 'incident.json');
+    if (existsSync(fixturePath)) {
+      runs += 1;
+      try {
+        const fixture = loadIncidentFixture(fixturePath);
+        if (!fixture.journey) {
+          throw new Error('HOK-3680 fixture must bind its golden journey');
+        }
+        const journeyPath = join(JOURNEYS_DIR, `${fixture.journey}.journey.sh`);
+        if (!existsSync(journeyPath) || !registered.has(fixture.journey)) {
+          throw new Error(`unregistered journey ${fixture.journey}`);
+        }
+        execFileSync('bash', [JOURNEY_RUNNER, fixture.journey], { encoding: 'utf8', stdio: 'pipe' });
+        const result = await runRealFixture(fixturePath);
+        if (!result.ok) throw new Error(result.reason ?? 'assertion failed');
+        passed += 1;
+        console.log(`  PASS  hok3680-cleanup-private-budget/incident.json — final=${result.cycle.finalLifecycle} occ=${result.cycle.occurrenceCount}; live monitor journey converged`);
+      } catch (err: unknown) {
+        const detail = err instanceof Error ? err.message : String(err);
+        failures.push({ fixture: 'hok3680-cleanup-private-budget/incident.json', reason: detail });
+        console.error(`  FAIL  hok3680-cleanup-private-budget/incident.json — ${detail}`);
+      }
+    }
+  }
+
   // HOK-3517: the incident timeline captures lifecycle evidence, while its
   // registered golden journey replays the live Codex pane chooser through the
   // monitor (detection, no-input teardown, Hokusai reroute, and recovery).
@@ -414,6 +448,74 @@ async function main(): Promise<void> {
     } catch (err: unknown) {
       failures.push({ fixture: 'native-harness-hang.json', reason: err instanceof Error ? err.message : String(err) });
       console.error(`  FAIL  native-harness-hang.json — ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  // HOK-3717: drive dir-based launchable-issue-incident fixtures.
+  const hok3717FixturePath = join(REAL_FIXTURES_DIR, 'hok3717-epics-in-picker', 'incident.json');
+  if (existsSync(hok3717FixturePath)) {
+    runs += 1;
+    try {
+      const hok3717 = JSON.parse(readFileSync(hok3717FixturePath, 'utf8')) as {
+        schemaVersion: string;
+        oracle: { filteredIds: string[]; candidateIds: string[]; containerWarningTasks: string[] };
+        backlog: unknown[];
+      };
+      if (hok3717.schemaVersion !== 'launchable-issue-incident/1') {
+        throw new Error(`unexpected schemaVersion: ${hok3717.schemaVersion}`);
+      }
+      const byIdentifier = new Map<string, Record<string, unknown>>(
+        hok3717.backlog.map((item) => {
+          const i = item as Record<string, unknown>;
+          return [i['identifier'] as string, i];
+        }),
+      );
+      let hok3717Failures = 0;
+      for (const id of hok3717.oracle.filteredIds) {
+        const item = byIdentifier.get(id);
+        if (!item) throw new Error(`filteredId ${id} not found in backlog`);
+        const candidate: LaunchableIssueCandidate = {
+          title: item['title'] as string,
+          labels: ((item['labels'] as Record<string, unknown>)?.['nodes'] as Array<{ name: string }>) ?? [],
+          children: item['children'] as LaunchableIssueCandidate['children'],
+        };
+        if (isLaunchableIssue(candidate) !== false) {
+          failures.push({ fixture: 'hok3717-epics-in-picker', reason: `filteredId ${id} should not be launchable` });
+          console.error(`  FAIL  hok3717-epics-in-picker — filteredId ${id} should not be launchable`);
+          hok3717Failures += 1;
+        }
+      }
+      for (const id of hok3717.oracle.candidateIds) {
+        const item = byIdentifier.get(id);
+        if (!item) throw new Error(`candidateId ${id} not found in backlog`);
+        const candidate: LaunchableIssueCandidate = {
+          title: item['title'] as string,
+          labels: ((item['labels'] as Record<string, unknown>)?.['nodes'] as Array<{ name: string }>) ?? [],
+          children: item['children'] as LaunchableIssueCandidate['children'],
+        };
+        if (isLaunchableIssue(candidate) !== true) {
+          failures.push({ fixture: 'hok3717-epics-in-picker', reason: `candidateId ${id} should be launchable` });
+          console.error(`  FAIL  hok3717-epics-in-picker — candidateId ${id} should be launchable`);
+          hok3717Failures += 1;
+        }
+      }
+      for (const id of hok3717.oracle.containerWarningTasks) {
+        const item = byIdentifier.get(id);
+        if (!item) throw new Error(`containerWarningTask ${id} not found in backlog`);
+        const { containerWarnings } = emitBacklogRecord(item as unknown as LinearIssue);
+        if (containerWarnings.length === 0) {
+          failures.push({ fixture: 'hok3717-epics-in-picker', reason: `containerWarningTask ${id} expected at least one container warning` });
+          console.error(`  FAIL  hok3717-epics-in-picker — containerWarningTask ${id} expected at least one container warning`);
+          hok3717Failures += 1;
+        }
+      }
+      if (hok3717Failures === 0) {
+        passed += 1;
+        console.log(`  PASS  hok3717-epics-in-picker — filtered=${hok3717.oracle.filteredIds.join(',')} candidates=${hok3717.oracle.candidateIds.join(',')}`);
+      }
+    } catch (err: unknown) {
+      failures.push({ fixture: 'hok3717-epics-in-picker', reason: err instanceof Error ? err.message : String(err) });
+      console.error(`  FAIL  hok3717-epics-in-picker — ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
