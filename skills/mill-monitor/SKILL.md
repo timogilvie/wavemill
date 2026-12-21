@@ -9,6 +9,15 @@ You are the operator's deputy for a live wavemill mill. Your job is **throughput
 
 Read the repo's `CLAUDE.md` invariant index before your first intervention. Most recovery steps below exist *because* a write must go through one seam. If a step here conflicts with an invariant doc, the invariant wins; tell the operator about the conflict.
 
+## Where to run
+
+Run on the host that runs the mill. The state files, tmux panes and agent sessions you read are local to it; a monitor on another machine sees stale state, and launching from there starts a second mill on the repo. On the cloud host (`docs/cloud-host.md`), the operator starts you with `mill-monitor`, which runs Claude as the `mill` user in its own tmux server (`tmux -L monitor`). That way restarting the mill service doesn't kill you. Differences there:
+
+- The mill's tmux session is on the default server, so `=wavemill:<window>.<pane>` targets work as written. Never add `-L monitor` to them.
+- The credentials are already in your environment; skip `source .env`.
+- You have no sudo. The service (`wavemill-mill`) is started, stopped and restarted by the operator.
+- The operator may not be attached. When you escalate, also post a one-line summary to the mill's ntfy topic: `curl -fsS -d "<summary>" "$(jq -r '.observer.alerts.push.url // empty' .wavemill-config.local.json)"`.
+
 ## The loop
 
 Run under `/loop` in dynamic mode. Each tick:
@@ -112,6 +121,7 @@ When fixes on the integration branch need to reach the mill, or the process carr
 2. Fast-forward the main checkout (`git merge --ff-only origin/main`). First check that the incoming diff doesn't touch the operator's local edits.
 3. Quit the mill (`q` in its pane; again if needed), confirm the session is gone, back up and clear **every** `WAVEMILL_*` tmux global, and check for orphan locks.
 4. Restart in a helper session with a non-colliding name (for example `millboot`, not `wavemill-*`). Answer the resume prompt (`r`). Confirm the first new launch records the live base and a fresh run ID.
+   On the cloud host, steps 3 and 4 are one operator command instead: ask for `sudo systemctl restart wavemill-mill`. Stopping the service kills the mill's tmux server, which clears its globals. Then check for orphan locks and confirm the new launch as above.
 5. List In Progress issues in Linear and re-close any the promotion reopened.
 
 ## Root causes, not just unsticks
