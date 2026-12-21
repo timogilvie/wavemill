@@ -228,11 +228,11 @@ assert_eq "one-pane recovery issues exactly two split-window calls" "2" "$split_
 first_split="$(printf '%s\n' "$split_lines" | sed -n '1p')"
 second_split="$(printf '%s\n' "$split_lines" | sed -n '2p')"
 
-assert_contains "first split targets pane 0 with -v -p 65 (startup order)" "$first_split" "split-window -t =${SESSION}:${WAVEMILL_WINDOW_MILL}.0 -v -p 65"
+assert_contains "first split targets pane 0 with -v -l 65% (startup order)" "$first_split" "split-window -t =${SESSION}:${WAVEMILL_WINDOW_MILL}.0 -v -l 65%"
 assert_not_contains "first split does not use -b (would renumber monitor)" "$first_split" "-b"
 assert_not_contains "first split does not use -hb (regression guard)" "$first_split" "-hb"
 
-assert_contains "second split targets pane 0 with -h -f -p 50 (startup order)" "$second_split" "split-window -t =${SESSION}:${WAVEMILL_WINDOW_MILL}.0 -h -f -p 50"
+assert_contains "second split targets pane 0 with -h -f -l 50% (startup order)" "$second_split" "split-window -t =${SESSION}:${WAVEMILL_WINDOW_MILL}.0 -h -f -l 50%"
 assert_not_contains "second split does not use -b" "$second_split" "-b"
 assert_not_contains "second split does not use -hb (regression guard)" "$second_split" "-hb"
 
