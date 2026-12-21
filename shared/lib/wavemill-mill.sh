@@ -1527,7 +1527,12 @@ if [[ -n "$inflight_tasks" ]]; then
   while true; do
     echo ""
     echo "Choose: [r/f/q]"
-    read -r RESUME_CHOICE
+    # No answer to read (systemd gives /dev/null, HOK-3744): resume, the only
+    # choice that discards nothing. A piped answer is still honoured.
+    if ! read -r RESUME_CHOICE; then
+      RESUME_CHOICE=r
+      log "status" "No answer on stdin; resuming the in-flight tasks."
+    fi
     case "${RESUME_CHOICE:-}" in
       r|R)
         SKIP_BACKLOG_SELECTION=true
