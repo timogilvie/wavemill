@@ -382,8 +382,11 @@ async function main(): Promise<void> {
   // (HOK-3689) and is validated through the registration check above.
 
   // HOK-3528: aborted-challenge-cleanup.test.sh now defaults to the HOK-3528
-  // fixture and runs in the shell suite (HOK-3689). Registration is enforced
-  // through the fixture's journey field checked in the loop above.
+  // fixture and runs in the shell suite (HOK-3689). The fixture lives in a
+  // subdirectory (hok3528-dirty-reap/incident.json), so listFixtures skips it
+  // and the main-loop registration check does not apply. Its bound journey
+  // `challenger-dirty-handoff-exhaustion` is a .journey.sh file, so discovery
+  // registers it and the journeys shard job runs it.
 
   // HOK-3382: the hung-harness replay must retry through the controller,
   // attribute the failure to the harness, and never write a model-fault row.
