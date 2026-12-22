@@ -92,6 +92,10 @@ journey_assert "the real guard refused the reviewer's edit" \
   grep -q "review-guard issue=$ISSUE rc=1$" "$FAKE_AGENT_LOG"
 journey_assert "the real guard admitted a post-baseline ratchet decrease" \
   grep -q "review-ratchet-guard issue=$ISSUE rc=[03]$" "$FAKE_AGENT_LOG"
+journey_assert "the review accepts the coder's ratchet shrink for an in-scope target" \
+  grep -q "review-ratchet-guard issue=$ISSUE rc=[03]$" "$FAKE_AGENT_LOG"
+journey_assert "the coder-removes-last-finding flow reaches review without a scope stop" \
+  bash -c '! grep -q "Unexpected review change outside task scope.*tools/retry-sentinel-allowlist.txt" "$1"' _ "$FAKE_AGENT_LOG"
 journey_assert "the guard printed the restore command for the refused path" \
   grep -q "guard:   git rm -f --quiet -- 'docs/workflow-definitions.md'" "$FAKE_AGENT_LOG"
 journey_assert "after the restore the guard passed in the same review" \
