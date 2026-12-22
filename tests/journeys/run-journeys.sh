@@ -20,7 +20,46 @@ INSTALL_DIR="$(cd "$DIR/../.." && pwd)"
 source "$INSTALL_DIR/tests/fakes/lib.sh"
 fakes_reap_stale_worlds
 RUN_TMP="$(mktemp -d "${TMPDIR:-/tmp}/run-journeys.XXXXXX")"
-trap 'rm -rf "$RUN_TMP"' EXIT
+
+# Shard and timing state declared before the EXIT trap, so the trap handler can
+# safely reference these under `set -u` even on an early exit (arg-parse error,
+# --list, --shard validation failure).
+SHARD_INDEX=1
+SHARD_TOTAL=1
+LIST_ONLY=0
+TIMING_OUT=""
+SINGLE_NAME=""
+TIMING_ENTRIES=()
+
+write_timing_doc() {
+  [[ -z "$TIMING_OUT" ]] && return 0
+  local generated_at run_id sha tmp sep entry
+  generated_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  run_id="${GITHUB_RUN_ID:-local}"
+  sha="${GITHUB_SHA:-local}"
+  tmp="${TIMING_OUT}.tmp.$$"
+  {
+    printf '{"suite":"journeys","shard":"%s/%s","runId":"%s","sha":"%s","generatedAt":"%s","tests":[' \
+      "$SHARD_INDEX" "$SHARD_TOTAL" "$run_id" "$sha" "$generated_at"
+    sep=""
+    for entry in "${TIMING_ENTRIES[@]}"; do
+      printf '%s%s' "$sep" "$entry"
+      sep=","
+    done
+    printf ']}\n'
+  } > "$tmp"
+  mv "$tmp" "$TIMING_OUT"
+  echo "timing written: $TIMING_OUT"
+}
+
+# Both cleanup and the timing writer must run on exit. Bash EXIT traps do not
+# chain (a second `trap ... EXIT` replaces the first), so install one combined
+# handler up front. write_timing_doc is a no-op until TIMING_OUT is set.
+on_exit() {
+  write_timing_doc
+  rm -rf "$RUN_TMP"
+}
+trap on_exit EXIT
 export FAKES_WORLD_LOG="$RUN_TMP/worlds.jsonl"
 : > "$FAKES_WORLD_LOG"
 
@@ -33,12 +72,6 @@ ALL_IDS=()
 while IFS= read -r line; do
   [[ -n "$line" ]] && ALL_IDS+=("$line")
 done <<< "$DISCOVERED"
-
-SHARD_INDEX=1
-SHARD_TOTAL=1
-LIST_ONLY=0
-TIMING_OUT=""
-SINGLE_NAME=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -126,34 +159,10 @@ now_ms() {
   fi
 }
 
-TIMING_ENTRIES=()
 record_timing() {
   local id="$1" elapsed="$2" result="$3"
   TIMING_ENTRIES+=("{\"id\":\"${id}\",\"elapsedMs\":${elapsed},\"result\":\"${result}\"}")
 }
-
-write_timing_doc() {
-  [[ -z "$TIMING_OUT" ]] && return 0
-  local generated_at run_id sha tmp sep entry
-  generated_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  run_id="${GITHUB_RUN_ID:-local}"
-  sha="${GITHUB_SHA:-local}"
-  tmp="${TIMING_OUT}.tmp.$$"
-  {
-    printf '{"suite":"journeys","shard":"%s/%s","runId":"%s","sha":"%s","generatedAt":"%s","tests":[' \
-      "$SHARD_INDEX" "$SHARD_TOTAL" "$run_id" "$sha" "$generated_at"
-    sep=""
-    for entry in "${TIMING_ENTRIES[@]}"; do
-      printf '%s%s' "$sep" "$entry"
-      sep=","
-    done
-    printf ']}\n'
-  } > "$tmp"
-  mv "$tmp" "$TIMING_OUT"
-  echo "timing written: $TIMING_OUT"
-}
-
-trap 'write_timing_doc' EXIT
 
 if (( SHARD_TOTAL > 1 )); then
   echo "=== Journey suite shard ${SHARD_INDEX}/${SHARD_TOTAL} (${#SELECTED[@]} of ${#ALL_IDS[@]} journeys) ==="

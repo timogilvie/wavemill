@@ -13,7 +13,10 @@
  *   references tests that no longer exist;
  * - any shard's estimated total exceeds 130% of the median shard estimate,
  *   unless a single named indivisible test alone exceeds the bound (REQ-F3),
- *   in which case the test is printed and the check passes.
+ *   in which case the test is printed and the check passes;
+ * - any discovered test is in no CI job, or runs in more than one job without
+ *   a reason in tests/ci-job-overlap.txt, or an overlap entry is stale
+ *   (HOK-3689, REQ-F6).
  *
  * Runs in `npm run test:preflight`.
  */

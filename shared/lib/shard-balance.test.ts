@@ -10,11 +10,14 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  loadWeightsManifest,
-  parseShardCount,
+  checkJobMembership,
   checkShardBalance,
   formatShardBalance,
+  loadWeightsManifest,
+  parseCertificationJobTests,
+  parseShardCount,
 } from './shard-balance.ts';
+import { discoverTestSuites } from './test-discovery.ts';
 
 const FIXTURE_WORKFLOW = `name: CI
 
@@ -188,5 +191,145 @@ test('checkShardBalance reports malformed workflow matrix as a problem', () => {
     const result = checkShardBalance(repoDir);
     assert.equal(result.ok, false);
     assert.match(result.problems.join('\n'), /could not parse shard matrix/);
+  });
+});
+
+// REQ-F6: cross-job membership check.
+function withMembershipRepo(fn: (repoDir: string) => void): string {
+  const repoDir = mkdtempSync(path.join(os.tmpdir(), 'membership-'));
+  try {
+    mkdirSync(path.join(repoDir, 'tests'), { recursive: true });
+    mkdirSync(path.join(repoDir, '.github', 'workflows'), { recursive: true });
+    writeFileSync(path.join(repoDir, '.github', 'workflows', 'ci.yml'), FIXTURE_WORKFLOW);
+    fn(repoDir);
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+  return repoDir;
+}
+
+test('parseCertificationJobTests parses the cert runner as data', () => {
+  withMembershipRepo((repoDir) => {
+    writeFileSync(
+      path.join(repoDir, 'tests', 'native-launch-certification.test.sh'),
+      '#!/usr/bin/env bash\n'
+        + '# wavemill-test-suite: standalone\n'
+        + 'run_check "A" \\\n  bash tests/launch-native-planning-phase.test.sh\n'
+        + 'bash tests/some-other.test.sh\n',
+    );
+    assert.deepEqual(parseCertificationJobTests(repoDir), [
+      'tests/launch-native-planning-phase.test.sh',
+      'tests/some-other.test.sh',
+    ]);
+  });
+});
+
+test('checkJobMembership flags a repeat without an overlap entry', () => {
+  withMembershipRepo((repoDir) => {
+    writeFileSync(path.join(repoDir, 'tests', 'foo.test.sh'), '#!/usr/bin/env bash\n');
+    writeFileSync(
+      path.join(repoDir, 'tests', 'native-launch-certification.test.sh'),
+      '#!/usr/bin/env bash\n# wavemill-test-suite: standalone\nbash tests/foo.test.sh\n',
+    );
+    const suites = discoverTestSuites(repoDir);
+    const report = checkJobMembership(repoDir, suites);
+    assert.ok(
+      report.problems.some((p) => /foo\.test\.sh runs in shell, certification without a reason/.test(p)),
+      `problems: ${report.problems.join(' | ')}`,
+    );
+  });
+});
+
+test('checkJobMembership accepts a repeat with a matching overlap entry', () => {
+  withMembershipRepo((repoDir) => {
+    writeFileSync(path.join(repoDir, 'tests', 'foo.test.sh'), '#!/usr/bin/env bash\n');
+    writeFileSync(
+      path.join(repoDir, 'tests', 'native-launch-certification.test.sh'),
+      '#!/usr/bin/env bash\n# wavemill-test-suite: standalone\nbash tests/foo.test.sh\n',
+    );
+    writeFileSync(
+      path.join(repoDir, 'tests', 'ci-job-overlap.txt'),
+      'tests/foo.test.sh certification reads WAVEMILL_NATIVE_CERTIFICATION_ROOT for store behaviour\n',
+    );
+    const suites = discoverTestSuites(repoDir);
+    const report = checkJobMembership(repoDir, suites);
+    assert.equal(
+      report.problems.length,
+      0,
+      `expected no problems, got: ${report.problems.join(' | ')}`,
+    );
+  });
+});
+
+test('checkJobMembership flags a stale overlap entry', () => {
+  withMembershipRepo((repoDir) => {
+    writeFileSync(path.join(repoDir, 'tests', 'foo.test.sh'), '#!/usr/bin/env bash\n');
+    writeFileSync(
+      path.join(repoDir, 'tests', 'native-launch-certification.test.sh'),
+      '#!/usr/bin/env bash\n# wavemill-test-suite: standalone\n# no tests run\n',
+    );
+    writeFileSync(
+      path.join(repoDir, 'tests', 'ci-job-overlap.txt'),
+      'tests/foo.test.sh certification reads WAVEMILL_NATIVE_CERTIFICATION_ROOT\n',
+    );
+    const suites = discoverTestSuites(repoDir);
+    const report = checkJobMembership(repoDir, suites);
+    assert.ok(
+      report.problems.some((p) => /stale overlap entry: tests\/foo\.test\.sh/.test(p)),
+      `problems: ${report.problems.join(' | ')}`,
+    );
+  });
+});
+
+test('checkJobMembership flags a malformed overlap line', () => {
+  withMembershipRepo((repoDir) => {
+    writeFileSync(path.join(repoDir, 'tests', 'foo.test.sh'), '#!/usr/bin/env bash\n');
+    writeFileSync(
+      path.join(repoDir, 'tests', 'ci-job-overlap.txt'),
+      'tests/foo.test.sh certification\n',
+    );
+    const suites = discoverTestSuites(repoDir);
+    const report = checkJobMembership(repoDir, suites);
+    assert.ok(
+      report.problems.some((p) => /has no reason/.test(p)),
+      `problems: ${report.problems.join(' | ')}`,
+    );
+  });
+});
+
+test('checkJobMembership treats a missing overlap file as empty', () => {
+  withMembershipRepo((repoDir) => {
+    writeFileSync(path.join(repoDir, 'tests', 'foo.test.sh'), '#!/usr/bin/env bash\n');
+    const suites = discoverTestSuites(repoDir);
+    const report = checkJobMembership(repoDir, suites);
+    // foo is in shell (only one job), no overlap required.
+    assert.equal(
+      report.problems.length,
+      0,
+      `expected no problems, got: ${report.problems.join(' | ')}`,
+    );
+  });
+});
+
+test('checkJobMembership flags a lifecycle test that no job runs', () => {
+  withMembershipRepo((repoDir) => {
+    // `none`-marked test: intentionally unrun. `lifecycle`-marked test must be
+    // in the lifecycle job (which it is, via discovery).
+    writeFileSync(
+      path.join(repoDir, 'tests', 'orphan.test.sh'),
+      '#!/usr/bin/env bash\n# wavemill-test-suite: none\n',
+    );
+    writeFileSync(
+      path.join(repoDir, 'tests', 'in-lifecycle.test.sh'),
+      '#!/usr/bin/env bash\n# wavemill-test-suite: lifecycle\n',
+    );
+    const suites = discoverTestSuites(repoDir);
+    const report = checkJobMembership(repoDir, suites);
+    assert.equal(
+      report.problems.length,
+      0,
+      `orphan (none) should be intentional-unrun; lifecycle test should be in lifecycle job; got: ${report.problems.join(' | ')}`,
+    );
+    assert.ok(report.byJob.lifecycle.includes('tests/in-lifecycle.test.sh'));
   });
 });
