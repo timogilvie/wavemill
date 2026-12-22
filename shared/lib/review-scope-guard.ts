@@ -357,8 +357,32 @@ function isAllowedCiYmlDiff(
 }
 
 /**
+ * Strip trailing blank lines and comment-only lines from a job block.
+ *
+ * Job blocks are sliced from the jobs section at job-name boundaries
+ * (`  <name>:\n`), so any blank lines or `# ...` comments that visually
+ * introduce the NEXT job end up at the tail of the CURRENT block.  Stripping
+ * them before comparison prevents a "migration comment update" on the
+ * next-job preamble from being counted as a change to the current job.
+ */
+function normalizeJobBlock(block: string): string {
+  const lines = block.split('\n');
+  let end = lines.length;
+  while (end > 0) {
+    const trimmed = lines[end - 1].trim();
+    if (trimmed === '' || trimmed.startsWith('#')) {
+      end--;
+    } else {
+      break;
+    }
+  }
+  return lines.slice(0, end).join('\n');
+}
+
+/**
  * Returns true if only the named job blocks differ between base and head.
- * Preamble (before `jobs:`) and all other job blocks must be byte-identical.
+ * Preamble (before `jobs:`) and all other job blocks must be byte-identical
+ * (modulo trailing blank/comment lines that introduce the following job).
  */
 function ciYmlOnlyJobBlocksChanged(
   baseText: string,
@@ -371,7 +395,7 @@ function ciYmlOnlyJobBlocksChanged(
   if (base.preamble !== head.preamble) return false;
 
   for (const [name, block] of base.jobs) {
-    if (!allowedChangedJobs.has(name) && head.jobs.get(name) !== block) return false;
+    if (!allowedChangedJobs.has(name) && normalizeJobBlock(head.jobs.get(name) ?? '') !== normalizeJobBlock(block)) return false;
   }
   for (const name of head.jobs.keys()) {
     if (!allowedChangedJobs.has(name) && !base.jobs.has(name)) return false;
