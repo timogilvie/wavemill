@@ -1644,7 +1644,7 @@ main() {
     exit 1
   fi
 
-  startup_log "$(wavemill_base_ref_report "$BASE_REF_PREFLIGHT_JSON")"
+  startup_log "$(wavemill_base_ref_report "$BASE_REF_PREFLIGHT_JSON" "$BASE_BRANCH")"
   RESOLVED_BASE_SHA="$(printf '%s' "$BASE_REF_PREFLIGHT_JSON" | jq -r '.resolvedSha // empty' 2>/dev/null || true)"
   export RESOLVED_BASE_SHA
   if [[ -n "$RESOLVED_BASE_SHA" ]]; then

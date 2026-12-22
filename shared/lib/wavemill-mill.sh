@@ -2601,7 +2601,7 @@ if [[ "$BASE_REF_PREFLIGHT_RC" -ne 0 ]]; then
   fi
   exit 1
 fi
-log "info" "$(wavemill_base_ref_report "$WAVEMILL_BASE_REF_PREFLIGHT_JSON")"
+log "info" "$(wavemill_base_ref_report "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" "$BASE_BRANCH")"
 # HOK-3749: the preflight above fast-forwards a clean, checked-out install, so
 # the mill's code SHA is read after it and the monitor is copied after it.
 wavemill_record_mill_code_sha "$STATE_FILE"

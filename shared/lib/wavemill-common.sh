@@ -3978,15 +3978,15 @@ wavemill_record_mill_code_sha() {
 # provenance line, e.g. `Base auto/integration → refs/remotes/origin/... @ abc1234
 # (local auto/integration: 3 behind, fast-forwarded)`. It reports and decides
 # nothing; a mill left behind its base is I11-mill-code-behind-base's to raise.
-# Usage: wavemill_base_ref_report <preflight-json>
+# Usage: wavemill_base_ref_report <preflight-json> <branch-name>
 wavemill_base_ref_report() {
-  local json="${1:-}"
+  local json="${1:-}" branch="${2:-base}"
   [[ -n "$json" ]] || json='{}'
-  printf '%s' "$json" | jq -r '
-    "Base \(.configuredBranch // "?") → \(.resolvedRef // "?")"
+  printf '%s' "$json" | jq -r --arg branch "$branch" '
+    "Base " + $branch + " → " + (.resolvedSha // "?" | "refs/remotes/origin/" + $branch)
     + (if (.resolvedSha // "") != "" then " @ \(.resolvedSha[0:7])" else "" end)
     + (if (.localBehindOrigin // 0) > 0 or .localFastForwarded == true then
-        " (local \(.configuredBranch // "base"): "
+        " (local " + $branch + ": "
         + (if (.localAheadOfOrigin // 0) > 0 then "diverged, ahead \(.localAheadOfOrigin), " else "" end)
         + (if .localFastForwarded == true then "fast-forwarded" else "\(.localBehindOrigin) behind" end)
         + ")"
