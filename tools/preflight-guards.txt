@@ -29,6 +29,7 @@ tools/check-stage-launchability.ts
 tools/check-stage-executor.ts
 tools/check-provider-identity.ts
 tools/check-model-equivalence.ts
+tools/check-allowlist-grammar.ts
 tools/check-executed-model-resolver.ts
 tools/check-merge-block-writers.ts
 tools/check-failure-policy.ts

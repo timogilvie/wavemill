@@ -167,6 +167,13 @@ export interface ParsedGuardAllowlist {
   missingReason: GuardAllowlistEntry[];
 }
 
+export type AllowlistEditKind = 'removed' | 'lowered' | 'raised' | 'added' | 'reason-only';
+
+export interface AllowlistRowEdit {
+  target: string;
+  kind: AllowlistEditKind;
+}
+
 export const DEFAULT_TS_EXTENSIONS: readonly string[] = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
 export const DEFAULT_SHELL_EXTENSIONS: readonly string[] = ['.sh', '.bash'];
 export const DEFAULT_EXCLUDED_PREFIXES: readonly string[] = [
@@ -272,6 +279,55 @@ export function parseGuardAllowlist(contents: string, requireReason = true): Par
     else entries.push(entry);
   });
   return { entries, missingReason };
+}
+
+/** Classify changed allowlist rows using the canonical allowlist grammar. */
+export function classifyAllowlistEdit(baseText: string, headText: string): AllowlistRowEdit[] {
+  const base = new Map(parseGuardAllowlist(baseText, false).entries.map((entry) => [entry.path, entry]));
+  const head = new Map(parseGuardAllowlist(headText, false).entries.map((entry) => [entry.path, entry]));
+  const edits: AllowlistRowEdit[] = [];
+  for (const target of new Set([...base.keys(), ...head.keys()])) {
+    const before = base.get(target);
+    const after = head.get(target);
+    if (!before && after) edits.push({ target, kind: 'added' });
+    else if (before && !after) edits.push({ target, kind: 'removed' });
+    else if (before && after) {
+      const beforeLimit = before.maxFindings ?? Infinity;
+      const afterLimit = after.maxFindings ?? Infinity;
+      if (afterLimit < beforeLimit) edits.push({ target, kind: 'lowered' });
+      else if (afterLimit > beforeLimit) edits.push({ target, kind: 'raised' });
+      else if (before.reason !== after.reason) edits.push({ target, kind: 'reason-only' });
+    }
+  }
+  return edits;
+}
+
+export function isAllowlistShrink(kind: AllowlistEditKind): boolean {
+  return kind === 'removed' || kind === 'lowered';
+}
+
+export const SHELL_GUARD_ALLOWLIST_FILES: readonly string[] = [
+  'tools/test-task-literals-allowlist.txt',
+  'tests/marker-clear-allowlist.txt',
+  'tests/label-write-allowlist.txt',
+];
+
+let declaredAllowlistFiles: ReadonlySet<string> | undefined;
+
+/** Allowlist paths declared by guard specs in this checkout. */
+export function listDeclaredAllowlistFiles(): ReadonlySet<string> {
+  if (declaredAllowlistFiles) return declaredAllowlistFiles;
+  const result = new Set<string>(SHELL_GUARD_ALLOWLIST_FILES);
+  for (const file of listTrackedSourceFiles(guardRepoRoot, DEFAULT_TS_EXTENSIONS)) {
+    let contents: string;
+    try { contents = readFileSync(join(guardRepoRoot, file), 'utf-8'); } catch { continue; }
+    for (const line of contents.split(/\r?\n/)) {
+      const match = /allowlistFile:\s*(['"])([^'"]+)\1/.exec(line);
+      if (match) result.add(normalizePath(match[2]));
+    }
+  }
+  declaredAllowlistFiles = result;
+  return result;
 }
 
 function languageOf(resolved: ResolvedSpec, file: string): 'ts' | 'sh' | null {

@@ -112,6 +112,43 @@ describe('SCOPE_COMPANION_RULES', () => {
     assert.deepEqual(admitted, []);
   });
 
+  it('ratchet-allowlist: admits deletion of the last finding for a changed target', () => {
+    const allowlist = 'tools/settled-attempt-allowlist.txt';
+    const target = 'shared/lib/terminal-inbox-cleanup.ts';
+    assert.deepEqual(admitCompanionPaths([allowlist], ctx([target, allowlist], {}, {
+      [allowlist]: [`${target} 1  # pre-HOK-3373 site`],
+    })), [{ path: allowlist, ruleId: 'ratchet-allowlist' }]);
+  });
+
+  it('ratchet-allowlist: refuses deletion for an unchanged target and refuses growth', () => {
+    const allowlist = 'tools/settled-attempt-allowlist.txt';
+    const target = 'shared/lib/terminal-inbox-cleanup.ts';
+    assert.deepEqual(admitCompanionPaths([allowlist], ctx([allowlist], {}, {
+      [allowlist]: [`${target} 1 # old`],
+    })), []);
+    assert.deepEqual(admitCompanionPaths([allowlist], ctx([target, allowlist], {
+      [allowlist]: [`${target} 2 # old`],
+    }, {
+      [allowlist]: [`${target} 1 # old`],
+    })), []);
+    assert.deepEqual(admitCompanionPaths([allowlist], ctx([target, allowlist], {
+      [allowlist]: [`${target} 1 # old`],
+    })), []);
+  });
+
+  it('ratchet-allowlist: admits whole-file row deletion and lowered shell allowlist counts', () => {
+    const target = 'shared/lib/terminal-inbox-cleanup.ts';
+    assert.deepEqual(admitCompanionPaths(['tools/test-task-literals-allowlist.txt'], ctx([target, 'tools/test-task-literals-allowlist.txt'], {}, {
+      'tools/test-task-literals-allowlist.txt': [`${target}  # test fixture`],
+    })), [{ path: 'tools/test-task-literals-allowlist.txt', ruleId: 'ratchet-allowlist' }]);
+    const shellAllowlist = 'tests/marker-clear-allowlist.txt';
+    assert.deepEqual(admitCompanionPaths([shellAllowlist], ctx([target, shellAllowlist], {
+      [shellAllowlist]: [`${target} 1 # marker clear`],
+    }, {
+      [shellAllowlist]: [`${target} 2 # marker clear`],
+    })), [{ path: shellAllowlist, ruleId: 'ratchet-allowlist' }]);
+  });
+
   it('ratchet-allowlist: a decrease in another allowlist cannot admit this file', () => {
     const changedFile = 'shared/lib/wavemill-monitor.sh';
     const sourceAllowlist = 'tools/retry-sentinel-allowlist.txt';

@@ -10,9 +10,9 @@ import {
   checkTestTaskLiteralSource,
   formatTestTaskLiterals,
   isTestTaskLiteralScanned,
-  parseTestTaskLiteralsAllowlist,
   TEST_TASK_LITERALS_ALLOWLIST_FILE,
 } from './test-task-literal-checker.ts';
+import { parseGuardAllowlist } from '../../tools/lib/source-guard.ts';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -72,11 +72,11 @@ describe('isTestTaskLiteralScanned', () => {
   });
 });
 
-describe('parseTestTaskLiteralsAllowlist', () => {
+describe('parseGuardAllowlist for test-task literals', () => {
   it('requires a reason on every entry', () => {
-    const parsed = parseTestTaskLiteralsAllowlist('# header\n\ntests/a.test.sh  # seeded\ntests/b.test.sh\n');
-    assert.deepEqual(parsed.entries, [{ path: 'tests/a.test.sh', reason: 'seeded' }]);
-    assert.deepEqual(parsed.missingReason, ['tests/b.test.sh']);
+    const parsed = parseGuardAllowlist('# header\n\ntests/a.test.sh  # seeded\ntests/b.test.sh\n');
+    assert.deepEqual(parsed.entries, [{ path: 'tests/a.test.sh', reason: 'seeded', line: 3 }]);
+    assert.deepEqual(parsed.missingReason.map((entry) => entry.path), ['tests/b.test.sh']);
   });
 });
 
@@ -88,7 +88,7 @@ describe('checkTestTaskLiterals', () => {
   });
 
   it('the seeded allowlist only names files that still need it', () => {
-    const { entries, missingReason } = parseTestTaskLiteralsAllowlist(
+    const { entries, missingReason } = parseGuardAllowlist(
       readFileSync(join(repoRoot, TEST_TASK_LITERALS_ALLOWLIST_FILE), 'utf-8'),
     );
     assert.deepEqual(missingReason, []);

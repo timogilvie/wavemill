@@ -16,6 +16,7 @@
  * changed paths and the added diff lines and return companion entries.
  * An entry ending in `/` admits every path under that directory.
  */
+import { classifyAllowlistEdit, isAllowlistShrink, listDeclaredAllowlistFiles } from '../../tools/lib/source-guard.ts';
 
 export interface ScopeCompanionContext {
   /** Every path the branch changes (committed, staged and working tree). */
@@ -43,7 +44,6 @@ const SCHEMA_SOURCE = /^(?:shared\/schemas\/[^/]+\.schema\.json|wavemill-config\
 const FEATURE_FLAG = /\bWAVEMILL_[A-Z0-9_]+\b/;
 const MARKER_WRITE = /\bmarker_write\b|\bwriteMarker\(|--expires-on\b/;
 const TRACKED_JOB_LAUNCH = /\blaunch_tracked_job\b/;
-const RATCHET_ALLOWLIST_FILE = /^tools\/.*-allowlist\.txt$/;
 
 function anyAddedLine(
   ctx: ScopeCompanionContext,
@@ -61,33 +61,19 @@ const FEATURE_FLAG_COMPANIONS = ['tools/feature-flags-baseline.txt', 'docs/featu
 const CONDITION_MARKER_COMPANIONS = ['shared/lib/condition-reconciler.sh', 'tests/marker-clear-allowlist.txt'];
 const TRACKED_JOB_COMPANIONS = ['shared/lib/job-tracker.ts'];
 
-function ratchetCountEntry(line: string): { target: string; count: number } | null {
-  const body = line.split('#', 1)[0].trim();
-  const match = /^(\S+)\s+(\d+)$/.exec(body);
-  return match ? { target: match[1], count: Number(match[2]) } : null;
-}
-
 function ratchetAllowlistCompanions(ctx: ScopeCompanionContext): string[] {
-  const removedCounts = new Map<string, number[]>();
-  for (const [path, lines] of ctx.removedLines) {
-    if (!RATCHET_ALLOWLIST_FILE.test(path)) continue;
-    for (const line of lines) {
-      const entry = ratchetCountEntry(line);
-      if (!entry) continue;
-      const key = `${path}\0${entry.target}`;
-      removedCounts.set(key, [...(removedCounts.get(key) ?? []), entry.count]);
-    }
-  }
   const admitted: string[] = [];
-  for (const [path, lines] of ctx.addedLines) {
-    if (!RATCHET_ALLOWLIST_FILE.test(path)) continue;
-    const targetsChangedFile = lines.some((line) => {
-      const entry = ratchetCountEntry(line);
-      if (!entry || !ctx.changedPaths.includes(entry.target)) return false;
-      const removed = removedCounts.get(`${path}\0${entry.target}`) ?? [];
-      return removed.some((count) => entry.count < count);
-    });
-    if (targetsChangedFile) admitted.push(path);
+  const declared = listDeclaredAllowlistFiles();
+  const candidates = new Set([...ctx.addedLines.keys(), ...ctx.removedLines.keys()]);
+  for (const path of candidates) {
+    if (!declared.has(path)) continue;
+    const edits = classifyAllowlistEdit(
+      (ctx.removedLines.get(path) ?? []).join('\n'),
+      (ctx.addedLines.get(path) ?? []).join('\n'),
+    );
+    if (edits.length > 0 && edits.every((edit) => isAllowlistShrink(edit.kind) && ctx.changedPaths.includes(edit.target))) {
+      admitted.push(path);
+    }
   }
   return admitted;
 }

@@ -159,6 +159,27 @@ describe('parseGuardAllowlist', () => {
   });
 });
 
+describe('classifyAllowlistEdit', () => {
+  it('classifies removals, lowers, raises, additions and reason-only edits', async () => {
+    const { classifyAllowlistEdit, isAllowlistShrink, listDeclaredAllowlistFiles } = await import('./source-guard.ts');
+    const edits = classifyAllowlistEdit(
+      'a.ts 4 # same\nb.ts # whole\nc.ts 2 # count\nd.ts 3 # old\n',
+      'a.ts 2 # same\nc.ts 3 # count\nd.ts 3 # new\ne.ts # added\n',
+    );
+    assert.deepEqual(edits.map(({ target, kind }) => ({ target, kind })), [
+      { target: 'a.ts', kind: 'lowered' }, { target: 'b.ts', kind: 'removed' },
+      { target: 'c.ts', kind: 'raised' }, { target: 'd.ts', kind: 'reason-only' },
+      { target: 'e.ts', kind: 'added' },
+    ]);
+    assert.equal(isAllowlistShrink('removed'), true);
+    assert.equal(isAllowlistShrink('lowered'), true);
+    assert.equal(isAllowlistShrink('raised'), false);
+    assert.ok(listDeclaredAllowlistFiles().has('tools/retry-sentinel-allowlist.txt'));
+    assert.ok(listDeclaredAllowlistFiles().has('tests/marker-clear-allowlist.txt'));
+    assert.equal(listDeclaredAllowlistFiles().has('tools/fake-allowlist.txt'), false);
+  });
+});
+
 describe('runSourceGuard', () => {
   let repo: string;
 
