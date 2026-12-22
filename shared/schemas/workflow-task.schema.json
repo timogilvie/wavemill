@@ -24,6 +24,7 @@
     },
     "millCodeSha": {
       "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
       "description": "HOK-3749: install HEAD the running mill started on, recorded once per run by wavemill_record_mill_code_sha (wavemill-common.sh) after the base preflight. Read by state-invariants I11-mill-code-behind-base."
     },
     "tasks": {
