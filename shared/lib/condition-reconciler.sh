@@ -37,6 +37,8 @@ WAVEMILL_CONDITION_RECONCILER_LOADED=1
 # The reconciler can be sourced directly by monitor paths and tests, so load
 # the shared task identity helpers here rather than relying on caller order.
 source "$(dirname "${BASH_SOURCE[0]}")/task-identity.sh"
+# shellcheck source=file-mtime.sh
+source "$(dirname "${BASH_SOURCE[0]}")/file-mtime.sh"
 
 # _condition_iso_to_epoch <iso-utc>
 # Epoch seconds for an ISO-8601 UTC timestamp (fractional seconds allowed), or
@@ -564,8 +566,7 @@ condition_reconcile_task() {
           rm -f "$state_dir/.failed-ready-recheck-"* 2>/dev/null || true
         else
           # Check review-artifact-substantive trigger
-          sentinel_mtime=$(stat -f %m "$state_dir/.failed-ready-recheck-exhausted" 2>/dev/null || \
-                          stat -c %Y "$state_dir/.failed-ready-recheck-exhausted" 2>/dev/null || echo "0")
+          sentinel_mtime=$(wavemill_file_mtime "$state_dir/.failed-ready-recheck-exhausted")
           local review_identity
           review_identity=$(_get_review_identity)
           if [[ "$review_identity" != "null" ]]; then

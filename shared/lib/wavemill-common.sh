@@ -18,6 +18,8 @@ COMMON_LIB_DIR="$(cd "$(dirname "$common_source")" && pwd)"
 # runner all inherit the same implementation.
 # shellcheck source=bounded-retry.sh
 source "$COMMON_LIB_DIR/bounded-retry.sh"
+# shellcheck source=file-mtime.sh
+source "$COMMON_LIB_DIR/file-mtime.sh"
 # HOK-3360: the one operator-escalation decision. Operator attention
 # (.needs-attention) is raised only by escalate_operator_attention, after the
 # failure policy escalates (bucket exhaustion, a terminal classification, or a
