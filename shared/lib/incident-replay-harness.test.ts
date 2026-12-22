@@ -293,6 +293,13 @@ async function main(): Promise<void> {
     if (existsSync(fixturePath)) {
       runs += 1;
       try {
+        const fixture = loadIncidentFixture(fixturePath);
+        if (fixture.journey !== 'codex-model-retirement-prompt') {
+          throw new Error(`expected the HOK-3517 fixture to bind its live monitor journey, got ${fixture.journey ?? 'none'}`);
+        }
+        if (!registered.has(fixture.journey)) {
+          throw new Error(`journey ${fixture.journey} is not registered in discovery`);
+        }
         const result = await runRealFixture(fixturePath);
         if (!result.ok) throw new Error(result.reason ?? 'assertion failed');
         passed += 1;

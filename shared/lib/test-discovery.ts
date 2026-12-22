@@ -155,7 +155,12 @@ export function discoverTestSuites(repoDir: string): DiscoveredSuites {
     other: { lifecycle: [], standalone: [], none: [] },
   };
   for (const file of listRepoFiles(repoDir)) {
-    // Journeys are discovered by pattern, not by suite marker.
+    // Journeys are discovered by pattern alone: a `tests/journeys/*.journey.sh`
+    // file always runs in the `journeys` suite, and any `# wavemill-test-suite:`
+    // marker on it is intentionally ignored. The task-packet requirement (HOK-3689)
+    // is "adding a `*.journey.sh` file runs it in CI with no other file edited",
+    // so journeys cannot opt out via a marker; to disable one, remove the file
+    // or rename its extension.
     if (file.startsWith('tests/journeys/') && file.endsWith('.journey.sh')) {
       result.journeys.push(file.slice('tests/'.length));
       continue;

@@ -165,6 +165,12 @@ const CERTIFICATION_RUNNER = 'tests/native-launch-certification.test.sh';
  * shell script as data (never execute it) and recognise `bash tests/<name>.test.{sh,ts}`
  * tokens, which is the one form the runner uses. A missing file means the job
  * has no tests (not an error) — the overlap check degrades to empty.
+ *
+ * Contract: the certification runner must invoke every test file via
+ * `bash tests/<name>.test.{sh,ts}`. Other invocation shapes (e.g.
+ * `node --test ...`, `npm run ...`) are not parsed and would silently
+ * bypass the REQ-F6 overlap check — update this parser and the runner
+ * together if the shape ever has to change.
  */
 export function parseCertificationJobTests(repoDir: string): string[] {
   const file = join(repoDir, CERTIFICATION_RUNNER);
