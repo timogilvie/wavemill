@@ -900,6 +900,7 @@ export function checkInvariant11MillCodeBehindBase(
   const millCodeSha = typeof inputs.state.millCodeSha === 'string' ? inputs.state.millCodeSha : '';
   if (!millCodeSha) return;
   const runEpoch = typeof inputs.state.runEpoch === 'string' ? inputs.state.runEpoch : 'unknown-run';
+  if (!mill.originBaseSha) return;
 
   const millCommits = mill.commitsSinceMillCode.filter((c) => c.files.some(isWavemillOwnedInstallPath));
   const installMoved = Boolean(mill.installHeadSha) && mill.installHeadSha !== millCodeSha;
@@ -907,7 +908,6 @@ export function checkInvariant11MillCodeBehindBase(
 
   const millFiles = [...new Set(millCommits.flatMap((c) => c.files.filter(isWavemillOwnedInstallPath)))];
   const reason = millCommits.length > 0 ? 'base-ahead-on-mill-code' : 'install-head-moved';
-  const tip = mill.originBaseSha || mill.installHeadSha || 'unknown';
   out.push({
     invariantId: 'I11-mill-code-behind-base',
     severity: 'urgent',
@@ -925,7 +925,7 @@ export function checkInvariant11MillCodeBehindBase(
       commitsSinceMillCount: millCommits.length,
       filesChanged: millFiles.slice(0, 10),
     },
-    signature: `I11:${runEpoch}:${tip}`,
+    signature: `I11:${runEpoch}:${mill.originBaseSha}`,
   });
 }
 

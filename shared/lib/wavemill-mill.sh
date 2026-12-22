@@ -2604,7 +2604,7 @@ fi
 log "info" "$(wavemill_base_ref_report "$WAVEMILL_BASE_REF_PREFLIGHT_JSON")"
 # HOK-3749: the preflight above fast-forwards a clean, checked-out install, so
 # the mill's code SHA is read after it and the monitor is copied after it.
-wavemill_record_mill_code_sha
+wavemill_record_mill_code_sha "$STATE_FILE"
 
 if [[ ! -f "$SCRIPT_DIR/wavemill-monitor.sh" ]]; then
   echo "Error: shared/lib/wavemill-monitor.sh not found beside wavemill-mill.sh" >&2

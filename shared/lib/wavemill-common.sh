@@ -3847,10 +3847,10 @@ wavemill_base_compare_ref() {
 
 # Compute local-vs-origin staleness JSON for a base branch. Best-effort: any git
 # failure yields {}. When fetch succeeded and local is strictly behind origin
-# (behind>0, ahead=0) and we are not in dry-run, fast-forward it: a compare-
-# and-swap update-ref when no worktree has the branch checked out, or (HOK-3749)
+# (behind>0, ahead=0) and we are not in dry-run, fast-forward it: (HOK-3749)
 # `git merge --ff-only` when the checkout is the wavemill install itself, so the
-# mill starts on the code it merges into. Git refuses that merge when it would
+# mill starts on the code it merges into; a compare-and-swap update-ref when no
+# worktree has the branch checked out. Git refuses the merge when it would
 # overwrite local edits; the gap then stays and I11-mill-code-behind-base
 # (state-invariants.ts) reports it. A checkout anywhere else is never touched.
 # Emits fields: resolvedSha (of resolvedRef), originSha, localSha,
@@ -3917,14 +3917,21 @@ wavemill_base_ref_local_staleness_json() {
     && -n "$local_sha" && -n "$origin_sha" \
     && "$local_sha" != "$origin_sha" \
     && "$behind" =~ ^[1-9][0-9]*$ \
-    && "$ahead" == "0" ]] \
-    && [[ "$checked_out" != "true" ]]; then
-    if git -C "$repo" update-ref "refs/heads/${base_branch}" "$origin_sha" "$local_sha" 2>/dev/null; then
-      fast_forwarded="true"
-    fi
-    if [[ "$fast_forwarded" == "true" ]]; then
-      local_sha="$origin_sha"
-      behind="0"
+    && "$ahead" == "0" ]]; then
+    if [[ "$checked_out" == "true" && "$checkout_path" == "${WAVEMILL_INSTALL_DIR:-}" && -n "$checkout_path" ]]; then
+      # Install checkout case: use git merge --ff-only
+      if git -C "$repo" merge --ff-only "origin/${base_branch}" 2>/dev/null; then
+        fast_forwarded="true"
+        local_sha="$origin_sha"
+        behind="0"
+      fi
+    elif [[ "$checked_out" != "true" ]]; then
+      # Not checked out: use compare-and-swap update-ref
+      if git -C "$repo" update-ref "refs/heads/${base_branch}" "$origin_sha" "$local_sha" 2>/dev/null; then
+        fast_forwarded="true"
+        local_sha="$origin_sha"
+        behind="0"
+      fi
     fi
   fi
 
