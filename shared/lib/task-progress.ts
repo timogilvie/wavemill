@@ -16,7 +16,8 @@
  *
  * This module builds one primitive that turns raw evidence into
  * `TaskProgress` — `lastProgressAt`, an ordered `sources[]`, the agent's own
- * `agentState`, `agentIdle`, `terminal`, `terminalIdle`, `stalled`, an optional
+ * `agentState`, `agentIdle`, `terminal`, `terminalIdle`, `stalled`, whether the
+ * launched agent session has opened, an optional
  * `blockingPrompt`, plus a rough `agentProcessLive` fact that is NEVER a
  * source of progress.
  *
@@ -282,6 +283,7 @@ export interface TaskProgress {
   stalled: boolean;
   stallMinutes: number;
   blockingPrompt?: BlockingPrompt | null;
+  sessionOpenedAt: string | null;
   /**
    * HOK-3386: ISO time of the agent's own terminal `task_complete` / `Stop`
    * event in its owned session transcript, when the launched stage's harness
@@ -446,6 +448,7 @@ export interface TaskProgressInputs {
   /** HOK-3137: background-work probe result, or `null` when not probed. */
   backgroundWork: AgentBackgroundWorkResult | null;
   blockingPrompt: BlockingPrompt | null;
+  sessionEvidenceProbeFailed?: boolean;
   /**
    * HOK-3642: sessionRef of the stage's current bound launch. When non-null,
    * `deriveTaskProgress` only admits `hookFile.agentRecord` when its own
@@ -638,52 +641,6 @@ export const INTERACTIVE_PROMPT_SIGNATURES: InteractivePromptSignature[] = [
     choiceCount: 2,
     operatorAction:
       'Codex is parked at its model-retirement chooser. Inspect the task pane and pick either "Try new model" or "Use existing model"; the observer will not press keys on your behalf.',
-  },
-  {
-    // HOK-3101 / HOK-3069: interactive codex CLI vs desktop-app daemon version
-    // mismatch produces a two-choice menu including "Cannot use the background
-    // server ... > 2. Cancel". #1508 landed --no-daemon in the launcher, but
-    // any pre-fix or externally launched Codex can still hit it.
-    id: 'codex_daemon_version_mismatch',
-    agent: 'codex',
-    requiredTokens: ['cannot use the background server', 'cancel'],
-    exclusionTokens: ['function ', 'const ', '@Test', 'describe('],
-    choiceCount: 2,
-    operatorAction:
-      'Codex CLI cannot talk to the background daemon (version mismatch). Cancel the menu and relaunch with --no-daemon (#1508), or upgrade the CLI to match the desktop app.',
-  },
-  // Claude Code first-run screens. A launch under a HOME with no first-run
-  // record (the per-run DeepSeek HOME) opens these before the agent reads its
-  // prompt: three coding agents sat on the theme chooser through four
-  // launches each on 2026-11-10 and were read as `agent-stalled`. The launcher
-  // seeds that HOME (`agent_claude_isolated_home_seed_snippet`); these catch a
-  // HOME the seed did not cover. The theme screen's own preview contains
-  // `function greet()`, so `function ` cannot be an exclusion token here.
-  {
-    id: 'claude_first_run_theme',
-    agent: 'claude',
-    requiredTokens: ['choose the text style that looks best with your terminal', 'to change this later, run /theme', 'dark mode'],
-    exclusionTokens: ['requiredTokens', 'const ', '@Test', 'describe('],
-    operatorAction:
-      'Claude Code is on its first-run theme chooser: its HOME has no onboarding record, so the agent has not started. Step through the first-run screens in the task pane, or relaunch after the HOME is seeded; the mill will not press keys on your behalf.',
-  },
-  {
-    id: 'claude_first_run_api_key',
-    agent: 'claude',
-    requiredTokens: ['detected a custom api key in your environment', 'do you want to use this api key', 'no (recommended)'],
-    exclusionTokens: ['requiredTokens', 'const ', '@Test', 'describe('],
-    choiceCount: 2,
-    operatorAction:
-      'Claude Code is asking whether to use the API key from its environment, so the agent has not started. Answer in the task pane; the mill will not press keys on your behalf.',
-  },
-  {
-    id: 'claude_first_run_folder_trust',
-    agent: 'claude',
-    requiredTokens: ['is this a project you created or one you trust', 'yes, i trust this folder', 'no, exit'],
-    exclusionTokens: ['requiredTokens', 'const ', '@Test', 'describe('],
-    choiceCount: 2,
-    operatorAction:
-      'Claude Code is on its folder-trust prompt for the task worktree, so the agent has not started. Decide in the task pane; the mill will not press keys on your behalf.',
   },
 ];
 
@@ -1067,6 +1024,7 @@ export function deriveTaskProgress(
       detail: `${agentRec.state}${agentRec.event ? `:${agentRec.event}` : ''}`,
     });
   }
+  const hookOpenedMs = agentRec && agentRec.timestamp > 0 ? agentRec.timestamp * 1000 : null;
 
   // (2) commit. Only when strictly newer than launch anchor — unless there is
   //     no anchor at all. A merely *unresolved* launch time (e.g. legacy
@@ -1210,6 +1168,19 @@ export function deriveTaskProgress(
   const backgroundWorkSuppresses = agentIdle && agentBackgroundLive === true;
 
   const stalled = !terminal && overThreshold && !suppressedState && !backgroundWorkSuppresses;
+  const openedCandidates = [
+    hookOpenedMs,
+    inputs.ownedSession?.lastEventAtMs ?? (inputs.ownedSession ? launchMs : null),
+    parseIsoToMs(inputs.nativeSessionLastEventAt ?? null),
+  ].filter((ms): ms is number => ms !== null && (launchMs === null || ms >= launchMs));
+  const sessionOpenedMs = openedCandidates.length ? Math.min(...openedCandidates) : null;
+  const sessionOpenedAt = sessionOpenedMs === null ? null : new Date(sessionOpenedMs).toISOString();
+  const prompt = inputs.blockingPrompt ?? (
+    !terminal && overThreshold && sessionOpenedAt === null && inputs.agentExited === null
+      && !inputs.sessionEvidenceProbeFailed
+      ? { id: 'agent-not-started', agent: 'generic' as const, detail: 'No agent session was observed since launch. Inspect the task pane and resolve any prompt.' }
+      : null
+  );
 
   return {
     issue: inputs.issue,
@@ -1232,7 +1203,8 @@ export function deriveTaskProgress(
     backgroundProcesses: inputs.backgroundWork?.processes ?? [],
     stalled,
     stallMinutes,
-    blockingPrompt: inputs.blockingPrompt,
+    blockingPrompt: prompt,
+    sessionOpenedAt,
     ownedSessionIdleAt: ownedIdleValid && ownedIdleMs !== null ? new Date(ownedIdleMs).toISOString() : null,
     ownedSessionHarness: inputs.ownedSession?.harness ?? null,
   };

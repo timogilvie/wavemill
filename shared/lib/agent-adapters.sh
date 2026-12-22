@@ -1153,6 +1153,46 @@ SNIPPET
 # The lines must run AFTER the launcher redirects HOME and exports
 # ANTHROPIC_API_KEY. They never fail the launch: an unseeded HOME is caught by
 # the `claude_first_run_*` blocking-prompt signatures in task-progress.ts.
+agent_claude_ensure_start_preconditions() {
+  local config="$HOME/.claude.json" root tmp
+  root="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+  root="${root%/.git}"
+  command -v jq >/dev/null 2>&1 || return 0
+  mkdir -p "$HOME/.claude" 2>/dev/null || true
+  [[ -s "$config" ]] || printf '{}\n' > "$config" 2>/dev/null || true
+  tmp="$config.wm-precondition"
+  if jq --arg cwd "$PWD" --arg root "$root" '
+      .hasCompletedOnboarding = true
+      | reduce ([$cwd, $root] | map(select(length > 0)) | unique)[] as $p
+          (.; .projects[$p] = ((.projects[$p] // {}) + {hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true}))
+    ' "$config" > "$tmp" 2>/dev/null; then mv "$tmp" "$config"; chmod 600 "$config" 2>/dev/null || true; else rm -f "$tmp"; fi
+}
+
+agent_claude_start_precondition_snippet() {
+  cat <<'SNIPPET'
+root="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+root="${root%/.git}"
+if command -v jq >/dev/null 2>&1; then
+  config="$HOME/.claude.json"
+  mkdir -p "$HOME/.claude" 2>/dev/null || true
+  [[ -s "$config" ]] || printf '{}\n' > "$config" 2>/dev/null || true
+  tmp="$config.wm-precondition"
+  if jq --arg cwd "$PWD" --arg root "$root" '.hasCompletedOnboarding = true | reduce ([$cwd,$root] | map(select(length > 0)) | unique)[] as $p (.; .projects[$p] = ((.projects[$p] // {}) + {hasTrustDialogAccepted:true,hasCompletedProjectOnboarding:true}))' "$config" > "$tmp" 2>/dev/null; then mv "$tmp" "$config"; chmod 600 "$config" 2>/dev/null || true; else rm -f "$tmp"; fi
+fi
+SNIPPET
+}
+
+agent_codex_start_precondition_flags() {
+  local flags='--dangerously-bypass-approvals-and-sandbox'
+  local root="$PWD"
+  root="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+  root="${root%/.git}"
+  flags="$flags -c 'projects.\"$PWD\".trust_level=\"trusted\"'"
+  [[ -z "$root" || "$root" == "$PWD" ]] || flags="$flags -c 'projects.\"$root\".trust_level=\"trusted\"'"
+  if agent_codex_supports_no_daemon; then flags="$flags --no-daemon"; fi
+  printf '%s' "$flags"
+}
+
 agent_claude_isolated_home_seed_snippet() {
   cat <<'SNIPPET'
 # Seed Claude Code's first-run state in the isolated HOME.
@@ -1168,12 +1208,13 @@ if command -v jq >/dev/null 2>&1; then
   [[ -s "$wm_claude_settings" ]] || printf '{}\n' > "$wm_claude_settings" 2>/dev/null || true
   if jq --arg cwd "$PWD" --arg root "$wm_trust_root" --arg key "$wm_key_tail" '
       .hasCompletedOnboarding = true
+      | reduce ([$cwd, $root] | map(select(length > 0)) | unique)[] as $p
+          (.; .projects[$p] = ((.projects[$p] // {}) + {hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true}))
       | if $key == "" then . else
           .customApiKeyResponses.approved = (((.customApiKeyResponses.approved // []) + [$key]) | unique)
           | .customApiKeyResponses.rejected = ((.customApiKeyResponses.rejected // []) - [$key])
         end
-      | reduce ([$cwd, $root] | map(select(length > 0)) | unique)[] as $p
-          (.; .projects[$p] = ((.projects[$p] // {}) + {hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true}))
+      
     ' "$wm_claude_json" > "$wm_claude_json.wm-seed" 2>/dev/null; then
     mv "$wm_claude_json.wm-seed" "$wm_claude_json" 2>/dev/null || true
     chmod 600 "$wm_claude_json" 2>/dev/null || true
@@ -2497,6 +2538,7 @@ $(agent_deepseek_gh_wrapper_snippet "$deepseek_state_dir")
 eval "\$env_block"
 $(agent_claude_isolated_home_seed_snippet)
 $(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "${resolved_model:-$model}" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" explicit-key)
+$(agent_claude_start_precondition_snippet)
 cat '$instr_file' | claude${effective_model_flag} --session-id "\$WM_SESSION_REF" --dangerously-skip-permissions
 echo "[wavemill] Agent exited (\$?)"
 LAUNCHEOF
@@ -2603,7 +2645,7 @@ if [[ -n '$issue' ]]; then
   printf '%s\n' "working" > "/tmp/${session}-${issue}-status.txt"
 fi
 $(session_ownership_launch_snippet "$feature_dir" codex "$ownership_kind" "$model" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}")
-codex exec${model_flag} --dangerously-bypass-approvals-and-sandbox - < <(printf '%s\n' "\$WM_LAUNCH_NONCE_LINE"; cat '$instr_file')
+codex exec${model_flag} $(agent_codex_start_precondition_flags) - < <(printf '%s\n' "\$WM_LAUNCH_NONCE_LINE"; cat '$instr_file')
 codex_rc=\$?
 if [[ -n "\${STATUS_LOG_FILE:-}" ]]; then
   printf '%s\n' "[wavemill] codex exit code codex=\${codex_rc} issue='$issue'" >> "\$STATUS_LOG_FILE" 2>/dev/null || true
@@ -3114,6 +3156,7 @@ if [[ -n '$issue' ]]; then
   printf '%s\n' "working" > "/tmp/${session}-${issue}-status.txt"
 fi
 $(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "$model" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" subscription)
+$(agent_claude_start_precondition_snippet)
 env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN claude${model_flag}${agent_flags} --session-id "\$WM_SESSION_REF" --dangerously-skip-permissions "\$(cat '$prompt_file')"
 echo "[wavemill] Agent exited (\$?)"
 LAUNCHEOF
@@ -3131,7 +3174,7 @@ if [[ -n '$issue' ]]; then
   printf '%s\n' "working" > "/tmp/${session}-${issue}-status.txt"
 fi
 $(session_ownership_launch_snippet "$feature_dir" codex "$ownership_kind" "$model" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}")
-codex${model_flag}${agent_flags} --no-alt-screen "\$WM_LAUNCH_NONCE_LINE
+codex${model_flag}${agent_flags} $(agent_codex_start_precondition_flags) --no-alt-screen "\$WM_LAUNCH_NONCE_LINE
 \$(cat '$prompt_file')"
 echo "[wavemill] Agent exited (\$?)"
 LAUNCHEOF

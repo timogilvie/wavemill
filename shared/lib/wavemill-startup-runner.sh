@@ -1237,7 +1237,6 @@ startup_run_task_phases() {
   [[ "${WAVEMILL_NO_PROGRESS:-0}" != "1" ]] && progress_update "$startup_id" worktree done
 
   AGENT_CMD="$task_agent"
-  pretrust_directory "$wt_dir"
   startup_step "[2/7] Pre-trusting directory... ✓"
 
   # Create the task tmux window immediately after the worktree is ready so all

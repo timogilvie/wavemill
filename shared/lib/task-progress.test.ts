@@ -226,6 +226,8 @@ test('HOK-3422: no agent evidence after launchAt + stallMinutes → stalled=true
   assert.equal(p.stalled, true);
   assert.equal(p.lastProgressAt, null);
   assert.equal(p.progressAgeMinutes, null);
+  assert.equal(p.blockingPrompt?.id, 'agent-not-started');
+  assert.equal(p.sessionOpenedAt, null);
   // lastTransitionAt is the newest controller write so readers that want
   // "last controller move" still see it.
   assert.equal(p.lastTransitionAt, '2026-09-28T15:59:55.000Z');
@@ -476,16 +478,11 @@ test('a terminal task is never stalled, even after threshold', () => {
 
 // ── blocking prompt matcher (extended catalog) ───────────────────────────────
 
-test('codex_daemon_version_mismatch matches the incident text', () => {
-  const paneText = 'Warning: Cannot use the background server (client 0.157.0 vs daemon 0.158.0)\n> 1. Continue\n> 2. Cancel';
-  const sig = matchInteractivePromptSignature(paneText);
-  assert.ok(sig, 'should match');
-  assert.equal(sig!.id, 'codex_daemon_version_mismatch');
-});
-
-test('codex_daemon_version_mismatch does not match source code with the same tokens', () => {
-  const code = 'function cancelBackgroundServer() { return "Cannot use the background server"; }';
-  assert.equal(matchInteractivePromptSignature(code), undefined);
+test('unknown pre-session prompt text is handled by the launch gate, not signatures', () => {
+  const p = deriveTaskProgress(emptyInputs({ launchAt: '2026-09-28T15:15:00Z' }), {
+    now: new Date('2026-09-28T16:00:00Z'), stallMinutes: 30,
+  });
+  assert.equal(p.blockingPrompt?.id, 'agent-not-started');
 });
 
 test('codex_model_retirement matches the live two-choice chooser', () => {
@@ -520,15 +517,17 @@ const CLAUDE_FIRST_RUN_THEME_PANE = [
 ].join('\n');
 
 // protects: an agent parked on the first-run theme chooser being read as agent-stalled and relaunched into the same screen
-test('claude_first_run_theme matches the first-run theme chooser, code preview included', () => {
-  const sig = matchInteractivePromptSignature(CLAUDE_FIRST_RUN_THEME_PANE);
-  assert.ok(sig, 'should match');
-  assert.equal(sig!.id, 'claude_first_run_theme');
-  assert.equal(sig!.agent, 'claude');
+test('a session that opened then went quiet remains stalled, not agent-not-started', () => {
+  const p = deriveTaskProgress(emptyInputs({ launchAt: '2026-09-28T15:15:00Z', nativeSessionLastEventAt: '2026-09-28T15:16:00Z' }), {
+    now: new Date('2026-09-28T16:00:00Z'), stallMinutes: 30,
+  });
+  assert.equal(p.stalled, true);
+  assert.equal(p.sessionOpenedAt, '2026-09-28T15:16:00.000Z');
+  assert.equal(p.blockingPrompt, null);
 });
 
 // protects: the API-key and folder-trust screens (reached once the theme is chosen) going unrecognised
-test('claude first-run API-key and folder-trust screens match their own signatures', () => {
+test('first-run prompt text does not create pane-signature blocking prompts', () => {
   const apiKey = [
     '  Detected a custom API key in your environment',
     '  ANTHROPIC_API_KEY: sk-ant-...0000000000000000',
@@ -546,8 +545,8 @@ test('claude first-run API-key and folder-trust screens match their own signatur
     '   Yes, I trust this folder',
     ' Enter to confirm · Esc to cancel',
   ].join('\n');
-  assert.equal(matchInteractivePromptSignature(apiKey)?.id, 'claude_first_run_api_key');
-  assert.equal(matchInteractivePromptSignature(trust)?.id, 'claude_first_run_folder_trust');
+  assert.equal(matchInteractivePromptSignature(apiKey), undefined);
+  assert.equal(matchInteractivePromptSignature(trust), undefined);
 });
 
 // protects: a working agent being parked as blocked because its pane mentions a first-run phrase
@@ -566,7 +565,7 @@ test('claude first-run signatures do not match a working pane or a partial menti
 test('INTERACTIVE_PROMPT_SIGNATURES includes both signatures', () => {
   const ids = INTERACTIVE_PROMPT_SIGNATURES.map((s) => s.id);
   assert.ok(ids.includes('codex_model_retirement'));
-  assert.ok(ids.includes('codex_daemon_version_mismatch'));
+  assert.equal(ids.length, 1);
 });
 
 test('normalizeInteractivePromptText caps input length', () => {
