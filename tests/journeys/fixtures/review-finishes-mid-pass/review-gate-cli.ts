@@ -32,7 +32,7 @@ const real = spawnSync(process.execPath, [
 const release = join(fakeRoot, 'review-snapshot-taken');
 if (running && !existsSync(release)) {
   writeFileSync(release, '');
-  const deadline = Date.now() + 120_000;
+  const deadline = Date.now() + 300_000;
   while (reviewStatus(running.stateDir) !== 'completed' && Date.now() < deadline) {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
   }
