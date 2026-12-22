@@ -35,6 +35,21 @@ const ALL_COMPANIONS = [
 ];
 
 describe('SCOPE_COMPANION_RULES', () => {
+  it('registers every declared guard allowlist path explicitly', async () => {
+    const { GUARD_ALLOWLIST_PATHS } = await import('../../tools/lib/source-guard.ts');
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const root = join(fileURLToPath(new URL('.', import.meta.url)), '../..');
+    const registered = new Set(GUARD_ALLOWLIST_PATHS);
+    const source = readFileSync(join(root, 'tools/lib/source-guard.ts'), 'utf8');
+    const specs = new Set([...source.matchAll(/allowlistFile:\s*['\"]([^'\"]+)['\"]/g)].map((match) => match[1]));
+    for (const path of specs) assert.ok(registered.has(path), `${path} is missing from GUARD_ALLOWLIST_PATHS`);
+    assert.ok(registered.has('tests/marker-clear-allowlist.txt'));
+    assert.ok(registered.has('tests/label-write-allowlist.txt'));
+    assert.ok(registered.has('tools/test-task-literals-allowlist.txt'));
+  });
+
   it('every rule names an invariant doc and a unique id', () => {
     const ids = SCOPE_COMPANION_RULES.map((rule) => rule.id);
     assert.equal(new Set(ids).size, ids.length);
