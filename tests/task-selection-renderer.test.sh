@@ -126,6 +126,10 @@ FUNCTIONS_FILE="$TEST_TMP/task-selection-renderer-funcs.sh"
   echo
   extract_function "$MONITOR_BODY" "fetch_queue_plan"
   echo
+  extract_function "$MONITOR_BODY" "handle_select_command"
+  echo
+  extract_function "$MONITOR_BODY" "handle_held_picker_toggle"
+  echo
   extract_function "$MONITOR_BODY" "maybe_launch_queue_inference_refresh"
   echo
   extract_function "$MONITOR_BODY" "render_grouped_task_list"
@@ -525,6 +529,7 @@ test_render_launch_set_compact_mode() {
 _picker_select_wave() {
   jq -n '{launchNext:["HOK-1","HOK-2","HOK-3","HOK-4","HOK-5","HOK-6","HOK-7","HOK-8"],held:([range(9;18) as $i | {id:("HOK-"+($i|tostring)),reason:"touch_set_unknown",detail:{kind:"touch_set_unknown"}}]),slotsFull:[]}'
 }
+
 STUB
   collapsed=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" FIXTURE_FN="$fixture_fn" CANDIDATES="$candidates" QUEUE_PLAN="$queue_plan" CASE_TMP="$TEST_TMP" bash -lc '
     set -euo pipefail; source "$FUNCTIONS_FILE"; source "$FIXTURE_FN"
@@ -566,6 +571,39 @@ STUB
   check_eq "flag-off picker shows all held reasons" "9" "$(grep -c 'holds: scoring not yet available' <<<"$full" || true)"
   check_not_contains "flag-off picker has no safe overflow" "$full" "more safe"
   check_not_contains "flag-off picker has no compact held summary" "$full" "held (h to"
+}
+
+test_compact_held_toggle_dispatch_and_numbering() {
+  local result fixture candidates i
+  fixture="$TEST_TMP/compact-dispatch-fixture.sh"
+  echo '_picker_select_wave() { jq -n '\''{launchNext:["HOK-1","HOK-2","HOK-3","HOK-4","HOK-5","HOK-6","HOK-7","HOK-8"],held:([range(9;18) as $i | {id:("HOK-"+($i|tostring)),reason:"touch_set_unknown",detail:{kind:"touch_set_unknown"}}]),slotsFull:[]} '\''; }' > "$fixture"
+  candidates=""
+  for i in $(seq 1 17); do blocked=0; (( i < 9 )) || blocked=1; candidates+="HOK-$i|slug$i|Task $i|core|90|$blocked"$'\n'; done
+  result=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" FIXTURE_FN="$fixture" CANDIDATES="$candidates" CASE_TMP="$TEST_TMP" bash -lc '
+    set -euo pipefail; source "$FUNCTIONS_FILE"; source "$FIXTURE_FN"
+    HOME="$CASE_TMP/home"; mkdir -p "$HOME" "$CASE_TMP/.wavemill"
+    STATE_FILE="$CASE_TMP/.wavemill/workflow-state.json"
+    printf "{\"ui\":{\"compact\":true}}" > "$CASE_TMP/.wavemill-config.json"
+    _held_expanded=false; LAST_DISPLAY=unchanged
+    handle_held_picker_toggle h true; first="$_held_expanded"
+    render_launch_set_picker "{}" "$CANDIDATES" 99 "[]" 20 false false "" true "$_held_expanded"
+    render_launch_set_picker "{}" "$CANDIDATES" 99 "[]" 20 false false "" true "$_held_expanded"
+    printf "expanded=%s,%s|%s\n" "$first" "$_held_expanded" "$GROUPED_DISPLAY"
+    printf "{}" > "$CASE_TMP/.wavemill-config.json"
+    _held_expanded=false; LAST_DISPLAY=unchanged; handle_held_picker_toggle h true
+    printf "off=%s,%s\n" "$_held_expanded" "$LAST_DISPLAY"
+    launch_selected_task_lines() { LAST_LAUNCHED_TASK_LINES="$1"; LAST_COMMAND_LAUNCHED_SLOTS=1; }
+    log_warn() { :; }; LAST_COMMAND_LAUNCHED_SLOTS=0
+    handle_select_command "select 6" 9 "$GROUPED_SELECT_FROM"
+    printf "safe=%s|%s\n" "$MONITOR_COMMAND_STATUS" "$LAST_LAUNCHED_TASK_LINES"
+    LAST_COMMAND_LAUNCHED_SLOTS=0; handle_select_command "select 9" 9 "$GROUPED_SELECT_FROM"
+    printf "held=%s|%s\n" "$MONITOR_COMMAND_STATUS" "$MONITOR_COMMAND_DEFER_REASON"
+  ' 2>&1)
+  check_contains "h toggle persists through two render passes" "$result" "expanded=true,true"
+  check_contains "h expands held reasons after rerenders" "$result" "holds: scoring not yet available"
+  check_contains "h is ignored when compact mode is off" "$result" "off=false,unchanged"
+  check_contains "hidden safe number launches task" "$result" "safe=launched|HOK-6|slug6|Task 6"
+  check_contains "collapsed held number keeps dependency hold behavior" "$result" "held=deferred|dependency_blocked"
 }
 
 test_render_launch_set_height_budget_drops_held_before_launch() {
@@ -1171,6 +1209,7 @@ test_render_launch_set_names_in_flight_pr
 test_render_launch_set_marks_touch_set_unknown
 test_render_launch_set_height_budget_drops_held_before_launch
 test_render_launch_set_compact_mode
+test_compact_held_toggle_dispatch_and_numbering
 test_render_launch_set_header_emitted_once
 test_render_workflow_decision_sidecar
 test_render_launch_set_holds_oversized_task

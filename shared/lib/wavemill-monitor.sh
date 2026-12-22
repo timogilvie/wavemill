@@ -20231,6 +20231,20 @@ handle_select_command() {
   fi
 }
 
+# Session-local compact picker toggle. Kept as a helper so the interactive
+# dispatch and focused monitor tests exercise the same state transition.
+handle_held_picker_toggle() {
+  local reply="${1:-}" grouped_view="${2:-false}"
+  [[ "$reply" =~ ^[hH]$ && "$grouped_view" == "true" ]] || return 0
+  ui_compact_enabled || return 0
+  if [[ "${_held_expanded:-false}" == "true" ]]; then
+    _held_expanded=false
+  else
+    _held_expanded=true
+  fi
+  LAST_DISPLAY=""
+}
+
 handle_advance_command() {
   local event="$1"
   local payload issue slug worktree feature_dir current_phase artifact_path artifact_rel_path
@@ -24892,14 +24906,7 @@ while :; do
             LAST_DISPLAY=""
           fi
         elif [[ "$REPLY" =~ ^[hH]$ ]]; then
-          if [[ "$USING_GROUPED_VIEW" == "true" ]] && ui_compact_enabled; then
-            if [[ "$_held_expanded" == "true" ]]; then
-              _held_expanded=false
-            else
-              _held_expanded=true
-            fi
-            LAST_DISPLAY=""
-          fi
+          handle_held_picker_toggle "$REPLY" "$USING_GROUPED_VIEW"
         elif monitor_reply_is_task_command "$REPLY"; then
           execute_or_defer_monitor_command "new" "$REPLY" "$MONITOR_PHASE_C_REPLY_OFFSET" "$free_slots" "$queue_plan_json" "$avail_unblocked" "$avail_blocked" "$select_from"
           MONITOR_PHASE_C_REPLY_OFFSET=""
