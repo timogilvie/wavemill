@@ -3918,9 +3918,12 @@ wavemill_base_ref_local_staleness_json() {
     && "$local_sha" != "$origin_sha" \
     && "$behind" =~ ^[1-9][0-9]*$ \
     && "$ahead" == "0" ]]; then
-    if [[ "$checked_out" == "true" && "$checkout_path" == "${WAVEMILL_INSTALL_DIR:-}" && -n "$checkout_path" ]]; then
-      # Install checkout case: use git merge --ff-only
-      if git -C "$repo" merge --ff-only "origin/${base_branch}" 2>/dev/null; then
+    if [[ "$checked_out" == "true" && -n "$checkout_path" && -n "${WAVEMILL_INSTALL_DIR:-}" ]] \
+      && [[ "$(cd "$checkout_path" 2>/dev/null && pwd -P)" == "$(cd "$WAVEMILL_INSTALL_DIR" 2>/dev/null && pwd -P)" ]]; then
+      # HOK-3749: install-checkout ff (not a task-branch base integration, so
+      # this is not covered by updateBranchWithBase / HOK-3385).
+      # allow-base-merge: HOK-3749 install-checkout fast-forward; not a task-branch base integration
+      if git -C "$checkout_path" merge --ff-only --quiet "origin/${base_branch}" >/dev/null 2>&1; then
         fast_forwarded="true"
         local_sha="$origin_sha"
         behind="0"

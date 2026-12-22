@@ -1,0 +1,5 @@
+# Ratcheting allowlist for tools/check-mill-code-currency.ts (HOK-3749).
+# Format: <repo-relative path> [<max findings>]  # <reason>
+# This list only shrinks: new private mill-code currency comparisons must route
+# through wavemill_base_ref_local_staleness_json (wavemill-common.sh) and
+# I11-mill-code-behind-base (state-invariants.ts).
