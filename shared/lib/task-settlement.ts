@@ -233,10 +233,18 @@ export function issueSettledOutcome(
   state: unknown,
   issueId: string,
   repoDir: string,
+  memo?: Map<string, SettledOutcome | null>,
 ): SettledOutcome | null {
   if (typeof issueId !== 'string' || issueId.length === 0) return null;
   const parsed = parseTaskId(issueId);
   const linearId = parsed?.linearId ?? issueId;
+  if (memo && memo.has(linearId)) return memo.get(linearId) ?? null;
+  const result = readIssueSettledOutcome(state, linearId, repoDir);
+  if (memo) memo.set(linearId, result);
+  return result;
+}
+
+function readIssueSettledOutcome(state: unknown, linearId: string, repoDir: string): SettledOutcome | null {
   if (!isObject(state)) {
     try {
       const archived = findArchivedTombstoneByIssue(repoDir, linearId);

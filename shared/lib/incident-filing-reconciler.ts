@@ -150,17 +150,24 @@ function decision(outcome: IncidentFilingReconciliationOutcome, evidence: Record
   return { outcome, evidence };
 }
 
-export function reconcileIncidentForFiling(incident: IncidentRecord, repoDir = process.cwd(), read = readAuthoritativeWorkflowJobs(repoDir)): IncidentFilingReconciliation {
+export function reconcileIncidentForFiling(
+  incident: IncidentRecord,
+  repoDir = process.cwd(),
+  read = readAuthoritativeWorkflowJobs(repoDir),
+  settledMemo?: Map<string, SettledOutcome | null>,
+): IncidentFilingReconciliation {
   // HOK-3716: a settled issue decides first, whatever the record class. The
   // settled read lives in `task-settlement.ts` (one-owner rule): the reconciler
   // never scans `terminalTaskHistory` / `terminalTaskTombstones` privately.
+  // `settledMemo` is a per-cycle memo so the archive is read at most once per
+  // distinct issue id across every record the cycle examines.
   const allIds = ([incident.taskId, ...(Array.isArray(incident.metadata?.knownIssueIds) ? incident.metadata.knownIssueIds : [])]
     .filter((id): id is string => typeof id === 'string' && id.length > 0));
   if (allIds.length > 0) {
     const statePath = join(repoDir, '.wavemill', 'workflow-state.json');
     const state = object(parseJson(statePath));
     const outcomes = new Map<string, SettledOutcome | null>();
-    for (const id of allIds) outcomes.set(id, issueSettledOutcome(state, id, repoDir));
+    for (const id of allIds) outcomes.set(id, issueSettledOutcome(state, id, repoDir, settledMemo));
     const allSettled = [...outcomes.values()].every((outcome) => outcome !== null);
     if (allSettled) {
       // Per-issue map when outcomes disagree; single value when they share.

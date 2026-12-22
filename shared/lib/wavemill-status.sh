@@ -1709,12 +1709,16 @@ render_inbox_section() {
 
 # HOK-3094: incidents belong to the milled repo, whose state dir is the one
 # holding STATE_FILE — never the wavemill install dir (WAVEMILL_INSTALL_DIR).
+# HOK-3716: `render_incidents_section` no longer reads this; the helper stays
+# for operator tools (`npx tsx tools/incidents.ts …`) that address the store
+# directly. Display paths read the attention projection.
 wavemill_incident_index_path() {
   if [[ -n "${WAVEMILL_INCIDENT_INDEX_OVERRIDE:-}" ]]; then
     printf '%s\n' "$WAVEMILL_INCIDENT_INDEX_OVERRIDE"
     return 0
   fi
   [[ -n "${STATE_FILE:-}" ]] || return 1
+  # allow-incident-currentness: store-address builder for operator tools, not a display reader.
   printf '%s\n' "$(dirname "$STATE_FILE")/incidents/index.json"
 }
 

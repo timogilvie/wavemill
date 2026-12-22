@@ -24,6 +24,7 @@ import {
 import { evaluateRecoveryPredicate, type RecoveryReaders } from './wavemill-incident-recovery.ts';
 import type { IncidentRecord } from './wavemill-incident-model.ts';
 import type { IncidentStore } from './wavemill-incident-store.ts';
+import type { SettledOutcome } from './task-settlement.ts';
 import {
   buildFleetIncident,
   correlateFleetFailures,
@@ -159,10 +160,12 @@ export async function reconcileIncidentCycle(
   }
 
   const jobs = input.jobs ?? readAuthoritativeWorkflowJobs(input.repoDir);
+  // HOK-3716 NFR: one archive read per distinct issue id across the cycle.
+  const settledMemo = new Map<string, SettledOutcome | null>();
 
   try {
     for (const record of await input.store.getIncidents()) {
-      const current = reconcileIncidentForFiling(record, input.repoDir, jobs);
+      const current = reconcileIncidentForFiling(record, input.repoDir, jobs, settledMemo);
       const jobBacked = isJobBackedIncident(record);
       // HOK-3716: allow superseded records (settled tasks) to bypass the skip;
       // skip non-job records already observed this cycle unless superseded.
