@@ -67,8 +67,12 @@ function parseArgs(argv: readonly string[]): Args {
 async function maxLocalCiSeconds(repoRoot: string): Promise<number | undefined> {
   const configModule = path.join(repoRoot, 'shared/lib/config.ts'); // install-paths: allow reads the target repo's own config module
   if (!existsSync(configModule)) return undefined;
-  const { getRelatedTestsConfig } = await import(pathToFileURL(configModule).href);
-  return getRelatedTestsConfig(repoRoot).maxLocalCiSeconds;
+  try {
+    const { getRelatedTestsConfig } = await import(pathToFileURL(configModule).href);
+    return getRelatedTestsConfig(repoRoot).maxLocalCiSeconds;
+  } catch {
+    return undefined;
+  }
 }
 
 async function main(): Promise<void> {

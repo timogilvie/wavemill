@@ -4,7 +4,7 @@
  * function hits from the functions a diff touches.
  */
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -95,38 +95,24 @@ describe('touchedShellFunctions', () => {
 });
 
 describe('HOK-3660 replay', () => {
-  // The 20-file change set whose run-related.sh took over 1.5 hours.
-  const changedPaths = [
-    'CLAUDE.md',
-    'docs/invariants/in-flight-touch-set.md',
-    'shared/lib/in-flight-touch-set-guard.ts',
-    'shared/lib/in-flight-touch-sets.hok3660-replay.test.ts',
-    'shared/lib/in-flight-touch-sets.test.ts',
-    'shared/lib/in-flight-touch-sets.ts',
-    'shared/lib/monitor-async-jobs.sh',
-    'shared/lib/wavemill-monitor.sh',
-    'tests/async-in-flight-touch-set.test.sh',
-    'tests/fixtures/incident-replay/real/hok3660-handoff-empty-touch-set.json',
-    'tests/journeys/fixtures/in-flight-declared-scope-hold/fake-agent/coding',
-    'tests/journeys/fixtures/in-flight-declared-scope-hold/fake-agent/planning',
-    'tests/journeys/fixtures/in-flight-declared-scope-hold/task-a.json',
-    'tests/journeys/fixtures/in-flight-declared-scope-hold/task-b.json',
-    'tests/journeys/in-flight-declared-scope-hold.journey.sh',
-    'tests/journeys/picker-pending-touch-set.journey.sh',
-    'tools/check-in-flight-touch-set.test.ts',
-    'tools/check-in-flight-touch-set.ts',
-    'tools/compute-in-flight-touch-set.ts',
-    'tools/preflight-guards.txt',
-  ];
+  // Load the incident evidence fixture (HOK-3687 fix requires this fixture to exist and the test to read it).
+  const fixturePath = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'hok3687-related-test-oversized-selection.json');
+  const fixture = JSON.parse(readFileSync(fixturePath, 'utf8')) as {
+    input: { changedPaths: string[] };
+    preFix: { total: number; localCount: number };
+    fix: { expectedLocalBudgetMs: number };
+  };
+  const changedPaths = fixture.input.changedPaths;
 
   it('bounds the budgeted rows by maxLocalCiSeconds and keeps every pinned row', () => {
-    const plan = selectRelatedTests({ repoRoot, changedPaths, maxLocalCiSeconds: 120 });
+    const budgetSeconds = fixture.fix.expectedLocalBudgetMs / 1000;
+    const plan = selectRelatedTests({ repoRoot, changedPaths, maxLocalCiSeconds: budgetSeconds });
     const weights = loadTestWeights(repoRoot);
     const pinned = new Set(['changed-test', 'changed-journey', 'preflight', 'mill-core-smoke']);
     const budgetedMs = plan.tests
       .filter((t) => !pinned.has(t.reason))
       .reduce((sum, t) => sum + testCostMs(t.path, weights), 0);
-    assert.ok(budgetedMs <= 120_000, `budgeted rows cost ${budgetedMs} ms`);
+    assert.ok(budgetedMs <= fixture.fix.expectedLocalBudgetMs, `budgeted rows cost ${budgetedMs} ms > ${fixture.fix.expectedLocalBudgetMs} ms`);
     const local = new Set(plan.tests.map((t) => t.path));
     for (const path of [
       'shared/lib/in-flight-touch-sets.test.ts',
@@ -137,7 +123,8 @@ describe('HOK-3660 replay', () => {
     ]) {
       assert.ok(local.has(path), `${path} must run locally`);
     }
-    assert.ok(plan.deferredToCI > 0, 'the rest is deferred to PR CI');
+    // The pre-fix selection had fixture.preFix.localCount local rows; with the budget the plan must defer some.
+    assert.ok(plan.deferredToCI > 0, `expected some rows deferred (pre-fix had ${fixture.preFix.localCount} local rows)`);
     assert.equal(plan.deferredToCI, plan.deferred.length);
     assert.match(plan.deferralNotice ?? '', /deferred \d+ entries to PR CI/);
   });

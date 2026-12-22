@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "related-test-evidence/1",
+  "incident": "HOK-3687",
+  "source": {
+    "observedOn": "2026-12-15",
+    "relatedIncident": "HOK-3660",
+    "description": "run-related.sh took over 1.5 hours (08:47 → after 10:20) on 20-file HOK-3660 change set. The runner log showed 'oversized selection: total=136 local=135 deferred=1 entries'. The ts-dep-only ceiling in run-related.sh deferred only 1 ts-dep row but left 135 other rows (93 shell-dep + 34 shell-fn + 2 changed-test + 1 changed-journey + 1 preflight + 1 mill-core-smoke + 3 others) to run locally. 86 of the 93 shell-dep rows were 'shell-dep:wavemill-monitor.sh' — tests that mention the file's basename. 14 of the 34 shell-fn rows were 'shell-fn:log_warn' — a function the changed file defines but whose definition the diff did not touch.",
+    "convertedBy": "HOK-3687 hand-built from the Linear timeline and the archived plan; the incident was never recorded in .wavemill/incidents"
+  },
+  "input": {
+    "changedPaths": [
+      "CLAUDE.md",
+      "docs/invariants/in-flight-touch-set.md",
+      "shared/lib/in-flight-touch-set-guard.ts",
+      "shared/lib/in-flight-touch-sets.hok3660-replay.test.ts",
+      "shared/lib/in-flight-touch-sets.test.ts",
+      "shared/lib/in-flight-touch-sets.ts",
+      "shared/lib/monitor-async-jobs.sh",
+      "shared/lib/wavemill-monitor.sh",
+      "tests/async-in-flight-touch-set.test.sh",
+      "tests/fixtures/incident-replay/real/hok3660-handoff-empty-touch-set.json",
+      "tests/journeys/fixtures/in-flight-declared-scope-hold/fake-agent/coding",
+      "tests/journeys/fixtures/in-flight-declared-scope-hold/fake-agent/planning",
+      "tests/journeys/fixtures/in-flight-declared-scope-hold/task-a.json",
+      "tests/journeys/fixtures/in-flight-declared-scope-hold/task-b.json",
+      "tests/journeys/in-flight-declared-scope-hold.journey.sh",
+      "tests/journeys/picker-pending-touch-set.journey.sh",
+      "tools/check-in-flight-touch-set.test.ts",
+      "tools/check-in-flight-touch-set.ts",
+      "tools/compute-in-flight-touch-set.ts",
+      "tools/preflight-guards.txt"
+    ]
+  },
+  "preFix": {
+    "total": 136,
+    "localCount": 135,
+    "deferredCount": 1,
+    "byReason": {
+      "shell-dep:wavemill-monitor.sh": 86,
+      "shell-fn:log_warn": 14,
+      "shell-dep:monitor-async-jobs.sh": 7,
+      "shell-fn:sanitize_job_token": 5,
+      "shell-fn:launch_tracked_job": 3,
+      "shell-fn:write_stage_result": 2,
+      "shell-fn:handle_check_job_failure": 2,
+      "changed-test": 2,
+      "changed-journey": 1,
+      "preflight": 1,
+      "mill-core-smoke": 1,
+      "ts-dep": 1
+    },
+    "rootCause": "run-related.sh capped only ts-dep rows; every shell-dep and shell-fn row ran unconditionally"
+  },
+  "fix": {
+    "description": "select-core.ts now owns the local budget (maxLocalCiSeconds, default 120 s). Changed tests, changed journeys, preflight and smoke always run. All other rows are ranked by relation strength and cheapest-first within ties; rows that do not fit the budget are deferred to PR CI.",
+    "expectedLocalBudgetMs": 120000
+  }
+}
