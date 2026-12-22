@@ -77,6 +77,7 @@ describe('mill-code-currency guard — install-git-revision (both languages)', (
 
   it('flags resolveWavemillInstallDir() combined with rev-parse in TypeScript', () => {
     assert.deepEqual(
+      // allow-template-curly: the ${...} is a literal guard-test sample line, not interpolation
       names('tools/foo.ts', "const sha = execSync(`git -C '${resolveWavemillInstallDir()}' rev-parse HEAD`);"),
       ['install-git-revision'],
     );
