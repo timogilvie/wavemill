@@ -4,11 +4,17 @@
  * `--files <path>` arguments (newline-separated via `--files-from <path>`
  * works too), returns the selected test plan as JSON.
  *
- * Invoked by `tests/run-related.sh` through `npx tsx`.
+ * `--diff-from <path>` names a `git diff -U0` of the change set, from which
+ * shell function hits are taken. The local time budget is the repo's
+ * `getRelatedTestsConfig().maxLocalCiSeconds` (the selector default in a repo
+ * without the config module, such as the self-test's fake repo).
+ *
+ * Invoked by `tests/run-related.sh` through `node`.
  */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { selectRelatedTests } from './select-core.ts';
 
@@ -17,6 +23,7 @@ interface Args {
   changedPaths: string[];
   noJourneys: boolean;
   allJourneys: boolean;
+  shellDiff?: string;
 }
 
 function parseArgs(argv: readonly string[]): Args {
@@ -24,6 +31,7 @@ function parseArgs(argv: readonly string[]): Args {
   const changedPaths: string[] = [];
   let noJourneys = false;
   let allJourneys = false;
+  let shellDiff: string | undefined;
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i]!;
     if (token === '--repo-root') {
@@ -37,6 +45,9 @@ function parseArgs(argv: readonly string[]): Args {
           if (trimmed) changedPaths.push(trimmed);
         }
       }
+    } else if (token === '--diff-from') {
+      const file = argv[++i];
+      if (file) shellDiff = readFileSync(file, 'utf8');
     } else if (token === '--no-journeys') {
       noJourneys = true;
     } else if (token === '--all-journeys') {
@@ -50,23 +61,30 @@ function parseArgs(argv: readonly string[]): Args {
   if (noJourneys && allJourneys) {
     throw new Error('--no-journeys and --all-journeys are mutually exclusive');
   }
-  return { repoRoot: path.resolve(repoRoot), changedPaths, noJourneys, allJourneys };
+  return { repoRoot: path.resolve(repoRoot), changedPaths, noJourneys, allJourneys, shellDiff };
 }
 
-function main(): void {
+async function maxLocalCiSeconds(repoRoot: string): Promise<number | undefined> {
+  const configModule = path.join(repoRoot, 'shared/lib/config.ts');
+  if (!existsSync(configModule)) return undefined;
+  const { getRelatedTestsConfig } = await import(pathToFileURL(configModule).href);
+  return getRelatedTestsConfig(repoRoot).maxLocalCiSeconds;
+}
+
+async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const plan = selectRelatedTests({
     repoRoot: args.repoRoot,
     changedPaths: args.changedPaths,
     noJourneys: args.noJourneys,
     allJourneys: args.allJourneys,
+    shellDiff: args.shellDiff,
+    maxLocalCiSeconds: await maxLocalCiSeconds(args.repoRoot),
   });
   process.stdout.write(JSON.stringify(plan) + '\n');
 }
 
-try {
-  main();
-} catch (err) {
+main().catch((err: unknown) => {
   process.stderr.write(`[run-related:select] error: ${(err as Error).message}\n`);
   process.exit(2);
-}
+});
