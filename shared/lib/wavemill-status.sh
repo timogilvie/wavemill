@@ -1081,17 +1081,7 @@ attention_projection_path() {
   printf '%s\n' "$(dirname "$STATE_FILE")/attention.json"
 }
 
-ui_compact_enabled() {
-  local repo_dir config value enabled=false
-  [[ -n "${STATE_FILE:-}" ]] || return 1
-  repo_dir="$(dirname "$(dirname "$STATE_FILE")")"
-  for config in "$HOME/.wavemill/config.json" "$repo_dir/.wavemill-config.json" "$repo_dir/.wavemill-config.local.json"; do
-    [[ -r "$config" ]] || continue
-    value="$(jq -r 'if (.ui | type == "object") and (.ui | has("compact")) then (.ui.compact == true) else empty end' "$config" 2>/dev/null || true)"
-    [[ -n "$value" ]] && enabled="$value"
-  done
-  [[ "$enabled" == true ]]
-}
+# ui_compact_enabled is provided by wavemill-common.sh.
 
 attention_item_age() {
   local since="$1" now delta

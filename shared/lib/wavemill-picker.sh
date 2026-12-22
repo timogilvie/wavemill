@@ -19,6 +19,8 @@
 #   $9 include_header   - "true"|"false", default "true" - whether the output's
 #                         first non-empty line is "Next tasks:" (or
 #                         "Next tasks (slots full):" when free_slots == 0)
+#   $10 held_expanded   - "true"|"false", default "false" (h-toggle state)
+# Compact mode is auto-detected through ui_compact_enabled.
 # Writes:
 #   GROUPED_DISPLAY     - complete frame body
 #   GROUPED_SELECT_FROM - newline-joined candidate records in display order
@@ -126,6 +128,7 @@ render_launch_set_picker() {
   local free_slots="${3:-1}" in_flight_json="${4:-[]}" budget="${5:-999}"
   local expanded="${6:-false}" deps_expanded="${7:-false}"
   local active_issue_ids="${8:-}" include_header="${9:-true}"
+  local held_expanded="${10:-false}" compact_mode=false held_total=0
   local counter=0 output="" select_lines="" line rec task_id title task_key
   local backlog_cap="${BACKLOG_DEFAULT_AVAILABLE_CAP:-12}"
   local tier=0 hidden_count=0 config_max=""
@@ -164,6 +167,7 @@ render_launch_set_picker() {
   if ! [[ "$backlog_cap" =~ ^[0-9]+$ ]] || (( backlog_cap < 1 )); then
     backlog_cap=12
   fi
+  if declare -F ui_compact_enabled >/dev/null 2>&1 && ui_compact_enabled; then compact_mode=true; fi
 
   # Index candidate records by id (and uppercase alias) for fast lookup.
   while IFS= read -r line; do
@@ -198,6 +202,8 @@ render_launch_set_picker() {
   # ── Section 2 inputs: Held entries ────────────────────────────────
   local held_json
   held_json="$(jq -c '.held // []' <<<"$launch_set_json" 2>/dev/null || echo '[]')"
+  held_total="$(jq -r 'length' <<<"$held_json" 2>/dev/null || echo 0)"
+  [[ "$held_total" =~ ^[0-9]+$ ]] || held_total=0
   while IFS=$'\t' read -r hid hreason hdetail; do
     [[ -n "$hid" ]] || continue
     task_key="$(printf '%s' "$hid" | tr '[:lower:]' '[:upper:]')"
@@ -379,7 +385,7 @@ render_launch_set_picker() {
   #    Tier numbering is monotonic so a frame without size holds takes the
   #    same branch decisions (and logs the same first tier, 1) as before
   #    HOK-3469; the split tier sits between Not-yet-analysed and waiting.
-  if [[ "$expanded" != "true" ]] && (( total_lines > budget )); then
+  if [[ "$compact_mode" != "true" && "$expanded" != "true" ]] && (( total_lines > budget )); then
     if (( unknown_section_lines > 0 )); then
       hidden_count=$((hidden_count + ${#unknown_entries[@]}))
       unknown_entries=()
@@ -465,6 +471,7 @@ render_launch_set_picker() {
   fi
 
   # ── Emit sections ─────────────────────────────────────────────────
+  local held_output_start=""
   if [[ "$include_header" == "true" ]]; then
     if (( free_slots == 0 )); then
       output+="Next tasks (slots full):"$'\n'
@@ -475,17 +482,22 @@ render_launch_set_picker() {
 
   if (( ${#launch_entries[@]} > 0 )); then
     output+="Launch next (safe together, ${free_slots} slots free)"$'\n'
+    local launch_index=0
     for rec in "${launch_entries[@]}"; do
+      launch_index=$((launch_index + 1))
       IFS='|' read -r task_id _slug title _area _score _blocked <<<"$rec"
       counter=$((counter + 1))
       task_key="$(printf '%s' "$task_id" | tr '[:lower:]' '[:upper:]')"
       warning_marker="${plan_warning_by_id[$task_key]:-}"
-      output+="$(printf '  %s. %s%s - %s [%s]' "$counter" "$warning_marker" "$task_id" "$title" "$(_picker_workflow_annotation "$task_id")")"$'\n'
       select_lines+="${rec}"$'\n'
+      if [[ "$compact_mode" != true || "$launch_index" -le 5 ]]; then
+        output+="$(printf '  %s. %s%s - %s [%s]' "$counter" "$warning_marker" "$task_id" "$title" "$(_picker_workflow_annotation "$task_id")")"$'\n'
+      fi
     done
+    if [[ "$compact_mode" == true ]] && (( ${#launch_entries[@]} > 5 )); then output+="$(printf '  +%s more safe' "$((${#launch_entries[@]} - 5))")"$'\n'; fi
   fi
 
-  if (( ${#split_entries[@]} > 0 )); then
+  if [[ "$compact_mode" != true || "$held_expanded" == true ]] && (( ${#split_entries[@]} > 0 )); then
     [[ -n "$output" ]] && output+=$'\n'
     output+="Held: split first"$'\n'
     local split_index=0 split_detail
@@ -511,63 +523,65 @@ render_launch_set_picker() {
   fi
 
   if (( ${#shares_order[@]} > 0 )); then
-    [[ -n "$output" ]] && output+=$'\n'
-    output+="Held: shares files"$'\n'
+    if [[ "$compact_mode" != true || "$held_expanded" == true ]]; then [[ -n "$output" ]] && output+=$'\n'; output+="Held: shares files"$'\n'; fi
     for rec in "${shares_order[@]}"; do
       IFS='|' read -r task_id _slug title _area _score _blocked <<<"$rec"
       task_key="$(printf '%s' "$task_id" | tr '[:lower:]' '[:upper:]')"
       local detail="${held_detail_by_id[$task_key]:-}"
       counter=$((counter + 1))
+      if [[ "$compact_mode" != true || "$held_expanded" == true ]]; then
       output+="$(printf '  %s. %s - %s [%s]' "$counter" "$task_id" "$title" "$(_picker_workflow_annotation "$task_id")")"$'\n'
       local reason_line
       reason_line="$(_picker_render_shared_file_reason "$detail")"
       output+="     $reason_line"$'\n'
+      fi
       select_lines+="${rec}"$'\n'
     done
   fi
 
   if (( ${#queued_entries[@]} > 0 || ${#operator_entries[@]} > 0 )); then
-    [[ -n "$output" ]] && output+=$'\n'
-    output+="Held: waiting on"$'\n'
+    if [[ "$compact_mode" != true || "$held_expanded" == true ]]; then [[ -n "$output" ]] && output+=$'\n'; output+="Held: waiting on"$'\n'; fi
     for line in "${queued_entries[@]+"${queued_entries[@]}"}"; do
       IFS=$'\t' read -r rec blockers <<<"$line"
       IFS='|' read -r task_id _slug title _area _score _blocked <<<"$rec"
       counter=$((counter + 1))
-      output+="$(printf '  %s. %s - %s [%s]' "$counter" "$task_id" "$title" "$(_picker_workflow_annotation "$task_id")")"$'\n'
-      output+="$(printf '     blocked by: %s' "$blockers")"$'\n'
+      if [[ "$compact_mode" != true || "$held_expanded" == true ]]; then output+="$(printf '  %s. %s - %s [%s]' "$counter" "$task_id" "$title" "$(_picker_workflow_annotation "$task_id")")"$'\n'; output+="$(printf '     blocked by: %s' "$blockers")"$'\n'; fi
       select_lines+="${rec}"$'\n'
     done
     for line in "${operator_entries[@]+"${operator_entries[@]}"}"; do
       IFS=$'\t' read -r rec detail <<<"$line"
       IFS='|' read -r task_id _slug title _area _score _blocked <<<"$rec"
       counter=$((counter + 1))
-      output+="$(printf '  %s. %s - %s [%s]' "$counter" "$task_id" "$title" "$(_picker_workflow_annotation "$task_id")")"$'\n'
       local note
       note=$(jq -r '.note // ""' <<<"$detail" 2>/dev/null || echo "")
-      if [[ -n "$note" ]]; then
-        output+="     holds: operator — $note"$'\n'
-      else
-        output+="     holds: operator"$'\n'
+      if [[ "$compact_mode" != true || "$held_expanded" == true ]]; then
+        output+="$(printf '  %s. %s - %s [%s]' "$counter" "$task_id" "$title" "$(_picker_workflow_annotation "$task_id")")"$'\n'
+        if [[ -n "$note" ]]; then output+="     holds: operator — $note"$'\n'; else output+="     holds: operator"$'\n'; fi
       fi
       select_lines+="${rec}"$'\n'
     done
+    if [[ "$compact_mode" != true || "$held_expanded" == true ]]; then
     if [[ "$deps_expanded" != "true" ]] && (( deps_hidden_count > 0 )); then
       output+="$(printf '  +%s hidden - d to expand' "$deps_hidden_count")"$'\n'
     elif [[ "$deps_expanded" == "true" ]] && (( deps_hidden_count > 0 )); then
       output+="  (d to collapse)"$'\n'
     fi
+    fi
   fi
 
   if (( ${#unknown_entries[@]} > 0 )); then
-    [[ -n "$output" ]] && output+=$'\n'
-    output+="Not yet analysed"$'\n'
+    if [[ "$compact_mode" != true || "$held_expanded" == true ]]; then [[ -n "$output" ]] && output+=$'\n'; output+="Not yet analysed"$'\n'; fi
     for rec in "${unknown_entries[@]}"; do
       IFS='|' read -r task_id _slug title _area _score _blocked <<<"$rec"
       counter=$((counter + 1))
-      output+="$(printf '  %s. %s - %s [%s]' "$counter" "$task_id" "$title" "$(_picker_workflow_annotation "$task_id")")"$'\n'
-      output+="     holds: scoring not yet available"$'\n'
+      if [[ "$compact_mode" != true || "$held_expanded" == true ]]; then output+="$(printf '  %s. %s - %s [%s]' "$counter" "$task_id" "$title" "$(_picker_workflow_annotation "$task_id")")"$'\n'; output+="     holds: scoring not yet available"$'\n'; fi
       select_lines+="${rec}"$'\n'
     done
+  fi
+
+  if [[ "$compact_mode" == true ]] && (( held_total > 0 )); then
+    [[ -n "$output" ]] && output+=$'\n'
+    if [[ "$held_expanded" == true ]]; then output+="(h to collapse)"$'\n'; else output+="$(printf '%s held (h to show)' "$held_total")"$'\n'; fi
   fi
 
   # Needs Triage section (unchanged behaviour, numbered after Not yet analysed).

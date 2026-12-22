@@ -102,6 +102,8 @@ FUNCTIONS_FILE="$TEST_TMP/task-selection-renderer-funcs.sh"
   echo
   extract_function "$COMMON_SCRIPT" "wavemill_run_tool"
   echo
+  extract_function "$COMMON_SCRIPT" "ui_compact_enabled"
+  echo
   extract_function "$MONITOR_BODY" "refresh_backlog_cache"
   echo
   extract_function "$MONITOR_BODY" "print_cached_candidates"
@@ -509,6 +511,61 @@ test_render_launch_set_marks_touch_set_unknown() {
 
   check_contains "touch-set-unknown section rendered" "$output" "Not yet analysed"
   check_contains "touch-set-unknown reason line rendered" "$output" "holds: scoring not yet available"
+}
+
+test_render_launch_set_compact_mode() {
+  local candidates='' queue_plan='' i output collapsed expanded full
+  local -a rows=()
+  for i in $(seq 1 17); do rows+=("HOK-$i|slug$i|Task $i|core|90|0"); done
+  candidates=$(printf '%s\n' "${rows[@]}")
+  queue_plan='{"availableNow":[],"queuedAfterDependencies":[],"avoidRunningTogether":[],"sharedSurfaceConflicts":[],"needsTriage":[]}'
+
+  local fixture_fn="$TEST_TMP/compact-fixture.sh"
+  cat > "$fixture_fn" <<'STUB'
+_picker_select_wave() {
+  jq -n '{launchNext:["HOK-1","HOK-2","HOK-3","HOK-4","HOK-5","HOK-6","HOK-7","HOK-8"],held:([range(9;18) as $i | {id:("HOK-"+($i|tostring)),reason:"touch_set_unknown",detail:{kind:"touch_set_unknown"}}]),slotsFull:[]}'
+}
+STUB
+  collapsed=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" FIXTURE_FN="$fixture_fn" CANDIDATES="$candidates" QUEUE_PLAN="$queue_plan" CASE_TMP="$TEST_TMP" bash -lc '
+    set -euo pipefail; source "$FUNCTIONS_FILE"; source "$FIXTURE_FN"
+    HOME="$CASE_TMP/home"; mkdir -p "$HOME" "$CASE_TMP/.wavemill"
+    STATE_FILE="$CASE_TMP/.wavemill/workflow-state.json"
+    printf "{\"ui\":{\"compact\":true}}" > "$CASE_TMP/.wavemill-config.json"
+    GROUPED_DISPLAY=""; GROUPED_SELECT_FROM=""
+    render_launch_set_picker "$QUEUE_PLAN" "$CANDIDATES" 99 "[]" 2 false false "" true false
+    printf "%s\n---SELECT---\n%s" "$GROUPED_DISPLAY" "$GROUPED_SELECT_FROM"
+  ')
+  check_contains "compact picker caps launch rows" "$collapsed" "  5. HOK-5 - Task 5"
+  check_not_contains "compact picker hides sixth launch row" "$collapsed" "HOK-6 - Task 6"
+  check_contains "compact picker reports extra safe tasks" "$collapsed" "+3 more safe"
+  check_contains "compact picker summarizes held tasks" "$collapsed" "9 held (h to show)"
+  check_not_contains "collapsed picker hides held details" "$collapsed" "Not yet analysed"
+  check_contains "hidden safe task remains selectable" "$collapsed" "HOK-6|slug6|Task 6"
+  check_contains "held tasks remain selectable" "$collapsed" "HOK-9|slug9|Task 9"
+
+  expanded=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" FIXTURE_FN="$fixture_fn" CANDIDATES="$candidates" QUEUE_PLAN="$queue_plan" CASE_TMP="$TEST_TMP" bash -lc '
+    set -euo pipefail; source "$FUNCTIONS_FILE"; source "$FIXTURE_FN"
+    HOME="$CASE_TMP/home"; STATE_FILE="$CASE_TMP/.wavemill/workflow-state.json"
+    GROUPED_DISPLAY=""; GROUPED_SELECT_FROM=""
+    render_launch_set_picker "$QUEUE_PLAN" "$CANDIDATES" 99 "[]" 2 false false "" true true
+    echo "$GROUPED_DISPLAY"
+  ')
+  check_contains "expanded picker shows held reasons" "$expanded" "holds: scoring not yet available"
+  check_eq "expanded picker shows all nine reasons" "9" "$(grep -c 'holds: scoring not yet available' <<<"$expanded" || true)"
+  check_contains "expanded picker has collapse hint" "$expanded" "(h to collapse)"
+  check_not_contains "expanded picker keeps safe cap" "$expanded" "HOK-6 - Task 6"
+  check_contains "expanded picker keeps safe overflow" "$expanded" "+3 more safe"
+
+  full=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" FIXTURE_FN="$fixture_fn" CANDIDATES="$candidates" QUEUE_PLAN="$queue_plan" bash -lc '
+    set -euo pipefail; source "$FUNCTIONS_FILE"; source "$FIXTURE_FN"
+    GROUPED_DISPLAY=""; GROUPED_SELECT_FROM=""
+    render_launch_set_picker "$QUEUE_PLAN" "$CANDIDATES" 99 "[]" 999 false false "" true false
+    echo "$GROUPED_DISPLAY"
+  ')
+  check_contains "flag-off picker shows eighth safe task" "$full" "HOK-8 - Task 8"
+  check_eq "flag-off picker shows all held reasons" "9" "$(grep -c 'holds: scoring not yet available' <<<"$full" || true)"
+  check_not_contains "flag-off picker has no safe overflow" "$full" "more safe"
+  check_not_contains "flag-off picker has no compact held summary" "$full" "held (h to"
 }
 
 test_render_launch_set_height_budget_drops_held_before_launch() {
@@ -1113,6 +1170,7 @@ test_render_launch_set_splits_conflicting_pair
 test_render_launch_set_names_in_flight_pr
 test_render_launch_set_marks_touch_set_unknown
 test_render_launch_set_height_budget_drops_held_before_launch
+test_render_launch_set_compact_mode
 test_render_launch_set_header_emitted_once
 test_render_workflow_decision_sidecar
 test_render_launch_set_holds_oversized_task

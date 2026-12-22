@@ -24634,7 +24634,7 @@ while :; do
         # Only re-render the prompt when the display would actually change
         queue_fp="${QUEUE_PLAN_CACHE:0:50}"
         _in_flight_fp="$(in_flight_touch_fingerprint)"
-        display_fingerprint="${free_slots}|${avail_unblocked}|${avail_blocked_count}|${queue_fp}|${_backlog_budget:-}|${_backlog_expanded:-}|${_deps_expanded:-}|${_qh_status}|${_in_flight_fp}"
+        display_fingerprint="${free_slots}|${avail_unblocked}|${avail_blocked_count}|${queue_fp}|${_backlog_budget:-}|${_backlog_expanded:-}|${_deps_expanded:-}|${_held_expanded:-}|${_qh_status}|${_in_flight_fp}"
         (( IN_FLIGHT_TOUCH_SET_PENDING == 1 )) && LAST_DISPLAY=""
         if [[ "$display_fingerprint" != "$LAST_DISPLAY" || "${_qh_status:-healthy}" != healthy ]] || (( active_count != LAST_ACTIVE_COUNT || $(date +%s) - LAST_QUEUE_PLAN_FETCH >= BACKLOG_CACHE_TTL )); then
           SELECT_SHOW_ALL=false
@@ -24651,6 +24651,7 @@ while :; do
           _backlog_default_expanded="$(wavemill_load_config "$REPO_DIR" | jq -r '.backlog.defaultExpanded // false' 2>/dev/null || echo "false")"
           _backlog_expanded="$(jq -r --arg def "$_backlog_default_expanded" '.backlogExpanded // $def' "$STATE_FILE" 2>/dev/null || echo "$_backlog_default_expanded")"
           _deps_expanded="$(jq -r --arg def "false" '.depsExpanded // $def' "$STATE_FILE" 2>/dev/null || echo "false")"
+          _held_expanded="$(jq -r --arg def "false" '.heldExpanded // $def' "$STATE_FILE" 2>/dev/null || echo "false")"
           _backlog_budget="$(wavemill_backlog_compute_budget "$SESSION" "$WAVEMILL_WINDOW_MILL.0" "$REPO_DIR/.wavemill-config.json" 2>/dev/null || echo 20)"
           _active_issue_ids=""
           # HOK-3305: build an in-flight payload the picker uses to annotate
@@ -24761,7 +24762,7 @@ while :; do
             fi
             # HOK-3305: pass free_slots so the picker can show "Launch next
             # (safe together, N slots free)" and apply conflict-aware holds.
-            render_launch_set_picker "$queue_plan_json" "$available" "$free_slots" "$_in_flight_json" "$_backlog_budget" "$_backlog_expanded" "$_deps_expanded" "$_active_issue_ids" true || true
+            render_launch_set_picker "$queue_plan_json" "$available" "$free_slots" "$_in_flight_json" "$_backlog_budget" "$_backlog_expanded" "$_deps_expanded" "$_active_issue_ids" true "$_held_expanded" || true
             if [[ -n "$GROUPED_DISPLAY" ]]; then
               select_from="$GROUPED_SELECT_FROM"
               USING_GROUPED_VIEW=true
@@ -24789,7 +24790,7 @@ while :; do
             fi
           fi
           queue_fp="${queue_plan_json:0:50}"
-          display_fingerprint="${free_slots}|${avail_unblocked}|${avail_blocked_count}|${queue_fp}|${_backlog_budget}|${_backlog_expanded}|${_deps_expanded}|${_qh_status}|${_in_flight_fp}"
+          display_fingerprint="${free_slots}|${avail_unblocked}|${avail_blocked_count}|${queue_fp}|${_backlog_budget}|${_backlog_expanded}|${_deps_expanded}|${_held_expanded}|${_qh_status}|${_in_flight_fp}"
           rm -f "$queue_plan_diag_file"
           FETCH_QUEUE_PLAN_DIAGNOSTICS_FILE="$queue_plan_diag_previous"
           # HOK-3306: in-flight temp file lives only as long as this pass.
@@ -24890,6 +24891,12 @@ while :; do
               '.depsExpanded = (if (.depsExpanded // false) then false else true end) | .updated = (now | todate)'
             LAST_DISPLAY=""
           fi
+          elif [[ "$REPLY" =~ ^[hH]$ ]]; then
+            if [[ "$USING_GROUPED_VIEW" == "true" ]]; then
+              state_mutate "$STATE_FILE" \
+                '.heldExpanded = (if (.heldExpanded // false) then false else true end) | .updated = (now | todate)'
+              LAST_DISPLAY=""
+            fi
         elif monitor_reply_is_task_command "$REPLY"; then
           execute_or_defer_monitor_command "new" "$REPLY" "$MONITOR_PHASE_C_REPLY_OFFSET" "$free_slots" "$queue_plan_json" "$avail_unblocked" "$avail_blocked" "$select_from"
           MONITOR_PHASE_C_REPLY_OFFSET=""
