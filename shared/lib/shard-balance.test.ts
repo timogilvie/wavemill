@@ -311,7 +311,7 @@ test('checkJobMembership treats a missing overlap file as empty', () => {
   });
 });
 
-test('checkJobMembership flags a lifecycle test that no job runs', () => {
+test('checkJobMembership does not flag intentional-unrun or correctly placed lifecycle tests', () => {
   withMembershipRepo((repoDir) => {
     // `none`-marked test: intentionally unrun. `lifecycle`-marked test must be
     // in the lifecycle job (which it is, via discovery).

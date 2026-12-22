@@ -161,7 +161,11 @@ export function discoverTestSuites(repoDir: string): DiscoveredSuites {
     // is "adding a `*.journey.sh` file runs it in CI with no other file edited",
     // so journeys cannot opt out via a marker; to disable one, remove the file
     // or rename its extension.
-    if (file.startsWith('tests/journeys/') && file.endsWith('.journey.sh')) {
+    if (
+      file.startsWith('tests/journeys/')
+      && file.endsWith('.journey.sh')
+      && !file.slice('tests/journeys/'.length).includes('/')
+    ) {
       result.journeys.push(file.slice('tests/'.length));
       continue;
     }

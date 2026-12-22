@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-LOG_FILE="${JOURNEY_ARTIFACT_DIR:-${TMPDIR:-/tmp}}/planner-expanded-route-comparison.log"
+LOG_DIR="${JOURNEY_ARTIFACT_DIR:-${TMPDIR:-/tmp}}"
+mkdir -p "$LOG_DIR"
+LOG_FILE="$LOG_DIR/planner-expanded-route-comparison.log"
 exec > "$LOG_FILE" 2>&1
 set -x
 # Golden journey (HOK-3451): a planner-stage challenge pair defers its
