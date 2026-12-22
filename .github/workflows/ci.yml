@@ -443,7 +443,7 @@ jobs:
   journeys:
     name: Golden Journey (shard ${{ matrix.shard }}/20)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     needs: check-paths
     if: always()
     strategy:

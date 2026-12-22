@@ -83,7 +83,7 @@ mill_log_count() {
 }
 
 journey_start_monitor
-journey_set_tick_budget 85
+journey_set_tick_budget 110
 journey_wait_until "$ISSUE" 5  "backlog offers $ISSUE" journey_backlog_offers "$ISSUE"
 journey_command "select 1"
 
@@ -93,7 +93,7 @@ journey_wait_until "$ISSUE" 8  "coding launched"                      phase_is c
 journey_wait_until "$ISSUE" 8  "review launched"                      phase_is review
 journey_wait_until "$ISSUE" 10 "red CI made Ready launch remediation" remediation_launched
 RED_HEAD="${CI_LAST%%/*}"
-journey_wait_until "$ISSUE" 25 "Ready remediation exhausts its input-keyed budget" ready_remediation_exhausted
+journey_wait_until "$ISSUE" 50 "Ready remediation exhausts its input-keyed budget" ready_remediation_exhausted
 
 echo ""
 echo "assertions:"

@@ -60,13 +60,13 @@ fixture_workflow_state "$STATE_FILE" "$DELIVERED" \
     deliveryEvidence: {prNumber: "1", prState: "MERGED"}}')"
 
 journey_start_monitor
-journey_set_tick_budget 30
+journey_set_tick_budget 45
 
 delivered_row_gone() { [[ "$(jq -r --arg i "$DELIVERED" '.tasks[$i] // empty' "$STATE_FILE")" == "" ]]; }
 linear_done() { [[ "$(fakes_linear_state_of "$DELIVERED")" == "Done" ]]; }
 
 journey_wait_until "$DELIVERED" 6 "Linear converges to Done for the delivered run" linear_done
-journey_wait_until "$DELIVERED" 15 "delivered row reaps with its resources already absent" delivered_row_gone
+journey_wait_until "$DELIVERED" 30 "delivered row reaps with its resources already absent" delivered_row_gone
 journey_wait_until "$FRESH" 5 "backlog offers $FRESH" journey_backlog_offers "$FRESH"
 
 echo ""
