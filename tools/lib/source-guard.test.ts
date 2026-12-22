@@ -174,6 +174,8 @@ describe('classifyAllowlistEdit', () => {
     assert.equal(isAllowlistShrink('removed'), true);
     assert.equal(isAllowlistShrink('lowered'), true);
     assert.equal(isAllowlistShrink('raised'), false);
+    assert.equal(classifyAllowlistEdit('a.ts 2 # old', 'a.ts broken # new').some((edit) => edit.ambiguous), true);
+    assert.equal(classifyAllowlistEdit('a.ts 2 # old', 'a.ts 1 # new\na.ts 1 # duplicate').some((edit) => edit.ambiguous), true);
     assert.ok(listDeclaredAllowlistFiles().has('tools/retry-sentinel-allowlist.txt'));
     assert.ok(listDeclaredAllowlistFiles().has('tests/marker-clear-allowlist.txt'));
     assert.equal(listDeclaredAllowlistFiles().has('tools/fake-allowlist.txt'), false);

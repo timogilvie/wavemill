@@ -71,7 +71,7 @@ function ratchetAllowlistCompanions(ctx: ScopeCompanionContext): string[] {
       (ctx.removedLines.get(path) ?? []).join('\n'),
       (ctx.addedLines.get(path) ?? []).join('\n'),
     );
-    if (edits.length > 0 && edits.every((edit) => isAllowlistShrink(edit.kind) && ctx.changedPaths.includes(edit.target))) {
+    if (edits.length > 0 && edits.every((edit) => !edit.ambiguous && isAllowlistShrink(edit.kind) && ctx.changedPaths.includes(edit.target))) {
       admitted.push(path);
     }
   }

@@ -172,6 +172,7 @@ export type AllowlistEditKind = 'removed' | 'lowered' | 'raised' | 'added' | 're
 export interface AllowlistRowEdit {
   target: string;
   kind: AllowlistEditKind;
+  ambiguous?: boolean;
 }
 
 export const DEFAULT_TS_EXTENSIONS: readonly string[] = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
@@ -283,9 +284,27 @@ export function parseGuardAllowlist(contents: string, requireReason = true): Par
 
 /** Classify changed allowlist rows using the canonical allowlist grammar. */
 export function classifyAllowlistEdit(baseText: string, headText: string): AllowlistRowEdit[] {
-  const base = new Map(parseGuardAllowlist(baseText, false).entries.map((entry) => [entry.path, entry]));
-  const head = new Map(parseGuardAllowlist(headText, false).entries.map((entry) => [entry.path, entry]));
+  const inspect = (text: string) => {
+    const parsed = parseGuardAllowlist(text, false);
+    const rows = text.split(/\r?\n/).filter((line) => line.trim() && !line.trim().startsWith('#'));
+    const malformed = rows.some((line) => {
+      const hash = line.trim().indexOf('#');
+      const body = (hash < 0 ? line.trim() : line.trim().slice(0, hash)).trim();
+      return !ALLOWLIST_LINE.test(body);
+    });
+    const counts = new Map<string, number>();
+    for (const entry of parsed.entries) counts.set(entry.path, (counts.get(entry.path) ?? 0) + 1);
+    return { entries: parsed.entries, malformed, counts };
+  };
+  const beforeRows = inspect(baseText);
+  const afterRows = inspect(headText);
+  if (beforeRows.malformed || afterRows.malformed) return [{ target: '', kind: 'reason-only', ambiguous: true }];
+  const base = new Map(beforeRows.entries.map((entry) => [entry.path, entry]));
+  const head = new Map(afterRows.entries.map((entry) => [entry.path, entry]));
   const edits: AllowlistRowEdit[] = [];
+  for (const [target, count] of [...beforeRows.counts, ...afterRows.counts]) {
+    if (count > 1) edits.push({ target, kind: 'reason-only', ambiguous: true });
+  }
   for (const target of new Set([...base.keys(), ...head.keys()])) {
     const before = base.get(target);
     const after = head.get(target);
