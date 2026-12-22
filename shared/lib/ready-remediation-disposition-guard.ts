@@ -69,6 +69,13 @@ function findSplitProgressPredicate(source: string): StructuralMatch[] {
   return matches;
 }
 
+function findPromptSignatureCount(source: string, file: string): StructuralMatch[] {
+  if (file !== 'shared/lib/task-progress.ts') return [];
+  const block = /INTERACTIVE_PROMPT_SIGNATURES[\s\S]*?=\s*\[([\s\S]*?)\n\];/.exec(source)?.[1] ?? '';
+  const ids = block.match(/\bid:\s*['"][^'"]+['"]/g) ?? [];
+  return ids.length === 1 ? [] : [{ line: 1, detail: `INTERACTIVE_PROMPT_SIGNATURES has ${ids.length} entries; expected 1` }];
+}
+
 /**
  * HOK-3322 + HOK-3386: "is a stage's agent still in flight, or has it settled
  * without a result?" is decided only by:
@@ -84,6 +91,7 @@ export const READY_REMEDIATION_DISPOSITION_GUARD: GuardSpec = {
   invariantDocs: [
     'docs/invariants/ready-remediation-disposition.md',
     'docs/invariants/stage-agent-disposition.md',
+    'docs/invariants/agent-not-started.md',
   ],
   findingNoun: 'private stage-agent / Ready in-flight decision(s)',
   suppressionMarker: 'allow-ready-remediation-disposition',
@@ -93,8 +101,13 @@ export const READY_REMEDIATION_DISPOSITION_GUARD: GuardSpec = {
     'shared/lib/stage-agent-disposition.ts',
     'shared/lib/stage-agent-disposition.test.ts',
     'tools/stage-agent-disposition.ts', // install-paths: allow invariant-path list entry, not an argv/exec literal
+    'shared/lib/task-progress.ts',
+    'shared/lib/agent-adapters.sh',
   ],
   patterns: [
+    { name: 'trust-write-outside-seam', lang: 'both',
+      re: /(?:\.claude\.json|hasTrustDialogAccepted|trust_level)[^\n]*(?:=|:)|(?:=|:)\s*[^\n]*(?:hasTrustDialogAccepted|trust_level)/,
+      description: 'Claude/Codex project trust writes belong in the agent-adapters.sh start-precondition seam (HOK-3745).' },
     // ── HOK-3322: Ready remediation specific ─────────────────────────────
     { name: 'same-head-hold', lang: 'sh',
       re: /\$\{?\w*launch_head\}?"?\s*[!=]=\s*"?\$\{?\w*current_head|\$\{?\w*current_head\}?"?\s*[!=]=\s*"?\$\{?\w*launch_head/,
@@ -125,6 +138,7 @@ export const READY_REMEDIATION_DISPOSITION_GUARD: GuardSpec = {
       description: 'Split-line and heredoc task-progress predicates must consume stage_agent_disposition',
       find: findSplitProgressPredicate,
     },
+    { name: 'interactive-prompt-signature-ratchet', description: 'Only codex_model_retirement retains a pane signature', paths: ['shared/lib/task-progress.ts'], find: findPromptSignatureCount },
   ],
   remediation: [
     'Ready remediation in-flight/completion is the stage-agent decision (HOK-3322, HOK-3386):',

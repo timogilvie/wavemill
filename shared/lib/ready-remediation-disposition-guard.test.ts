@@ -79,6 +79,16 @@ describe('ready-remediation-disposition guard — HOK-3386 stage-agent patterns'
 });
 
 describe('ready-remediation-disposition guard — clean shapes', () => {
+  it('flags project trust writes outside the launcher seam', () => {
+    assert.deepEqual(patternsOf('extra.sh', 'jq ".projects[$p].hasTrustDialogAccepted = true" ~/.claude.json\n'), ['trust-write-outside-seam']);
+    assert.deepEqual(patternsOf('extra.ts', 'const config = { trust_level: "trusted" };\n'), ['trust-write-outside-seam']);
+  });
+
+  it('ratchets interactive prompt signatures to the retirement chooser', () => {
+    const source = `export const INTERACTIVE_PROMPT_SIGNATURES = [\n  { id: 'codex_model_retirement' },\n  { id: 'new_prompt' },\n];`;
+    assert.deepEqual(patternsOf('shared/lib/task-progress.ts', source), ['interactive-prompt-signature-ratchet']);
+  });
+
   // protects: blocked-completion handling from reintroducing its private liveness read.
   it('flags a reintroduced agentBackgroundLive read in blocked-completion handling', () => {
     const blockedCompletion = [
