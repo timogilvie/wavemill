@@ -476,6 +476,9 @@ function allowlistFinding(spec: GuardSpec, entry: GuardAllowlistEntry, pattern: 
 
 /** Scan every tracked source file in `repoDir` and apply the allowlist. */
 export function runSourceGuard(spec: GuardSpec, repoDir: string): GuardResult {
+  if (path.resolve(repoDir) === path.resolve(guardRepoRoot) && !GUARD_ALLOWLIST_PATHS.includes(normalizePath(spec.allowlistFile))) {
+    throw new Error(`runSourceGuard allowlist is not registered: ${spec.allowlistFile}`);
+  }
   const resolved = resolveSpec(spec);
   const allowlistText = readText(join(repoDir, spec.allowlistFile));
   const { entries, missingReason } = allowlistText === null

@@ -214,6 +214,11 @@ describe('runSourceGuard', () => {
     rmSync(repo, { recursive: true, force: true });
   });
 
+  it('rejects an unregistered allowlist on the defining repository', () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
+    assert.throws(() => runSourceGuard({ ...SPEC, allowlistFile: 'tools/unregistered-allowlist.txt' }, root), /allowlist is not registered/);
+  });
+
   it('scans tracked files only and skips invariant, test, and excluded-prefix paths', () => {
     write('shared/lib/bad.ts', 'forbidden();\n');
     write('shared/lib/demo.ts', 'forbidden();\n');
