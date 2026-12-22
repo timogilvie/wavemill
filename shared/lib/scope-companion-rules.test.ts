@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   SCOPE_COMPANION_RULES,
   admitCompanionPaths,
@@ -35,6 +38,16 @@ const ALL_COMPANIONS = [
 ];
 
 describe('SCOPE_COMPANION_RULES', () => {
+  it('replays HOK-3636 deleted ratchet row as an admitted companion', () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
+    const replay = JSON.parse(readFileSync(join(root, 'tests/fixtures/incident-replay/real/hok3636-ratchet-row-deleted/incident.json'), 'utf8'));
+    const allowlist = replay.evidence.allowlist as string;
+    const admitted = admitCompanionPaths([allowlist], ctx([...replay.evidence.changedPaths, allowlist], {}, {
+      [allowlist]: [replay.evidence.baseRow],
+    }));
+    assert.deepEqual(admitted, [{ path: allowlist, ruleId: replay.expected.ruleId }]);
+  });
+
   it('registers every declared guard allowlist path explicitly', async () => {
     const { GUARD_ALLOWLIST_PATHS } = await import('../../tools/lib/source-guard.ts');
     const { readFileSync } = await import('node:fs');

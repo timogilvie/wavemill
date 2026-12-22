@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "hok3636-ratchet-row-deleted",
+  "incidents": ["hok3636-ratchet-row-deleted"],
+  "evidence": {
+    "allowlist": "tools/settled-attempt-allowlist.txt",
+    "baseRow": "shared/lib/terminal-inbox-cleanup.ts 1  # pre-HOK-3373 site",
+    "headRow": null,
+    "changedPaths": ["shared/lib/terminal-inbox-cleanup.ts"]
+  },
+  "expected": { "admitted": true, "ruleId": "ratchet-allowlist" }
+}
