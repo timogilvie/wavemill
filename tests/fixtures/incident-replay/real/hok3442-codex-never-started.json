@@ -1,0 +1,86 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "hok3442-codex-never-started",
+  "incidents": [
+    "hok3442c1234567890b1234567890c1234567890d1234567890e1234567890fff"
+  ],
+  "initialState": {
+    "task": {
+      "issue": "HOK-FIXTURE-3442",
+      "slug": "incident-hok3442-codex-never-started",
+      "phase": "review",
+      "status": "waiting"
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "configuration_operator_condition",
+    "rootCauseClass": "agent_interactive_prompt_blocked",
+    "severity": "high",
+    "confidence": "high",
+    "summary": "HOK-3442 Codex coding launch has a pending session-ownership row with no resolution after stallMinutes; the never-started gate escalates once.",
+    "operatorAction": "The review agent is waiting at a recognised blocking prompt whose answer only the operator can give. HOK-3386 raises a single escalation via operator-decision:stage-blocking-prompt and never retries until the operator intervenes.",
+    "metadata": {
+      "stage": "coding",
+      "disposition": "settled:blocking-prompt",
+      "blockingPromptId": "agent-not-started",
+      "escalationBasis": "operator-decision:stage-blocking-prompt",
+      "sessionOwnership": {
+        "launch": "pending:1f8be4d3",
+        "resolution": null,
+        "stallMinutes": 30
+      }
+    }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "pane_blocking_prompt",
+          "source": ".session-ownership.jsonl",
+          "timestamp": "2026-11-02T12:30:00.000Z",
+          "redactedData": "coding launch pending; no resolution after stallMinutes; promptId=agent-not-started",
+          "key": "stage-blocking-prompt:HOK-FIXTURE-3442:coding:agent-not-started"
+        }
+      ]
+    }
+  ],
+  "trailingAbsentCycles": 6,
+  "failure": {
+    "stage": "coding",
+    "failureKind": null,
+    "detail": "No session opened; operator resolves the pre-session gate",
+    "survivesRelaunches": "never"
+  },
+  "convergence": {
+    "mustEscalate": true,
+    "maxTickCount": 15,
+    "tickIntervalSeconds": 30
+  },
+  "journey": null,
+  "journeyNullReason": "detector-level class; replayed via the incident cycle loop",
+  "expected": {
+    "category": "configuration_operator_condition",
+    "rootCauseClass": "agent_interactive_prompt_blocked",
+    "occurrenceCount": 1,
+    "lifecycleWhilePresent": "observed",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "not re-observed",
+    "recurrences": 0
+  },
+  "source": {
+    "category": "configuration_operator_condition",
+    "rootCauseClass": "agent_interactive_prompt_blocked",
+    "severity": "high",
+    "confidence": "high",
+    "recordedLifecycle": "resolved",
+    "recordedResolution": "auto_resolved",
+    "occurrenceCount": 1,
+    "firstObservedAt": "2026-11-02T12:30:00.000Z",
+    "lastObservedAt": "2026-11-02T12:30:00.000Z",
+    "stateSnapshot": null,
+    "convertedBy": "HOK-3386 hand-crafted",
+    "observationsTruncated": false
+  }
+}

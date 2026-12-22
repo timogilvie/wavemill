@@ -18,7 +18,7 @@
     "confidence": "medium",
     "summary": "Claude CLI selected an inherited environment key; an empty balance stranded coding completion.",
     "operatorAction": "Remove unintended Anthropic credentials from the Claude CLI environment, or replenish the explicitly selected key account, then resume.",
-    "metadata": { "stage": "coding", "promptSignature": "claude_first_run_api_key" }
+    "metadata": { "stage": "coding", "promptSignature": "agent-not-started" }
   },
   "observations": [
     {

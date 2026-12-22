@@ -23,7 +23,7 @@
     "metadata": {
       "stage": "review",
       "disposition": "settled:blocking-prompt",
-      "blockingPromptId": "codex_daemon_version_mismatch",
+      "blockingPromptId": "agent-not-started",
       "escalationBasis": "operator-decision:stage-blocking-prompt"
     }
   },
@@ -35,8 +35,8 @@
           "type": "pane_blocking_prompt",
           "source": "~/Dropbox/wavemill/worktrees/<fixture-slug>/features/<fixture-slug>/.review-result.json",
           "timestamp": "2026-11-02T12:30:00.000Z",
-          "redactedData": "stage=review promptId=codex_daemon_version_mismatch recognised=true",
-          "key": "stage-blocking-prompt:HOK-FIXTURE-18:review:codex_daemon_version_mismatch"
+          "redactedData": "stage=review promptId=agent-not-started recognised=true",
+          "key": "stage-blocking-prompt:HOK-FIXTURE-18:review:agent-not-started"
         }
       ]
     }
