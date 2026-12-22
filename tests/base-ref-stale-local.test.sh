@@ -248,7 +248,8 @@ else
 fi
 
 # ─── Case 6 (HOK-3749): the install itself has auto/integration checked out,
-# clean and 2 behind → git merge --ff-only moves the checkout before startup ───
+# clean and 2 behind → preflight reports the gap but does not fast-forward
+# (fast-forward is done via updateBranchWithBase by the launching task) ───
 run_preflight_as_install() {
   local branch="$1" out="$2" rc=0
   ( source "$COMMON"; WAVEMILL_INSTALL_DIR="$OP"; wavemill_base_ref_preflight "$branch" --force-fetch --json-out "$out" ) || rc=$?
@@ -258,24 +259,23 @@ seed_origin_and_checkout
 git_env git -C "$OP" checkout -q auto/integration
 advance_origin auto/integration 2
 export REPO_DIR="$OP"
+pre_local="$(git -C "$OP" rev-parse HEAD)"
 out="$TMP/preflight-6.json"
 if ! run_preflight_as_install auto/integration "$out"; then
   fail "case 6: preflight returned non-zero"
 else
   json="$(cat "$out")"
-  origin_sha="$(git -C "$OP" rev-parse refs/remotes/origin/auto/integration)"
-  if [[ "$(jq -r '.localFastForwarded' <<<"$json")" == "true" ]] \
-    && [[ "$(jq -r '.localBehindOrigin' <<<"$json")" == "0" ]] \
-    && [[ "$(git -C "$OP" rev-parse HEAD)" == "$origin_sha" ]] \
-    && [[ -f "$OP/advance-auto-integration.txt" ]]; then
-    pass "case 6: clean install checkout fast-forwarded to origin/auto/integration"
+  if [[ "$(jq -r '.localFastForwarded' <<<"$json")" == "false" ]] \
+    && [[ "$(jq -r '.localBehindOrigin' <<<"$json")" == "2" ]] \
+    && [[ "$(git -C "$OP" rev-parse HEAD)" == "$pre_local" ]]; then
+    pass "case 6: clean install checkout reported 2 behind, not fast-forwarded by preflight"
   else
-    fail "case 6: ff=$(jq -r '.localFastForwarded' <<<"$json") head=$(git -C "$OP" rev-parse HEAD) origin=$origin_sha"
+    fail "case 6: ff=$(jq -r '.localFastForwarded' <<<"$json") behind=$(jq -r '.localBehindOrigin' <<<"$json") head=$(git -C "$OP" rev-parse HEAD)"
   fi
 fi
 
-# ─── Case 7 (HOK-3749): same, but a local file would be overwritten → git
-# refuses, the checkout is untouched and the gap is reported (I11 raises it) ───
+# ─── Case 7 (HOK-3749): same, but a local file would be overwritten → checkout
+# is untouched and the gap is reported ───
 seed_origin_and_checkout
 git_env git -C "$OP" checkout -q auto/integration
 advance_origin auto/integration 2

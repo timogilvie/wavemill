@@ -3917,16 +3917,10 @@ wavemill_base_ref_local_staleness_json() {
     && -n "$local_sha" && -n "$origin_sha" \
     && "$local_sha" != "$origin_sha" \
     && "$behind" =~ ^[1-9][0-9]*$ \
-    && "$ahead" == "0" ]]; then
-    if [[ "$checked_out" != "true" ]]; then
-      if git -C "$repo" update-ref "refs/heads/${base_branch}" "$origin_sha" "$local_sha" 2>/dev/null; then
-        fast_forwarded="true"
-      fi
-    elif [[ -n "$checkout_path" && -n "${WAVEMILL_INSTALL_DIR:-}" ]] \
-      && [[ "$(cd "$checkout_path" 2>/dev/null && pwd -P)" == "$(cd "$WAVEMILL_INSTALL_DIR" 2>/dev/null && pwd -P)" ]]; then
-      if git -C "$checkout_path" merge --ff-only --quiet "$origin_sha" >/dev/null 2>&1; then
-        fast_forwarded="true"
-      fi
+    && "$ahead" == "0" ]] \
+    && [[ "$checked_out" != "true" ]]; then
+    if git -C "$repo" update-ref "refs/heads/${base_branch}" "$origin_sha" "$local_sha" 2>/dev/null; then
+      fast_forwarded="true"
     fi
     if [[ "$fast_forwarded" == "true" ]]; then
       local_sha="$origin_sha"
