@@ -311,6 +311,13 @@ export function classifyAllowlistEdit(baseText: string, headText: string): Allow
     if (!before && after) edits.push({ target, kind: 'added' });
     else if (before && !after) edits.push({ target, kind: 'removed' });
     else if (before && after) {
+      // A whole-file exemption and a counted ratchet are different policies;
+      // do not treat that conversion as a count decrease eligible for scope.
+      if (before.maxFindings === undefined || after.maxFindings === undefined) {
+        if (before.maxFindings !== after.maxFindings) edits.push({ target, kind: 'raised' });
+        else if (before.reason !== after.reason) edits.push({ target, kind: 'reason-only' });
+        continue;
+      }
       const beforeLimit = before.maxFindings ?? Infinity;
       const afterLimit = after.maxFindings ?? Infinity;
       if (afterLimit < beforeLimit) edits.push({ target, kind: 'lowered' });
