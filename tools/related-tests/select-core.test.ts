@@ -95,18 +95,20 @@ describe('touchedShellFunctions', () => {
 });
 
 describe('HOK-3660 replay', () => {
-  // Load the incident evidence fixture (HOK-3687 fix requires this fixture to exist and the test to read it).
-  const fixturePath = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'hok3687-related-test-oversized-selection.json');
+  // Incident evidence (HOK-3231): the HOK-3660 change set, its shell diff and
+  // the pre-fix selection histogram. On the base selector the plan defers
+  // nothing and keeps the shell-fn:log_warn rows, so these assertions fail.
+  const fixturePath = join(repoRoot, 'tests', 'fixtures', 'incident-replay', 'real', 'hok3687-related-test-oversized-selection', 'incident.json');
   const fixture = JSON.parse(readFileSync(fixturePath, 'utf8')) as {
-    input: { changedPaths: string[] };
+    input: { changedPaths: string[]; shellDiff: string };
     preFix: { total: number; localCount: number };
-    fix: { expectedLocalBudgetMs: number };
+    fix: { expectedLocalBudgetMs: number; forbiddenReasons: string[] };
   };
-  const changedPaths = fixture.input.changedPaths;
+  const { changedPaths, shellDiff } = fixture.input;
+  const budgetSeconds = fixture.fix.expectedLocalBudgetMs / 1000;
 
   it('bounds the budgeted rows by maxLocalCiSeconds and keeps every pinned row', () => {
-    const budgetSeconds = fixture.fix.expectedLocalBudgetMs / 1000;
-    const plan = selectRelatedTests({ repoRoot, changedPaths, maxLocalCiSeconds: budgetSeconds });
+    const plan = selectRelatedTests({ repoRoot, changedPaths, shellDiff, maxLocalCiSeconds: budgetSeconds });
     const weights = loadTestWeights(repoRoot);
     const pinned = new Set(['changed-test', 'changed-journey', 'preflight', 'mill-core-smoke']);
     const budgetedMs = plan.tests
@@ -123,9 +125,17 @@ describe('HOK-3660 replay', () => {
     ]) {
       assert.ok(local.has(path), `${path} must run locally`);
     }
-    // The pre-fix selection had fixture.preFix.localCount local rows; with the budget the plan must defer some.
-    assert.ok(plan.deferredToCI > 0, `expected some rows deferred (pre-fix had ${fixture.preFix.localCount} local rows)`);
+    assert.ok(plan.tests.length < fixture.preFix.localCount, `plan keeps ${plan.tests.length} of the pre-fix ${fixture.preFix.localCount} local rows`);
+    assert.ok(plan.deferredToCI > 0, 'expected rows deferred to PR CI');
     assert.equal(plan.deferredToCI, plan.deferred.length);
     assert.match(plan.deferralNotice ?? '', /deferred \d+ entries to PR CI/);
+  });
+
+  it('takes shell-fn hits from the diff, not every function the file defines', () => {
+    const plan = selectRelatedTests({ repoRoot, changedPaths, shellDiff, maxLocalCiSeconds: budgetSeconds });
+    const reasons = new Set([...plan.tests, ...plan.deferred].map((t) => t.reason));
+    for (const reason of fixture.fix.forbiddenReasons) {
+      assert.ok(!reasons.has(reason), `${reason} selected although the diff does not touch it`);
+    }
   });
 });
