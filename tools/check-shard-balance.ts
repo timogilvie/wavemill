@@ -1,11 +1,11 @@
 /**
- * check-shard-balance - Preflight enforcement for CI shard partitioning (HOK-2939).
+ * check-shard-balance - Preflight enforcement for CI shard partitioning (HOK-2939, HOK-3689).
  *
- * Thin CLI over shared/lib/shard-balance.ts. Reads the shell/unit/custom shard
- * counts straight from .github/workflows/ci.yml (so this check can never
- * disagree with the real matrix), the registered test lists from the runners'
- * arrays (the single registration source), and the checked-in weights
- * manifest, then fails when:
+ * Thin CLI over shared/lib/shard-balance.ts. Reads the shell/unit/custom/journeys
+ * shard counts straight from .github/workflows/ci.yml (so this check can never
+ * disagree with the real matrix), the registered test lists from test discovery
+ * (the single source of truth), and the checked-in weights manifest, then fails
+ * when:
  *
  * - any registered test would be missing from or duplicated in the computed
  *   shard assignment (REQ-F1);

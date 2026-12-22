@@ -31,7 +31,7 @@ import { closeSync, openSync, readSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Suites executed by the sharded runners. */
-export const RUNNER_SUITES = ['shell', 'unit', 'custom'] as const;
+export const RUNNER_SUITES = ['shell', 'unit', 'custom', 'journeys'] as const;
 export type RunnerSuite = (typeof RUNNER_SUITES)[number];
 
 /** Suites a file may declare to stay out of the sharded runners. */
@@ -55,6 +55,8 @@ export interface DiscoveredSuites {
   unit: string[];
   /** Repo-relative custom-harness files (`.ts` / `.js` / `.sh`). */
   custom: string[];
+  /** Journey suite ids, relative to `tests/` (e.g. `journeys/happy-path.journey.sh`). */
+  journeys: string[];
   /** Repo-relative files that declared a non-runner suite, by suite. */
   other: Record<OtherSuite, string[]>;
 }
@@ -135,6 +137,9 @@ function assertSuiteFits(file: string, suite: DeclaredSuite): void {
   if (suite === 'custom' && !isScript && !isShell) {
     throw new Error(`test discovery: ${file} declares suite "custom" but is not a .ts/.js/.sh file`);
   }
+  if (suite === 'journeys' && !(file.startsWith('tests/journeys/') && file.endsWith('.journey.sh'))) {
+    throw new Error(`test discovery: ${file} declares suite "journeys" but is not a *.journey.sh file under tests/journeys/`);
+  }
 }
 
 /**
@@ -146,9 +151,16 @@ export function discoverTestSuites(repoDir: string): DiscoveredSuites {
     shell: [],
     unit: [],
     custom: [],
+    journeys: [],
     other: { lifecycle: [], standalone: [], none: [] },
   };
   for (const file of listRepoFiles(repoDir)) {
+    // Journeys are discovered by pattern, not by suite marker.
+    if (file.startsWith('tests/journeys/') && file.endsWith('.journey.sh')) {
+      result.journeys.push(file.slice('tests/'.length));
+      continue;
+    }
+
     const isScriptTest = /\.test\.(?:ts|js)$/.test(file);
     const isShellTest = file.endsWith('.test.sh');
     const mayDeclareShell = file.startsWith('tests/') && file.endsWith('.sh');
@@ -175,9 +187,11 @@ export function discoverTestSuites(repoDir: string): DiscoveredSuites {
     if (suite === 'shell') result.shell.push(file.slice('tests/'.length));
     else if (suite === 'unit') result.unit.push(file);
     else if (suite === 'custom') result.custom.push(file);
+    else if (suite === 'journeys') result.journeys.push(file.slice('tests/'.length));
     else result.other[suite].push(file);
   }
   result.shell.sort(byCodePoint);
+  result.journeys.sort(byCodePoint);
   return result;
 }
 

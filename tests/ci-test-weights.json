@@ -316,6 +316,7 @@
     }
   ],
   "suites": {
+    "journeys": {},
     "custom": {
       "shared/lib/challenge-coverage-selector.test.ts": 234,
       "shared/lib/challenge-scheduler.test.ts": 377,

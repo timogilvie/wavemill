@@ -69,9 +69,9 @@ const MILL_CORE_FILES = new Set([
 const MILL_CORE_PREFIXES = ['tests/journeys/', 'tests/fakes/'];
 
 /**
- * The journey every mill-core change runs locally. The full journey matrix is
- * the required "Golden Journeys" CI check (one journey per job); running all
- * of them serially here took ~1h on a laptop per verification call.
+ * The journey every mill-core change runs locally. The full journey suite runs
+ * in CI via weighted shards (HOK-3689, Golden Journeys check); running all
+ * ~100 journeys serially locally took ~1h on a laptop per verification call.
  */
 export const SMOKE_JOURNEY = 'happy-path';
 

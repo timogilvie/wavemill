@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-JOURNEY_REPO_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-exec > "$JOURNEY_REPO_DIR/hok3451-journey.log" 2>&1
+LOG_FILE="${JOURNEY_ARTIFACT_DIR:-${TMPDIR:-/tmp}}/planner-expanded-route-comparison.log"
+exec > "$LOG_FILE" 2>&1
 set -x
 # Golden journey (HOK-3451): a planner-stage challenge pair defers its
 # challenger on awaiting_expanded_route, materialises once the expanded route

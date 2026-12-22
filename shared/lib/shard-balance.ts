@@ -40,8 +40,12 @@ export interface WeightsManifest {
   suites: Record<string, Record<string, number>>;
 }
 
-/** The suites whose CI jobs use weighted partitioning. */
-export const PARTITIONED_SUITES = ['shell', 'unit', 'custom'] as const;
+/**
+ * The suites whose CI jobs use weighted partitioning.
+ * `journeys` is included: the journeys job uses a shard matrix built from
+ * discovery output, just like shell/unit/custom.
+ */
+export const PARTITIONED_SUITES = ['shell', 'unit', 'custom', 'journeys'] as const;
 export type PartitionedSuite = (typeof PARTITIONED_SUITES)[number];
 
 /** Default manifest location relative to the repo root. */

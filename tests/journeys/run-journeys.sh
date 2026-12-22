@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Run golden journeys (HOK-3227).
+# Run golden journeys (HOK-3227, HOK-3689).
 #
-#   bash tests/journeys/run-journeys.sh                 # every journey
-#   bash tests/journeys/run-journeys.sh happy-path      # one journey by name
-#   bash tests/journeys/run-journeys.sh --list          # print journey names
+#   bash tests/journeys/run-journeys.sh                      # every journey
+#   bash tests/journeys/run-journeys.sh happy-path           # one journey by name
+#   bash tests/journeys/run-journeys.sh --list               # print journey ids (journeys/<name>.journey.sh)
+#   bash tests/journeys/run-journeys.sh --shard 2/20         # run shard 2 of 20
+#   bash tests/journeys/run-journeys.sh --timing-out FILE    # write timing JSON
 #
-# Each journey runs the real mill monitor loop + tend against the shared fakes
-# (tests/fakes/). CI runs one journey per job; each journey's work is bounded by
-# its own monitor-tick budget (journey_set_tick_budget), and the job's
-# timeout-minutes is the hang backstop. Wall-clock elapsed is reported, not
-# gated. A local macOS run is slower, ~2 minutes.
+# Suite membership is discovered from tests/journeys/*.journey.sh via
+# shared/lib/test-discovery.ts (HOK-3689). Sharding uses the same weighted
+# partitioner as shell/unit/custom suites.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="$(cd "$DIR/../.." && pwd)"
@@ -24,29 +24,166 @@ trap 'rm -rf "$RUN_TMP"' EXIT
 export FAKES_WORLD_LOG="$RUN_TMP/worlds.jsonl"
 : > "$FAKES_WORLD_LOG"
 
-all=()
-for f in "$DIR"/*.journey.sh; do
-  name="$(basename "$f" .journey.sh)"
-  all+=("$name")
+# Discover all journeys via test-discovery.ts. IDs are journeys/<name>.journey.sh.
+if ! DISCOVERED="$(cd "$INSTALL_DIR" && node tools/discover-tests.ts --suite journeys)"; then
+  echo "run-journeys.sh: test discovery failed" >&2
+  exit 2
+fi
+ALL_IDS=()
+while IFS= read -r line; do
+  [[ -n "$line" ]] && ALL_IDS+=("$line")
+done <<< "$DISCOVERED"
+
+SHARD_INDEX=1
+SHARD_TOTAL=1
+LIST_ONLY=0
+TIMING_OUT=""
+SINGLE_NAME=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --list)
+      LIST_ONLY=1
+      shift
+      ;;
+    --shard)
+      if [[ ! "${2:-}" =~ ^[0-9]+/[0-9]+$ ]]; then
+        echo "run-journeys.sh: --shard requires INDEX/TOTAL (e.g. 2/20)" >&2
+        exit 2
+      fi
+      SHARD_INDEX="${2%%/*}"
+      SHARD_TOTAL="${2##*/}"
+      shift 2
+      ;;
+    --timing-out)
+      if [[ -z "${2:-}" ]]; then
+        echo "run-journeys.sh: --timing-out requires a file path" >&2
+        exit 2
+      fi
+      TIMING_OUT="$2"
+      shift 2
+      ;;
+    -*)
+      echo "run-journeys.sh: unknown option '$1'" >&2
+      exit 2
+      ;;
+    *)
+      SINGLE_NAME="$1"
+      shift
+      ;;
+  esac
 done
 
-if [[ "${1:-}" == "--list" ]]; then
-  printf '%s\n' "${all[@]}"
+if (( LIST_ONLY == 1 )); then
+  printf '%s\n' "${ALL_IDS[@]}"
   exit 0
 fi
 
-selected=("$@")
-(( ${#selected[@]} > 0 )) || selected=("${all[@]}")
-
-failed=()
-for name in "${selected[@]}"; do
-  file="$DIR/$name.journey.sh"
+# Single-journey invocation (backward compat): run-journeys.sh <name>
+if [[ -n "$SINGLE_NAME" ]]; then
+  file="$DIR/$SINGLE_NAME.journey.sh"
   if [[ ! -f "$file" ]]; then
-    echo "run-journeys: unknown journey '$name' (known: ${all[*]})" >&2
+    echo "run-journeys.sh: unknown journey '$SINGLE_NAME'" >&2
     exit 2
   fi
+  echo ">>> journey: $SINGLE_NAME"
+  bash "$file"
+  exit 0
+fi
+
+if (( SHARD_TOTAL < 1 || SHARD_INDEX < 1 || SHARD_INDEX > SHARD_TOTAL )); then
+  echo "run-journeys.sh: invalid shard ${SHARD_INDEX}/${SHARD_TOTAL}" >&2
+  exit 2
+fi
+
+# Select shard via weighted partitioner (same pattern as run-shell-suite.sh).
+if (( SHARD_TOTAL == 1 )); then
+  SELECTED=("${ALL_IDS[@]}")
+else
+  if ! SELECTION="$(
+    printf '%s\n' "${ALL_IDS[@]}" |
+      (cd "$INSTALL_DIR" && node tools/partition-tests.ts --suite journeys --shard "${SHARD_INDEX}/${SHARD_TOTAL}")
+  )"; then
+    echo "run-journeys.sh: partitioner failed for shard ${SHARD_INDEX}/${SHARD_TOTAL}" >&2
+    exit 2
+  fi
+  SELECTED=()
+  while IFS= read -r line; do
+    [[ -n "$line" ]] && SELECTED+=("$line")
+  done <<< "$SELECTION"
+fi
+
+if (( ${#SELECTED[@]} == 0 )); then
+  echo "run-journeys.sh: shard ${SHARD_INDEX}/${SHARD_TOTAL} selected no journeys" >&2
+  exit 2
+fi
+
+now_ms() {
+  if command -v perl >/dev/null 2>&1; then
+    perl -MTime::HiRes=time -e 'printf("%d", time()*1000)'
+  else
+    node -e 'process.stdout.write(String(Date.now()))'
+  fi
+}
+
+TIMING_ENTRIES=()
+record_timing() {
+  local id="$1" elapsed="$2" result="$3"
+  TIMING_ENTRIES+=("{\"id\":\"${id}\",\"elapsedMs\":${elapsed},\"result\":\"${result}\"}")
+}
+
+write_timing_doc() {
+  [[ -z "$TIMING_OUT" ]] && return 0
+  local generated_at run_id sha tmp sep entry
+  generated_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  run_id="${GITHUB_RUN_ID:-local}"
+  sha="${GITHUB_SHA:-local}"
+  tmp="${TIMING_OUT}.tmp.$$"
+  {
+    printf '{"suite":"journeys","shard":"%s/%s","runId":"%s","sha":"%s","generatedAt":"%s","tests":[' \
+      "$SHARD_INDEX" "$SHARD_TOTAL" "$run_id" "$sha" "$generated_at"
+    sep=""
+    for entry in "${TIMING_ENTRIES[@]}"; do
+      printf '%s%s' "$sep" "$entry"
+      sep=","
+    done
+    printf ']}\n'
+  } > "$tmp"
+  mv "$tmp" "$TIMING_OUT"
+  echo "timing written: $TIMING_OUT"
+}
+
+trap 'write_timing_doc' EXIT
+
+if (( SHARD_TOTAL > 1 )); then
+  echo "=== Journey suite shard ${SHARD_INDEX}/${SHARD_TOTAL} (${#SELECTED[@]} of ${#ALL_IDS[@]} journeys) ==="
+else
+  echo "=== Journey suite (${#ALL_IDS[@]} journeys) ==="
+fi
+
+failed=()
+for id in "${SELECTED[@]}"; do
+  # id is e.g. journeys/happy-path.journey.sh; strip to get the name.
+  name="${id#journeys/}"
+  name="${name%.journey.sh}"
+  file="$DIR/$name.journey.sh"
+  if [[ ! -f "$file" ]]; then
+    echo "run-journeys.sh: missing journey file $file" >&2
+    exit 1
+  fi
+  echo ""
   echo ">>> journey: $name"
-  if ! bash "$file"; then
+  start="$(now_ms)"
+  set +e
+  bash "$file"
+  rc=$?
+  set -e
+  end="$(now_ms)"
+  elapsed=$((end - start))
+  if (( rc == 0 )); then
+    record_timing "$id" "$elapsed" "pass"
+  else
+    record_timing "$id" "$elapsed" "fail"
     failed+=("$name")
   fi
 done
@@ -83,4 +220,4 @@ if (( ${#failed[@]} > 0 )); then
   echo "--- journeys failed: ${failed[*]} ---"
   exit 1
 fi
-echo "--- journeys passed: ${selected[*]} ---"
+echo "--- journeys passed (${#SELECTED[@]}) ---"

@@ -37,6 +37,12 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
+  journeys:
+    name: Golden Journey (shard \${{ matrix.shard }}/2)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
   smoke:
     name: Smoke and Config Tests
 `;
@@ -46,6 +52,7 @@ interface FixtureOptions {
   unitTests?: string[];
   customTs?: string[];
   customSh?: string[];
+  journeyTests?: string[];
   manifest?: unknown;
   workflow?: string;
 }
@@ -65,6 +72,7 @@ function withFixtureRepo(options: FixtureOptions, fn: (repoDir: string) => void)
     ];
     const customSh = options.customSh ?? ['tests/w.test.sh'];
     const shellTests = options.shellTests ?? ['s-a.test.sh', 's-b.test.sh', 's-c.test.sh', 's-d.test.sh', 's-e.test.sh', 's-f.test.sh'];
+    const journeyTests = options.journeyTests ?? ['j-alpha', 'j-beta', 'j-gamma', 'j-delta'];
     // Suite membership is discovered from the files themselves (HOK-3466).
     const writeTest = (file: string, content: string): void => {
       mkdirSync(path.dirname(path.join(repoDir, file)), { recursive: true });
@@ -74,8 +82,9 @@ function withFixtureRepo(options: FixtureOptions, fn: (repoDir: string) => void)
     for (const file of unitTests) writeTest(file, '');
     for (const file of customTs) writeTest(file, '// wavemill-test-suite: custom\n');
     for (const file of customSh) writeTest(file, '#!/usr/bin/env bash\n# wavemill-test-suite: custom\n');
+    for (const name of journeyTests) writeTest(`tests/journeys/${name}.journey.sh`, '#!/usr/bin/env bash\n');
     writeFileSync(path.join(repoDir, '.github', 'workflows', 'ci.yml'), options.workflow ?? FIXTURE_WORKFLOW);
-    const manifest = options.manifest ?? { version: 1, defaultMs: 30000, sources: [], suites: { unit: {}, custom: {} } };
+    const manifest = options.manifest ?? { version: 1, defaultMs: 30000, sources: [], suites: { unit: {}, custom: {}, journeys: {} } };
     writeFileSync(path.join(repoDir, 'tests', 'ci-test-weights.json'), JSON.stringify(manifest));
     fn(repoDir);
   } finally {
@@ -87,6 +96,7 @@ test('parseShardCount reads matrix shard lists per job', () => {
   assert.equal(parseShardCount(FIXTURE_WORKFLOW, 'shell'), 3);
   assert.equal(parseShardCount(FIXTURE_WORKFLOW, 'unit'), 5);
   assert.equal(parseShardCount(FIXTURE_WORKFLOW, 'custom'), 3);
+  assert.equal(parseShardCount(FIXTURE_WORKFLOW, 'journeys'), 2);
   assert.equal(parseShardCount(FIXTURE_WORKFLOW, 'smoke'), null);
   assert.equal(parseShardCount(FIXTURE_WORKFLOW, 'nonexistent'), null);
 });
@@ -115,7 +125,7 @@ test('checkShardBalance passes on a balanced fixture', () => {
   withFixtureRepo({}, (repoDir) => {
     const result = checkShardBalance(repoDir);
     assert.equal(result.ok, true, formatShardBalance(result));
-    assert.equal(result.suites.length, 3);
+    assert.equal(result.suites.length, 4);
     const unit = result.suites.find((suite) => suite.suite === 'unit')!;
     assert.equal(unit.shardCount, 5);
     // Every registered test assigned exactly once.
