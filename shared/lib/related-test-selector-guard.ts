@@ -19,7 +19,7 @@ export const RELATED_TEST_SELECTOR_GUARD: GuardSpec = {
   suppressionMarker: 'allow-related-test-selector',
   allowlistFile: 'tools/related-test-selector-allowlist.txt',
   invariantPaths: [
-    'tools/related-tests/select-core.ts',
+    'tools/related-tests/select-core.ts', // install-paths: allow invariantPaths list, not an argv target
     'shared/lib/related-test-selector-guard.ts',
   ],
   patterns: [
