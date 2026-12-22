@@ -24651,7 +24651,7 @@ while :; do
           _backlog_default_expanded="$(wavemill_load_config "$REPO_DIR" | jq -r '.backlog.defaultExpanded // false' 2>/dev/null || echo "false")"
           _backlog_expanded="$(jq -r --arg def "$_backlog_default_expanded" '.backlogExpanded // $def' "$STATE_FILE" 2>/dev/null || echo "$_backlog_default_expanded")"
           _deps_expanded="$(jq -r --arg def "false" '.depsExpanded // $def' "$STATE_FILE" 2>/dev/null || echo "false")"
-          _held_expanded="$(jq -r --arg def "false" '.heldExpanded // $def' "$STATE_FILE" 2>/dev/null || echo "false")"
+          _held_expanded="${_held_expanded:-false}"
           _backlog_budget="$(wavemill_backlog_compute_budget "$SESSION" "$WAVEMILL_WINDOW_MILL.0" "$REPO_DIR/.wavemill-config.json" 2>/dev/null || echo 20)"
           _active_issue_ids=""
           # HOK-3305: build an in-flight payload the picker uses to annotate
@@ -24891,12 +24891,15 @@ while :; do
               '.depsExpanded = (if (.depsExpanded // false) then false else true end) | .updated = (now | todate)'
             LAST_DISPLAY=""
           fi
-          elif [[ "$REPLY" =~ ^[hH]$ ]]; then
-            if [[ "$USING_GROUPED_VIEW" == "true" ]]; then
-              state_mutate "$STATE_FILE" \
-                '.heldExpanded = (if (.heldExpanded // false) then false else true end) | .updated = (now | todate)'
-              LAST_DISPLAY=""
+        elif [[ "$REPLY" =~ ^[hH]$ ]]; then
+          if [[ "$USING_GROUPED_VIEW" == "true" ]] && ui_compact_enabled; then
+            if [[ "$_held_expanded" == "true" ]]; then
+              _held_expanded=false
+            else
+              _held_expanded=true
             fi
+            LAST_DISPLAY=""
+          fi
         elif monitor_reply_is_task_command "$REPLY"; then
           execute_or_defer_monitor_command "new" "$REPLY" "$MONITOR_PHASE_C_REPLY_OFFSET" "$free_slots" "$queue_plan_json" "$avail_unblocked" "$avail_blocked" "$select_from"
           MONITOR_PHASE_C_REPLY_OFFSET=""
