@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { buildWorkflowState } from '../../tests/lib/task-builder.ts';
 import type { MillJob } from './job-tracker.ts';
+import { CHECK_JOB_RETENTION_MS } from './job-tracker.ts';
 import { reconcileIncidentForFiling } from './incident-filing-reconciler.ts';
 import { createIncidentDraft } from './wavemill-incident-model.ts';
 
@@ -139,4 +140,113 @@ test('stale or contradictory successful result contents remain needs_inspection'
       assert.equal(reconcileIncidentForFiling(item(),dir).outcome,'needs_inspection');
     } finally {rmSync(dir,{recursive:true,force:true});}
   }
+});
+
+// HOK-3716: settled-task, pruned-job, and session-wide-job tests.
+
+function repoWithState(state: Record<string, unknown>): string {
+  const dir = mkdtempSync(join(tmpdir(), 'filing-reconciler-'));
+  mkdirSync(join(dir, '.wavemill'), { recursive: true });
+  writeFileSync(join(dir, '.wavemill', 'workflow-state.json'), JSON.stringify(state));
+  return dir;
+}
+
+const mergedLifecycle = { schemaVersion: 1, workflowOutcome: 'merged', resourceDisposition: 'reaped' };
+
+test('settled task (live row) returns superseded', () => {
+  // allow-task-literal: synthetic state directly in the reconciler test, not workflow-state read by production code
+  const dir = repoWithState({ tasks: { 'HOK-1': { lifecycle: mergedLifecycle } }, jobs: {} });
+  try {
+    const result = reconcileIncidentForFiling(item(), dir);
+    assert.equal(result.outcome, 'superseded');
+    assert.equal((result.evidence as Record<string, unknown>).reason, 'task_settled');
+    assert.equal((result.evidence as Record<string, unknown>).settledOutcome, 'merged');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('settled task (terminalTaskHistory) returns superseded', () => {
+  // allow-task-literal: synthetic terminalTaskHistory in the reconciler test
+  const dir = repoWithState({ tasks: {}, jobs: {}, terminalTaskHistory: { tasks: { 'HOK-1': { workflowOutcome: 'merged', resourceDisposition: 'reaped', schemaVersion: 1 } } } });
+  try {
+    assert.equal(reconcileIncidentForFiling(item(), dir).outcome, 'superseded');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('settled task (terminalTaskTombstones) returns superseded', () => {
+  // allow-task-literal: synthetic terminalTaskTombstones in the reconciler test
+  const dir = repoWithState({ tasks: {}, jobs: {}, terminalTaskTombstones: { 'HOK-1|123|epoch1|1': { issue: 'HOK-1', workflowOutcome: 'merged', resourceDisposition: 'reaped', schemaVersion: 1 } } });
+  try {
+    assert.equal(reconcileIncidentForFiling(item(), dir).outcome, 'superseded');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('settled task (archived tombstone) returns superseded', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'filing-reconciler-archive-'));
+  try {
+    mkdirSync(join(dir, '.wavemill', 'state-archive'), { recursive: true });
+    // allow-task-literal: synthetic archive tombstone in reconciler test
+    writeFileSync(join(dir, '.wavemill', 'workflow-state.json'), JSON.stringify({ tasks: {}, jobs: {} }));
+    writeFileSync(join(dir, '.wavemill', 'state-archive', 'tombstones.jsonl'), JSON.stringify({ issue: 'HOK-1', workflowOutcome: 'merged', resourceDisposition: 'reaped', schemaVersion: 1 }) + '\n');
+    assert.equal(reconcileIncidentForFiling(item(), dir).outcome, 'superseded');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('relaunched task (open live row) is not superseded', () => {
+  // allow-task-literal: synthetic relaunched task in reconciler test
+  const dir = repoWithState({ tasks: { 'HOK-1': { status: 'active', phase: 'coding' } }, jobs: [job()] });
+  try {
+    // The job-backed path proceeds to confirmed_active since there is an open row.
+    assert.equal(reconcileIncidentForFiling(item(), dir).outcome, 'confirmed_active');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('pruned check job returns superseded', () => {
+  const dir = repoWithState({ tasks: {}, jobs: {} });
+  try {
+    // Cross-pr-guard is a check kind; failure older than CHECK_JOB_RETENTION_MS.
+    const oldFailure = new Date(Date.now() - CHECK_JOB_RETENTION_MS - 60_000).toISOString();
+    const checkIncident = item({
+      metadata: { jobId: 'job-1', jobKind: 'cross-pr-guard', authoritativeFailureAt: oldFailure },
+    });
+    const result = reconcileIncidentForFiling(checkIncident, dir);
+    assert.equal(result.outcome, 'superseded');
+    assert.equal((result.evidence as Record<string, unknown>).reason, 'job_tracker_retention');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('recent missing check job stays needs_inspection', () => {
+  const dir = repoWithState({ tasks: {}, jobs: {} });
+  try {
+    const recentFailure = new Date(Date.now() - 60_000).toISOString();
+    const checkIncident = item({
+      metadata: { jobId: 'job-1', jobKind: 'cross-pr-guard', authoritativeFailureAt: recentFailure },
+    });
+    assert.equal(reconcileIncidentForFiling(checkIncident, dir).outcome, 'needs_inspection');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('session-wide job (no taskId) proceeds normally and recovers when succeeded', () => {
+  const sessionJob = job({ status: 'succeeded', finishedAt: '2026-09-01T11:00:00.000Z', issueId: undefined });
+  const dir = repoWithState({ tasks: {}, jobs: { 'job-1': { ...sessionJob, issueId: undefined, taskId: undefined } } });
+  try {
+    mkdirSync(join(dir, '.wavemill', 'results'), { recursive: true });
+    writeFileSync(join(dir, '.wavemill', 'results', 'job-1.json'), JSON.stringify({ ok: true, persisted: true, exitCode: 0 }));
+    // Session-wide incident has no taskId.
+    const sessionIncident = item({ taskId: undefined, metadata: { jobId: 'job-1', jobKind: 'eval', authoritativeFailureAt: '2026-09-01T10:00:00.000Z' } });
+    assert.equal(reconcileIncidentForFiling(sessionIncident, dir).outcome, 'recovered');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('fleet incident superseded when all knownIssueIds settled', () => {
+  // allow-task-literal: synthetic terminalTaskHistory in fleet test
+  const dir = repoWithState({ tasks: {}, jobs: {}, terminalTaskHistory: { tasks: { 'HOK-A': { workflowOutcome: 'merged', resourceDisposition: 'reaped', schemaVersion: 1 }, 'HOK-B': { workflowOutcome: 'closed', resourceDisposition: 'reaped', schemaVersion: 1 } } } });
+  try {
+    const fleetIncident = createIncidentDraft({
+      taskId: undefined, category: 'stale_orphaned_state', severity: 'medium', confidence: 'high', lifecycle: 'active',
+      rootCauseClass: 'fleet_shared_endpoint_failure', summary: 'fleet failure', operatorAction: '',
+      evidence: [],
+      metadata: { fleet: { causeKey: 'some-key' }, knownIssueIds: ['HOK-A', 'HOK-B'] },
+    });
+    assert.equal(reconcileIncidentForFiling(fleetIncident, dir).outcome, 'superseded');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

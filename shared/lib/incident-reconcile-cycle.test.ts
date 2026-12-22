@@ -11,6 +11,7 @@ import { deriveAttentionItems } from './attention.ts';
 import { IncidentStore } from './wavemill-incident-store.ts';
 import { createIncidentDraft, type IncidentRecord } from './wavemill-incident-model.ts';
 import { reclaimLegacyStateLock } from './state-lock.ts';
+import { CHECK_JOB_RETENTION_MS } from './job-tracker.ts';
 
 function makeSandbox(): { dir: string; incidentsDir: string } {
   const dir = mkdtempSync(join(tmpdir(), 'reconcile-cycle-test-'));
@@ -96,8 +97,10 @@ test('HOK-3403 recorded stale incident index lock is reclaimed and absence resol
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('job-backed incident is not resolved by absence', async () => {
-  // protects: a failed job that we stopped polling must not vanish silently
+test('job-backed incident that keeps being re-detected stays open', async () => {
+  // HOK-3716: genuinely active jobs are re-detected every cycle; that re-observation
+  // resets missedCycles so the absence sweep never fires. The old sweep exemption is gone;
+  // jobs that stop being re-detected will clear after the absence threshold.
   const { dir, incidentsDir } = makeSandbox();
   try {
     const store = new IncidentStore(incidentsDir);
@@ -110,11 +113,12 @@ test('job-backed incident is not resolved by absence', async () => {
       ],
     });
     await reconcileIncidentCycle({ store, candidates: [candidate], cycleComplete: true, repoDir: dir });
+    // Keep re-detecting (simulates the detector re-generating candidates each cycle).
     for (let i = 0; i < 7; i += 1) {
-      await reconcileIncidentCycle({ store, candidates: [], cycleComplete: true, repoDir: dir });
+      await reconcileIncidentCycle({ store, candidates: [candidate], cycleComplete: true, repoDir: dir });
     }
     const stored = await store.getIncidents();
-    assert.equal(stored.length, 1, 'job-backed records must not be resolved by absence');
+    assert.equal(stored.length, 1, 're-detected job-backed records must stay open');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -257,6 +261,129 @@ test('HOK-3509: GitHub rate-limit replay produces one dependency incident and on
       incidents: [{ incident: stored[0], reconciliation: { outcome: 'confirmed_active', evidence: {} } }],
     });
     assert.deepEqual(attention.items.map((item) => item.kind), ['fleet-incident']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// HOK-3716: unified resolution path tests.
+
+function makeSandboxWithState(state: Record<string, unknown>): { dir: string; incidentsDir: string } {
+  const dir = mkdtempSync(join(tmpdir(), 'reconcile-cycle-3716-'));
+  const incidentsDir = join(dir, '.wavemill', 'incidents');
+  mkdirSync(incidentsDir, { recursive: true });
+  writeFileSync(join(dir, '.wavemill', 'workflow-state.json'), JSON.stringify(state));
+  return { dir, incidentsDir };
+}
+
+const mergedLifecycle = { schemaVersion: 1, workflowOutcome: 'merged', resourceDisposition: 'reaped' };
+
+test('HOK-3716: non-job-backed incident for settled task resolves as superseded', async () => {
+  // allow-task-literal: synthetic state for cycle test
+  const { dir, incidentsDir } = makeSandboxWithState({ tasks: { 'HOK-FIXTURE-1': { lifecycle: mergedLifecycle } }, jobs: {} });
+  try {
+    const store = new IncidentStore(incidentsDir);
+    // Seed a non-job-backed incident (cleanup_dirty_worktree is not job-backed).
+    const candidate = draft('settled-non-job', {
+      taskId: 'HOK-FIXTURE-1',
+      rootCauseClass: 'cleanup_dirty_worktree',
+      metadata: {},
+    });
+    // Superseded incidents are resolved in the detection cycle (skip gate does not block them).
+    const first = await reconcileIncidentCycle({ store, candidates: [candidate], cycleComplete: true, repoDir: dir });
+    assert.ok(first.recovered.length > 0, 'settled task incident must be resolved in the detection cycle');
+    assert.equal((await store.getIncidents()).length, 0, 'store must have no open incidents');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('HOK-3716: job-backed incident for settled task resolves as superseded', async () => {
+  // allow-task-literal: synthetic state for cycle test
+  const { dir, incidentsDir } = makeSandboxWithState({ tasks: {}, jobs: {}, terminalTaskHistory: { tasks: { 'HOK-FIXTURE-1': { workflowOutcome: 'merged', resourceDisposition: 'reaped', schemaVersion: 1 } } } });
+  try {
+    const store = new IncidentStore(incidentsDir);
+    const candidate = draft('settled-job', {
+      taskId: 'HOK-FIXTURE-1',
+      rootCauseClass: 'failed_background_job',
+      metadata: { jobId: 'eval-job-settled', jobKind: 'eval', authoritativeFailureAt: '2026-09-01T10:00:00.000Z' },
+      evidence: [{ type: 'job_state', source: '/x', timestamp: '2026-09-01T10:00:00.000Z', redactedData: 'failed', key: 'failed_background_job' }],
+    });
+    // Superseded incidents are resolved in the detection cycle (skip gate does not block them).
+    const first = await reconcileIncidentCycle({ store, candidates: [candidate], cycleComplete: true, repoDir: dir });
+    assert.ok(first.recovered.length > 0, 'settled task job incident must resolve in the detection cycle');
+    assert.equal((await store.getIncidents()).length, 0, 'store must have no open incidents');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('HOK-3716: pruned check job resolves as superseded after retention', async () => {
+  // allow-task-literal: synthetic state for cycle test
+  const { dir, incidentsDir } = makeSandboxWithState({ tasks: {}, jobs: {} });
+  try {
+    const store = new IncidentStore(incidentsDir);
+    const oldFailure = new Date(Date.now() - CHECK_JOB_RETENTION_MS - 60_000).toISOString();
+    const candidate = draft('pruned-check', {
+      taskId: 'HOK-FIXTURE-1',
+      rootCauseClass: 'failed_background_job',
+      metadata: { jobId: 'cross-pr-guard-old', jobKind: 'cross-pr-guard', authoritativeFailureAt: oldFailure },
+      evidence: [{ type: 'job_state', source: '/x', timestamp: oldFailure, redactedData: 'failed', key: 'failed_background_job' }],
+    });
+    // Superseded incidents are resolved in the detection cycle (skip gate does not block them).
+    const first = await reconcileIncidentCycle({ store, candidates: [candidate], cycleComplete: true, repoDir: dir });
+    assert.ok(first.recovered.length > 0, 'pruned check job incident must resolve in the detection cycle');
+    assert.equal((await store.getIncidents()).length, 0, 'store must have no open incidents');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('HOK-3716: session-wide job resolves when job succeeds', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'reconcile-cycle-session-'));
+  const incidentsDir = join(dir, '.wavemill', 'incidents');
+  mkdirSync(incidentsDir, { recursive: true });
+  // allow-task-literal: synthetic state for session-job test
+  writeFileSync(join(dir, '.wavemill', 'workflow-state.json'), JSON.stringify({
+    tasks: {},
+    jobs: { 'state-invariants-wavemill-1': { id: 'state-invariants-wavemill-1', kind: 'state-invariants', status: 'succeeded', source: 'test', startedAt: '2026-12-01T10:00:00Z', finishedAt: '2026-12-01T10:05:00Z', resultPath: '.wavemill/results/state-invariants-wavemill-1.json' } },
+  }));
+  mkdirSync(join(dir, '.wavemill', 'results'), { recursive: true });
+  writeFileSync(join(dir, '.wavemill', 'results', 'state-invariants-wavemill-1.json'), JSON.stringify({ ok: true, persisted: true, exitCode: 0 }));
+  try {
+    const store = new IncidentStore(incidentsDir);
+    // Session-wide incident: no taskId, job kind is state-invariants (a check kind).
+    const candidate = draft('session-job', {
+      taskId: undefined,
+      rootCauseClass: 'failed_background_job',
+      metadata: { jobId: 'state-invariants-wavemill-1', jobKind: 'state-invariants', authoritativeFailureAt: '2026-11-17T09:00:00.000Z' },
+      evidence: [{ type: 'job_state', source: '/x', timestamp: '2026-11-17T09:00:00.000Z', redactedData: 'timeout', key: 'failed_background_job' }],
+    });
+    // Recovered job incidents are resolved in the detection cycle (skip gate does not block them).
+    const first = await reconcileIncidentCycle({ store, candidates: [candidate], cycleComplete: true, repoDir: dir });
+    assert.ok(first.recovered.length > 0, 'session-job incident must recover in the detection cycle');
+    assert.equal((await store.getIncidents()).length, 0, 'store must have no open incidents');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('HOK-3716: job-backed confirmed_active incident stays in cycle incidents list', async () => {
+  // allow-task-literal: synthetic state for still-active test
+  const { dir, incidentsDir } = makeSandboxWithState({ tasks: {}, jobs: { 'eval-job-active': { id: 'eval-job-active', kind: 'eval', status: 'failed', source: 'test', issueId: 'HOK-FIXTURE-1', startedAt: '2026-09-01T09:59:00Z', finishedAt: '2026-09-01T10:00:00Z' } } });
+  try {
+    const store = new IncidentStore(incidentsDir);
+    const candidate = draft('active-job', {
+      taskId: 'HOK-FIXTURE-1',
+      rootCauseClass: 'failed_background_job',
+      metadata: { jobId: 'eval-job-active', jobKind: 'eval', authoritativeFailureAt: '2026-09-01T10:00:00.000Z' },
+      evidence: [{ type: 'job_state', source: '/x', timestamp: '2026-09-01T10:00:00.000Z', redactedData: 'failed', key: 'failed_background_job' }],
+    });
+    await reconcileIncidentCycle({ store, candidates: [candidate], cycleComplete: true, repoDir: dir });
+    // On the next cycle, no candidate — but job-backed still-active must remain in incidents.
+    const after = await reconcileIncidentCycle({ store, candidates: [], cycleComplete: true, repoDir: dir });
+    assert.ok(after.incidents.length > 0, 'confirmed_active job incident must remain in incidents');
+    assert.equal(after.recovered.length, 0, 'nothing should resolve');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
