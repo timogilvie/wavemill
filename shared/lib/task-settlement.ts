@@ -49,6 +49,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isSameRunId } from './attempt-identity.ts';
 import { workflowOutcomeFromLegacy } from './task-lifecycle.ts';
+import { parseTaskId } from './task-identity.ts';
+import { findArchivedTombstoneByIssue } from './state-archive.ts';
 
 type JsonObject = Record<string, unknown>;
 
@@ -199,6 +201,92 @@ export function settledOutcome(task: unknown): SettledOutcome | null {
 /** True once the row's run has settled. */
 export function isSettled(task: unknown): boolean {
   return settledOutcome(task) !== null;
+}
+
+/**
+ * HOK-3716 — TypeScript twin of `delivered_issue_ids` (`attempt-identity.sh:75`),
+ * widened from `merged` to every settled outcome and extended to the archive.
+ *
+ * "Did this issue's last run settle, even after its row was reaped?" is read
+ * here and nowhere else. Callers never scan `terminalTaskHistory` or
+ * `terminalTaskTombstones` themselves.
+ *
+ * Lookup order:
+ * 1. Live row at `tasks[issueId]`. An open row (unsettled) wins outright:
+ *    `delivered_issue_ids` does the same — a relaunch has its own open row and
+ *    the delivery of an older attempt is no longer current.
+ * 2. `terminalTaskHistory.tasks[issueId].workflowOutcome`.
+ * 3. `terminalTaskTombstones` values whose `.issue === issueId` (newest wins).
+ * 4. Archive via `findArchivedTombstoneByIssue` (HOK-3203 eviction target).
+ *
+ * `_c` challenge ids resolve to their parent Linear id through `parseTaskId`,
+ * so the parent's settlement covers the challenger arm too (`HOK-3358_c` on a
+ * merged `HOK-3358` → `merged`).
+ *
+ * `state` is the parsed `workflow-state.json` object (never re-read here).
+ * `repoDir` is the repository directory (the one holding `.wavemill/`); it is
+ * passed to `findArchivedTombstoneByIssue`, which appends the archive path.
+ * Returns `null` for any read error (missing/unparsable archive): the caller
+ * must not infer settlement from an unreadable source.
+ */
+export function issueSettledOutcome(
+  state: unknown,
+  issueId: string,
+  repoDir: string,
+): SettledOutcome | null {
+  if (typeof issueId !== 'string' || issueId.length === 0) return null;
+  const parsed = parseTaskId(issueId);
+  const linearId = parsed?.linearId ?? issueId;
+  if (!isObject(state)) {
+    try {
+      const archived = findArchivedTombstoneByIssue(repoDir, linearId);
+      if (archived && typeof archived.workflowOutcome === 'string' && SETTLED_OUTCOMES.has(archived.workflowOutcome)) {
+        return archived.workflowOutcome as SettledOutcome;
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+  const tasks = isObject(state.tasks) ? state.tasks : null;
+  if (tasks && linearId in tasks) {
+    return settledOutcome(tasks[linearId]);
+  }
+  const history = isObject(state.terminalTaskHistory) ? state.terminalTaskHistory : null;
+  const histTasks = history && isObject(history.tasks) ? history.tasks : null;
+  if (histTasks && linearId in histTasks) {
+    const record = histTasks[linearId];
+    if (isObject(record) && typeof record.workflowOutcome === 'string'
+        && SETTLED_OUTCOMES.has(record.workflowOutcome)) {
+      return record.workflowOutcome as SettledOutcome;
+    }
+  }
+  const tombstones = isObject(state.terminalTaskTombstones) ? state.terminalTaskTombstones : null;
+  if (tombstones) {
+    let best: SettledOutcome | null = null;
+    let bestAt = -Infinity;
+    for (const val of Object.values(tombstones)) {
+      if (!isObject(val) || val.issue !== linearId) continue;
+      const wo = typeof val.workflowOutcome === 'string' ? val.workflowOutcome : undefined;
+      if (!wo || !SETTLED_OUTCOMES.has(wo)) continue;
+      const atRaw = typeof val.recordedAt === 'string' ? val.recordedAt
+        : typeof val.at === 'string' ? val.at
+        : typeof val.settledAt === 'string' ? val.settledAt
+        : null;
+      const at = atRaw ? Date.parse(atRaw) : -1;
+      if (at >= bestAt) { best = wo as SettledOutcome; bestAt = at; }
+    }
+    if (best !== null) return best;
+  }
+  try {
+    const archived = findArchivedTombstoneByIssue(repoDir, linearId);
+    if (archived && typeof archived.workflowOutcome === 'string' && SETTLED_OUTCOMES.has(archived.workflowOutcome)) {
+      return archived.workflowOutcome as SettledOutcome;
+    }
+  } catch {
+    // Archive unreadable: never infer settlement (HOK-3716 error-handling rule).
+  }
+  return null;
 }
 
 /** The row's run id (`null` for legacy rows from before HOK-3373). */

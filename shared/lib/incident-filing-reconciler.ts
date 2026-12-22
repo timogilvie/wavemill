@@ -2,8 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { readJobResultFile, classifyJobCompletion, isCheckJobKind, CHECK_JOB_RETENTION_MS, type MillJob } from './job-tracker.ts';
 import type { IncidentRecord } from './wavemill-incident-model.ts';
-import { settledOutcome, SETTLED_OUTCOMES, type SettledOutcome } from './task-settlement.ts';
-import { findArchivedTombstoneByIssue } from './state-archive.ts';
+import { issueSettledOutcome, type SettledOutcome } from './task-settlement.ts';
 
 export type IncidentFilingReconciliationOutcome = 'confirmed_active' | 'recovered' | 'superseded' | 'needs_inspection';
 
@@ -151,76 +150,25 @@ function decision(outcome: IncidentFilingReconciliationOutcome, evidence: Record
   return { outcome, evidence };
 }
 
-/**
- * TypeScript twin of `delivered_issue_ids` (attempt-identity.sh), extended from
- * `merged` to all settled outcomes. Checks (in order):
- * 1. Live task row in workflow-state.json (via settledOutcome)
- * 2. terminalTaskHistory.tasks[issueId].workflowOutcome
- * 3. terminalTaskTombstones values where .issue === issueId
- * 4. Archived tombstone via findArchivedTombstoneByIssue
- * Returns null if the task is not found or is open (relaunched).
- */
-function resolveIssueSettledOutcome(issueId: string, repoDir: string): SettledOutcome | null {
-  const statePath = join(repoDir, '.wavemill', 'workflow-state.json');
-  const state = object(parseJson(statePath));
-  if (state) {
-    const tasks = object(state.tasks);
-    if (tasks && issueId in tasks) {
-      const task = tasks[issueId];
-      if (task !== undefined) {
-        // If the row exists but is not settled, task was relaunched — it's open.
-        return settledOutcome(task);
-      }
-    }
-    // Check terminalTaskHistory.tasks (keyed by issueId directly)
-    const history = object(state.terminalTaskHistory);
-    if (history) {
-      const histTasks = object(history.tasks);
-      if (histTasks && issueId in histTasks) {
-        const record = object(histTasks[issueId]);
-        if (record) {
-          const wo = string(record.workflowOutcome);
-          if (wo && SETTLED_OUTCOMES.has(wo)) return wo as SettledOutcome;
-        }
-      }
-    }
-    // Check terminalTaskTombstones (keyed by composite key; values have .issue field)
-    const tombstones = object(state.terminalTaskTombstones);
-    if (tombstones) {
-      let best: SettledOutcome | null = null;
-      for (const val of Object.values(tombstones)) {
-        const rec = object(val);
-        if (!rec) continue;
-        if (string(rec.issue) !== issueId) continue;
-        const wo = string(rec.workflowOutcome);
-        if (wo && SETTLED_OUTCOMES.has(wo)) {
-          best = wo as SettledOutcome;
-          break;
-        }
-      }
-      if (best !== null) return best;
-    }
-  }
-  // Fall back to archived tombstones (evicted from hot state via HOK-3203).
-  // findArchivedTombstoneByIssue takes repoDir (it appends '.wavemill/state-archive' internally).
-  const archived = findArchivedTombstoneByIssue(repoDir, issueId);
-  if (archived) {
-    const wo = string(archived.workflowOutcome);
-    if (wo && SETTLED_OUTCOMES.has(wo)) return wo as SettledOutcome;
-  }
-  return null;
-}
-
 export function reconcileIncidentForFiling(incident: IncidentRecord, repoDir = process.cwd(), read = readAuthoritativeWorkflowJobs(repoDir)): IncidentFilingReconciliation {
-  // HOK-3716: check if the task (or all affected tasks for fleet/non-job records)
-  // has settled. This is the first check so it applies to all record types.
+  // HOK-3716: a settled issue decides first, whatever the record class. The
+  // settled read lives in `task-settlement.ts` (one-owner rule): the reconciler
+  // never scans `terminalTaskHistory` / `terminalTaskTombstones` privately.
   const allIds = ([incident.taskId, ...(Array.isArray(incident.metadata?.knownIssueIds) ? incident.metadata.knownIssueIds : [])]
     .filter((id): id is string => typeof id === 'string' && id.length > 0));
   if (allIds.length > 0) {
-    const allSettled = allIds.every((id) => resolveIssueSettledOutcome(id, repoDir) !== null);
+    const statePath = join(repoDir, '.wavemill', 'workflow-state.json');
+    const state = object(parseJson(statePath));
+    const outcomes = new Map<string, SettledOutcome | null>();
+    for (const id of allIds) outcomes.set(id, issueSettledOutcome(state, id, repoDir));
+    const allSettled = [...outcomes.values()].every((outcome) => outcome !== null);
     if (allSettled) {
-      const firstSettled = resolveIssueSettledOutcome(allIds[0], repoDir)!;
-      return decision('superseded', { reason: 'task_settled', settledOutcome: firstSettled });
+      // Per-issue map when outcomes disagree; single value when they share.
+      const unique = new Set([...outcomes.values()].filter((v): v is SettledOutcome => v !== null));
+      const evidence: Record<string, unknown> = { reason: 'task_settled' };
+      if (unique.size === 1) evidence.settledOutcome = [...unique][0];
+      else evidence.settledOutcomeByIssue = Object.fromEntries(outcomes);
+      return decision('superseded', evidence);
     }
   }
 

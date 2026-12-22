@@ -4654,7 +4654,14 @@ export function compactSnapshotForRender(snapshot: ObserverSnapshot): ObserverSn
       if (downstreamCount === 0) return finding;
       return { ...finding, title: `${finding.title} (+${downstreamCount} downstream)` };
     });
-  return { ...snapshot, findings };
+  // HOK-3716 REQ-F7: the `incidents: N` line must match the attention projection
+  // (`incident` + `fleet-incident` item count). Lifecycle `active` records with a
+  // confirmed-active or needs-inspection disposition are what `incidentItems` and
+  // `fleetIncidentItemsFromIncidents` keep in attention.ts; the cycle already
+  // resolved every `recovered`/`superseded` record, so a surviving `active`
+  // record is exactly what the projection would surface.
+  const incidents = (snapshot.incidents ?? []).filter((incident) => incident.lifecycle === 'active');
+  return { ...snapshot, findings, incidents };
 }
 
 function renderSummary(snapshot: ObserverSnapshot): string {
