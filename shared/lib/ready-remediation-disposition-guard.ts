@@ -76,6 +76,31 @@ function findPromptSignatureCount(source: string, file: string): StructuralMatch
   return ids.length === 1 ? [] : [{ line: 1, detail: `INTERACTIVE_PROMPT_SIGNATURES has ${ids.length} entries; expected 1` }];
 }
 
+function findTrustWritesOutsideSeam(source: string, file: string): StructuralMatch[] {
+  if (file !== 'shared/lib/agent-adapters.sh') {
+    return source.split(/\r?\n/).flatMap((line, i) => /hasTrustDialogAccepted|trust_level/.test(line)
+      ? [{ line: i + 1, detail: 'Claude/Codex trust setting outside the start-precondition seam' }]
+      : []);
+  }
+  const lines = source.split(/\r?\n/);
+  const allowed = new Set<number>();
+  for (const fn of ['agent_claude_ensure_start_preconditions', 'agent_claude_start_precondition_snippet', 'agent_codex_start_precondition_flags']) {
+    const start = lines.findIndex((line) => new RegExp(`^${fn}\\s*\\(\\)\\s*\\{`).test(line));
+    if (start < 0) continue;
+    for (let i = start; i < lines.length; i += 1) {
+      allowed.add(i + 1);
+      if (i > start && /^\s*}\s*$/.test(lines[i])) break;
+    }
+  }
+  const matches: StructuralMatch[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    if (/hasTrustDialogAccepted|trust_level/.test(lines[i]) && !allowed.has(i + 1)) {
+      matches.push({ line: i + 1, detail: 'Claude/Codex trust setting outside the start-precondition seam' });
+    }
+  }
+  return matches;
+}
+
 /**
  * HOK-3322 + HOK-3386: "is a stage's agent still in flight, or has it settled
  * without a result?" is decided only by:
@@ -102,12 +127,8 @@ export const READY_REMEDIATION_DISPOSITION_GUARD: GuardSpec = {
     'shared/lib/stage-agent-disposition.test.ts',
     'tools/stage-agent-disposition.ts', // install-paths: allow invariant-path list entry, not an argv/exec literal
     'shared/lib/task-progress.ts',
-    'shared/lib/agent-adapters.sh',
   ],
   patterns: [
-    { name: 'trust-write-outside-seam', lang: 'both',
-      re: /(?:\.claude\.json|hasTrustDialogAccepted|trust_level)[^\n]*(?:=|:)|(?:=|:)\s*[^\n]*(?:hasTrustDialogAccepted|trust_level)/,
-      description: 'Claude/Codex project trust writes belong in the agent-adapters.sh start-precondition seam (HOK-3745).' },
     // ── HOK-3322: Ready remediation specific ─────────────────────────────
     { name: 'same-head-hold', lang: 'sh',
       re: /\$\{?\w*launch_head\}?"?\s*[!=]=\s*"?\$\{?\w*current_head|\$\{?\w*current_head\}?"?\s*[!=]=\s*"?\$\{?\w*launch_head/,
@@ -139,6 +160,7 @@ export const READY_REMEDIATION_DISPOSITION_GUARD: GuardSpec = {
       find: findSplitProgressPredicate,
     },
     { name: 'interactive-prompt-signature-ratchet', description: 'Only codex_model_retirement retains a pane signature', paths: ['shared/lib/task-progress.ts'], find: findPromptSignatureCount },
+    { name: 'trust-write-outside-seam', description: 'Claude/Codex trust writes belong in the start-precondition seam', paths: ['shared/lib/agent-adapters.sh'], find: findTrustWritesOutsideSeam },
   ],
   remediation: [
     'Ready remediation in-flight/completion is the stage-agent decision (HOK-3322, HOK-3386):',

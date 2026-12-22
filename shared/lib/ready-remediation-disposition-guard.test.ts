@@ -80,8 +80,9 @@ describe('ready-remediation-disposition guard — HOK-3386 stage-agent patterns'
 
 describe('ready-remediation-disposition guard — clean shapes', () => {
   it('flags project trust writes outside the launcher seam', () => {
-    assert.deepEqual(patternsOf('extra.sh', 'jq ".projects[$p].hasTrustDialogAccepted = true" ~/.claude.json\n'), ['trust-write-outside-seam']);
-    assert.deepEqual(patternsOf('extra.ts', 'const config = { trust_level: "trusted" };\n'), ['trust-write-outside-seam']);
+    const structural = READY_REMEDIATION_DISPOSITION_GUARD.structuralChecks!.find((check) => check.name === 'trust-write-outside-seam')!;
+    assert.equal(structural.find('jq ".projects[$p].hasTrustDialogAccepted = true" ~/.claude.json\n', 'extra.sh').length, 1);
+    assert.equal(structural.find('function agent_claude_ensure_start_preconditions() {\n  trust=true\n}\n', 'shared/lib/agent-adapters.sh').length, 0);
   });
 
   it('ratchets interactive prompt signatures to the retirement chooser', () => {

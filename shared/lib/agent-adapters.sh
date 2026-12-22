@@ -1206,11 +1206,8 @@ if command -v jq >/dev/null 2>&1; then
   mkdir -p "$HOME/.claude" 2>/dev/null || true
   [[ -s "$wm_claude_json" ]] || printf '{}\n' > "$wm_claude_json" 2>/dev/null || true
   [[ -s "$wm_claude_settings" ]] || printf '{}\n' > "$wm_claude_settings" 2>/dev/null || true
-  if jq --arg cwd "$PWD" --arg root "$wm_trust_root" --arg key "$wm_key_tail" '
-      .hasCompletedOnboarding = true
-      | reduce ([$cwd, $root] | map(select(length > 0)) | unique)[] as $p
-          (.; .projects[$p] = ((.projects[$p] // {}) + {hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true}))
-      | if $key == "" then . else
+  if jq --arg key "$wm_key_tail" '
+      if $key == "" then . else
           .customApiKeyResponses.approved = (((.customApiKeyResponses.approved // []) + [$key]) | unique)
           | .customApiKeyResponses.rejected = ((.customApiKeyResponses.rejected // []) - [$key])
         end
@@ -1229,6 +1226,7 @@ if command -v jq >/dev/null 2>&1; then
   fi
 fi
 SNIPPET
+  agent_claude_start_precondition_snippet
 }
 
 agent_deepseek_state_dir() {
