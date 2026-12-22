@@ -3763,13 +3763,7 @@ export async function reconcileIncidents(snapshot: ObserverSnapshot, options: Ob
     }
   }
 
-  const uniqueIncidents = dedupeIncidents(incidents).filter((record) => {
-    if (!isJobBackedIncident(record)) return true;
-    const repoDir = snapshot.repos.find((repo) => repo.session === record.session)?.repoDir;
-    if (!repoDir) return true;
-    const current = reconcileIncidentForFiling(record, repoDir, jobsByRepo.get(repoDir));
-    return current.outcome === 'confirmed_active' || current.outcome === 'needs_inspection';
-  });
+  const uniqueIncidents = dedupeIncidents(incidents);
   // A specific causal chain supersedes the generic stale-task advice for the
   // same repo/issue; without one the generic finding is untouched.
   let findings = snapshot.findings;

@@ -30,6 +30,10 @@ export const INCIDENT_CURRENTNESS_GUARD: GuardSpec = {
       description: 'A fleet root cause class must be written through buildFleetIncident in fleet-incident-correlation.ts.' },
     { name: 'private-cross-task-grouping', lang: 'ts', re: /new\s+(?:Map|Set)<[^>]*taskId|groupBy\([^\n]*taskId|\.reduce\([^\n]*(?:taskId|attemptId)/,
       description: 'Cross-task failure grouping belongs in correlateFleetFailures in fleet-incident-correlation.ts.' },
+    // HOK-3716: incident display selection must come from the attention projection.
+    { name: 'raw-lifecycle-index-filter', lang: 'sh',
+      re: /select\(\.lifecycle\s*==\s*["']active["']\)/,
+      description: 'Incident display selection must come from the attention projection, not a raw lifecycle filter on the incident store.' },
   ],
   remediation: [
     'HOK-3324 / HOK-3509: the one incident currentness decision for job-backed records is reconcileIncidentForFiling; the one cross-task correlation step is correlateFleetFailures in fleet-incident-correlation.ts.',
