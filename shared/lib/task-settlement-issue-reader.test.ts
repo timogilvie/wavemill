@@ -37,6 +37,7 @@ describe('issueSettledOutcome', () => {
   it('falls back to terminalTaskHistory', () => {
     const state = {
       tasks: {},
+      // allow-task-literal: terminalTaskHistory is a settled-task archive, not workflow-state.
       terminalTaskHistory: { tasks: { 'HOK-2': { workflowOutcome: 'closed' } } },
     };
     assert.equal(issueSettledOutcome(state, 'HOK-2', repoDir), 'closed');
@@ -73,9 +74,9 @@ describe('issueSettledOutcome', () => {
   });
 
   it('maps `_c` challenger ids to their parent', () => {
-    // allow-task-literal: parent task tombstone covering the challenger id.
     const state = {
       tasks: {},
+      // allow-task-literal: terminalTaskHistory is a settled-task archive, not workflow-state.
       terminalTaskHistory: { tasks: { 'HOK-6': { workflowOutcome: 'merged' } } },
     };
     assert.equal(issueSettledOutcome(state, 'HOK-6_c', repoDir), 'merged');
