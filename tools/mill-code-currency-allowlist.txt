@@ -4,4 +4,3 @@
 # through wavemill_base_ref_local_staleness_json (wavemill-common.sh) and
 # I11-mill-code-behind-base (state-invariants.ts).
 
-shared/lib/promotion-controller.ts  # HOK-3749: pre-existing promotion readiness check; no I11 evaluator was available at write time
