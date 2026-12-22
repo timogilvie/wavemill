@@ -157,6 +157,11 @@ wavemill mill --dry-run
 - **Service log:** `journalctl -u wavemill-mill`. The mill's own logs are where
   they are on a Mac, under `/data/wavemill/.wavemill/`.
 - **Restart:** `sudo systemctl restart wavemill-mill`.
+  A restart resumes in-flight tasks. Nobody can answer the task picker under
+  systemd, so the picker does what `taskSelection.enterAction` says Enter
+  does: this repo sets `wave`, which fills the free slots with the
+  recommended wave. Set it to `none` in `.wavemill-config.local.json` to start
+  no new tasks on a restart.
 - **Host failures:** CloudWatch moves the server to new hardware when AWS's
   system check fails, and reboots it when the operating system stops
   responding. Both alert the `hokusai-alerts-development` SNS topic. The mill's
