@@ -121,11 +121,13 @@ function millCodeReplayFailure(result: MillCodeReplayResult): string | null {
 
 describe('HOK-3749 incident replay — mill behind its base', () => {
   it('raises exactly one I11 finding with a stable signature, and none after the restart', () => {
+    // protects: I11 not firing on mill-behind-base, or firing multiple times; signature not stable across ticks; signature cleared prematurely after restart
     const result = replayMillCodeIncident(fixturePath);
     assert.equal(millCodeReplayFailure(result), null);
   });
 
   it('counts only commits that touch wavemill-owned paths', () => {
+    // protects: I11 counting unrelated commits or missing mill-code commits; evidence not matching actual range
     const result = replayMillCodeIncident(fixturePath);
     const evidence = result.recorded[0][0]!.evidence;
     const owned = result.fixture.commitsSinceMillCode.filter((c) =>

@@ -87,7 +87,7 @@ if [[ "$(jq -r '.localFastForwarded' <<<"$json")" == "true" ]] \
   && [[ "$post_head" == "$pre_origin" ]]; then
   pass "case 1: clean behind → ff applied, HEAD == origin tip"
 else
-  fail "case 1: ff=$(jq -r '.localFastForwarded' <<<"$json") behind=$(jq -r '.localBehindOrigin' <<<"$json") head=$post_head origin=$pre_origin"
+  fail "case 1: expected ff=true behind=0 head==origin, got ff=$(jq -r '.localFastForwarded' <<<"$json") behind=$(jq -r '.localBehindOrigin' <<<"$json") head=$post_head origin=$pre_origin"
 fi
 
 # ─── Case 2: uncommitted conflicting edit → ff refused, HEAD and edit preserved
@@ -103,7 +103,7 @@ if [[ "$(jq -r '.localFastForwarded' <<<"$json")" == "false" ]] \
   && [[ "$(cat "$TMP/install/shared-file.txt")" == "operator conflict" ]]; then
   pass "case 2: conflicting uncommitted edit → ff refused, HEAD and edit unchanged"
 else
-  fail "case 2: ff=$(jq -r '.localFastForwarded' <<<"$json") behind=$(jq -r '.localBehindOrigin' <<<"$json") head=$post_head"
+  fail "case 2: expected ff=false behind=2 head==pre edit preserved, got ff=$(jq -r '.localFastForwarded' <<<"$json") behind=$(jq -r '.localBehindOrigin' <<<"$json") head=$post_head pre=$pre_head edit=$(cat "$TMP/install/shared-file.txt" 2>/dev/null)"
 fi
 
 # ─── Case 3: uncommitted non-conflicting edit → ff applied, unrelated file kept
@@ -115,7 +115,7 @@ if [[ "$(jq -r '.localFastForwarded' <<<"$json")" == "true" ]] \
   && [[ "$(cat "$TMP/install/notes.txt")" == "operator notes" ]]; then
   pass "case 3: non-conflicting uncommitted edit → ff applied, unrelated file preserved"
 else
-  fail "case 3: ff=$(jq -r '.localFastForwarded' <<<"$json") notes=$(cat "$TMP/install/notes.txt" 2>/dev/null)"
+  fail "case 3: expected ff=true notes=preserved, got ff=$(jq -r '.localFastForwarded' <<<"$json") notes=$(cat "$TMP/install/notes.txt" 2>/dev/null)"
 fi
 
 # ─── Case 4: diverged (local ahead 1, behind 1) → not applicable ──────────────
@@ -137,7 +137,7 @@ if [[ "$(jq -r '.localFastForwarded' <<<"$json")" == "false" ]] \
   && [[ "$post_head" == "$pre_head" ]]; then
   pass "case 4: diverged → ff not applied, HEAD unchanged"
 else
-  fail "case 4: ff=$(jq -r '.localFastForwarded' <<<"$json") ahead=$(jq -r '.localAheadOfOrigin' <<<"$json") behind=$(jq -r '.localBehindOrigin' <<<"$json")"
+  fail "case 4: expected ff=false ahead=1 behind=1 head==pre, got ff=$(jq -r '.localFastForwarded' <<<"$json") ahead=$(jq -r '.localAheadOfOrigin' <<<"$json") behind=$(jq -r '.localBehindOrigin' <<<"$json") head=$post_head pre=$pre_head"
 fi
 
 # ─── Case 5: local ahead of origin → not applicable ───────────────────────────
@@ -156,7 +156,7 @@ if [[ "$(jq -r '.localFastForwarded' <<<"$json")" == "false" ]] \
   && [[ "$post_head" == "$pre_head" ]]; then
   pass "case 5: local ahead of origin → ff not applied"
 else
-  fail "case 5: ff=$(jq -r '.localFastForwarded' <<<"$json") ahead=$(jq -r '.localAheadOfOrigin' <<<"$json")"
+  fail "case 5: expected ff=false ahead=1 head==pre, got ff=$(jq -r '.localFastForwarded' <<<"$json") ahead=$(jq -r '.localAheadOfOrigin' <<<"$json") head=$post_head pre=$pre_head"
 fi
 
 # ─── Case 6: base branch checked out in a different worktree (not the install)
@@ -185,7 +185,7 @@ if [[ "$(jq -r '.localFastForwarded' <<<"$json")" == "false" ]] \
   && [[ "$post_head_install" == "$pre_head_install" ]]; then
   pass "case 6: branch checked out in non-install worktree → neither ff nor update-ref"
 else
-  fail "case 6: ff=$(jq -r '.localFastForwarded' <<<"$json") behind=$(jq -r '.localBehindOrigin' <<<"$json")"
+  fail "case 6: expected ff=false behind=2 head==pre, got ff=$(jq -r '.localFastForwarded' <<<"$json") behind=$(jq -r '.localBehindOrigin' <<<"$json") head=$post_head_install pre=$pre_head_install"
 fi
 
 # ─── Case 7: fetch_ok=false → no ff attempted ─────────────────────────────────
@@ -198,7 +198,7 @@ if [[ "$(jq -r '.localFastForwarded' <<<"$json")" == "false" ]] \
   && [[ "$post_head" == "$pre_head" ]]; then
   pass "case 7: fetch_ok=false → no ff attempted, HEAD unchanged"
 else
-  fail "case 7: ff=$(jq -r '.localFastForwarded' <<<"$json") head change: $pre_head → $post_head"
+  fail "case 7: expected ff=false head==pre, got ff=$(jq -r '.localFastForwarded' <<<"$json") head=$post_head pre=$pre_head"
 fi
 
 echo ""

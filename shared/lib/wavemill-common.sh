@@ -3922,7 +3922,7 @@ wavemill_base_ref_local_staleness_json() {
       && [[ "$(cd "$checkout_path" 2>/dev/null && pwd -P)" == "$(cd "$WAVEMILL_INSTALL_DIR" 2>/dev/null && pwd -P)" ]]; then
       # HOK-3749: install-checkout ff (not a task-branch base integration, so
       # this is not covered by updateBranchWithBase / HOK-3385).
-      # allow-base-merge: HOK-3749 install-checkout fast-forward; not a task-branch base integration
+      # allow-mill-code-currency: HOK-3749 install-checkout fast-forward; not a task-branch base integration
       if git -C "$checkout_path" merge --ff-only --quiet "origin/${base_branch}" >/dev/null 2>&1; then
         fast_forwarded="true"
         local_sha="$origin_sha"
