@@ -94,9 +94,7 @@ journey_set_tick_budget 30
 
 FEATURE_DIR="$WORKTREE/features/$SLUG"
 cleanup_exhausted() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' \
-    "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -q "cleanup held.*cleanup-decision-exhausted"
+  grep -qE "cleanup held.*cleanup-decision-exhausted" <<<"$(journey_mill_log)"
 }
 task_still_registered() {
   jq -e --arg i "$ISSUE" '.tasks[$i] != null' "$STATE_FILE" >/dev/null 2>&1
@@ -109,13 +107,9 @@ echo ""
 echo "assertions:"
 journey_assert "task row still present (escalated, not reaped)" task_still_registered
 journey_assert "no 'Cleanup retry budget exhausted' string in monitor output" \
-  bash -c '! sed "s/\x1b\[[0-9;]*[A-Za-z]//g" "$1" "$2" 2>/dev/null \
-    | grep -q "Cleanup retry budget exhausted"' _ \
-  "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log"
+  journey_mill_not_logged "Cleanup retry budget exhausted"
 journey_assert "cleanup-decision held with exhaustion reason in monitor log" \
-  bash -c 'sed "s/\x1b\[[0-9;]*[A-Za-z]//g" "$1" "$2" 2>/dev/null \
-    | grep -q "cleanup held.*cleanup-decision-exhausted"' _ \
-  "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log"
+  grep -qE "cleanup held.*cleanup-decision-exhausted" <<<"$(journey_mill_log)"
 journey_assert ".needs-attention carries the Cleanup-decision exhausted reason" \
   grep -q "Cleanup-decision exhausted" "$FEATURE_DIR/.needs-attention"
 journey_assert_no_unhandled_fake_calls

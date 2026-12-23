@@ -92,7 +92,7 @@ journey_wait_until "$ISSUE" 8  "task reaped after merge"               journey_t
 echo ""
 echo "assertions:"
 journey_assert "the not_ready blocker went back to coding through code-failure" \
-  grep -q "coding failed (review-blocking-finding, code-failure)" "$JOURNEY_TMP/logs/status.log"
+  journey_mill_logged "coding failed (review-blocking-finding, code-failure)"
 journey_assert "both refusals relaunched coding (two remediation launches)" \
   test "$(journey_agent_launch_count "$ISSUE" coding)" = "3"
 journey_assert "head-keyed completion markers match commits and next reviews judge each new head" \
@@ -115,11 +115,11 @@ journey_assert "the oracle refuses a prompt naming another blocker" \
 journey_assert "the second judge's unaccounted ready verdict was refused" \
   grep -Eq "review-launch issue=$ISSUE n=3 obligations=\[\"rb-[0-9a-f]{12}\"\]" "$FAKE_AGENT_LOG"
 journey_assert "no refusal was parked as a policy verdict" \
-  bash -c '! grep -q "Configuration or policy review required" "$1"' _ "$JOURNEY_TMP/logs/status.log"
+  journey_mill_not_logged "Configuration or policy review required"
 journey_assert "the agent CLI got exactly three review launches" \
   test "$(journey_agent_launch_count "$ISSUE" review)" = "3"
 journey_assert "no operator attention or manual re-review was needed" \
-  bash -c 'test "$1" = 0 && ! grep -q "re-review" "$2"' _ "$JOURNEY_SAW_ATTENTION" "$JOURNEY_TMP/logs/status.log"
+  bash -c 'test "$1" = 0 && ! grep -qF "re-review" <<<"$2"' _ "$JOURNEY_SAW_ATTENTION" "$(journey_mill_log)"
 journey_assert_landed "$ISSUE"
 
 journey_finish

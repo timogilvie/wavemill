@@ -83,11 +83,7 @@ fakes_gh_state_lock; ci_set_pr1 FAILURE; fakes_gh_state_unlock
 phase_is() { ci_tick; [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 remediation_launches() { grep -c "phase=coding issue=$ISSUE role=ready-remediation$" "$FAKE_AGENT_LOG" 2>/dev/null || true; }
 remediation_launched() { ci_tick; [[ "$(remediation_launches)" -ge 1 ]]; }
-ready_remediation_exhausted() { ci_tick; [[ "$(mill_log_count "Ready remediation exhausted")" -gt 0 ]]; }
-mill_log_count() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/mill.log" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "$1" || true
-}
+ready_remediation_exhausted() { ci_tick; [[ "$(journey_mill_log_count "Ready remediation exhausted")" -gt 0 ]]; }
 
 journey_start_monitor
 journey_set_tick_budget 110
@@ -111,9 +107,9 @@ echo "assertions:"
 journey_assert "three remediation launches share one failing-check input budget" \
   test "$(remediation_launches)" = "3"
 journey_assert "Ready records bounded remediation exhaustion" \
-  test "$(mill_log_count "Ready remediation exhausted")" -gt 0
+  test "$(journey_mill_log_count "Ready remediation exhausted")" -gt 0
 journey_assert "input key does not reset to attempt 1 after remediation commits" \
-  bash -c '[[ "$1" == *"attempt 1/3"* && "$1" == *"attempt 2/3"* && "$1" == *"attempt 3/3"* ]]' _ "$(sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/mill.log" "$JOURNEY_TMP/logs/status.log" 2>/dev/null | grep 'Launched ready remediation' || true)"
+  bash -c '[[ "$1" == *"attempt 1/3"* && "$1" == *"attempt 2/3"* && "$1" == *"attempt 3/3"* ]]' _ "$(journey_mill_log | grep 'Launched ready remediation' || true)"
 journey_assert "no PR merges while the failing check remains red" \
   test "$(journey_pr_merged && echo merged || echo open)" = "open"
 journey_finish

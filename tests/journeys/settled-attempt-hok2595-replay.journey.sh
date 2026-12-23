@@ -72,9 +72,9 @@ journey_wait_until "$FRESH" 5 "backlog offers $FRESH" journey_backlog_offers "$F
 echo ""
 echo "assertions:"
 journey_assert "the picker never held a candidate against the dead run" \
-  bash -c '! grep -q "holds:.*$1" "$2"' _ "$DELIVERED" "$JOURNEY_TMP/logs/monitor.out"
+  bash -c '! grep -q "holds:.*$1" "$2"' _ "$DELIVERED" "$(journey_dashboard_frame_path)"
 journey_assert "the delivered issue was never offered by the picker" \
-  bash -c '! grep -q "[0-9]\. $1 - " "$2"' _ "$DELIVERED" "$JOURNEY_TMP/logs/monitor.out"
+  bash -c '! grep -q "[0-9]\. $1 - " "$2"' _ "$DELIVERED" "$(journey_dashboard_frame_path)"
 journey_assert "the delivered issue was never relaunched (no agent launch, no new row)" \
   test "$(journey_agent_launch_count "$DELIVERED" planning)" = "0"
 journey_assert "the dead worktree path was not recreated" test ! -e "$WORKTREE_ROOT/$DEAD_SLUG"

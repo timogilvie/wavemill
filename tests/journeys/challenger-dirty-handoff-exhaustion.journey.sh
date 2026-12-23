@@ -94,13 +94,9 @@ journey_command "select 1"
 field() { journey_task_field "$1" "$2"; }
 phase_is() { [[ "$(field "$ISSUE" phase)" == "$1" ]]; }
 challenger_launched() { [[ -n "$(field "$CHALLENGER" slug)" ]]; }
-mill_log_count() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "$1" || true
-}
 challenger_coding_runs() { cat "$FAKE_ROOT/challenger-coding-runs-$CHALLENGER" 2>/dev/null || echo 0; }
 challenger_coding_retried() { (( $(challenger_coding_runs) >= 2 )); }
-challenger_quarantined_count() { mill_log_count "$CHALLENGER → challenge arm failed at coding"; }
+challenger_quarantined_count() { journey_mill_log_count "$CHALLENGER → challenge arm failed at coding"; }
 challenger_quarantined() { [[ "$(challenger_quarantined_count)" -ge 1 ]]; }
 challenger_lifecycle() { jq -c --arg c "$CHALLENGER" '.tasks[$c].lifecycle // {}' "$STATE_FILE" 2>/dev/null; }
 challenger_lifecycle_field() { challenger_lifecycle | jq -r "$1 // empty"; }
@@ -118,7 +114,7 @@ challenger_worktree_exists() {
 # wait to the end of the function. (HOK-3543)
 challenger_reaped() {
   ! jq -e --arg c "$CHALLENGER" '.tasks[$c] != null' "$STATE_FILE" >/dev/null 2>&1 \
-    && [[ "$(mill_log_count "$CHALLENGER: Complete (aborted challenge cleanup)")" -ge 1 ]]
+    && [[ "$(journey_mill_log_count "$CHALLENGER: Complete (aborted challenge cleanup)")" -ge 1 ]]
 }
 # The first residue archive: the one taken while the dirt was still in the tree.
 challenger_residue_archive() {
@@ -127,7 +123,7 @@ challenger_residue_archive() {
 }
 challenger_residue_archived() { [[ -n "$(challenger_residue_archive)" ]]; }
 challenger_retained_after_archive() {
-  [[ "$(mill_log_count "$CHALLENGER aborted challenge cleanup deferred by physical step")" -ge 1 ]]
+  [[ "$(journey_mill_log_count "$CHALLENGER aborted challenge cleanup deferred by physical step")" -ge 1 ]]
 }
 challenger_archive_ref() {
   git --git-dir "$FAKE_GH_ORIGIN" rev-parse --verify --quiet "refs/archive/wavemill/$CHALLENGER" 2>/dev/null || true
@@ -147,16 +143,16 @@ origin_refuse_archive_push() {
 }
 origin_accept_archive_push() { rm -f "$ARCHIVE_PUSH_HOOK"; }
 archive_push_refused_count() {
-  mill_log_count "$CHALLENGER aborted challenge cleanup deferred by physical step (archive_push_failed"
+  journey_mill_log_count "$CHALLENGER aborted challenge cleanup deferred by physical step (archive_push_failed"
 }
 archive_push_refused_more_than() { (( $(archive_push_refused_count) > $1 )); }
-challenger_complete_count() { mill_log_count "$CHALLENGER: Complete (aborted challenge cleanup)"; }
+challenger_complete_count() { journey_mill_log_count "$CHALLENGER: Complete (aborted challenge cleanup)"; }
 primary_row_present() { jq -e --arg p "$ISSUE" '.tasks[$p] != null' "$STATE_FILE" >/dev/null 2>&1; }
 # Reaped: the row is gone and cleanup logged its last line (the same settle
 # rule as challenger_reaped below). "$ISSUE: " does not match the challenger.
 primary_row_absent() { ! primary_row_present; }
 primary_reaped() {
-  primary_row_absent && [[ "$(mill_log_count "$ISSUE: Complete (")" -ge 1 ]]
+  primary_row_absent && [[ "$(journey_mill_log_count "$ISSUE: Complete (")" -ge 1 ]]
 }
 # The mill's own shell lookup, asked the way the terminal reconciler, startup
 # preflight and the closed-PR dispatch ask it, against the state the real
@@ -169,9 +165,6 @@ mill_sibling_query() {
     "$2" "$3"' _ "$JOURNEY_INSTALL_DIR" "$1" "$CHALLENGER" 2>/dev/null
 }
 # First line number of a mill log entry, for ordering two events.
-mill_log_line() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/status.log" 2>/dev/null | grep -n "$1" | head -1 | cut -d: -f1
-}
 
 # Budgets are monitor ticks (passes), not seconds.
 journey_wait_until "$ISSUE" 5  "task launched into planning"          phase_is planning
@@ -201,7 +194,7 @@ journey_assert "challenger lifecycle.retention.actor = mark_task_aborted_for_cle
   test "$(challenger_lifecycle_field .retention.actor)" = "mark_task_aborted_for_cleanup"
 journey_assert "challenger worktree remains registered for later cleanup" challenger_worktree_exists
 journey_assert "cleanup did not reap the arm in its escalation pass" \
-  test "$(mill_log_count "Complete (aborted challenge cleanup)")" = "0"
+  test "$(journey_mill_log_count "Complete (aborted challenge cleanup)")" = "0"
 journey_assert "the task-record write guard logged no schema violations" \
   bash -c '[[ ! -f "$1/state-schema-violations.jsonl" ]] || [[ ! -s "$1/state-schema-violations.jsonl" ]]' _ "$STATE_DIR"
 journey_assert "the primary's own row is untouched by the sibling's quarantine" \
@@ -229,7 +222,7 @@ journey_assert "the archived output was released from the retained worktree" \
 journey_assert "the arm is still registered while its head is unpublished" \
   test "$(field "$CHALLENGER" status)" = "aborted"
 journey_assert "nothing was reaped before the sibling merged" \
-  test "$(mill_log_count "Complete (aborted challenge cleanup)")" = "0"
+  test "$(journey_mill_log_count "Complete (aborted challenge cleanup)")" = "0"
 
 # -- Sibling merged and reaped first, then the arm decides (HOK-3537) --------
 # Merge order alone does not fix the order of the two cleanups: locally the
@@ -270,12 +263,12 @@ journey_assert "retained passes reuse the residue archive instead of adding one 
 origin_accept_archive_push
 journey_wait_until "$ISSUE" 15 "challenger reaped after its reaped sibling" challenger_reaped
 journey_assert "the primary's reap is logged before the challenger's" \
-  test "$(mill_log_line "$ISSUE: Complete (")" -lt "$(mill_log_line "$CHALLENGER: Complete (aborted challenge cleanup)")"
+  test "$(journey_mill_log_line "$ISSUE: Complete (")" -lt "$(journey_mill_log_line "$CHALLENGER: Complete (aborted challenge cleanup)")"
 journey_assert "the unpublished head was archived to refs/archive before the branch was deleted" \
   test "$(challenger_archive_ref)" = "$CHALLENGER_HEAD"
 journey_assert "the challenger worktree was removed" test ! -e "$CHALLENGER_WT"
 journey_assert "the aborted-arm cleanup is what reaped the challenger" \
-  test "$(mill_log_count "$CHALLENGER: Complete (aborted challenge cleanup)")" -ge 1
+  test "$(journey_mill_log_count "$CHALLENGER: Complete (aborted challenge cleanup)")" -ge 1
 journey_assert "the residue archive outlives the reaped worktree" \
   grep -q "^+dirty $CHALLENGER: uncommitted output left by a failed coding run" "$RESIDUE_ARCHIVE/diff.patch"
 journey_assert_no_unhandled_fake_calls

@@ -77,10 +77,6 @@ remediation_launches() { grep -c "phase=coding issue=$ISSUE role=ready-remediati
 remediation_launched() { ci_tick; [[ "$(remediation_launches)" -ge 1 ]]; }
 ci_rerun_green() { ci_tick; [[ "$CI_LAST" == */SUCCESS ]]; }
 pr_merged() { ci_tick; journey_pr_merged; }
-mill_log_count() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/mill.log" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "$1" || true
-}
 
 journey_start_monitor
 journey_set_tick_budget 85
@@ -104,14 +100,14 @@ journey_assert "exactly one remediation launched (the green rerun is not charged
 journey_assert "the remediation never committed: PR #1 merged at the red head" \
   bash -c '[[ -n "$1" && "$(jq -r ".prs[\"1\"].headRefOid // empty" "$2")" == "$1" ]]' _ "$RED_HEAD" "$FAKE_GH_STATE"
 journey_assert "the monitor released the settled remediation itself" \
-  bash -c '(( $1 >= 1 ))' _ "$(mill_log_count "Ready remediation settled at ${RED_HEAD:0:7} (agent-idle-after-launch)")"
+  bash -c '(( $1 >= 1 ))' _ "$(journey_mill_log_count "Ready remediation settled at ${RED_HEAD:0:7} (agent-idle-after-launch)")"
 journey_assert "no remediation or pending-ready exhaustion at any point" \
-  test "$(( $(mill_log_count "Ready remediation exhausted") + $(mill_log_count "Pending-ready re-checks exhausted") ))" = "0"
+  test "$(( $(journey_mill_log_count "Ready remediation exhausted") + $(journey_mill_log_count "Pending-ready re-checks exhausted") ))" = "0"
 # HOK-3426: the live reviewer in this journey finishes normally. A pane that no
 # longer shows the agent's descendants must never stamp the stage failed — the
 # settle decision reads the recorded exit fact only.
 journey_assert "the live reviewer was never settled as agent-exited" \
-  test "$(mill_log_count "review agent settled without a result")" = "0"
+  test "$(journey_mill_log_count "review agent settled without a result")" = "0"
 # A charged review bucket relaunches CODING (maybe_retry_failed_stage maps
 # review → retry_phase=coding), so a second `coding` session-ownership row is
 # the observable charge. Read it from the archived ownership record, which

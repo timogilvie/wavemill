@@ -56,11 +56,7 @@ phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 fact_file() { printf '%s/.tend-attempt-result.json\n' "$(journey_feature_dir "$ISSUE")"; }
 tend_blocked_on_rebase() { [[ "$(jq -r '.detail.phase // empty' "$(fact_file)" 2>/dev/null)" == "rebase" ]]; }
 resolver_launches() { grep -c "phase=coding issue=$ISSUE role=conflict-resolver" "$FAKE_AGENT_LOG" 2>/dev/null || true; }
-mill_log_count() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "$1" || true
-}
-base_merge_clean() { (( $(mill_log_count "base merge clean for PR #1") >= 1 )); }
+base_merge_clean() { (( $(journey_mill_log_count "base merge clean for PR #1") >= 1 )); }
 tend_rebase_failures() { grep -c "tend: PR #1 rebase failed" "$JOURNEY_TMP/logs/tend.log" 2>/dev/null || true; }
 comment_count() { jq -r '.prs["1"].comments // [] | length' "$FAKE_GH_STATE"; }
 blocked_label_writes() {

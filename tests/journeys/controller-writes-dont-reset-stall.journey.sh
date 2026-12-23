@@ -61,10 +61,6 @@ remediation_launches() { grep -c "phase=coding issue=$ISSUE role=ready-remediati
 remediation_launched() { ci_tick; [[ "$(remediation_launches)" -ge 1 ]]; }
 ci_rerun_green() { ci_tick; [[ "$CI_LAST" == */SUCCESS ]]; }
 pr_merged() { ci_tick; journey_pr_merged; }
-mill_log_count() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/mill.log" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "$1" || true
-}
 
 journey_start_monitor
 journey_set_tick_budget 85
@@ -84,13 +80,13 @@ journey_wait_until "$ISSUE" 8  "task reaped after merge"              journey_ta
 echo ""
 echo "assertions:"
 journey_assert "controller refreshes did not prevent agent-stalled settlement" \
-  bash -c '(( $1 >= 1 ))' _ "$(mill_log_count "Ready remediation settled at ${RED_HEAD:0:7} (agent-stalled)")"
+  bash -c '(( $1 >= 1 ))' _ "$(journey_mill_log_count "Ready remediation settled at ${RED_HEAD:0:7} (agent-stalled)")"
 journey_assert "the stalled remediation was replaced exactly once" \
   test "$(remediation_launches)" = "2"
 journey_assert "replacement committed the repair after the stalled head" \
   bash -c '[[ -n "$1" && "$(jq -r ".prs[\"1\"].headRefOid // empty" "$2")" != "$1" ]]' _ "$RED_HEAD" "$FAKE_GH_STATE"
 journey_assert "no remediation or pending-ready exhaustion at any point" \
-  test "$(( $(mill_log_count "Ready remediation exhausted") + $(mill_log_count "Pending-ready re-checks exhausted") ))" = "0"
+  test "$(( $(journey_mill_log_count "Ready remediation exhausted") + $(journey_mill_log_count "Pending-ready re-checks exhausted") ))" = "0"
 journey_assert_landed "$ISSUE"
 journey_assert_session_ownership "$ISSUE" planning coding review ready-remediation ready-remediation review
 

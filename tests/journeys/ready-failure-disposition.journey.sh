@@ -85,10 +85,6 @@ stamp_failed_ready() {
 }
 # Summed match count across the mill's two log sinks (grep -c prints one line
 # per file when several are given).
-mill_log_count() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "$1" || true
-}
 
 journey_start_monitor
 journey_set_tick_budget 55
@@ -106,11 +102,11 @@ journey_wait_until "$ISSUE" 3 "the attention record carries the excerpt" attenti
 echo ""
 echo "assertions:"
 journey_assert "the stamp tool error text reached the mill log" \
-  bash -c '(( $1 >= 1 ))' _ "$(mill_log_count "$STAMP_ERROR")"
+  bash -c '(( $1 >= 1 ))' _ "$(journey_mill_log_count "$STAMP_ERROR")"
 journey_assert "the error text is on the Ready attention record" \
   bash -c 'grep -q "$1" "$2"' _ "$STAMP_ERROR" "$(ready_state_dir)/.needs-attention"
 journey_assert "update-from-base never ran for a deterministic transition error" \
-  bash -c '(( $1 == 0 ))' _ "$(mill_log_count "updated from origin/")"
+  bash -c '(( $1 == 0 ))' _ "$(journey_mill_log_count "updated from origin/")"
 journey_assert "no ready remediation was launched" \
   bash -c '! grep -q "role=ready-remediation" "$1"' _ "$FAKE_AGENT_LOG"
 journey_assert "the stamp tool was called exactly once (no blind retries)" \

@@ -83,3 +83,4 @@ tools/check-one-task-packet-producer.ts
 tools/check-in-flight-touch-set.ts
 tools/check-launchable-issue.ts
 tools/check-related-test-selector.ts
+tools/check-mill-log-reader.ts
