@@ -28,7 +28,7 @@ SHARD_INDEX=1
 SHARD_TOTAL=1
 LIST_ONLY=0
 TIMING_OUT=""
-SINGLE_NAME=""
+NAMED_JOURNEYS=()
 TIMING_ENTRIES=()
 
 write_timing_doc() {
@@ -103,7 +103,7 @@ while [[ $# -gt 0 ]]; do
       exit 2
       ;;
     *)
-      SINGLE_NAME="$1"
+      NAMED_JOURNEYS+=("$1")
       shift
       ;;
   esac
@@ -114,15 +114,26 @@ if (( LIST_ONLY == 1 )); then
   exit 0
 fi
 
-# Single-journey invocation (backward compat): run-journeys.sh <name>
-if [[ -n "$SINGLE_NAME" ]]; then
-  file="$DIR/$SINGLE_NAME.journey.sh"
-  if [[ ! -f "$file" ]]; then
-    echo "run-journeys.sh: unknown journey '$SINGLE_NAME'" >&2
-    exit 2
-  fi
-  echo ">>> journey: $SINGLE_NAME"
-  bash "$file"
+# Named-journey invocation (backward compat): run-journeys.sh <name> [<name>...]
+if (( ${#NAMED_JOURNEYS[@]} > 0 )); then
+  for name in "${NAMED_JOURNEYS[@]}"; do
+    file="$DIR/$name.journey.sh"
+    if [[ ! -f "$file" ]]; then
+      echo "run-journeys.sh: unknown journey '$name'" >&2
+      exit 2
+    fi
+    # Respect wavemill-test-suite opt-out markers (e.g. `none` for a known-
+    # hanging journey): skip if not in discovery, so run-related.sh callers
+    # automatically skip opted-out journeys without having to filter them.
+    id="journeys/$name.journey.sh"
+    if ! printf '%s\n' "${ALL_IDS[@]}" | grep -qxF "$id"; then
+      echo "run-journeys.sh: skipping '$name' (opted out of journeys suite via wavemill-test-suite marker)" >&2
+      continue
+    fi
+    echo ""
+    echo ">>> journey: $name"
+    bash "$file"
+  done
   exit 0
 fi
 

@@ -84,9 +84,11 @@ function journeyPath(name: string): string {
 
 function listJourneyNames(repoRoot: string): string[] {
   try {
-    return readdirSync(path.join(repoRoot, JOURNEYS_DIR))
-      .filter((entry) => entry.endsWith('.journey.sh'))
-      .map((entry) => entry.slice(0, -'.journey.sh'.length))
+    // Use test discovery so opted-out journeys (# wavemill-test-suite: none)
+    // are excluded from local runs just as they are from CI shards (HOK-3689).
+    const suites = discoverTestSuites(repoRoot);
+    return suites.journeys
+      .map((id) => id.replace(/^journeys\//, '').replace(/\.journey\.sh$/, ''))
       .sort();
   } catch {
     return [];
