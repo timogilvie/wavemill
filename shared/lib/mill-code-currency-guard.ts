@@ -22,7 +22,7 @@ export const MILL_CODE_CURRENCY_GUARD: GuardSpec = {
   invariantPaths: [
     'shared/lib/wavemill-common.sh',
     'shared/lib/state-invariants.ts',
-    'tools/state-invariants.ts',
+    'tools/state-invariants.ts', // install-paths: allow invariantPaths list, not an argv target
     'shared/lib/mill-code-currency-guard.ts',
   ],
   patterns: [
