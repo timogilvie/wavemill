@@ -381,8 +381,15 @@ function normalizeJobBlock(block: string): string {
 
 /**
  * Returns true if only the named job blocks differ between base and head.
- * Preamble (before `jobs:`) and all other job blocks must be byte-identical
- * (modulo trailing blank/comment lines that introduce the following job).
+ * Preamble (header lines up to the first job name) and all other job blocks
+ * must be byte-identical (modulo trailing blank/comment lines that introduce
+ * the following job).
+ *
+ * Within the allowed job blocks, any edit passes this coarse structural check
+ * — including step changes, new env vars, or matrix shape changes beyond the
+ * shard list. The LLM reviewer is responsible for judging semantic scope of
+ * edits inside those blocks; this guard only enforces that no OTHER job in
+ * ci.yml was touched.
  */
 function ciYmlOnlyJobBlocksChanged(
   baseText: string,
@@ -404,25 +411,36 @@ function ciYmlOnlyJobBlocksChanged(
   return true;
 }
 
-/** Split a ci.yml into a preamble (up to and including `jobs:\n`) and per-job blocks. */
+/**
+ * Split a ci.yml into a preamble and per-job blocks.
+ *
+ * The preamble extends from the start of the file through any content between
+ * `jobs:\n` and the first `  <name>:\n` match (inter-header comments, blank
+ * lines). Previously that content was silently dropped, so an edit to a
+ * comment directly beneath the `jobs:` header passed the per-job check even
+ * though no job block owned it.
+ */
 function extractCiYmlJobBlocks(text: string): { preamble: string; jobs: Map<string, string> } {
   const jobsHeaderRe = /^jobs:\n/m;
   const jobsHeaderMatch = jobsHeaderRe.exec(text);
   if (!jobsHeaderMatch) return { preamble: text, jobs: new Map() };
 
-  const preamble = text.slice(0, jobsHeaderMatch.index + jobsHeaderMatch[0].length);
-  const jobsSection = text.slice(preamble.length);
+  const jobsHeaderEnd = jobsHeaderMatch.index + jobsHeaderMatch[0].length;
+  const jobsSection = text.slice(jobsHeaderEnd);
 
   // Jobs are indented with exactly 2 spaces: `  <name>:` followed by newline.
   const jobNameRe = /^  ([a-zA-Z][a-zA-Z0-9_-]*):\n/gm;
   const jobs = new Map<string, string>();
   let lastJobName: string | null = null;
   let lastJobStart = 0;
+  let firstJobOffset = -1;
 
   let match: RegExpExecArray | null;
   while ((match = jobNameRe.exec(jobsSection)) !== null) {
     if (lastJobName !== null) {
       jobs.set(lastJobName, jobsSection.slice(lastJobStart, match.index));
+    } else {
+      firstJobOffset = match.index;
     }
     lastJobName = match[1];
     lastJobStart = match.index;
@@ -430,6 +448,9 @@ function extractCiYmlJobBlocks(text: string): { preamble: string; jobs: Map<stri
   if (lastJobName !== null) {
     jobs.set(lastJobName, jobsSection.slice(lastJobStart));
   }
+
+  const preambleEnd = firstJobOffset >= 0 ? jobsHeaderEnd + firstJobOffset : text.length;
+  const preamble = text.slice(0, preambleEnd);
 
   return { preamble, jobs };
 }

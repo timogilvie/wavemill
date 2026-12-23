@@ -42,10 +42,12 @@ write_timing_doc() {
     printf '{"suite":"journeys","shard":"%s/%s","runId":"%s","sha":"%s","generatedAt":"%s","tests":[' \
       "$SHARD_INDEX" "$SHARD_TOTAL" "$run_id" "$sha" "$generated_at"
     sep=""
-    for entry in "${TIMING_ENTRIES[@]}"; do
-      printf '%s%s' "$sep" "$entry"
-      sep=","
-    done
+    if (( ${#TIMING_ENTRIES[@]} > 0 )); then
+      for entry in "${TIMING_ENTRIES[@]}"; do
+        printf '%s%s' "$sep" "$entry"
+        sep=","
+      done
+    fi
     printf ']}\n'
   } > "$tmp"
   mv "$tmp" "$TIMING_OUT"

@@ -269,7 +269,11 @@ export function checkJobMembership(repoDir: string, suites: DiscoveredSuites): J
 
   // Tests discovered but running in no CI job. `standalone` and `none` are
   // intentional-unrun markers and are not reported here (preserves HOK-3466
-  // behaviour per task packet).
+  // behaviour per task packet). This branch is defensive: today every suite
+  // feeding `discovered` has a matching `byJob` entry above, so the check is
+  // effectively unreachable. It is kept to catch a future divergence where a
+  // new runner suite is added to CI_JOBS but not wired into byJob, or vice
+  // versa — which would otherwise silently drop coverage.
   const discovered = new Set<string>([
     ...tagShellPaths(suites.shell),
     ...suites.unit,
