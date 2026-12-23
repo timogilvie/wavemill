@@ -3858,8 +3858,12 @@ wavemill_base_compare_ref() {
 
 # Compute local-vs-origin staleness JSON for a base branch. Best-effort: any git
 # failure yields {}. When fetch succeeded and local is strictly behind origin
-# (behind>0, ahead=0) and no worktree has the branch checked out and we are not
-# in dry-run, attempt a compare-and-swap update-ref fast-forward.
+# (behind>0, ahead=0) and we are not in dry-run, fast-forward it: (HOK-3749)
+# `git merge --ff-only` when the checkout is the wavemill install itself, so the
+# mill starts on the code it merges into; a compare-and-swap update-ref when no
+# worktree has the branch checked out. Git refuses the merge when it would
+# overwrite local edits; the gap then stays and I11-mill-code-behind-base
+# (state-invariants.ts) reports it. A checkout anywhere else is never touched.
 # Emits fields: resolvedSha (of resolvedRef), originSha, localSha,
 # localBehindOrigin, localAheadOfOrigin, localCheckedOut, localCheckoutPath,
 # localFastForwarded.
@@ -3924,12 +3928,25 @@ wavemill_base_ref_local_staleness_json() {
     && -n "$local_sha" && -n "$origin_sha" \
     && "$local_sha" != "$origin_sha" \
     && "$behind" =~ ^[1-9][0-9]*$ \
-    && "$ahead" == "0" \
-    && "$checked_out" != "true" ]]; then
-    if git -C "$repo" update-ref "refs/heads/${base_branch}" "$origin_sha" "$local_sha" 2>/dev/null; then
-      fast_forwarded="true"
-      local_sha="$origin_sha"
-      behind="0"
+    && "$ahead" == "0" ]]; then
+    if [[ "$checked_out" == "true" && -n "$checkout_path" && -n "${WAVEMILL_INSTALL_DIR:-}" ]] \
+      && [[ "$(cd "$checkout_path" 2>/dev/null && pwd -P)" == "$(cd "$WAVEMILL_INSTALL_DIR" 2>/dev/null && pwd -P)" ]]; then
+      # HOK-3749: install-checkout ff (not a task-branch base integration, so
+      # this is not covered by updateBranchWithBase / HOK-3385).
+      # allow-mill-code-currency: HOK-3749 install-checkout fast-forward; not a task-branch base integration
+      # allow-base-merge: HOK-3749 install-checkout fast-forward; not a task-branch base integration
+      if git -C "$checkout_path" merge --ff-only --quiet "origin/${base_branch}" >/dev/null 2>&1; then
+        fast_forwarded="true"
+        local_sha="$origin_sha"
+        behind="0"
+      fi
+    elif [[ "$checked_out" != "true" ]]; then
+      # Not checked out: use compare-and-swap update-ref
+      if git -C "$repo" update-ref "refs/heads/${base_branch}" "$origin_sha" "$local_sha" 2>/dev/null; then
+        fast_forwarded="true"
+        local_sha="$origin_sha"
+        behind="0"
+      fi
     fi
   fi
 
@@ -3951,6 +3968,43 @@ wavemill_base_ref_local_staleness_json() {
     + {localCheckedOut: ($checkedOut == "true")}
     + (if $checkoutPath == "" then {} else {localCheckoutPath: $checkoutPath} end)
     + {localFastForwarded: ($fastForwarded == "true")}'
+}
+
+# HOK-3749: the one mill-code fact. Records the install HEAD this run started
+# on as .millCodeSha on the run record, beside .runEpoch; tasks join it via
+# lifecycle.launchContract.runEpoch. I11-mill-code-behind-base
+# (state-invariants.ts) is its only evaluator. wavemill-mill.sh calls it once,
+# after the base preflight (which may fast-forward the install) and before the
+# monitor copy.
+wavemill_record_mill_code_sha() {
+  local state_file="${1:-${STATE_FILE:-}}" mill_code_sha
+  [[ -n "$state_file" && -f "$state_file" ]] || return 0
+  mill_code_sha="$(git -C "$WAVEMILL_INSTALL_DIR" rev-parse --verify -q HEAD 2>/dev/null || true)"
+  [[ -n "$mill_code_sha" ]] || return 0
+  state_mutate "$state_file" \
+    '.millCodeSha = $millCodeSha | .updated = (now | todateiso8601)' \
+    --arg millCodeSha "$mill_code_sha" >/dev/null 2>&1 || true
+}
+
+# The one startup report of the base-ref preflight (HOK-3749): a single
+# provenance line, e.g. `Base auto/integration → refs/remotes/origin/... @ abc1234
+# (local auto/integration: 3 behind, fast-forwarded)`. It reports and decides
+# nothing; a mill left behind its base is I11-mill-code-behind-base's to raise.
+# Usage: wavemill_base_ref_report <preflight-json> <branch-name>
+wavemill_base_ref_report() {
+  local json="${1:-}" branch="${2:-base}"
+  [[ -n "$json" ]] || json='{}'
+  printf '%s' "$json" | jq -r --arg branch "$branch" '
+    "Base " + $branch + " → " + (.resolvedSha // "?" | "refs/remotes/origin/" + $branch)
+    + (if (.resolvedSha // "") != "" then " @ \(.resolvedSha[0:7])" else "" end)
+    + (if (.localBehindOrigin // 0) > 0 or .localFastForwarded == true then
+        " (local " + $branch + ": "
+        + (if (.localAheadOfOrigin // 0) > 0 then "diverged, ahead \(.localAheadOfOrigin), " else "" end)
+        + (if .localFastForwarded == true then "fast-forwarded" else "\(.localBehindOrigin) behind" end)
+        + ")"
+      else "" end)
+    + (if .fetchDegraded == true then " [fetchDegraded: base fetch failed, using local ref]" else "" end)
+  ' 2>/dev/null || printf 'Base ref preflight: unreadable report\n'
 }
 
 wavemill_default_remote_branch() {

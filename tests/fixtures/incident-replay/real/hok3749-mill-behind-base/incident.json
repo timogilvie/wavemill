@@ -1,0 +1,186 @@
+{
+  "schemaVersion": "mill-code-currency-incident/1",
+  "incident": "hok3749-mill-behind-base",
+  "reconstructed": true,
+  "provenance": "Prior-incident repro (2026-12-18). The mill started at 10:04 from the main checkout at 61734f91, 14 commits behind origin/auto/integration (df744964, PR #1977 / HOK-3690). The startup log warned and started anyway; the old monitor relaunched review at a head that already had a ready tool verdict. Commits and changed files are the real git log 61734f91..df744964; raw log .wavemill/logs/mill-wavemill.log lines 1802427-1806760.",
+  "run": {
+    "runEpoch": "20261218T150355Z.12436",
+    "millCodeSha": "61734f912cd27807591e985e2356480fed9c5df0",
+    "baseBranch": "auto/integration"
+  },
+  "origin": {
+    "baseSha": "df7449646b503fefad6a97e4dd52a5500c3bf4b9"
+  },
+  "installHeadSha": "61734f912cd27807591e985e2356480fed9c5df0",
+  "commitsSinceMillCode": [
+    {
+      "sha": "df7449646b503fefad6a97e4dd52a5500c3bf4b9",
+      "files": []
+    },
+    {
+      "sha": "ed79118cb78c5a90e4d50ddc164e48eb5b2360b8",
+      "files": []
+    },
+    {
+      "sha": "de5fce5cec09cf2d56afb2c924e593ac0b3f3c47",
+      "files": [
+        "CLAUDE.md",
+        "docs/invariants/launchable-issue.md",
+        "shared/lib/incident-replay-harness.test.ts",
+        "shared/lib/launchable-issue-guard.ts",
+        "shared/lib/launchable-issue.hok3717-replay.test.ts",
+        "shared/lib/linear.ts",
+        "shared/lib/plan-queue-utils.test.ts",
+        "shared/lib/plan-queue-utils.ts",
+        "shared/lib/wavemill-common.sh",
+        "shared/lib/wavemill-mill.sh",
+        "shared/lib/wavemill-monitor.sh",
+        "shared/lib/workflow-classifier.test.ts",
+        "shared/lib/workflow-classifier.ts",
+        "tests/fakes/fakes-contract.test.sh",
+        "tests/fakes/linear-fetch-preload.mjs",
+        "tests/fixtures/incident-replay/real/hok3717-epics-in-picker/incident.json",
+        "tests/fixtures/lifecycle/mill_dry_run_full_pipeline.sh",
+        "tests/journeys/picker-pending-touch-set.journey.sh",
+        "tests/journeys/terminal-delivered-reap.journey.sh",
+        "tests/task-selection-renderer.test.sh",
+        "tests/wavemill-expand-direct.test.sh",
+        "tools/check-launchable-issue.test.ts",
+        "tools/check-launchable-issue.ts",
+        "tools/classify-workflow.ts",
+        "tools/feature-flags-baseline.txt",
+        "tools/get-backlog.ts",
+        "tools/launchable-issue-allowlist.txt",
+        "tools/list-backlog-json.ts",
+        "tools/plan-queue.ts",
+        "tools/preflight-guards.txt"
+      ]
+    },
+    {
+      "sha": "6659074a58549ea8c0ce05ef3c77a81244c42124",
+      "files": [
+        "CLAUDE.md",
+        "shared/lib/session-ownership.sh",
+        "shared/lib/session-ownership.test.ts",
+        "shared/lib/wavemill-monitor.sh",
+        "tests/fixtures/lifecycle/review_challenger_owns_its_route.sh"
+      ]
+    },
+    {
+      "sha": "38e4ee4e488b9fb5ac432d972cf850a0684c0ba3",
+      "files": [
+        "CLAUDE.md",
+        "docs/invariants/review-launch-decision.md"
+      ]
+    },
+    {
+      "sha": "e0836529af20c9217ee91dcfdc74efe9d494b2a5",
+      "files": [
+        ".wavemill-config.json",
+        "shared/lib/session-ownership.sh",
+        "shared/lib/wavemill-monitor.sh",
+        "tests/fakes/bin/claude",
+        "tests/launch-ready-phase.test.sh",
+        "tests/lifecycle-scenarios.test.sh",
+        "tests/monitor-ready-transition.test.sh",
+        "tests/review-recovery.test.sh",
+        "tests/wavemill-mill-advance.test.sh",
+        "tools/attempt-lineage-allowlist.txt",
+        "tools/stage-artifact-lookup-allowlist.txt"
+      ]
+    },
+    {
+      "sha": "44c964c7edf907bf2a95d651d4d8e9a2b8ef0a8f",
+      "files": [
+        ".github/workflows/ci.yml",
+        "shared/lib/wavemill-monitor.sh",
+        "tests/review-settle-stamp-merge.test.sh"
+      ]
+    },
+    {
+      "sha": "df3de370a14f2586db6f95c4d664ca97d343b381",
+      "files": [
+        "tests/journeys/fixtures/review-prompt-contract/fake-agent/review",
+        "tests/journeys/fixtures/review-tool-infra-error/fake-agent/review",
+        "tests/journeys/review-prompt-contract.journey.sh",
+        "tests/journeys/review-tool-infra-error.journey.sh"
+      ]
+    },
+    {
+      "sha": "d311f6265a295ff43cee7e7992efa8cd2ced7289",
+      "files": [
+        "tests/journeys/fixtures/review-error-no-pr-recovery-success/fake-agent/review"
+      ]
+    },
+    {
+      "sha": "6ae940ff93ab2b223a08d6163d92116570197f3b",
+      "files": [
+        "shared/hooks/claude-status-hook.sh",
+        "tests/claude-notification-after-stop.test.sh",
+        "tests/review-settle-stamp-merge.test.sh"
+      ]
+    },
+    {
+      "sha": "b52cea554fe562d945c5bee24584279c25706671",
+      "files": [
+        "shared/lib/wavemill-monitor.sh"
+      ]
+    },
+    {
+      "sha": "b9920752c9a5421527a5312c89938755587a4717",
+      "files": [
+        "shared/lib/native-agent/workflow-tools/review-flow.test.ts",
+        "shared/lib/native-agent/workflow-tools/review-flow.ts",
+        "shared/lib/wavemill-monitor.sh"
+      ]
+    },
+    {
+      "sha": "b00a7b1dc582b6bd39a790517a5fb0947a80339d",
+      "files": [
+        "tests/fixtures/incident-replay/real/hok3633-review-ready-verdict-stamped-failed/README.md",
+        "tests/fixtures/incident-replay/real/hok3633-review-ready-verdict-stamped-failed/stage-result.json",
+        "tests/review-completion-dispatch.test.sh"
+      ]
+    },
+    {
+      "sha": "2bcdeba4adff578a5e290685a9633cc0d8ed9963",
+      "files": [
+        "docs/invariants/review-verdict-source.md",
+        "shared/hooks/claude-status-hook.sh",
+        "shared/lib/ready-remediation-disposition.test.ts",
+        "shared/lib/review-verdict-source-guard.ts",
+        "shared/lib/stage-agent-disposition.test.ts",
+        "shared/lib/stage-agent-disposition.ts",
+        "shared/lib/stage-result.test.ts",
+        "shared/lib/stage-result.ts",
+        "shared/lib/wavemill-monitor.sh",
+        "shared/lib/wavemill-startup-runner.sh",
+        "tests/fakes/bin/claude",
+        "tests/journeys/fixtures/head-move-publication/fake-agent/review",
+        "tests/journeys/fixtures/mill-opens-task-pr/fake-agent/review",
+        "tests/journeys/fixtures/observer-independent-recovery/fake-agent/review",
+        "tests/journeys/fixtures/review-blocker-finding/fake-agent/review",
+        "tests/journeys/fixtures/review-error-no-pr-recovery-success/fake-agent/review",
+        "tests/journeys/fixtures/review-error-no-pr-recovery/fake-agent/review",
+        "tests/journeys/fixtures/review-final-verification/fake-agent/review",
+        "tests/journeys/fixtures/review-no-usable-verdict/fake-agent/review",
+        "tests/journeys/fixtures/review-refused-with-open-pr/fake-agent/review",
+        "tests/journeys/fixtures/review-scope-finding/fake-agent/review",
+        "tests/journeys/fixtures/review-tool-report/fake-agent/review",
+        "tests/monitor-late-completion.test.sh",
+        "tools/prompts/review-phase.md",
+        "tools/review-changes.ts",
+        "tools/review-gate-remediation-cli.ts"
+      ]
+    }
+  ],
+  "oracle": {
+    "signature": "I11:20261218T150355Z.12436:df7449646b503fefad6a97e4dd52a5500c3bf4b9",
+    "findingCount": 1,
+    "afterRestart": {
+      "runEpoch": "20261218T193700Z.20817",
+      "millCodeSha": "df7449646b503fefad6a97e4dd52a5500c3bf4b9",
+      "findingCount": 0
+    }
+  }
+}
