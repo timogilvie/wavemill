@@ -535,7 +535,13 @@ cleanup_dashboard_pane() {
     tmux kill-pane -t "=$SESSION:$WAVEMILL_WINDOW_MILL.$pane" >/dev/null 2>&1 || true
   done
 }
-trap cleanup_dashboard_pane EXIT INT TERM
+# A requested stop must end the monitor. cleanup_dashboard_pane returns, so a
+# trap on INT/TERM alone would swallow the signal and leave the monitor running
+# (the supervisor and any caller waiting on it would wait forever). INT/TERM
+# exit with the conventional status; the EXIT trap then runs the cleanup once.
+trap cleanup_dashboard_pane EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # Kill entire tmux session for single-step quit.
 quit_and_kill_session() {

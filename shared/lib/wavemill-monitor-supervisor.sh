@@ -18,9 +18,18 @@ retry_limit=3
 health_file="${STATE_DIR}/backstage-health.json"
 monitor_pid=""
 
+# Ask the monitor to stop and wait a bounded time (the same 5 s the journey
+# harness gives it in journey_stop_monitor), then kill it. An unbounded wait
+# here hangs whoever waits on this supervisor when the monitor ignores TERM.
 stop_monitor_child() {
   [[ -n "$monitor_pid" ]] || return 0
   kill -TERM "$monitor_pid" >/dev/null 2>&1 || true
+  local i
+  for i in $(seq 1 20); do
+    kill -0 "$monitor_pid" 2>/dev/null || break
+    sleep 0.25
+  done
+  kill -0 "$monitor_pid" 2>/dev/null && kill -KILL "$monitor_pid" >/dev/null 2>&1 || true
   wait "$monitor_pid" 2>/dev/null || true
 }
 
