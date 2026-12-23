@@ -31,9 +31,23 @@ export interface SelectedTest {
 
 export interface SelectionPlan {
   changed: ChangedFile[];
+  /** The local plan, already bounded by the time budget. */
   tests: SelectedTest[];
   /** True when a mill-core path triggered the journeys suite. */
   journeysInjected: boolean;
+  /** Related rows that did not fit `maxLocalCiSeconds`; PR CI runs them. */
+  deferred: SelectedTest[];
+  deferredToCI: number;
+  /** Budget and the estimated CI seconds the budgeted local rows cost. */
+  budget: { maxLocalCiSeconds: number; usedSeconds: number };
+  /** The line the runner prints when rows were deferred; null otherwise. */
+  deferralNotice: string | null;
+}
+
+/** `tests/ci-test-weights.json` (HOK-2939): per-suite median ms by test key. */
+export interface TestWeights {
+  defaultMs: number;
+  suites: Readonly<Record<string, Readonly<Record<string, number>>>>;
 }
 
 export interface SelectOptions {
@@ -47,7 +61,21 @@ export interface SelectOptions {
    * behaviour) instead of the smoke journey plus changed journey files.
    */
   allJourneys?: boolean;
+  /** CI seconds the budgeted rows may cost locally (`getRelatedTestsConfig`). */
+  maxLocalCiSeconds?: number;
+  /** Row costs; defaults to the repo's `tests/ci-test-weights.json`. */
+  testWeights?: TestWeights;
+  /**
+   * `git diff -U0` of the change set. Shell function hits come from the
+   * functions it touches; a changed shell file absent from it falls back to
+   * every function the file defines.
+   */
+  shellDiff?: string;
 }
+
+export const DEFAULT_MAX_LOCAL_CI_SECONDS = 120;
+const WEIGHTS_FILE = 'tests/ci-test-weights.json';
+const FALLBACK_WEIGHT_MS = 30_000;
 
 const MILL_CORE_FILES = new Set([
   'shared/lib/wavemill-monitor.sh',
@@ -191,14 +219,101 @@ function triggersPreflight(p: string): boolean {
   return false;
 }
 
+const FN_DEF_RE = /^(?:function\s+)?([a-zA-Z_][a-zA-Z0-9_-]*)\s*\(\)/;
+
 /**
- * Shell dep scan: for each changed `.sh`, find tests that reference its
- * basename (coarse but inclusive) and tests that call any function it defines
- * (extracted via `name()` / `function name` regex).
+ * Project-specific function names only. Generic command-wrapper names and
+ * short names without an underscore (`log`, `jq`, `gh`) would drag in every
+ * test that incidentally uses the command.
+ */
+function isScannableFnName(name: string): boolean {
+  if (GENERIC_FN_NAMES.has(name)) return false;
+  return name.length >= 6 || name.includes('_');
+}
+
+function definedFunctions(source: string): { name: string; start: number; end: number }[] {
+  const lines = source.split('\n');
+  const defs: { name: string; start: number; end: number }[] = [];
+  lines.forEach((line, index) => {
+    const name = FN_DEF_RE.exec(line)?.[1];
+    if (!name) return;
+    let end = index;
+    if (!/\}\s*(?:#.*)?$/.test(line)) {
+      while (end + 1 < lines.length && !/^\}/.test(lines[end] ?? '') && !FN_DEF_RE.test(lines[end + 1] ?? '')) {
+        end += 1;
+      }
+    }
+    defs.push({ name, start: index + 1, end: end + 1 });
+  });
+  return defs;
+}
+
+function isShellSource(p: string): boolean {
+  return /\.sh$/.test(p) && !/\.test\.sh$/.test(p);
+}
+
+/**
+ * Functions a `git diff -U0` changes, by repo-relative shell path: every
+ * function whose definition line is added or removed, plus every function
+ * whose body (in the working-tree file) overlaps a changed hunk.
+ */
+export function touchedShellFunctions(repoRoot: string, diffText: string): Map<string, Set<string>> {
+  const files = new Map<string, { lines: number[]; names: Set<string> }>();
+  let current: { lines: number[]; names: Set<string> } | null = null;
+  let inHeader = false;
+  let oldPath = '';
+  for (const line of diffText.split('\n')) {
+    if (line.startsWith('diff --git ')) {
+      inHeader = true;
+      current = null;
+    } else if (inHeader && line.startsWith('--- ')) {
+      oldPath = line.slice(4).replace(/^a\//, '');
+    } else if (inHeader && line.startsWith('+++ ')) {
+      inHeader = false;
+      const newPath = line.slice(4).replace(/^b\//, '');
+      const file = newPath === '/dev/null' ? oldPath : newPath;
+      current = null;
+      if (isShellSource(file)) {
+        current = files.get(file) ?? { lines: [], names: new Set<string>() };
+        files.set(file, current);
+      }
+    } else if (current) {
+      const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
+      if (hunk) {
+        const start = Number(hunk[1]);
+        const count = hunk[2] === undefined ? 1 : Number(hunk[2]);
+        for (let i = 0; i < Math.max(count, 1); i += 1) current.lines.push(start + i);
+      } else if (/^[+-]/.test(line)) {
+        const name = FN_DEF_RE.exec(line.slice(1))?.[1];
+        if (name) current.names.add(name);
+      }
+    }
+  }
+  const result = new Map<string, Set<string>>();
+  for (const [file, { lines, names }] of files) {
+    let source = '';
+    try {
+      source = readFileSync(path.join(repoRoot, file), 'utf8');
+    } catch { /* deleted: only the removed definitions count */ }
+    for (const fn of definedFunctions(source)) {
+      if (lines.some((n) => n >= fn.start && n <= fn.end)) names.add(fn.name);
+    }
+    result.set(file, new Set([...names].filter(isScannableFnName)));
+  }
+  return result;
+}
+
+/**
+ * Shell dep scan: for each changed `.sh`, find tests that call a function
+ * the change touches (`touched`, from the diff; every function the file
+ * defines when the diff does not cover it) and tests that reference its
+ * basename (coarse but inclusive). A function hit is the stronger relation
+ * and wins the reason tag.
  */
 export function scanShellReferences(
   repoRoot: string,
   changedShell: readonly string[],
+  touched: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
 ): { testPath: string; reason: string }[] {
   const results = new Map<string, string>();
   const testFiles: string[] = [];
@@ -225,43 +340,28 @@ export function scanShellReferences(
   }
 
   for (const changed of changedShell) {
-    const basename = path.basename(changed);
-    for (const [tf, source] of sources) {
-      if (results.has(tf)) continue;
-      if (source.includes(basename)) {
-        results.set(tf, `shell-dep:${basename}`);
-      }
-    }
-    // Function name extraction
-    let changedSource = '';
-    try {
-      changedSource = readFileSync(path.join(repoRoot, changed), 'utf8');
-    } catch { /* skip */ }
-    if (!changedSource) continue;
-    const fnNames = new Set<string>();
-    const nameRe = /^(?:function\s+)?([a-zA-Z_][a-zA-Z0-9_-]*)\s*\(\)/gm;
-    let m: RegExpExecArray | null;
-    while ((m = nameRe.exec(changedSource)) !== null) {
-      const name = m[1];
-      if (!name) continue;
-      // Skip generic command-wrapper names and very short names without an
-      // underscore. Project-specific functions almost always use snake_case
-      // with a namespace prefix (e.g. `wavemill_hook_write`); dropping bare
-      // names like `log`, `jq`, `node`, `gh` keeps the whole-word scan from
-      // dragging in every test that incidentally uses the command.
-      if (GENERIC_FN_NAMES.has(name)) continue;
-      if (name.length < 6 && !name.includes('_')) continue;
-      fnNames.add(name);
+    let fnNames = touched.get(changed);
+    if (!fnNames) {
+      let changedSource = '';
+      try {
+        changedSource = readFileSync(path.join(repoRoot, changed), 'utf8');
+      } catch { /* skip */ }
+      fnNames = new Set(definedFunctions(changedSource).map((fn) => fn.name).filter(isScannableFnName));
     }
     for (const fn of fnNames) {
       // Match whole-word occurrences only (coarse but good enough)
       const wordRe = new RegExp(`\\b${escapeRe(fn)}\\b`);
       for (const [tf, source] of sources) {
         if (results.has(tf)) continue;
-        if (wordRe.test(source)) {
-          results.set(tf, `shell-fn:${fn}`);
-        }
+        if (wordRe.test(source)) results.set(tf, `shell-fn:${fn}`);
       }
+    }
+  }
+  for (const changed of changedShell) {
+    const basename = path.basename(changed);
+    for (const [tf, source] of sources) {
+      if (results.has(tf)) continue;
+      if (source.includes(basename)) results.set(tf, `shell-dep:${basename}`);
     }
   }
 
@@ -313,7 +413,8 @@ export function selectRelatedTests(options: SelectOptions): SelectionPlan {
   // 3. Shell references.
   const changedShellPaths = changedExistingPaths.filter((p) => /\.sh$/.test(p) && !/\.test\.sh$/.test(p));
   if (changedShellPaths.length > 0) {
-    for (const hit of scanShellReferences(repoRoot, changedShellPaths)) {
+    const touched = options.shellDiff ? touchedShellFunctions(repoRoot, options.shellDiff) : undefined;
+    for (const hit of scanShellReferences(repoRoot, changedShellPaths, touched)) {
       if (!isShellTest(hit.testPath)) continue;
       if (selected.has(hit.testPath)) continue;
       const runner = runnerFor(hit.testPath, reg);
@@ -338,7 +439,87 @@ export function selectRelatedTests(options: SelectOptions): SelectionPlan {
     }
   }
 
-  const tests = Array.from(selected.values()).sort((a, b) => a.path.localeCompare(b.path));
+  const maxLocalCiSeconds = options.maxLocalCiSeconds ?? DEFAULT_MAX_LOCAL_CI_SECONDS;
+  const bounded = applyLocalBudget(
+    Array.from(selected.values()),
+    maxLocalCiSeconds,
+    options.testWeights ?? loadTestWeights(repoRoot),
+  );
+  const usedSeconds = Math.round(bounded.usedMs / 1000);
+  return {
+    changed,
+    tests: bounded.local,
+    journeysInjected,
+    deferred: bounded.deferred,
+    deferredToCI: bounded.deferred.length,
+    budget: { maxLocalCiSeconds, usedSeconds },
+    deferralNotice: bounded.deferred.length === 0
+      ? null
+      : `[run-related] local budget ${maxLocalCiSeconds}s: running ${bounded.local.length} entries `
+        + `(~${usedSeconds}s budgeted), deferred ${bounded.deferred.length} entries to PR CI, which runs the complete suite`,
+  };
+}
 
-  return { changed, tests, journeysInjected };
+/**
+ * Relation strength, strongest first. Rank 0 rows (changed tests, changed
+ * journeys, preflight, the smoke journey) always run and cost no budget.
+ */
+const PINNED_REASONS = new Set(['changed-test', 'changed-journey', 'preflight', 'mill-core-smoke', 'mill-core-all']);
+
+function relationRank(reason: string): number {
+  if (PINNED_REASONS.has(reason)) return 0;
+  if (reason.startsWith('shell-fn:')) return 1;
+  if (reason === 'ts-dep') return 2;
+  return 3;
+}
+
+export function loadTestWeights(repoRoot: string): TestWeights {
+  try {
+    const parsed = JSON.parse(readFileSync(path.join(repoRoot, WEIGHTS_FILE), 'utf8')) as Partial<TestWeights>;
+    return { defaultMs: parsed.defaultMs ?? FALLBACK_WEIGHT_MS, suites: parsed.suites ?? {} };
+  } catch {
+    return { defaultMs: FALLBACK_WEIGHT_MS, suites: {} };
+  }
+}
+
+/** A test's CI median: unit/custom keys are repo-relative, shell keys relative to tests/. */
+export function testCostMs(testPath: string, weights: TestWeights): number {
+  const shellKey = testPath.replace(/^tests\//, '');
+  return weights.suites.unit?.[testPath]
+    ?? weights.suites.custom?.[testPath]
+    ?? weights.suites.shell?.[shellKey]
+    ?? weights.defaultMs;
+}
+
+/**
+ * The one local budget (HOK-3687): pinned rows always run; every other row,
+ * whatever its relation kind, is admitted strongest relation first and, within
+ * a relation, cheapest first, while its CI time fits `maxLocalCiSeconds`. The
+ * rest are deferred to PR CI.
+ */
+export function applyLocalBudget(
+  rows: readonly SelectedTest[],
+  maxLocalCiSeconds: number,
+  weights: TestWeights,
+): { local: SelectedTest[]; deferred: SelectedTest[]; usedMs: number } {
+  const budgetMs = maxLocalCiSeconds * 1000;
+  const ranked = rows
+    .map((row) => {
+      const rank = relationRank(row.reason);
+      return { row, rank, cost: rank === 0 ? 0 : testCostMs(row.path, weights) };
+    })
+    .sort((a, b) => a.rank - b.rank || a.cost - b.cost || a.row.path.localeCompare(b.row.path));
+  const local: SelectedTest[] = [];
+  const deferred: SelectedTest[] = [];
+  let usedMs = 0;
+  for (const { row, cost } of ranked) {
+    if (usedMs + cost <= budgetMs) {
+      local.push(row);
+      usedMs += cost;
+    } else {
+      deferred.push(row);
+    }
+  }
+  const byPath = (a: SelectedTest, b: SelectedTest) => a.path.localeCompare(b.path);
+  return { local: local.sort(byPath), deferred: deferred.sort(byPath), usedMs };
 }
