@@ -485,6 +485,31 @@ test('unknown pre-session prompt text is handled by the launch gate, not signatu
   assert.equal(p.blockingPrompt?.id, 'agent-not-started');
 });
 
+test('agent-not-started: any launch-bound agent source proves the session opened', () => {
+  const launchAt = '2026-09-28T15:15:00Z';
+  const observedAt = '2026-09-28T15:16:00Z';
+  const hook = emptyInputs({
+    launchAt,
+    hookFile: makeHookFile({ agentRecord: { state: 'idle', event: 'Stop', agent: 'codex', timestamp: Date.parse(observedAt) / 1000 } }),
+  });
+  const owned = emptyInputs({ launchAt, ownedSession: { lastEventAtMs: Date.parse(observedAt), agentIdleAtMs: Date.parse(observedAt), harness: 'codex' } });
+  const native = emptyInputs({ launchAt, nativeSessionLastEventAt: observedAt });
+  for (const inputs of [hook, owned, native]) {
+    const progress = deriveTaskProgress(inputs, { now: new Date('2026-09-28T16:00:00Z'), stallMinutes: 30 });
+    assert.equal(progress.sessionOpenedAt, '2026-09-28T15:16:00.000Z');
+    assert.notEqual(progress.blockingPrompt?.id, 'agent-not-started');
+  }
+});
+
+test('agent-not-started: evidence probe errors suppress the gate', () => {
+  const progress = deriveTaskProgress(emptyInputs({
+    launchAt: '2026-09-28T15:15:00Z',
+    sessionEvidenceProbeFailed: true,
+  }), { now: new Date('2026-09-28T16:00:00Z'), stallMinutes: 30 });
+  assert.equal(progress.stalled, true);
+  assert.equal(progress.blockingPrompt, null);
+});
+
 test('codex_model_retirement matches the live two-choice chooser', () => {
   const paneText = 'GPT-5.5 retires on October 14.\n› 1. Try new model\n2. Use existing model';
   const sig = matchInteractivePromptSignature(paneText);

@@ -8,7 +8,7 @@
     "task": {
       "issue": "HOK-FIXTURE-3442",
       "slug": "incident-hok3442-codex-never-started",
-      "phase": "review",
+      "phase": "coding",
       "status": "waiting"
     },
     "jobs": []
@@ -19,7 +19,7 @@
     "severity": "high",
     "confidence": "high",
     "summary": "HOK-3442 Codex coding launch has a pending session-ownership row with no resolution after stallMinutes; the never-started gate escalates once.",
-    "operatorAction": "The review agent is waiting at a recognised blocking prompt whose answer only the operator can give. HOK-3386 raises a single escalation via operator-decision:stage-blocking-prompt and never retries until the operator intervenes.",
+    "operatorAction": "Inspect the Codex task pane and resolve its pre-session trust prompt. The stage remains blocked for one operator touch and does not consume a retry.",
     "metadata": {
       "stage": "coding",
       "disposition": "settled:blocking-prompt",
@@ -37,7 +37,7 @@
       "absentCyclesBefore": 0,
       "evidence": [
         {
-          "type": "pane_blocking_prompt",
+          "type": "workflow_state",
           "source": ".session-ownership.jsonl",
           "timestamp": "2026-11-02T12:30:00.000Z",
           "redactedData": "coding launch pending; no resolution after stallMinutes; promptId=agent-not-started",
