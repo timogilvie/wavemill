@@ -176,6 +176,13 @@ async function main(): Promise<void> {
     if (existsSync(fixturePath)) {
       runs += 1;
       try {
+        const fixture = loadIncidentFixture(fixturePath);
+        if (fixture.journey !== 'challenger-dirty-handoff-exhaustion') {
+          throw new Error(`expected the HOK-3528 fixture to bind challenger-dirty-handoff-exhaustion, got ${fixture.journey ?? 'none'}`);
+        }
+        if (!registered.has(fixture.journey)) {
+          throw new Error(`journey ${fixture.journey} is not registered in discovery`);
+        }
         const result = await runRealFixture(fixturePath);
         if (!result.ok || !result.recovery || result.recovery.outcome !== 'escalated') {
           const reason = !result.ok ? result.reason ?? 'assertion failed' : `expected recovery escalation, got ${result.recovery?.outcome ?? 'no recovery result'}`;
@@ -381,12 +388,10 @@ async function main(): Promise<void> {
   // `codex-model-retirement-prompt` now runs in CI via the journeys shard job
   // (HOK-3689) and is validated through the registration check above.
 
-  // HOK-3528: aborted-challenge-cleanup.test.sh now defaults to the HOK-3528
-  // fixture and runs in the shell suite (HOK-3689). The fixture lives in a
-  // subdirectory (hok3528-dirty-reap/incident.json), so listFixtures skips it
-  // and the main-loop registration check does not apply. Its bound journey
-  // `challenger-dirty-handoff-exhaustion` is a .journey.sh file, so discovery
-  // registers it and the journeys shard job runs it.
+  // HOK-3528: aborted-challenge-cleanup.test.sh runs the fixture in the shell
+  // suite (HOK-3689). The replay block above (HOK-3528) also validates the
+  // fixture's bound journey against test discovery so REQ-F7 catches a stray
+  // journey rename.
 
   // HOK-3382: the hung-harness replay must retry through the controller,
   // attribute the failure to the harness, and never write a model-fault row.
