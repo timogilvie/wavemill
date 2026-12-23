@@ -19,8 +19,9 @@ journey_set_tick_budget 100
 journey_wait_until "$ISSUE" 5 "backlog offers $ISSUE" journey_backlog_offers "$ISSUE"
 journey_command "select 1"
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
+first_coding_launch_recorded() { [[ "$(journey_agent_launch_count "$ISSUE" coding)" -eq 1 ]]; }
 journey_wait_until "$ISSUE" 8 "coder launched before restart" phase_is coding
-journey_wait_until "$ISSUE" 40 "first coding launch recorded" test "$(journey_agent_launch_count "$ISSUE" coding)" -eq 1
+journey_wait_until "$ISSUE" 40 "first coding launch recorded" first_coding_launch_recorded
 
 before="$(journey_tick)"
 kill -TERM "$JOURNEY_MONITOR_PID"

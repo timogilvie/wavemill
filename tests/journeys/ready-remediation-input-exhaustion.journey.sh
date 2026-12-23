@@ -93,6 +93,10 @@ journey_wait_until "$ISSUE" 8  "coding launched"                      phase_is c
 journey_wait_until "$ISSUE" 8  "review launched"                      phase_is review
 journey_wait_until "$ISSUE" 10 "red CI made Ready launch remediation" remediation_launched
 RED_HEAD="${CI_LAST%%/*}"
+# Three serial remediations plus the final exhaustion verdict routinely take
+# more than the default 300 s wall-clock safety under sharded CI load; widen
+# the window so the tick budget remains the binding limit.
+JOURNEY_WAIT_SAFETY_SECONDS=600
 journey_wait_until "$ISSUE" 50 "Ready remediation exhausts its input-keyed budget" ready_remediation_exhausted
 
 echo ""
