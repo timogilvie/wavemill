@@ -23,7 +23,7 @@ export const MILL_LOG_READER_GUARD: GuardSpec = {
   invariantPaths: [
     'tests/journeys/harness.sh',
     'shared/lib/mill-log-reader-guard.ts',
-    'tools/check-mill-log-reader.ts',
+    'tools/check-mill-log-reader.ts', // install-paths: allow invariant-paths list entry, not an argv
   ],
   invariantDocs: ['docs/invariants/golden-journeys.md'],
   excludedPrefixes: [
