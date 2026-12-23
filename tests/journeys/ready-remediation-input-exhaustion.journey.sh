@@ -31,17 +31,6 @@ if [[ -n "$reason" ]]; then
   exit 0
 fi
 
-# HOK-3689 follow-up: this journey was not in the pre-HOK-3689 CI matrix.
-# Under the new sharded runner's resource contention a single remediation
-# cycle averages ~50s wall-clock; three serial remediations plus the
-# exhaustion verdict exceed the 50-tick budget here and the 15-minute shard
-# backstop. Skip in GitHub Actions until the journey is retuned (bigger
-# tick budget + lighter shard coinhabitants); it still runs locally.
-if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
-  echo "SKIP ready-remediation-input-exhaustion: sharded CI load exceeds tick budget (HOK-3689 follow-up)"
-  exit 0
-fi
-
 JOURNEY_EXPECT_ATTENTION=1
 ISSUE="JRN-7"
 # Before journey_init: the tmux server (and so every agent pane) inherits the

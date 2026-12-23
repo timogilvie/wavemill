@@ -347,8 +347,11 @@ function isAllowedCiYmlDiff(
     return ciYmlOnlyJobBlocksChanged(baseText, headText, MIGRATION_CHANGED_JOBS);
   }
 
-  // Case 3: Post-migration (neither has journey matrix) — only shard count changes.
-  // Allow when only the shard list in the journeys job block differs.
+  // Case 3: Post-migration (neither has journey matrix).
+  // Allow when only the `journeys` and `journeys-required` job blocks change
+  // (shard count recalibration, step tweaks). The inner check is coarse —
+  // any edit inside those blocks passes structurally; semantic scope is left
+  // to the LLM reviewer. See ciYmlOnlyJobBlocksChanged for the exact contract.
   if (!baseJourneyMatch && !headJourneyMatch) {
     return ciYmlOnlyJobBlocksChanged(baseText, headText, MIGRATION_CHANGED_JOBS);
   }

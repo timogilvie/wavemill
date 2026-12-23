@@ -16,18 +16,6 @@ if [[ -n "$reason" ]]; then
   exit 0
 fi
 
-# HOK-3689 follow-up: this journey was not in the pre-HOK-3689 CI matrix.
-# The fake review-gate CLI needs the reviewer to still be in status='running'
-# when the monitor's per-pass batch snapshot is taken; under the sharded
-# runner's contention the review finishes before any snapshot sees it, so
-# the `review-finished-mid-pass` marker is never written. Skip in GitHub
-# Actions until the mid-pass handshake is retuned for sharded CI; it still
-# runs locally.
-if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
-  echo "SKIP review-finishes-mid-pass: sharded CI timing precludes mid-pass handshake (HOK-3689 follow-up)"
-  exit 0
-fi
-
 ISSUE="JRN-3679"
 FIXTURE_DIR="$(cd "$(dirname "$0")/fixtures/review-finishes-mid-pass" && pwd)"
 # Before journey_init: the tmux server (and so every agent pane) inherits the
