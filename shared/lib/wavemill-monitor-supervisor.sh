@@ -18,19 +18,27 @@ retry_limit=3
 health_file="${STATE_DIR}/backstage-health.json"
 monitor_pid=""
 
-# Ask the monitor to stop and wait a bounded time (the same 5 s the journey
-# harness gives it in journey_stop_monitor), then kill it. An unbounded wait
-# here hangs whoever waits on this supervisor when the monitor ignores TERM.
+# Ask the monitor to stop, and kill it if it has not exited after 5 s (the
+# bound journey_stop_monitor gives it in the harness). An unbounded wait here
+# hangs whoever waits on this supervisor when the monitor ignores TERM. This
+# runs in a trap handler, where `return` without a status reports the status of
+# the command the trap interrupted, so liveness is not polled through a helper:
+# a timer subshell does the kill, and `wait` ends as soon as the monitor exits.
 stop_monitor_child() {
   [[ -n "$monitor_pid" ]] || return 0
+  local timer
   kill -TERM "$monitor_pid" >/dev/null 2>&1 || true
-  local i
-  for i in $(seq 1 20); do
-    kill -0 "$monitor_pid" 2>/dev/null || break
-    sleep 0.25
-  done
-  kill -0 "$monitor_pid" 2>/dev/null && kill -KILL "$monitor_pid" >/dev/null 2>&1 || true
+  (
+    pid="$monitor_pid"
+    sleep 5 &
+    trap 'kill "$!" 2>/dev/null; exit 0' TERM
+    wait "$!"
+    kill -KILL "$pid" >/dev/null 2>&1 || true
+  ) >/dev/null 2>&1 &
+  timer=$!
   wait "$monitor_pid" 2>/dev/null || true
+  kill -TERM "$timer" >/dev/null 2>&1 || true
+  wait "$timer" 2>/dev/null || true
 }
 
 # A requested control-pane shutdown must not be interpreted as the child
