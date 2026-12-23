@@ -18,6 +18,8 @@ COMMON_LIB_DIR="$(cd "$(dirname "$common_source")" && pwd)"
 # runner all inherit the same implementation.
 # shellcheck source=bounded-retry.sh
 source "$COMMON_LIB_DIR/bounded-retry.sh"
+# shellcheck source=file-mtime.sh
+source "$COMMON_LIB_DIR/file-mtime.sh"
 # HOK-3360: the one operator-escalation decision. Operator attention
 # (.needs-attention) is raised only by escalate_operator_attention, after the
 # failure policy escalates (bucket exhaustion, a terminal classification, or a
@@ -1951,6 +1953,15 @@ safe_remove_task_worktree_and_branch() {
       local_branch_exists="true"
       local_head_sha="$current_head"
       initial_head_sha="$current_head"
+      skip_classification="true"
+    elif [[ -z "$current_head" && "$branch_is_deletable" == "true" ]] \
+        && [[ -z "$wt_dir" || ! -e "$wt_dir" ]]; then
+      # HOK-2595: the task's local branch and worktree are already absent —
+      # consistent with the decider's safe_resources_absent verdict. Nothing
+      # to re-verify against expected_head_sha; accept and let the tail of
+      # the function record the outcome and reap the row.
+      classification="safe_resources_absent"
+      local_branch_exists="false"
       skip_classification="true"
     else
       WAVEMILL_CLEANUP_OUTCOME="retain_unverifiable"

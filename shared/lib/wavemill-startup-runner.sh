@@ -702,11 +702,11 @@ setup_control_dashboard() {
   pane_count=$(tmux list-panes -t "=$SESSION:$WAVEMILL_WINDOW_MILL" -F '#{pane_index}' | wc -l | tr -d ' ')
   if [[ "$pane_count" -eq 1 ]]; then
     # Split 1: vertical split — top-left (pane 0, 35%) / bottom-left (pane 1, 65%)
-    tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -v -p 65
+    tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -v -l 65%
     # Split 2: full-height horizontal — right pane (pane 2, 50%) spans full window height
-    tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -h -f -p 50
+    tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -h -f -l 50%
   elif [[ "$pane_count" -eq 2 ]]; then
-    tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -h -f -p 50
+    tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -h -f -l 50%
   fi
   # Pane 0 = top-left (monitor, set later in main)
   # Pane 1 = bottom-left (dashboard)

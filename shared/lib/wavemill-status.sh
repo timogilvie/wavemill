@@ -126,7 +126,7 @@ refresh_pr_cache() {
   local now
   now=$(date +%s)
   local mtime=0
-  [[ -f "$PR_CACHE" ]] && mtime=$(stat -c %Y "$PR_CACHE" 2>/dev/null || stat -f %m "$PR_CACHE" 2>/dev/null || echo 0)
+  [[ -f "$PR_CACHE" ]] && mtime=$(wavemill_file_mtime "$PR_CACHE")
   if (( now - mtime >= PR_TTL )); then
     # HOK-3206: while the monitor keeps the batched cache fresh (its meta
     # sidecar is recent), the dashboard reads it instead of overwriting it
@@ -420,7 +420,7 @@ render_plan_model_routing() {
     "$routing_jsonl_file"
   do
     if [[ -n "$candidate" && -f "$candidate" ]]; then
-      mtime=$(stat -f %m "$candidate" 2>/dev/null || stat -c %Y "$candidate" 2>/dev/null || echo 0)
+      mtime=$(wavemill_file_mtime "$candidate")
       artifact_key+="${candidate}:${mtime}|"
     fi
   done
@@ -609,7 +609,7 @@ render_artifact_status_segment() {
     "$feature_dir/trace.jsonl"
   do
     if [[ -f "$candidate" ]]; then
-      mtime=$(stat -f %m "$candidate" 2>/dev/null || stat -c %Y "$candidate" 2>/dev/null || echo 0)
+      mtime=$(wavemill_file_mtime "$candidate")
       cache_key+="${candidate}:${mtime}|"
     fi
   done
@@ -1079,6 +1079,70 @@ ATTENTION_PASS_STAMP_MS=0
 attention_projection_path() {
   [[ -n "${STATE_FILE:-}" ]] || return 1
   printf '%s\n' "$(dirname "$STATE_FILE")/attention.json"
+}
+
+ui_compact_enabled() {
+  local repo_dir config value enabled=false
+  [[ -n "${STATE_FILE:-}" ]] || return 1
+  repo_dir="$(dirname "$(dirname "$STATE_FILE")")"
+  for config in "$HOME/.wavemill/config.json" "$repo_dir/.wavemill-config.json" "$repo_dir/.wavemill-config.local.json"; do
+    [[ -r "$config" ]] || continue
+    value="$(jq -r 'if (.ui | type == "object") and (.ui | has("compact")) then (.ui.compact == true) else empty end' "$config" 2>/dev/null || true)"
+    [[ -n "$value" ]] && enabled="$value"
+  done
+  [[ "$enabled" == true ]]
+}
+
+attention_item_age() {
+  local since="$1" now delta
+  now=$(( $(date +%s) * 1000 )); [[ "$since" =~ ^[0-9]+$ ]] || { printf '?'; return; }
+  delta=$(( (now - since) / 1000 )); (( delta < 0 )) && delta=0
+  if (( delta < 3600 )); then printf '%sm' "$((delta / 60))"
+  elif (( delta < 86400 )); then printf '%sh%02dm' "$((delta / 3600))" "$(((delta % 3600) / 60))"
+  else printf '%sd' "$((delta / 86400))"; fi
+}
+
+attention_plain_kind_label() {
+  case "$1" in
+    incident) printf 'incident' ;;
+    fleet-incident) printf 'incident' ;;
+    policy-terminal) printf 'stuck: stopped by policy' ;;
+    exhausted) printf 'stuck: retries exhausted' ;;
+    operator-decision) printf 'needs your decision' ;;
+    answer-agent) printf 'agent is asking' ;;
+    approve-plan) printf 'approve plan' ;;
+    resolve-blocked-completion|blocked-completion) printf "blocked: agent can't finish" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+render_needs_you_section() {
+  local path rows id kind bucket decision issue since label n count=0 title stale now_ms
+  path="$(attention_projection_path)" || return 0
+  if [[ ! -s "$path" ]]; then
+    printf '\n%sNEEDS YOU%s (attention projection pending — waiting for the monitor)\n' "$B" "$N" >> "$FRAME"
+    return
+  fi
+  if ! jq -e '.items | type == "array"' "$path" >/dev/null 2>&1; then
+    printf '\n%bNEEDS YOU%b (attention projection unavailable)\n' "$B" "$N" >> "$FRAME"
+    return
+  fi
+  now_ms=$(( $(date +%s) * 1000 ))
+  stale="$(jq -r --argjson now "$now_ms" '((.staleAfterMs // 0) | tonumber) < $now' "$path" 2>/dev/null)"
+  [[ "$stale" == true ]] && title='NEEDS YOU — stale' || title='NEEDS YOU'
+  # List all attention items: unknown kinds sort last, and taskId-null fleet
+  # incidents display as "fleet" with incidents. Missing displayNumber uses
+  # its 1-based sorted position for this render, per task packet lines 155,
+  # 170, 234, 270-271 and the 2026-12-18 operator decision.
+  rows="$(jq -r '[.items[] | {id:(.id//""),kind:(.kind//"unknown"),bucket:(.bucket//"—"),decision:(.decisionClass//"—"),issue:(if .kind=="fleet-incident" and .taskId==null then "fleet" else (.taskId//.incidentId//.id//"—") end),since:(.since//0),number:(if ((.displayNumber//0) | tonumber) > 0 then (.displayNumber|tonumber) else null end),rank: (if .kind=="incident" or .kind=="fleet-incident" then 0 elif .kind=="policy-terminal" then 1 elif .kind=="exhausted" then 2 elif .kind=="operator-decision" then 3 elif .kind=="answer-agent" then 4 elif .kind=="approve-plan" then 5 elif .kind=="resolve-blocked-completion" or .kind=="blocked-completion" then 6 else 99 end)}] | sort_by([.rank,.since,.number//0,.id]) as $s | ($s | map(.number) | map(select(. != null))) as $explicit | reduce range(0; $s|length) as $i ({used: $explicit, out: []}; ($s[$i].number) as $num | (if $num != null then $num else ($i+1) as $p | if (.used | index($p)) == null then $p else first(range(1; 100000) as $k | select((.used | index($k)) == null) | $k) end end) as $n | .used += (if $num == null then [$n] else [] end) | .out += [$s[$i] + {assignedNumber: $n}]) | .out[] | [.assignedNumber,.id,.kind,.bucket,.decision,.issue,.since] | @tsv' "$path" 2>/dev/null)"
+  count="$(jq '.items | length' "$path")"
+  printf '\n%b%s%b (%s)\n' "$B" "$title" "$N" "$count" >> "$FRAME"
+  if [[ -z "$rows" ]]; then printf '  Nothing needs you.\n' >> "$FRAME"; return; fi
+  while IFS=$'\t' read -r n id kind bucket decision issue since; do
+    [[ -n "$id" ]] || continue
+    label="$(attention_plain_kind_label "$kind" "$bucket" "$decision")"
+    printf '  %s. %s — %s · %s\n' "$n" "$issue" "$label" "$(attention_item_age "$since")" >> "$FRAME"
+  done <<< "$rows"
 }
 
 attention_projection_load() {
@@ -1645,12 +1709,16 @@ render_inbox_section() {
 
 # HOK-3094: incidents belong to the milled repo, whose state dir is the one
 # holding STATE_FILE — never the wavemill install dir (WAVEMILL_INSTALL_DIR).
+# HOK-3716: `render_incidents_section` no longer reads this; the helper stays
+# for operator tools (`npx tsx tools/incidents.ts …`) that address the store
+# directly. Display paths read the attention projection.
 wavemill_incident_index_path() {
   if [[ -n "${WAVEMILL_INCIDENT_INDEX_OVERRIDE:-}" ]]; then
     printf '%s\n' "$WAVEMILL_INCIDENT_INDEX_OVERRIDE"
     return 0
   fi
   [[ -n "${STATE_FILE:-}" ]] || return 1
+  # allow-incident-currentness: store-address builder for operator tools, not a display reader.
   printf '%s\n' "$(dirname "$STATE_FILE")/incidents/index.json"
 }
 
@@ -1673,114 +1741,25 @@ incident_severity_color() {
 }
 
 render_incidents_section() {
-  local index incident_lines jq_status had_errexit=0 cap=5
-  index="$(wavemill_incident_index_path)" || return 0
-  [[ -r "$index" && -s "$index" ]] || return 0
-
-  [[ $- == *e* ]] && had_errexit=1
-  set +e
-  # HOK-3314: emit the current-episode fields (consecutiveFailedAttempts,
-  # episode severity, episode startedAt, latest*At, projection next-action)
-  # for queue-alert rows alongside the lifetime counts. The dashboard still
-  # shows the historical occurrence count — labelled — but the primary line
-  # tracks the current episode so a 157-lifetime/1-current incident does not
-  # look like a 157-event medium.
-  incident_lines="$(jq -r --argjson cap "$cap" '
-    def sev: {critical:0, high:1, medium:2, low:3, info:4}[.severity] // 9;
-    def occ: if (.occurrenceCount | type) == "number" then .occurrenceCount else 0 end;
-
-    (if type == "array" then . elif type == "object" then [.[]] else [] end)
-    | [ .[] | select(.lifecycle == "active") ]
-    | sort_by([sev, -occ]) as $active
-    | ($active | length) as $total
-    | if $total == 0 then
-        empty
-      else
-        "__TOTAL__\t\($total)",
-        ($active[:$cap][] | [
-          (.fingerprint // ""),
-          (.category // "unknown"),
-          (.metadata.currentEpisode.severity // .severity // "unknown"),
-          (occ | tostring),
-          (.summary // ""),
-          (.firstObservedAt // .createdAt // ""),
-          (.metadata.currentEpisode.consecutiveFailedAttempts // "-"),
-          (.metadata.currentEpisode.startedAt // "-"),
-          (.metadata.currentEpisode.latestSuccessAt // "-"),
-          (.metadata.currentEpisode.latestFailureAt // "-"),
-          (.metadata.recurrence.count // 0 | tostring)
-        ] | @tsv),
-        (if $total > $cap then "__MORE__\t\($total - $cap)" else empty end)
-      end
-  ' "$index")"
-  jq_status=$?
-  if (( had_errexit == 1 )); then
-    set -e
-  fi
-  (( jq_status == 0 )) || return 0
-  [[ -n "$incident_lines" ]] || return 0
-
-  local line fp category severity occ summary first total_count more_count
-  local current_count current_started current_success current_failure recurrence_count
-  local since severity_label severity_color short_fp rendered_count=0
-  while IFS= read -r line; do
-    [[ -n "$line" ]] || continue
-    IFS=$'\t' read -r fp category severity occ summary first current_count current_started current_success current_failure recurrence_count <<<"$line"
-    # Bash collapses consecutive IFS=$'\t' separators, so jq emits "-" as a
-    # sentinel to keep absent currentEpisode fields distinguishable. Normalize
-    # back to empty before the existing presence checks.
-    [[ "$current_count" == "-" ]] && current_count=""
-    [[ "$current_started" == "-" ]] && current_started=""
-    [[ "$current_success" == "-" ]] && current_success=""
-    [[ "$current_failure" == "-" ]] && current_failure=""
-    if [[ "$fp" == "__TOTAL__" ]]; then
-      total_count="$category"
-      printf "${EL}\n${B}%s${N} ${D}(%s)${N}${EL}\n" "🔥 INCIDENTS" "$total_count" >> "$FRAME"
-      continue
-    fi
-    if [[ "$fp" == "__MORE__" ]]; then
-      more_count="$category"
-      printf "    ${D}…and %s more incidents${N}${EL}\n" "$more_count" >> "$FRAME"
-      continue
-    fi
-
-    if (( rendered_count > 0 )); then
-      printf "${EL}\n" >> "$FRAME"
-    fi
-    rendered_count=$((rendered_count + 1))
-    severity_label="$category / $severity"
-    severity_color="$(incident_severity_color "$severity")"
-    since="$(format_incident_since "$first")"
-    short_fp="${fp:0:8}"
-    [[ -n "$short_fp" ]] || short_fp="????????"
-
-    # HOK-3314: when currentEpisode metadata is present, lead with it; the
-    # lifetime occurrenceCount and firstObservedAt move to a history line.
-    if [[ -n "$current_count" ]]; then
-      local current_detail=""
-      if [[ -n "$current_success" && "$current_success" != "null" ]]; then
-        current_detail+=" · last success ${current_success}"
-      fi
-      if [[ -n "$current_failure" && "$current_failure" != "null" ]]; then
-        current_detail+=" · last failure ${current_failure}"
-      fi
-      local started_label="$current_started"
-      [[ -z "$started_label" || "$started_label" == "null" ]] && started_label="unknown"
-      printf "%b🔥  %-30s%b  current=%s failed attempt(s)  since %s%s${EL}\n" \
-        "$severity_color" "$severity_label" "$N" "$current_count" "$started_label" "$current_detail" >> "$FRAME"
-      printf "    %s${EL}\n" "$summary" >> "$FRAME"
-      printf "    ${D}history: %s event(s) across %s recurrence(s) since %s${N}${EL}\n" \
-        "$occ" "${recurrence_count:-0}" "$since" >> "$FRAME"
-      printf "    ${D}└─ fingerprint %s…  (wavemill observer --once --json to inspect)${N}${EL}\n" \
-        "$short_fp" >> "$FRAME"
-    else
-      printf "%b🔥  %-30s%b  occ=%s  since %s${EL}\n" \
-        "$severity_color" "$severity_label" "$N" "$occ" "$since" >> "$FRAME"
-      printf "    %s${EL}\n" "$summary" >> "$FRAME"
-      printf "    ${D}└─ fingerprint %s…  (wavemill observer --once --json to inspect)${N}${EL}\n" \
-        "$short_fp" >> "$FRAME"
-    fi
-  done <<<"$incident_lines"
+  # HOK-3716: read incident items from the attention projection, not raw index.json.
+  local incident_items=() item kind summary affected count=0
+  local sep=$'\037'
+  for item in "${ATTENTION_FREE_ITEMS[@]}"; do
+    IFS="$sep" read -r kind summary affected <<<"$item"
+    [[ "$kind" == "incident" || "$kind" == "fleet-incident" ]] || continue
+    incident_items+=("$item")
+    count=$(( count + 1 ))
+  done
+  [[ "$count" -gt 0 ]] || return 0
+  printf "${EL}\n${B}%s${N} ${D}(%s)${N}${EL}\n" "🔥 INCIDENTS" "$count" >> "$FRAME"
+  local rendered=0
+  for item in "${incident_items[@]}"; do
+    IFS="$sep" read -r kind summary affected <<<"$item"
+    [[ "$rendered" -gt 0 ]] && printf "${EL}\n" >> "$FRAME"
+    printf "%b🔥  ${N}%s${EL}\n" "$R" "$summary" >> "$FRAME"
+    [[ -n "$affected" ]] && printf "    ${D}tasks: %s${N}${EL}\n" "$affected" >> "$FRAME"
+    rendered=$(( rendered + 1 ))
+  done
 }
 
 # HOK-3068: extract compact Backstage fields for one terminal retained task.
@@ -2151,7 +2130,7 @@ reliability_schedule_refresh() {
   local stamp_mtime=0 now
   now=$(date +%s 2>/dev/null || printf '%s' "$SECONDS")
   if [[ -e "$stamp_file" ]]; then
-    stamp_mtime=$(stat -f %m "$stamp_file" 2>/dev/null || stat -c %Y "$stamp_file" 2>/dev/null || echo 0)
+    stamp_mtime=$(wavemill_file_mtime "$stamp_file")
   fi
   if (( now - stamp_mtime < max_age )); then
     _RELIABILITY_LAST_REFRESH_AT=$SECONDS
@@ -2210,6 +2189,7 @@ render_dashboard() {
   # Build entire frame into a temp file (avoids $() stripping newlines)
   : > "$FRAME"
   printf "${B}Wavemill Dashboard${N}  ${D}%s${N}${EL}\n" "$(date '+%H:%M:%S')" >> "$FRAME"
+  if ui_compact_enabled; then render_needs_you_section; fi
   free_slots=""
   queue_owned_tasks=""
   if [[ -r "$STATE_FILE" && -s "$STATE_FILE" ]]; then

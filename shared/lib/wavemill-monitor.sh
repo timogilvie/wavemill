@@ -535,7 +535,13 @@ cleanup_dashboard_pane() {
     tmux kill-pane -t "=$SESSION:$WAVEMILL_WINDOW_MILL.$pane" >/dev/null 2>&1 || true
   done
 }
-trap cleanup_dashboard_pane EXIT INT TERM
+# A requested stop must end the monitor. cleanup_dashboard_pane returns, so a
+# trap on INT/TERM alone would swallow the signal and leave the monitor running
+# (the supervisor and any caller waiting on it would wait forever). INT/TERM
+# exit with the conventional status; the EXIT trap then runs the cleanup once.
+trap cleanup_dashboard_pane EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # Kill entire tmux session for single-step quit.
 quit_and_kill_session() {
@@ -4508,12 +4514,13 @@ _stage_disposition_act_now() {
   fi
 
   # HOK-3690: for the review stage, ask the TypeScript decider whether we
-  # already have a usable verdict at head. This check runs regardless of the
-  # agent's settlement state: a bound tool verdict at head completes the review
-  # even when the exit fact has not yet been recorded (e.g. the launcher's trap
-  # fires after the monitor's background job reads the disposition). The agent
-  # writing `--status completed` is no longer required after HOK-3604.
-  if [[ "$result_stage" == "review" && "$has_completion" != "true" ]]; then
+  # already have a usable verdict at head. The agent writing `--status
+  # completed` is no longer required after HOK-3604. Only a settled reviewer
+  # finishes: the tool writes its verdict before the agent records
+  # blockerResolutions for prior obligations (review-phase step 4), so
+  # completing an in-flight reviewer refused every ready verdict that had open
+  # obligations. An in-flight answer holds until the disposition settles it.
+  if [[ "$result_stage" == "review" && "$has_completion" != "true" && "$kind" == "settled" ]]; then
     local finished_kind
     finished_kind="$(review_finished_decision "$feature_dir" "$current_head" --settled 2>/dev/null || echo "unavailable")"
     if [[ "$finished_kind" == "completed" ]]; then
@@ -13342,8 +13349,8 @@ handle_review_gate_refusal() {
 
   case "$disposition" in
     code-failure)
-      # The reviewer has finished, so there is no live agent to message
-      # (HOK-3545/HOK-3547). Fail the review stage instead; the bounded
+      # The review completes only once its agent settled (_stage_disposition_act_now),
+      # so there is no live agent to message (HOK-3545/HOK-3547). Fail the review stage instead; the bounded
       # stage-failure recovery (stage-failure-review) returns the task to
       # coding with the refused paths or open blockers in its prompt — before
       # and after the PR exists.
@@ -16643,7 +16650,7 @@ _monitor_terminal_cleanup_lock_available() {
   pid="$(cat "$lock_file" 2>/dev/null || echo "")"
   if [[ -n "$pid" && "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
     # Stale lock protection: a hung child older than 2× interval is replaced.
-    lock_mtime=$(stat -f %m "$lock_file" 2>/dev/null || stat -c %Y "$lock_file" 2>/dev/null || echo 0)
+    lock_mtime=$(wavemill_file_mtime "$lock_file")
     now=$(date +%s)
     max_age=$(( interval * 2 ))
     if (( now - lock_mtime > max_age )); then
@@ -23502,11 +23509,11 @@ check_mill_pane_health() {
       # horizontal split at 50%. Do NOT use -b: it would insert the new pane
       # before the target and renumber the live monitor, causing the later
       # respawn-pane on .1 and .2 to replace the monitor itself.
-      tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -v -p 65 "exec bash" 2>/dev/null || true
-      tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -h -f -p 50 "exec bash" 2>/dev/null || true
+      tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -v -l 65% "exec bash" 2>/dev/null || true
+      tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -h -f -l 50% "exec bash" 2>/dev/null || true
     elif (( pane_count == 2 )); then
       # Two panes — add the missing one
-      tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -v -p 65 "exec bash" 2>/dev/null || true
+      tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -v -l 65% "exec bash" 2>/dev/null || true
     fi
 
     # Re-count after splits

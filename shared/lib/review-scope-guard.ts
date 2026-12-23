@@ -72,7 +72,8 @@ export const REVIEW_SCOPE_GUARD_EXIT_NO_PR = 3;
  *   - exact match (e.g. `tests/run-unit-tests.sh`)
  *   - directory prefix (trailing `/`, e.g. `tests/journeys/`)
  *   - `.github/workflows/ci.yml`, which is subject to the structural
- *     journey-matrix-only rule in `isAllowedCiYmlDiff()`.
+ *     check in `isAllowedCiYmlDiff()` (journey-entry additions, journey→shard
+ *     migration, and post-migration shard-count recalibration).
  *
  * NEVER duplicate this list. `tools/check-required-files-list.ts` enforces
  * single-source-of-truth; add new entries here, not elsewhere.
@@ -277,14 +278,19 @@ function isRequiredPath(path: string): boolean {
 const JOURNEY_MATRIX_LINE_RE = /^(\s*)journey:\s*\[(?<entries>[^\]]*)\]\s*$/m;
 // allow-feature-flag: structural sentinel used only for byte-for-byte ci.yml comparison, not an env flag.
 const JOURNEY_MATRIX_SENTINEL = '__WAVEMILL_JOURNEY_MATRIX__';
+// Job names that change during the journey→shard migration (HOK-3689).
+const MIGRATION_CHANGED_JOBS = new Set(['journeys', 'journeys-required']);
 
 /**
- * Structural check for `.github/workflows/ci.yml` (HOK-3456).
+ * Structural check for `.github/workflows/ci.yml` (HOK-3456, HOK-3689).
  *
- * A required-paths edit to ci.yml is only in scope when it adds entries to
- * the `journey:` matrix inside the `journeys:` job block and changes nothing
- * else. The check fails closed: any read error, missing anchor, or edit
- * outside the matrix is a violation.
+ * Three cases are allowed; all others fail closed:
+ *
+ * 1. Pre-migration (both have `journey:` matrix): only entries may be added.
+ * 2. Migration (base has `journey:`, head has shard-based journeys — HOK-3689):
+ *    allowed when only the `journeys` and `journeys-required` job blocks change.
+ * 3. Post-migration (neither has `journey:`): allowed when only the shard list
+ *    in the `journeys` job changes (shard count recalibration).
  */
 function isAllowedCiYmlDiff(
   repoDir: string,
@@ -311,29 +317,145 @@ function isAllowedCiYmlDiff(
     return false;
   }
 
-  const baseMatch = JOURNEY_MATRIX_LINE_RE.exec(baseText);
-  const headMatch = JOURNEY_MATRIX_LINE_RE.exec(headText);
-  if (!baseMatch || !headMatch) {
-    return false;
-  }
+  const baseJourneyMatch = JOURNEY_MATRIX_LINE_RE.exec(baseText);
+  const headJourneyMatch = JOURNEY_MATRIX_LINE_RE.exec(headText);
 
-  const baseEntries = parseJourneyMatrixEntries(baseMatch.groups?.entries ?? '');
-  const headEntries = parseJourneyMatrixEntries(headMatch.groups?.entries ?? '');
+  // Case 1: Both have journey matrix — only entries may be added (original rule).
+  if (baseJourneyMatch && headJourneyMatch) {
+    const baseEntries = parseJourneyMatrixEntries(baseJourneyMatch.groups?.entries ?? '');
+    const headEntries = parseJourneyMatrixEntries(headJourneyMatch.groups?.entries ?? '');
 
-  const normalizedBase = baseText.replace(JOURNEY_MATRIX_LINE_RE, `$1${JOURNEY_MATRIX_SENTINEL}`);
-  const normalizedHead = headText.replace(JOURNEY_MATRIX_LINE_RE, `$1${JOURNEY_MATRIX_SENTINEL}`);
+    const normalizedBase = baseText.replace(JOURNEY_MATRIX_LINE_RE, `$1${JOURNEY_MATRIX_SENTINEL}`);
+    const normalizedHead = headText.replace(JOURNEY_MATRIX_LINE_RE, `$1${JOURNEY_MATRIX_SENTINEL}`);
 
-  if (normalizedBase !== normalizedHead) {
-    return false;
-  }
-
-  for (const entry of baseEntries) {
-    if (!headEntries.has(entry)) {
+    if (normalizedBase !== normalizedHead) {
       return false;
     }
+
+    for (const entry of baseEntries) {
+      if (!headEntries.has(entry)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  // Case 2: Migration from journey matrix to shard-based journeys (HOK-3689).
+  // Allow when only the journeys and journeys-required job blocks change.
+  if (baseJourneyMatch && !headJourneyMatch) {
+    return ciYmlOnlyJobBlocksChanged(baseText, headText, MIGRATION_CHANGED_JOBS);
+  }
+
+  // Case 3: Post-migration (neither has journey matrix).
+  // Allow when only the `journeys` and `journeys-required` job blocks change
+  // (shard count recalibration, step tweaks). The inner check is coarse —
+  // any edit inside those blocks passes structurally; semantic scope is left
+  // to the LLM reviewer. See ciYmlOnlyJobBlocksChanged for the exact contract.
+  if (!baseJourneyMatch && !headJourneyMatch) {
+    return ciYmlOnlyJobBlocksChanged(baseText, headText, MIGRATION_CHANGED_JOBS);
+  }
+
+  return false;
+}
+
+/**
+ * Strip trailing blank lines and comment-only lines from a job block.
+ *
+ * Job blocks are sliced from the jobs section at job-name boundaries
+ * (`  <name>:\n`), so any blank lines or `# ...` comments that visually
+ * introduce the NEXT job end up at the tail of the CURRENT block.  Stripping
+ * them before comparison prevents a "migration comment update" on the
+ * next-job preamble from being counted as a change to the current job.
+ */
+function normalizeJobBlock(block: string): string {
+  const lines = block.split('\n');
+  let end = lines.length;
+  while (end > 0) {
+    const trimmed = lines[end - 1].trim();
+    if (trimmed === '' || trimmed.startsWith('#')) {
+      end--;
+    } else {
+      break;
+    }
+  }
+  return lines.slice(0, end).join('\n');
+}
+
+/**
+ * Returns true if only the named job blocks differ between base and head.
+ * Preamble (header lines up to the first job name) and all other job blocks
+ * must be byte-identical (modulo trailing blank/comment lines that introduce
+ * the following job).
+ *
+ * Within the allowed job blocks, any edit passes this coarse structural check
+ * — including step changes, new env vars, or matrix shape changes beyond the
+ * shard list. The LLM reviewer is responsible for judging semantic scope of
+ * edits inside those blocks; this guard only enforces that no OTHER job in
+ * ci.yml was touched.
+ */
+function ciYmlOnlyJobBlocksChanged(
+  baseText: string,
+  headText: string,
+  allowedChangedJobs: ReadonlySet<string>,
+): boolean {
+  const base = extractCiYmlJobBlocks(baseText);
+  const head = extractCiYmlJobBlocks(headText);
+
+  if (base.preamble !== head.preamble) return false;
+
+  for (const [name, block] of base.jobs) {
+    if (!allowedChangedJobs.has(name) && normalizeJobBlock(head.jobs.get(name) ?? '') !== normalizeJobBlock(block)) return false;
+  }
+  for (const name of head.jobs.keys()) {
+    if (!allowedChangedJobs.has(name) && !base.jobs.has(name)) return false;
   }
 
   return true;
+}
+
+/**
+ * Split a ci.yml into a preamble and per-job blocks.
+ *
+ * The preamble extends from the start of the file through any content between
+ * `jobs:\n` and the first `  <name>:\n` match (inter-header comments, blank
+ * lines). Previously that content was silently dropped, so an edit to a
+ * comment directly beneath the `jobs:` header passed the per-job check even
+ * though no job block owned it.
+ */
+function extractCiYmlJobBlocks(text: string): { preamble: string; jobs: Map<string, string> } {
+  const jobsHeaderRe = /^jobs:\n/m;
+  const jobsHeaderMatch = jobsHeaderRe.exec(text);
+  if (!jobsHeaderMatch) return { preamble: text, jobs: new Map() };
+
+  const jobsHeaderEnd = jobsHeaderMatch.index + jobsHeaderMatch[0].length;
+  const jobsSection = text.slice(jobsHeaderEnd);
+
+  // Jobs are indented with exactly 2 spaces: `  <name>:` followed by newline.
+  const jobNameRe = /^  ([a-zA-Z][a-zA-Z0-9_-]*):\n/gm;
+  const jobs = new Map<string, string>();
+  let lastJobName: string | null = null;
+  let lastJobStart = 0;
+  let firstJobOffset = -1;
+
+  let match: RegExpExecArray | null;
+  while ((match = jobNameRe.exec(jobsSection)) !== null) {
+    if (lastJobName !== null) {
+      jobs.set(lastJobName, jobsSection.slice(lastJobStart, match.index));
+    } else {
+      firstJobOffset = match.index;
+    }
+    lastJobName = match[1];
+    lastJobStart = match.index;
+  }
+  if (lastJobName !== null) {
+    jobs.set(lastJobName, jobsSection.slice(lastJobStart));
+  }
+
+  const preambleEnd = firstJobOffset >= 0 ? jobsHeaderEnd + firstJobOffset : text.length;
+  const preamble = text.slice(0, preambleEnd);
+
+  return { preamble, jobs };
 }
 
 function parseJourneyMatrixEntries(csv: string): Set<string> {
@@ -694,7 +816,7 @@ export function validateReviewScope(options: ReviewScopeGuardOptions): ReviewSco
           message:
             'Unexpected review change outside task scope: .github/workflows/ci.yml ' +
             `(${ciYmlEntry.status}, ${observedIn}). ` +
-            'ci.yml edits are only allowed when they add entries to the journey matrix.',
+            'ci.yml edits are only allowed when they add journey matrix entries, migrate the journey job to shards, or recalibrate the shard count.',
           details: { baselineSource },
         });
       }

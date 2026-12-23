@@ -10,6 +10,7 @@ import os from 'node:os';
 
 import {
   appendHeadMove,
+  sameCommit,
   headMoveContributionInputs,
   lastRecordedHead,
   readHeadMoves,
@@ -31,6 +32,14 @@ function tmpStateDir(): string {
 }
 
 describe('head-move record', () => {
+  it('matches full SHAs case-insensitively', () => {
+    assert.equal(sameCommit('a'.repeat(39) + 'F', 'a'.repeat(39) + 'f'), true);
+  });
+
+  it('does not match an abbreviated SHA', () => {
+    assert.equal(sameCommit('abcdef1', 'abcdef1' + '0'.repeat(33)), false);
+  });
+
   it('appends and reads rows round-trip', () => {
     // protects: a recorded publication must be readable back with the same
     // identity fields (authorship summaries depend on it).

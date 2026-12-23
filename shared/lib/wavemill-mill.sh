@@ -1527,7 +1527,12 @@ if [[ -n "$inflight_tasks" ]]; then
   while true; do
     echo ""
     echo "Choose: [r/f/q]"
-    read -r RESUME_CHOICE
+    # No answer to read (systemd gives /dev/null, HOK-3744): resume, the only
+    # choice that discards nothing. A piped answer is still honoured.
+    if ! read -r RESUME_CHOICE; then
+      RESUME_CHOICE=r
+      log "status" "No answer on stdin; resuming the in-flight tasks."
+    fi
     case "${RESUME_CHOICE:-}" in
       r|R)
         SKIP_BACKLOG_SELECTION=true
@@ -1915,6 +1920,11 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
     fi
 
     if [[ -z "$SELECTED" ]]; then
+      # Closed stdin (systemd restart, HOK-3744) counts as Enter, so say why
+      # tasks launch with nobody at the picker.
+      if [[ "$SELECTED_EOF" == "true" ]]; then
+        log "info" "No selection on stdin; doing what Enter does (taskSelection.enterAction=${ENTER_ACTION:-none})."
+      fi
       if [[ "${ENTER_ACTION:-none}" == "wave" ]]; then
         WAVE_LAUNCH_USED=true
         startup_queue_plan="$STARTUP_QUEUE_PLAN"

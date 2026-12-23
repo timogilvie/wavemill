@@ -10,9 +10,8 @@ import {
   toInterventionMeta,
   formatForJudge,
   detectSessionRedirects,
-  isWavemillManagedBranch,
-  agentCommitsAsUser,
   buildPostPrCommitEvent,
+  classifyCommitAttribution,
   deduplicatePostPrAndManualEdits,
   detectManualEdits,
   detectTestFixes,
@@ -28,6 +27,7 @@ import {
 } from './intervention-detector.ts';
 import { clearConfigCache } from './config.ts';
 import { encodeProjectDir } from './wavemill-session-paths.ts';
+import { SESSION_OWNERSHIP_FILE } from './session-ownership.ts';
 
 // ── Helpers for session JSONL fixtures ──────────────────────────
 
@@ -289,6 +289,39 @@ describe('intervention-detector', () => {
   });
 
   describe('detectSessionRedirects', () => {
+    it('counts a typed message in a hand-opened Claude session on the task branch (REQ-F5)', () => {
+      const { worktreePath, projectsDir, cleanup } = setupSessionDir();
+      try {
+        const branch = 'task/my-feature';
+        writeFileSync(join(projectsDir, 'hand-opened.jsonl'), [
+          userEntry({ branch, content: 'Please update the title and heading.' }),
+          assistantEntry({ branch }),
+        ].join('\n'));
+        const event = detectSessionRedirects(worktreePath, branch);
+        assert.equal(event.count, 1);
+        assert.equal(event.details.length, 1);
+      } finally { cleanup(); }
+    });
+
+    it('does not count a Codex launch prompt marked with the wavemill launch nonce', () => {
+      const { tmpHome, worktreePath, cleanup } = setupSessionDir();
+      const previousCodexHome = process.env.CODEX_HOME;
+      try {
+        process.env.CODEX_HOME = join(tmpHome, 'codex-home');
+        const rolloutDir = join(process.env.CODEX_HOME, 'sessions', '2026', '08', '27');
+        mkdirSync(rolloutDir, { recursive: true });
+        writeFileSync(join(rolloutDir, 'rollout-launch.jsonl'), [
+          { type: 'session_meta', payload: { id: 'launch-session', cwd: worktreePath } },
+          { type: 'response_item', timestamp: '2026-08-27T10:00:00Z', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<!-- wavemill-launch-nonce: d98c880f-1185-4cd3-84a2-10e382b007c3 -->\\nYou are working on: Task (HOK-3693)' }] } },
+        ].map((line) => JSON.stringify(line)).join('\\n') + '\\n');
+        const event = detectSessionRedirects(worktreePath, 'task/my-feature');
+        assert.equal(event.count, 0);
+      } finally {
+        if (previousCodexHome === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = previousCodexHome;
+        cleanup();
+      }
+    });
+
     it('returns count 0 when projects dir does not exist', () => {
       const event = detectSessionRedirects('/nonexistent/worktree', 'task/foo');
       assert.equal(event.type, 'session_redirect');
@@ -301,7 +334,7 @@ describe('intervention-detector', () => {
       try {
         const branch = 'task/my-feature';
         const lines = [
-          userEntry({ branch, content: 'You are working on: My Feature (HOK-100)\n\nTask details...' }),
+          userEntry({ branch, content: '<!-- wavemill-launch-nonce: 7597276a-e6fb-41d2-9d0e-777a1b506a64 -->\nYou are working on: My Feature (HOK-100)\n\nTask details...' }),
           assistantEntry({ branch }),
         ];
         writeFileSync(join(projectsDir, 'session1.jsonl'), lines.join('\n'));
@@ -541,125 +574,54 @@ describe('intervention-detector', () => {
     });
   });
 
-  describe('agentCommitsAsUser', () => {
-    it('covers every agent that commits under the user git identity', () => {
-      // These leave no marker for isAgentCommit to recognise, so attributing
-      // authorship from git metadata would read their work as human edits.
-      assert.equal(agentCommitsAsUser('codex'), true);
-      assert.equal(agentCommitsAsUser('native'), true);
-      assert.equal(agentCommitsAsUser('native-openrouter'), true);
-    });
-
-    it('does not cover Claude, whose commits carry a Co-Authored-By trailer', () => {
-      assert.equal(agentCommitsAsUser('claude'), false);
-      assert.equal(agentCommitsAsUser('claude-deepseek'), false);
-      assert.equal(agentCommitsAsUser(undefined), false);
-    });
-  });
-
-  describe('isWavemillManagedBranch', () => {
-    it('returns true when features/<slug>/selected-task.json exists', () => {
-      const tmpDir = mkdtempSync(join(tmpdir(), 'wavemill-branch-'));
-      try {
-        const taskDir = join(tmpDir, 'features', 'my-feature');
-        mkdirSync(taskDir, { recursive: true });
-        writeFileSync(join(taskDir, 'selected-task.json'), '{}');
-        assert.equal(isWavemillManagedBranch('task/my-feature', tmpDir), true);
-      } finally {
-        rmSync(tmpDir, { recursive: true, force: true });
-      }
-    });
-
-    it('returns true when features/<slug>/.coding-complete exists', () => {
-      const tmpDir = mkdtempSync(join(tmpdir(), 'wavemill-branch-'));
-      try {
-        const taskDir = join(tmpDir, 'features', 'my-feature');
-        mkdirSync(taskDir, { recursive: true });
-        writeFileSync(join(taskDir, '.coding-complete'), '');
-        assert.equal(isWavemillManagedBranch('task/my-feature', tmpDir), true);
-      } finally {
-        rmSync(tmpDir, { recursive: true, force: true });
-      }
-    });
-
-    it('returns true when task metadata lives in a mill worktree', () => {
-      // Mill mode writes task metadata into <repo>/worktrees/<slug>/features/
-      // <slug>/, not the main repo. Checking only the main repo made this
-      // return false for every mill task, letting an agent's own commits be
-      // flagged as human manual edits.
-      const tmpDir = mkdtempSync(join(tmpdir(), 'wavemill-branch-'));
-      try {
-        const taskDir = join(tmpDir, 'worktrees', 'my-feature', 'features', 'my-feature');
-        mkdirSync(taskDir, { recursive: true });
-        writeFileSync(join(taskDir, 'selected-task.json'), '{}');
-        assert.equal(isWavemillManagedBranch('task/my-feature', tmpDir), true);
-      } finally {
-        rmSync(tmpDir, { recursive: true, force: true });
-      }
-    });
-
-    it('returns true when task metadata lives under configured mill.worktreeRoot', () => {
-      const tmpDir = mkdtempSync(join(tmpdir(), 'wavemill-branch-'));
-      try {
-        writeFileSync(
-          join(tmpDir, '.wavemill-config.json'),
-          JSON.stringify({ mill: { worktreeRoot: 'custom-worktrees' } }),
-          'utf-8',
-        );
-        clearConfigCache(tmpDir);
-        const taskDir = join(tmpDir, 'custom-worktrees', 'my-feature', 'features', 'my-feature');
-        mkdirSync(taskDir, { recursive: true });
-        writeFileSync(join(taskDir, 'selected-task.json'), '{}');
-        assert.equal(isWavemillManagedBranch('task/my-feature', tmpDir), true);
-      } finally {
-        clearConfigCache(tmpDir);
-        rmSync(tmpDir, { recursive: true, force: true });
-      }
-    });
-
-    it('does not treat a sibling repo\'s worktree as this repo\'s', () => {
-      // Worktree roots resolve relative to the repo, so a same-named slug
-      // under a sibling directory must not match: claiming it does would
-      // suppress real manual-edit detection on the wrong branch.
-      const parent = mkdtempSync(join(tmpdir(), 'wavemill-parent-'));
-      try {
-        const repoDir = join(parent, 'repo');
-        mkdirSync(repoDir, { recursive: true });
-        const taskDir = join(parent, 'worktrees', 'my-feature', 'features', 'my-feature');
-        mkdirSync(taskDir, { recursive: true });
-        writeFileSync(join(taskDir, '.coding-complete'), 'confidence=high\n');
-        assert.equal(isWavemillManagedBranch('task/my-feature', repoDir), false);
-      } finally {
-        rmSync(parent, { recursive: true, force: true });
-      }
-    });
-
-    it('returns false for non-task branches', () => {
-      assert.equal(isWavemillManagedBranch('main'), false);
-      assert.equal(isWavemillManagedBranch('develop'), false);
-    });
-
-    it('returns false when no task metadata exists', () => {
-      const tmpDir = mkdtempSync(join(tmpdir(), 'wavemill-branch-'));
-      try {
-        assert.equal(isWavemillManagedBranch('task/no-such-task', tmpDir), false);
-      } finally {
-        rmSync(tmpDir, { recursive: true, force: true });
-      }
-    });
-  });
-
   describe('detectManualEdits attribution on wavemill-managed branches (HOK-2894)', () => {
     // HOK-2894: a wavemill-managed branch is no longer a blanket exemption —
     // every mill task branch satisfies isWavemillManagedBranch by construction,
     // so treating it as one disabled manual-edit detection for the entire
     // fleet. These pin the replacement: window/interval-based attribution.
 
+    it('leaves commits unattributed when the latest owned session has no transcript window', () => {
+      const commit = { sha: 'b'.repeat(40), date: '2026-08-27T11:00:00Z' };
+      const ownership = {
+        rows: [{ sessionRef: 'latest', harness: 'codex', kind: 'coding', model: 'test', launchedAt: '2026-08-27T10:55:00Z', attemptId: 'latest' }],
+        windows: [],
+        hasRows: true,
+      } as any;
+      assert.equal(classifyCommitAttribution(commit, [], [], ownership), 'unattributed');
+    });
+
+    it('attributes qualifying base-merge and rebase moves, and owned-session commits, to the agent', () => {
+      const date = '2026-08-27T10:45:00Z';
+      const ownership = { rows: [], windows: [{ sessionRef: 's1', kind: 'coding', harness: 'codex', fromMs: Date.parse('2026-08-27T10:40:00Z'), toMs: Date.parse('2026-08-27T10:50:00Z') }], hasRows: true } as any;
+      for (const kind of ['base-merge', 'rebase']) assert.equal(classifyCommitAttribution({ sha: kind, date }, [{ to: kind, kind, actor: 'mill' } as any], [], ownership), 'agent');
+      assert.equal(classifyCommitAttribution({ sha: 'remediation', date }, [{ to: 'remediation', kind: 'remediation', actor: 'mill' } as any], [], ownership), 'agent');
+      const owned = { rows: [], windows: [{ sessionRef: 's1', kind: 'coding', harness: 'codex', fromMs: Date.parse('2026-08-27T10:40:00Z'), toMs: Date.parse('2026-08-27T10:50:00Z') }], hasRows: true } as any;
+      assert.equal(classifyCommitAttribution({ sha: 'owned', date }, [], [], owned), 'agent');
+    });
+
+    it('attributes a commit inside a session launched during handoff to the agent (HOK-3128)', () => {
+      const ownership = {
+        rows: [{ sessionRef: 'recovering-session', harness: 'codex', kind: 'coding', model: 'test', launchedAt: '2026-08-27T10:35:00Z', attemptId: 'recovering-session' }],
+        windows: [{ sessionRef: 'recovering-session', kind: 'coding', harness: 'codex', fromMs: Date.parse('2026-08-27T10:35:00Z'), toMs: Date.parse('2026-08-27T10:50:00Z') }],
+        hasRows: true,
+      } as any;
+      const intervals = [{ detectedAt: Date.parse('2026-08-27T10:30:00Z'), resolvedAt: Date.parse('2026-08-27T10:45:00Z') } as any];
+
+      assert.equal(classifyCommitAttribution({ sha: 'recovering-commit', date: '2026-08-27T10:40:00Z' }, [], intervals, ownership), 'agent');
+    });
+
     it('flags an operator handoff commit as manual_edit (high) but does not flag the agent\'s own in-window commit (HOK-2769 regression pin)', () => {
+      assert.equal(classifyCommitAttribution(
+        { sha: 'operator-commit', date: '2026-08-27T10:45:00Z' },
+        [],
+        [{ detectedAt: Date.parse('2026-08-27T10:30:00Z'), resolvedAt: Date.parse('2026-08-27T10:50:00Z') } as any],
+        { rows: [], windows: [], hasRows: false },
+      ), 'operator_handoff');
       // Mirrors the HOK-2888_c timeline: coding.finishedAt is stamped only
       // after the handoff guard clears, i.e. after the operator's commit —
       // so a naive [startedAt, finishedAt] window alone would swallow it.
       const tmpDir = mkdtempSync(join(tmpdir(), 'wavemill-attribution-handoff-'));
+      const previousCodexHome = process.env.CODEX_HOME;
       try {
         const featureDir = join(tmpDir, 'features', 'devstral-demo');
         mkdirSync(featureDir, { recursive: true });
@@ -672,6 +634,17 @@ describe('intervention-detector', () => {
           model: 'devstral-small',
           notes: '',
         }));
+        process.env.CODEX_HOME = join(tmpDir, 'codex-home');
+        const rolloutDir = join(process.env.CODEX_HOME, 'sessions', '2026', '08', '27');
+        mkdirSync(rolloutDir, { recursive: true });
+        writeFileSync(join(rolloutDir, 'rollout-s1.jsonl'), [
+          { timestamp: '2026-08-27T10:00:00Z', type: 'session_meta', payload: { id: 's1', cwd: tmpDir } },
+          { timestamp: '2026-08-27T10:55:00Z', type: 'event_msg', payload: { type: 'task_complete' } },
+        ].map((line) => JSON.stringify(line)).join('\n') + '\n');
+        writeFileSync(join(featureDir, SESSION_OWNERSHIP_FILE), JSON.stringify({
+          sessionRef: 's1', harness: 'codex', kind: 'coding', stage: 'coding', model: 'devstral-small',
+          launchedAt: '2026-08-27T10:00:00Z', attemptId: 'coding@abcdef0#1787844000', cwd: tmpDir,
+        }) + '\n');
         writeFileSync(join(featureDir, '.coding-uncommitted-output.resolved.jsonl'), JSON.stringify({
           detectedAt: '2026-08-27T10:30:00Z',
           resolvedAt: '2026-08-27T10:50:00Z',
@@ -702,12 +675,13 @@ describe('intervention-detector', () => {
           agentType: 'native-openrouter',
         });
 
-        assert.equal(result.manualEdit.count, 1, 'Only the operator commit should be flagged');
+        assert.equal(result.manualEdit.count, 1, `Only the operator commit should be flagged; got ${JSON.stringify(result.manualEdit.details)}`);
         assert.match(result.manualEdit.details[0], /192f095/);
         assert.match(result.manualEdit.details[0], /operator handoff commit/);
         assert.equal(result.manualEdit.severities?.[0], 'high');
         assert.equal(result.unknownAttribution.count, 0);
       } finally {
+        if (previousCodexHome === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = previousCodexHome;
         rmSync(tmpDir, { recursive: true, force: true });
       }
     });
@@ -787,6 +761,19 @@ describe('intervention-detector', () => {
       }
     });
 
+    it('keeps every commit unattributed with no ownership rows or head-move match (REQ-F10)', () => {
+      const ownership = { rows: [], windows: [], hasRows: false } as any;
+      const commits = [
+        { sha: '1111111111111111', date: '2026-08-27T10:00:00Z' },
+        { sha: '2222222222222222', date: '2026-08-27T11:00:00Z' },
+      ];
+      for (const commit of commits) {
+        assert.equal(classifyCommitAttribution(commit, [], [], ownership), 'unattributed');
+      }
+      assert.equal(commits.filter((commit) => classifyCommitAttribution(commit, [], [], ownership) !== 'agent').length, 2);
+      assert.equal(commits.filter((commit) => classifyCommitAttribution(commit, [], [], ownership) === 'operator_out_of_window').length, 0);
+    });
+
     it('honors the 120s grace margin around a window boundary', () => {
       const tmpDir = mkdtempSync(join(tmpdir(), 'wavemill-attribution-grace-'));
       try {
@@ -820,8 +807,8 @@ describe('intervention-detector', () => {
           agentType: 'native',
         });
 
-        assert.equal(result.manualEdit.count, 0, 'Commit within the grace margin should be treated as agent-authored');
-        assert.equal(result.unknownAttribution.count, 0);
+        assert.equal(result.manualEdit.count, 0, 'The classifier must not infer authorship from a stage window');
+        assert.equal(result.unknownAttribution.count, 1);
       } finally {
         rmSync(tmpDir, { recursive: true, force: true });
       }
@@ -912,8 +899,8 @@ describe('intervention-detector', () => {
           agentType: 'native',
         });
 
-        assert.equal(result.manualEdit.count, 0, 'Archived (dotless) stage result should still classify the commit as agent-authored');
-        assert.equal(result.unknownAttribution.count, 0);
+        assert.equal(result.manualEdit.count, 0, 'Archived stage results do not attribute commits without owned-session evidence');
+        assert.equal(result.unknownAttribution.count, 1);
       } finally {
         rmSync(tmpDir, { recursive: true, force: true });
       }
@@ -921,18 +908,17 @@ describe('intervention-detector', () => {
   });
 
   describe('buildPostPrCommitEvent (HOK-3245)', () => {
-    it('counts operator commits after PR creation and reports agent commits separately', () => {
+    it('uses head-move evidence rather than commit trailers', () => {
       const commits: PrCommit[] = [
         { sha: 'aaaaaaa1111', message: 'initial work', author: 'Tim', date: '2026-10-08T09:00:00Z' },
         { sha: 'bbbbbbb2222', message: 'fix: review remediation\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>', author: 'Tim', date: '2026-10-08T11:00:00Z' },
         { sha: 'ccccccc3333', message: 'fix: hand patch', author: 'Tim', date: '2026-10-08T12:00:00Z' },
       ];
-      const event = buildPostPrCommitEvent(commits, new Date('2026-10-08T10:00:00Z'));
+      const event = buildPostPrCommitEvent(commits, new Date('2026-10-08T10:00:00Z'), { repoDir: tmpdir(), branchName: 'task/replay' });
       assert.equal(event.type, 'post_pr_commit');
-      assert.equal(event.count, 1);
-      assert.equal(event.agentCount, 1);
-      assert.deepEqual(event.details, ['ccccccc: fix: hand patch']);
-      assert.deepEqual(event.timestamps, ['2026-10-08T12:00:00Z']);
+      assert.equal(event.agentCount, 0);
+      assert.equal(event.count, 2);
+      assert.equal(classifyCommitAttribution({ sha: 'deadbeef', date: '2026-10-08T11:00:00Z' }, [], [], { rows: [], windows: [], hasRows: false }), 'unattributed');
     });
   });
 
@@ -1101,9 +1087,8 @@ describe('intervention-detector', () => {
       ];
 
       const result = detectManualEdits({ branchName: 'task/test', baseBranch: 'main', prNumber: '42', prCommits });
-      assert.equal(result.manualEdit.count, 1);
-      assert.ok(result.manualEdit.details[0].includes('bbb2222'));
-      assert.ok(result.manualEdit.details[0].includes('manual fix for styling'));
+      assert.equal(result.manualEdit.count, 0);
+      assert.equal(result.unknownAttribution.count, 2);
     });
 
     it('returns zero when all PR commits are agent commits', () => {
@@ -1375,9 +1360,7 @@ describe('intervention-detector', () => {
         // ran and classified the commits (HOK-3455).
         const unknownAttribution = summary.interventions.find((event) => event.type === 'unknown_attribution');
         assert.ok(unknownAttribution, 'unknown_attribution event should be present');
-        assert.equal(unknownAttribution!.count, 1, 'Only the out-of-window commit should be flagged');
-        assert.match(unknownAttribution!.details[0], /out-of-window operator commit/);
-        assert.match(unknownAttribution!.details[0], /no stage-result attribution data available/);
+        assert.equal(unknownAttribution!.count, 2, 'With no owned sessions, both commits remain unattributed');
       } finally {
         rmSync(repo, { recursive: true, force: true });
       }

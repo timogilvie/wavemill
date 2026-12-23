@@ -429,25 +429,27 @@ jobs:
               - 'tools/check-openrouter-alias-audit-ci.test.ts'
               - '.github/workflows/ci.yml'
 
-  # Golden journeys (HOK-3227): the real monitor loop + tend driving one task
+  # Golden journeys (HOK-3227, HOK-3689): the real monitor loop + tend driving one task
   # from backlog to merged and reaped against the shared fakes (tests/fakes/).
-  # One journey per matrix leg so the suite adds ~0 to CI wall-clock; each
-  # journey declares its own monitor-tick budget (journey_set_tick_budget,
-  # enforced by the harness), and the job `timeout-minutes` below is the only
-  # wall-clock hang backstop. Runs on mill-core changes, on promotion (auto/integration ->
-  # main), nightly, and on demand; legs always report a conclusion, and the
-  # "Golden Journeys" aggregator below is the required check and publishes the
-  # merged `timing-journeys` artifact.
+  # Suite membership is auto-discovered from tests/journeys/*.journey.sh; adding a
+  # journey file is enough — no other file must be edited (HOK-3689). Journeys run in
+  # weighted shards (N=20 initially; recalibrate with docs/ci-test-timings.md after
+  # first CI runs); each journey declares its own monitor-tick budget
+  # (journey_set_tick_budget, enforced by the harness), and the job
+  # `timeout-minutes` below is the wall-clock hang backstop. Runs on mill-core
+  # changes, on promotion (auto/integration -> main), nightly, and on demand;
+  # legs always report a conclusion, and the "Golden Journeys" aggregator below
+  # is the required check and publishes the merged `timing-journeys` artifact.
   journeys:
-    name: Golden Journey (${{ matrix.journey }})
+    name: Golden Journey (shard ${{ matrix.shard }}/29)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     needs: check-paths
     if: always()
     strategy:
       fail-fast: false
       matrix:
-        journey: [endpoint-qualification, native-planning-synthesis, defect-escalation, eval-failure-exhaustion, eval-failure-stale-terminal, incident-currentness, challenger-contract-recovery, native-ownership-recovery, native-arm-evidence, coding-retry-input-budget, recovery-route-refusal, recovery-route-refusal-missing-window, agent-killed-mid-stage, stray-stub-launch-in-coder, picker-pending-touch-set, happy-path, monitor-supervisor-recovery, monitor-undefined-function, mill-owned-output-reap, intent-apply-ack-fault, review-tool-report, head-move-publication, gh-lag-after-push, errored-with-pr, inputs-ready-before-approval, inputs-exhaustion, approve-plan-attention-item, mid-flight-base-conflict, post-ready-base-conflict, tend-rebase-conflict-single-comment, challenge-pair-eval, retired-challenger-lost-stamp, generated-file-eval, ready-fail-remediate, ready-one-tick-failure, ready-failure-disposition, handoff-publish-refused, ready-remediation-same-head, controller-writes-dont-reset-stall, stage-exit-settle, terminal-delivered-reap, post-merge-eval-reap, agent-idle-background-job, operator-abort-mid-coding, operator-abort, grounded-overlap, native-coder-budget-exhaustion, native-harness-hang, native-slow-verification, escalation-override-record, queue-events-emitted, dependency-install-drift, stage-silent-stall, observer-attention-push, required-files-review-scope, mill-opens-task-pr, agent-killed-mid-review, review-no-usable-verdict, review-final-verification, challenger-dirty-handoff-exhaustion, transient-agent-error-retries, held-cleanup-verdict, terminal-merged-archive-reap, review-scope-companion, review-scope-finding, review-blocker-finding, codex-model-retirement-prompt, codex-model-retirement-planner-prompt, codex-model-retirement-ready-prompt, re-review-no-pr-routed-reviewer, review-error-no-pr-recovery, review-prompt-contract, review-tool-infra-error]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
     env:
       RUN_JOURNEYS: ${{ needs.check-paths.outputs.journeys == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.head_ref == 'auto/integration' && github.base_ref == 'main') }}
 
@@ -472,27 +474,22 @@ jobs:
         with:
           packages: jq tmux
 
-      - name: Run journey
+      - name: Run journeys shard
         if: env.RUN_JOURNEYS == 'true'
         env:
           JOURNEY_ARTIFACT_DIR: ${{ runner.temp }}/journey-artifacts
         run: |
-          start=$(date +%s)
           rc=0
-          bash tests/journeys/run-journeys.sh "${{ matrix.journey }}" || rc=$?
-          # One TimingDoc test entry (tools/ci-test-timings.ts shape). Wall-clock
-          # elapsed is reported for the weights manifest, not a gate (HOK-3425).
-          jq -n --arg id "${{ matrix.journey }}" --argjson ms "$(( ($(date +%s) - start) * 1000 ))" \
-            --arg result "$([[ $rc == 0 ]] && echo pass || echo fail)" \
-            '{id: $id, elapsedMs: $ms, result: $result}' \
-            > "timing-journeys-${{ matrix.journey }}.json"
+          bash tests/journeys/run-journeys.sh \
+            --shard ${{ matrix.shard }}/29 \
+            --timing-out "timing-journeys-shard-${{ matrix.shard }}.json" || rc=$?
           exit "$rc"
 
       - name: Upload journey artifacts on failure
         if: env.RUN_JOURNEYS == 'true' && failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: journey-failure-${{ matrix.journey }}
+          name: journey-failure-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/journey-artifacts
           if-no-files-found: ignore
           retention-days: 7
@@ -501,8 +498,8 @@ jobs:
         if: env.RUN_JOURNEYS == 'true' && always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: timing-journeys-${{ matrix.journey }}
-          path: timing-journeys-${{ matrix.journey }}.json
+          name: timing-journeys-shard-${{ matrix.shard }}
+          path: timing-journeys-shard-${{ matrix.shard }}.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -547,7 +544,7 @@ jobs:
             exit 0
           fi
           jq -s --arg runId "${{ github.run_id }}" --arg sha "${{ github.sha }}" \
-            '{suite: "journeys", shard: "all", runId: $runId, sha: $sha, generatedAt: (now | todate), tests: .}' \
+            '{suite: "journeys", shard: "all", runId: $runId, sha: $sha, generatedAt: (now | todate), tests: [.[].tests[]]}' \
             "${files[@]}" > timing-journeys.json
           jq -r '.tests[] | "\(.id): \(.elapsedMs / 1000)s (\(.result))"' timing-journeys.json
           echo "present=true" >> "$GITHUB_OUTPUT"

@@ -1218,8 +1218,8 @@ else
 fi
 
 if [[ -f "$LIB_DIR/wavemill-startup-runner.sh" ]] \
-  && grep -q 'split-window -t "=\$SESSION:\$WAVEMILL_WINDOW_MILL.0" -h -f -p 50' "$LIB_DIR/wavemill-startup-runner.sh" \
-  && grep -q 'split-window -t "=\$SESSION:\$WAVEMILL_WINDOW_MILL.0" -v -p 65' "$LIB_DIR/wavemill-startup-runner.sh" \
+  && grep -q 'split-window -t "=\$SESSION:\$WAVEMILL_WINDOW_MILL.0" -h -f -l 50%' "$LIB_DIR/wavemill-startup-runner.sh" \
+  && grep -q 'split-window -t "=\$SESSION:\$WAVEMILL_WINDOW_MILL.0" -v -l 65%' "$LIB_DIR/wavemill-startup-runner.sh" \
   && grep -q 'respawn-pane -k -t "=\$SESSION:\$WAVEMILL_WINDOW_MILL.1" .*\$status_script' "$LIB_DIR/wavemill-startup-runner.sh" \
   && grep -q 'respawn-pane -k -t "=\$SESSION:\$WAVEMILL_WINDOW_MILL.2" .*tail -n 200 -f' "$LIB_DIR/wavemill-startup-runner.sh"; then
   pass "startup runner builds task, dashboard, and log mill panes"

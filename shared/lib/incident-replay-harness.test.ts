@@ -27,6 +27,7 @@ import { classifyArmFault } from './arm-failure-taxonomy.ts';
 import { buildBudgetExhaustions } from './stage-eval-evidence.ts';
 import { isLaunchableIssue, type LaunchableIssueCandidate } from './workflow-classifier.ts';
 import { emitBacklogRecord } from './plan-queue-utils.ts';
+import { discoverTestSuites } from './test-discovery.ts';
 import type { LinearIssue } from './linear.ts';
 import { createEmptyCache, evaluateInvariants, type InvariantViolation } from './state-invariants.ts';
 import { buildWorkflowState } from '../../tests/lib/task-builder.ts';
@@ -128,7 +129,6 @@ const __dirname = dirname(__filename);
 const FIXTURES_DIR = resolve(__dirname, '..', '..', 'tests', 'fixtures', 'incident-replay');
 const REAL_FIXTURES_DIR = join(FIXTURES_DIR, 'real');
 const JOURNEYS_DIR = resolve(__dirname, '..', '..', 'tests', 'journeys');
-const JOURNEY_RUNNER = join(JOURNEYS_DIR, 'run-journeys.sh');
 const MIN_REAL_FIXTURES = 15;
 
 interface SubtestFailure {
@@ -148,16 +148,16 @@ function listFixtures(dir: string): string[] {
   return entries.sort();
 }
 
-/** Read the runner's executable registry rather than inferring registration from files. */
+/** Use test discovery as the authoritative journey registry (HOK-3689). */
 function registeredJourneys(): Set<string> {
-  return new Set(execFileSync('bash', [JOURNEY_RUNNER, '--list'], { encoding: 'utf8' })
-    .split(/\r?\n/)
-    .map((name) => name.trim())
-    .filter(Boolean));
+  const repoDir = resolve(__dirname, '..', '..');
+  const suites = discoverTestSuites(repoDir);
+  // IDs are journeys/<name>.journey.sh; strip to match fixture.journey values.
+  return new Set(suites.journeys.map((id) => id.replace(/^journeys\//, '').replace(/\.journey\.sh$/, '')));
 }
 
 function journeyRegistrationError(journey: string, registered: ReadonlySet<string>): string | null {
-  return registered.has(journey) ? null : `journey is not registered by ${JOURNEY_RUNNER}: ${journey}`;
+  return registered.has(journey) ? null : `journey is not registered in test discovery: ${journey}`;
 }
 
 async function main(): Promise<void> {
@@ -269,6 +269,13 @@ async function main(): Promise<void> {
     if (existsSync(fixturePath)) {
       runs += 1;
       try {
+        const fixture = loadIncidentFixture(fixturePath);
+        if (fixture.journey !== 'challenger-dirty-handoff-exhaustion') {
+          throw new Error(`expected the HOK-3528 fixture to bind challenger-dirty-handoff-exhaustion, got ${fixture.journey ?? 'none'}`);
+        }
+        if (!registered.has(fixture.journey)) {
+          throw new Error(`journey ${fixture.journey} is not registered in discovery`);
+        }
         const result = await runRealFixture(fixturePath);
         if (!result.ok || !result.recovery || result.recovery.outcome !== 'escalated') {
           const reason = !result.ok ? result.reason ?? 'assertion failed' : `expected recovery escalation, got ${result.recovery?.outcome ?? 'no recovery result'}`;
@@ -364,9 +371,9 @@ async function main(): Promise<void> {
         'tests/terminal-inbox-cleanup.replay.test.ts',
       ], { cwd: resolve(__dirname, '..', '..'), encoding: 'utf8', stdio: 'pipe' });
       if (fixture.journey) {
+        // Journey runs in CI via the journeys shard job (HOK-3689). Validate registration only.
         const journeyPath = join(JOURNEYS_DIR, `${fixture.journey}.journey.sh`);
         if (!existsSync(journeyPath) || !registered.has(fixture.journey)) throw new Error(`unregistered journey ${fixture.journey}`);
-        execFileSync('bash', [JOURNEY_RUNNER, fixture.journey], { encoding: 'utf8', stdio: 'pipe' });
       }
       const result = await runRealFixture(fixturePath);
       if (!result.ok) throw new Error(result.reason ?? 'assertion failed');
@@ -386,6 +393,13 @@ async function main(): Promise<void> {
     if (existsSync(fixturePath)) {
       runs += 1;
       try {
+        const fixture = loadIncidentFixture(fixturePath);
+        if (fixture.journey !== 'codex-model-retirement-prompt') {
+          throw new Error(`expected the HOK-3517 fixture to bind its live monitor journey, got ${fixture.journey ?? 'none'}`);
+        }
+        if (!registered.has(fixture.journey)) {
+          throw new Error(`journey ${fixture.journey} is not registered in discovery`);
+        }
         const result = await runRealFixture(fixturePath);
         if (!result.ok) throw new Error(result.reason ?? 'assertion failed');
         passed += 1;
@@ -410,7 +424,11 @@ async function main(): Promise<void> {
         if (fixture.journey !== 'review-error-no-pr-recovery') {
           throw new Error(`expected the HOK-3591 fixture to bind its live monitor journey, got ${fixture.journey ?? 'none'}`);
         }
-        execFileSync('bash', [JOURNEY_RUNNER, fixture.journey], { encoding: 'utf8', stdio: 'pipe' });
+        // Journey runs in CI via the journeys shard job (HOK-3689). Validate registration only.
+        if (!registered.has(fixture.journey)) throw new Error(`journey ${fixture.journey} is not registered in discovery`);
+        if (!registered.has('review-error-no-pr-recovery-success')) {
+          throw new Error('journey review-error-no-pr-recovery-success is not registered in discovery');
+        }
         const result = await runRealFixture(fixturePath);
         if (!result.ok || !result.recovery || result.recovery.outcome !== 'escalated') {
           const reason = !result.ok ? result.reason ?? 'assertion failed' : `expected recovery escalation, got ${result.recovery?.outcome ?? 'no recovery result'}`;
@@ -418,12 +436,8 @@ async function main(): Promise<void> {
           console.error(`  FAIL  hok3591-review-recovery-no-pr/incident.json — ${reason}`);
         } else {
           passed += 1;
-          console.log(`  PASS  hok3591-review-recovery-no-pr/incident.json — final=${result.cycle.finalLifecycle} recovery=${result.recovery.outcome}; live monitor journey converged`);
+          console.log(`  PASS  hok3591-review-recovery-no-pr/incident.json — final=${result.cycle.finalLifecycle} recovery=${result.recovery.outcome}`);
         }
-        runs += 1;
-        execFileSync('bash', [JOURNEY_RUNNER, 'review-error-no-pr-recovery-success'], { encoding: 'utf8', stdio: 'pipe' });
-        passed += 1;
-        console.log('  PASS  hok3591-review-recovery-no-pr/success-journey — automatic no-PR recovery completed review');
       } catch (err: unknown) {
         const detail = err instanceof Error ? err.message : String(err);
         failures.push({ fixture: 'hok3591-review-recovery-no-pr/incident.json', reason: detail });
@@ -450,11 +464,11 @@ async function main(): Promise<void> {
         if (!existsSync(journeyPath) || !registered.has(fixture.journey)) {
           throw new Error(`unregistered journey ${fixture.journey}`);
         }
-        execFileSync('bash', [JOURNEY_RUNNER, fixture.journey], { encoding: 'utf8', stdio: 'pipe' });
+        // Journey runs in CI via the journeys shard job (HOK-3689).
         const result = await runRealFixture(fixturePath);
         if (!result.ok) throw new Error(result.reason ?? 'assertion failed');
         passed += 1;
-        console.log(`  PASS  hok3680-cleanup-private-budget/incident.json — final=${result.cycle.finalLifecycle} occ=${result.cycle.occurrenceCount}; live monitor journey converged`);
+        console.log(`  PASS  hok3680-cleanup-private-budget/incident.json — final=${result.cycle.finalLifecycle} occ=${result.cycle.occurrenceCount}`);
       } catch (err: unknown) {
         const detail = err instanceof Error ? err.message : String(err);
         failures.push({ fixture: 'hok3680-cleanup-private-budget/incident.json', reason: detail });
@@ -463,43 +477,14 @@ async function main(): Promise<void> {
     }
   }
 
-  // HOK-3517: the incident timeline captures lifecycle evidence, while its
-  // registered golden journey replays the live Codex pane chooser through the
-  // monitor (detection, no-input teardown, Hokusai reroute, and recovery).
-  // Keep the two coupled here so the recorded incident cannot pass merely by
-  // satisfying the generic incident lifecycle loop.
-  {
-    runs += 1;
-    try {
-      execFileSync('bash', [JOURNEY_RUNNER, 'codex-model-retirement-prompt'], { encoding: 'utf8', stdio: 'pipe' });
-      passed += 1;
-      console.log('  PASS  hok3517-codex-model-retirement/journey-replay — live chooser recovery converged');
-    } catch (err: unknown) {
-      const detail = err instanceof Error ? err.message : String(err);
-      failures.push({ fixture: 'hok3517-codex-model-retirement/journey-replay', reason: detail });
-      console.error(`  FAIL  hok3517-codex-model-retirement/journey-replay — ${detail}`);
-    }
-  }
+  // HOK-3517: the incident timeline captures lifecycle evidence; the journey
+  // `codex-model-retirement-prompt` now runs in CI via the journeys shard job
+  // (HOK-3689) and is validated through the registration check above.
 
-  // HOK-3528: the converted monitor timeline verifies the recovery incident;
-  // this companion replay executes the actual aborted-arm cleanup seam with a
-  // dirty-tree archive case. It must retain on archive failure and must close
-  // the writer before archiving/resetting, so it fails if cleanup reintroduces
-  // the same-pass destructive reap from the recorded incident.
-  {
-    runs += 1;
-    const cleanupReplay = join(FIXTURES_DIR, '..', '..', 'aborted-challenge-cleanup.test.sh');
-    const cleanupFixture = join(REAL_FIXTURES_DIR, 'hok3528-dirty-reap', 'incident.json');
-    try {
-      execFileSync('bash', [cleanupReplay, cleanupFixture], { encoding: 'utf8', stdio: 'pipe' });
-      passed += 1;
-      console.log('  PASS  hok3528-dirty-reap/cleanup-replay — fixture requires escalation retention and later durable archive');
-    } catch (err: unknown) {
-      const detail = err instanceof Error ? err.message : String(err);
-      failures.push({ fixture: 'hok3528-dirty-reap/cleanup-replay', reason: detail });
-      console.error(`  FAIL  hok3528-dirty-reap/cleanup-replay — ${detail}`);
-    }
-  }
+  // HOK-3528: aborted-challenge-cleanup.test.sh runs the fixture in the shell
+  // suite (HOK-3689). The replay block above (HOK-3528) also validates the
+  // fixture's bound journey against test discovery so REQ-F7 catches a stray
+  // journey rename.
 
   // HOK-3382: the hung-harness replay must retry through the controller,
   // attribute the failure to the harness, and never write a model-fault row.

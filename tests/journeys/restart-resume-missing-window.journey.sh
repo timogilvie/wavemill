@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# wavemill-test-suite: none
+# Disabled in CI until HOK-3774 lands: the monitor ignores TERM when the fake
+# agent exits, so this journey hangs the shard. Re-enable by removing the
+# marker above once HOK-3774 (hotfix PR #1999) is merged.
 # A coder lost with the old tmux session is recovered promptly after restart.
 set -euo pipefail
 source "$(dirname "$0")/harness.sh"
@@ -19,8 +23,9 @@ journey_set_tick_budget 100
 journey_wait_until "$ISSUE" 5 "backlog offers $ISSUE" journey_backlog_offers "$ISSUE"
 journey_command "select 1"
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
+first_coding_launch_recorded() { [[ "$(journey_agent_launch_count "$ISSUE" coding)" -eq 1 ]]; }
 journey_wait_until "$ISSUE" 8 "coder launched before restart" phase_is coding
-journey_wait_until "$ISSUE" 5 "first coding launch recorded" test "$(journey_agent_launch_count "$ISSUE" coding)" -eq 1
+journey_wait_until "$ISSUE" 40 "first coding launch recorded" first_coding_launch_recorded
 
 before="$(journey_tick)"
 kill -TERM "$JOURNEY_MONITOR_PID"

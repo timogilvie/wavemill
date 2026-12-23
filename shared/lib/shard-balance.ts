@@ -18,7 +18,7 @@
  * @module shard-balance
  */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   analyzeBalance,
@@ -27,7 +27,7 @@ import {
   type BalanceAnalysis,
   type PartitionResult,
 } from './test-partitioner.ts';
-import { discoverTestSuites } from './test-discovery.ts';
+import { discoverTestSuites, type DiscoveredSuites } from './test-discovery.ts';
 
 /** Checked-in weights manifest shape (tests/ci-test-weights.json). */
 export interface WeightsManifest {
@@ -40,8 +40,12 @@ export interface WeightsManifest {
   suites: Record<string, Record<string, number>>;
 }
 
-/** The suites whose CI jobs use weighted partitioning. */
-export const PARTITIONED_SUITES = ['shell', 'unit', 'custom'] as const;
+/**
+ * The suites whose CI jobs use weighted partitioning.
+ * `journeys` is included: the journeys job uses a shard matrix built from
+ * discovery output, just like shell/unit/custom.
+ */
+export const PARTITIONED_SUITES = ['shell', 'unit', 'custom', 'journeys'] as const;
 export type PartitionedSuite = (typeof PARTITIONED_SUITES)[number];
 
 /** Default manifest location relative to the repo root. */
@@ -127,6 +131,188 @@ export interface ShardBalanceResult {
   ok: boolean;
   suites: SuiteBalanceReport[];
   problems: string[];
+  /** Cross-job membership check (REQ-F6). */
+  membership?: JobMembershipReport;
+}
+
+/** Location of the overlap record (HOK-3689, REQ-F5/F6). */
+export const JOB_OVERLAP_PATH = 'tests/ci-job-overlap.txt';
+/** Every CI job that runs test files, per task-packet REQ-F6. */
+export const CI_JOBS = ['shell', 'unit', 'custom', 'journeys', 'lifecycle', 'certification'] as const;
+export type CiJob = (typeof CI_JOBS)[number];
+
+export interface OverlapEntry {
+  test: string;
+  extraJob: CiJob;
+  reason: string;
+  lineNo: number;
+}
+
+export interface JobMembershipReport {
+  /** Per-job test membership (repo-relative paths). */
+  byJob: Record<CiJob, string[]>;
+  /** Parsed overlap records (declared extras). */
+  overlapEntries: OverlapEntry[];
+  /** Problems to surface in the preflight (one per line). */
+  problems: string[];
+}
+
+/** Script the certification job runs; we parse it as data to compute membership. */
+const CERTIFICATION_RUNNER = 'tests/native-launch-certification.test.sh';
+
+/**
+ * Parse the certification runner for the test files it invokes. We read the
+ * shell script as data (never execute it) and recognise `bash tests/<name>.test.{sh,ts}`
+ * tokens, which is the one form the runner uses. A missing file means the job
+ * has no tests (not an error) — the overlap check degrades to empty.
+ *
+ * Contract: the certification runner must invoke every test file via
+ * `bash tests/<name>.test.{sh,ts}`. Other invocation shapes (e.g.
+ * `node --test ...`, `npm run ...`) are not parsed and would silently
+ * bypass the REQ-F6 overlap check — update this parser and the runner
+ * together if the shape ever has to change.
+ */
+export function parseCertificationJobTests(repoDir: string): string[] {
+  const file = join(repoDir, CERTIFICATION_RUNNER);
+  if (!existsSync(file)) return [];
+  const text = readFileSync(file, 'utf8');
+  const tests = new Set<string>();
+  for (const match of text.matchAll(/\bbash\s+(tests\/[\w./-]+\.test\.(?:sh|ts))\b/g)) {
+    tests.add(match[1]);
+  }
+  return [...tests].sort();
+}
+
+/**
+ * Load the overlap record. Each non-blank, non-comment line has three or more
+ * whitespace-separated columns: `<test-path> <extra-job> <reason...>`. A
+ * missing file is treated as empty (an invariant per task-packet REQ-F6).
+ */
+export function loadOverlapEntries(repoDir: string): { entries: OverlapEntry[]; problems: string[] } {
+  const problems: string[] = [];
+  const entries: OverlapEntry[] = [];
+  const file = join(repoDir, JOB_OVERLAP_PATH);
+  if (!existsSync(file)) return { entries, problems };
+  const lines = readFileSync(file, 'utf8').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const line = raw.trim();
+    if (line === '' || line.startsWith('#')) continue;
+    const parts = line.split(/\s+/);
+    if (parts.length < 3) {
+      problems.push(`overlap entry for "${parts[0] ?? ''}" has no reason (${JOB_OVERLAP_PATH}:${i + 1})`);
+      continue;
+    }
+    const [test, extraJobRaw, ...rest] = parts;
+    const extraJob = extraJobRaw as CiJob;
+    if (!(CI_JOBS as readonly string[]).includes(extraJob)) {
+      problems.push(`overlap entry names unknown job "${extraJobRaw}" (${JOB_OVERLAP_PATH}:${i + 1})`);
+      continue;
+    }
+    entries.push({ test, extraJob, reason: rest.join(' '), lineNo: i + 1 });
+  }
+  return { entries, problems };
+}
+
+function tagShellPaths(ids: string[]): string[] {
+  return ids.map((id) => (id.startsWith('tests/') ? id : `tests/${id}`));
+}
+
+/**
+ * Compute cross-job membership and flag:
+ * - any discovered test that is in no CI job (REQ-F6);
+ * - any test in more than one job without an overlap entry (REQ-F5/F6);
+ * - any overlap entry whose test no longer repeats (stale);
+ * - any missing-reason or unknown-job overlap entry (malformed).
+ */
+export function checkJobMembership(repoDir: string, suites: DiscoveredSuites): JobMembershipReport {
+  const byJob: Record<CiJob, string[]> = {
+    shell: tagShellPaths(suites.shell),
+    unit: [...suites.unit],
+    custom: [...suites.custom],
+    journeys: tagShellPaths(suites.journeys),
+    lifecycle: [...suites.other.lifecycle],
+    certification: parseCertificationJobTests(repoDir),
+  };
+  for (const job of CI_JOBS) byJob[job].sort();
+
+  const { entries, problems: overlapProblems } = loadOverlapEntries(repoDir);
+  const problems: string[] = [...overlapProblems];
+
+  // Primary (discovery-suite) job for each test, used to name the "extra" job
+  // in the "without a reason" message.
+  const primaryOf = new Map<string, CiJob>();
+  for (const job of CI_JOBS) {
+    if (job === 'certification') continue;
+    for (const test of byJob[job]) {
+      if (!primaryOf.has(test)) primaryOf.set(test, job);
+    }
+  }
+
+  // Which jobs each test is in.
+  const jobsOf = new Map<string, CiJob[]>();
+  for (const job of CI_JOBS) {
+    for (const test of byJob[job]) {
+      const list = jobsOf.get(test) ?? [];
+      if (!list.includes(job)) list.push(job);
+      jobsOf.set(test, list);
+    }
+  }
+
+  // Index declared overlaps by test, so we can check completeness and staleness.
+  const overlapsByTest = new Map<string, OverlapEntry[]>();
+  for (const entry of entries) {
+    const list = overlapsByTest.get(entry.test) ?? [];
+    list.push(entry);
+    overlapsByTest.set(entry.test, list);
+  }
+
+  // Tests discovered but running in no CI job. `standalone` and `none` are
+  // intentional-unrun markers and are not reported here (preserves HOK-3466
+  // behaviour per task packet). This branch is defensive: today every suite
+  // feeding `discovered` has a matching `byJob` entry above, so the check is
+  // effectively unreachable. It is kept to catch a future divergence where a
+  // new runner suite is added to CI_JOBS but not wired into byJob, or vice
+  // versa — which would otherwise silently drop coverage.
+  const discovered = new Set<string>([
+    ...tagShellPaths(suites.shell),
+    ...suites.unit,
+    ...suites.custom,
+    ...tagShellPaths(suites.journeys),
+    ...suites.other.lifecycle,
+  ]);
+  for (const test of discovered) {
+    if (!jobsOf.has(test) || jobsOf.get(test)!.length === 0) {
+      problems.push(`test ${test} is in no CI job`);
+    }
+  }
+
+  // Multi-job tests must be covered by an overlap entry.
+  for (const [test, jobs] of jobsOf) {
+    if (jobs.length < 2) continue;
+    const primary = primaryOf.get(test);
+    const extras = jobs.filter((job) => job !== primary);
+    const declared = new Set((overlapsByTest.get(test) ?? []).map((entry) => entry.extraJob));
+    const undeclared = extras.filter((job) => !declared.has(job));
+    if (undeclared.length > 0) {
+      const inJobs = jobs.join(', ');
+      problems.push(
+        `test ${test} runs in ${inJobs} without a reason in ${JOB_OVERLAP_PATH}`,
+      );
+    }
+  }
+
+  // Stale: overlap entry whose test no longer runs in that extra job.
+  for (const entry of entries) {
+    const jobs = jobsOf.get(entry.test) ?? [];
+    if (!jobs.includes(entry.extraJob)) {
+      problems.push(
+        `stale overlap entry: ${entry.test} no longer runs in ${entry.extraJob} (${JOB_OVERLAP_PATH}:${entry.lineNo})`,
+      );
+    }
+  }
+
+  return { byJob, overlapEntries: entries, problems };
 }
 
 /**
@@ -196,8 +382,13 @@ export function checkShardBalance(repoDir: string, { thresholdRatio = 1.3 }: { t
     });
   }
 
-  const problems = [...globalProblems, ...suites.flatMap((report) => report.problems)];
-  return { ok: problems.length === 0, suites, problems };
+  const membership = checkJobMembership(repoDir, registered);
+  const problems = [
+    ...globalProblems,
+    ...suites.flatMap((report) => report.problems),
+    ...membership.problems,
+  ];
+  return { ok: problems.length === 0, suites, problems, membership };
 }
 
 /** Human-readable formatter for the preflight check. */
@@ -216,6 +407,10 @@ export function formatShardBalance(result: ShardBalanceResult): string {
     for (const note of report.notes) {
       lines.push(`shard-balance: note: ${note}`);
     }
+  }
+  if (result.membership) {
+    const counts = CI_JOBS.map((job) => `${job}=${result.membership!.byJob[job].length}`).join(' ');
+    lines.push(`shard-balance: membership ${counts}`);
   }
   if (result.ok) {
     lines.push('shard-balance: ok');

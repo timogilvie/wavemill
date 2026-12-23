@@ -18,7 +18,7 @@ FIXTURE_DIR="$(cd "$(dirname "$0")/fixtures/codex-long-session-attribution" && p
 export FAKE_AGENT_SCRIPT_DIR="$FIXTURE_DIR/fake-agent"
 export FAKE_CODEX_ROLLOUT=1
 journey_init codex-long-session-attribution
-journey_set_tick_budget 60
+journey_set_tick_budget 105
 export FAKE_HOKUSAI_SCRIPT="$FIXTURE_DIR/hokusai-script.json"
 export FAKE_HOKUSAI_LOG="$JOURNEY_TMP/logs/hokusai.jsonl"
 : > "$FAKE_HOKUSAI_LOG"
@@ -40,6 +40,9 @@ journey_assert "coding ran once, on the Codex harness" \
   journey_jq_true -s 'map(select(.type == "launch" and .kind == "coding" and .harness == "codex")) | length == 1' \
   "$REPO_DIR/.wavemill/evals/artifacts/$ISSUE/.session-ownership.jsonl"
 journey_assert "the Codex coder committed" test -s "$FAKE_ROOT/logs/long-codex-commit"
+journey_assert "the no-message task recorded a mill base merge or rebase" \
+  bash -c '(( $(jq -rs "[.[] | select((.kind == \"base-merge\" or .kind == \"rebase\") and (.actor == \"mill\" or .actor == \"tend\"))] | length" "$1") >= 1 ))' _ \
+  "$REPO_DIR/.wavemill/evals/artifacts/$ISSUE/.head-moves.jsonl"
 journey_assert "the coder's commit 4 h after launch scores zero operator touches" \
   node --import tsx "$JOURNEY_INSTALL_DIR/tests/journeys/fixtures/codex-long-session-attribution/attribution-check.ts" \
   "$REPO_DIR" "$ISSUE" "$FAKE_GH_ORIGIN" "$(cat "$FAKE_ROOT/logs/long-codex-commit" 2>/dev/null)"

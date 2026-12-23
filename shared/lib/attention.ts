@@ -121,6 +121,8 @@ export interface AttentionEvidence {
 export interface AttentionItem {
   /** Stable identity: (task or incident fingerprint, kind, condition key). */
   id: string;
+  /** Stable dashboard picker number, retained while this item remains present. */
+  displayNumber?: number;
   kind: AttentionKind;
   /** `operator-decision` code. */
   decisionCode?: string;
@@ -520,9 +522,11 @@ function incidentItems(incidents: readonly AttentionIncidentInput[], nowMs: numb
   for (const { incident, reconciliation } of incidents) {
     // HOK-3509: fleet records render as a `fleet-incident` free item.
     if (incident.metadata?.fleet) continue;
-    // Escalated (lifecycle `active`, as the incidents panel shows) and still
-    // current by the one HOK-3324 job-truth disposition.
-    if (incident.lifecycle !== 'active' || reconciliation.outcome !== 'confirmed_active') continue;
+    // Escalated (lifecycle `active`) and current by the one HOK-3324/HOK-3716
+    // job-truth disposition. `needs_inspection` appears as one inbox item with
+    // the resolve command so genuinely malformed lineage has a path out.
+    if (incident.lifecycle !== 'active') continue;
+    if (reconciliation.outcome !== 'confirmed_active' && reconciliation.outcome !== 'needs_inspection') continue;
     const affected = [incident.taskId, ...(incident.metadata?.knownIssueIds ?? [])]
       .filter((id): id is string => typeof id === 'string' && id.length > 0);
     const existing = byFingerprint.get(incident.fingerprint);
@@ -530,6 +534,9 @@ function incidentItems(incidents: readonly AttentionIncidentInput[], nowMs: numb
       existing.affectedTaskIds = [...new Set([...(existing.affectedTaskIds ?? []), ...affected])].sort();
       continue;
     }
+    const commands = reconciliation.outcome === 'needs_inspection'
+      ? [{ label: `npx tsx tools/incidents.ts resolve ${incident.fingerprint}`, argv: [] }]
+      : (incident.operatorAction ? [{ label: incident.operatorAction, argv: [] }] : []);
     byFingerprint.set(incident.fingerprint, {
       id: `incident:${incident.fingerprint}`,
       kind: 'incident',
@@ -538,9 +545,7 @@ function incidentItems(incidents: readonly AttentionIncidentInput[], nowMs: numb
       since: isoToMs(incident.firstObservedAt, nowMs),
       summary: incident.summary,
       evidence: [{ source: 'incident', summary: `${incident.severity}: ${incident.summary}` }],
-      commands: incident.operatorAction
-        ? [{ label: incident.operatorAction, argv: [] }]
-        : [],
+      commands,
     });
   }
   return [...byFingerprint.values()];
@@ -744,11 +749,47 @@ export function taskFeatureDir(task: AttentionTaskRecord): string | null {
   return existsSync(bugs) ? bugs : null;
 }
 
+/** Preserve surviving display numbers and give new items the lowest free number. */
+export function assignDisplayNumbers(previous: AttentionItem[] | null, current: AttentionItem[]): AttentionItem[] {
+  const prior = new Map<string, number>();
+  const claimed = new Set<number>();
+  for (const item of previous ?? []) {
+    const number = item.displayNumber;
+    if (Number.isInteger(number) && number! > 0 && !claimed.has(number!)) {
+      prior.set(item.id, number!);
+      claimed.add(number!);
+    }
+  }
+  const assigned = new Map<string, number>();
+  const used = new Set<number>();
+  // `current` is already in projection sort order. Resolve malformed duplicate
+  // historical numbers in that order so the first surviving item keeps its ID.
+  for (const item of current) {
+    const number = prior.get(item.id);
+    if (number !== undefined && !used.has(number)) {
+      assigned.set(item.id, number);
+      used.add(number);
+    }
+  }
+  let candidate = 1;
+  return current.map(item => {
+    const existing = assigned.get(item.id);
+    if (existing !== undefined) return { ...item, displayNumber: existing };
+    while (used.has(candidate)) candidate++;
+    const displayNumber = candidate++;
+    used.add(displayNumber);
+    return { ...item, displayNumber };
+  });
+}
+
 /** Atomically replace the projection file (single writer: the tracked job). */
 export function writeAttentionProjection(outputPath: string, projection: AttentionProjection): void {
+  let previous: AttentionProjection | null = null;
+  try { previous = JSON.parse(readFileSync(outputPath, 'utf-8')) as AttentionProjection; } catch { /* first projection */ }
+  const numbered = { ...projection, items: assignDisplayNumbers(previous?.items ?? null, projection.items) };
   mkdirSync(dirname(outputPath), { recursive: true });
   const tmp = `${outputPath}.tmp.${process.pid}`;
-  writeFileSync(tmp, `${JSON.stringify(projection, null, 2)}\n`, 'utf-8');
+  writeFileSync(tmp, `${JSON.stringify(numbered, null, 2)}\n`, 'utf-8');
   renameSync(tmp, outputPath);
 }
 
