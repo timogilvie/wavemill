@@ -107,7 +107,9 @@ journey_assert "the agent CLI got exactly two review launches (one per coding he
 journey_assert "coding remediation completed without a new commit" \
   grep -q "no-commit-remediation issue=$ISSUE head=" "$FAKE_AGENT_LOG"
 journey_assert "no-PR error was not raised after same-head remediation" \
-  ! grep -qE 'Agent exited without creating PR|No PR created' <<<"$(journey_mill_log)"
+  journey_mill_not_logged "Agent exited without creating PR"
+journey_assert "no-PR (no-PR-created form) error was not raised" \
+  journey_mill_not_logged "No PR created"
 journey_assert "the refused file never landed on integration" \
   bash -c '! git --git-dir "$1" cat-file -e "refs/heads/$2:docs/workflow-definitions.md" 2>/dev/null' \
     _ "$FAKE_GH_ORIGIN" "$JOURNEY_INTEGRATION_BRANCH"
