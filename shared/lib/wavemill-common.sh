@@ -4553,11 +4553,11 @@ _host_load_5m() {
   local sysctl_out
   sysctl_out="$(sysctl -n vm.loadavg 2>/dev/null)" || true
   if [[ -n "$sysctl_out" ]]; then
-    # Format: { 1m 5m 15m } — extract the 5m token (index 2)
-    printf '%s' "$sysctl_out" | awk '{print $2}'
+    # Format: { 1m 5m 15m } — field 1 is '{', field 3 is the 5m value
+    printf '%s' "$sysctl_out" | awk '{print $3}'
     return 0
   fi
-  uptime 2>/dev/null | awk -F'load average[s]?:' '{print $2}' | awk -F'[, ]+' '{print $2}' || true
+  uptime 2>/dev/null | awk -F'load average[s]?:' '{print $2}' | awk -F'[, ]+' '{print $3}' || true
   return 0
 }
 
