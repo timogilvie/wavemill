@@ -92,6 +92,8 @@ WAVEMILL_FAILED_CHECK_SUMMARY  # plumbing: internal mill variable (HOK-3235 base
 WAVEMILL_FEATURE_DIR  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_FEATURE_SLUG  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_GH_CALL_COUNTING  # plumbing: internal mill variable (HOK-3235 baseline seed)
+WAVEMILL_HOST_CORES_OVERRIDE  # plumbing: test-only override for deterministic core count in _host_cores (HOK-3405)
+WAVEMILL_HOST_LOAD_5M_FILE  # plumbing: test-only override redirecting _host_load_5m to a file instead of /proc/loadavg (HOK-3405)
 WAVEMILL_GIT_REMOTE_TIMEOUT_DEFAULT  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_GIT_REMOTE_TIMEOUT_INVALID_WARNED  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_GIT_REMOTE_TIMEOUT_MAX  # plumbing: internal mill variable (HOK-3235 baseline seed)
