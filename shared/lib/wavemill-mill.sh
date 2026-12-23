@@ -2550,6 +2550,72 @@ STATUS_LOG_FILE="/tmp/${SESSION}-mill-status.log"
 MONITOR_ENV="/tmp/${SESSION}-monitor.env"
 MONITOR_SCRIPT="/tmp/${SESSION}-monitor.sh"
 LAUNCHED_ISSUES_FILE="/tmp/${SESSION}-launched-issues.txt"
+
+
+BASE_REF_PREFLIGHT_FILE="$(mktemp "/tmp/${SESSION}-base-ref-preflight.XXXXXX.json")"
+BASE_REF_PREFLIGHT_RC=0
+log "info" "Checking base branch $BASE_BRANCH..."
+(
+  source "$WAVEMILL_COMMON_LIB_PATH" || true
+  wavemill_base_ref_preflight "$BASE_BRANCH" --force-fetch --json-out "$BASE_REF_PREFLIGHT_FILE"
+) || BASE_REF_PREFLIGHT_RC=$?
+WAVEMILL_BASE_REF_PREFLIGHT_JSON="$(cat "$BASE_REF_PREFLIGHT_FILE" 2>/dev/null || echo '{}')"
+rm -f "$BASE_REF_PREFLIGHT_FILE"
+export WAVEMILL_BASE_REF_PREFLIGHT_JSON
+WAVEMILL_RESOLVED_BASE_REF="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.resolvedRef // empty' 2>/dev/null || true)"
+export WAVEMILL_RESOLVED_BASE_REF
+WAVEMILL_RESOLVED_BASE_SHA="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.resolvedSha // empty' 2>/dev/null || true)"
+export WAVEMILL_RESOLVED_BASE_SHA
+if [[ "$BASE_REF_PREFLIGHT_RC" -ne 0 ]]; then
+  BASE_REF_FAILURE_REASON="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.reason // "base_ref_unavailable"' 2>/dev/null || echo "base_ref_unavailable")"
+  (
+    source "$WAVEMILL_COMMON_LIB_PATH" || true
+    wavemill_format_base_ref_preflight_failure "$WAVEMILL_BASE_REF_PREFLIGHT_JSON"
+  ) >&2 || log_error "Wavemill cannot start: configured base branch \"$BASE_BRANCH\" is unavailable."
+  export SESSION REPO_DIR STATE_FILE LAUNCH_PLAN_FILE STATUS_LOG_FILE LAUNCHED_ISSUES_FILE MONITOR_SCRIPT MONITOR_ENV MILL_LOG_DIR
+  CLEANUP_STATUS="$(
+    (
+    source "$WAVEMILL_COMMON_LIB_PATH" || true
+    wavemill_cleanup_launch_attempt
+    ) 2>/dev/null || echo "partial"
+  )"
+  (
+    source "$WAVEMILL_COMMON_LIB_PATH" || true
+    wavemill_record_startup_terminal_reason "$BASE_REF_FAILURE_REASON" "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" "$CLEANUP_STATUS"
+  ) || true
+  if [[ ! -s "$MILL_LOG_DIR/startup-terminal.jsonl" ]]; then
+    mkdir -p "$MILL_LOG_DIR" 2>/dev/null || true
+    printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -c \
+      --arg event "startup_terminal" \
+      --arg reason "$BASE_REF_FAILURE_REASON" \
+      --arg session "$SESSION" \
+      --arg repoDir "$REPO_DIR" \
+      --arg cleanupStatus "$CLEANUP_STATUS" \
+      '. as $p | {
+        event: $event,
+        reason: $reason,
+        configuredBranch: ($p.configuredBranch // null),
+        checkedRefs: ($p.checkedRefs // []),
+        resolvedRef: ($p.resolvedRef // null),
+        resolvedSha: ($p.resolvedSha // null),
+        fetchDegraded: ($p.fetchDegraded // false),
+        localBehindOrigin: ($p.localBehindOrigin // null),
+        localAheadOfOrigin: ($p.localAheadOfOrigin // null),
+        localFastForwarded: ($p.localFastForwarded // false),
+        localCheckedOut: ($p.localCheckedOut // false),
+        session: $session,
+        repoDir: $repoDir,
+        cleanupStatus: $cleanupStatus
+      }' >> "$MILL_LOG_DIR/startup-terminal.jsonl" 2>/dev/null || true
+    printf '\n' >> "$MILL_LOG_DIR/startup-terminal.jsonl" 2>/dev/null || true
+  fi
+  exit 1
+fi
+log "info" "$(wavemill_base_ref_report "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" "$BASE_BRANCH")"
+# HOK-3749: the preflight above fast-forwards a clean, checked-out install, so
+# the mill's code SHA is read after it and the monitor is copied after it.
+wavemill_record_mill_code_sha "$STATE_FILE"
+
 if [[ ! -f "$SCRIPT_DIR/wavemill-monitor.sh" ]]; then
   echo "Error: shared/lib/wavemill-monitor.sh not found beside wavemill-mill.sh" >&2
   exit 1
@@ -2612,100 +2678,6 @@ if [[ -n "$validate_output" ]]; then
 fi
 
 chmod +x "$MONITOR_SCRIPT"
-
-
-BASE_REF_PREFLIGHT_FILE="$(mktemp "/tmp/${SESSION}-base-ref-preflight.XXXXXX.json")"
-BASE_REF_PREFLIGHT_RC=0
-log "info" "Checking base branch $BASE_BRANCH..."
-(
-  source "$WAVEMILL_COMMON_LIB_PATH" || true
-  wavemill_base_ref_preflight "$BASE_BRANCH" --force-fetch --json-out "$BASE_REF_PREFLIGHT_FILE"
-) || BASE_REF_PREFLIGHT_RC=$?
-WAVEMILL_BASE_REF_PREFLIGHT_JSON="$(cat "$BASE_REF_PREFLIGHT_FILE" 2>/dev/null || echo '{}')"
-rm -f "$BASE_REF_PREFLIGHT_FILE"
-export WAVEMILL_BASE_REF_PREFLIGHT_JSON
-WAVEMILL_RESOLVED_BASE_REF="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.resolvedRef // empty' 2>/dev/null || true)"
-export WAVEMILL_RESOLVED_BASE_REF
-WAVEMILL_RESOLVED_BASE_SHA="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.resolvedSha // empty' 2>/dev/null || true)"
-export WAVEMILL_RESOLVED_BASE_SHA
-if [[ "$BASE_REF_PREFLIGHT_RC" -ne 0 ]]; then
-  BASE_REF_FAILURE_REASON="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.reason // "base_ref_unavailable"' 2>/dev/null || echo "base_ref_unavailable")"
-  (
-    source "$WAVEMILL_COMMON_LIB_PATH" || true
-    wavemill_format_base_ref_preflight_failure "$WAVEMILL_BASE_REF_PREFLIGHT_JSON"
-  ) >&2 || log_error "Wavemill cannot start: configured base branch \"$BASE_BRANCH\" is unavailable."
-  export SESSION REPO_DIR STATE_FILE LAUNCH_PLAN_FILE STATUS_LOG_FILE LAUNCHED_ISSUES_FILE MONITOR_SCRIPT MONITOR_ENV MILL_LOG_DIR
-  CLEANUP_STATUS="$(
-    (
-    source "$WAVEMILL_COMMON_LIB_PATH" || true
-    wavemill_cleanup_launch_attempt
-    ) 2>/dev/null || echo "partial"
-  )"
-  (
-    source "$WAVEMILL_COMMON_LIB_PATH" || true
-    wavemill_record_startup_terminal_reason "$BASE_REF_FAILURE_REASON" "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" "$CLEANUP_STATUS"
-  ) || true
-  if [[ ! -s "$MILL_LOG_DIR/startup-terminal.jsonl" ]]; then
-    mkdir -p "$MILL_LOG_DIR" 2>/dev/null || true
-    printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -c \
-      --arg event "startup_terminal" \
-      --arg reason "$BASE_REF_FAILURE_REASON" \
-      --arg session "$SESSION" \
-      --arg repoDir "$REPO_DIR" \
-      --arg cleanupStatus "$CLEANUP_STATUS" \
-      '. as $p | {
-        event: $event,
-        reason: $reason,
-        configuredBranch: ($p.configuredBranch // null),
-        checkedRefs: ($p.checkedRefs // []),
-        resolvedRef: ($p.resolvedRef // null),
-        resolvedSha: ($p.resolvedSha // null),
-        fetchDegraded: ($p.fetchDegraded // false),
-        localBehindOrigin: ($p.localBehindOrigin // null),
-        localAheadOfOrigin: ($p.localAheadOfOrigin // null),
-        localFastForwarded: ($p.localFastForwarded // false),
-        localCheckedOut: ($p.localCheckedOut // false),
-        session: $session,
-        repoDir: $repoDir,
-        cleanupStatus: $cleanupStatus
-      }' >> "$MILL_LOG_DIR/startup-terminal.jsonl" 2>/dev/null || true
-    printf '\n' >> "$MILL_LOG_DIR/startup-terminal.jsonl" 2>/dev/null || true
-  fi
-  exit 1
-fi
-if [[ "$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.fetchDegraded // false' 2>/dev/null)" == "true" ]]; then
-  log_warn "Base fetch for $BASE_BRANCH failed; using local base ref $WAVEMILL_RESOLVED_BASE_REF (fetchDegraded)"
-fi
-BASE_RESOLVED_SHA_SHORT=""
-if [[ -n "$WAVEMILL_RESOLVED_BASE_SHA" ]]; then
-  BASE_RESOLVED_SHA_SHORT="${WAVEMILL_RESOLVED_BASE_SHA:0:7}"
-fi
-BASE_LOCAL_BEHIND="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.localBehindOrigin // empty' 2>/dev/null || true)"
-BASE_LOCAL_AHEAD="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.localAheadOfOrigin // empty' 2>/dev/null || true)"
-BASE_LOCAL_FF="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.localFastForwarded // false' 2>/dev/null || echo false)"
-BASE_LOCAL_CHECKED_OUT="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.localCheckedOut // false' 2>/dev/null || echo false)"
-BASE_LOCAL_CHECKOUT_PATH="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.localCheckoutPath // empty' 2>/dev/null || true)"
-
-BASE_PROVENANCE_LINE="Base $BASE_BRANCH → $WAVEMILL_RESOLVED_BASE_REF"
-if [[ -n "$BASE_RESOLVED_SHA_SHORT" ]]; then
-  BASE_PROVENANCE_LINE="$BASE_PROVENANCE_LINE @ $BASE_RESOLVED_SHA_SHORT"
-fi
-if [[ -n "$BASE_LOCAL_BEHIND" && "$BASE_LOCAL_BEHIND" != "0" ]]; then
-  if [[ "$BASE_LOCAL_FF" == "true" ]]; then
-    BASE_PROVENANCE_LINE="$BASE_PROVENANCE_LINE (local $BASE_BRANCH: $BASE_LOCAL_BEHIND behind, fast-forwarded)"
-  else
-    BASE_PROVENANCE_LINE="$BASE_PROVENANCE_LINE (local $BASE_BRANCH: $BASE_LOCAL_BEHIND behind)"
-  fi
-fi
-log "info" "$BASE_PROVENANCE_LINE"
-
-if [[ "$BASE_LOCAL_CHECKED_OUT" == "true" \
-  && -n "$BASE_LOCAL_BEHIND" && "$BASE_LOCAL_BEHIND" != "0" ]]; then
-  log_warn "local $BASE_BRANCH is $BASE_LOCAL_BEHIND commits behind origin/$BASE_BRANCH and is checked out at ${BASE_LOCAL_CHECKOUT_PATH:-unknown}; not fast-forwarding. Base-relative comparisons use origin/$BASE_BRANCH."
-elif [[ -n "$BASE_LOCAL_BEHIND" && "$BASE_LOCAL_BEHIND" != "0" \
-  && -n "$BASE_LOCAL_AHEAD" && "$BASE_LOCAL_AHEAD" != "0" ]]; then
-  log_warn "local $BASE_BRANCH has diverged from origin/$BASE_BRANCH (ahead $BASE_LOCAL_AHEAD, behind $BASE_LOCAL_BEHIND); not fast-forwarding."
-fi
 
 : > "$STATUS_LOG_FILE"
 : > "$LAUNCHED_ISSUES_FILE"
