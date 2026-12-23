@@ -71,8 +71,10 @@ result=$(run_case "$load_file" 8 0 normal 4)
 check_eq "above threshold + healthy → limit 1"         "${result%|*}" "1"
 check_eq "above threshold + healthy → cause host-load" "${result#*|}" "host-load"
 
-# --- Case 3: unreadable load file (missing) → full limit, no cause ---
-result=$(run_case "missing" 8 0 normal 4)
+# --- Case 3: unreadable load file (nonexistent path) → full limit, no cause ---
+# Pass a nonexistent path so WAVEMILL_HOST_LOAD_5M_FILE is set but not readable,
+# exercising the early-return branch instead of falling through to /proc/loadavg.
+result=$(run_case "$TMP/does-not-exist.txt" 8 0 normal 4)
 check_eq "missing load file + healthy → full limit" "${result%|*}" "4"
 check_eq "missing load file + healthy → no cause"   "${result#*|}" ""
 
