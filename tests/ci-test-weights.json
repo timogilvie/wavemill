@@ -313,6 +313,10 @@
     {
       "runId": "38580545347",
       "createdAt": "2026-10-14T14:30:27Z"
+    },
+    {
+      "runId": "51272090600",
+      "createdAt": "2026-12-23T07:19:43Z"
     }
   ],
   "suites": {
@@ -375,20 +379,22 @@
       "journeys/re-review-no-pr-routed-reviewer.journey.sh": 162000,
       "journeys/ready-failure-disposition.journey.sh": 106000,
       "journeys/ready-one-tick-failure.journey.sh": 107000,
+      "journeys/ready-remediation-input-exhaustion.journey.sh": 565872,
       "journeys/ready-remediation-same-head.journey.sh": 162000,
-      "journeys/recovery-route-refusal.journey.sh": 160000,
       "journeys/recovery-route-refusal-missing-window.journey.sh": 233000,
+      "journeys/recovery-route-refusal.journey.sh": 160000,
       "journeys/related-test-coordination.journey.sh": 1000,
       "journeys/required-files-review-scope.journey.sh": 109000,
       "journeys/retired-challenger-lost-stamp.journey.sh": 165000,
-      "journeys/review-error-no-pr-recovery.journey.sh": 147000,
       "journeys/review-error-no-pr-recovery-success.journey.sh": 95000,
+      "journeys/review-error-no-pr-recovery.journey.sh": 147000,
       "journeys/review-final-verification.journey.sh": 190000,
       "journeys/review-no-usable-verdict.journey.sh": 164000,
       "journeys/review-refused-with-open-pr.journey.sh": 227000,
       "journeys/review-resolutions-after-verdict.journey.sh": 168000,
       "journeys/review-scope-finding.journey.sh": 209000,
       "journeys/review-scope-stop.journey.sh": 1000,
+      "journeys/review-tool-report.journey.sh": 116101,
       "journeys/saved-route-refusal.journey.sh": 152000,
       "journeys/settled-attempt-unknown-worktree.journey.sh": 12000,
       "journeys/stage-exit-leftover-relaunch.journey.sh": 125000,

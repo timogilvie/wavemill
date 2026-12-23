@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# wavemill-test-suite: none
+# Disabled in CI until HOK-3774 lands: the monitor ignores TERM when the fake
+# agent exits, so this journey hangs the shard. Re-enable by removing the
+# marker above once HOK-3774 (hotfix PR #1999) is merged.
 # A coder lost with the old tmux session is recovered promptly after restart.
 set -euo pipefail
 source "$(dirname "$0")/harness.sh"

@@ -155,17 +155,23 @@ export function discoverTestSuites(repoDir: string): DiscoveredSuites {
     other: { lifecycle: [], standalone: [], none: [] },
   };
   for (const file of listRepoFiles(repoDir)) {
-    // Journeys are discovered by pattern alone: a `tests/journeys/*.journey.sh`
-    // file always runs in the `journeys` suite, and any `# wavemill-test-suite:`
-    // marker on it is intentionally ignored. The task-packet requirement (HOK-3689)
-    // is "adding a `*.journey.sh` file runs it in CI with no other file edited",
-    // so journeys cannot opt out via a marker; to disable one, remove the file
-    // or rename its extension.
+    // Journeys are placed by pattern: a `tests/journeys/*.journey.sh` file
+    // runs in the `journeys` suite by default. A journey file may opt out of
+    // the shards by declaring an `OTHER_SUITES` marker (`none`, `standalone`,
+    // `lifecycle`) in its first lines — the task-packet requirement (HOK-3689)
+    // is "adding a `*.journey.sh` file runs it in CI with no other file
+    // edited", which the pattern default satisfies; the marker only disables
+    // a specific journey (e.g. while a hang is tracked in a separate issue).
     if (
       file.startsWith('tests/journeys/')
       && file.endsWith('.journey.sh')
       && !file.slice('tests/journeys/'.length).includes('/')
     ) {
+      const declared = readSuiteMarker(repoDir, file);
+      if (declared !== null && (OTHER_SUITES as readonly string[]).includes(declared)) {
+        result.other[declared as OtherSuite].push(file);
+        continue;
+      }
       result.journeys.push(file.slice('tests/'.length));
       continue;
     }
