@@ -4271,7 +4271,7 @@
                 "maxHeavyRuns": {
                     "type": "integer",
                     "minimum": 1,
-                    "default": 2,
+                    "default": 1,
                     "description": "Maximum simultaneous heavy related-test runs for this repository on a host."
                 },
                 "lockWaitSeconds": {

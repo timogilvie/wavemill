@@ -534,10 +534,18 @@ else
 fi
 
 if grep -qF 'Max parallel: $MAX_PARALLEL$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")' "$MILL_SCRIPT" \
-  && grep -qF 'Max parallel: $EFFECTIVE_MAX_PARALLEL (reduced from $MAX_PARALLEL - all models degraded)$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")' "$MILL_SCRIPT"; then
-  pass "max parallel summaries log mill.maxParallel annotation"
+  && grep -qF '_format_max_parallel_status_line' "$MILL_SCRIPT"; then
+  pass "max parallel summaries use helper and log mill.maxParallel annotation"
 else
-  fail "max parallel summaries are missing mill.maxParallel annotation"
+  fail "max parallel summaries are missing mill.maxParallel annotation or _format_max_parallel_status_line call"
+fi
+
+COMMON_LIB="$(dirname "$MILL_SCRIPT")/wavemill-common.sh"
+if grep -qF '"host-load"' "$COMMON_LIB" && grep -qF '"models-degraded"' "$COMMON_LIB" \
+  && grep -qF '_format_max_parallel_status_line' "$COMMON_LIB"; then
+  pass "cause strings host-load and models-degraded present in _format_max_parallel_status_line helper"
+else
+  fail "cause strings or _format_max_parallel_status_line helper missing from wavemill-common.sh"
 fi
 
 if grep -qF 'Checking every ${POLL_SECONDS}s$(wavemill_config_annotation "mill.pollSeconds" "$POLL_SECONDS")' "$MONITOR_FILE"; then

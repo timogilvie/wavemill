@@ -4512,6 +4512,133 @@ has_any_healthy_model() {
 }
 
 # ============================================================================
+# EFFECTIVE MAX PARALLEL (HOK-3405)
+# ============================================================================
+
+# Returns the number of CPU cores; empty string on failure.
+_host_cores() {
+  if [[ -n "${WAVEMILL_HOST_CORES_OVERRIDE:-}" ]]; then
+    printf '%s' "$WAVEMILL_HOST_CORES_OVERRIDE"
+    return 0
+  fi
+  local n
+  if n="$(getconf _NPROCESSORS_ONLN 2>/dev/null)" && [[ -n "$n" ]]; then
+    printf '%s' "$n"; return 0
+  fi
+  if n="$(sysctl -n hw.ncpu 2>/dev/null)" && [[ -n "$n" ]]; then
+    printf '%s' "$n"; return 0
+  fi
+  if n="$(nproc 2>/dev/null)" && [[ -n "$n" ]]; then
+    printf '%s' "$n"; return 0
+  fi
+  return 0
+}
+
+# Returns the 5-minute load average; empty string on failure.
+_host_load_5m() {
+  if [[ -n "${WAVEMILL_HOST_LOAD_5M_FILE:-}" ]]; then
+    if [[ -r "$WAVEMILL_HOST_LOAD_5M_FILE" ]]; then
+      local _load_token
+      read -r _load_token _ < "$WAVEMILL_HOST_LOAD_5M_FILE" 2>/dev/null || true
+      printf '%s' "$_load_token"
+    fi
+    return 0
+  fi
+  if [[ -r /proc/loadavg ]]; then
+    local _load_5m
+    read -r _ _load_5m _ < /proc/loadavg 2>/dev/null || true
+    printf '%s' "$_load_5m"
+    return 0
+  fi
+  local sysctl_out
+  sysctl_out="$(sysctl -n vm.loadavg 2>/dev/null)" || true
+  if [[ -n "$sysctl_out" ]]; then
+    # Format: { 1m 5m 15m } — extract the 5m token (index 2)
+    printf '%s' "$sysctl_out" | awk '{print $2}'
+    return 0
+  fi
+  uptime 2>/dev/null | awk -F'load average[s]?:' '{print $2}' | awk -F'[, ]+' '{print $2}' || true
+  return 0
+}
+
+_global_operating_mode() {
+  wavemill_run_tool "get-operating-mode.ts" global --repo-dir "$REPO_DIR" 2>/dev/null || echo "normal"
+}
+
+# Sets EFFECTIVE_MAX_PARALLEL and EFFECTIVE_MAX_PARALLEL_CAUSE.
+# EFFECTIVE_MAX_PARALLEL_CAUSE is empty when limit equals MAX_PARALLEL,
+# "host-load" when host load drove a reduction, "models-degraded" when model
+# health did. When both trigger and produce equal limits, "host-load" wins.
+_update_effective_max_parallel() {
+  EFFECTIVE_MAX_PARALLEL="$MAX_PARALLEL"
+  EFFECTIVE_MAX_PARALLEL_CAUSE=""
+
+  # --- load limit ---
+  local load_limit="$MAX_PARALLEL"
+  local cores load threshold
+  cores="$(_host_cores)"
+  load="$(_host_load_5m)"
+  if [[ -n "$cores" && -n "$load" ]]; then
+    threshold=$(( cores * 2 ))
+    # Use awk for floating-point comparison (load may be a decimal)
+    if awk -v l="$load" -v t="$threshold" 'BEGIN { exit (l > t) ? 0 : 1 }'; then
+      load_limit=1
+    fi
+  fi
+
+  # --- model limit ---
+  local model_limit="$MAX_PARALLEL"
+  if ! has_any_healthy_model "$REPO_DIR"; then
+    local global_mode
+    global_mode="$(_global_operating_mode)"
+    case "$global_mode" in
+      survival)
+        if (( MAX_PARALLEL > 1 )); then
+          model_limit=1
+        fi
+        ;;
+      constrained)
+        if (( MAX_PARALLEL > 3 )); then
+          model_limit=3
+        fi
+        ;;
+    esac
+  fi
+
+  # Stricter of the two; prefer host-load when both yield the same reduction
+  if (( load_limit <= model_limit )); then
+    EFFECTIVE_MAX_PARALLEL="$load_limit"
+    if (( load_limit < MAX_PARALLEL )); then
+      EFFECTIVE_MAX_PARALLEL_CAUSE="host-load"
+    fi
+  else
+    EFFECTIVE_MAX_PARALLEL="$model_limit"
+    if (( model_limit < MAX_PARALLEL )); then
+      EFFECTIVE_MAX_PARALLEL_CAUSE="models-degraded"
+    fi
+  fi
+}
+
+# Returns the single status-line string for the max-parallel setting.
+# Args: effective max_parallel cause annotation
+_format_max_parallel_status_line() {
+  local effective="$1" max_parallel="$2" cause="$3" annotation="$4"
+  case "$cause" in
+    host-load)
+      printf 'Max parallel: %s (reduced from %s - host load high)%s' \
+        "$effective" "$max_parallel" "$annotation"
+      ;;
+    models-degraded)
+      printf 'Max parallel: %s (reduced from %s - all models degraded)%s' \
+        "$effective" "$max_parallel" "$annotation"
+      ;;
+    *)
+      printf 'Max parallel: %s%s' "$max_parallel" "$annotation"
+      ;;
+  esac
+}
+
+# ============================================================================
 # PR CACHE HELPERS
 # ============================================================================
 

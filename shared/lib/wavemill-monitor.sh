@@ -275,33 +275,6 @@ indent_block() {
   done
 }
 
-_global_operating_mode() {
-  wavemill_run_tool "get-operating-mode.ts" global --repo-dir "$REPO_DIR" 2>/dev/null || echo "normal"
-}
-
-_update_effective_max_parallel() {
-  EFFECTIVE_MAX_PARALLEL="$MAX_PARALLEL"
-
-  if has_any_healthy_model "$REPO_DIR"; then
-    return 0
-  fi
-
-  local global_mode
-  global_mode="$(_global_operating_mode)"
-  case "$global_mode" in
-    survival)
-      if (( MAX_PARALLEL > 1 )); then
-        EFFECTIVE_MAX_PARALLEL=1
-      fi
-      ;;
-    constrained)
-      if (( MAX_PARALLEL > 3 )); then
-        EFFECTIVE_MAX_PARALLEL=3
-      fi
-      ;;
-  esac
-}
-
 # Timeout for external API calls (Linear, GitHub) to prevent monitor freeze.
 # If an API call hangs, the entire monitoring loop blocks and the user cannot
 # type 'q' or select tasks.  This value caps individual calls.
@@ -19751,7 +19724,7 @@ case "$PLANNING_MODE" in
   auto) log "info" "  Planning mode: auto (plans approved by the mill unless High-risk or oversized; others watched for approval)" ;;
 esac
 if (( EFFECTIVE_MAX_PARALLEL < MAX_PARALLEL )); then
-  log "status" "  Max parallel: $EFFECTIVE_MAX_PARALLEL (reduced from $MAX_PARALLEL - all models degraded)$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")"
+  log "status" "  $(_format_max_parallel_status_line "$EFFECTIVE_MAX_PARALLEL" "$MAX_PARALLEL" "$EFFECTIVE_MAX_PARALLEL_CAUSE" "$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")")"
 else
   log "info" "  Max parallel: $MAX_PARALLEL$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")"
 fi

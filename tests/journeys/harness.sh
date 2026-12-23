@@ -235,6 +235,13 @@ journey_write_monitor_env() {
     printf 'MONITOR_SCRIPT=%q\n' "$MONITOR_SCRIPT"
     printf 'MONITOR_ENV=%q\n' "$MONITOR_ENV"
     printf 'FAKE_JUDGE_VERDICT_FILE=%q\n' "$JOURNEY_TMP/judge-verdict.json"
+    # HOK-3405: pass load-file and cores override to monitor when set by journey.
+    if [[ -n "${WAVEMILL_HOST_LOAD_5M_FILE:-}" ]]; then
+      printf 'WAVEMILL_HOST_LOAD_5M_FILE=%q\n' "$WAVEMILL_HOST_LOAD_5M_FILE"
+    fi
+    if [[ -n "${WAVEMILL_HOST_CORES_OVERRIDE:-}" ]]; then
+      printf 'WAVEMILL_HOST_CORES_OVERRIDE=%q\n' "$WAVEMILL_HOST_CORES_OVERRIDE"
+    fi
   } > "$MONITOR_ENV"
 }
 
