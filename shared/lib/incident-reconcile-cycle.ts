@@ -24,6 +24,7 @@ import {
 import { evaluateRecoveryPredicate, type RecoveryReaders } from './wavemill-incident-recovery.ts';
 import type { IncidentRecord } from './wavemill-incident-model.ts';
 import type { IncidentStore } from './wavemill-incident-store.ts';
+import type { SettledOutcome } from './task-settlement.ts';
 import {
   buildFleetIncident,
   correlateFleetFailures,
@@ -159,19 +160,29 @@ export async function reconcileIncidentCycle(
   }
 
   const jobs = input.jobs ?? readAuthoritativeWorkflowJobs(input.repoDir);
+  // HOK-3716 NFR: one archive read per distinct issue id across the cycle.
+  const settledMemo = new Map<string, SettledOutcome | null>();
 
   try {
     for (const record of await input.store.getIncidents()) {
-      const current = reconcileIncidentForFiling(record, input.repoDir, jobs);
+      const current = reconcileIncidentForFiling(record, input.repoDir, jobs, settledMemo);
       const jobBacked = isJobBackedIncident(record);
-      if (!jobBacked && observedFingerprints.has(record.fingerprint)) continue;
-      const recovery = jobBacked
-        ? {
-            satisfied: current.outcome === 'recovered' || current.outcome === 'superseded',
-            reason: `current_disposition:${current.outcome}`,
-            evidence: JSON.stringify(current.evidence),
-          }
-        : evaluateRecoveryPredicate(record, input.repoDir, input.recoveryReaders ?? {});
+      // HOK-3716: allow superseded records (settled tasks) to bypass the skip;
+      // skip non-job records already observed this cycle unless superseded.
+      if (!jobBacked && observedFingerprints.has(record.fingerprint) && current.outcome !== 'superseded') continue;
+      let recovery: { satisfied: boolean; reason: string; evidence?: string };
+      if (current.outcome === 'recovered' || current.outcome === 'superseded') {
+        recovery = {
+          satisfied: true,
+          reason: `current_disposition:${current.outcome}`,
+          evidence: JSON.stringify(current.evidence),
+        };
+      } else if (!jobBacked) {
+        recovery = evaluateRecoveryPredicate(record, input.repoDir, input.recoveryReaders ?? {});
+      } else {
+        // Job-backed but not recovered/superseded: keep in incidents list.
+        recovery = { satisfied: false, reason: '' };
+      }
       if (jobBacked && !recovery.satisfied && !observedFingerprints.has(record.fingerprint)) {
         incidents.push(record);
         observedFingerprints.add(record.fingerprint);
@@ -195,8 +206,8 @@ export async function reconcileIncidentCycle(
     await input.store.runResolutionSweep(
       { fresh: freshFingerprints, observed: observedFingerprints },
       input.canResolveByAbsence
-        ? (record) => !isJobBackedIncident(record) && input.canResolveByAbsence!(record)
-        : (record) => !isJobBackedIncident(record),
+        ? (record) => input.canResolveByAbsence!(record)
+        : () => true,
     );
   } catch (error) {
     errors.push({ kind: 'sweep', error: toError(error) });

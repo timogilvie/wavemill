@@ -4254,13 +4254,13 @@
         },
         "relatedTests": {
             "type": "object",
-            "description": "Local related-test runner coordination and selection limits (HOK-3525).",
+            "description": "Local related-test runner coordination and selection limits (HOK-3525, HOK-3687).",
             "properties": {
-                "maxLocalTests": {
+                "maxLocalCiSeconds": {
                     "type": "integer",
                     "minimum": 1,
-                    "default": 40,
-                    "description": "Selection threshold above which transitive dependents are deferred to PR CI while focused checks remain local."
+                    "default": 120,
+                    "description": "CI seconds (from tests/ci-test-weights.json) of related tests the selector runs locally, strongest relation and cheapest first; changed tests, changed journeys, preflight and the smoke journey always run and do not count. The rest are deferred to PR CI."
                 },
                 "heavyTestThreshold": {
                     "type": "integer",

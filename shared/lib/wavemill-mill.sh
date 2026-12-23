@@ -1920,6 +1920,11 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
     fi
 
     if [[ -z "$SELECTED" ]]; then
+      # Closed stdin (systemd restart, HOK-3744) counts as Enter, so say why
+      # tasks launch with nobody at the picker.
+      if [[ "$SELECTED_EOF" == "true" ]]; then
+        log "info" "No selection on stdin; doing what Enter does (taskSelection.enterAction=${ENTER_ACTION:-none})."
+      fi
       if [[ "${ENTER_ACTION:-none}" == "wave" ]]; then
         WAVE_LAUNCH_USED=true
         startup_queue_plan="$STARTUP_QUEUE_PLAN"

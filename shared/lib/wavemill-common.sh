@@ -1954,6 +1954,15 @@ safe_remove_task_worktree_and_branch() {
       local_head_sha="$current_head"
       initial_head_sha="$current_head"
       skip_classification="true"
+    elif [[ -z "$current_head" && "$branch_is_deletable" == "true" ]] \
+        && [[ -z "$wt_dir" || ! -e "$wt_dir" ]]; then
+      # HOK-2595: the task's local branch and worktree are already absent —
+      # consistent with the decider's safe_resources_absent verdict. Nothing
+      # to re-verify against expected_head_sha; accept and let the tail of
+      # the function record the outcome and reap the row.
+      classification="safe_resources_absent"
+      local_branch_exists="false"
+      skip_classification="true"
     else
       WAVEMILL_CLEANUP_OUTCOME="retain_unverifiable"
       return 10
