@@ -181,33 +181,6 @@ trim_outer_whitespace() {
   printf '%s' "$value"
 }
 
-_global_operating_mode() {
-  wavemill_run_tool "get-operating-mode.ts" global --repo-dir "$REPO_DIR" 2>/dev/null || echo "normal"
-}
-
-_update_effective_max_parallel() {
-  EFFECTIVE_MAX_PARALLEL="$MAX_PARALLEL"
-
-  if has_any_healthy_model "$REPO_DIR"; then
-    return 0
-  fi
-
-  local global_mode
-  global_mode="$(_global_operating_mode)"
-  case "$global_mode" in
-    survival)
-      if (( MAX_PARALLEL > 1 )); then
-        EFFECTIVE_MAX_PARALLEL=1
-      fi
-      ;;
-    constrained)
-      if (( MAX_PARALLEL > 3 )); then
-        EFFECTIVE_MAX_PARALLEL=3
-      fi
-      ;;
-  esac
-}
-
 if [[ "${WAVEMILL_READY_WATCHDOG_SOURCE_ONLY:-}" != "1" ]]; then
   _update_effective_max_parallel
 fi
@@ -1580,7 +1553,7 @@ log "info" "  Project: ${PROJECT_NAME:-(all projects)}"
 log "info" "  Agent: $AGENT_CMD ($(agent_name "$AGENT_CMD"))${AGENT_CMD_EXPLICIT:+ [explicit override]}"
 log "info" "  Router: ${ROUTER_ENABLED:-true} (per-task agent+model selection)$(wavemill_config_annotation "router.enabled" "${ROUTER_ENABLED:-true}")"
 if (( EFFECTIVE_MAX_PARALLEL < MAX_PARALLEL )); then
-  log "status" "  Max parallel: $EFFECTIVE_MAX_PARALLEL (reduced from $MAX_PARALLEL - all models degraded)$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")"
+  log "status" "  $(_format_max_parallel_status_line "$EFFECTIVE_MAX_PARALLEL" "$MAX_PARALLEL" "$EFFECTIVE_MAX_PARALLEL_CAUSE" "$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")")"
 else
   log "info" "  Max parallel: $MAX_PARALLEL$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")"
 fi

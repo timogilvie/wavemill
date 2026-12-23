@@ -24,7 +24,7 @@ first, until the budget is spent. Changed tests, changed journeys, preflight
 and the smoke journey always run and do not count; the rest are deferred to PR
 CI. `heavyTestThreshold` defaults to 10 local
 selections; a run at or above it (or any journey run) consumes a heavy-run slot.
-`maxHeavyRuns` defaults to 2 simultaneous heavy runs per repository for the
+`maxHeavyRuns` defaults to 1 simultaneous heavy run per repository for the
 current OS user. `lockWaitSeconds`
 defaults to 1800 seconds for worktree ownership and heavy-slot admission.
 Coordination is per-user by design (the mill runs under one account): its

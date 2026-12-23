@@ -632,6 +632,8 @@ write_monitor_env() {
     write_shell_assignment "AGENT_CMD_EXPLICIT" "$AGENT_CMD_EXPLICIT"
     write_shell_assignment "ROUTER_ENABLED" "$ROUTER_ENABLED"
     write_shell_assignment "MAX_PARALLEL" "$MAX_PARALLEL"
+    write_shell_assignment "EFFECTIVE_MAX_PARALLEL" "${EFFECTIVE_MAX_PARALLEL:-$MAX_PARALLEL}"
+    write_shell_assignment "EFFECTIVE_MAX_PARALLEL_CAUSE" "${EFFECTIVE_MAX_PARALLEL_CAUSE:-}"
     write_shell_assignment "AUTO_EVAL" "$AUTO_EVAL"
     write_shell_assignment "ENTER_ACTION" "$ENTER_ACTION"
     write_shell_assignment "ENTER_LAUNCHES_WAVE" "$ENTER_LAUNCHES_WAVE"

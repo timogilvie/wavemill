@@ -2904,7 +2904,7 @@ export function getRelatedTestsConfig(repoDir?: string): Required<RelatedTestsCo
   return {
     maxLocalCiSeconds: config.maxLocalCiSeconds ?? 120,
     heavyTestThreshold: config.heavyTestThreshold ?? 10,
-    maxHeavyRuns: config.maxHeavyRuns ?? 2,
+    maxHeavyRuns: config.maxHeavyRuns ?? 1,
     lockWaitSeconds: config.lockWaitSeconds ?? 1800,
   };
 }
