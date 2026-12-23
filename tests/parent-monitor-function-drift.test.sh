@@ -47,6 +47,9 @@ MONITOR_SCRIPT_FILE="$REPO_DIR/shared/lib/wavemill-monitor.sh"
 # challenge_pair_timed_out_sides_csv, and challenge_pair_timeout_reason are
 # deleted from wavemill-mill.sh (the monitor's copies are the live ones).
 # This drops the duplicated/identical pair count from 35 to 22.
+# HOK-3405: _global_operating_mode and _update_effective_max_parallel are
+# consolidated into shared/lib/wavemill-common.sh and removed from both mill
+# and monitor local scopes. This drops the count from 22 to 20.
 EXPECTED_DIVERGENT=""
 
 work_dir="$(mktemp -d "${TMPDIR:-/tmp}/wavemill-parent-monitor-drift.XXXXXX")"
@@ -89,8 +92,8 @@ identical_count="$(jq '.identical | length' "$baseline_json")"
 divergent_count="$(jq '.divergent | length' "$baseline_json")"
 divergent_names="$(jq -r '.divergent[].name' "$baseline_json" | sort)"
 
-assert_eq "$duplicated_count" "22" "duplicated parent/monitor function count changed"
-assert_eq "$identical_count" "22" "byte-identical parent/monitor function count changed"
+assert_eq "$duplicated_count" "20" "duplicated parent/monitor function count changed"
+assert_eq "$identical_count" "20" "byte-identical parent/monitor function count changed"
 assert_eq "$divergent_count" "0" "allowlisted divergent parent/monitor function count changed"
 assert_eq "$divergent_names" "$EXPECTED_DIVERGENT" "allowlisted divergent parent/monitor function names changed"
 
@@ -126,6 +129,6 @@ printf '%s' "$probe_function" >> "$new_duplicate_monitor"
 new_duplicate_json="$work_dir/new-duplicate.json"
 run_json "$new_duplicate_parent" "$new_duplicate_monitor" > "$new_duplicate_json"
 new_duplicate_count="$(jq '.duplicated | length' "$new_duplicate_json")"
-assert_eq "$new_duplicate_count" "23" "introducing a new duplicated function was not detected" "$new_duplicate_parent" "$new_duplicate_monitor"
+assert_eq "$new_duplicate_count" "21" "introducing a new duplicated function was not detected" "$new_duplicate_parent" "$new_duplicate_monitor"
 
 echo "parent-monitor-function-drift: ok"
