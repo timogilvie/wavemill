@@ -1138,6 +1138,204 @@ test('validateReviewScope rejects ci.yml journey matrix entry removals', () => {
   }
 });
 
+function writeShardCiYml(repoDir: string, shardCount: number): void {
+  // allow-template-curly: GitHub Actions matrix expression in test fixture.
+  const matrixExpr = '${{ matrix.shard }}';
+  const shards = Array.from({ length: shardCount }, (_, i) => ` ${i + 1}`).join(',');
+  const path = join(repoDir, '.github', 'workflows', 'ci.yml');
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(
+    path,
+    `name: CI\n\n` +
+    `on:\n  push:\n\n` +
+    `jobs:\n` +
+    `  journeys:\n` +
+    `    name: Golden Journey (shard ${matrixExpr}/${shardCount})\n` +
+    `    strategy:\n` +
+    `      matrix:\n` +
+    `        shard: [${shards}]\n` +
+    `    steps:\n` +
+    `      - run: bash tests/journeys/run-journeys.sh --shard ${matrixExpr}/${shardCount}\n` +
+    `  journeys-required:\n` +
+    `    name: Golden Journeys\n` +
+    `    needs: [journeys]\n` +
+    `    steps:\n` +
+    `      - run: echo done\n`,
+    'utf-8',
+  );
+}
+
+test('validateReviewScope allows ci.yml migration from journey matrix to shard matrix', () => {
+  const { repoDir, featureDir, baseCommit, cleanup } = makeRepoWithBaseFiles((repoDir) => {
+    writeCiYml(repoDir, ['happy-path']);
+  });
+  try {
+    commitFile(repoDir, 'src/app.ts', 'export const value = 1;\n', 'coding');
+    writeShardCiYml(repoDir, 20);
+    git(repoDir, 'add .github/workflows/ci.yml');
+    git(repoDir, 'commit -m "migrate journeys to shards"');
+
+    const result = validateReviewScope({
+      repoDir,
+      featureDir,
+      sinceCommit: baseCommit,
+      writeBaseline: true,
+    });
+
+    assert.equal(result.status, 'pass');
+    assert(!result.outOfScopePaths.includes('.github/workflows/ci.yml'));
+  } finally {
+    cleanup();
+  }
+});
+
+test('validateReviewScope allows ci.yml shard count change post-migration', () => {
+  const { repoDir, featureDir, baseCommit, cleanup } = makeRepoWithBaseFiles((repoDir) => {
+    writeShardCiYml(repoDir, 20);
+  });
+  try {
+    commitFile(repoDir, 'src/app.ts', 'export const value = 1;\n', 'coding');
+    writeShardCiYml(repoDir, 25);
+    git(repoDir, 'add .github/workflows/ci.yml');
+    git(repoDir, 'commit -m "recalibrate journey shards to 25"');
+
+    const result = validateReviewScope({
+      repoDir,
+      featureDir,
+      sinceCommit: baseCommit,
+      writeBaseline: true,
+    });
+
+    assert.equal(result.status, 'pass');
+    assert(!result.outOfScopePaths.includes('.github/workflows/ci.yml'));
+  } finally {
+    cleanup();
+  }
+});
+
+test('validateReviewScope allows ci.yml migration when comment before journeys job also changes', () => {
+  // Regression test for the case where a comment preamble visually before
+  // `  journeys:` ends up at the tail of the previous job's block in
+  // extractCiYmlJobBlocks.  Updating that comment during migration must not
+  // trigger a scope-guard rejection.
+  const { repoDir, featureDir, baseCommit, cleanup } = makeRepoWithBaseFiles((repoDir) => {
+    // allow-template-curly: GitHub Actions matrix expression in test fixture.
+    const matrixExpr = '${{ matrix.journey }}';
+    mkdirSync(join(repoDir, '.github', 'workflows'), { recursive: true });
+    writeFileSync(
+      join(repoDir, '.github', 'workflows', 'ci.yml'),
+      `name: CI\n\n` +
+      `on:\n  push:\n\n` +
+      `jobs:\n` +
+      `  build:\n` +
+      `    steps:\n` +
+      `      - run: echo build\n` +
+      `\n` +
+      `  # Old comment describing the journey job\n` +
+      `  journeys:\n` +
+      `    name: Golden Journey (${matrixExpr})\n` +
+      `    strategy:\n` +
+      `      matrix:\n` +
+      `        journey: [ happy-path]\n` +
+      `    steps:\n` +
+      `      - run: echo ${matrixExpr}\n` +
+      `  journeys-required:\n` +
+      `    name: Golden Journeys\n` +
+      `    needs: [journeys]\n` +
+      `    steps:\n` +
+      `      - run: echo done\n`,
+      'utf-8',
+    );
+  });
+  try {
+    commitFile(repoDir, 'src/app.ts', 'export const value = 1;\n', 'coding');
+    // Migrate journeys to shards AND update the comment before the journeys block.
+    // allow-template-curly: GitHub Actions matrix expression in test fixture.
+    const matrixExpr = '${{ matrix.shard }}';
+    writeFileSync(
+      join(repoDir, '.github', 'workflows', 'ci.yml'),
+      `name: CI\n\n` +
+      `on:\n  push:\n\n` +
+      `jobs:\n` +
+      `  build:\n` +
+      `    steps:\n` +
+      `      - run: echo build\n` +
+      `\n` +
+      `  # Updated comment describing sharded journeys (HOK-3689)\n` +
+      `  journeys:\n` +
+      `    name: Golden Journey (shard ${matrixExpr}/20)\n` +
+      `    strategy:\n` +
+      `      matrix:\n` +
+      `        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]\n` +
+      `    steps:\n` +
+      `      - run: bash tests/journeys/run-journeys.sh --shard ${matrixExpr}/20\n` +
+      `  journeys-required:\n` +
+      `    name: Golden Journeys\n` +
+      `    needs: [journeys]\n` +
+      `    steps:\n` +
+      `      - run: echo done\n`,
+      'utf-8',
+    );
+    git(repoDir, 'add .github/workflows/ci.yml');
+    git(repoDir, 'commit -m "migrate journeys to shards and update comment"');
+
+    const result = validateReviewScope({
+      repoDir,
+      featureDir,
+      sinceCommit: baseCommit,
+      writeBaseline: true,
+    });
+
+    assert.equal(result.status, 'pass');
+    assert(!result.outOfScopePaths.includes('.github/workflows/ci.yml'));
+  } finally {
+    cleanup();
+  }
+});
+
+test('validateReviewScope rejects ci.yml migration that also changes unrelated jobs', () => {
+  const { repoDir, featureDir, baseCommit, cleanup } = makeRepoWithBaseFiles((repoDir) => {
+    writeCiYml(repoDir, ['happy-path']);
+  });
+  try {
+    commitFile(repoDir, 'src/app.ts', 'export const value = 1;\n', 'coding');
+    // Switch journeys to shards BUT also add a step to an unrelated job.
+    // allow-template-curly: GitHub Actions matrix expression in test fixture.
+    const matrixExpr = '${{ matrix.shard }}';
+    writeFileSync(
+      join(repoDir, '.github', 'workflows', 'ci.yml'),
+      `name: CI\n\n` +
+      `on:\n  push:\n\n` +
+      `jobs:\n` +
+      `  build:\n` +
+      `    steps:\n` +
+      `      - run: echo extra-step-added\n` +
+      `  journeys:\n` +
+      `    name: Golden Journey (shard ${matrixExpr}/20)\n` +
+      `    strategy:\n` +
+      `      matrix:\n` +
+      `        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]\n` +
+      `    steps:\n` +
+      `      - run: bash tests/journeys/run-journeys.sh --shard ${matrixExpr}/20\n`,
+      'utf-8',
+    );
+    git(repoDir, 'add .github/workflows/ci.yml');
+    git(repoDir, 'commit -m "migrate + add extra step"');
+
+    const result = validateReviewScope({
+      repoDir,
+      featureDir,
+      sinceCommit: baseCommit,
+      writeBaseline: true,
+    });
+
+    assert.equal(result.status, 'fail');
+    assert(result.findings.some((finding) => finding.path === '.github/workflows/ci.yml'));
+  } finally {
+    cleanup();
+  }
+});
+
 test('validateReviewScope still applies deletion budget to required files', () => {
   const { repoDir, featureDir, baseCommit, cleanup } = makeRepoWithBaseFiles({
     'tests/run-unit-tests.sh': '#!/bin/bash\n' + 'line\n'.repeat(60),

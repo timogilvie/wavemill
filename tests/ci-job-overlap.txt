@@ -1,0 +1,14 @@
+# Ratcheting record of tests intentionally in more than one CI job (HOK-3689).
+#
+# Format (one entry per line):
+#   <repo-relative-test-path> <extra-job> <reason>
+#
+# The "extra-job" column names the job beyond the test's discovery suite. A
+# test's primary suite (shell/unit/custom/journeys/lifecycle) is inferred from
+# test-discovery.ts and is not listed here; only the extra CI jobs it also runs
+# in. The preflight check (tools/check-shard-balance.ts, REQ-F6) fails on a
+# stale entry (test no longer repeats) and on a repeat without an entry here.
+#
+# Blank lines and lines starting with `#` are ignored.
+
+tests/launch-native-planning-phase.test.sh certification reads WAVEMILL_NATIVE_CERTIFICATION_ROOT directly; asserts store-scoped launch

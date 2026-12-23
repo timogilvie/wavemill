@@ -118,6 +118,6 @@ journey_assert "the merged head carries the repair commit" \
 journey_assert "the PR merged at a head other than the red one" \
   bash -c '[[ -n "$1" && "$(jq -r ".prs[\"1\"].headRefOid // empty" "$2")" != "$1" ]]' _ "$RED_HEAD" "$FAKE_GH_STATE"
 journey_assert_landed "$ISSUE"
-journey_assert_session_ownership "$ISSUE" planning coding review ready-remediation
+journey_assert_session_ownership "$ISSUE" planning coding review ready-remediation review
 
 journey_finish

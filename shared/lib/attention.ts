@@ -522,9 +522,11 @@ function incidentItems(incidents: readonly AttentionIncidentInput[], nowMs: numb
   for (const { incident, reconciliation } of incidents) {
     // HOK-3509: fleet records render as a `fleet-incident` free item.
     if (incident.metadata?.fleet) continue;
-    // Escalated (lifecycle `active`, as the incidents panel shows) and still
-    // current by the one HOK-3324 job-truth disposition.
-    if (incident.lifecycle !== 'active' || reconciliation.outcome !== 'confirmed_active') continue;
+    // Escalated (lifecycle `active`) and current by the one HOK-3324/HOK-3716
+    // job-truth disposition. `needs_inspection` appears as one inbox item with
+    // the resolve command so genuinely malformed lineage has a path out.
+    if (incident.lifecycle !== 'active') continue;
+    if (reconciliation.outcome !== 'confirmed_active' && reconciliation.outcome !== 'needs_inspection') continue;
     const affected = [incident.taskId, ...(incident.metadata?.knownIssueIds ?? [])]
       .filter((id): id is string => typeof id === 'string' && id.length > 0);
     const existing = byFingerprint.get(incident.fingerprint);
@@ -532,6 +534,9 @@ function incidentItems(incidents: readonly AttentionIncidentInput[], nowMs: numb
       existing.affectedTaskIds = [...new Set([...(existing.affectedTaskIds ?? []), ...affected])].sort();
       continue;
     }
+    const commands = reconciliation.outcome === 'needs_inspection'
+      ? [{ label: `npx tsx tools/incidents.ts resolve ${incident.fingerprint}`, argv: [] }]
+      : (incident.operatorAction ? [{ label: incident.operatorAction, argv: [] }] : []);
     byFingerprint.set(incident.fingerprint, {
       id: `incident:${incident.fingerprint}`,
       kind: 'incident',
@@ -540,9 +545,7 @@ function incidentItems(incidents: readonly AttentionIncidentInput[], nowMs: numb
       since: isoToMs(incident.firstObservedAt, nowMs),
       summary: incident.summary,
       evidence: [{ source: 'incident', summary: `${incident.severity}: ${incident.summary}` }],
-      commands: incident.operatorAction
-        ? [{ label: incident.operatorAction, argv: [] }]
-        : [],
+      commands,
     });
   }
   return [...byFingerprint.values()];
