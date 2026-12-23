@@ -7,7 +7,8 @@ MILL_SCRIPT="$REPO_DIR/shared/lib/wavemill-mill.sh"
 MONITOR_SCRIPT_FILE="$REPO_DIR/shared/lib/wavemill-monitor.sh"
 COMMON_SCRIPT="$REPO_DIR/shared/lib/wavemill-common.sh"
 STAGE_TEARDOWN_SCRIPT="$REPO_DIR/shared/lib/stage-teardown.sh"
-INCIDENT_FIXTURE="${1:-}"
+DEFAULT_FIXTURE="$REPO_DIR/tests/fixtures/incident-replay/real/hok3528-dirty-reap/incident.json"
+INCIDENT_FIXTURE="${1:-$DEFAULT_FIXTURE}"
 
 if [[ -n "$INCIDENT_FIXTURE" ]]; then
   [[ -f "$INCIDENT_FIXTURE" ]] || { echo "incident fixture not found: $INCIDENT_FIXTURE" >&2; exit 1; }

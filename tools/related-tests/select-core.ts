@@ -97,9 +97,9 @@ const MILL_CORE_FILES = new Set([
 const MILL_CORE_PREFIXES = ['tests/journeys/', 'tests/fakes/'];
 
 /**
- * The journey every mill-core change runs locally. The full journey matrix is
- * the required "Golden Journeys" CI check (one journey per job); running all
- * of them serially here took ~1h on a laptop per verification call.
+ * The journey every mill-core change runs locally. The full journey suite runs
+ * in CI via weighted shards (HOK-3689, Golden Journeys check); running all
+ * ~100 journeys serially locally took ~1h on a laptop per verification call.
  */
 export const SMOKE_JOURNEY = 'happy-path';
 
@@ -112,9 +112,11 @@ function journeyPath(name: string): string {
 
 function listJourneyNames(repoRoot: string): string[] {
   try {
-    return readdirSync(path.join(repoRoot, JOURNEYS_DIR))
-      .filter((entry) => entry.endsWith('.journey.sh'))
-      .map((entry) => entry.slice(0, -'.journey.sh'.length))
+    // Use test discovery so opted-out journeys (# wavemill-test-suite: none)
+    // are excluded from local runs just as they are from CI shards (HOK-3689).
+    const suites = discoverTestSuites(repoRoot);
+    return suites.journeys
+      .map((id) => id.replace(/^journeys\//, '').replace(/\.journey\.sh$/, ''))
       .sort();
   } catch {
     return [];
