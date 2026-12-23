@@ -384,6 +384,40 @@ async function main(): Promise<void> {
     }
   }
 
+  // HOK-3715: the golden journey review-no-usable-verdict flaked when
+  // sed|grep-qF raced on SIGPIPE under set -o pipefail. The fix adds shared
+  // journey_mill_logged / journey_mill_log in harness.sh. The incident fixture
+  // captures the CI evidence from run 50082384782 and binds the journey.
+  {
+    const label = 'hok3715-journey-log-sigpipe/incident.json';
+    const fixturePath = join(REAL_FIXTURES_DIR, 'hok3715-journey-log-sigpipe', 'incident.json');
+    if (existsSync(fixturePath)) {
+      runs += 1;
+      try {
+        const fixture = loadIncidentFixture(fixturePath);
+        if (fixture.journey !== 'review-no-usable-verdict') {
+          throw new Error(`expected HOK-3715 fixture to bind review-no-usable-verdict, got ${fixture.journey ?? 'none'}`);
+        }
+        if (!registered.has(fixture.journey)) {
+          throw new Error(`journey ${fixture.journey} is not registered in discovery`);
+        }
+        // Journey runs in CI via the journeys shard job (HOK-3689).
+        const result = await runRealFixture(fixturePath);
+        if (!result.ok) {
+          failures.push({ fixture: label, reason: result.reason ?? 'assertion failed' });
+          console.error(`  FAIL  ${label} — ${result.reason ?? 'assertion failed'}`);
+        } else {
+          passed += 1;
+          console.log(`  PASS  ${label} — final=${result.cycle.finalLifecycle} occ=${result.cycle.occurrenceCount}`);
+        }
+      } catch (err: unknown) {
+        const detail = err instanceof Error ? err.message : String(err);
+        failures.push({ fixture: label, reason: detail });
+        console.error(`  FAIL  ${label} — ${detail}`);
+      }
+    }
+  }
+
   // HOK-3517: the incident timeline captures lifecycle evidence; the journey
   // `codex-model-retirement-prompt` now runs in CI via the journeys shard job
   // (HOK-3689) and is validated through the registration check above.

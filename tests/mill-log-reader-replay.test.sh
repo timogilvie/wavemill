@@ -11,7 +11,7 @@
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-FIXTURE_DIR="$REPO_DIR/tests/fixtures/mill-log-reader/review-no-usable-verdict"
+FIXTURE_DIR="$REPO_DIR/tests/fixtures/incident-replay/real/hok3715-journey-log-sigpipe"
 NEEDLE="review agent settled without a result (no-usable-verdict:"
 PASS=0 FAIL=0
 
