@@ -7,7 +7,10 @@ export const ALLOWLIST_GRAMMAR_GUARD: GuardSpec = {
   findingNoun: 'private allowlist row parser(s)',
   suppressionMarker: 'allow-allowlist-grammar',
   allowlistFile: 'tools/allowlist-grammar-allowlist.txt',
-  invariantPaths: ['tools/lib/source-guard.ts', 'shared/lib/allowlist-grammar-guard.ts'],
+  invariantPaths: [
+    'tools/lib/source-guard.ts', // install-paths: allow invariantPaths list, not an argv target
+    'shared/lib/allowlist-grammar-guard.ts',
+  ],
   patterns: [{
     name: 'private-allowlist-row-regex',
     description: 'private allowlist row grammar; use parseGuardAllowlist in tools/lib/source-guard.ts',
