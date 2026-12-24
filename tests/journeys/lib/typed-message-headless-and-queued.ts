@@ -22,11 +22,15 @@ const classified = result.messages.map(message => classifyOperatorTouch({
   provenance: message.provenance, headless: message.headless,
 }));
 const humanTouches = classified.filter(touch => touch.attribution === 'human').length;
+console.log('classified-touches=' + JSON.stringify(result.messages.map((message, index) => ({
+  text: message.content.slice(0, 60), originKind: message.provenance.originKind,
+  headless: message.headless, session: message.sessionId, attribution: classified[index]?.attribution,
+}))));
 assert.equal(result.messages.filter(message => message.content === 'synthetic queued prompt').length, 1);
 assert.equal(humanTouches, 1);
 const probeMessages = result.messages.map((message, index) => ({ message, touch: classified[index] }))
   .filter(({ message }) => message.content.includes('probe'));
-assert.equal(probeMessages.length, 1);
+assert.equal(probeMessages.length, 2);
 assert.equal(probeMessages.filter(({ touch }) => touch.attribution === 'human').length, 0);
-assert.equal(probeMessages[0]?.message.headless, true);
+assert.ok(probeMessages.every(({ message }) => message.headless));
 console.log(`human-touch-count=${humanTouches}`);

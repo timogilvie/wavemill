@@ -191,6 +191,7 @@ describe('classifyOperatorTouch (HOK-3455)', () => {
     assert.equal(classifyOperatorTouch({ kind: 'session-redirect', text: 'You are working on: foo', firstInOwnedSession: false }).attribution, 'automation');
     assert.equal(classifyOperatorTouch({ kind: 'session-redirect', text: 'yes', sessionKind: 'planning' }).attribution, 'approval');
     assert.equal(classifyOperatorTouch({ kind: 'session-redirect', text: 'keep going' }).attribution, 'human');
+    assert.equal(classifyOperatorTouch({ kind: 'session-redirect', text: 'synthetic notification', provenance: { originKind: 'task-notification' } }).attribution, 'automation');
   });
 
   it('does not count a headless session\'s first prompt as a human redirect', () => {
