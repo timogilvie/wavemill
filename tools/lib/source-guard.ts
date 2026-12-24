@@ -167,6 +167,35 @@ export interface ParsedGuardAllowlist {
   missingReason: GuardAllowlistEntry[];
 }
 
+export type AllowlistEditKind = 'removed' | 'lowered' | 'raised' | 'added' | 'reason-only';
+export interface AllowlistEditedRow { target: string; kind: AllowlistEditKind }
+
+export function isAllowlistShrink(kind: AllowlistEditKind): boolean {
+  return kind === 'removed' || kind === 'lowered';
+}
+
+export function isGuardAllowlistPath(file: string): boolean {
+  return /-allowlist\.txt$/.test(normalizePath(file));
+}
+
+/** Classify semantic row changes using the canonical allowlist parser. */
+export function classifyAllowlistEdit(baseText: string, headText: string): AllowlistEditedRow[] {
+  const base = new Map(parseGuardAllowlist(baseText).entries.map((entry) => [entry.path, entry]));
+  const head = new Map(parseGuardAllowlist(headText).entries.map((entry) => [entry.path, entry]));
+  const edits: AllowlistEditedRow[] = [];
+  for (const target of new Set([...base.keys(), ...head.keys()])) {
+    const before = base.get(target);
+    const after = head.get(target);
+    if (!before) edits.push({ target, kind: 'added' });
+    else if (!after) edits.push({ target, kind: 'removed' });
+    else if (before.maxFindings !== after.maxFindings) {
+      const lowered = after.maxFindings !== undefined && (before.maxFindings === undefined || after.maxFindings < before.maxFindings);
+      edits.push({ target, kind: lowered ? 'lowered' : 'raised' });
+    } else if (before.reason !== after.reason) edits.push({ target, kind: 'reason-only' });
+  }
+  return edits;
+}
+
 export const DEFAULT_TS_EXTENSIONS: readonly string[] = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
 export const DEFAULT_SHELL_EXTENSIONS: readonly string[] = ['.sh', '.bash'];
 export const DEFAULT_EXCLUDED_PREFIXES: readonly string[] = [
