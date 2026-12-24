@@ -111,9 +111,7 @@ echo ""
 echo "assertions:"
 
 saw_host_load_reduction() {
-  grep -q 'host load high' \
-    "$JOURNEY_TMP/logs/monitor.out" \
-    "$JOURNEY_TMP/logs/status.log" 2>/dev/null
+  journey_mill_logged 'host load high'
 }
 journey_assert "status line reported host-load reduction during the run" saw_host_load_reduction
 

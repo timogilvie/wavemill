@@ -39,7 +39,7 @@ journey_assert 'the real validator confirms the injected refusal' \
   jq -e '.ok == false and .reason == "contract_missing"' "$JOURNEY_TMP/refused-contract.json"
 if [[ "${REFUSAL_DROP_WINDOW:-0}" == 1 ]]; then
   journey_assert 'the monitor observed the missing window' \
-    grep -q 'tmux window missing after resume' "$JOURNEY_TMP/logs/status.log"
+    journey_mill_logged 'tmux window missing after resume'
 fi
 refused_tick="$(journey_tick)"
 refusal_marker="$(cat "$FEATURE_DIR/.needs-attention")"

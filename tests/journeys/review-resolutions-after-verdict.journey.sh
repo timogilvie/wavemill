@@ -37,10 +37,6 @@ journey_set_tick_budget 60
 
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 review_launches() { local n; n="$(grep -c "review-launch issue=$ISSUE " "$FAKE_AGENT_LOG" 2>/dev/null)" || true; [[ "${n:-0}" -ge "$1" ]]; }
-status_log_count() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/mill.log" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "$1" || true
-}
 resolutions_recorded_after_verdict_window() {
   local verdict_tick resolved_tick
   verdict_tick="$(grep "review-verdict issue=$ISSUE n=2 " "$FAKE_AGENT_LOG" | sed -E 's/.*tick=//')" || return 1
@@ -67,13 +63,13 @@ journey_assert "the second review was launched with the recorded obligation" \
 journey_assert "the reviewer recorded its resolutions three passes after the ready verdict" \
   resolutions_recorded_after_verdict_window
 journey_assert "only the first review's not_ready verdict was refused" \
-  test "$(status_log_count "review refused on fixable findings")" = "1"
+  test "$(journey_mill_log_count "review refused on fixable findings")" = "1"
 journey_assert "coding ran twice: the first build and one remediation" \
   test "$(journey_agent_launch_count "$ISSUE" coding)" = "2"
 journey_assert "the agent CLI got exactly two review launches" \
   test "$(journey_agent_launch_count "$ISSUE" review)" = "2"
 journey_assert "no operator attention or manual re-review was needed" \
-  bash -c 'test "$1" = 0 && ! grep -q "re-review" "$2"' _ "$JOURNEY_SAW_ATTENTION" "$JOURNEY_TMP/logs/status.log"
+  bash -c 'test "$1" = 0 && ! grep -qF "re-review" <<<"$2"' _ "$JOURNEY_SAW_ATTENTION" "$(journey_mill_log)"
 journey_assert_landed "$ISSUE"
 
 journey_finish

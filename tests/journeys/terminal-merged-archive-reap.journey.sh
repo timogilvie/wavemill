@@ -45,7 +45,7 @@ journey_assert_landed "$ISSUE"
 archived_note="$(find "$REPO_DIR/.wavemill/evals/artifacts/$ISSUE/retired-arm-residue" -name operator-notes.txt -print -quit 2>/dev/null || true)"
 journey_assert "untracked work archived before release" test -n "$archived_note"
 journey_assert "cleanup did not fail the monitor step" \
-  bash -c '! grep -q "Monitor step failed" "$1"' _ "$JOURNEY_TMP/logs/monitor.out"
+  journey_mill_not_logged "Monitor step failed"
 journey_assert_no_unhandled_fake_calls
 
 journey_finish

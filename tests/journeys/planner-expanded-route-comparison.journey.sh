@@ -82,7 +82,7 @@ journey_post_assertions() {
   # re-select), so the deleted phantom-pair warning and its
   # challenger_never_launched write must never appear.
   journey_assert "no phantom-pair warning (deleted challenger_never_launched guard) during finalization" \
-    bash -c '! grep -q "no challenger arm exists" "$1"' _ "$JOURNEY_TMP/logs/status.log"
+    journey_mill_not_logged "no challenger arm exists"
 }
 
 source "$(dirname "$0")/challenge-pair-eval.journey.sh"

@@ -41,7 +41,7 @@ fakes_linear_add_issue_from_file "$FIXTURES/task-b.json"
 journey_write_monitor_env
 # A named project gives the planner its on-disk cache of candidate touch sets.
 printf 'PROJECT_NAME=Journey\n' >> "$MONITOR_ENV"
-PICKER_OUT="$JOURNEY_TMP/logs/monitor.out"
+PICKER_OUT="$(journey_dashboard_frame_path)"
 
 # Picker frames printed after byte <offset>, one tab-separated verdict each:
 # "offered", or "held<TAB><reason>", for the candidate.

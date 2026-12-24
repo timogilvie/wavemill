@@ -71,7 +71,7 @@ unresolved_refused() {
     && cp "$unresolved_feature/.review-result.json" "$JOURNEY_TMP/unresolved-review.json"
 }
 journey_wait_until "$UNRESOLVED_ISSUE" 12 "unresolved verification fails review with blocker evidence" unresolved_refused
-unresolved_recoded() { grep -q "$UNRESOLVED_ISSUE → coding failed (review-blocking-finding, code-failure)" "$JOURNEY_TMP/logs/status.log"; }
+unresolved_recoded() { journey_mill_logged "$UNRESOLVED_ISSUE → coding failed (review-blocking-finding, code-failure)"; }
 journey_wait_until "$UNRESOLVED_ISSUE" 12 "unresolved blocker relaunches coding" unresolved_recoded
 
 echo ""
@@ -89,7 +89,7 @@ journey_assert "unresolved blocker was recorded as an open obligation" \
   jq -e '[.artifacts.openBlockers[]? | select(.description == "default namespace remains user scoped")] | length == 1' \
     "$JOURNEY_TMP/unresolved-review.json"
 journey_assert "unresolved verification was not parked as a policy verdict" \
-  bash -c '! grep -q "Configuration or policy review required" "$1"' _ "$JOURNEY_TMP/logs/status.log"
+  journey_mill_not_logged "Configuration or policy review required"
 
 JOURNEY_EXPECT_ATTENTION=any
 journey_finish

@@ -61,7 +61,7 @@ journey_wait_until "$ISSUE" 8 "task reaped" journey_task_reaped "$ISSUE"
 journey_assert "Ready remediation launched twice: the retired model, then Hokusai's replacement" \
   test "$OWNED_MODELS" = "gpt-6.1-terra claude-sonnet-5 "
 journey_assert "Ready charged the chooser to its own bounded budget" \
-  grep -q 'Ready failed (codex-model-retirement, retryable), re-running Ready checks (attempt 1/' "$JOURNEY_TMP/logs/status.log"
+  journey_mill_logged 'Ready failed (codex-model-retirement, retryable), re-running Ready checks (attempt 1/'
 journey_assert "the chooser received no selection input" test ! -s "$FAKE_ROOT/logs/codex-retirement-input"
 journey_assert "Hokusai was re-asked without the retired runtime route" \
   journey_jq_true -s 'map(select(.inferenceLogId == "retirement-reask" and (.availableCoderModels | index("gpt-6.1-terra") | not))) | length >= 1' "$FAKE_HOKUSAI_LOG"

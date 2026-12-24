@@ -30,11 +30,6 @@ journey_command "select 1"
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 review_runs() { cat "$(journey_feature_dir "$ISSUE")/.journey-review-runs" 2>/dev/null || echo 0; }
 review_relaunched() { (( $(review_runs) >= 2 )); }
-monitor_logged() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -qF "$1"
-}
-
 journey_wait_until "$ISSUE" 5  "task launched into planning" phase_is planning
 journey_wait_until "$ISSUE" 8  "coding launched"             phase_is coding
 journey_wait_until "$ISSUE" 8  "review launched"             phase_is review
@@ -46,10 +41,9 @@ echo ""
 echo "assertions:"
 journey_assert_landed "$ISSUE"
 journey_assert "the lost verdict was routed to the stage-failure-review bucket" \
-  monitor_logged "review agent settled without a result (no-usable-verdict:"
+  journey_mill_logged "review agent settled without a result (no-usable-verdict:"
 journey_assert "the task was never reported as exiting without a PR" \
-  bash -c '! sed "s/\x1b\[[0-9;]*[A-Za-z]//g" "$1" "$2" 2>/dev/null | grep -qF "Agent exited without creating PR"' _ \
-    "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log"
+  journey_mill_not_logged "Agent exited without creating PR"
 journey_assert "the PR carries the title the relaunched review recorded" \
   test "$(fakes_gh_pr_field 1 title)" = "$ISSUE: journey change after a lost verdict"
 journey_assert "no operator attention was needed" test "$JOURNEY_SAW_ATTENTION" = "0"

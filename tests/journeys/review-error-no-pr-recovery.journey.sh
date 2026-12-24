@@ -23,7 +23,6 @@ review_relaunched() {
   (( $(review_runs) >= 3 )) &&
     [[ -f "$(journey_feature_dir "$ISSUE")/.journey-no-pr-recovery-audit-verified" ]]
 }
-monitor_logged() { grep -qF "$1" "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null; }
 journey_wait_until "$ISSUE" 5 "task launched into planning" phase_is planning
 journey_wait_until "$ISSUE" 8 "coding launched" phase_is coding
 journey_wait_until "$ISSUE" 8 "review launched without a PR" phase_is review
@@ -48,7 +47,7 @@ done
 
 echo ""
 echo "assertions:"
-journey_assert "automatic recovery did not fail to record its request" bash -c '! grep -qF "could not record review recovery request" "$1" "$2" 2>/dev/null' _ "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log"
+journey_assert "automatic recovery did not fail to record its request" journey_mill_not_logged "could not record review recovery request"
 journey_assert "task has no PR while awaiting manual re-review" test -z "$(journey_task_field "$ISSUE" pr)"
 journey_assert "exhausted review remains in the attention inbox" test "$JOURNEY_SAW_ATTENTION" = 1
 journey_assert_no_unhandled_fake_calls

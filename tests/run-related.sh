@@ -345,7 +345,10 @@ report_failure() {
 
 run_one() {
   local label="$1"; shift
-  local output="$TMP_DIR/out.$(printf '%s' "$label" | tr '/.:' '___').log"
+  # Truncate the slug to 180 chars to stay under the 255-char filename limit
+  # when many journeys are listed in the label (e.g. 46 journey names).
+  local _slug; _slug="$(printf '%s' "$label" | tr '/.: ()' '______')"
+  local output="$TMP_DIR/out.${_slug:0:180}.log"
   run_label "$label"
   if [[ -n "${WAVEMILL_RUN_RELATED_EXECUTOR:-}" ]]; then
     if "$WAVEMILL_RUN_RELATED_EXECUTOR" "$label" > "$output" 2>&1; then echo "[OK] $label"; return 0; fi

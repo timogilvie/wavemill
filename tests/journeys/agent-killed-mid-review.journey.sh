@@ -45,12 +45,8 @@ task_reaped() {
 }
 # The exit fact is the only new evidence after the kill: assert the monitor's
 # own settling decision names it (not `agent-stalled`, not a pane read).
-mill_log_count() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/mill.log" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "$1" || true
-}
 review_settled_on_exit_fact() {
-  [[ "$(mill_log_count "review agent settled without a result (agent-exited)")" -ge 1 ]]
+  [[ "$(journey_mill_log_count "review agent settled without a result (agent-exited)")" -ge 1 ]]
 }
 review_relaunched() { [[ "$(journey_agent_launch_count "$ISSUE" review)" -ge 2 ]]; }
 
@@ -71,9 +67,9 @@ journey_assert "PR #1 merged into $JOURNEY_INTEGRATION_BRANCH" \
 journey_assert "exactly two review launches (one real kill, one relaunch)" \
   test "$(journey_agent_launch_count "$ISSUE" review)" = "2"
 journey_assert "the kill settled the stage on the recorded exit fact, once" \
-  test "$(mill_log_count "review agent settled without a result (agent-exited)")" = "1"
+  test "$(journey_mill_log_count "review agent settled without a result (agent-exited)")" = "1"
 journey_assert "no stall-clock settle was needed for the killed reviewer" \
-  test "$(mill_log_count "agent settled without a result (agent-stalled)")" = "0"
+  test "$(journey_mill_log_count "agent settled without a result (agent-stalled)")" = "0"
 journey_assert "zero operator touches beyond the workflow's plan approval" \
   test "$(journey_approval_count)" = "1"
 journey_assert "Linear issue ended Done" test "$(fakes_linear_state_of "$ISSUE")" = "Done"

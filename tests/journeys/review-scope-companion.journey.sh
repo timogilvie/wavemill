@@ -57,7 +57,7 @@ journey_assert "the reconciler was admitted by the condition-markers companion r
 journey_assert "the agent CLI got exactly one review launch" test "$(journey_agent_launch_count "$ISSUE" review)" = "1"
 journey_assert "the agent CLI got exactly one coding launch" test "$(journey_agent_launch_count "$ISSUE" coding)" = "1"
 journey_assert "no review settled without a result" \
-  bash -c '! grep -q "settled without a result" "$1"' _ "$JOURNEY_TMP/logs/status.log"
+  journey_mill_not_logged "settled without a result"
 journey_assert "the reconciler edit landed on integration" \
   git --git-dir "$FAKE_GH_ORIGIN" cat-file -e "refs/heads/$JOURNEY_INTEGRATION_BRANCH:shared/lib/condition-reconciler.sh"
 journey_assert "no operator attention needed" test "$JOURNEY_SAW_ATTENTION" = "0"

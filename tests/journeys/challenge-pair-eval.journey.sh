@@ -237,13 +237,13 @@ if [[ "${JOURNEY_LOST_ABORT:-0}" == 1 ]]; then
   primary_merged() { pair_tick; [[ "$(pr_state "$PRIMARY_PR")" == "MERGED" ]]; }
   journey_wait_until "$ISSUE" 60 "green primary merged without a restamp" primary_merged
   journey_assert "the pair resolved from the abort artifact" \
-    grep -q "resolved automatically via sibling-challenge-aborted" "$JOURNEY_TMP/logs/status.log"
+    journey_mill_logged "resolved automatically via sibling-challenge-aborted"
   journey_assert "the retired challenger did not merge" test "$(pr_state "$CHALLENGER_PR")" != "MERGED"
   journey_assert_no_unhandled_fake_calls
   journey_finish
   exit 0
 fi
-eval_failure_observed() { pair_tick; grep -q 'challenge eval failed for' "$JOURNEY_TMP/logs/status.log"; }
+eval_failure_observed() { pair_tick; journey_mill_logged "challenge eval failed for"; }
 if [[ "${JOURNEY_EVAL_NO_FAULT:-0}" != "1" ]]; then
   journey_wait_until "$ISSUE" 20 "eval harness fault detected" eval_failure_observed
 fi
@@ -251,15 +251,15 @@ if [[ "${JOURNEY_EVAL_EXHAUSTION:-0}" == 1 ]]; then
   exhausted() { [[ "$(field "$ISSUE" comparisonState)" == manual_comparison_needed ]]; }
   journey_wait_until "$ISSUE" 30 "repeated harness fault exhausted its existing budget" exhausted
   both_arms_exhausted() {
-    grep -q "challenge eval for $ISSUE exhausted" "$JOURNEY_TMP/logs/status.log" &&
-      grep -q "challenge eval for $CHALLENGER exhausted" "$JOURNEY_TMP/logs/status.log"
+    journey_mill_logged "challenge eval for $ISSUE exhausted" &&
+      journey_mill_logged "challenge eval for $CHALLENGER exhausted"
   }
   journey_wait_until "$ISSUE" 15 "both eval arms exhausted their existing budgets" both_arms_exhausted
-  attempts_before="$(grep -c 'challenge eval retrying for' "$JOURNEY_TMP/logs/status.log")"
+  attempts_before="$(journey_mill_log_count "challenge eval retrying for")"
   quiet_until=$(( $(journey_tick) + 5 ))
   quiet_ticks() { (( $(journey_tick) >= quiet_until )); }
   journey_wait_until "$ISSUE" 8 "five quiet escalation ticks" quiet_ticks
-  journey_assert "exhaustion has no retry storm" test "$(grep -c 'challenge eval retrying for' "$JOURNEY_TMP/logs/status.log")" = "$attempts_before"
+  journey_assert "exhaustion has no retry storm" test "$(journey_mill_log_count "challenge eval retrying for")" = "$attempts_before"
   journey_assert "no model winner was manufactured" test -z "$(comparison_winner)"
   journey_assert "both PRs remain open with work preserved" both_prs_open
   journey_assert "pair requests manual comparison" exhausted
@@ -281,12 +281,12 @@ echo "assertions:"
 # A sourcing variant that arms no eval fault (JOURNEY_EVAL_NO_FAULT=1) has no
 # retry to see; its own wrapper asserts what it did seed.
 if [[ "${JOURNEY_EVAL_NO_FAULT:-0}" != "1" ]]; then
-  journey_assert "eval harness retried without operator recovery" grep -q 'challenge eval retrying for' "$JOURNEY_TMP/logs/status.log"
+  journey_assert "eval harness retried without operator recovery" journey_mill_logged "challenge eval retrying for"
 fi
 journey_assert "the pair was rolled as a challenge (role recorded on both arms)" \
   test "$(grep -c "phase=coding issue=" "$FAKE_AGENT_LOG")" -ge 2
 journey_assert "both arms were evaluated before the comparison" \
-  bash -c '(( $(grep -c "Challenge eval completed for" "$1") >= 2 ))' _ "$JOURNEY_TMP/logs/status.log"
+  bash -c '(( $1 >= 2 ))' _ "$(journey_mill_log_count "Challenge eval completed for")"
 journey_assert "selection persisted the pair intent" jq -e --arg pair "$ISSUE" ' .schemaVersion == 1 and .pairId == $pair' "$REPO_DIR/.wavemill/challenge-intents/$ISSUE.json"
 journey_assert "both arm intents reached their eval records" both_eval_intents_recorded
 journey_assert "the pair was not rejected as missing challenge intent" no_missing_intent_rejection
@@ -323,7 +323,7 @@ if [[ "${JOURNEY_RECOVERY_CONTRACT_REPLAY:-0}" == 1 ]]; then
   journey_assert "the interrupted challenger replayed its coding contract" grep -q 'HOK-3326 injected coding exit' "$FAKE_AGENT_LOG"
   journey_assert "the interrupted implementation was merged intact" \
     bash -c 'git --git-dir "$1" show "refs/heads/$2:recovery-preserved.txt" | grep -qx "preserved interrupted challenger work"' _ "$FAKE_GH_ORIGIN" "$JOURNEY_INTEGRATION_BRANCH"
-  journey_assert "coding recovery did not fall back to planning" bash -c '! grep -q "Retrying coding via planning" "$1"' _ "$JOURNEY_TMP/logs/status.log"
+  journey_assert "coding recovery did not fall back to planning" journey_mill_not_logged "Retrying coding via planning"
 fi
 if [[ "${JOURNEY_NATIVE_ARM_EVIDENCE:-0}" == 1 ]]; then
   # HOK-3369: the challenger pretended to be a native OpenRouter arm. Every
