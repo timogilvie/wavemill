@@ -509,16 +509,15 @@ describe('decodeClaudeSessionEntry queued messages', () => {
     assert.equal(result?.content, 'synthetic notification');
     assert.equal(result?.provenance?.originKind, 'task-notification');
   });
-  it('does not decode a queued human command from a headless session', () => {
+  it('decodes a queued human command independently of the session headless fact', () => {
     const attachment = { type: 'queued_command', prompt: 'synthetic queued prompt', commandMode: 'prompt', origin: { kind: 'human' } };
-    for (const session of [{ entrypoint: 'sdk-cli' }, { promptSource: 'sdk' }]) {
-      const result = decodeClaudeSessionEntry({ ...base, ...session, type: 'attachment', attachment }, '/tmp/claude.jsonl');
-      assert.equal(result, undefined);
-    }
-  });
-  it('marks sdk promptSource as headless even with cli entrypoint', () => {
-    const result = decodeClaudeSessionEntry({ ...base, entrypoint: 'cli', promptSource: 'sdk', type: 'user', message: { content: 'synthetic probe' } }, '/tmp/claude.jsonl');
+    const result = decodeClaudeSessionEntry({ ...base, entrypoint: 'sdk-cli', type: 'attachment', attachment }, '/tmp/claude.jsonl');
+    assert.equal(result?.content, 'synthetic queued prompt');
     assert.equal(result?.headless, true);
+  });
+  it('does not infer headless from promptSource', () => {
+    const result = decodeClaudeSessionEntry({ ...base, entrypoint: 'cli', promptSource: 'sdk', type: 'user', message: { content: 'synthetic probe' } }, '/tmp/claude.jsonl');
+    assert.equal(result?.headless, false);
     assert.equal('promptSource' in (result?.provenance ?? {}), false);
   });
   it('rejects queued attachments without prompt metadata', () => {

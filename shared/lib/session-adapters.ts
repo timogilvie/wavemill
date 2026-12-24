@@ -112,8 +112,7 @@ export function decodeClaudeSessionEntry(entry: Record<string, unknown>, session
   const nested = entry.provenance as Record<string, unknown> | undefined;
   const flag = (key: string) => entry[key] !== undefined ? entry[key] : nested?.[key];
   const entrypoint = flag('entrypoint');
-  const promptSource = flag('promptSource');
-  const headless = (typeof entrypoint === 'string' && entrypoint.startsWith('sdk-')) || promptSource === 'sdk';
+  const headless = typeof entrypoint === 'string' && entrypoint.startsWith('sdk-');
   let content: string | undefined;
   let originKind: string | undefined;
   if (entry.type === 'user') {
@@ -124,7 +123,7 @@ export function decodeClaudeSessionEntry(entry: Record<string, unknown>, session
   } else if (entry.type === 'attachment') {
     const attachment = entry.attachment as Record<string, unknown> | undefined;
     const origin = attachment?.origin as Record<string, unknown> | undefined;
-    if (attachment?.type !== 'queued_command' || attachment.commandMode !== 'prompt' || typeof attachment.prompt !== 'string' || headless) return;
+    if (attachment?.type !== 'queued_command' || attachment.commandMode !== 'prompt' || typeof attachment.prompt !== 'string') return;
     if (origin?.kind !== 'human' && origin?.kind !== 'task-notification') return;
     content = attachment.prompt;
     originKind = typeof origin?.kind === 'string' ? origin.kind : undefined;
