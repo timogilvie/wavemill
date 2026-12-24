@@ -178,6 +178,21 @@ export function isGuardAllowlistPath(file: string): boolean {
   return /-allowlist\.txt$/.test(normalizePath(file));
 }
 
+/** Collect allowlist paths declared by tracked guard specs in this checkout. */
+export function collectDeclaredAllowlistFiles(repoDir: string = guardRepoRoot): Set<string> {
+  const files = listTrackedSourceFiles(repoDir, DEFAULT_TS_EXTENSIONS).filter((file) => (
+    !isTestFile(file) && !DEFAULT_EXCLUDED_PREFIXES.some((prefix) => file.startsWith(prefix))
+  ));
+  const declared = new Set<string>();
+  const declaration = /\ballowlistFile\s*:\s*['\"]([^'\"]+-allowlist\.txt)['\"]/g;
+  for (const file of files) {
+    const source = readText(join(repoDir, file));
+    if (source === null) continue;
+    for (const match of source.matchAll(declaration)) declared.add(normalizePath(match[1]));
+  }
+  return declared;
+}
+
 /** Classify semantic row changes using the canonical allowlist parser. */
 export function classifyAllowlistEdit(baseText: string, headText: string): AllowlistEditedRow[] {
   const base = new Map(parseGuardAllowlist(baseText).entries.map((entry) => [entry.path, entry]));
@@ -419,6 +434,14 @@ export function runSourceGuard(spec: GuardSpec, repoDir: string): GuardResult {
   const findings: GuardFinding[] = missingReason.map((entry) => (
     allowlistFinding(spec, entry, 'allowlist-missing-reason', `allowlist entry ${entry.path} has no "# reason"`)
   ));
+  if (!collectDeclaredAllowlistFiles().has(normalizePath(spec.allowlistFile))) {
+    findings.push(allowlistFinding(
+      spec,
+      { path: spec.allowlistFile, reason: '', line: 1 },
+      'allowlist-unregistered',
+      `${spec.allowlistFile} is not declared by a tracked guard spec`,
+    ));
+  }
   const findingsByAllowedFile = new Map<string, number>();
   let scannedFiles = 0;
 
