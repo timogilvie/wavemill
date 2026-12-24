@@ -96,6 +96,12 @@ journey_assert "the real guard admitted deletion of the last ratchet row" \
   grep -q "review-ratchet-delete-guard issue=$ISSUE rc=[03]$" "$FAKE_AGENT_LOG"
 journey_assert "the task completed with a passing verdict" \
   test "$(journey_task_field "$ISSUE" phase)" = "done" -o "$(journey_task_field "$ISSUE" status)" = "completed"
+journey_assert "no scope-stop record was written for the ratchet deletion" \
+  bash -c '! test -e "$1/.review-scope-stop.json"' _ "$(journey_feature_dir "$ISSUE")"
+journey_assert "no review-scope obligation remains" \
+  bash -c '! test -f "$1/.review-blocker-obligations.json" || ! jq -e ".obligations[]? | select(.category == \\\"review-scope\\\" or .category == \\\"scope-violation\\\")" "$1/.review-blocker-obligations.json" >/dev/null' _ "$(journey_feature_dir "$ISSUE")"
+journey_assert "the completed review verdict is passing" \
+  jq -e '.artifacts.verdict == "ready" or .artifacts.verdict == "approved" or .artifacts.verdict == "pass"' "$(journey_feature_dir "$ISSUE")/.review-result.json" >/dev/null
 journey_assert "zero operator touches beyond the required plan approval" \
   test "$(journey_approval_count)" = "1"
 journey_assert "the guard printed the restore command for the refused path" \
