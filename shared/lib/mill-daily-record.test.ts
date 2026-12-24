@@ -101,6 +101,12 @@ describe('mill-daily-record', () => {
       assert.equal(day2, '## 2026-12-23\n\nbody\n\n## 2026-12-22\n\nbody');
     });
 
+    it('preserves a prior day whose body spans multiple lines when inserting a new day', () => {
+      const day1 = upsertDaySection('', '2026-12-22', section('2026-12-22', 'line one\nline two\n\nline three'));
+      const day2 = upsertDaySection(day1, '2026-12-23', section('2026-12-23'));
+      assert.equal(day2, '## 2026-12-23\n\nbody\n\n## 2026-12-22\n\nline one\nline two\n\nline three');
+    });
+
     it('keeps only the newest 14 days', () => {
       let content = '';
       for (let i = 1; i <= 16; i++) {

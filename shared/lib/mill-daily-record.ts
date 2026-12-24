@@ -216,7 +216,15 @@ export async function buildMillDailyRecordDay(opts: BuildMillDailyRecordDayOptio
 
 export function upsertDaySection(existingContent: string, date: string, section: string, keep = 14): string {
   const sections = new Map<string, string>();
-  for (const match of existingContent.matchAll(/^## (\d{4}-\d{2}-\d{2})\s*\n([\s\S]*?)(?=^## \d{4}-\d{2}-\d{2}\s*$|$)/gm)) sections.set(match[1], match[2].trim());
+  const headerRe = /^## (\d{4}-\d{2}-\d{2})\s*$/gm;
+  const headers: { date: string; bodyStart: number; headerStart: number }[] = [];
+  for (const match of existingContent.matchAll(headerRe)) {
+    headers.push({ date: match[1], bodyStart: match.index! + match[0].length, headerStart: match.index! });
+  }
+  for (let i = 0; i < headers.length; i++) {
+    const bodyEnd = i + 1 < headers.length ? headers[i + 1].headerStart : existingContent.length;
+    sections.set(headers[i].date, existingContent.slice(headers[i].bodyStart, bodyEnd).trim());
+  }
   sections.set(date, section.replace(/^## \d{4}-\d{2}-\d{2}\s*\n/, '').trim());
   return [...sections.entries()].sort(([a], [b]) => b.localeCompare(a)).slice(0, keep).map(([day, body]) => `## ${day}\n\n${body}`).join('\n\n');
 }

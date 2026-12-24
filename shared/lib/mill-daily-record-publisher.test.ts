@@ -122,6 +122,45 @@ describe('publishMillDailyRecord', () => {
     assert.ok(!publishedContent.includes('old version'));
   });
 
+  it('preserves a prior day whose rendered body spans multiple lines (table, bullets) when upserting', async () => {
+    const priorBody = [
+      'Mill hours: 8; monitor hours: 2.',
+      '',
+      '### Merged tasks',
+      '',
+      '| Issue | Cost (USD) | Launch to merge (hours) | Human touches |',
+      '| --- | ---: | ---: | ---: |',
+      '| HOK-1 | 1.5 | 2 | 0 |',
+      '',
+      '### Human touches',
+      '',
+      '',
+      '### Monitor unsticks',
+      '',
+      '',
+      '### Stalls over one hour',
+      '',
+      '',
+      'Zero-touch share: 100.0%.',
+    ].join('\n');
+    const existing = {
+      id: 'doc-existing',
+      title: MILL_DAILY_RECORD_DOCUMENT_TITLE,
+      content: `## 2026-12-22\n\n${priorBody}`,
+    };
+    let publishedContent = '';
+    const deps = stubDeps({
+      getProjectDocuments: async () => [existing],
+      updateDocument: async (documentId, input) => {
+        publishedContent = input.content ?? '';
+        return { id: documentId };
+      },
+    });
+    await publishMillDailyRecord({ day: emptyDay('2026-12-23'), deps });
+    assert.ok(publishedContent.includes(`## 2026-12-22\n\n${priorBody}`), publishedContent);
+    assert.equal((publishedContent.match(/^## 2026-12-22$/gm) ?? []).length, 1);
+  });
+
   it('refuses when no project matches the configured name', async () => {
     const deps = stubDeps({ getProjects: async () => [project('proj-x', 'something else')] });
     await assert.rejects(
