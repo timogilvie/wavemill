@@ -1,52 +1,22 @@
 # shellcheck shell=bash
-# Fake reviewer for the review-scope-finding journey (HOK-3545).
-#
-# First review: the reviewer edits a file the task does not declare and that
-# no companion rule admits (HOK-3480's `docs/workflow-definitions.md`). The
-# real guard refuses it; the reviewer runs the restore commands the guard
-# prints, re-runs the guard, records the refused path as a scope-violation
-# finding and finishes the review with verdict not_ready. Second review (after
-# coding ran again): the default passing review.
-if [[ -f "$FEATURE_DIR/.journey-review-refused" ]]; then
-  default_review
-  return 0
-fi
-
-# HOK-3632: a ratchet count lowered after the launch baseline was captured
-# must still admit its allowlist when the target file is in scope. Exercise
-# the real scope guard before the unrelated refusal below, then discard these
-# probe edits so the journey's existing assertions remain isolated.
-printf '\n# HOK-3632 journey probe\n' >> "$WT/journey-output.txt"
-sed -i.bak 's/journey-output.txt 4  #/journey-output.txt 3  #/' "$WT/tools/retry-sentinel-allowlist.txt"
-rm -f "$WT/tools/retry-sentinel-allowlist.txt.bak"
-ratchet_rc=0
-ratchet_out="$(run_tool check-review-scope.ts --repo-dir "$WT" --feature-dir "$FEATURE_DIR" 2>&1)" || ratchet_rc=$?
-printf '%s review-ratchet-guard issue=%s rc=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$ratchet_rc" >> "$FAKE_AGENT_LOG"
-printf '%s\n' "$ratchet_out" | sed 's/^/ratchet-guard: /' >> "$FAKE_AGENT_LOG"
-git -C "$WT" restore --worktree -- journey-output.txt tools/retry-sentinel-allowlist.txt
-
-mkdir -p docs
-printf 'workflow: held\n' > docs/workflow-definitions.md
-git add docs/workflow-definitions.md
-
-guard_rc=0
-guard_out="$(run_tool check-review-scope.ts --repo-dir "$WT" --feature-dir "$FEATURE_DIR" 2>&1)" || guard_rc=$?
-printf '%s review-guard issue=%s rc=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$guard_rc" >> "$FAKE_AGENT_LOG"
-printf '%s\n' "$guard_out" | sed 's/^/guard: /' >> "$FAKE_AGENT_LOG"
-
-while IFS= read -r command; do
-  bash -c "$command"
-done < <(printf '%s\n' "$guard_out" | grep -E '^  (git rm|git restore|rm -f) ' | sed 's/^  //')
-
-recheck_rc=0
-run_tool check-review-scope.ts --repo-dir "$WT" --feature-dir "$FEATURE_DIR" >/dev/null 2>&1 || recheck_rc=$?
-printf '%s review-guard-recheck issue=%s rc=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$recheck_rc" >> "$FAKE_AGENT_LOG"
-
-touch "$FEATURE_DIR/.journey-review-refused"
-findings="$(jq -cn '[{category:"scope-violation",offendingPath:"docs/workflow-definitions.md",message:"the new workflow needs a row in the definitions table"}]')"
-tool_findings="$(jq -cn '[{location:"docs/workflow-definitions.md",category:"scope-violation",severity:"blocker",description:"the new workflow needs a row in the definitions table",disposition:"open"}]')"
-fake_append_tool_review_iteration not_ready "$tool_findings"
-artifacts="$(jq -cn --argjson findings "$findings" --arg head "$(git rev-parse HEAD)" \
-  '{type:"review",prTitle:"journey",prBody:"## Summary\n- journey",exitCode:1,verdict:"not_ready",iterations:1,blockerCount:1,warningCount:0,reviewHeadSha:$head,findings:$findings}')"
-run_tool stage-result-cli.ts update "$FEATURE_DIR" review \
-  --notes "Review recorded; scope-violation finding" --artifacts "$artifacts"
+# Replay the 2026-11-06 review stall through the real adapter: an 8192-token
+# input reservation must not become a combined reasoning + answer cap.
+(
+  cd "$FAKE_AGENT_TOOLS_DIR/.."
+  env -u WAVEMILL_PHASE \
+    FAKE_JUDGE_REQUIRED_OUTPUT_TOKENS=8193 \
+    FAKE_JUDGE_VERDICT_FILE="$FAKE_AGENT_SCRIPT_DIR/../verdict.json" \
+    node --import tsx --input-type=module -e '
+      import { resolveModelAdapter } from "./shared/lib/model-adapters/resolve-adapter.ts";
+      const [model, worktree, featureDir] = process.argv.slice(1);
+      const { resolution, adapter } = resolveModelAdapter({ model, phase: "review", repoDir: worktree, reservedOutputTokens: 8192 });
+      if (!resolution.ok || adapter?.kind !== "claude-cli") throw new Error("review route did not use Claude CLI");
+      const result = await adapter.invoke("Review the completed journey change and return JSON.", {
+        cwd: worktree, ownership: { featureDir, helperPurpose: "json-code-review" }
+      });
+      if (result.error) throw new Error(result.error.message);
+      const report = JSON.parse(result.text);
+      if (report.verdict !== "ready" || result.reportedModel !== model) throw new Error("review response or executed identity missing");
+    ' "$FAKE_LAUNCH_MODEL" "$WT" "$FEATURE_DIR"
+)
+default_review
