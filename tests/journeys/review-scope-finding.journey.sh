@@ -120,8 +120,8 @@ journey_assert "no review settled without a result" \
   journey_mill_not_logged "settled without a result"
 journey_assert "the agent CLI got exactly two review launches (one per coding head)" \
   test "$(journey_agent_launch_count "$ISSUE" review)" = "2"
-journey_assert "coding remediation completed without a new commit" \
-  grep -q "no-commit-remediation issue=$ISSUE head=" "$FAKE_AGENT_LOG"
+journey_assert "coding remediation committed the admitted ratchet deletion" \
+  grep -q "ratchet-remediation-commit issue=$ISSUE head=" "$FAKE_AGENT_LOG"
 journey_assert "no-PR error was not raised after same-head remediation" \
   journey_mill_not_logged "Agent exited without creating PR"
 journey_assert "no-PR (no-PR-created form) error was not raised" \
