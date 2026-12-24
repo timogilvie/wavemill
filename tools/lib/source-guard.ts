@@ -294,10 +294,18 @@ export function classifyAllowlistEdit(baseText: string, headText: string): Allow
       const trimmed = raw.trim();
       if (!trimmed || trimmed.startsWith('#')) return;
       if (!validLines.has(index + 1)) {
-        invalid.add(trimmed);
+        const target = trimmed.split(/\s+/, 1)[0];
+        invalid.add(target);
+        rows.delete(target);
         return;
       }
       const entry = parsed.entries.find((candidate) => candidate.line === index + 1)!;
+      if (/\s/.test(entry.path)) {
+        const target = entry.path.split(/\s+/, 1)[0];
+        invalid.add(target);
+        rows.delete(target);
+        return;
+      }
       if (rows.has(entry.path)) invalid.add(entry.path);
       else rows.set(entry.path, entry);
     });
@@ -323,7 +331,12 @@ export function classifyAllowlistEdit(baseText: string, headText: string): Allow
       edits.push({ target, kind: lowered ? 'lowered' : 'raised' });
     } else if (before.reason !== after.reason) edits.push({ target, kind: 'reason-only' });
   }
-  return edits.sort((left, right) => left.target.localeCompare(right.target));
+  const byTarget = new Map<string, AllowlistEditedRow>();
+  for (const edit of edits) {
+    const existing = byTarget.get(edit.target);
+    if (!existing || edit.kind === 'added') byTarget.set(edit.target, edit);
+  }
+  return [...byTarget.values()].sort((left, right) => left.target.localeCompare(right.target));
 }
 
 export const DEFAULT_TS_EXTENSIONS: readonly string[] = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];

@@ -204,9 +204,16 @@ describe('classifyAllowlistEdit', () => {
       'z.ts 1  # valid\ndup.ts 1  # first\nmalformed.ts nope  # invalid',
     ), [
       { target: 'dup.ts', kind: 'added' },
-      { target: 'malformed.ts nope', kind: 'added' },
+      { target: 'malformed.ts', kind: 'added' },
       { target: 'z.ts', kind: 'lowered' },
     ]);
+  });
+
+  it('collapses a malformed row and valid row for the same target into one fail-closed edit', () => {
+    assert.deepEqual(classifyAllowlistEdit(
+      'same.ts 2  # valid',
+      'same.ts 1  # valid\nsame.ts nope  # malformed duplicate',
+    ), [{ target: 'same.ts', kind: 'added' }]);
   });
 
   it('classifies whole-file removal and count/unbounded transitions', () => {
