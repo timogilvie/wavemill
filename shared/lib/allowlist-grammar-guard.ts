@@ -13,6 +13,11 @@ export const ALLOWLIST_GRAMMAR_GUARD: GuardSpec = {
     description: 'private allowlist row grammar; use parseGuardAllowlist in tools/lib/source-guard.ts',
     lang: 'ts',
     re: /^.*\/\^\\\(\?\\S\+\).*\\\(\?\\d\+\).*\$\//,
+  }, {
+    name: 'private-allowlist-parser-declaration',
+    description: 'private allowlist parser declaration; use parseGuardAllowlist in tools/lib/source-guard.ts',
+    lang: 'ts',
+    re: /^\s*(?:export\s+)?(?:async\s+)?function\s+parse\w+Allowlist\s*\(|^\s*(?:export\s+)?(?:const|let|var)\s+parse\w+Allowlist\s*=\s*(?:async\s*)?(?:\([^)]*\)|[\w$]+)\s*=>/,
   }],
   remediation: ['Use parseGuardAllowlist from tools/lib/source-guard.ts to parse allowlist rows.'],
 };
