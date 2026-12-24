@@ -21,9 +21,9 @@ import {
   admitCompanionPaths,
   mergeAddedLines,
   parseAddedLines,
-  parseRemovedLines,
   type RuleAdmittedPath,
 } from './scope-companion-rules.ts';
+import { classifyAllowlistEdit, isGuardAllowlistPath } from '../../tools/lib/source-guard.ts';
 
 type ShellRunner = (cmd: string, opts?: { encoding?: string; cwd?: string }) => string;
 
@@ -695,11 +695,9 @@ export function validateReviewScope(options: ReviewScopeGuardOptions): ReviewSco
           uncommittedEntries,
           shellRunner,
         }),
-        removedLines: collectRemovedLines({
-          repoDir,
-          baseRef,
-          headRef,
-          includeWorkingTree,
+        allowlistEdits: collectAllowlistEdits({
+          repoDir, baseRef, headRef, includeWorkingTree,
+          paths: [...new Set([...committedEntries, ...uncommittedEntries].map((entry) => entry.path))],
           shellRunner,
         }),
       },
@@ -1742,27 +1740,33 @@ function collectAddedLines(input: {
   return mergeAddedLines(...maps);
 }
 
-function collectRemovedLines(input: {
+function collectAllowlistEdits(input: {
   repoDir: string;
   baseRef: string | null;
   headRef: string;
   includeWorkingTree: boolean;
+  paths: readonly string[];
   shellRunner: ShellRunner;
-}): Map<string, string[]> {
-  const { repoDir, baseRef, headRef, shellRunner } = input;
-  const diff = (command: string): Map<string, string[]> => {
+}): Map<string, ReturnType<typeof classifyAllowlistEdit>> {
+  const edits = new Map<string, ReturnType<typeof classifyAllowlistEdit>>();
+  for (const path of input.paths) {
+    if (!isGuardAllowlistPath(path)) continue;
+    let baseText = '';
+    let headText = '';
     try {
-      return parseRemovedLines(runGit(shellRunner, repoDir, command));
-    } catch {
-      return new Map();
-    }
-  };
-  const maps: Map<string, string[]>[] = [diff('git diff -U0 --no-color --no-ext-diff --cached')];
-  if (baseRef) {
-    maps.push(diff(`git diff -U0 --no-color --no-ext-diff ${escapeShellArg(baseRef)} ${escapeShellArg(headRef)}`));
+      if (input.baseRef) baseText = runGit(input.shellRunner, input.repoDir, `git show ${escapeShellArg(`${input.baseRef}:${path}`)}`);
+    } catch { /* absent in base */ }
+    try {
+      if (input.includeWorkingTree && existsSync(join(input.repoDir, path))) {
+        headText = readFileSync(join(input.repoDir, path), 'utf-8');
+      } else {
+        headText = runGit(input.shellRunner, input.repoDir, `git show ${escapeShellArg(`${input.headRef}:${path}`)}`);
+      }
+    } catch { /* deleted or absent in head */ }
+    const classified = classifyAllowlistEdit(baseText, headText);
+    if (classified.length) edits.set(path, classified);
   }
-  if (input.includeWorkingTree) maps.push(diff('git diff -U0 --no-color --no-ext-diff'));
-  return mergeAddedLines(...maps);
+  return edits;
 }
 
 function collectDeletionBudgetFindings(
