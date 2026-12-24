@@ -21,7 +21,3 @@ export const ALLOWLIST_GRAMMAR_GUARD: GuardSpec = {
   }],
   remediation: ['Use parseGuardAllowlist from tools/lib/source-guard.ts to parse allowlist rows.'],
 };
-
-// Declare the guard's own allowlist to source-guard's registry discovery.
-const ALLOWLIST_FILE_REGISTRY = { allowlistFile: 'tools/allowlist-grammar-allowlist.txt' };
-void ALLOWLIST_FILE_REGISTRY;

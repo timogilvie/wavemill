@@ -11,7 +11,6 @@ import {
 function ctx(
   changedPaths: string[],
   added: Record<string, string[]> = {},
-  removed: Record<string, string[]> = {},
 ): ScopeCompanionContext {
   return {
     changedPaths,
@@ -135,11 +134,13 @@ describe('SCOPE_COMPANION_RULES', () => {
     const changedFile = 'shared/lib/wavemill-monitor.sh';
     const sourceAllowlist = 'tools/retry-sentinel-allowlist.txt';
     const candidateAllowlist = 'tools/settled-attempt-allowlist.txt';
-    const admitted = admitCompanionPaths([candidateAllowlist], ctx([changedFile, sourceAllowlist, candidateAllowlist], {
-      [candidateAllowlist]: [`${changedFile} 5  # settled attempts`],
-    }, {
-      [sourceAllowlist]: [`${changedFile} 6  # retry sentinels`],
-    }));
+    const admitted = admitCompanionPaths([candidateAllowlist], {
+      changedPaths: [changedFile, sourceAllowlist, candidateAllowlist],
+      addedLines: new Map(),
+      // Only sourceAllowlist was edited; candidateAllowlist has no entry at
+      // all, so its own shrink -- not another file's -- must govern admission.
+      allowlistEdits: new Map([[sourceAllowlist, [{ target: changedFile, kind: 'lowered' }]]]),
+    });
     assert.deepEqual(admitted, []);
   });
 
