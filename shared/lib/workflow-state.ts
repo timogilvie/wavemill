@@ -190,6 +190,10 @@ export type WorkflowState = {
   session?: string;
   started?: string;
   updated?: string;
+  /** Current mill run identity; written by `init_state_ledger`. */
+  runEpoch?: string;
+  /** HOK-3749: install HEAD the running mill started on (`wavemill_record_mill_code_sha`). */
+  millCodeSha?: string;
   tasks?: Record<string, TaskRecord>;
   /** Owned by `job-tracker.ts`; legacy files store an array (see `normalizeJobs`). */
   jobs?: Record<string, MillJob> | MillJob[];

@@ -3858,8 +3858,12 @@ wavemill_base_compare_ref() {
 
 # Compute local-vs-origin staleness JSON for a base branch. Best-effort: any git
 # failure yields {}. When fetch succeeded and local is strictly behind origin
-# (behind>0, ahead=0) and no worktree has the branch checked out and we are not
-# in dry-run, attempt a compare-and-swap update-ref fast-forward.
+# (behind>0, ahead=0) and we are not in dry-run, fast-forward it: (HOK-3749)
+# `git merge --ff-only` when the checkout is the wavemill install itself, so the
+# mill starts on the code it merges into; a compare-and-swap update-ref when no
+# worktree has the branch checked out. Git refuses the merge when it would
+# overwrite local edits; the gap then stays and I11-mill-code-behind-base
+# (state-invariants.ts) reports it. A checkout anywhere else is never touched.
 # Emits fields: resolvedSha (of resolvedRef), originSha, localSha,
 # localBehindOrigin, localAheadOfOrigin, localCheckedOut, localCheckoutPath,
 # localFastForwarded.
@@ -3924,12 +3928,25 @@ wavemill_base_ref_local_staleness_json() {
     && -n "$local_sha" && -n "$origin_sha" \
     && "$local_sha" != "$origin_sha" \
     && "$behind" =~ ^[1-9][0-9]*$ \
-    && "$ahead" == "0" \
-    && "$checked_out" != "true" ]]; then
-    if git -C "$repo" update-ref "refs/heads/${base_branch}" "$origin_sha" "$local_sha" 2>/dev/null; then
-      fast_forwarded="true"
-      local_sha="$origin_sha"
-      behind="0"
+    && "$ahead" == "0" ]]; then
+    if [[ "$checked_out" == "true" && -n "$checkout_path" && -n "${WAVEMILL_INSTALL_DIR:-}" ]] \
+      && [[ "$(cd "$checkout_path" 2>/dev/null && pwd -P)" == "$(cd "$WAVEMILL_INSTALL_DIR" 2>/dev/null && pwd -P)" ]]; then
+      # HOK-3749: install-checkout ff (not a task-branch base integration, so
+      # this is not covered by updateBranchWithBase / HOK-3385).
+      # allow-mill-code-currency: HOK-3749 install-checkout fast-forward; not a task-branch base integration
+      # allow-base-merge: HOK-3749 install-checkout fast-forward; not a task-branch base integration
+      if git -C "$checkout_path" merge --ff-only --quiet "origin/${base_branch}" >/dev/null 2>&1; then
+        fast_forwarded="true"
+        local_sha="$origin_sha"
+        behind="0"
+      fi
+    elif [[ "$checked_out" != "true" ]]; then
+      # Not checked out: use compare-and-swap update-ref
+      if git -C "$repo" update-ref "refs/heads/${base_branch}" "$origin_sha" "$local_sha" 2>/dev/null; then
+        fast_forwarded="true"
+        local_sha="$origin_sha"
+        behind="0"
+      fi
     fi
   fi
 
@@ -3951,6 +3968,43 @@ wavemill_base_ref_local_staleness_json() {
     + {localCheckedOut: ($checkedOut == "true")}
     + (if $checkoutPath == "" then {} else {localCheckoutPath: $checkoutPath} end)
     + {localFastForwarded: ($fastForwarded == "true")}'
+}
+
+# HOK-3749: the one mill-code fact. Records the install HEAD this run started
+# on as .millCodeSha on the run record, beside .runEpoch; tasks join it via
+# lifecycle.launchContract.runEpoch. I11-mill-code-behind-base
+# (state-invariants.ts) is its only evaluator. wavemill-mill.sh calls it once,
+# after the base preflight (which may fast-forward the install) and before the
+# monitor copy.
+wavemill_record_mill_code_sha() {
+  local state_file="${1:-${STATE_FILE:-}}" mill_code_sha
+  [[ -n "$state_file" && -f "$state_file" ]] || return 0
+  mill_code_sha="$(git -C "$WAVEMILL_INSTALL_DIR" rev-parse --verify -q HEAD 2>/dev/null || true)"
+  [[ -n "$mill_code_sha" ]] || return 0
+  state_mutate "$state_file" \
+    '.millCodeSha = $millCodeSha | .updated = (now | todateiso8601)' \
+    --arg millCodeSha "$mill_code_sha" >/dev/null 2>&1 || true
+}
+
+# The one startup report of the base-ref preflight (HOK-3749): a single
+# provenance line, e.g. `Base auto/integration → refs/remotes/origin/... @ abc1234
+# (local auto/integration: 3 behind, fast-forwarded)`. It reports and decides
+# nothing; a mill left behind its base is I11-mill-code-behind-base's to raise.
+# Usage: wavemill_base_ref_report <preflight-json> <branch-name>
+wavemill_base_ref_report() {
+  local json="${1:-}" branch="${2:-base}"
+  [[ -n "$json" ]] || json='{}'
+  printf '%s' "$json" | jq -r --arg branch "$branch" '
+    "Base " + $branch + " → " + (.resolvedSha // "?" | "refs/remotes/origin/" + $branch)
+    + (if (.resolvedSha // "") != "" then " @ \(.resolvedSha[0:7])" else "" end)
+    + (if (.localBehindOrigin // 0) > 0 or .localFastForwarded == true then
+        " (local " + $branch + ": "
+        + (if (.localAheadOfOrigin // 0) > 0 then "diverged, ahead \(.localAheadOfOrigin), " else "" end)
+        + (if .localFastForwarded == true then "fast-forwarded" else "\(.localBehindOrigin) behind" end)
+        + ")"
+      else "" end)
+    + (if .fetchDegraded == true then " [fetchDegraded: base fetch failed, using local ref]" else "" end)
+  ' 2>/dev/null || printf 'Base ref preflight: unreadable report\n'
 }
 
 wavemill_default_remote_branch() {
@@ -4455,6 +4509,133 @@ has_any_healthy_model() {
     return 0  # Unexpected error, assume models are healthy
   fi
   return $exit_code  # Pass through 0 or 1
+}
+
+# ============================================================================
+# EFFECTIVE MAX PARALLEL (HOK-3405)
+# ============================================================================
+
+# Returns the number of CPU cores; empty string on failure.
+_host_cores() {
+  if [[ -n "${WAVEMILL_HOST_CORES_OVERRIDE:-}" ]]; then
+    printf '%s' "$WAVEMILL_HOST_CORES_OVERRIDE"
+    return 0
+  fi
+  local n
+  if n="$(getconf _NPROCESSORS_ONLN 2>/dev/null)" && [[ -n "$n" ]]; then
+    printf '%s' "$n"; return 0
+  fi
+  if n="$(sysctl -n hw.ncpu 2>/dev/null)" && [[ -n "$n" ]]; then
+    printf '%s' "$n"; return 0
+  fi
+  if n="$(nproc 2>/dev/null)" && [[ -n "$n" ]]; then
+    printf '%s' "$n"; return 0
+  fi
+  return 0
+}
+
+# Returns the 5-minute load average; empty string on failure.
+_host_load_5m() {
+  if [[ -n "${WAVEMILL_HOST_LOAD_5M_FILE:-}" ]]; then
+    if [[ -r "$WAVEMILL_HOST_LOAD_5M_FILE" ]]; then
+      local _load_token
+      read -r _load_token _ < "$WAVEMILL_HOST_LOAD_5M_FILE" 2>/dev/null || true
+      printf '%s' "$_load_token"
+    fi
+    return 0
+  fi
+  if [[ -r /proc/loadavg ]]; then
+    local _load_5m
+    read -r _ _load_5m _ < /proc/loadavg 2>/dev/null || true
+    printf '%s' "$_load_5m"
+    return 0
+  fi
+  local sysctl_out
+  sysctl_out="$(sysctl -n vm.loadavg 2>/dev/null)" || true
+  if [[ -n "$sysctl_out" ]]; then
+    # Format: { 1m 5m 15m } — field 1 is '{', field 3 is the 5m value
+    printf '%s' "$sysctl_out" | awk '{print $3}'
+    return 0
+  fi
+  uptime 2>/dev/null | awk -F'load average[s]?:' '{print $2}' | awk -F'[, ]+' '{print $3}' || true
+  return 0
+}
+
+_global_operating_mode() {
+  wavemill_run_tool "get-operating-mode.ts" global --repo-dir "$REPO_DIR" 2>/dev/null || echo "normal"
+}
+
+# Sets EFFECTIVE_MAX_PARALLEL and EFFECTIVE_MAX_PARALLEL_CAUSE.
+# EFFECTIVE_MAX_PARALLEL_CAUSE is empty when limit equals MAX_PARALLEL,
+# "host-load" when host load drove a reduction, "models-degraded" when model
+# health did. When both trigger and produce equal limits, "host-load" wins.
+_update_effective_max_parallel() {
+  EFFECTIVE_MAX_PARALLEL="$MAX_PARALLEL"
+  EFFECTIVE_MAX_PARALLEL_CAUSE=""
+
+  # --- load limit ---
+  local load_limit="$MAX_PARALLEL"
+  local cores load threshold
+  cores="$(_host_cores)"
+  load="$(_host_load_5m)"
+  if [[ -n "$cores" && -n "$load" ]]; then
+    threshold=$(( cores * 2 ))
+    # Use awk for floating-point comparison (load may be a decimal)
+    if awk -v l="$load" -v t="$threshold" 'BEGIN { exit (l > t) ? 0 : 1 }'; then
+      load_limit=1
+    fi
+  fi
+
+  # --- model limit ---
+  local model_limit="$MAX_PARALLEL"
+  if ! has_any_healthy_model "$REPO_DIR"; then
+    local global_mode
+    global_mode="$(_global_operating_mode)"
+    case "$global_mode" in
+      survival)
+        if (( MAX_PARALLEL > 1 )); then
+          model_limit=1
+        fi
+        ;;
+      constrained)
+        if (( MAX_PARALLEL > 3 )); then
+          model_limit=3
+        fi
+        ;;
+    esac
+  fi
+
+  # Stricter of the two; prefer host-load when both yield the same reduction
+  if (( load_limit <= model_limit )); then
+    EFFECTIVE_MAX_PARALLEL="$load_limit"
+    if (( load_limit < MAX_PARALLEL )); then
+      EFFECTIVE_MAX_PARALLEL_CAUSE="host-load"
+    fi
+  else
+    EFFECTIVE_MAX_PARALLEL="$model_limit"
+    if (( model_limit < MAX_PARALLEL )); then
+      EFFECTIVE_MAX_PARALLEL_CAUSE="models-degraded"
+    fi
+  fi
+}
+
+# Returns the single status-line string for the max-parallel setting.
+# Args: effective max_parallel cause annotation
+_format_max_parallel_status_line() {
+  local effective="$1" max_parallel="$2" cause="$3" annotation="$4"
+  case "$cause" in
+    host-load)
+      printf 'Max parallel: %s (reduced from %s - host load high)%s' \
+        "$effective" "$max_parallel" "$annotation"
+      ;;
+    models-degraded)
+      printf 'Max parallel: %s (reduced from %s - all models degraded)%s' \
+        "$effective" "$max_parallel" "$annotation"
+      ;;
+    *)
+      printf 'Max parallel: %s%s' "$max_parallel" "$annotation"
+      ;;
+  esac
 }
 
 # ============================================================================

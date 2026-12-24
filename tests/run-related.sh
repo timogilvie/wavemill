@@ -267,7 +267,7 @@ fi
 # Execution limits are loaded through the canonical config reader when
 # available; standalone fake repos use the documented defaults.
 RELATED_HEAVY_TEST_THRESHOLD=10
-RELATED_MAX_HEAVY=2
+RELATED_MAX_HEAVY=1
 RELATED_LOCK_WAIT=1800
 if [[ -f "$REPO_ROOT/shared/lib/config.ts" ]]; then
   read -r RELATED_HEAVY_TEST_THRESHOLD RELATED_MAX_HEAVY RELATED_LOCK_WAIT < <(

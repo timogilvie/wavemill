@@ -404,7 +404,7 @@ else
   fail "stale worktree owner" "exit=$STALE_RC output=$(cat "$TMP/stale-owner.log")"
 fi
 
-echo "=== sibling worktrees admit only two heavy runs ==="
+echo "=== sibling worktrees admit only one heavy run at a time ==="
 for i in $(seq 1 10); do
   printf 'import "../shared/lib/b.ts";\n' > "$FAKE_REPO/tests/heavy-$i.test.ts"
 done
@@ -452,8 +452,8 @@ for pid in "${HEAVY_PIDS[@]}"; do wait "$pid" || HEAVY_FAILURE=1; done
 set -e
 MAX_ACTIVE="$(cat "$RELATED_TEST_COORD_ROOT/max-active" 2>/dev/null || true)"
 HEAVY_ROOT_COUNT="$(awk '{print $2}' "$RELATED_TEST_COORD_ROOT/heavy-roots" | sort -u | wc -l | tr -d ' ')"
-if [[ -z "${HEAVY_FAILURE:-}" && "$MAX_ACTIVE" -eq 2 && "$HEAVY_ROOT_COUNT" -eq 1 ]]; then
-  pass "same-user sibling worktrees share one coordinator root and its two-run heavy cap"
+if [[ -z "${HEAVY_FAILURE:-}" && "$MAX_ACTIVE" -eq 1 && "$HEAVY_ROOT_COUNT" -eq 1 ]]; then
+  pass "same-user sibling worktrees share one coordinator root and its one-run heavy cap"
 else
   fail "heavy run cap" "max=${MAX_ACTIVE:-missing} failure=${HEAVY_FAILURE:-0} roots=$(tr '\n' ' ' < "$RELATED_TEST_COORD_ROOT/heavy-roots") logs=$(cat "$TMP/heavy-repo.log" "$TMP/heavy-repo-sibling-a.log" "$TMP/heavy-repo-sibling-b.log")"
 fi

@@ -36,6 +36,7 @@ fi
 journey_init mill-code-currency
 # No monitor runs here: the invariant job is driven directly.
 journey_set_tick_budget 1
+: > "$JOURNEY_TMP/logs/monitor.out"
 journey_write_config '{"observer": {"enabled": true}}'
 BASE="$JOURNEY_INTEGRATION_BRANCH"
 git -C "$REPO_DIR" checkout -q "$BASE"

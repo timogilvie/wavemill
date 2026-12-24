@@ -29,6 +29,99 @@ import { isLaunchableIssue, type LaunchableIssueCandidate } from './workflow-cla
 import { emitBacklogRecord } from './plan-queue-utils.ts';
 import { discoverTestSuites } from './test-discovery.ts';
 import type { LinearIssue } from './linear.ts';
+import { createEmptyCache, evaluateInvariants, type InvariantViolation } from './state-invariants.ts';
+import { buildWorkflowState } from '../../tests/lib/task-builder.ts';
+
+// ── HOK-3749 replay driver (local copy; source of truth is state-invariants.hok3749-replay.test.ts) ──
+
+interface _MillCodeIncidentFixture {
+  schemaVersion: 'mill-code-currency-incident/1';
+  run: { runEpoch: string; millCodeSha: string; baseBranch: string };
+  origin: { baseSha: string };
+  installHeadSha: string;
+  commitsSinceMillCode: Array<{ sha: string; files: string[] }>;
+  oracle: {
+    signature: string;
+    findingCount: number;
+    afterRestart: { runEpoch: string; millCodeSha: string; findingCount: number };
+  };
+}
+
+interface _MillCodeReplayResult {
+  fixture: _MillCodeIncidentFixture;
+  recorded: InvariantViolation[][];
+  timesSeen: number;
+  afterRestart: InvariantViolation[];
+  signatureCleared: boolean;
+}
+
+function _i11(violations: InvariantViolation[]): InvariantViolation[] {
+  return violations.filter((v) => v.invariantId === 'I11-mill-code-behind-base');
+}
+
+function replayMillCodeIncident(path: string): _MillCodeReplayResult {
+  const fixture = JSON.parse(readFileSync(path, 'utf8')) as _MillCodeIncidentFixture;
+  if (fixture.schemaVersion !== 'mill-code-currency-incident/1') {
+    throw new Error(`unexpected schemaVersion: ${String(fixture.schemaVersion)}`);
+  }
+  const base = {
+    taskProgress: new Map(),
+    prs: [],
+    taskViews: new Map(),
+    liveStates: new Map(),
+    conditionSidecars: [],
+    retrySentinels: [],
+    waitingOnByTaskId: new Map(),
+    stateInspection: {
+      worktreeHeadsByTaskId: new Map(),
+      operatorEventSeqByTaskId: new Map(),
+      prHeadByNumber: new Map(),
+      prNumberByTaskId: new Map(),
+      nowMs: Date.parse('2026-12-18T19:32:42Z'),
+    },
+  };
+  const runState = (runEpoch: string, millCodeSha: string) =>
+    buildWorkflowState({}, { topLevel: { runEpoch, millCodeSha } });
+  const millCodeFacts = (installHeadSha: string, commits: _MillCodeIncidentFixture['commitsSinceMillCode']) => ({
+    baseBranch: fixture.run.baseBranch,
+    originBaseSha: fixture.origin.baseSha,
+    installHeadSha,
+    installIsMilledRepo: true,
+    commitsSinceMillCode: commits,
+  });
+  const recordedState = runState(fixture.run.runEpoch, fixture.run.millCodeSha);
+  const recordedMill = millCodeFacts(fixture.installHeadSha, fixture.commitsSinceMillCode);
+  const tick1 = evaluateInvariants({ ...base, state: recordedState, millCode: recordedMill, cache: createEmptyCache() });
+  const tick2 = evaluateInvariants({ ...base, state: recordedState, millCode: recordedMill, cache: tick1.nextCache });
+  const restart = fixture.oracle.afterRestart;
+  const restarted = evaluateInvariants({
+    ...base,
+    state: runState(restart.runEpoch, restart.millCodeSha),
+    millCode: millCodeFacts(restart.millCodeSha, []),
+    cache: tick2.nextCache,
+  });
+  return {
+    fixture,
+    recorded: [_i11(tick1.violations), _i11(tick2.violations)],
+    timesSeen: tick2.nextCache.signatures[fixture.oracle.signature]?.timesSeen ?? 0,
+    afterRestart: _i11(restarted.violations),
+    signatureCleared: !(fixture.oracle.signature in restarted.nextCache.signatures),
+  };
+}
+
+function millCodeReplayFailure(result: _MillCodeReplayResult): string | null {
+  const { oracle } = result.fixture;
+  for (const [tick, found] of result.recorded.entries()) {
+    if (found.length !== oracle.findingCount) return `tick ${tick + 1}: expected ${oracle.findingCount} I11 finding(s), got ${found.length}`;
+    if (found[0]?.signature !== oracle.signature) return `tick ${tick + 1}: signature ${found[0]?.signature} != ${oracle.signature}`;
+  }
+  if (result.timesSeen !== 2) return `signature not stable across ticks (timesSeen=${result.timesSeen})`;
+  if (result.afterRestart.length !== oracle.afterRestart.findingCount) {
+    return `after restart: expected ${oracle.afterRestart.findingCount} I11 finding(s), got ${result.afterRestart.length}`;
+  }
+  if (!result.signatureCleared) return 'after restart: the recorded signature was not cleared';
+  return null;
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -536,6 +629,24 @@ async function main(): Promise<void> {
       failures.push({ fixture: 'hok3717-epics-in-picker', reason: err instanceof Error ? err.message : String(err) });
       console.error(`  FAIL  hok3717-epics-in-picker — ${err instanceof Error ? err.message : String(err)}`);
     }
+  }
+
+  // HOK-3749: the mill-behind-base incident replays through the real I11.
+  const hok3749FixturePath = join(REAL_FIXTURES_DIR, 'hok3749-mill-behind-base', 'incident.json');
+  if (!existsSync(hok3749FixturePath)) throw new Error(`required HOK-3749 replay fixture missing: ${hok3749FixturePath}`);
+  runs += 1;
+  try {
+    const reason = millCodeReplayFailure(replayMillCodeIncident(hok3749FixturePath));
+    if (reason) {
+      failures.push({ fixture: 'hok3749-mill-behind-base', reason });
+      console.error(`  FAIL  hok3749-mill-behind-base — ${reason}`);
+    } else {
+      passed += 1;
+      console.log('  PASS  hok3749-mill-behind-base — one I11 finding, cleared after restart');
+    }
+  } catch (err: unknown) {
+    failures.push({ fixture: 'hok3749-mill-behind-base', reason: err instanceof Error ? err.message : String(err) });
+    console.error(`  FAIL  hok3749-mill-behind-base — ${err instanceof Error ? err.message : String(err)}`);
   }
 
   console.log('');
