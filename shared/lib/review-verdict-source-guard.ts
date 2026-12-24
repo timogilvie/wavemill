@@ -40,7 +40,7 @@ export const REVIEW_VERDICT_SOURCE_GUARD: GuardSpec = {
       description: 'gate and disposition consume tool account projection; agent resolutions cannot decide closure',
       lang: 'ts',
       re: /\breconcile(?:Tool|Review)Blockers\s*\(/,
-      scopedPaths: ['shared/lib/stage-result.ts', 'shared/lib/review-gate-remediation.ts', 'tools/review-gate-remediation-cli.ts'],
+      scopedPaths: ['shared/lib/stage-result.ts', 'shared/lib/review-gate-remediation.ts', 'tools/review-gate-remediation-cli.ts'], // install-paths: allow tracked source scope
     },
     {
       name: 'raw-review-requirements',

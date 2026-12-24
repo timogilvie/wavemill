@@ -40,18 +40,22 @@ describe('HOK-3654 blocker-obligation replay', () => {
     assert.equal(reviewOutcomePassesReadyGate({ ...finalOutcome!, priorBlockers: refusalObligations }), expected.readyGatePassesAtFinalHead);
   });
 
-  it('rejects the incident malformed resolution when written against the historical obligation', async () => {
+  it('rejects the incident malformed resolution when submitted as a tool account', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'hok3654-review-write-'));
     try {
+      const finalIteration = fixture.artifacts!.reviewIterations!.find((entry) => entry.iteration === 9)!;
       const attemptedWrite = {
         ...fixture,
         artifacts: {
           ...fixture.artifacts!,
-          priorBlockers: [expected.historicalAttempt.obligation],
-          blockerResolutions: [expected.historicalAttempt.resolution],
+          reviewIterations: [{
+            ...finalIteration,
+            priorBlockers: [expected.historicalAttempt.obligation],
+            blockerAccounts: [expected.historicalAttempt.resolution],
+          }],
         },
       } as StageResult;
-      await assert.rejects(writeStageResult(dir, attemptedWrite), /Invalid stage result: blockerResolutions/);
+      await assert.rejects(writeStageResult(dir, attemptedWrite), /Invalid stage result: .*blockerAccounts/);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

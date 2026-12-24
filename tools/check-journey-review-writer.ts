@@ -7,7 +7,7 @@ const spec: GuardSpec = {
   findingNoun: 'private journey review writer(s)',
   suppressionMarker: 'allow-journey-review-writer',
   allowlistFile: 'tools/journey-review-writer-allowlist.txt',
-  invariantPaths: ['tools/check-journey-review-writer.ts'],
+  invariantPaths: ['tools/check-journey-review-writer.ts'], // install-paths: allow tracked guard scope
   invariantDocs: ['docs/invariants/golden-journeys.md'],
   excludedPrefixes: [],
   shellExtensions: ['', '.sh', '.bash'],
