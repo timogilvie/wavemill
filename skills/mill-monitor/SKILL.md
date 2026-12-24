@@ -141,4 +141,6 @@ Hand a fix that needs reproduction and real edits (a failing journey, a test res
 
 ## Reporting
 
+Once per day, at the first tick after midnight in `America/New_York`, publish the previous NY day's scorer record before 05:00 NY time with `npx tsx tools/publish-mill-daily-record.ts --date YYYY-MM-DD --mill-hours <hours> --monitor-hours <hours>`. Neither hours figure is derived — the mill's log lines carry only a time of day, no date — so track them yourself: the mill's own up-time that day, and your own loop's start and stop times. Keep a running note of each seam action you take yourself (issue and command; never a human touch) and pass each as a repeatable `--unstick 'ISSUE:command:detail'` argument.
+
 Keep updates short. Lead with what changed and what needs the operator. Give exact commands for anything they must do. Report outcomes faithfully: say when something failed, when you were wrong, or when a fix is unverified. Send a `PushNotification` when the operator must act (a plan approval, a merge, a prompt) or when a stall needs a decision. Routine progress doesn't need one.
