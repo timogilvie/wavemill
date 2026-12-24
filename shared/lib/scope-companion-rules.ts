@@ -1,4 +1,4 @@
-import { isAllowlistShrink, type AllowlistEditedRow } from '../../tools/lib/source-guard.ts';
+import { collectDeclaredAllowlistFiles, isAllowlistShrink, type AllowlistEditedRow } from '../../tools/lib/source-guard.ts';
 
 /**
  * Invariant companion rules for the review scope guard (HOK-3545).
@@ -63,7 +63,9 @@ const CONDITION_MARKER_COMPANIONS = ['shared/lib/condition-reconciler.sh', 'test
 const TRACKED_JOB_COMPANIONS = ['shared/lib/job-tracker.ts'];
 
 function ratchetAllowlistCompanions(ctx: ScopeCompanionContext): string[] {
+  const declared = collectDeclaredAllowlistFiles();
   return [...ctx.allowlistEdits.entries()]
+    .filter(([path]) => declared.has(path))
     .filter(([, edits]) => edits.length > 0 && edits.every((edit) =>
       isAllowlistShrink(edit.kind) && ctx.changedPaths.includes(edit.target)))
     .map(([path]) => path);

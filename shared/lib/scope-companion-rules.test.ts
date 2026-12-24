@@ -91,6 +91,16 @@ describe('SCOPE_COMPANION_RULES', () => {
     assert.deepEqual(admitted, [{ path: allowlist, ruleId: 'ratchet-allowlist' }]);
   });
 
+  it('ratchet-allowlist: refuses unregistered allowlist paths', () => {
+    const target = 'shared/lib/wavemill-monitor.sh';
+    const allowlist = 'tools/not-a-guard-allowlist.txt';
+    const admitted = admitCompanionPaths([allowlist], {
+      changedPaths: [target, allowlist], addedLines: new Map(),
+      allowlistEdits: new Map([[allowlist, [{ target, kind: 'lowered' }]]]),
+    });
+    assert.deepEqual(admitted, []);
+  });
+
   it('ratchet-allowlist: does not admit edits for a target the task did not change', () => {
     const allowlist = 'tools/retry-sentinel-allowlist.txt';
     const admitted = admitCompanionPaths([allowlist], {
