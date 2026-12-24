@@ -453,9 +453,9 @@ describe('decodeCodexSessionEntry', () => {
   });
   it('marks codex_exec as headless and codex-tui as interactive', () => {
     const entry = { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'hello' }] } };
-    assert.equal(decodeCodexSessionEntry(entry, { sessionFile: '/tmp/a', originator: 'codex_exec' })?.provenance?.headless, true);
-    assert.equal(decodeCodexSessionEntry(entry, { sessionFile: '/tmp/a', originator: 'codex-tui' })?.provenance.headless, false);
-    assert.equal(decodeCodexSessionEntry(entry, { sessionFile: '/tmp/a' })?.provenance.headless, false);
+    assert.equal(decodeCodexSessionEntry(entry, { sessionFile: '/tmp/a', originator: 'codex_exec' })?.headless, true);
+    assert.equal(decodeCodexSessionEntry(entry, { sessionFile: '/tmp/a', originator: 'codex-tui' })?.headless, false);
+    assert.equal(decodeCodexSessionEntry(entry, { sessionFile: '/tmp/a' })?.headless, false);
   });
   it('keeps an operator message that mentions AGENTS.md', () => {
     assert.equal(decode('please re-read AGENTS.md')?.content, 'please re-read AGENTS.md');
@@ -480,11 +480,11 @@ describe('decodeClaudeSessionEntry queued messages', () => {
     const result = decodeClaudeSessionEntry({ ...base, type: 'attachment', attachment: { type: 'queued_command', prompt: 'synthetic queued prompt', commandMode: 'prompt', origin: { kind: 'human' } } }, '/tmp/claude.jsonl');
     assert.equal(result?.content, 'synthetic queued prompt');
     assert.equal(result?.provenance?.originKind, 'human');
-    assert.equal(result?.provenance.headless, false);
+    assert.equal(result?.headless, false);
   });
   it('marks sdk promptSource as headless even with cli entrypoint', () => {
     const result = decodeClaudeSessionEntry({ ...base, entrypoint: 'cli', promptSource: 'sdk', type: 'user', message: { content: 'synthetic probe' } }, '/tmp/claude.jsonl');
-    assert.equal(result?.provenance.headless, true);
+    assert.equal(result?.headless, true);
     assert.equal('promptSource' in (result?.provenance ?? {}), false);
   });
   it('rejects queued attachments without human prompt metadata', () => {
