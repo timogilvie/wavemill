@@ -80,10 +80,6 @@ remediation_launched() { ci_tick; [[ "$(remediation_launches)" -ge 1 ]]; }
 repair_committed_locally() { ci_tick; [[ -f "$FAKE_ROOT/remediation-committed" ]]; }
 fix_published() { ci_tick; [[ "$CI_LAST" == */SUCCESS ]]; }
 pr_merged() { ci_tick; journey_pr_merged; }
-mill_log_count() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "$1" || true
-}
 
 journey_start_monitor
 journey_set_tick_budget 90
@@ -107,11 +103,11 @@ journey_assert "exactly one remediation launched (one budget unit for the red he
 journey_assert "the remediation agent never pushed: the repair commit is the mill's publish" \
   test ! -s "$FAKE_GH_UNHANDLED"
 journey_assert "the mill published from the advanced disposition (the unified path)" \
-  bash -c '(( $1 >= 1 ))' _ "$(mill_log_count "Ready remediation advanced the worktree head")"
+  bash -c '(( $1 >= 1 ))' _ "$(journey_mill_log_count "Ready remediation advanced the worktree head")"
 journey_assert "no 'Ready remediation exhausted' at any point" \
-  test "$(mill_log_count "Ready remediation exhausted")" = "0"
+  test "$(journey_mill_log_count "Ready remediation exhausted")" = "0"
 journey_assert "no pending-ready re-check exhaustion at any point" \
-  test "$(mill_log_count "Pending-ready re-checks exhausted")" = "0"
+  test "$(journey_mill_log_count "Pending-ready re-checks exhausted")" = "0"
 journey_assert "the merged head carries the repair commit" \
   bash -c '[[ -n "$1" && "$(git --git-dir "$2" show "refs/heads/$3:journey-output.txt")" == *"$4"* ]]' \
     _ "$(cat "$FAKE_ROOT/remediation-commit" 2>/dev/null || true)" "$FAKE_GH_ORIGIN" "$JOURNEY_INTEGRATION_BRANCH" "$FIX_LINE"

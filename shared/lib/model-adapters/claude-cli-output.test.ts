@@ -148,6 +148,19 @@ describe('ReportFindings validation', () => {
     ]);
   }
 
+  it('retains explicit accounts and defect evidence from a bound report', () => {
+    const blockerAccounts = [{ id: 'rb-123', status: 'fixed', evidence: 'Verified the earlier guard passes.' }];
+    const report = buildReport({
+      severity: 'blocker', requirementAnchor: 'Plan section 2 requires a durable identity',
+      observedBehavior: 'The write drops the existing identity',
+    });
+    const out = parseClaudeCliOutput(makeStdout({ ...report, blockerAccounts }));
+    assert.equal(out.toolReportError, undefined);
+    assert.deepEqual(out.toolReport?.blockerAccounts, blockerAccounts);
+    assert.equal(out.toolReport?.findings[0]?.requirementAnchor, 'Plan section 2 requires a durable identity');
+    assert.equal(out.toolReport?.findings[0]?.observedBehavior, 'The write drops the existing identity');
+  });
+
   // protects: each invalid shape produces a distinct toolReportError.
   it('rejects a missing severity', () => {
     const out = parseClaudeCliOutput(makeStdout(buildReport({ severity: undefined })));

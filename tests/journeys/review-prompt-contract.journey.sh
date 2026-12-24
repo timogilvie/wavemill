@@ -27,11 +27,6 @@ journey_wait_until "$ISSUE" 5  "backlog offers $ISSUE" journey_backlog_offers "$
 journey_command "select 1"
 
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
-monitor_logged() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -qF "$1"
-}
-
 journey_wait_until "$ISSUE" 5  "task launched into planning" phase_is planning
 journey_wait_until "$ISSUE" 8  "coding launched"             phase_is coding
 journey_wait_until "$ISSUE" 8  "review launched"             phase_is review
@@ -46,8 +41,7 @@ echo ""
 echo "assertions:"
 journey_assert_landed "$ISSUE"
 journey_assert "mill did not stamp 'settled without a result' for a tool-iteration reviewer" \
-  bash -c '! sed "s/\x1b\[[0-9;]*[A-Za-z]//g" "$1" "$2" 2>/dev/null | grep -qF "settled without a result"' _ \
-    "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log"
+  journey_mill_not_logged "settled without a result"
 journey_assert "PR title matches what the reviewer recorded (prTitle in artifacts)" \
   test "$(fakes_gh_pr_field 1 title)" = "JRN-3690: prompt contract review"
 

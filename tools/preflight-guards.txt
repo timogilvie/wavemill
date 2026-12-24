@@ -57,6 +57,7 @@ tools/check-install-verdict.ts
 tools/check-head-publication.ts
 tools/check-stage-exit-settle.ts
 tools/check-review-verdict-source.ts
+tools/check-journey-review-writer.ts
 tools/check-review-launch-decision.ts
 tools/check-base-merge.ts
 tools/check-stage-teardown.ts
@@ -84,3 +85,4 @@ tools/check-in-flight-touch-set.ts
 tools/check-launchable-issue.ts
 tools/check-mill-code-currency.ts
 tools/check-related-test-selector.ts
+tools/check-mill-log-reader.ts

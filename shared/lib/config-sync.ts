@@ -41,6 +41,12 @@ export const CANONICAL_CONFIG_TEMPLATE: WavemillConfig = {
       provider: 'anthropic',
     },
     pricing: {
+      'claude-fable-5-2': {
+        inputCostPerMTok: 8,
+        outputCostPerMTok: 40,
+        cacheWriteCostPerMTok: 10,
+        cacheReadCostPerMTok: 0.2,
+      },
       'claude-fable-5': {
         inputCostPerMTok: 10,
         outputCostPerMTok: 50,
@@ -71,6 +77,12 @@ export const CANONICAL_CONFIG_TEMPLATE: WavemillConfig = {
         cacheWriteCostPerMTok: 6.25,
         cacheReadCostPerMTok: 0.5,
       },
+      'claude-sonnet-5-5': {
+        inputCostPerMTok: 2,
+        outputCostPerMTok: 10,
+        cacheWriteCostPerMTok: 2.5,
+        cacheReadCostPerMTok: 0.1,
+      },
       'claude-sonnet-5': {
         inputCostPerMTok: 2,
         outputCostPerMTok: 10,
@@ -88,6 +100,12 @@ export const CANONICAL_CONFIG_TEMPLATE: WavemillConfig = {
         outputCostPerMTok: 15,
         cacheWriteCostPerMTok: 3.75,
         cacheReadCostPerMTok: 0.3,
+      },
+      'claude-haiku-5-5': {
+        inputCostPerMTok: 0.1,
+        outputCostPerMTok: 0.5,
+        cacheWriteCostPerMTok: 0.125,
+        cacheReadCostPerMTok: 0.01,
       },
       'claude-haiku-4-5-20251001': {
         inputCostPerMTok: 0.8,
@@ -117,6 +135,36 @@ export const CANONICAL_CONFIG_TEMPLATE: WavemillConfig = {
         outputCostPerMTok: 10,
         cacheWriteCostPerMTok: 2.5,
         cacheReadCostPerMTok: 0.2,
+      },
+      'gpt-6.1-sol': {
+        inputCostPerMTok: 2,
+        outputCostPerMTok: 10,
+        cacheWriteCostPerMTok: 2.5,
+        cacheReadCostPerMTok: 0.1,
+      },
+      'gpt-6.2-sol': {
+        inputCostPerMTok: 2,
+        outputCostPerMTok: 10,
+        cacheWriteCostPerMTok: 2.5,
+        cacheReadCostPerMTok: 0.1,
+      },
+      'gpt-6-astra': {
+        inputCostPerMTok: 10,
+        outputCostPerMTok: 50,
+        cacheWriteCostPerMTok: 12.5,
+        cacheReadCostPerMTok: 1,
+      },
+      'gpt-6.2-astra': {
+        inputCostPerMTok: 8,
+        outputCostPerMTok: 40,
+        cacheWriteCostPerMTok: 10,
+        cacheReadCostPerMTok: 0.4,
+      },
+      'gpt-6.3-astra': {
+        inputCostPerMTok: 8,
+        outputCostPerMTok: 40,
+        cacheWriteCostPerMTok: 10,
+        cacheReadCostPerMTok: 0.4,
       },
       'gpt-6-luna': {
         inputCostPerMTok: 0.1,

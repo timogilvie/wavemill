@@ -261,11 +261,81 @@ journey_start_monitor() {
   journey_log "monitor started (pid $JOURNEY_MONITOR_PID)"
 }
 
+# ── mill-log reader (HOK-3715) ──────────────────────────────────────────────
+# The mill's own log is status.log; monitor.out carries the raw dashboard
+# frames. Falling back to monitor.out keeps journeys working before the mill's
+# first status line is written (early-tick predicates).
+journey_mill_log_path() {
+  local log="$JOURNEY_TMP/logs/status.log"
+  [[ -s "$log" ]] || log="$JOURNEY_TMP/logs/monitor.out"
+  printf '%s\n' "$log"
+}
+
+# Prints the mill's log with ANSI stripped. Reads from a file (no pipeline),
+# so sed never races a reader that closes early.
+journey_mill_log() {
+  local log; log="$(journey_mill_log_path)"
+  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$log" 2>/dev/null
+}
+
+# True iff the mill logged <fixed-string>. Uses a captured variable, not a
+# pipeline, so grep -q cannot SIGPIPE sed under pipefail (the HOK-3715 race).
+journey_mill_logged() {
+  if [[ -z "${1:-}" ]]; then
+    echo "journey_mill_logged: empty needle" >&2
+    return 2
+  fi
+  local text; text="$(journey_mill_log)"
+  grep -qF -- "$1" <<<"$text"
+}
+
+# Opposite form: lets assertions avoid `bash -c '! … | grep -q …'`.
+# A usage error (exit 2) is passed through, never turned into a pass.
+journey_mill_not_logged() {
+  local rc=0
+  journey_mill_logged "${1:-}" || rc=$?
+  case "$rc" in
+    0) return 1 ;;
+    1) return 0 ;;
+    *) return "$rc" ;;
+  esac
+}
+
+# Count of fixed-string matches in the mill log. Always succeeds; prints 0
+# on no match.
+journey_mill_log_count() {
+  if [[ -z "${1:-}" ]]; then
+    echo "journey_mill_log_count: empty needle" >&2
+    return 2
+  fi
+  local text; text="$(journey_mill_log)"
+  grep -cF -- "$1" <<<"$text" || true
+}
+
+# First (1-indexed) line number of a fixed-string match in the mill log, or
+# "" when absent. Replaces the `sed | grep -n | head -1` shape that races the
+# same way monitor_logged did.
+journey_mill_log_line() {
+  if [[ -z "${1:-}" ]]; then
+    echo "journey_mill_log_line: empty needle" >&2; return 2
+  fi
+  local text; text="$(journey_mill_log)"
+  awk -v needle="$1" 'index($0, needle) { print NR; exit }' <<<"$text"
+}
+
+# The dashboard frame file's absolute path, for assertions that need the raw
+# (unstripped, dashboard-frame) bytes rather than stripped mill-log text.
+journey_dashboard_frame_path() {
+  printf '%s\n' "$JOURNEY_TMP/logs/monitor.out"
+}
+
 # ── observation helpers ────────────────────────────────────────────────────
 
 # True once the mill prompt is offering <issue> from the backlog.
+# Backlog-offer lines are dashboard-frame output; check monitor.out via the
+# centralised path so the guard can enforce no raw $JOURNEY_TMP/logs refs.
 journey_backlog_offers() {
-  grep -q "[0-9]\. $1 - " "$JOURNEY_TMP/logs/monitor.out" 2>/dev/null
+  grep -q "[0-9]\. $1 - " "$(journey_dashboard_frame_path)" 2>/dev/null
 }
 
 # Monitor passes completed so far (the tick clock).
@@ -508,7 +578,7 @@ journey_assert_terminal_cleanup_release() {
   local archived_review head_moves held_lines
   archived_review="$(find "$archive_dir" -name '.review-result.json' -print -quit 2>/dev/null || true)"
   head_moves="$archive_dir/.head-moves.jsonl"
-  held_lines="$(sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null | grep "$issue cleanup held" || true)"
+  held_lines="$(journey_mill_log | grep "$issue cleanup held" || true)"
   journey_assert "terminal cleanup archived task evidence before reap" test -n "$archived_review"
   if [[ "$require_head_moves" == true ]]; then
     journey_assert "terminal cleanup preserved the head-move record through reap" test -s "$head_moves"
@@ -604,11 +674,8 @@ journey_trace() {
   if [[ -s "$JOURNEY_TMP/logs/tend.log" ]]; then
     echo "tend: $JOURNEY_TEND_TICKS tick(s), last action $(grep -o 'action=[^ ]*' "$JOURNEY_TMP/logs/tend.log" | tail -1)"
   fi
-  # The mill's own log (status.log); monitor.out is the raw dashboard frame.
-  local monitor_log="$JOURNEY_TMP/logs/status.log"
-  [[ -s "$monitor_log" ]] || monitor_log="$JOURNEY_TMP/logs/monitor.out"
   echo "monitor log (last 30 lines):"
-  tail -30 "$monitor_log" 2>/dev/null | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | cut -c1-200 | sed 's/^/  /'
+  journey_mill_log | tail -30 | cut -c1-200 | sed 's/^/  /'
   echo "artifacts kept in: $JOURNEY_TMP"
   if [[ -n "${JOURNEY_ARTIFACT_DIR:-}" ]]; then
     mkdir -p "$JOURNEY_ARTIFACT_DIR"

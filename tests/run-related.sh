@@ -86,6 +86,7 @@ DRY_RUN=0
 NO_JOURNEYS=0
 ALL_JOURNEYS=0
 POSITIONAL_FILES=()
+TIME_LIMIT_OVERRIDE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -103,6 +104,13 @@ while [[ $# -gt 0 ]]; do
     --dry-run) DRY_RUN=1; shift ;;
     --no-journeys) NO_JOURNEYS=1; shift ;;
     --all-journeys) ALL_JOURNEYS=1; shift ;;
+    --time-limit-seconds)
+      shift
+      [[ $# -gt 0 && "$1" =~ ^[0-9]+$ ]] && (( $1 > 0 )) || \
+        { echo "run-related.sh: --time-limit-seconds must be a positive integer" >&2; exit 2; }
+      TIME_LIMIT_OVERRIDE="$1"
+      shift
+      ;;
     --help|-h) print_usage; exit 0 ;;
     --) shift; while [[ $# -gt 0 ]]; do POSITIONAL_FILES+=("$1"); shift; done ;;
     --*) echo "run-related.sh: unknown argument: $1" >&2; print_usage >&2; exit 2 ;;
@@ -117,6 +125,11 @@ fi
 
 timestamp_start=$(date +%s)
 RELATED_COMPLETED=0
+
+# Per-test wall-clock limit (HOK-3770). world_run_with_limit is defined here;
+# the limit value itself is read later (after --list/--dry-run early exits).
+# shellcheck source=fakes/run-limit.sh
+source "$SCRIPT_DIR/fakes/run-limit.sh"
 
 resolve_base_ref() {
   if [[ -n "$BASE_REF" ]]; then
@@ -345,7 +358,10 @@ report_failure() {
 
 run_one() {
   local label="$1"; shift
-  local output="$TMP_DIR/out.$(printf '%s' "$label" | tr '/.:' '___').log"
+  # Truncate the slug to 180 chars to stay under the 255-char filename limit
+  # when many journeys are listed in the label (e.g. 46 journey names).
+  local _slug; _slug="$(printf '%s' "$label" | tr '/.: ()' '______')"
+  local output="$TMP_DIR/out.${_slug:0:180}.log"
   run_label "$label"
   if [[ -n "${WAVEMILL_RUN_RELATED_EXECUTOR:-}" ]]; then
     if "$WAVEMILL_RUN_RELATED_EXECUTOR" "$label" > "$output" 2>&1; then echo "[OK] $label"; return 0; fi
@@ -366,24 +382,48 @@ run_one() {
   fi
 }
 
+# Per-test wall-clock limit: read now that --list and --dry-run have already
+# returned. Skip discovery for fake/custom-executor runs (world_run_with_limit
+# is never reached in those paths). Use the same default the production path
+# would end up with (5 minutes) rather than a tiny value: if a future change
+# ever does reach world_run_with_limit under a fake runner, tests get a sane
+# budget instead of being killed after 1 second with a cryptic FAIL line.
+if [[ -n "${WAVEMILL_RUN_RELATED_FAKE_RUNNER:-}" || -n "${WAVEMILL_RUN_RELATED_EXECUTOR:-}" ]]; then
+  PER_TEST_TIMEOUT_SECONDS=300
+elif [[ -n "$TIME_LIMIT_OVERRIDE" ]]; then
+  PER_TEST_TIMEOUT_SECONDS="$TIME_LIMIT_OVERRIDE"
+else
+  if ! PER_TEST_TIMEOUT_SECONDS="$(cd "$REPO_ROOT" && node tools/discover-tests.ts --time-limit-seconds)"; then
+    echo "run-related.sh: [test-time-limit] could not read limit" >&2
+    exit 2
+  fi
+fi
+if [[ ! "$PER_TEST_TIMEOUT_SECONDS" =~ ^[0-9]+$ ]] || (( PER_TEST_TIMEOUT_SECONDS < 1 )); then
+  echo "run-related.sh: [test-time-limit] could not read limit" >&2
+  exit 2
+fi
+
 # Preflight runs first (fast, catches structural errors early).
 if [[ "$RUN_PREFLIGHT" -eq 1 ]]; then
   run_one "preflight (npm run test:preflight)" npm run test:preflight
 fi
 
-# Unit tests via node --test (single invocation batches them).
-if [[ ${#NODE_TEST_FILES[@]} -gt 0 ]]; then
-  run_one "node --test (${#NODE_TEST_FILES[@]} files)" node --test "${NODE_TEST_FILES[@]}"
-fi
-
-# Custom-harness TS tests under tsx.
-for tf in "${TSX_TEST_FILES[@]}"; do
-  run_one "tsx $tf" npx tsx "$tf"
+# Unit tests: one node --test invocation per file under the shared watchdog
+# (HOK-3770). `node --test-timeout` cannot interrupt a synchronous busy loop,
+# which was the 2026-12-22 incident's case; the shared process-group watchdog
+# does.
+for uf in "${NODE_TEST_FILES[@]}"; do
+  run_one "node --test $uf" world_run_with_limit "$PER_TEST_TIMEOUT_SECONDS" "$uf" -- node --test "$uf"
 done
 
-# Bash tests under bash.
+# Custom-harness TS tests under tsx, each under the shared watchdog.
+for tf in "${TSX_TEST_FILES[@]}"; do
+  run_one "tsx $tf" world_run_with_limit "$PER_TEST_TIMEOUT_SECONDS" "$tf" -- npx tsx "$tf"
+done
+
+# Bash tests, each under the shared watchdog.
 for sf in "${BASH_TEST_FILES[@]}"; do
-  run_one "bash $sf" bash "$sf"
+  run_one "bash $sf" world_run_with_limit "$PER_TEST_TIMEOUT_SECONDS" "$sf" -- bash "$sf"
 done
 
 # Journeys last (longest), in one run-journeys.sh call so its stale-world

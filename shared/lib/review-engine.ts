@@ -8,6 +8,7 @@
  * @module review-engine
  */
 
+import { reconcileToolBlockers, reviewBlockerId } from './review-blocker-obligations.ts';
 import {
   type ReviewContext,
   type DesignContext,
@@ -27,6 +28,8 @@ import type { BudgetExhaustedFact } from './native-agent/budget-exhaustion.ts';
 import {
   NATIVE_CONTEXT_WINDOW_EXCEEDED_CATEGORY,
   REVIEW_MODEL_UNLAUNCHABLE_FAILURE_CATEGORY,
+  type ReviewBlockerAccount,
+  type ReviewBlockerObligation,
   type StageExecutionUsage,
 } from './stage-result.ts';
 import { ClaudeCliAdapter, claudeCliReportedModelMatches } from './model-adapters/claude-cli-adapter.ts';
@@ -51,6 +54,7 @@ import {
 import type { ReviewProgressReporter } from './review-progress.ts';
 import type { OperatingMode } from './operating-mode.ts';
 import { loadPromptResourceSync, resolveRuntimeResource } from './resource-retrieval.ts';
+import { REVIEW_BLOCKER_ACCOUNT_MIN_EVIDENCE } from './stage-result.ts';
 import type { runNativeReview as runNativeReviewFn } from './native-agent/review.ts';
 import { buildExecutedIdentity, type ExecutedIdentity } from './challenge-execution-contract.ts';
 
@@ -93,6 +97,8 @@ export interface ReviewFinding {
   evidence?: string;
   /** The reviewer's suggested remediation, when offered (HOK-2969). */
   proposedFix?: string;
+  requirementAnchor?: string;
+  observedBehavior?: string;
 }
 
 /** A dismissal only counts with a non-blank justification; anything else stays blocking. */
@@ -115,6 +121,7 @@ export function isBlockingFinding(finding: ReviewFinding): boolean {
 export function reviewContractFromToolReport(report: ReviewToolReport): {
   verdict: 'ready' | 'not_ready';
   codeReviewFindings: ReviewFinding[];
+  blockerAccounts?: unknown;
 } {
   const codeReviewFindings = report.findings.map((finding) => {
     const parts = [finding.short_summary, finding.summary, finding.failure_scenario].filter(
@@ -126,6 +133,8 @@ export function reviewContractFromToolReport(report: ReviewToolReport): {
       category: finding.category,
       location: finding.line !== undefined ? `${finding.file}:${finding.line}` : finding.file,
       description,
+      requirementAnchor: finding.requirementAnchor,
+      observedBehavior: finding.observedBehavior,
     };
     if (finding.verdict !== undefined) {
       mapped.evidence = `verification: ${finding.verdict}`;
@@ -136,13 +145,15 @@ export function reviewContractFromToolReport(report: ReviewToolReport): {
     return mapped;
   });
   const verdict = codeReviewFindings.some(isBlockingFinding) ? 'not_ready' : 'ready';
-  return { verdict, codeReviewFindings };
+  return { verdict, codeReviewFindings, blockerAccounts: report.blockerAccounts };
 }
 
 export interface ReviewResult {
   verdict: 'ready' | 'not_ready' | 'error';
   codeReviewFindings: ReviewFinding[];
   uiFindings?: ReviewFinding[];
+  blockerAccounts?: ReviewBlockerAccount[];
+  priorBlockers?: ReviewBlockerObligation[];
   needsStrongerReviewer?: boolean;
   strongerReviewerReason?: string;
   failureCategory?: string;
@@ -229,6 +240,7 @@ export interface ReviewEngineOptions {
   operatingMode?: OperatingMode;
   /** Feature directory for stage-result cleanup reporting when review runs natively */
   featureDir?: string;
+  priorBlockers?: readonly ReviewBlockerObligation[];
   /** Repository/session context passed through to native loop telemetry. */
   repoDir?: string;
   session?: string;
@@ -443,19 +455,26 @@ state writers, ready stage). Before returning your verdict you MUST:
  *
  * Substitutes:
  * - {{DIFF}}
- * - {{PLAN_CONTEXT}}
- * - {{TASK_PACKET_CONTEXT}}
+ * - {{TASK_REQUIREMENTS}}
+ * - {{ADDITIONAL_REVIEW_CONTEXT}}
  * - {{DESIGN_CONTEXT}}
  * - {{HIGH_BLAST_RADIUS_GUIDANCE}}
  */
+const REVIEW_RESPONSE_CONTRACT = [
+  'Return one JSON object. Required keys: verdict ("ready" or "not_ready"), codeReviewFindings (array), and blockerAccounts (array). Include uiFindings only when design context is available.',
+  'Each finding requires severity ("blocker" or "warning"), location, category, and description. Each undismissed blocker also requires requirementAnchor (the applicable requirement) and observedBehavior (the concrete defect).',
+  `Each prior blocker ID must appear exactly once in blockerAccounts. Each account has exactly three keys: id, status ("fixed", "withdrawn", or "open"), and evidence (at least ${REVIEW_BLOCKER_ACCOUNT_MIN_EVIDENCE} characters after trimming whitespace). Use [] when there are no prior blockers.`,
+  'Use fixed for a verified repair, withdrawn for a disproved or superseded finding, and open when the defect still stands. Explain the verification or requirement behind each decision. An obligation overruled by an operator must be withdrawn. Account for a continuing prior blocker as open without duplicating it in findings.',
+  'Return not_ready when any undismissed blocker or open prior account remains. Never mark a blocker fixed or withdrawn while reporting the same defect as blocking.',
+  'Scoped review may include needs_stronger_reviewer (boolean) and stronger_reviewer_reason (string).',
+].join('\n');
+
 export function fillReviewPromptTemplate(
   template: string,
   context: ReviewContext,
   skipDesignContext: boolean
 ): string {
   const diff = context.diff || '(No diff available)';
-  const plan = context.plan || 'No plan document provided.';
-  const taskPacket = context.taskPacket || 'No task packet provided.';
 
   // Design context handling:
   // - If skipDesignContext is true OR designContext is null, set to null (which tells LLM to skip UI review)
@@ -476,8 +495,9 @@ export function fillReviewPromptTemplate(
 
   return fillPromptSlots(template, {
     DIFF: diff,
-    PLAN_CONTEXT: plan,
-    TASK_PACKET_CONTEXT: taskPacket,
+    REVIEW_RESPONSE_CONTRACT,
+    TASK_REQUIREMENTS: context.taskRequirements || 'No task requirements provided.',
+    ADDITIONAL_REVIEW_CONTEXT: context.additionalContext ?? '',
     DESIGN_CONTEXT: designContext,
     HIGH_BLAST_RADIUS_GUIDANCE: highBlastRadiusGuidance,
   });
@@ -886,6 +906,7 @@ export function parseNativeReviewResponse(
   const result: ReviewResult = {
     verdict: parsed.verdict as 'ready' | 'not_ready',
     codeReviewFindings: parsed.codeReviewFindings,
+    ...(parsed.blockerAccounts !== undefined ? { blockerAccounts: parsed.blockerAccounts } : {}),
     metadata: {
       branch: context.metadata.branch,
       files: context.metadata.files,
@@ -917,6 +938,43 @@ export function parseNativeReviewResponse(
 // ────────────────────────────────────────────────────────────────
 // Retry Logic
 // ────────────────────────────────────────────────────────────────
+
+/** Validate the managed review contract before deterministic findings are added. */
+export function validateReviewContract(
+  result: ReviewResult,
+  prior: readonly ReviewBlockerObligation[] | undefined,
+): ReviewResult {
+  // Native execution can return typed failure evidence in a synthetic finding.
+  // Model-output parsing never accepts failureCategory from the model.
+  if (!prior || result.verdict === 'error' || result.failureCategory) return result;
+  const account = reconcileToolBlockers(prior, result.blockerAccounts);
+  const findings = [...result.codeReviewFindings, ...(result.uiFindings ?? [])];
+  const nonBlank = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
+  const invalidFinding = findings.some((finding) => !finding || !nonBlank(finding.location)
+    || !nonBlank(finding.category) || !nonBlank(finding.description)
+    || !['blocker', 'warning'].includes(finding.severity)
+    || (isBlockingFinding(finding)
+      && (!nonBlank(finding.requirementAnchor) || !nonBlank(finding.observedBehavior))));
+  const accountsById = new Map((account.valid ? result.blockerAccounts ?? [] : []).map((entry) => [entry.id, entry]));
+  const contradictsAccount = !invalidFinding && findings.filter(isBlockingFinding).some((finding) => {
+    const status = accountsById.get(reviewBlockerId(finding))?.status;
+    return status === 'fixed' || status === 'withdrawn';
+  });
+  if (!account.valid || invalidFinding || contradictsAccount) {
+    return {
+      ...result,
+      verdict: 'error',
+      codeReviewFindings: [],
+      uiFindings: undefined,
+      blockerAccounts: undefined,
+      failureCategory: 'review-malformed-response',
+      reviewToolError: !account.valid
+        ? 'Expected one valid account for each prior review blocker'
+        : 'Expected each blocker to cite a requirement and observed defect consistent with its account',
+    };
+  }
+  return account.open.length || findings.some(isBlockingFinding) ? { ...result, verdict: 'not_ready' } : result;
+}
 
 /**
  * Run review with automatic retry for malformed responses.
@@ -1007,20 +1065,25 @@ async function runReviewWithRetry(
     if (response.structuredReport) {
       const contract = reviewContractFromToolReport(response.structuredReport);
 
-      // If the text *also* carries a JSON contract, its verdict must agree.
-      // On agreement we use the richer text contract; otherwise fail closed.
+      // The two representations must agree on new blockers. A prior open
+      // obligation can independently make the managed verdict not_ready.
       let textContract: ReviewResult | undefined;
       try {
         textContract = parseNativeReviewResponse(responseText, context, options.operatingMode ?? 'normal');
       } catch {
         // Prose or unparseable text is ignored when a valid tool report exists.
       }
-      if (textContract && textContract.verdict !== contract.verdict) {
+      if (textContract && (options.priorBlockers
+        ? [...textContract.codeReviewFindings, ...(textContract.uiFindings ?? [])].some(isBlockingFinding) !== (contract.verdict === 'not_ready')
+        : textContract.verdict !== contract.verdict)) {
         throw new Error('review report mismatch');
       }
 
       if (textContract) {
-        result = textContract;
+        result = {
+          ...textContract,
+          blockerAccounts: (contract.blockerAccounts ?? textContract.blockerAccounts) as ReviewBlockerAccount[] | undefined,
+        };
       } else {
         result = parseNativeReviewResponse(JSON.stringify(contract), context, options.operatingMode ?? 'normal');
       }
@@ -1036,10 +1099,10 @@ async function runReviewWithRetry(
       result = parseNativeReviewResponse(responseText, context, options.operatingMode ?? 'normal');
     }
 
-    return {
+    return validateReviewContract({
       ...result,
       substantiveAnalysisIdentity: buildCliAnalysisIdentity({ requestedModel: model, response }),
-    };
+    }, options.priorBlockers);
   } catch (error) {
     if (attempt < maxAttempts) {
       return retryWithStricterPrompt(
@@ -1047,6 +1110,15 @@ async function runReviewWithRetry(
         'Failed to parse JSON',
         `Error: ${(error as Error).message}`,
       );
+    }
+    if (options.priorBlockers) {
+      return {
+        verdict: 'error',
+        codeReviewFindings: [],
+        failureCategory: 'review-malformed-response',
+        reviewToolError: (error as Error).message.split('\n')[0],
+        substantiveAnalysisIdentity: buildCliAnalysisIdentity({ requestedModel: model, response }),
+      };
     }
     throw error;
   }
@@ -1383,10 +1455,10 @@ export async function runReview(
 
   if (dispatch.kind === 'native') {
     const nativeReview = await reviewEngineDeps.loadNativeReviewModule();
-    return nativeReview.runNativeReview(context, repoDir, {
+    return validateReviewContract(await nativeReview.runNativeReview(context, repoDir, {
       ...options,
       model: dispatch.model,
-    });
+    }), options.priorBlockers);
   }
 
   const cli: ReviewCliCall = { provider: dispatch.provider, failClosed: dispatch.failClosed };
@@ -1499,6 +1571,7 @@ export async function runReview(
       throw error;
     }
 
+    if (result.verdict === 'error') return result;
     results.push(result);
 
     if (options.verbose) {
@@ -1580,8 +1653,13 @@ export async function runReview(
   // Preserve source evidence from any persona that used a tool report.
   const reportSource = results.find((result) => result.metadata?.reportSource)?.metadata?.reportSource;
 
+  const accounts = new Map<string, ReviewBlockerAccount>();
+  for (const entry of results.flatMap((result) => result.blockerAccounts ?? [])) {
+    if (!accounts.has(entry.id) || entry.status === 'open') accounts.set(entry.id, entry);
+  }
   const finalResult: ReviewResult = {
-    verdict: hasBlockers ? 'not_ready' : 'ready',
+    verdict: hasBlockers || [...accounts.values()].some((entry) => entry.status === 'open') ? 'not_ready' : 'ready',
+    ...(accounts.size ? { blockerAccounts: [...accounts.values()] } : {}),
     codeReviewFindings: deduplicatedCodeFindings,
     uiFindings: deduplicatedUiFindings.length > 0 ? deduplicatedUiFindings : undefined,
     // Built from what each CLI call reported, never from the requested id

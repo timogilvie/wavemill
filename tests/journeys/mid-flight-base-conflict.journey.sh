@@ -48,10 +48,6 @@ phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 resolver_launched() { [[ "$(journey_resolver_launches)" -ge 1 ]]; }
 journey_resolver_launches() { grep -c "phase=coding issue=$ISSUE role=conflict-resolver" "$FAKE_AGENT_LOG" 2>/dev/null || true; }
 pr_exists() { [[ -n "$(fakes_gh_pr_field 1 state)" ]]; }
-mill_log_count() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "$1" || true
-}
 
 # Budgets are monitor ticks (passes), not seconds.
 journey_wait_until "$ISSUE" 5  "task launched into planning"           phase_is planning
@@ -71,17 +67,17 @@ journey_assert "both sides' lines survived the resolution (HOK-3374 shape)" \
     && grep -q "implemented" <<<"$content" && grep -q "contending change" <<<"$content"' \
     _ "$FAKE_GH_ORIGIN" "$JOURNEY_INTEGRATION_BRANCH"
 journey_assert "no 'Conflict remediation exhausted' at any point" \
-  test "$(mill_log_count "Conflict remediation exhausted")" = "0"
+  test "$(journey_mill_log_count "Conflict remediation exhausted")" = "0"
 journey_assert "Ready saw the conflict on GitHub" \
-  bash -c '(( $1 >= 1 ))' _ "$(mill_log_count "Merge conflict detected for $ISSUE")"
+  bash -c '(( $1 >= 1 ))' _ "$(journey_mill_log_count "Merge conflict detected for $ISSUE")"
 journey_assert "the reconciler expired the in-flight marker on the resolved head" \
-  bash -c '(( $1 >= 1 ))' _ "$(mill_log_count "cleared .conflict-remediation.json (head:")"
+  bash -c '(( $1 >= 1 ))' _ "$(journey_mill_log_count "cleared .conflict-remediation.json (head:")"
 # HOK-3241 shape: a guard-deferred Ready must never spend the conflict
 # budget (the one-launch assertion above proves the budget held). Under
 # HOK-3385 the post-resolution Ready holds on the publish/head-lag path
 # rather than the guard, so exactly one guard deferral is the common shape.
 journey_assert "a Ready deferred on the cross-PR guard without spending the budget (the HOK-3241 shape)" \
-  bash -c '(( $1 >= 1 ))' _ "$(mill_log_count "cross-PR revert guard pending - deferring Ready")"
+  bash -c '(( $1 >= 1 ))' _ "$(journey_mill_log_count "cross-PR revert guard pending - deferring Ready")"
 journey_assert "the contending integration change survived the merge" \
   bash -c 'git --git-dir "$1" log --format=%s "refs/heads/$2" | grep -q "contending change to journey-output.txt"' \
     _ "$FAKE_GH_ORIGIN" "$JOURNEY_INTEGRATION_BRANCH"

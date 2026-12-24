@@ -97,17 +97,19 @@ journey_assert "the guard printed the restore command for the refused path" \
 journey_assert "after the restore the guard passed in the same review" \
   grep -q "review-guard-recheck issue=$ISSUE rc=[03]$" "$FAKE_AGENT_LOG"
 journey_assert "the monitor failed the review on the recorded finding" \
-  grep -q "review refused on fixable findings (review-scope-finding" "$JOURNEY_TMP/logs/status.log"
+  journey_mill_logged "review refused on fixable findings (review-scope-finding"
 journey_assert "coding was relaunched through code-failure on the finding" \
-  grep -q "coding failed (review-scope-finding, code-failure)" "$JOURNEY_TMP/logs/status.log"
+  journey_mill_logged "coding failed (review-scope-finding, code-failure)"
 journey_assert "no review settled without a result" \
-  bash -c '! grep -q "settled without a result" "$1"' _ "$JOURNEY_TMP/logs/status.log"
+  journey_mill_not_logged "settled without a result"
 journey_assert "the agent CLI got exactly two review launches (one per coding head)" \
   test "$(journey_agent_launch_count "$ISSUE" review)" = "2"
 journey_assert "coding remediation completed without a new commit" \
   grep -q "no-commit-remediation issue=$ISSUE head=" "$FAKE_AGENT_LOG"
 journey_assert "no-PR error was not raised after same-head remediation" \
-  bash -c '! grep -q "Agent exited without creating PR\|No PR created" "$1"' _ "$JOURNEY_TMP/logs/status.log"
+  journey_mill_not_logged "Agent exited without creating PR"
+journey_assert "no-PR (no-PR-created form) error was not raised" \
+  journey_mill_not_logged "No PR created"
 journey_assert "the refused file never landed on integration" \
   bash -c '! git --git-dir "$1" cat-file -e "refs/heads/$2:docs/workflow-definitions.md" 2>/dev/null' \
     _ "$FAKE_GH_ORIGIN" "$JOURNEY_INTEGRATION_BRANCH"

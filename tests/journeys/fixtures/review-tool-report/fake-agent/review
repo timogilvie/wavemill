@@ -31,22 +31,13 @@ fi
 verdict="$(printf '%s' "$review_json" | jq -r '.verdict')"
 blocker_count="$(printf '%s' "$review_json" | jq -r '.codeReviewFindings | map(select(.severity == "blocker")) | length')"
 warning_count="$(printf '%s' "$review_json" | jq -r '.codeReviewFindings | map(select(.severity == "warning")) | length')"
-head_sha="$(git rev-parse HEAD)"
 
 pr_url="$(gh pr create --base "$BASE_BRANCH" --head "$branch" --label wavemill \
   --title "$WAVEMILL_ISSUE: journey change" \
   --body "$(printf '## Summary\n- journey\n\n## Self-review\n%s (%d warnings, %d blockers)\n\n<!-- wavemill-meta\ntask: %s\n-->\n' "$verdict" "$warning_count" "$blocker_count" "$WAVEMILL_ISSUE")")"
 pr_number="${pr_url##*/}"
 
-# Include the full review contract in the stage artifacts so the monitor sees
-# a completed review and the journey can still inspect the findings.
-artifacts="$(printf '%s' "$review_json" | jq -c \
-  --argjson pr "$pr_number" \
-  --arg head "$head_sha" \
-  --argjson iterations 1 \
-  --argjson blockerCount "$blocker_count" \
-  --argjson warningCount "$warning_count" \
-  '. + {type:"review",prNumber:$pr,exitCode:0,iterations:$iterations,reviewHeadSha:$head,blockerCount:$blockerCount,warningCount:$warningCount}')"
+artifacts="$(jq -cn --argjson pr "$pr_number" '{type:"review",prNumber:$pr}')"
 run_tool stage-result-cli.ts update "$FEATURE_DIR" review --notes "PR #$pr_number created" --artifacts "$artifacts"
 
 # Leave the JSON review result where the journey assertions can read it.

@@ -75,9 +75,9 @@ epic_absent() { ! journey_backlog_offers "JRN-E"; }
 decompose_absent() { ! journey_backlog_offers "JRN-DC"; }
 journey_assert "epic by title never offered" epic_absent
 journey_assert "workflow:decompose issue never offered" decompose_absent
-queue_outage_visible() { grep -q 'Queue planner degraded' "$JOURNEY_TMP/logs/monitor.out" 2>/dev/null; }
+queue_outage_visible() { grep -q 'Queue planner degraded' "$(journey_dashboard_frame_path)" 2>/dev/null; }
 journey_wait_until "$ISSUE" 5 "planner outage is visible on picker" queue_outage_visible
-workflow_visible() { grep -q 'workflow: direct (90%)' "$JOURNEY_TMP/logs/monitor.out" 2>/dev/null; }
+workflow_visible() { grep -q 'workflow: direct (90%)' "$(journey_dashboard_frame_path)" 2>/dev/null; }
 journey_wait_until "$ISSUE" 5 "workflow proposal appears in picker" workflow_visible
 journey_command "w"
 workflow_override_recorded() { jq -e --arg issue "$ISSUE" 'select(.issueId == $issue) | .resolution.choice == "standard" and .resolution.originalProposal.workflow == "direct"' "$workflow_decisions" >/dev/null 2>&1; }

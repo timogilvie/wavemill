@@ -6,38 +6,7 @@
 - Any text before or after the JSON object
 - Comments or notes outside the JSON structure
 
-Your response must be parseable by JSON.parse() and match this exact schema:
-
-```json
-{
-  "verdict": "ready" | "not_ready",
-  "codeReviewFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "file.ts:line",
-      "category": "logic" | "security" | "requirements" | "error_handling" | "architecture" | "plan_compliance",
-      "description": "string"
-    }
-  ],
-  "uiFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "component.tsx:line",
-      "category": "consistency" | "component_library" | "console_errors" | "responsive" | "style_guide",
-      "description": "string"
-    }
-  ]
-}
-```
-
-If you have no findings, return:
-```json
-{
-  "verdict": "ready",
-  "codeReviewFindings": []
-}
-```
-
+{{REVIEW_RESPONSE_CONTRACT}}
 
 ## Dismissed findings (audited false positives)
 
@@ -54,7 +23,6 @@ A finding may additionally carry a **dismissal** when you identified a potential
 Rules:
 - Keep the dismissed finding in the output — never silently drop a disproved finding. Dismissals are audited.
 - A dismissal without a non-blank `dismissalJustification` is rejected and the finding remains blocking.
-- Only *undismissed* blockers count toward the verdict: use `"not_ready"` when at least one undismissed blocker remains; if every blocker is dismissed (or none exist), use `"ready"`.
 - Dismiss only findings you actually disproved with specific reasoning or verification — never to lower the count.
 
 {{HIGH_BLAST_RADIUS_GUIDANCE}}
@@ -70,8 +38,8 @@ You are a code reviewer analyzing a diff to identify significant issues that wou
 This prompt expects the following parameters to be substituted:
 
 - **`{{DIFF}}`** (required) - The git diff content to review
-- **`{{PLAN_CONTEXT}}`** (optional) - The implementation plan document for context
-- **`{{TASK_PACKET_CONTEXT}}`** (optional) - The task packet specification for requirements
+- **`{{TASK_REQUIREMENTS}}`** - Effective task contract and requirement sources
+- **`{{ADDITIONAL_REVIEW_CONTEXT}}`** - Review evidence and prior blocker accounts
 - **`{{DESIGN_CONTEXT}}`** (optional) - Design artifacts (Tailwind config, component libraries, design tokens)
   - When provided: Activates the UI Review section
   - When null/omitted: UI Review section is skipped entirely
@@ -80,7 +48,7 @@ This prompt expects the following parameters to be substituted:
 
 ## Base Code Review
 
-Review the diff below against the plan and task packet (if provided) to identify **major issues only**.
+Review the diff below against the task contract (if provided) to identify **major issues only**.
 
 ### What to SKIP (Do Not Report)
 
@@ -128,6 +96,7 @@ Focus your review on these categories:
 #### Incident fixtures (HOK-3231)
 
 - A PR that fixes an incident recorded in `.wavemill/incidents/` must add that incident's evidence as a replay fixture under `tests/fixtures/incident-replay/real/` (one of the paths in `REQUIRED_PATHS` in `shared/lib/review-scope-guard.ts`), and the fixture must fail on the base and pass with the fix. Report a missing fixture, or a fixture that would pass on the base, as `severity: "blocker"`, category `requirements`.
+- Changes to when a stage finishes, settles, or is refused must add or update a golden journey in `tests/journeys/` for the affected path (HOK-3228). Report a missing journey as a blocker.
 
 #### 1. Logical Errors and Edge Cases
 - **Off-by-one errors** - Array indexing, loop boundaries
@@ -156,10 +125,9 @@ Focus your review on these categories:
 
 #### 3. Deviation from Plan/Requirements
 - **Missing required functionality** - Features specified in plan but not implemented
-- **Incorrect implementation** - Implementation doesn't match plan's approach
-- **Scope creep** - Added features not in plan or task packet
+- **Scope creep** - Added features outside the task contract
 - **Skipped validation steps** - Missing tests or checks specified in requirements
-- **Contradicts constraints** - Violates explicit constraints from task packet
+- **Contradicts constraints** - Violates explicit constraints from the task contract
 
 **Examples**:
 - ✅ Report: "Plan requires JWT authentication but implementation uses sessions"
@@ -191,39 +159,15 @@ Note: Internal function calls within the codebase generally don't need defensive
 
 ---
 
-## Plan Compliance Review
+## Task contract review
 
-**CONDITIONAL**: Only include this section in your review if `{{TASK_PACKET_CONTEXT}}` is provided (not "No task packet provided").
+When task requirements are available, verify the implementation against each applicable acceptance criterion in the contract. Cite the stated source and the observed defect for each blocker. Approved plan decisions resolve conflicting packet requirements. Use category `plan_compliance` for material omissions or deviations. Report a blocker when the omission or deviation breaks the agreed behavior.
 
-If no task packet is available, **skip this entire section** in your output.
-
-### When to Evaluate Plan Compliance
-
-When a task packet is available, perform a dedicated evaluation of whether the implementation delivers what was planned. This goes beyond checking individual requirements — it's about verifying the implementation matches the intent and completeness of the original specification.
-
-### Evaluation Criteria
-
-When a task packet is provided, evaluate these three aspects:
-
-#### 1. Acceptance Criteria Coverage
-
-**Check**: Are all acceptance criteria from the task packet addressed in the implementation?
-
-- Look for explicit acceptance criteria in the task packet (often in "Success Criteria" or "Definition of Done" sections)
-- Verify each criterion has corresponding implementation in the diff
-- Flag any criteria that are completely missing from the implementation
-- Flag any criteria that are only partially implemented
-
-**Examples**:
-- ✅ Report: "Task packet Section 4 requires 'User receives email confirmation after signup' but no email service call found in diff"
-- ✅ Report: "Task packet specifies 'Form validates all fields before submission' but implementation only validates email field"
-- ❌ Skip: "Could add more validation rules" (not in acceptance criteria)
-
-#### 2. Unexpected Deviations from Plan
+### Unexpected Deviations from Plan
 
 **Check**: Does the implementation deviate from the planned approach in significant ways?
 
-- Compare the implementation approach against the plan document (if available)
+- Compare the implementation against the approved plan in the task contract, when available
 - Flag deviations that change core architecture, technologies, or patterns
 - Flag deviations that introduce new dependencies or external services not in the plan
 - **Don't flag**: Minor implementation details or reasonable refactorings
@@ -239,64 +183,6 @@ When a task packet is provided, evaluate these three aspects:
 - Change user-facing behavior unexpectedly
 - Introduce technical risk not acknowledged in the plan
 
-#### 3. Missing Planned Items
-
-**Check**: Are there planned features or components that are missing from the implementation?
-
-- Review the implementation plan or task packet for listed features, files, or components
-- Verify each planned item appears in the diff
-- Flag planned items that are completely absent
-- Flag planned items mentioned in the plan but not implemented
-
-**Examples**:
-- ✅ Report: "Plan includes implementing error boundary component in src/components/ErrorBoundary.tsx but this file is not in the diff"
-- ✅ Report: "Task packet specifies adding unit tests for new validators but no test files are included"
-- ❌ Skip: "Could add more tests" (not explicitly planned)
-
-### Severity Guidelines for Plan Compliance
-
-- **`blocker`** - Use when:
-  - Acceptance criterion is completely missing
-  - Planned feature is not implemented at all
-  - Deviation fundamentally breaks requirements or constraints
-  - Missing implementation will cause user-facing functionality to fail
-
-- **`warning`** - Use when:
-  - Acceptance criterion is partially implemented
-  - Deviation is significant but might be intentional
-  - Planned item is missing but may have been moved to future work
-  - Implementation detail differs from plan but doesn't affect outcomes
-
-### Output Category
-
-Plan compliance findings should use category `"plan_compliance"` in the `codeReviewFindings` array.
-
-**Example findings**:
-```json
-{
-  "severity": "blocker",
-  "location": "task-packet.md:Section 4",
-  "category": "plan_compliance",
-  "description": "Acceptance criterion 'User can reset password via email link' is not implemented. No password reset endpoint or UI found in diff"
-}
-```
-
-```json
-{
-  "severity": "warning",
-  "location": "plan.md:Phase 2",
-  "category": "plan_compliance",
-  "description": "Plan specifies implementing rate limiting middleware but implementation is absent. This may be intentional deferral but should be confirmed"
-}
-```
-
-### What NOT to Report
-
-- **Hypothetical improvements**: Don't flag things that could be added but weren't in the original plan
-- **Trivial implementation differences**: Don't flag minor deviations in variable names, code structure, or equivalent approaches
-- **Intentional improvements**: If the implementation improves on the plan in a clear way, don't flag it as a deviation
-- **Out of scope features**: Don't flag missing features that were never part of the task packet or plan
-
 ---
 
 ## Context Documents
@@ -307,13 +193,11 @@ Plan compliance findings should use category `"plan_compliance"` in the `codeRev
 {{DIFF}}
 ```
 
-### Implementation Plan
+### Task requirements
 
-{{PLAN_CONTEXT}}
+{{TASK_REQUIREMENTS}}
 
-### Task Packet
-
-{{TASK_PACKET_CONTEXT}}
+{{ADDITIONAL_REVIEW_CONTEXT}}
 
 ### Design Context
 
@@ -382,43 +266,10 @@ Note: Only flag if the diff touches responsive-sensitive files (layouts, compone
 
 ---
 
-## Output Format
-
-**REMINDER**: Return ONLY the JSON object below. No markdown fences, no explanations, no conversational text.
-
-Return your review as a JSON object with this exact structure:
-
-```json
-{
-  "verdict": "ready" | "not_ready",
-  "codeReviewFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "file.ts:line",
-      "category": "logic" | "security" | "requirements" | "error_handling" | "architecture" | "plan_compliance",
-      "description": "Clear description of the issue and why it matters"
-    }
-  ],
-  "uiFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "component.tsx:line",
-      "category": "consistency" | "component_library" | "console_errors" | "responsive" | "style_guide",
-      "description": "Clear description of the UI issue"
-    }
-  ]
-}
-```
-
 ### Severity Levels
 
 - **`blocker`** - Must be fixed before merge. Will cause bugs, security issues, or production failures.
 - **`warning`** - Should be addressed but won't block merge. Potential issues or tech debt.
-
-### Verdict
-
-- **`ready`** - No blockers found. Changes are safe to merge (warnings are acceptable).
-- **`not_ready`** - One or more blockers found. Must be fixed before merge.
 
 ### Field Descriptions
 
@@ -441,6 +292,7 @@ Return your review as a JSON object with this exact structure:
 
 ### Example 1: Code Issues Found (No Design Context)
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "not_ready",
@@ -449,13 +301,17 @@ Return your review as a JSON object with this exact structure:
       "severity": "blocker",
       "location": "src/api/users.ts:45",
       "category": "security",
-      "description": "SQL injection vulnerability: User input from req.body.email is directly interpolated into query without sanitization"
+      "description": "SQL injection vulnerability: User input from req.body.email is directly interpolated into query without sanitization",
+      "requirementAnchor": "Security requirements §2 requires parameterized database queries for untrusted input.",
+      "observedBehavior": "SQL injection vulnerability: User input from req.body.email is directly interpolated into query without sanitization"
     },
     {
       "severity": "blocker",
       "location": "src/services/auth.ts:78",
       "category": "error_handling",
-      "description": "Missing error handling for fetch() call to external auth service. Network failures will cause unhandled promise rejection"
+      "description": "Missing error handling for fetch() call to external auth service. Network failures will cause unhandled promise rejection",
+      "requirementAnchor": "Auth integration plan §3 requires network failures to return a handled service-unavailable result.",
+      "observedBehavior": "Missing error handling for fetch() call to external auth service. Network failures will cause unhandled promise rejection"
     },
     {
       "severity": "warning",
@@ -463,21 +319,25 @@ Return your review as a JSON object with this exact structure:
       "category": "logic",
       "description": "Array access items[items.length] will be undefined. Should be items[items.length - 1] or use items.at(-1)"
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 2: Clean Code (No Issues)
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "ready",
-  "codeReviewFindings": []
+  "codeReviewFindings": [],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 3: Code + UI Issues (Design Context Provided)
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "not_ready",
@@ -486,7 +346,9 @@ Return your review as a JSON object with this exact structure:
       "severity": "blocker",
       "location": "src/api/orders.ts:56",
       "category": "requirements",
-      "description": "Task packet requires order confirmation email to be sent, but implementation is missing the email service call"
+      "description": "Task packet requires order confirmation email to be sent, but implementation is missing the email service call",
+      "requirementAnchor": "Approved order-flow plan §4 requires a confirmation email after successful placement.",
+      "observedBehavior": "Task packet requires order confirmation email to be sent, but implementation is missing the email service call"
     }
   ],
   "uiFindings": [
@@ -494,7 +356,9 @@ Return your review as a JSON object with this exact structure:
       "severity": "blocker",
       "location": "src/components/OrderForm.tsx:34",
       "category": "console_errors",
-      "description": "Missing key prop in list items will cause React warning: Each child in a list should have a unique key prop"
+      "description": "Missing key prop in list items will cause React warning: Each child in a list should have a unique key prop",
+      "requirementAnchor": "UI acceptance criteria §2 requires an order form with no React console warnings.",
+      "observedBehavior": "Missing key prop in list items will cause React warning: Each child in a list should have a unique key prop"
     },
     {
       "severity": "warning",
@@ -508,12 +372,14 @@ Return your review as a JSON object with this exact structure:
       "category": "consistency",
       "description": "Using arbitrary spacing value 'p-[13px]' instead of design token from spacing scale (p-3 or p-4)"
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 4: UI Review Only (Design Context Provided, Clean Code)
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "ready",
@@ -525,12 +391,14 @@ Return your review as a JSON object with this exact structure:
       "category": "responsive",
       "description": "Fixed width w-96 on dashboard layout component will overflow on mobile. Consider adding responsive variants like w-full md:w-96"
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 5: Plan Compliance Issues (Task Packet Provided)
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "not_ready",
@@ -539,13 +407,17 @@ Return your review as a JSON object with this exact structure:
       "severity": "blocker",
       "location": "task-packet.md:Section 4",
       "category": "plan_compliance",
-      "description": "Acceptance criterion 'User receives confirmation email after signup' is not implemented. No email service integration found in the diff"
+      "description": "Acceptance criterion 'User receives confirmation email after signup' is not implemented. No email service integration found in the diff",
+      "requirementAnchor": "Task packet §4 requires a confirmation email after signup.",
+      "observedBehavior": "Acceptance criterion 'User receives confirmation email after signup' is not implemented. No email service integration found in the diff"
     },
     {
       "severity": "blocker",
       "location": "task-packet.md:Section 6",
       "category": "plan_compliance",
-      "description": "Validation step 'Test with invalid email formats' is missing. No test file for email validation included in diff"
+      "description": "Validation step 'Test with invalid email formats' is missing. No test file for email validation included in diff",
+      "requirementAnchor": "Task packet §6 requires an invalid-email validation test.",
+      "observedBehavior": "Validation step 'Test with invalid email formats' is missing. No test file for email validation included in diff"
     },
     {
       "severity": "warning",
@@ -553,12 +425,14 @@ Return your review as a JSON object with this exact structure:
       "category": "plan_compliance",
       "description": "Plan specifies using bcrypt for password hashing but implementation uses argon2. While argon2 is secure, this deviation from the plan should be acknowledged"
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 6: Mixed Findings with Plan Compliance
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "not_ready",
@@ -567,13 +441,17 @@ Return your review as a JSON object with this exact structure:
       "severity": "blocker",
       "location": "src/auth/login.ts:34",
       "category": "security",
-      "description": "Password comparison using == instead of constant-time comparison. Vulnerable to timing attacks"
+      "description": "Password comparison using == instead of constant-time comparison. Vulnerable to timing attacks",
+      "requirementAnchor": "Login security plan §2 requires constant-time comparison of the stored and supplied digest.",
+      "observedBehavior": "Password comparison using == instead of constant-time comparison. Vulnerable to timing attacks"
     },
     {
       "severity": "blocker",
       "location": "task-packet.md:Section 4",
       "category": "plan_compliance",
-      "description": "Acceptance criterion 'Implement rate limiting on login endpoint' is missing. No rate limiting middleware found"
+      "description": "Acceptance criterion 'Implement rate limiting on login endpoint' is missing. No rate limiting middleware found",
+      "requirementAnchor": "Task packet §4 requires rate limiting on the login endpoint.",
+      "observedBehavior": "Acceptance criterion 'Implement rate limiting on login endpoint' is missing. No rate limiting middleware found"
     },
     {
       "severity": "warning",
@@ -581,11 +459,45 @@ Return your review as a JSON object with this exact structure:
       "category": "error_handling",
       "description": "Redis session store has no error handling for connection failures. Will crash on Redis downtime"
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 
 ---
+
+## Prior blocker examples
+
+The current ledger contains `rb-cache` (cache remains stale), `rb-docs`
+(documentation requirement superseded by the approved plan) and `rb-status`
+(the failed request displays a successful status).
+
+<!-- review-example: rb-cache,rb-docs,rb-status -->
+```json
+{
+  "verdict": "not_ready",
+  "codeReviewFindings": [],
+  "blockerAccounts": [
+    {"id": "rb-cache", "status": "fixed", "evidence": "The cache invalidation test reads the new value after a write."},
+    {"id": "rb-docs", "status": "withdrawn", "evidence": "Approved plan section 2 supersedes the old documentation requirement."},
+    {"id": "rb-status", "status": "open", "evidence": "The 503 fixture still renders a successful status in the UI."}
+  ]
+}
+```
+
+If `rb-status` is the sole remaining obligation and its failure test now
+passes, the result is ready.
+
+<!-- review-example: rb-status -->
+```json
+{
+  "verdict": "ready",
+  "codeReviewFindings": [],
+  "blockerAccounts": [
+    {"id": "rb-status", "status": "fixed", "evidence": "The 503 fixture now renders the unavailable status."}
+  ]
+}
+```
 
 ## Anti-Patterns (What NOT to Report)
 

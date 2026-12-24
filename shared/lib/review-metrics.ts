@@ -41,7 +41,7 @@ export interface IterationRecord {
   /** Iteration number (1-indexed) */
   iterationNumber: number;
   /** Review verdict for this iteration */
-  verdict: 'ready' | 'not_ready';
+  verdict: ReviewResult['verdict'];
   /** Timestamp when this iteration completed */
   timestamp: string;
   /** Summary count of findings by severity */

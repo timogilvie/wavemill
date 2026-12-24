@@ -26,13 +26,14 @@ This is a one-shot statement, not a running commentary.
    - Follow the architectural decisions from the plan
 
 3. **Verify changes with:** `bash tests/run-related.sh` — selects transitive
-   dependents of your diff, under 60 s for a typical change, and prints only
-   failing tests. Agents MUST NOT run `npm test` or any unsharded
-   `tests/run-*.sh`; CI runs the full suite.
-   - Invoke it once. Let a duplicate invocation attach to the existing worktree
-     run and let queued heavy runs proceed; do not start another copy while one
-     is active. Never use `pkill -f` or another pattern-based process kill for
-     tests. A queued follower or a passing focused run with explicit PR CI
+   dependents of your diff and prints only failing tests. Each test runs
+   under the shared per-test wall-clock limit; the runner fails a test that
+   exceeds the limit and reports its path (HOK-3770). Agents MUST NOT run
+   `npm test` or any unsharded `tests/run-*.sh`; CI runs the full suite.
+   - Invoke it once. A duplicate invocation attaches to the existing worktree
+     run; do not start another copy while one is active. Never use `pkill -f`
+     or another pattern-based process kill for tests. A queued follower or a
+     passing focused run with explicit PR CI
      deferral is valid verification evidence; continue to completion when the
      locally run checks pass.
    - Run it between phases, not just at the end.
@@ -102,6 +103,8 @@ that incident's evidence as a replay fixture under
 in `shared/lib/review-scope-guard.ts`), and that fixture must fail on the
 base and pass with the fix.
 
+Changes to when a stage finishes, settles, or is refused must add or update a golden journey in `tests/journeys/` for the affected path (HOK-3228).
+
 Convert the incident with:
 
 ```bash
@@ -146,3 +149,7 @@ If the user asks you to stop work, close the issue, abort, or otherwise disconti
 - Do NOT create the phase completion marker (.coding-complete)
 - Inform the user that the workflow is being stopped
 - Stop after creating the marker and reporting the abort.
+
+### Disputing a review blocker
+
+When coding remediation receives an obligation that conflicts with the approved plan or verified code, record the dispute with `npx tsx tools/stage-result-cli.ts dispute "{{FEATURE_DIR}}" review <blocker-id> "<requirement and verification evidence>"`. The next substantive review receives the dispute.

@@ -386,6 +386,7 @@ describe('quota fallback', () => {
       'claude-opus-5-5': { type: 'quota', message: '429 quota exceeded', code: 1 },
       'gpt-6-sol': { type: 'quota', message: '429 quota exceeded', code: 1 },
       'claude-fable-5': { type: 'quota', message: '429 quota exceeded', code: 1 },
+      'claude-fable-5-2': { type: 'quota', message: '429 quota exceeded', code: 1 },
       'gpt-5.6-terra': { type: 'quota', message: '429 quota exceeded', code: 1 },
       'deepseek-v4-pro': { type: 'success', text: 'unservable via the default claude cli' },
       'claude-sonnet-5': { type: 'success', text: 'coding winner' },
@@ -406,6 +407,7 @@ describe('quota fallback', () => {
       'claude-opus-5-5': { type: 'quota', message: '429 quota exceeded', code: 1 },
       'gpt-6-sol': { type: 'quota', message: '429 quota exceeded', code: 1 },
       'claude-fable-5': { type: 'quota', message: '429 quota exceeded', code: 1 },
+      'claude-fable-5-2': { type: 'quota', message: '429 quota exceeded', code: 1 },
       'claude-opus-4-8': { type: 'success', text: 'planning winner' },
     });
     const planningResult = await callLLM('planning prompt', {

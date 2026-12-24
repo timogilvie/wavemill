@@ -87,10 +87,6 @@ contender_landed() {
 resolver_launches() { grep -c "phase=coding issue=$ISSUE role=conflict-resolver" "$FAKE_AGENT_LOG" 2>/dev/null || true; }
 resolver_launched() { [[ "$(resolver_launches)" -ge 1 ]]; }
 pr_exists() { [[ -n "$(fakes_gh_pr_field 1 state)" ]]; }
-mill_log_count() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "$1" || true
-}
 
 # ── waits ──────────────────────────────────────────────────────────────────
 # Budgets are monitor ticks (passes), not seconds.
@@ -105,7 +101,7 @@ journey_wait_until "$ISSUE" 10 "task reaped after merge"               journey_t
 echo ""
 echo "assertions:"
 journey_assert "the post-pass conflict was routed to Ready's conflict handler" \
-  bash -c '(( $1 >= 1 ))' _ "$(mill_log_count "Merge conflict detected for $ISSUE")"
+  bash -c '(( $1 >= 1 ))' _ "$(journey_mill_log_count "Merge conflict detected for $ISSUE")"
 journey_assert "exactly one resolver launched for the conflicted head" \
   test "$(resolver_launches)" = "1"
 journey_assert "the mill opened the merge before the resolver ran (HOK-3385)" \
@@ -118,9 +114,9 @@ journey_assert "the contending integration change survived the merge" \
   bash -c 'git --git-dir "$1" log --format=%s "refs/heads/$2" | grep -q "contending change to journey-output.txt"' \
     _ "$FAKE_GH_ORIGIN" "$JOURNEY_INTEGRATION_BRANCH"
 journey_assert "no watchdog conflict park row was ever logged" \
-  test "$(mill_log_count "real merge conflicts")" = "0"
+  test "$(journey_mill_log_count "real merge conflicts")" = "0"
 journey_assert "no 'Conflict remediation exhausted' at any point" \
-  test "$(mill_log_count "Conflict remediation exhausted")" = "0"
+  test "$(journey_mill_log_count "Conflict remediation exhausted")" = "0"
 journey_assert_landed "$ISSUE"
 # The repair-stage arm's launch is recorded like every other session, so the
 # resolver's model and cost are attributable (HOK-3513 acceptance).

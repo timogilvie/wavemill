@@ -99,6 +99,8 @@ Output Modes:
     let metric: ReviewMetric | undefined;
     let currentBranch = '';
     let featureDir: string | null = null;
+    let runningReview: Awaited<ReturnType<typeof readStageResult>> = null;
+    let reviewedHeadSha: string | null = null;
 
     try {
       // Get current branch name
@@ -181,8 +183,9 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
       const sinceCommit = (args['since-commit'] as string | undefined)
         || detectSinceCommit(currentBranch, repoDir, verbose);
       featureDir = resolveReviewFeatureDir(repoDir, currentBranch);
-      const reviewedHeadSha = readHeadSha(repoDir);
+      reviewedHeadSha = readHeadSha(repoDir);
       if (featureDir) {
+        runningReview = await readStageResult({ featureDir, stage: 'review' });
         // A crashed run must not leave the previous run's identity behind.
         clearReviewAnalysisIdentity(featureDir);
       }
@@ -237,24 +240,13 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
         ...(reviewerModel ? { model: reviewerModel } : {}),
       });
 
-      // Hand the analysis identity to the stage-result writer, keyed to the
-      // reviewed head (HOK-3247; see shared/lib/review-analysis-identity.ts).
       const identityHead = result.metadata?.diffBase?.reviewedHead ?? reviewedHeadSha;
-      if (featureDir && identityHead && result.substantiveAnalysisIdentity) {
-        writeReviewAnalysisIdentity(featureDir, {
-          headSha: identityHead,
-          substantiveAnalysis: result.substantiveAnalysisIdentity,
-          ...(result.usage ? { usage: result.usage } : {}),
-        });
-      }
-
       // HOK-3547: record this run's findings for the stage-result writer, so
       // a not_ready verdict carries its blockers whatever the agent copies.
       // HOK-3690: also write an infra-error iteration when verdict === 'error'
       // so the review-finished decider can read the infra-error at head and
       // route through the existing infra-recovery path.
       if (featureDir && identityHead) {
-        const runningReview = await readStageResult({ featureDir, stage: 'review' });
         const attemptRef = runningReview?.attemptRef
           ? projectTaskAttemptRef({
             taskId: runningReview.attemptRef.task_id,
@@ -269,10 +261,25 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
           headSha: identityHead,
           verdict: result.verdict ?? 'error',
           findings: result.verdict !== 'error' ? reviewFindingRecords(result) : [],
+          ...(result.blockerAccounts ? { blockerAccounts: result.blockerAccounts } : {}),
+          ...(result.priorBlockers ? { priorBlockers: result.priorBlockers } : {}),
+          ...(result.substantiveAnalysisIdentity ? { substantiveAnalysisIdentity: result.substantiveAnalysisIdentity } : {}),
+          ...(result.usage ? { usage: result.usage } : {}),
           ...(result.failureCategory ? { failureCategory: result.failureCategory } : {}),
           ...(result.reviewToolError ? { reviewToolError: result.reviewToolError } : {}),
+          ...(result.failureCategory && result.metadata ? { diagnostics: result.metadata } : {}),
           // allow-attempt-lineage: attemptRef was projected from the bound stage result above.
         }, attemptRef);
+      }
+
+      // Hand the analysis identity to the stage-result writer, keyed to the
+      // reviewed head (HOK-3247; see shared/lib/review-analysis-identity.ts).
+      if (featureDir && identityHead && result.substantiveAnalysisIdentity) {
+        writeReviewAnalysisIdentity(featureDir, {
+          headSha: identityHead,
+          substantiveAnalysis: result.substantiveAnalysisIdentity,
+          ...(result.usage ? { usage: result.usage } : {}),
+        });
       }
 
       // Add iteration to metric
@@ -298,6 +305,14 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
             console.error('  (Note: Metrics could not be saved, but review succeeded)');
           }
         }
+      } else if (result.verdict === 'error') {
+        finalizeMetric(metric, 'error', {
+          error: result.failureCategory ?? result.reviewToolError,
+          model: result.substantiveAnalysisIdentity?.source === 'artifact' && !result.substantiveAnalysisIdentity.conflict
+            ? result.substantiveAnalysisIdentity.resolvedModel : undefined,
+        });
+        saveMetric(metric, repoDir, verbose);
+        clearReviewRunState(repoDir, verbose);
       } else {
         // Review failed - save state for next iteration
         const saved = saveReviewRunState(metric, repoDir, verbose);
@@ -309,7 +324,7 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
         }
       }
 
-      process.exitCode = result.verdict === 'ready' ? 0 : 1;
+      process.exitCode = result.verdict === 'error' ? 2 : result.verdict === 'ready' ? 0 : 1;
     } catch (error) {
       // On error, finalize metric and save
       if (metric) {
@@ -328,10 +343,9 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
       // HOK-3690: write an infra-error iteration at head so the review-finished
       // decider sees the error and routes through the infra-recovery path instead
       // of returning no-usable-verdict.
-      const catchHead = featureDir ? readHeadSha(repoDir) : null;
+      const catchHead = reviewedHeadSha;
       if (featureDir && catchHead) {
         try {
-          const runningReview = await readStageResult({ featureDir, stage: 'review' });
           const catchAttemptRef = runningReview?.attemptRef
             ? projectTaskAttemptRef({
               taskId: runningReview.attemptRef.task_id,

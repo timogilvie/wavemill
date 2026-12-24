@@ -29,11 +29,7 @@ journey_wait_until "$ISSUE" 5 "backlog offers $ISSUE" journey_backlog_offers "$I
 journey_command "select 1"
 
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
-mill_log_count() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "$1" || true
-}
-held_count() { mill_log_count "$ISSUE cleanup held"; }
+held_count() { journey_mill_log_count "$ISSUE cleanup held"; }
 held_at_least() { (( $(held_count) >= $1 )); }
 ticks_passed() { (( $(journey_tick) >= $1 )); }
 
@@ -86,7 +82,7 @@ journey_wait_until "$ISSUE" 12 "task reaped once the worktree is readable" journ
 echo ""
 echo "assertions:"
 journey_assert_landed "$ISSUE"
-journey_assert "a held verdict never failed the monitor step" test "$(mill_log_count "Monitor step failed")" = "0"
+journey_assert "a held verdict never failed the monitor step" test "$(journey_mill_log_count "Monitor step failed")" = "0"
 journey_assert "no hold was announced after the status was readable" test "$(held_count)" = "2"
 journey_assert_no_unhandled_fake_calls
 

@@ -6,6 +6,14 @@ title: Inputs before approval
 
 `ensure_task_inputs_ready` (`wavemill-monitor.sh`) / `plan-packet-binding.sh` - The inputs-before-approval invariant (HOK-3253): planning is never offered for approval (`awaiting_user`) until the local task packet exists, the expansion handshake passes, and `.plan-packet-hash` names the packet bytes the request shows (source `preparation`). An already-detailed issue is materialised locally without an LLM (`task_inputs_materialize_detailed`, mirroring native planning's `materializeTaskPacketFromSelectedTask`) at launch and at the gate; a raw issue is expanded by the tracked `prepare-task-inputs` job (bucket `expansion-recovery-job`, attempts counted at launch, exhaustion → needs-user `inputs_preparation_failed` with `wavemill expand <issue>`), never on the monitor hot path. The controller is the sole task-packet producer (HOK-3655); planner prompts only read it, and the controller’s expanded reroute gate alone writes the post-expansion route. With one producer, the publish-time `via=existing` packet-newer-than-plan special case is gone; `enforce_plan_packet_binding` remains the staleness check at handoff. Accepting an approval only annotates the binding (`plan_packet_record_approval`) and the plan→code handoff never touches it (`approve_plan … none`), so neither can re-bless a changed packet; the HOK-3099 handoff guard stays armed and a re-plan that voided an approval says so in the next request (`.plan-reapproval-reason`). Replay: `tests/journeys/inputs-ready-before-approval.journey.sh` (approval budget 1). **Never write planning `awaiting_user` without passing this gate.**
 
+## Approved task requirements (HOK-3758)
+
+`buildTaskContract` gives an approved plan precedence for the objective,
+acceptance criteria, and declared files when the approval record matches both
+the current packet and plan digests. The review tool receives this projection
+with each field's source. The scope guard and in-flight touch set use the same
+declared files. Release Readiness continues to come from the packet.
+
 ## Automatic plan approval — one rule (HOK-3688, extending HOK-3471)
 
 `mill.planningMode: auto` (default `interactive`; set in `.wavemill-config.json`, never by env var) lets the mill approve a plan itself. It runs only **after** this gate: in the publish path once `ensure_task_inputs_ready … publish` has bound the plan (before `awaiting_user` is written), and for an agent-published request once `… accept` passed. `maybe_auto_approve_plan` asks `tools/plan-auto-approval.ts` (`decidePlanAutoApproval` in `shared/lib/plan-auto-approval.ts`, pure and fail closed) and approves under rule `oversight-v1` when the integrity checks pass **and** neither stop condition holds:

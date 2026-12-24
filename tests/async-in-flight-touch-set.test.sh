@@ -175,6 +175,15 @@ printf '## Key Files\n- packet.ts\n' > "$STATE/task-packet-details.md"
 assert_eq "changed packet reads pending" "1" "$(gate_rc)"
 harness_wait_job "$JOB_ID"
 
+echo "=== 9b. approval refreshes the declared scope without an edit ==="
+harness_tool_set compute-in-flight-touch-set.ts 0 '{"files":["approved.ts"],"declaredSource":"contract"}'
+printf '%s\n' '{"approvedAt":"2026-12-18T18:22:41Z","approver":"human"}' > "$STATE/.plan-packet-hash"
+gate_files > "$HARNESS_DIR/approval.out"
+assert_eq "approval refresh is pending" "1" "$GATE_RC"
+assert_eq "pre-approval scope is not served" "[]" "$(cat "$HARNESS_DIR/approval.out")"
+harness_wait_job "$JOB_ID"
+assert_eq "approved scope replaces pre-approval scope" '["approved.ts"]' "$(gate_files | jq -c '.')"
+
 echo "=== 10. exhausted budget is unknown; a moved base retries ==="
 new_case
 harness_tool_set compute-in-flight-touch-set.ts 0 '{"files":["shared/lib/a.ts"]}'

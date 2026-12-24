@@ -35,7 +35,7 @@ PLANNER_MODELS="$(jq -sr '[.[] | select(.type == "launch" and .kind == "planning
 journey_wait_until "$ISSUE" 20 "PR merged" journey_pr_merged
 journey_assert "the planner relaunched on Hokusai's replacement" test "$PLANNER_MODELS" = "gpt-6.1-terra claude-sonnet-5 "
 journey_assert "planner chooser consumed one bounded retry" \
-  test "$(grep -c 'planning failed (codex-model-retirement, retryable), relaunch 1/3 via routing' "$JOURNEY_TMP/logs/status.log" || true)" = "1"
+  test "$(journey_mill_log_count 'planning failed (codex-model-retirement, retryable), relaunch 1/3 via routing')" = "1"
 journey_assert "planner chooser received no selection input" test ! -s "$FAKE_ROOT/logs/codex-retirement-input"
 journey_assert "Hokusai re-asked without retired planner route" journey_jq_true -s 'map(select(.inferenceLogId == "retirement-planner-reask" and (.availablePlannerModels | index("gpt-6.1-terra") | not))) | length >= 1' "$FAKE_HOKUSAI_LOG"
 journey_assert "Codex config remains untouched" bash -c 'test "$(cksum "$1")" = "$2"' _ "$CODEX_CONFIG" "$CODEX_CONFIG_CHECKSUM"
