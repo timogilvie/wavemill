@@ -505,7 +505,7 @@ describe('decodeClaudeSessionEntry queued messages', () => {
     assert.equal(result?.headless, false);
   });
   it('decodes queued task-notification provenance for classifier handling', () => {
-    const result = decodeClaudeSessionEntry({ ...base, type: 'attachment', attachment: { type: 'queued_command', prompt: 'synthetic notification', commandMode: 'prompt', origin: { kind: 'task-notification' } } }, '/tmp/claude.jsonl');
+    const result = decodeClaudeSessionEntry({ ...base, type: 'attachment', attachment: { type: 'queued_command', prompt: 'synthetic notification', commandMode: 'task-notification', origin: { kind: 'task-notification' } } }, '/tmp/claude.jsonl');
     assert.equal(result?.content, 'synthetic notification');
     assert.equal(result?.provenance?.originKind, 'task-notification');
   });
@@ -515,10 +515,15 @@ describe('decodeClaudeSessionEntry queued messages', () => {
     assert.equal(result?.content, 'synthetic queued prompt');
     assert.equal(result?.headless, true);
   });
-  it('does not infer headless from promptSource', () => {
+  it('preserves the SDK promptSource headless signal when entrypoint is cli', () => {
     const result = decodeClaudeSessionEntry({ ...base, entrypoint: 'cli', promptSource: 'sdk', type: 'user', message: { content: 'synthetic probe' } }, '/tmp/claude.jsonl');
+    assert.equal(result?.headless, true);
+    assert.equal(result?.provenance?.promptSource, 'sdk');
+  });
+  it('carries a system promptSource through provenance for classifier handling', () => {
+    const result = decodeClaudeSessionEntry({ ...base, entrypoint: 'cli', promptSource: 'system', type: 'user', message: { content: 'synthetic continuation' } }, '/tmp/claude.jsonl');
     assert.equal(result?.headless, false);
-    assert.equal('promptSource' in (result?.provenance ?? {}), false);
+    assert.equal(result?.provenance?.promptSource, 'system');
   });
   it('rejects queued attachments without prompt metadata', () => {
     const attachment = { type: 'queued_command', prompt: 'synthetic queued prompt', commandMode: 'prompt', origin: { kind: 'human' } };

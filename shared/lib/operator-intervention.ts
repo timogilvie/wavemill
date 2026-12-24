@@ -434,6 +434,8 @@ export interface SessionMessageProvenance {
   isCompactSummary?: boolean;
   /** Origin kind, e.g. `task-notification`, `human`. */
   originKind?: string;
+  /** Prompt source, e.g. `system` for a continuation prompt. */
+  promptSource?: string;
 }
 
 export interface ClassifiableTouch {
@@ -558,7 +560,7 @@ function classifySessionRedirect(touch: ClassifiableTouch): { attribution: Opera
   if (prov.isMeta || prov.isCompactSummary) {
     return { attribution: 'automation', class: 'L' };
   }
-  if (prov.originKind === 'task-notification') {
+  if (prov.originKind === 'task-notification' || prov.promptSource === 'system') {
     return { attribution: 'automation', class: 'L' };
   }
   // HOK-3772: headless is a session-level fact, so every user-role prompt in
