@@ -94,6 +94,10 @@ journey_assert "the real guard admitted a post-baseline ratchet decrease" \
   grep -q "review-ratchet-guard issue=$ISSUE rc=[03]$" "$FAKE_AGENT_LOG"
 journey_assert "the real guard admitted deletion of the last ratchet row" \
   grep -q "review-ratchet-delete-guard issue=$ISSUE rc=[03]$" "$FAKE_AGENT_LOG"
+journey_assert "the passing review admitted the deleted last ratchet row" \
+  grep -q "review-ratchet-delete-final issue=$ISSUE rc=[03]$" "$FAKE_AGENT_LOG"
+journey_assert "the completed review ran with the last ratchet row deleted" \
+  test "$(journey_agent_launch_count "$ISSUE" review)" = "2"
 journey_assert "the task completed with a passing verdict" \
   test "$(journey_task_field "$ISSUE" phase)" = "done" -o "$(journey_task_field "$ISSUE" status)" = "completed"
 journey_assert "no scope-stop record was written for the ratchet deletion" \
