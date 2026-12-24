@@ -314,6 +314,9 @@ journey_mill_log_count() {
 # "" when absent. Replaces the `sed | grep -n | head -1` shape that races the
 # same way monitor_logged did.
 journey_mill_log_line() {
+  if [[ -z "${1:-}" ]]; then
+    echo "journey_mill_log_line: empty needle" >&2; return 2
+  fi
   local text; text="$(journey_mill_log)"
   awk -v needle="$1" 'index($0, needle) { print NR; exit }' <<<"$text"
 }
