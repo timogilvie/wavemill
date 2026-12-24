@@ -4218,9 +4218,8 @@ stage_agent_disposition_kind() {
 # that is missing or names no agent — a failed result without an agent reads
 # as a monitor terminalization and is never retried. `harness_hold_json`
 # REQ-F6 (HOK-3690): merge reviewer-recorded artifact fields into an interrupted-stamp
-# artifacts JSON. Reads prTitle, prBody, reviewIterations, dismissedBlockers, and
-# blockerResolutions from the current .review-result.json and overlays them onto the
-# stamp artifacts (stamp wins on conflicts so a later completed write is never back-filled).
+# artifacts JSON. Preserve reviewer-owned PR metadata and tool iterations from the
+# current result. Each iteration already carries its own blocker accounts.
 # Usage: artifacts_json="$(_stage_stamp_merge_review_artifacts <feature_dir> <artifacts_json>)"
 _stage_stamp_merge_review_artifacts() {
   local feature_dir="$1" artifacts_json="$2"
@@ -4228,7 +4227,7 @@ _stage_stamp_merge_review_artifacts() {
     local review_preserved
     review_preserved="$(jq -c '
       if .artifacts then .artifacts
-        | {prTitle, prBody, reviewIterations, dismissedBlockers, blockerResolutions}
+        | {prTitle, prBody, reviewIterations, dismissedBlockers}
         | with_entries(select(.value != null))
       else {} end
     ' "$feature_dir/.review-result.json" 2>/dev/null || echo "{}")"

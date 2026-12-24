@@ -12,10 +12,14 @@ journey_init remediation-retry-input
 journey_set_approval_budget 1
 fakes_linear_add_issue "$ISSUE" 'Retry a new review assignment' Todo
 journey_start_monitor
-journey_set_tick_budget 95
+journey_set_tick_budget 120
 journey_wait_until "$ISSUE" 10 'backlog offers task' journey_backlog_offers "$ISSUE"
 journey_command 'select 1'
-journey_wait_until "$ISSUE" 76 'PR merged after coding remediation retry' journey_pr_merged
+phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
+second_review_launched() { (( $(journey_agent_launch_count "$ISSUE" review) >= 2 )); }
+journey_wait_until "$ISSUE" 44 'initial coding reached review after two retries' phase_is review
+journey_wait_until "$ISSUE" 34 'fix-up retry reached the second review' second_review_launched
+journey_wait_until "$ISSUE" 24 'PR merged after coding remediation retry' journey_pr_merged
 journey_wait_until "$ISSUE" 8 'task reaped after merge' journey_task_reaped "$ISSUE"
 
 echo 'assertions:'
