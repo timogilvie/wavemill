@@ -17,7 +17,7 @@ import type {
   WorkflowToolStageArtifactEntry,
   WorkflowToolTranscriptEvent,
 } from './linear-tools.ts';
-import { resolvePriorBlockersNatively, runReviewFlow, type ReviewFindingFixExecutor } from './review-flow.ts';
+import { runReviewFlow, type ReviewFindingFixExecutor } from './review-flow.ts';
 import {
   reviewBlockerId,
   reviewBlockerObligationsPath,
@@ -1290,10 +1290,7 @@ describe('runReviewFlow', () => {
   });
 });
 
-// HOK-3547: blockers an earlier refused verdict listed. A native re-review
-// at the same change cannot pass them by not mentioning them; after the change
-// moved and the blocker is no longer reported it records `fixed` itself.
-describe('runReviewFlow prior blockers (HOK-3547)', () => {
+describe('runReviewFlow prior blockers (HOK-3753)', () => {
   const priorFinding = {
     location: 'tests/journeys/x.journey.sh:175',
     category: 'requirements',
@@ -1301,7 +1298,7 @@ describe('runReviewFlow prior blockers (HOK-3547)', () => {
   };
   const obligation = { id: reviewBlockerId(priorFinding), ...priorFinding, reviewedHeadSha: 'd'.repeat(40) };
 
-  async function rereview(reason: 'same-head' | 'change-identity-differs') {
+  async function rereview(status?: 'fixed') {
     const featureDir = mkdtempSync(path.join(os.tmpdir(), 'review-flow-prior-'));
     tempDirs.push(featureDir);
     writeReviewBlockerObligations(featureDir, [obligation]);
@@ -1310,58 +1307,37 @@ describe('runReviewFlow prior blockers (HOK-3547)', () => {
       calls: { linearCreateComment: 0, linearUpdateComment: 0, listOpenPullRequests: 0, createPullRequest: 0, updatePullRequest: 0, getLabels: 0, addLabel: 0 },
     };
     const recorder = makeRecorder();
-    let context = '';
     const result = await runReviewFlow({
       issueId: 'HOK-3547', featureDir, repo: 'acme/widgets', base: 'auto/integration', head: 'task/x',
-      headSha: reason === 'same-head' ? 'd'.repeat(40) : 'e'.repeat(40),
+      headSha: 'e'.repeat(40),
       title: 't', body: 'b', labels: ['wm:ready'], sessionId: 's', transcript: recorder.transcript,
       stageArtifact: recorder.stageArtifact, clock: () => 1_000, linearClient: createLinearClient(state),
       githubDeps: createGitHubDeps(state), networkPolicy: ALLOW_REVIEW_FLOW_NETWORK_POLICY,
       publishBranchImpl: stubPublishBranch,
-      reviewChangesImpl: async (options) => {
-        context = options.additionalContext ?? '';
-        return makeReview({ verdict: 'ready', codeReviewFindings: [], uiFindings: [] });
-      },
-      evidenceFreshImpl: () => (reason === 'same-head'
-        ? { fresh: true, reason: 'same-head' }
-        : { fresh: false, reason: 'change-identity-differs' }),
+      reviewChangesImpl: async () => makeReview({
+        verdict: 'ready', codeReviewFindings: [], uiFindings: [],
+        ...(status ? { blockerAccounts: [{ id: obligation.id, status, evidence: 'Verified the journey reaps the row.' }] } : {}),
+      }),
     });
-    const stored = JSON.parse(readFileSync(path.join(featureDir, '.review-result.json'), 'utf-8')) as {
-      artifacts: { priorBlockers?: unknown[]; blockerResolutions?: Array<{ id: string; status: string }> };
+    const stored = JSON.parse(readFileSync(path.join(featureDir, '.review-result.json'), 'utf8')) as {
+      artifacts: { priorBlockers?: unknown[]; reviewIterations: Array<{ blockerAccounts?: Array<{ id: string; status: string }> }> };
     };
-    return { featureDir, result, stored, context };
+    return { featureDir, result, stored };
   }
 
-  it('gives the reviewer the prior blockers and withholds wm:ready at the same change', async () => {
-    const { featureDir, result, stored, context } = await rereview('same-head');
-    assert.match(context, new RegExp(obligation.id));
-    assert.deepEqual(stored.artifacts.priorBlockers?.length, 1);
-    assert.deepEqual(stored.artifacts.blockerResolutions, []);
-    assert.deepEqual(result.labels.length, 0, 'wm:ready is not applied over an unaccounted blocker');
+  it('keeps the ledger and withholds ready when the tool gives no account at a changed head', async () => {
+    const { featureDir, result, stored } = await rereview();
+    assert.equal(stored.artifacts.priorBlockers?.length, 1);
+    assert.equal(stored.artifacts.reviewIterations.at(-1)?.blockerAccounts, undefined);
+    assert.equal(result.labels.length, 0);
     assert.equal(existsSync(reviewBlockerObligationsPath(featureDir)), true);
   });
 
-  it('records fixed after the change moved and clears the ledger', async () => {
-    const { featureDir, result, stored } = await rereview('change-identity-differs');
-    assert.deepEqual(stored.artifacts.blockerResolutions?.map((entry) => [entry.id, entry.status]), [[obligation.id, 'fixed']]);
+  it('persists the tool account and clears the ledger when the tool verifies the fix', async () => {
+    const { featureDir, result, stored } = await rereview('fixed');
+    assert.deepEqual(stored.artifacts.reviewIterations.at(-1)?.blockerAccounts?.map(({ id, status }) => [id, status]),
+      [[obligation.id, 'fixed']]);
     assert.equal(result.labels.length, 1);
     assert.equal(existsSync(reviewBlockerObligationsPath(featureDir)), false);
-  });
-
-  it('never resolves a blocker this run still reports, nor one it cannot prove moved', () => {
-    const stillReported = resolvePriorBlockersNatively({
-      obligations: [obligation],
-      review: { codeReviewFindings: [{ severity: 'blocker', ...priorFinding }], uiFindings: [] },
-      headSha: 'e'.repeat(40),
-      evidenceFresh: () => ({ fresh: false, reason: 'change-identity-differs' }),
-    });
-    assert.deepEqual(stillReported, []);
-    const unreachable = resolvePriorBlockersNatively({
-      obligations: [obligation],
-      review: { codeReviewFindings: [], uiFindings: [] },
-      headSha: 'e'.repeat(40),
-      evidenceFresh: () => ({ fresh: false, reason: 'evidence-head-unreachable' }),
-    });
-    assert.deepEqual(unreachable, []);
   });
 });

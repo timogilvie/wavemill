@@ -230,16 +230,21 @@ default_coding() {
 }
 
 fake_append_tool_review_iteration() {
-  local head verdict findings
+  local head verdict findings accounts
   head="$(git rev-parse HEAD)"
   verdict="${1:-ready}"
   findings="${2:-[]}"
+  accounts="${3:-}"
+  if [[ -z "$accounts" ]]; then
+    accounts="$(jq -c '[.obligations[]? | {id, status:"fixed", evidence:"Verified resolved on the current task head."}]' \
+      "$FEATURE_DIR/.review-blocker-obligations.json" 2>/dev/null || echo '[]')"
+  fi
   (
     cd "$FAKE_AGENT_TOOLS_DIR/.."
-    node --import tsx --input-type=module - "$FEATURE_DIR" "$head" "$verdict" "$findings" <<'NODE'
+    node --import tsx --input-type=module - "$FEATURE_DIR" "$head" "$verdict" "$findings" "$accounts" <<'NODE'
 import { appendToolReviewIterationToFeatureDir, bindStageAttempt, readStageResult } from './shared/lib/stage-result.ts';
 import { readLatestStageLaunchForBinding } from './shared/lib/session-ownership.ts';
-const [featureDir, headSha, verdict, findingsJson] = process.argv.slice(2);
+const [featureDir, headSha, verdict, findingsJson, accountsJson] = process.argv.slice(2);
 const stage = await readStageResult({ featureDir, stage: 'review' });
 const attemptRef = stage?.attemptRef ?? readLatestStageLaunchForBinding(featureDir, 'review')?.attemptRef;
 if (!attemptRef) throw new Error('fake review attempt identity missing');
@@ -248,6 +253,7 @@ await appendToolReviewIterationToFeatureDir(featureDir, {
   headSha,
   verdict,
   findings: JSON.parse(findingsJson),
+  blockerAccounts: JSON.parse(accountsJson),
   recordedAt: new Date().toISOString(),
 }, attemptRef);
 NODE
@@ -260,14 +266,7 @@ default_review() {
   body="$(printf '## Summary\n- journey\n\n## Self-review\nready\n\n<!-- wavemill-meta\ntask: %s\n-->\n' "$WAVEMILL_ISSUE")"
   head="$(git rev-parse HEAD)"
   fake_append_tool_review_iteration
-  blocker_resolutions='[]'
-  if [[ -f "$FEATURE_DIR/.review-blocker-obligations.json" ]]; then
-    blocker_resolutions="$(jq -c '[.obligations[]? | {id, status:"fixed", evidence:"Verified resolved on the current task head."}]' \
-      "$FEATURE_DIR/.review-blocker-obligations.json" 2>/dev/null || echo '[]')"
-  fi
-  artifacts="$(jq -cn --arg title "$title" --arg body "$body" --arg head "$head" --argjson resolutions "$blocker_resolutions" \
-    '{type:"review",prTitle:$title,prBody:$body,exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:0,reviewHeadSha:$head,findings:[]}
-     + (if ($resolutions | length) > 0 then {blockerResolutions:$resolutions} else {} end)')"
+  artifacts="$(jq -cn --arg title "$title" --arg body "$body"     '{type:"review",prTitle:$title,prBody:$body}')"
   run_tool stage-result-cli.ts update "$FEATURE_DIR" review --notes "Review complete; PR handoff ready" --artifacts "$artifacts"
   # HOK-3690: the mill derives review completion from the tool verdict at head;
   # the agent no longer writes --status completed.

@@ -13,6 +13,7 @@ import { validateTaskAttemptRef } from '../shared/lib/sdk-task-cost/contract.ts'
  *
  * Usage:
  *   npx tsx tools/stage-result-cli.ts write <feature_dir> <stage> <status> [options]
+ *   npx tsx tools/stage-result-cli.ts dispute <feature_dir> review <blocker_id> <coder|operator> "<evidence>"
  *   npx tsx tools/stage-result-cli.ts read  <feature_dir> <stage>
  *   npx tsx tools/stage-result-cli.ts update <feature_dir> <stage> [options]
  */
@@ -43,7 +44,7 @@ import { readWorkflowState } from '../shared/lib/workflow-state.ts';
 import { resolveBranchTask } from '../shared/lib/pr-task-resolver.ts';
 import { parseExpectedRunIds } from '../shared/lib/task-settlement.ts';
 import { applyReviewAnalysisIdentity } from '../shared/lib/review-analysis-identity.ts';
-import { applyReviewBlockerObligations } from '../shared/lib/review-blocker-obligations.ts';
+import { applyReviewBlockerObligations, recordReviewBlockerDispute } from '../shared/lib/review-blocker-obligations.ts';
 import {
   resolveStageExecutedModel,
   type ResolvedStageExecutedModel,
@@ -247,6 +248,7 @@ Subcommands:
   write  <feature_dir> <stage> <status>  Write a new stage result
   write-with-history <feature_dir> <stage> <status>  Archive prior terminal result, then write
   read   <feature_dir> <stage>           Read a stage result (JSON to stdout)
+  dispute <feature_dir> review <blocker_id> <coder|operator> "<evidence>"
   update <feature_dir> <stage>           Update an existing stage result
 
 Options (write/update):
@@ -311,6 +313,15 @@ async function main(): Promise<void> {
   }
 
   const stage: StageName = stageArg;
+
+  if (subcommand === 'dispute') {
+    const [id, actor, evidence] = args.slice(3);
+    if (stage !== 'review' || !id || (actor !== 'coder' && actor !== 'operator') || !evidence || args.length !== 6) {
+      throw new Error('Usage: stage-result-cli.ts dispute <feature_dir> review <blocker_id> <coder|operator> "<evidence>"');
+    }
+    await recordReviewBlockerDispute(featureDir, id, actor, evidence);
+    return;
+  }
 
   if (subcommand === 'bind-attempt') {
     const value: unknown = JSON.parse(args[3] ?? 'null');

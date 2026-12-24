@@ -25,9 +25,7 @@
 import type { FailureClass } from './failure-policy.ts';
 import { isScopeGuardFinding, REVIEW_SCOPE_VIOLATION_CATEGORY } from './review-scope-guard.ts';
 import {
-  reconcileReviewBlockers,
   reviewEffectiveBlockerCount,
-  type ReviewBlockerObligation,
   type DismissedReviewBlocker,
 } from './stage-result.ts';
 
@@ -138,6 +136,7 @@ export function decideReviewGateRemediation(
  * review_result_failure_category in wavemill-monitor.sh for the same shape.
  */
 interface ReviewSignalFields {
+  openPriorBlockers?: readonly unknown[];
   failureCategory?: string;
   verdict?: string;
   reviewToolError?: string;
@@ -151,8 +150,6 @@ interface ReviewSignalFields {
 export interface ReviewArtifactSignals extends ReviewSignalFields {
   artifacts?: ReviewSignalFields & {
     type?: string;
-    priorBlockers?: ReviewBlockerObligation[];
-    blockerResolutions?: unknown[];
     review?: ReviewSignalFields;
   };
 }
@@ -226,6 +223,7 @@ export const INFRA_REVIEW_FAILURE_CATEGORIES: ReadonlySet<string> = new Set([
   'provider-credit-exhausted',
   'native-review-timeout',
   'native-review-malformed-response',
+  'review-malformed-response',
 ]);
 
 /** The review fields of either artifact shape (top-level or nested `review`). */
@@ -244,18 +242,12 @@ export function unwrapArtifactField(
 
 /**
  * HOK-3547: the review is refused for something the coder can fix — an
- * undismissed blocker on a `not_ready` verdict, or a blocker an earlier
- * verdict listed that this one did not account for. Whether the reviewer
- * wrote typed findings does not matter.
+ * undismissed blocker on a `not_ready` verdict, or a prior obligation the
+ * current tool accounts for as open.
  */
 export function reviewHasActionableBlockers(review: ReviewArtifactSignals): boolean {
   const fields = reviewSignalFields(review);
-  const artifacts = review.artifacts ?? {};
-  const prior = artifacts.priorBlockers;
-  if (Array.isArray(prior) && prior.length > 0
-    && !reconcileReviewBlockers(prior, artifacts.blockerResolutions).ok) {
-    return true;
-  }
+  if ((fields.openPriorBlockers?.length ?? 0) > 0) return true;
   if (fields.verdict !== 'not_ready') return false;
   const effective = reviewEffectiveBlockerCount({
     blockerCount: fields.blockerCount ?? fields.blockingIssues ?? fields.blockingCount,

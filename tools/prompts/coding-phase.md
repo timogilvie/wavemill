@@ -146,3 +146,7 @@ If the user asks you to stop work, close the issue, abort, or otherwise disconti
 - Do NOT create the phase completion marker (.coding-complete)
 - Inform the user that the workflow is being stopped
 - Stop after creating the marker and reporting the abort.
+
+### Disputing a review blocker
+
+When coding remediation receives an obligation that conflicts with the approved plan or verified code, record the dispute with `npx tsx tools/stage-result-cli.ts dispute "{{FEATURE_DIR}}" review <blocker-id> coder "<requirement and verification evidence>"`. The next substantive review receives the dispute.

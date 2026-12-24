@@ -1603,7 +1603,7 @@ check_not_contains "plain not_ready does not increment infra retry" "$output" "i
 check_contains "plain not_ready fails the review stage" "$output" "|review|failed|"
 check_contains "plain not_ready routes the blocker to coding" "$output" "review-blocking-finding"
 check_contains "plain not_ready hands the task back to the review phase" "$output" "=review"
-check_contains "plain not_ready marks failed verdict" "$output" "verdictState=failed"
+check_not_contains "plain not_ready leaves failure ownership with review" "$output" "|ready|failed|"
 check_not_contains "plain not_ready raises no policy attention" "$output" "Review verdict does not pass readiness gate"
 
 # HOK-2932: a completed not_ready artifact whose only blocker is auditably
@@ -1621,7 +1621,8 @@ output="$(run_launch_case dismissed_blockers_invalid)"
 check_contains "invalid dismissal refuses ready (recovery accepted)" "$output" "rc=6"
 check_contains "invalid dismissal does not launch review" "$output" "review_launch_calls=0"
 check_contains "invalid dismissal routes the blocker to coding" "$output" "review-blocking-finding"
-check_contains "invalid dismissal marks failed verdict" "$output" "verdictState=failed"
+check_contains "invalid dismissal fails the review stage" "$output" "|review|failed|"
+check_not_contains "invalid dismissal leaves failure ownership with review" "$output" "|ready|failed|"
 
 output="$(run_launch_case ready_label_failure)"
 check_contains "ready label failure returns failure" "$output" "rc=1"

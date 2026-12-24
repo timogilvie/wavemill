@@ -11,12 +11,15 @@ Your response must be parseable by JSON.parse() and match this exact schema:
 ```json
 {
   "verdict": "ready" | "not_ready",
+  "blockerAccounts": [],
   "codeReviewFindings": [
     {
       "severity": "blocker" | "warning",
       "location": "file.ts:line",
       "category": "logic" | "security" | "requirements" | "error_handling" | "architecture" | "plan_compliance",
-      "description": "string"
+      "description": "string",
+      "requirementAnchor": "applicable plan or task packet section, required for blockers",
+      "observedBehavior": "concrete defect, required for blockers"
     }
   ],
   "uiFindings": [
@@ -24,7 +27,9 @@ Your response must be parseable by JSON.parse() and match this exact schema:
       "severity": "blocker" | "warning",
       "location": "component.tsx:line",
       "category": "consistency" | "component_library" | "console_errors" | "responsive" | "style_guide",
-      "description": "string"
+      "description": "string",
+      "requirementAnchor": "applicable plan or task packet section, required for blockers",
+      "observedBehavior": "concrete defect, required for blockers"
     }
   ]
 }

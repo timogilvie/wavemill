@@ -109,6 +109,8 @@ export interface ReportedReviewFinding {
   short_summary?: string;
   summary: string;
   failure_scenario: string;
+  requirementAnchor?: string;
+  observedBehavior?: string;
   verdict?: 'CONFIRMED' | 'PLAUSIBLE';
   /**
    * The reviewer disproved its own finding (HOK-2932). The review prompts ask
@@ -126,6 +128,7 @@ export interface ReviewToolReport {
   sessionId?: string;
   toolUseId: string;
   findings: ReportedReviewFinding[];
+  blockerAccounts?: unknown;
 }
 
 export interface AdapterInvokeResult {

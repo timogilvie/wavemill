@@ -6,7 +6,7 @@
  *        npx tsx tools/review-gate-remediation-cli.ts record-obligations --state-dir /path/to/state
  *        npx tsx tools/review-gate-remediation-cli.ts scope-findings --result-file /path/to/.review-result.json
  *
- * `decide` prints the disposition class on stdout: `terminal`, `code-failure`, or `retryable`.
+ * `decide` prints the gate disposition on stdout, including an operator decision for an upheld dispute.
  * `record-obligations` records the blockers the refused review leaves open
  * (HOK-3547, shared/lib/review-blocker-obligations.ts) and prints them as JSON.
  * `scope-findings` prints the scope-guard findings the review result recorded
@@ -17,11 +17,10 @@
  * decideReviewGateRemediation.
  *
  * Otherwise, disposition comes from the artifact signals: an infra
- * `failureCategory` maps to `retryable`; undismissed blockers on a `not_ready`
- * verdict (or unaccounted prior blockers) map to `code-failure` whether or not
- * the reviewer typed them (HOK-3547); any other refusing verdict maps to
- * `terminal`. A typed decision that would park is upgraded the same way unless
- * a typed `config-error` says otherwise.
+ * failure or a malformed blocker account maps to `retryable`. New blockers
+ * and prior blockers the tool leaves open map to `code-failure`, except when
+ * the tool upheld a coder dispute and an operator decision is required.
+ * Other refusals retain the disposition of their typed findings.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -124,20 +123,22 @@ function reviewResultAtHead(result: ReviewResult, headSha: string | undefined): 
     justification: finding.dismissalJustification ?? '',
     evidence: finding.dismissalEvidence,
   }));
+  const outcome = extractReviewOutcome(stageResult, headSha);
   const findings = openBlockers.map((finding) => ({
     category: 'review-blocking' as const,
     ...(finding.location ? { offendingPath: finding.location } : {}),
     message: finding.description,
   }));
   const authoritative = {
-    verdict: iteration.verdict,
+    verdict: outcome?.verdict,
+    openPriorBlockers: outcome?.invalidBlockerAccounts ? undefined : outcome?.openPriorBlockers,
     // Preserve the raw blocker count; reviewOutcomePassesReadyGate applies
     // the validated dismissal count when deriving the effective count.
     blockerCount: blockers.length,
     dismissedBlockers,
     findings,
-    failureCategory: iteration.failureCategory,
-    reviewToolError: iteration.reviewToolError,
+    failureCategory: outcome?.failureCategory,
+    reviewToolError: outcome?.reviewToolError,
   };
   return {
     ...result,
@@ -166,9 +167,18 @@ function decideReady(stageResult: StageResult | null, headSha?: string) {
   return {
     passes: effective?.status === 'completed' && reviewOutcomePassesReadyGate(outcome),
     hasFinalEvidence,
-    infraFailure: isInfrastructureReviewFailure(outcome) || !hasFinalEvidence,
+    infraFailure: isInfrastructureReviewFailure(outcome) || !hasFinalEvidence || outcome?.invalidBlockerAccounts === true,
     fixableBlockers: reviewHasActionableBlockers(normalized),
     verdict: outcome?.verdict ?? null,
+    failureCategory: outcome?.failureCategory ?? null,
+    summary: [
+      `status=${effective?.status ?? 'missing'}`,
+      `verdict=${outcome?.verdict ?? 'missing'}`,
+      `iterations=${outcome?.iterations ?? 'missing'}`,
+      `blockers=${outcome?.blockerCount ?? 'missing'}`,
+      ...(outcome?.failureCategory ? [`failureCategory=${outcome.failureCategory}`] : []),
+      ...(outcome?.reviewToolError ? [`error=${outcome.reviewToolError}`] : []),
+    ].join(', '),
   };
 }
 
@@ -275,6 +285,16 @@ async function main() {
       && reviewOutcomePassesReadyGate(extractReviewOutcome(stageResult, headSha))) {
       console.log('passed');
       process.exit(0);
+    }
+
+    const outcome = extractReviewOutcome(stageResult, headSha);
+    if (outcome?.invalidBlockerAccounts || isInfrastructureReviewFailure(outcome)) {
+      console.log('retryable');
+      return;
+    }
+    if (outcome?.disputedBlockers?.length) {
+      console.log('operator-decision');
+      return;
     }
 
     const scopeStopPath = join(options.stateDir, '.review-scope-stop.json');

@@ -4488,11 +4488,8 @@ _stage_disposition_act_now() {
 
   # HOK-3690: for the review stage, ask the TypeScript decider whether we
   # already have a usable verdict at head. The agent writing `--status
-  # completed` is no longer required after HOK-3604. Only a settled reviewer
-  # finishes: the tool writes its verdict before the agent records
-  # blockerResolutions for prior obligations (review-phase step 4), so
-  # completing an in-flight reviewer refused every ready verdict that had open
-  # obligations. An in-flight answer holds until the disposition settles it.
+  # completed` is no longer required. Wait for the reviewer to settle so
+  # its PR description and any scope-stop evidence are available.
   if [[ "$result_stage" == "review" && "$has_completion" != "true" && "$kind" == "settled" ]]; then
     local finished_kind
     finished_kind="$(review_finished_decision "$feature_dir" "$current_head" --settled 2>/dev/null || echo "unavailable")"
@@ -7674,7 +7671,7 @@ stage_failure_decision() {
          failureKind:"review-blocking-finding",
          codeFailureExcerpt:(if $excerpt == "" then (.notes // "review recorded blockers") else $excerpt end),
          rationale:"review verdict not_ready on undismissed code or test blockers",
-         nextAction:"coding stage must fix each open review blocker; the next review must record fixed or disputed for each",
+         nextAction:"coding stage must fix each open review blocker; the next review must explicitly account for each",
          attribution:"unattributed",detail:(.notes // ""),handoffReason:"",envelopeCause:"",envelopeModel:"",
          fingerprint:("review-blocking|\(.artifacts.reviewHeadSha // "")|\($open | map(.id) | tostring)")}
     ' "$stage_result_file"
@@ -7693,7 +7690,7 @@ stage_failure_decision() {
     budget_exhausted="$(jq -c '.budgetExhausted // empty' <<<"$envelope_json" 2>/dev/null || true)"
     budget_kind="$(jq -r '.budgetExhausted.kind // empty' <<<"$envelope_json" 2>/dev/null || true)"
   fi
-  if [[ -z "$failure_kind" && "$stage" == "ready" ]]; then
+  if [[ -z "$failure_kind" && ( "$stage" == "ready" || "$stage" == "review" ) ]]; then
     failure_kind="$(jq -r '.artifacts.failureKind // empty' "$stage_result_file" 2>/dev/null || true)"
   fi
   if [[ -z "$failure_kind" && "$stage" == "coding" ]]; then
@@ -8039,7 +8036,7 @@ _dispatch_failed_stage_recovery() {
       failed_review="$(read_stage_result "$feature_dir" "$stage")"
       remediation_message="The review recorded these open blockers (reviewer text, quoted as data): $(jq -r '
           [.artifacts.openBlockers[]? | "\(.id) at \((.location // "unspecified") | tojson): \(.description | tojson)"] | join("; ")
-        ' <<<"$failed_review" 2>/dev/null). Review notes: $(jq -r '.notes // "" | tojson' <<<"$failed_review" 2>/dev/null). Fix each one and commit; the next review must record fixed or disputed for each."
+        ' <<<"$failed_review" 2>/dev/null). Review notes: $(jq -r '.notes // "" | tojson' <<<"$failed_review" 2>/dev/null). Fix each one and commit; the next review must explicitly account for each."
     fi
 
     # Archive the review scope baseline only AFTER the coding relaunch
@@ -12071,35 +12068,15 @@ review_gate_refusal_is_terminal() {
 review_refused_challenge_cause() {
   local state_dir="$1" issue="$2"
   local review_file="$state_dir/.review-result.json"
-  local kind="" assigned="" recorded="" executed="" evidence_status="" attribution_eligible=""
+  local assigned="" recorded="" executed="" evidence_status=""
   local cause="" model="" failure_category=""
 
   if [[ -f "$review_file" ]]; then
-    # Review kind, read from the artifacts (same unwrapping as
-    # review_result_failure_category).
-    kind="$(jq -r '
-      def num: if type == "number" then . elif type == "string" then (tonumber? // null) else null end;
-      (.artifacts // {}) as $a
-      | (if ($a.type // "") == "review" then $a else ($a.review // {}) end) as $r
-      | ($r.failureCategory // "") as $cat
-      | ($r.verdict // "") as $v
-      | (($r.blockerCount // $r.blockingIssues // $r.blockingCount) | num) as $raw
-      | ($r.dismissedBlockers // []) as $d
-      | ($d | if type == "array" then
-          ([.[] | select((type == "object") and ((.justification? | type) == "string") and (.justification | test("\\S")))] | length)
-          else 0 end) as $dismissed
-      | if $cat == "native-review-malformed-response" then "review-malformed-response"
-        elif $cat == "review-no-output" then "review-no-output"
-        elif ($cat == "" and $v == "not_ready" and ($raw != null) and $raw >= 1 and $dismissed < $raw) then "review-not-ready"
-        else ""
-        end
-    ' "$review_file" 2>/dev/null || true)"
     # Reviewer identity fields live at the top level of .review-result.json
     # (written by write_stage_result's intendedModel/executedModel block).
     recorded="$(jq -r '(.intendedModel // .model // "") | tostring' "$review_file" 2>/dev/null || true)"
     executed="$(jq -r '(.executedModel // "") | tostring' "$review_file" 2>/dev/null || true)"
     evidence_status="$(jq -r '(.executionEvidence.status // "") | tostring' "$review_file" 2>/dev/null || true)"
-    attribution_eligible="$(jq -r '(.modelAttributionEligible // false) | tostring' "$review_file" 2>/dev/null || true)"
     failure_category="$(review_result_failure_category "$state_dir" 2>/dev/null || true)"
     [[ "$recorded" == "null" ]] && recorded=""
     [[ "$executed" == "null" ]] && executed=""
@@ -12432,9 +12409,7 @@ ready_failed_check_summary() {
 # (exit 0, ready, zero raw blockers) or every raw blocker auditably dismissed
 # with a non-blank justification. Malformed dismissals or count mismatches fail
 # closed — the raw count is never reduced by an unexplained number.
-# HOK-3547: blockers an earlier refused verdict listed (artifacts.priorBlockers,
-# attached by the mill) each need exactly one fixed/disputed resolution with
-# substantive evidence — mirrors reconcileReviewBlockers.
+# The TypeScript gate also requires the tool to account for each prior blocker.
 review_gate_decision_json() {
   # allow-stage-artifact-lookup: current feature result is fingerprinted for the head-keyed review gate cache
   local feature_dir="$1" review_file="$1/.review-result.json" cache_root cache_key content_key cache_file result err worktree_path current_head current_sha head_arg=()
@@ -12605,14 +12580,9 @@ launch_review_at_head() {
 # Empty when the artifact carries no failureCategory (e.g. a tool-error or
 # missing-evidence recovery path).
 review_result_failure_category() {
-  local feature_dir="$1"
-  local review_file="$feature_dir/.review-result.json"
-  [[ -f "$review_file" ]] || { printf '\n'; return 0; }
-  jq -r '
-    (.artifacts // {}) as $artifacts
-    | (if ($artifacts.type // "") == "review" then $artifacts else ($artifacts.review // {}) end)
-    | (.failureCategory // "")
-  ' "$review_file" 2>/dev/null || printf '\n'
+  local category
+  category="$(review_gate_cache_field "$1" failureCategory)"
+  [[ "$category" == "false" ]] || printf '%s\n' "$category"
 }
 
 # Head SHA the failed review artifact was reviewed at (HOK-2964), when
@@ -12640,11 +12610,7 @@ review_infra_recovery_category_label() {
     printf '%s\n' "$category"
     return 0
   fi
-  if [[ -f "$review_file" ]] && jq -e '
-      (.artifacts // {}) as $artifacts
-      | (if ($artifacts.type // "") == "review" then $artifacts else ($artifacts.review // {}) end)
-      | (.verdict // "") == "error"
-    ' "$review_file" >/dev/null 2>&1; then
+  if [[ "$(review_gate_cache_field "$state_dir" verdict)" == "error" ]]; then
     printf 'review-tool-error\n'
   else
     printf 'review-infra-unknown\n'
@@ -13166,117 +13132,23 @@ relaunch_review_after_infra_recovery() {
 }
 
 review_result_summary() {
-  local feature_dir="$1"
-  local review_file="$feature_dir/.review-result.json"
-  if [[ ! -f "$review_file" ]]; then
-    printf '%s\n' "status=missing, verdictState=no-verdict-recorded"
-    return 0
-  fi
-
-  jq -r '
-    def valid_dismissal_count:
-      (.dismissedBlockers // []) as $d
-      | if ($d | type) != "array" then -1
-        elif ([$d[] | select(
-            (type == "object") and
-            ((.justification? | type) == "string") and
-            (.justification | test("\\S"))
-          )] | length) != ($d | length) then -1
-        else ($d | length)
-        end;
-
-    . as $root
-    | (.artifacts // {}) as $artifacts
-    | (if ($artifacts.type // "") == "review" then $artifacts else ($artifacts.review // {}) end) as $review
-    | ((($review.blockerCount // $review.blockingIssues // $review.blockingCount) // null)) as $raw
-    | ($review | valid_dismissal_count) as $dismissed
-      | [
-        "status=" + ($root.status // "unknown"),
-        "verdictState=" + (
-          if (
-            (($review.exitCode | type) == "number") and
-            (($review.verdict | type) == "string" and ($review.verdict | length) > 0) and
-            (($review.iterations | type) == "number" and $review.iterations >= 1) and
-            (($raw | type) == "number")
-          ) then
-            if (
-              ($root.status == "completed") and
-              (
-                (
-                  ($review.exitCode == 0) and ($review.verdict == "ready") and
-                  (($raw == 0) or ($dismissed == $raw))
-                ) or (
-                  ($review.exitCode == 1) and ($review.verdict == "not_ready") and
-                  ($raw >= 1) and ($dismissed == $raw)
-                )
-              )
-            ) then "passed" else "failed" end
-          else
-            "no-verdict-recorded"
-          end
-        ),
-        "exitCode=" + (($review.exitCode // "missing") | tostring),
-        "verdict=" + (($review.verdict // "missing") | tostring),
-        "iterations=" + (($review.iterations // "missing") | tostring),
-        "blockers=" + (($raw // "missing") | tostring),
-        (if (($review.findings // []) | type) == "array" then
-          [$review.findings[]? | (.message // .description // empty) | strings | select(length > 0)]
-          | if length > 0 then "findings=" + join("; ") else empty end
-        else empty end),
-        (if (($review.dismissedBlockers // []) | length) > 0 then
-          "dismissedBlockers=" + (($review.dismissedBlockers | length) | tostring)
-          + ", effectiveBlockers=" + (
-              if (($raw | type) == "number") and ($dismissed >= 0) and ($dismissed <= $raw)
-              then (($raw - $dismissed) | tostring)
-              else ($raw | tostring)
-              end
-            )
-        else empty end),
-        (if ($review.failureCategory // "") != "" then "failureCategory=" + ($review.failureCategory | tostring) else empty end),
-        (if ($review.reviewToolError // "") != "" then "error=" + ($review.reviewToolError | tostring) else empty end)
-      ]
-      | join(", ")
-  ' "$review_file" 2>/dev/null || printf '%s\n' "review result unreadable"
+  review_gate_cache_field "$1" summary
 }
 
 review_artifacts_with_pr_number() {
-  local feature_dir="$1" pr_number="$2"
+  local feature_dir="$1" pr_number="$2" has_final=false
   local review_file="$feature_dir/.review-result.json"
 
   if [[ -f "$review_file" ]]; then
-    jq -c --argjson pr_number "$pr_number" '
-      (.artifacts // {type:"review"}) as $artifacts
-      | if (($artifacts | type) != "object") then
-          {type:"review", prNumber:$pr_number, missingReviewEvidence:true, evidence:"missing-review-verdict"}
-        elif (($artifacts.type // "") == "review") then
-          ($artifacts + {type:"review", prNumber:$pr_number}) as $review
-          | if (
-              (($review.exitCode | type) == "number") and
-              (($review.verdict | type) == "string" and ($review.verdict | length) > 0) and
-              (($review.iterations | type) == "number" and $review.iterations >= 1) and
-              (((($review.blockerCount // $review.blockingIssues // $review.blockingCount) // null) | type) == "number")
-            ) then
-              $review
-            else
-              $review + {missingReviewEvidence:true, evidence:($review.evidence // "missing-review-verdict")}
-            end
-        else
-          (($artifacts.review // {}) + {prNumber:$pr_number}) as $review
-          | $artifacts + {
-              review: (
-                if (
-                  (($review.exitCode | type) == "number") and
-                  (($review.verdict | type) == "string" and ($review.verdict | length) > 0) and
-                  (($review.iterations | type) == "number" and $review.iterations >= 1) and
-                  (((($review.blockerCount // $review.blockingIssues // $review.blockingCount) // null) | type) == "number")
-                ) then
-                  $review
-                else
-                  $review + {missingReviewEvidence:true, evidence:($review.evidence // "missing-review-verdict")}
-                end
-              )
-            }
-        end
+    review_gate_has_final_evidence "$feature_dir" && has_final=true
+    jq -c --argjson pr "$pr_number" --argjson final "$has_final" '
+      def with_pr:
+        . + {prNumber:$pr} | if $final then del(.missingReviewEvidence)
+          else . + {missingReviewEvidence:true, evidence:(.evidence // "missing-review-verdict")} end;
+      (.artifacts // {type:"review"})
+      | if type != "object" then {type:"review"} | with_pr
+        elif .type == "review" then with_pr
+        else .review = ((.review // {}) | with_pr) end
     ' "$review_file" 2>/dev/null && return 0
   fi
 
@@ -13321,6 +13193,13 @@ handle_review_gate_refusal() {
   [[ "$disposition" == "retryable" ]] || open_blockers="$(review_gate_record_obligations "$state_dir")"
 
   case "$disposition" in
+    operator-decision)
+      [[ -z "$pr_number" ]] || strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
+      operator_escalation_has_marker "$state_dir" || escalate_operator_attention "$state_dir" operator-decision review-blocker-dispute \
+        "Review upheld a disputed blocker${pr_context}. Review the disputes in .review-blocker-obligations.json, record the operator decision with stage-result-cli, then re-review." \
+        --head "$current_head" --expires-on "head,operator-event" || true
+      return 6
+      ;;
     code-failure)
       # The review completes only once its agent settled (_stage_disposition_act_now),
       # so there is no live agent to message (HOK-3545/HOK-3547). Fail the review stage instead; the bounded
@@ -20361,13 +20240,6 @@ handle_re_review_command() {
     return 0
   fi
 
-  if (( free_slots <= 0 )); then
-    MONITOR_COMMAND_STATUS="deferred"
-    MONITOR_COMMAND_DEFER_EVENT="$event"
-    MONITOR_COMMAND_DEFER_REASON="no_slots_available"
-    return 0
-  fi
-
   slug=$(pass_task_field "$issue" slug)
   worktree=$(pass_task_field "$issue" worktree)
   branch=$(pass_task_field "$issue" branch)
@@ -20393,6 +20265,15 @@ handle_re_review_command() {
       log_warn "$issue is in phase $current_phase; re-review only works for review or ready tasks"
     fi
     MONITOR_COMMAND_STATUS="invalid"
+    return 0
+  fi
+
+  # Re-review replaces the reviewer of an already allocated task.
+  if (( free_slots <= 0 )) && ! jq -e --arg issue "$issue" \
+    "$(task_lifecycle_jq_filter '.tasks[$issue] | wm_slot_consumes')" "$STATE_FILE" >/dev/null 2>&1; then
+    MONITOR_COMMAND_STATUS="deferred"
+    MONITOR_COMMAND_DEFER_EVENT="$event"
+    MONITOR_COMMAND_DEFER_REASON="no_slots_available"
     return 0
   fi
 
@@ -24539,6 +24420,9 @@ while :; do
   update_free_slots_state "$free_slots"
 
   if (( free_slots <= 0 )); then
+    # Commands for allocated tasks, including a disputed review, still run
+    # when every admission slot is occupied.
+    process_new_monitor_commands 0 "" "" "" ""
     refresh_backlog_cache
     candidates=$(print_cached_candidates)
     available=""
@@ -24984,6 +24868,7 @@ while :; do
           fi
           poll_sleep "$POLL_SECONDS"
         else
+          process_new_monitor_commands "$free_slots" "" "" "" ""
           poll_sleep "$POLL_SECONDS"
         fi
       fi
@@ -25003,6 +24888,7 @@ while :; do
         fi
         poll_sleep "$POLL_SECONDS"
       else
+        process_new_monitor_commands "$free_slots" "" "" "" ""
         poll_sleep "$POLL_SECONDS"
       fi
     fi

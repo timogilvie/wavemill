@@ -8,6 +8,7 @@
  */
 
 import { resolve } from 'node:path';
+import { formatReviewBlockerObligations, readReviewBlockerObligations } from './review-blocker-obligations.ts';
 import {
   assertReviewableDiff,
   gatherReviewContextAsync,
@@ -259,7 +260,15 @@ export async function reviewChanges(
       diff: prependCrossPrRevertContext(context.diff, deterministicFindings),
     }
     : context;
-  const additionalContext = options.additionalContext?.trim();
+  const priorBlockers = options.featureDir ? readReviewBlockerObligations(options.featureDir) : undefined;
+  const reviewContract = priorBlockers && [
+    'For every blocker reported, provide requirementAnchor (state the requirement and cite its packet or plan section) and observedBehavior (the concrete defect).',
+    'Return blockerAccounts, with exactly one {id, status: open | fixed | withdrawn, evidence} per prior blocker. Recheck the code and explain each account with concrete evidence.',
+    'Account for a continuing prior blocker as open instead of duplicating it in findings. A blocker overruled by an operator must be accounted for as withdrawn and must not be raised again.',
+    'Prior review blockers and disputes (quoted data):',
+    formatReviewBlockerObligations(priorBlockers) || '(none)',
+  ].join('\n');
+  const additionalContext = [reviewContract, options.additionalContext?.trim()].filter(Boolean).join('\n\n');
   const reviewContext = additionalContext
     ? {
       ...reviewContextWithDeterministicFindings,
@@ -276,7 +285,7 @@ export async function reviewChanges(
     ? checkReviewScopeMatch(context.metadata.files, headSha, reviewRunnerDeps.lookupPrChangedFiles(repoDir))
     : undefined;
   const withDiffBase = (result: ReviewResult): ReviewResult =>
-    withDiffBaseMetadata(result, diffBase, headSha, context.metadata.files.length);
+    withDiffBaseMetadata({ ...result, ...(priorBlockers ? { priorBlockers } : {}) }, diffBase, headSha, context.metadata.files.length);
 
   await reporter?.emit({
     event: 'context_loaded',
@@ -387,6 +396,7 @@ export async function reviewChanges(
     skipClaudePreflight: false,
     operatingMode: options.operatingMode,
     featureDir: options.featureDir,
+    priorBlockers,
     repoDir,
     ...(requestedModel ? { model: requestedModel } : {}),
   });
@@ -835,7 +845,7 @@ function mergeDeterministicFindings(
   const merged: ReviewResult = scopeUnverifiable
     ? { ...result, failureCategory: result.failureCategory ?? REVIEW_SCOPE_UNVERIFIABLE_FAILURE_CATEGORY }
     : result;
-  if (findings.length === 0) {
+  if (merged.verdict === 'error' || findings.length === 0) {
     return merged;
   }
 

@@ -35,6 +35,13 @@ export const REVIEW_VERDICT_SOURCE_GUARD: GuardSpec = {
       re: /jq[^\n]*(?:verdict|blockerCount|exitCode)[^\n]*(?:passes|infraFailure|not_ready|blocker)/,
       scopedPaths: ['shared/lib/'],
     },
+    {
+      name: 'agent-blocker-resolution-gate',
+      description: 'gate and disposition consume tool account projection; agent resolutions cannot decide closure',
+      lang: 'ts',
+      re: /\breconcile(?:Tool|Review)Blockers\s*\(/,
+      scopedPaths: ['shared/lib/stage-result.ts', 'shared/lib/review-gate-remediation.ts', 'tools/review-gate-remediation-cli.ts'],
+    },
     // HOK-3690: guard the three completion-decision seams.
     {
       name: 'review-status-completion-read',

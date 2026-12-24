@@ -518,8 +518,8 @@ assert_eq "re-review preserves prior history in audit" "kept" "$(jq -r '.previou
 assert_file_missing "re-review clears stale review-gate attention" "$FEATURE_REREVIEW/.needs-attention"
 
 run_rereview "re-review HOK-2012" 0
-assert_eq "re-review no slots defers" "deferred" "$MONITOR_COMMAND_STATUS"
-assert_eq "re-review deferred event" "re-review HOK-2012" "$MONITOR_COMMAND_DEFER_EVENT"
+assert_eq "re-review of an allocated task checks the existing reviewer at capacity" "invalid" "$MONITOR_COMMAND_STATUS"
+assert_eq "re-review does not duplicate an already running reviewer" "0" "$launch_review_calls"
 
 init_state "$STATE_FILE"
 run_rereview "re-review HOK-9999"
