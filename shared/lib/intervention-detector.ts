@@ -567,13 +567,12 @@ export function detectSessionRedirects(
 
   const redirections: DecodedSessionMessage[] = [];
   for (const [file, list] of byFile) {
-    const isOwned = result.ownedSessionFiles.has(file);
     for (let i = 0; i < list.length; i++) {
       const msg = list[i];
-      // First message of an owned session is the launch prompt. For unowned
-      // sessions, skip a first message that matches the launch prompt shape
-      // so tests and legacy transcripts behave consistently.
-      if (i === 0 && (isOwned || looksLikeLaunchPrompt(msg.content))) continue;
+      // The first interactive user message starts the session, not a redirect.
+      // Keep a first headless prompt visible as automation for downstream
+      // provenance reporting; later messages can still redirect a busy agent.
+      if (i === 0 && !msg.headless) continue;
       redirections.push(msg);
     }
   }
