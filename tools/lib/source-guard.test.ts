@@ -188,11 +188,22 @@ describe('classifyAllowlistEdit', () => {
       [row('removed.ts', 1), row('lowered.ts', 4), row('raised.ts', 2), row('reason.ts', 3)].join('\n'),
       [row('lowered.ts', 2), row('raised.ts', 5), row('reason.ts', 3, 'updated') , row('added.ts', 1)].join('\n'),
     ), [
-      { target: 'removed.ts', kind: 'removed' },
+      { target: 'added.ts', kind: 'added' },
       { target: 'lowered.ts', kind: 'lowered' },
       { target: 'raised.ts', kind: 'raised' },
       { target: 'reason.ts', kind: 'reason-only' },
-      { target: 'added.ts', kind: 'added' },
+      { target: 'removed.ts', kind: 'removed' },
+    ]);
+  });
+
+  it('fails closed for malformed rows and duplicate targets, with sorted output', () => {
+    assert.deepEqual(classifyAllowlistEdit(
+      'z.ts 2  # valid\ndup.ts 2  # first\ndup.ts 1  # duplicate',
+      'z.ts 1  # valid\ndup.ts 1  # first\nmalformed.ts nope  # invalid',
+    ), [
+      { target: 'dup.ts', kind: 'added' },
+      { target: 'malformed.ts nope', kind: 'added' },
+      { target: 'z.ts', kind: 'lowered' },
     ]);
   });
 
@@ -201,9 +212,9 @@ describe('classifyAllowlistEdit', () => {
       [row('whole.ts'), row('to-count.ts'), row('to-unbounded.ts', 7)].join('\n'),
       [row('to-count.ts', 4), row('to-unbounded.ts')].join('\n'),
     ), [
-      { target: 'whole.ts', kind: 'removed' },
       { target: 'to-count.ts', kind: 'lowered' },
       { target: 'to-unbounded.ts', kind: 'raised' },
+      { target: 'whole.ts', kind: 'removed' },
     ]);
   });
 

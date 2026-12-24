@@ -195,10 +195,35 @@ export function collectDeclaredAllowlistFiles(repoDir: string = guardRepoRoot): 
 
 /** Classify semantic row changes using the canonical allowlist parser. */
 export function classifyAllowlistEdit(baseText: string, headText: string): AllowlistEditedRow[] {
-  const base = new Map(parseGuardAllowlist(baseText).entries.map((entry) => [entry.path, entry]));
-  const head = new Map(parseGuardAllowlist(headText).entries.map((entry) => [entry.path, entry]));
+  const parseRows = (text: string): { rows: Map<string, GuardAllowlistEntry>; invalid: Set<string> } => {
+    const rows = new Map<string, GuardAllowlistEntry>();
+    const invalid = new Set<string>();
+    const parsed = parseGuardAllowlist(text, false);
+    const validLines = new Set(parsed.entries.map((entry) => entry.line));
+    text.split(/\r?\n/).forEach((raw, index) => {
+      const trimmed = raw.trim();
+      if (!trimmed || trimmed.startsWith('#')) return;
+      if (!validLines.has(index + 1)) {
+        invalid.add(trimmed);
+        return;
+      }
+      const entry = parsed.entries.find((candidate) => candidate.line === index + 1)!;
+      if (rows.has(entry.path)) invalid.add(entry.path);
+      else rows.set(entry.path, entry);
+    });
+    return { rows, invalid };
+  };
+  const baseParsed = parseRows(baseText);
+  const headParsed = parseRows(headText);
+  const base = baseParsed.rows;
+  const head = headParsed.rows;
   const edits: AllowlistEditedRow[] = [];
-  for (const target of new Set([...base.keys(), ...head.keys()])) {
+  const targets = new Set([...base.keys(), ...head.keys(), ...baseParsed.invalid, ...headParsed.invalid]);
+  for (const target of targets) {
+    if (baseParsed.invalid.has(target) || headParsed.invalid.has(target)) {
+      edits.push({ target, kind: 'added' });
+      continue;
+    }
     const before = base.get(target);
     const after = head.get(target);
     if (!before) edits.push({ target, kind: 'added' });
@@ -208,7 +233,7 @@ export function classifyAllowlistEdit(baseText: string, headText: string): Allow
       edits.push({ target, kind: lowered ? 'lowered' : 'raised' });
     } else if (before.reason !== after.reason) edits.push({ target, kind: 'reason-only' });
   }
-  return edits;
+  return edits.sort((left, right) => left.target.localeCompare(right.target));
 }
 
 export const DEFAULT_TS_EXTENSIONS: readonly string[] = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
