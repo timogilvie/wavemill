@@ -33,7 +33,7 @@ attention_is_present() { [[ -f "$feature_dir/.needs-attention" ]]; }
 journey_wait_until "$ISSUE" 12 "repeated tool error exhausted recovery" attention_is_present
 attention_identity() { jq -c '.condition' "$feature_dir/.needs-attention"; }
 original_condition="$(attention_identity)"
-head_sha="$(jq -r '.artifacts.reviewHeadSha' "$feature_dir/.review-result.json" | cut -c1-7)"
+head_sha="$(git -C "$feature_dir" rev-parse --short=7 HEAD)"
 for expected in "$head_sha" review-tool-timeout review-tool-error review-infrastructure-timeout "manual re-review required"; do
   journey_assert "exhaustion attention names $expected" bash -c 'grep -qF -- "$1" "$2"' _ "$expected" "$feature_dir/.needs-attention"
 done

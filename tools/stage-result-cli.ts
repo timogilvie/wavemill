@@ -13,6 +13,8 @@ import { validateTaskAttemptRef } from '../shared/lib/sdk-task-cost/contract.ts'
  *
  * Usage:
  *   npx tsx tools/stage-result-cli.ts write <feature_dir> <stage> <status> [options]
+ *   npx tsx tools/stage-result-cli.ts dispute <feature_dir> review <blocker_id> "<evidence>"
+ *   npx tsx tools/stage-result-cli.ts adjudicate <feature_dir> review <blocker_id> "<evidence>"
  *   npx tsx tools/stage-result-cli.ts read  <feature_dir> <stage>
  *   npx tsx tools/stage-result-cli.ts update <feature_dir> <stage> [options]
  */
@@ -29,6 +31,7 @@ import {
   isValidStage,
   isValidStatus,
   executionTruthFields,
+  latestToolIterationForAttempt,
   withStageResultRunFence,
 } from '../shared/lib/stage-result.ts';
 import type {
@@ -43,7 +46,7 @@ import { readWorkflowState } from '../shared/lib/workflow-state.ts';
 import { resolveBranchTask } from '../shared/lib/pr-task-resolver.ts';
 import { parseExpectedRunIds } from '../shared/lib/task-settlement.ts';
 import { applyReviewAnalysisIdentity } from '../shared/lib/review-analysis-identity.ts';
-import { applyReviewBlockerObligations } from '../shared/lib/review-blocker-obligations.ts';
+import { adjudicateReviewBlocker, applyReviewBlockerObligations, recordCoderReviewDispute } from '../shared/lib/review-blocker-obligations.ts';
 import {
   resolveStageExecutedModel,
   type ResolvedStageExecutedModel,
@@ -247,6 +250,8 @@ Subcommands:
   write  <feature_dir> <stage> <status>  Write a new stage result
   write-with-history <feature_dir> <stage> <status>  Archive prior terminal result, then write
   read   <feature_dir> <stage>           Read a stage result (JSON to stdout)
+  dispute <feature_dir> review <blocker_id> "<evidence>"
+  adjudicate <feature_dir> review <blocker_id> "<evidence>"
   update <feature_dir> <stage>           Update an existing stage result
 
 Options (write/update):
@@ -311,6 +316,38 @@ async function main(): Promise<void> {
   }
 
   const stage: StageName = stageArg;
+
+  if (subcommand === 'remediation-input') {
+    if (stage !== 'review') throw new Error('remediation-input requires the review stage');
+    const result = await readStageResult(featureDir, stage);
+    if (!result) throw new Error('Review result unavailable');
+    const review = result.artifacts;
+    if (result.status !== 'failed' || review?.type !== 'review' || !('failureKind' in review)
+      || (review.failureKind !== 'review-blocking-finding' && review.failureKind !== 'review-scope-finding')) return;
+    if (result.runId && args[3] !== result.runId) return;
+    const attempt = result.attemptRef;
+    if (!attempt?.run_id || !attempt.stage_attempt_id) return;
+    const iteration = latestToolIterationForAttempt(review, attempt);
+    if (iteration?.verdict === 'not_ready' || (iteration?.verdict === 'ready' && review.failureKind === 'review-scope-finding')) {
+      console.log(['review', attempt.run_id, attempt.stage_attempt_id, iteration.headSha,
+        iteration.iterationId ?? iteration.iteration].join(':'));
+    }
+    return;
+  }
+
+  if (subcommand === 'dispute' || subcommand === 'adjudicate') {
+    // Accept the historical coder spelling only. The worker command never
+    // takes an actor and cannot reach the operator write.
+    const [id, evidence] = subcommand === 'dispute' && args.length === 6 && args[4] === 'coder'
+      ? [args[3], args[5]]
+      : args.length === 5 ? args.slice(3) : [];
+    if (stage !== 'review' || !id || !evidence) {
+      throw new Error(`Usage: stage-result-cli.ts ${subcommand} <feature_dir> review <blocker_id> "<evidence>"`);
+    }
+    if (subcommand === 'adjudicate') await adjudicateReviewBlocker(featureDir, id, evidence);
+    else await recordCoderReviewDispute(featureDir, id, evidence);
+    return;
+  }
 
   if (subcommand === 'bind-attempt') {
     const value: unknown = JSON.parse(args[3] ?? 'null');

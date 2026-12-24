@@ -100,6 +100,7 @@ extract_function "$MONITOR_SCRIPT_FILE" "_dispatch_failed_stage_recovery" >> "$M
 extract_function "$MONITOR_SCRIPT_FILE" "_execute_recovery_escalation" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "_ready_failure_update_base" >> "$MONITOR_FUNC_FILE"
 
+extract_function "$MONITOR_SCRIPT_FILE" "review_gate_input_sha" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_decision_json" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_cache_field" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "review_gate_passes" >> "$MONITOR_FUNC_FILE"
@@ -636,7 +637,7 @@ JSON
         FOUND_PR=""
         REVIEW_DISPOSITION="terminal"
         cat > "$FEATURE_DIR/.review-result.json" <<JSON
-{"stage":"review","status":"completed","artifacts":{"type":"review","exitCode":1,"verdict":"not_ready","iterations":3,"blockerCount":1,"findings":[{"category":"review-blocking","message":"default namespace remains user scoped"}]}}
+{"stage":"review","status":"completed","startedAt":"2026-12-19T00:00:00Z","finishedAt":"2026-12-19T00:01:00Z","agent":"claude","model":"fixture-reviewer","notes":null,"artifacts":{"type":"review","reviewIterations":[{"iteration":3,"source":"tool","headSha":"current-head","recordedAt":"2026-12-19T00:01:00Z","verdict":"not_ready","findings":[{"category":"requirements","severity":"blocker","description":"default namespace remains user scoped","disposition":"open"}]}]}}
 JSON
         ;;
       *)

@@ -1,0 +1,16 @@
+# shellcheck shell=bash
+cat > "$FEATURE_DIR/plan.md" <<PLAN
+# Plan: $WAVEMILL_ISSUE
+
+## Objective
+
+Record implementation of $WAVEMILL_ISSUE in journey-output.txt.
+
+## Files to Modify
+
+- journey-output.txt
+
+## Acceptance Criteria
+
+- journey-output.txt contains the line "implemented $WAVEMILL_ISSUE".
+PLAN

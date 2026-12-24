@@ -825,6 +825,28 @@ resolve_stage_artifact_path() {
   resolve_task_artifact_path "$issue" "$slug" ".${stage}-result.json" "$worktree_dir"
 }
 
+# Read the assignment handed to coding or the Ready remediation agent.
+# Use only recorded reviewer input or observed failed checks, never coder output.
+stage_remediation_input_identity() {
+  local issue="$1" feature_dir="$2" stage="$3" run_id="$4" checks_input="${5:-}"
+  local ready_result_file checks wt_dir
+  case "$stage" in
+    coding)
+      [[ -f "$feature_dir/.review-result.json" ]] || return 0
+      wavemill_run_tool stage-result-cli.ts remediation-input "$feature_dir" review "$run_id"
+      ;;
+    ready)
+      if [[ -z "$checks_input" ]]; then
+        wt_dir="${feature_dir%/features/*}"
+        ready_result_file="$(resolve_stage_artifact_path "$issue" "$(basename "$feature_dir")" ready "$wt_dir" 2>/dev/null || true)"
+        checks_input="$(jq -c '.artifacts.remediationFailures // []' "$ready_result_file" 2>/dev/null || true)"
+      fi
+      checks="$(jq -r '.[]? // empty' <<<"$checks_input" 2>/dev/null | LC_ALL=C sort -u)"
+      printf '%s\n' "${checks:-unknown-checks}" | shasum -a 256 | awk '{print substr($1,1,16)}'
+      ;;
+  esac
+}
+
 # HOK-3475: one typed inventory and verified copy path for all cleanup callers.
 archive_stage_artifacts() {
   local issue="$1" slug="$2"

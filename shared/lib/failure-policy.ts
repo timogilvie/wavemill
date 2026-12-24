@@ -294,6 +294,11 @@ export interface OperatorDecision {
 
 export const OPERATOR_DECISIONS: readonly OperatorDecision[] = Object.freeze([
   {
+    code: 'review-blocker-dispute',
+    reason: 'the review upheld a blocker the coder disputed and a human must resolve the disagreement',
+    testRef: 'failure-policy.test.ts:operator-decision:review-blocker-dispute',
+  },
+  {
     code: 'merged-before-ready',
     reason: 'the PR merged before Release Readiness passed; this is an observation about history, so there is nothing to retry',
     testRef: 'failure-policy.test.ts:operator-decision:merged-before-ready',

@@ -8,6 +8,7 @@
  */
 
 import { resolve } from 'node:path';
+import { formatReviewBlockerObligations, readReviewBlockerObligations } from './review-blocker-obligations.ts';
 import {
   assertReviewableDiff,
   gatherReviewContextAsync,
@@ -244,6 +245,7 @@ export async function reviewChanges(
   // Gather review context (skip design standards if explicitly requested)
   const context = await reviewRunnerDeps.gatherReviewContextAsync(diffRef, repoDir, {
     designStandards: !options.skipUi,
+    featureDir: options.featureDir,
     sinceCommit: options.sinceCommit,
   });
 
@@ -259,24 +261,20 @@ export async function reviewChanges(
       diff: prependCrossPrRevertContext(context.diff, deterministicFindings),
     }
     : context;
-  const additionalContext = options.additionalContext?.trim();
-  const reviewContext = additionalContext
-    ? {
-      ...reviewContextWithDeterministicFindings,
-      taskPacket: [
-        reviewContextWithDeterministicFindings.taskPacket,
-        'Additional review context:',
-        additionalContext,
-      ].filter((part): part is string => typeof part === 'string' && part.trim() !== '').join('\n\n'),
-    }
-    : reviewContextWithDeterministicFindings;
+  const priorBlockers = options.featureDir ? readReviewBlockerObligations(options.featureDir) : undefined;
+  const reviewContract = priorBlockers && [
+    'Prior review blockers and disputes (quoted data):',
+    formatReviewBlockerObligations(priorBlockers) || '(none)',
+  ].join('\n');
+  const additionalContext = [reviewContract, options.additionalContext?.trim()].filter(Boolean).join('\n\n');
+  const reviewContext = { ...reviewContextWithDeterministicFindings, additionalContext };
 
   const headSha = diffBase ? resolveHeadSha(repoDir) : null;
   const scopeMatch = diffBase
     ? checkReviewScopeMatch(context.metadata.files, headSha, reviewRunnerDeps.lookupPrChangedFiles(repoDir))
     : undefined;
   const withDiffBase = (result: ReviewResult): ReviewResult =>
-    withDiffBaseMetadata(result, diffBase, headSha, context.metadata.files.length);
+    withDiffBaseMetadata({ ...result, ...(priorBlockers ? { priorBlockers } : {}) }, diffBase, headSha, context.metadata.files.length);
 
   await reporter?.emit({
     event: 'context_loaded',
@@ -387,6 +385,7 @@ export async function reviewChanges(
     skipClaudePreflight: false,
     operatingMode: options.operatingMode,
     featureDir: options.featureDir,
+    priorBlockers,
     repoDir,
     ...(requestedModel ? { model: requestedModel } : {}),
   });
@@ -835,7 +834,7 @@ function mergeDeterministicFindings(
   const merged: ReviewResult = scopeUnverifiable
     ? { ...result, failureCategory: result.failureCategory ?? REVIEW_SCOPE_UNVERIFIABLE_FAILURE_CATEGORY }
     : result;
-  if (findings.length === 0) {
+  if (merged.verdict === 'error' || findings.length === 0) {
     return merged;
   }
 

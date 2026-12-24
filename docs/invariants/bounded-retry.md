@@ -15,7 +15,11 @@ and accounting. Planning/coding use the existing task `runId` and recorded
 `lifecycle.launchContract.baseSha`. Their current HEAD and a moving merge-base
 cannot replenish the allowance. Legacy missing identity stays a stable unknown
 input rather than falling back to output. A new run or explicitly replaced
-recorded input receives a fresh allowance.
+recorded input receives a fresh allowance. Coding remediation also uses the
+tool iteration bound to the refused review attempt (HOK-3670). Distinct
+refusals can assign new work on the same reviewed head. The stage-result reader
+supplies that identity from the recorded refusal, so fix-up commits cannot
+replenish its budget.
 
 Review and Ready’s `stage-failure-ready` bucket consume the worktree head and
 merge-base and retain the existing reset behavior. Ready remediation uses the
@@ -25,7 +29,8 @@ reset is retired. The bounded-retry helper still owns counting, backoff and rese
 no second counter, bucket or stored task field is introduced. Input-keyed
 exhaustion companions expire on operator events, not against the coder's HEAD;
 the gate resets them when recorded input changes. `tools/check-retry-sentinel.ts`
-enforces that admission and accounting both consume the shared adapter.
+enforces that admission and accounting both consume the shared adapter and
+that it delegates remediation evidence reads.
 
 Behavioral contract and pilot: [retry contract pilot](../retry-contract-pilot.md).
 

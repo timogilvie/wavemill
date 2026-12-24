@@ -46,7 +46,7 @@ touch "$FEATURE_DIR/.journey-review-refused"
 findings="$(jq -cn '[{category:"scope-violation",offendingPath:"docs/workflow-definitions.md",message:"the new workflow needs a row in the definitions table"}]')"
 tool_findings="$(jq -cn '[{location:"docs/workflow-definitions.md",category:"scope-violation",severity:"blocker",description:"the new workflow needs a row in the definitions table",disposition:"open"}]')"
 fake_append_tool_review_iteration not_ready "$tool_findings"
-artifacts="$(jq -cn --argjson findings "$findings" --arg head "$(git rev-parse HEAD)" \
-  '{type:"review",prTitle:"journey",prBody:"## Summary\n- journey",exitCode:1,verdict:"not_ready",iterations:1,blockerCount:1,warningCount:0,reviewHeadSha:$head,findings:$findings}')"
+artifacts="$(jq -cn --argjson findings "$findings" \
+  '{type:"review",prTitle:"journey",prBody:"## Summary\n- journey",findings:$findings}')"
 run_tool stage-result-cli.ts update "$FEATURE_DIR" review \
   --notes "Review recorded; scope-violation finding" --artifacts "$artifacts"

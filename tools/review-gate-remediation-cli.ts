@@ -6,7 +6,7 @@
  *        npx tsx tools/review-gate-remediation-cli.ts record-obligations --state-dir /path/to/state
  *        npx tsx tools/review-gate-remediation-cli.ts scope-findings --result-file /path/to/.review-result.json
  *
- * `decide` prints the disposition class on stdout: `terminal`, `code-failure`, or `retryable`.
+ * `decide` prints the gate disposition on stdout, including an operator decision for an upheld dispute.
  * `record-obligations` records the blockers the refused review leaves open
  * (HOK-3547, shared/lib/review-blocker-obligations.ts) and prints them as JSON.
  * `scope-findings` prints the scope-guard findings the review result recorded
@@ -17,14 +17,14 @@
  * decideReviewGateRemediation.
  *
  * Otherwise, disposition comes from the artifact signals: an infra
- * `failureCategory` maps to `retryable`; undismissed blockers on a `not_ready`
- * verdict (or unaccounted prior blockers) map to `code-failure` whether or not
- * the reviewer typed them (HOK-3547); any other refusing verdict maps to
- * `terminal`. A typed decision that would park is upgraded the same way unless
- * a typed `config-error` says otherwise.
+ * failure or a malformed blocker account maps to `retryable`. New blockers
+ * and prior blockers the tool leaves open map to `code-failure`, except when
+ * the tool upheld a coder dispute and an operator decision is required.
+ * Other refusals retain the disposition of their typed findings.
  */
 
 import { execFileSync } from 'node:child_process';
+import { classifyFailure } from '../shared/lib/failure-policy.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
@@ -39,8 +39,8 @@ import {
   type ReviewGateEvidence,
   type ReviewGateFinding,
 } from '../shared/lib/review-gate-remediation.ts';
-import { recordReviewBlockerObligations } from '../shared/lib/review-blocker-obligations.ts';
-import { extractReviewOutcome, isInfrastructureReviewFailure, latestToolIterationAtHead, readStageResult, reviewOutcomePassesReadyGate, decideReviewFinished, type StageResult } from '../shared/lib/stage-result.ts';
+import { readReviewBlockerObligations, recordReviewBlockerObligations } from '../shared/lib/review-blocker-obligations.ts';
+import { extractReviewOutcome, isInfrastructureReviewFailure, latestToolIterationAtHead, readStageResult, reviewOutcomePassesReadyGate, decideReviewFinished, type ReviewBlockerObligation, type StageResult } from '../shared/lib/stage-result.ts';
 import { taskWorktreePathStatus } from '../shared/lib/task-worktree-resolver.ts';
 
 interface CliOptions {
@@ -96,7 +96,7 @@ interface ReviewResult extends ReviewArtifactSignals {
   artifact?: { kind?: string; identity?: string };
 }
 
-function reviewResultAtHead(result: ReviewResult, headSha: string | undefined): ReviewResult {
+function reviewResultAtHead(result: ReviewResult, headSha: string | undefined, current: readonly ReviewBlockerObligation[]): ReviewResult {
   const stageResult = result as StageResult;
   const iteration = headSha
     ? latestToolIterationAtHead(stageResult.artifacts, headSha, stageResult.attemptRef)
@@ -124,20 +124,22 @@ function reviewResultAtHead(result: ReviewResult, headSha: string | undefined): 
     justification: finding.dismissalJustification ?? '',
     evidence: finding.dismissalEvidence,
   }));
+  const outcome = extractReviewOutcome(stageResult, headSha, current);
   const findings = openBlockers.map((finding) => ({
     category: 'review-blocking' as const,
     ...(finding.location ? { offendingPath: finding.location } : {}),
     message: finding.description,
   }));
   const authoritative = {
-    verdict: iteration.verdict,
+    verdict: outcome?.verdict,
+    openPriorBlockers: outcome?.invalidBlockerAccounts ? undefined : outcome?.openPriorBlockers,
     // Preserve the raw blocker count; reviewOutcomePassesReadyGate applies
     // the validated dismissal count when deriving the effective count.
     blockerCount: blockers.length,
     dismissedBlockers,
     findings,
-    failureCategory: iteration.failureCategory,
-    reviewToolError: iteration.reviewToolError,
+    failureCategory: outcome?.failureCategory,
+    reviewToolError: outcome?.reviewToolError,
   };
   return {
     ...result,
@@ -152,23 +154,50 @@ function currentWorktreeHead(stateDir: string, repoDir: string): string | undefi
   return execFileSync('git', ['-C', worktreePath, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 }
 
-function decideReady(stageResult: StageResult | null, headSha?: string) {
-  const normalized = reviewResultAtHead((stageResult ?? {}) as ReviewResult, headSha);
+function nativeExecutionDisposition(outcome: ReturnType<typeof extractReviewOutcome>, result: StageResult | null) {
+  if (!outcome?.failureCategory?.startsWith('native-')) return undefined;
+  const evidence = result?.executionEvidence;
+  const verifiedModel = evidence?.status === 'direct' && evidence.identityVerdict !== 'mismatch'
+    ? evidence.providerReportedModel : undefined;
+  return classifyFailure({
+    stage: 'review',
+    failureKind: outcome.failureCategory,
+    detail: outcome.reviewToolError,
+    executionEvidence: verifiedModel ? { source: 'provider-response', model: verifiedModel } : undefined,
+    budgetExhausted: outcome.diagnostics?.budgetExhausted as { kind?: string } | undefined,
+  });
+}
+
+function decideReady(stageResult: StageResult | null, headSha: string | undefined, current: readonly ReviewBlockerObligation[]) {
+  const normalized = reviewResultAtHead((stageResult ?? {}) as ReviewResult, headSha, current);
   const effective = stageResult && normalized.artifacts
     ? { ...stageResult, artifacts: normalized.artifacts as StageResult['artifacts'] }
     : stageResult;
   const artifacts = effective?.artifacts as { reviewHeadSha?: string } | undefined;
   const selectedHead = headSha || artifacts?.reviewHeadSha;
   const hasToolIteration = Boolean(selectedHead && latestToolIterationAtHead(effective?.artifacts, selectedHead, effective?.attemptRef));
-  const outcome = extractReviewOutcome(effective, selectedHead);
+  const outcome = extractReviewOutcome(effective, selectedHead, current);
+  const executionFailure = nativeExecutionDisposition(outcome, stageResult);
   const hasFinalEvidence = Boolean((effective?.status !== 'running' || hasToolIteration) && outcome && typeof outcome.exitCode === 'number'
     && typeof outcome.verdict === 'string' && typeof outcome.iterations === 'number' && typeof outcome.blockerCount === 'number');
   return {
     passes: effective?.status === 'completed' && reviewOutcomePassesReadyGate(outcome),
     hasFinalEvidence,
-    infraFailure: isInfrastructureReviewFailure(outcome) || !hasFinalEvidence,
-    fixableBlockers: reviewHasActionableBlockers(normalized),
+    infraFailure: executionFailure
+      ? executionFailure.class === 'retryable'
+      : isInfrastructureReviewFailure(outcome) || !hasFinalEvidence || outcome?.invalidBlockerAccounts === true,
+    fixableBlockers: !executionFailure && !outcome?.failureCategory && reviewHasActionableBlockers(normalized),
     verdict: outcome?.verdict ?? null,
+    failureCategory: outcome?.failureCategory ?? null,
+    ...(executionFailure ? { executionFailure } : {}),
+    summary: [
+      `status=${effective?.status ?? 'missing'}`,
+      `verdict=${outcome?.verdict ?? 'missing'}`,
+      `iterations=${outcome?.iterations ?? 'missing'}`,
+      `blockers=${outcome?.blockerCount ?? 'missing'}`,
+      ...(outcome?.failureCategory ? [`failureCategory=${outcome.failureCategory}`] : []),
+      ...(outcome?.reviewToolError ? [`error=${outcome.reviewToolError}`] : []),
+    ].join(', '),
   };
 }
 
@@ -209,7 +238,7 @@ async function main() {
       process.exit(0);
     }
     const stageResult = await readStageResult(options.stateDir, 'review').catch(() => null);
-    const decision = decideReviewFinished(stageResult, options.headSha, { settled: options.settled === true });
+    const decision = decideReviewFinished(stageResult, options.headSha, { settled: options.settled === true }, readReviewBlockerObligations(options.stateDir));
     console.log(JSON.stringify(decision));
     process.exit(0);
   }
@@ -229,7 +258,7 @@ async function main() {
         return {
           taskId: item.taskId,
           ...(typeof item.artifactSha === 'string' ? { headSha: item.headSha, artifactSha: item.artifactSha } : {}),
-          ...decideReady(result, item.headSha),
+          ...decideReady(result, item.headSha, readReviewBlockerObligations(item.stateDir)),
         };
       }));
       console.log(JSON.stringify(decisions));
@@ -261,10 +290,11 @@ async function main() {
     // establish which head is current when the monitor asks for a decision.
     const repoDir = options.repoDir ?? process.env.WAVEMILL_MILLED_REPO_DIR ?? process.env.REPO_DIR ?? process.cwd();
     const headSha = options.headSha || currentWorktreeHead(options.stateDir, repoDir);
-    reviewResult = reviewResultAtHead(reviewResult, headSha);
+    const current = readReviewBlockerObligations(options.stateDir);
+    reviewResult = reviewResultAtHead(reviewResult, headSha, current);
 
     if (command === 'decide-ready') {
-      console.log(JSON.stringify(decideReady(stageResult, headSha)));
+      console.log(JSON.stringify(decideReady(stageResult, headSha, current)));
       process.exit(0);
     }
 
@@ -272,9 +302,24 @@ async function main() {
     // reach it when the monitor's batch snapshot went stale mid-pass; keep
     // that race from turning a valid verdict into a terminal refusal.
     if (stageResult?.status === 'completed'
-      && reviewOutcomePassesReadyGate(extractReviewOutcome(stageResult, headSha))) {
+      && reviewOutcomePassesReadyGate(extractReviewOutcome(stageResult, headSha, current))) {
       console.log('passed');
       process.exit(0);
+    }
+
+    const outcome = extractReviewOutcome(stageResult, headSha, current);
+    const executionFailure = nativeExecutionDisposition(outcome, stageResult);
+    if (executionFailure) {
+      console.log(executionFailure.class);
+      return;
+    }
+    if (outcome?.invalidBlockerAccounts || isInfrastructureReviewFailure(outcome)) {
+      console.log('retryable');
+      return;
+    }
+    if (outcome?.disputedBlockers?.length) {
+      console.log('operator-decision');
+      return;
     }
 
     const scopeStopPath = join(options.stateDir, '.review-scope-stop.json');

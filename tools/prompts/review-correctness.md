@@ -6,30 +6,7 @@
 - Any text before or after the JSON object
 - Comments or notes outside the JSON structure
 
-Your response must be parseable by JSON.parse() and match this exact schema:
-
-```json
-{
-  "verdict": "ready" | "not_ready",
-  "codeReviewFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "file.ts:line",
-      "category": "logic" | "error_handling" | "requirements" | "plan_compliance",
-      "description": "string"
-    }
-  ]
-}
-```
-
-If you have no findings, return:
-```json
-{
-  "verdict": "ready",
-  "codeReviewFindings": []
-}
-```
-
+{{REVIEW_RESPONSE_CONTRACT}}
 
 ## Dismissed findings (audited false positives)
 
@@ -46,7 +23,6 @@ A finding may additionally carry a **dismissal** when you identified a potential
 Rules:
 - Keep the dismissed finding in the output — never silently drop a disproved finding. Dismissals are audited.
 - A dismissal without a non-blank `dismissalJustification` is rejected and the finding remains blocking.
-- Only *undismissed* blockers count toward the verdict: use `"not_ready"` when at least one undismissed blocker remains; if every blocker is dismissed (or none exist), use `"ready"`.
 - Dismiss only findings you actually disproved with specific reasoning or verification — never to lower the count.
 
 ---
@@ -64,14 +40,14 @@ Your expertise: Edge case analysis, boundary conditions, race conditions, type s
 This prompt expects the following parameters to be substituted:
 
 - **`{{DIFF}}`** (required) - The git diff content to review
-- **`{{PLAN_CONTEXT}}`** (optional) - The implementation plan document for context
-- **`{{TASK_PACKET_CONTEXT}}`** (optional) - The task packet specification for requirements
+- **`{{TASK_REQUIREMENTS}}`** - Effective task contract and requirement sources
+- **`{{ADDITIONAL_REVIEW_CONTEXT}}`** - Review evidence and prior blocker accounts
 
 ---
 
 ## Correctness Review Focus Areas
 
-Review the diff below against the plan and task packet (if provided) to identify **correctness issues only**.
+Review the diff below against the task contract (if provided) to identify **correctness issues only**.
 
 ### What to SKIP (Not Correctness Concerns)
 
@@ -206,7 +182,7 @@ Focus your review on these correctness categories:
 
 #### 9. Plan Compliance (Correctness Requirements)
 
-**CONDITIONAL**: Only include this section if `{{TASK_PACKET_CONTEXT}}` is provided.
+**CONDITIONAL**: Only include this section if `{{TASK_REQUIREMENTS}}` is provided.
 
 - **Missing validation steps** - Plan requires validation but not implemented
 - **Incorrect behavior** - Implementation doesn't match specified behavior
@@ -226,51 +202,24 @@ Focus your review on these correctness categories:
 {{DIFF}}
 ```
 
-### Implementation Plan
+### Task requirements
 
-{{PLAN_CONTEXT}}
+{{TASK_REQUIREMENTS}}
 
-### Task Packet
-
-{{TASK_PACKET_CONTEXT}}
+{{ADDITIONAL_REVIEW_CONTEXT}}
 
 ---
-
-## Output Format
-
-**REMINDER**: Return ONLY the JSON object below. No markdown fences, no explanations, no conversational text.
-
-Return your review as a JSON object with this exact structure:
-
-```json
-{
-  "verdict": "ready" | "not_ready",
-  "codeReviewFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "file.ts:line",
-      "category": "logic" | "error_handling" | "requirements" | "plan_compliance",
-      "description": "Clear description of the correctness issue, what will go wrong, and the fix"
-    }
-  ]
-}
-```
 
 ### Severity Levels
 
 - **`blocker`** - Critical correctness bug. Will cause crashes, data corruption, or wrong behavior. Must be fixed before merge.
 - **`warning`** - Potential correctness concern. Edge case that might cause issues or type safety improvement.
 
-### Verdict
-
-- **`ready`** - No critical correctness bugs found. Warnings are acceptable.
-- **`not_ready`** - One or more critical bugs found. Must be fixed before merge.
-
 ### Category Guidelines
 
 - **`logic`** - Logical error, off-by-one, wrong condition, edge case not handled
 - **`error_handling`** - Missing error handling, swallowed errors, wrong error propagation
-- **`requirements`** - Doesn't meet correctness requirements from task packet
+- **`requirements`** - Doesn't meet correctness requirements from the task contract
 - **`plan_compliance`** - Correctness deviation from the plan
 
 ---
@@ -279,6 +228,7 @@ Return your review as a JSON object with this exact structure:
 
 ### Example 1: Critical Correctness Issues
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "not_ready",
@@ -287,13 +237,17 @@ Return your review as a JSON object with this exact structure:
       "severity": "blocker",
       "location": "src/utils/pagination.ts:45",
       "category": "logic",
-      "description": "Off-by-one error: Array access items[items.length] will always be undefined. Should be items[items.length - 1] or use items.at(-1) for last element."
+      "description": "Off-by-one error: Array access items[items.length] will always be undefined. Should be items[items.length - 1] or use items.at(-1) for last element.",
+      "requirementAnchor": "Pagination acceptance §1 requires the last item to supply the next-page cursor.",
+      "observedBehavior": "Off-by-one error: Array access items[items.length] will always be undefined. Should be items[items.length - 1] or use items.at(-1) for last element."
     },
     {
       "severity": "blocker",
       "location": "src/components/UserProfile.tsx:78",
       "category": "logic",
-      "description": "Null pointer error: Accessing user.profile.email without null check. If profile is null (new users), will throw TypeError. Add optional chaining: user.profile?.email"
+      "description": "Null pointer error: Accessing user.profile.email without null check. If profile is null (new users), will throw TypeError. Add optional chaining: user.profile?.email",
+      "requirementAnchor": "Profile acceptance §2 allows new users without a profile record.",
+      "observedBehavior": "Null pointer error: Accessing user.profile.email without null check. If profile is null (new users), will throw TypeError. Add optional chaining: user.profile?.email"
     },
     {
       "severity": "warning",
@@ -301,21 +255,25 @@ Return your review as a JSON object with this exact structure:
       "category": "logic",
       "description": "Division by zero: Calculating result / divisor without checking divisor !== 0. Will return Infinity when divisor is 0, breaking downstream calculations."
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 2: No Correctness Issues
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "ready",
-  "codeReviewFindings": []
+  "codeReviewFindings": [],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 3: Race Conditions & Type Safety
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "not_ready",
@@ -324,13 +282,17 @@ Return your review as a JSON object with this exact structure:
       "severity": "blocker",
       "location": "src/components/Counter.tsx:34",
       "category": "logic",
-      "description": "Race condition: setCount(count + 1) uses stale count value in event handlers. Multiple rapid clicks will increment by 1 total instead of once per click. Use setCount(prev => prev + 1) to fix."
+      "description": "Race condition: setCount(count + 1) uses stale count value in event handlers. Multiple rapid clicks will increment by 1 total instead of once per click. Use setCount(prev => prev + 1) to fix.",
+      "requirementAnchor": "Counter acceptance §1 requires one increment for each click.",
+      "observedBehavior": "Race condition: setCount(count + 1) uses stale count value in event handlers. Multiple rapid clicks will increment by 1 total instead of once per click. Use setCount(prev => prev + 1) to fix."
     },
     {
       "severity": "blocker",
       "location": "src/utils/validators.ts:67",
       "category": "logic",
-      "description": "Type coercion bug: Comparing email == null allows both null and undefined but also matches document.all. Use email === null || email === undefined or email == null with comment."
+      "description": "Type coercion bug: Comparing email == null allows both null and undefined but also matches document.all. Use email === null || email === undefined or email == null with comment.",
+      "requirementAnchor": "Validation acceptance §3 allows only null or undefined as missing-email values.",
+      "observedBehavior": "Type coercion bug: Comparing email == null allows both null and undefined but also matches document.all. Use email === null || email === undefined or email == null with comment."
     },
     {
       "severity": "warning",
@@ -338,7 +300,8 @@ Return your review as a JSON object with this exact structure:
       "category": "error_handling",
       "description": "Silent failure: Catch block returns empty array on error without logging. Caller can't distinguish between 'no results' and 'request failed'. Should throw or log error."
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 

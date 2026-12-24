@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # REQ-F6 (HOK-3690): _stage_stamp_settled_without_result preserves review
 # artifacts when stamping a failed result. The five fields —
-# prTitle, prBody, reviewIterations, dismissedBlockers, blockerResolutions —
+# prTitle, prBody, reviewIterations with blocker accounts, and dismissedBlockers —
 # must survive the stamp even when the incoming artifacts_json does not carry
 # them (the stamp only writes terminationClass / exitEvidence / etc.).
 #
@@ -73,7 +73,7 @@ apply_stamp_merge() {
   _stage_stamp_merge_review_artifacts "$1" "$2"
 }
 
-echo "=== M1 — All five fields present in running result: all survive stamp ==="
+echo "=== M1 — Tool iterations and PR metadata survive the stamp ==="
 state_dir="$TEST_TMP/m1"
 mkdir -p "$state_dir"
 cat > "$state_dir/.review-result.json" <<'EOF'
@@ -82,7 +82,7 @@ cat > "$state_dir/.review-result.json" <<'EOF'
   "artifacts": {
     "prTitle": "feat: implement new feature",
     "prBody": "## Summary\n\nThis PR implements the feature.",
-    "reviewIterations": [{"iteration": 1, "verdict": "ready", "headSha": "abc123"}],
+    "reviewIterations": [{"iteration": 1, "verdict": "ready", "headSha": "abc123", "blockerAccounts": [{"id": "rb-2", "status": "fixed", "evidence": "Test passes on the reviewed head."}]}],
     "dismissedBlockers": [{"id": "rb-1", "reason": "addressed"}],
     "blockerResolutions": [{"id": "rb-2", "status": "fixed"}]
   }
@@ -91,14 +91,19 @@ EOF
 stamp_artifacts='{"type":"review","terminationClass":"interrupted","exitEvidence":{},"validationState":"unknown"}'
 result="$(apply_stamp_merge "$state_dir" "$stamp_artifacts")"
 all_pass=true
-for field in prTitle prBody reviewIterations dismissedBlockers blockerResolutions; do
+for field in prTitle prBody reviewIterations dismissedBlockers; do
   val="$(jq -r ".$field // \"missing\"" <<<"$result" 2>/dev/null)"
   if [[ "$val" == "missing" || "$val" == "null" ]]; then
     fail "M1: field $field missing from merged stamp artifacts"
     all_pass=false
   fi
 done
-$all_pass && pass "All five fields survive a stamp on a running review result"
+$all_pass && pass "All four fields survive a stamp on a running review result"
+if jq -e '.reviewIterations[0].blockerAccounts[0].id == "rb-2" and (has("blockerResolutions") | not)' <<<"$result" >/dev/null; then
+  pass "Stamp preserves the tool blocker account and drops retired metadata"
+else
+  fail "M1: stamp did not preserve only the authoritative blocker account"
+fi
 
 echo ""
 echo "=== M2 — Only prTitle and reviewIterations present: only those two survive ==="

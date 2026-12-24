@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { fillReviewPromptTemplate } from './review-engine.ts';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -207,6 +209,7 @@ describe('task-contract — full packet [REQ-F1]', () => {
     assert.ok(paths.includes('task-packet-header.md'));
     assert.ok(paths.includes('task-packet-details.md'));
     assert.ok(paths.includes('plan.md'));
+    assert.ok(paths.includes('.plan-packet-hash'));
     assert.ok(paths.includes('.initial-route.json'));
     assert.ok(paths.includes('.post-expansion-route.json'));
   });
@@ -828,5 +831,79 @@ describe('task-contract — slug resolution', () => {
     assert.ok(typeof contract.slug === 'string');
     assert.ok(contract.slug!.startsWith('task-contract-test-'));
     rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('approved plan requirements (HOK-3758)', () => {
+  const incident = new URL('../../tests/fixtures/incident-replay/real/hok3442-approved-plan/', import.meta.url);
+  const packet = readFileSync(new URL('task-packet.md', incident));
+  const plan = readFileSync(new URL('plan.md', incident));
+  const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+
+  function fixture(options: {
+    approved?: boolean;
+    editedPacket?: boolean;
+    editedPlan?: boolean;
+    split?: boolean;
+    mixed?: boolean;
+    acceptance?: boolean;
+  }) {
+    const authoritativePlan = options.acceptance
+      ? Buffer.concat([plan, Buffer.from('\n## Acceptance Criteria\n\n- Show every attention item in NEEDS YOU.\n')])
+      : plan;
+    const header = Buffer.from('# Task packet header\n');
+    const split = Boolean(options.split || options.mixed);
+    const packetBytes = options.mixed ? Buffer.concat([header, packet, packet])
+      : split ? Buffer.concat([header, packet]) : packet;
+    const approval = Buffer.from(JSON.stringify({
+      packetHash: digest(packetBytes),
+      planHash: digest(authoritativePlan),
+      source: 'preparation',
+      ...(options.approved ? { approvedAt: '2026-12-18T18:22:41Z', approver: 'human' } : {}),
+    }));
+    const sources = new Map<string, Buffer>([
+      ['.plan-packet-hash', approval],
+      ['plan.md', options.editedPlan ? Buffer.concat([authoritativePlan, Buffer.from('\nEdited.\n')]) : authoritativePlan],
+    ]);
+    const currentPacket = options.editedPacket ? Buffer.concat([packet, Buffer.from('\nRegenerated.\n')]) : packet;
+    if (split) {
+      sources.set('task-packet-header.md', header);
+      sources.set('task-packet-details.md', currentPacket);
+    }
+    if (!split || options.mixed) sources.set('task-packet.md', currentPacket);
+    return buildTaskContract({ featureDir: 'replay', readSource: (name) => sources.get(name) ?? null });
+  }
+
+  it('projects the approved inbox decision and limits the declared scope to the plan', () => {
+    const { contract, reviewContext } = fixture({ approved: true, mixed: true });
+    assert.ok(validate(contract), JSON.stringify(validate.errors));
+    assert.equal(contract.fields.objectiveSummary.source, 'plan.md');
+    assert.match(contract.fields.objectiveSummary.value ?? '', /every item/);
+    assert.deepEqual(contract.fields.allowedPaths.value, ['shared/lib/wavemill-status.sh']);
+    assert.equal(contract.fields.allowedPaths.source, 'plan.md#files');
+    const prompt = fillReviewPromptTemplate('{{TASK_REQUIREMENTS}}', {
+      ...reviewContext, diff: '', designContext: null,
+      metadata: { branch: 'task/replay', files: [], lineCount: { added: 0, removed: 0 }, hasUiChanges: false },
+    }, true);
+    assert.match(prompt, /Authoritative approved plan \(plan.md\)/);
+    assert.match(prompt, /NEEDS YOU shows every attention item/);
+    assert.match(prompt, /Apply packet criteria only where the approved plan leaves the requirement unspecified/);
+  });
+
+  it('uses explicit plan acceptance criteria ahead of conflicting split-packet criteria', () => {
+    const { contract, reviewContext } = fixture({ approved: true, split: true, acceptance: true });
+    assert.equal(contract.fields.successCriteria.source, 'plan.md');
+    assert.equal(contract.fields.successCriteria.value?.[0].text, 'Show every attention item in NEEDS YOU.');
+    assert.doesNotMatch(reviewContext.taskRequirements, /Only seven task-scoped kinds appear/);
+  });
+
+  it('keeps pending plans and stale packet or plan bindings subordinate', () => {
+    for (const options of [{}, { approved: true, editedPacket: true, split: true }, { approved: true, editedPlan: true }]) {
+      const { contract, reviewContext } = fixture(options);
+      assert.match(contract.fields.objectiveSummary.value ?? '', /only the seven/);
+      assert.match(contract.fields.successCriteria.source ?? '', /^task-packet/);
+      assert.ok(contract.fields.allowedPaths.value?.includes('shared/lib/attention.ts'));
+      assert.doesNotMatch(reviewContext.taskRequirements, /Authoritative approved plan/);
+    }
   });
 });

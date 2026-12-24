@@ -37,6 +37,8 @@
  * through {@link writeAttentionProjection}; the dashboard inbox renders only
  * that file. Enforced by `tools/check-attention.ts`.
  */
+import { currentPacketHash, parsePlanPacketBinding, readPlanInput } from './plan-packet-binding.ts';
+export { currentPacketHash } from './plan-packet-binding.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -650,28 +652,6 @@ function mtimeMs(path: string): number | null {
   }
 }
 
-/**
- * Hash the task packet exactly as `plan_packet_current_hash`
- * (plan-packet-binding.sh) does: header+details when both exist, then the
- * single-file packet, concatenated.
- */
-export function currentPacketHash(featureDir: string): string | null {
-  const header = join(featureDir, 'task-packet-header.md');
-  const details = join(featureDir, 'task-packet-details.md');
-  const single = join(featureDir, 'task-packet.md');
-  const files: string[] = [];
-  if (existsSync(header) && existsSync(details)) files.push(header, details);
-  if (existsSync(single)) files.push(single);
-  if (files.length === 0) return null;
-  const hash = createHash('sha256');
-  try {
-    for (const file of files) hash.update(readFileSync(file));
-  } catch {
-    return null;
-  }
-  return hash.digest('hex');
-}
-
 /** Read the HOK-3360 `.needs-attention` marker. Legacy (non-JSON) bodies carry no basis. */
 export function readAttentionMarker(featureDir: string): AttentionMarkerInput | null {
   const payload = readJson<MarkerPayload>(join(featureDir, '.needs-attention'));
@@ -684,7 +664,7 @@ export function readAttentionMarker(featureDir: string): AttentionMarkerInput | 
 export function readPlanningInput(featureDir: string): AttentionPlanningInput {
   const resultPath = getResultFilePath(featureDir, 'planning');
   const result = readJson<{ status?: string; finishedAt?: string; startedAt?: string }>(resultPath);
-  const binding = readJson<{ packetHash?: string; approvedAt?: string; approver?: string }>(join(featureDir, '.plan-packet-hash'));
+  const binding = parsePlanPacketBinding(readPlanInput(featureDir, '.plan-packet-hash'));
   const rejectionPath = join(featureDir, '.planning-rejected.json');
   const rejected = readJson<{
     reason?: string;

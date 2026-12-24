@@ -6,30 +6,7 @@
 - Any text before or after the JSON object
 - Comments or notes outside the JSON structure
 
-Your response must be parseable by JSON.parse() and match this exact schema:
-
-```json
-{
-  "verdict": "ready" | "not_ready",
-  "codeReviewFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "file.ts:line",
-      "category": "security" | "error_handling" | "requirements" | "plan_compliance",
-      "description": "string"
-    }
-  ]
-}
-```
-
-If you have no findings, return:
-```json
-{
-  "verdict": "ready",
-  "codeReviewFindings": []
-}
-```
-
+{{REVIEW_RESPONSE_CONTRACT}}
 
 ## Dismissed findings (audited false positives)
 
@@ -46,7 +23,6 @@ A finding may additionally carry a **dismissal** when you identified a potential
 Rules:
 - Keep the dismissed finding in the output — never silently drop a disproved finding. Dismissals are audited.
 - A dismissal without a non-blank `dismissalJustification` is rejected and the finding remains blocking.
-- Only *undismissed* blockers count toward the verdict: use `"not_ready"` when at least one undismissed blocker remains; if every blocker is dismissed (or none exist), use `"ready"`.
 - Dismiss only findings you actually disproved with specific reasoning or verification — never to lower the count.
 
 ---
@@ -64,14 +40,14 @@ Your expertise: Application security, OWASP Top 10, smart contract security, cry
 This prompt expects the following parameters to be substituted:
 
 - **`{{DIFF}}`** (required) - The git diff content to review
-- **`{{PLAN_CONTEXT}}`** (optional) - The implementation plan document for context
-- **`{{TASK_PACKET_CONTEXT}}`** (optional) - The task packet specification for requirements
+- **`{{TASK_REQUIREMENTS}}`** - Effective task contract and requirement sources
+- **`{{ADDITIONAL_REVIEW_CONTEXT}}`** - Review evidence and prior blocker accounts
 
 ---
 
 ## Security Review Focus Areas
 
-Review the diff below against the plan and task packet (if provided) to identify **security issues only**.
+Review the diff below against the task contract (if provided) to identify **security issues only**.
 
 ### What to SKIP (Not Security Concerns)
 
@@ -202,7 +178,7 @@ Focus your review on these security categories:
 
 #### 9. Plan Compliance (Security Requirements)
 
-**CONDITIONAL**: Only include this section if `{{TASK_PACKET_CONTEXT}}` is provided.
+**CONDITIONAL**: Only include this section if `{{TASK_REQUIREMENTS}}` is provided.
 
 - **Missing security requirements** - Plan specifies auth/encryption but not implemented
 - **Weakened security** - Implementation less secure than plan specified
@@ -222,51 +198,24 @@ Focus your review on these security categories:
 {{DIFF}}
 ```
 
-### Implementation Plan
+### Task requirements
 
-{{PLAN_CONTEXT}}
+{{TASK_REQUIREMENTS}}
 
-### Task Packet
-
-{{TASK_PACKET_CONTEXT}}
+{{ADDITIONAL_REVIEW_CONTEXT}}
 
 ---
-
-## Output Format
-
-**REMINDER**: Return ONLY the JSON object below. No markdown fences, no explanations, no conversational text.
-
-Return your review as a JSON object with this exact structure:
-
-```json
-{
-  "verdict": "ready" | "not_ready",
-  "codeReviewFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "file.ts:line",
-      "category": "security" | "error_handling" | "requirements" | "plan_compliance",
-      "description": "Clear description of the security issue, what attack it enables, and why it matters"
-    }
-  ]
-}
-```
 
 ### Severity Levels
 
 - **`blocker`** - Critical security issue. Must be fixed before merge. Enables attacks, exposes data, or allows unauthorized access.
 - **`warning`** - Potential security concern. Should be addressed but won't block merge. Defense-in-depth or hardening opportunity.
 
-### Verdict
-
-- **`ready`** - No critical security issues found. Warnings are acceptable.
-- **`not_ready`** - One or more critical security vulnerabilities found. Must be fixed before merge.
-
 ### Category Guidelines
 
 - **`security`** - Direct security vulnerability (injection, XSS, auth bypass, crypto flaw)
 - **`error_handling`** - Missing error handling that could leak sensitive information or enable attacks
-- **`requirements`** - Implementation doesn't meet security requirements from task packet
+- **`requirements`** - Implementation doesn't meet security requirements from the task contract
 - **`plan_compliance`** - Security deviation from the plan that weakens protection
 
 ---
@@ -275,6 +224,7 @@ Return your review as a JSON object with this exact structure:
 
 ### Example 1: Critical Security Issues Found
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "not_ready",
@@ -283,13 +233,17 @@ Return your review as a JSON object with this exact structure:
       "severity": "blocker",
       "location": "src/api/users.ts:45",
       "category": "security",
-      "description": "SQL injection vulnerability: User input from req.body.email is directly interpolated into query without parameterization. Attacker can execute arbitrary SQL commands."
+      "description": "SQL injection vulnerability: User input from req.body.email is directly interpolated into query without parameterization. Attacker can execute arbitrary SQL commands.",
+      "requirementAnchor": "Security requirements §2 requires parameterized database queries for untrusted input.",
+      "observedBehavior": "SQL injection vulnerability: User input from req.body.email is directly interpolated into query without parameterization. Attacker can execute arbitrary SQL commands."
     },
     {
       "severity": "blocker",
       "location": "src/auth/login.ts:78",
       "category": "security",
-      "description": "Authentication bypass: Admin endpoint /api/admin/users has no authentication check. Any unauthenticated user can access admin functionality."
+      "description": "Authentication bypass: Admin endpoint /api/admin/users has no authentication check. Any unauthenticated user can access admin functionality.",
+      "requirementAnchor": "Admin access requirements §1 reserve user management for authenticated admins.",
+      "observedBehavior": "Authentication bypass: Admin endpoint /api/admin/users has no authentication check. Any unauthenticated user can access admin functionality."
     },
     {
       "severity": "warning",
@@ -297,21 +251,25 @@ Return your review as a JSON object with this exact structure:
       "category": "security",
       "description": "Weak password hashing: Using MD5 for password hashing. Should use bcrypt or argon2 for secure password storage."
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 2: No Security Issues
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "ready",
-  "codeReviewFindings": []
+  "codeReviewFindings": [],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 3: Smart Contract Security Issues
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "not_ready",
@@ -320,13 +278,17 @@ Return your review as a JSON object with this exact structure:
       "severity": "blocker",
       "location": "contracts/TokenSale.sol:34",
       "category": "security",
-      "description": "Reentrancy vulnerability: External call to buyer address before balance update. Attacker can recursively call purchase() to drain contract funds."
+      "description": "Reentrancy vulnerability: External call to buyer address before balance update. Attacker can recursively call purchase() to drain contract funds.",
+      "requirementAnchor": "Sale plan §4 requires balances to be committed before external transfers.",
+      "observedBehavior": "Reentrancy vulnerability: External call to buyer address before balance update. Attacker can recursively call purchase() to drain contract funds."
     },
     {
       "severity": "blocker",
       "location": "contracts/Vault.sol:67",
       "category": "security",
-      "description": "Access control missing: withdraw() function has no onlyOwner modifier. Any address can drain the vault."
+      "description": "Access control missing: withdraw() function has no onlyOwner modifier. Any address can drain the vault.",
+      "requirementAnchor": "Vault acceptance §2 reserves withdrawals for the current owner.",
+      "observedBehavior": "Access control missing: withdraw() function has no onlyOwner modifier. Any address can drain the vault."
     },
     {
       "severity": "warning",
@@ -334,7 +296,8 @@ Return your review as a JSON object with this exact structure:
       "category": "security",
       "description": "Timestamp dependence: Winner selection uses block.timestamp which miners can manipulate by ~15 seconds. Consider using Chainlink VRF for secure randomness."
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 

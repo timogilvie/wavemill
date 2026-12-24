@@ -100,7 +100,6 @@ if [[ -z "${WAVEMILL_PHASE:-}" ]]; then
   # array form with the tool_use, matching tool_result, and final result, in
   # the real CLI message shape (blocks under `message.content`).
   if [[ "${1:-}" == "-p" && -n "${FAKE_JUDGE_TOOL_REPORT_FILE:-}" && -f "${FAKE_JUDGE_TOOL_REPORT_FILE}" ]]; then
-    cat >/dev/null
     # Only the review adapter asks for the verbose array. A non-verbose
     # `claude -p` here is the review path's CLI availability preflight
     # (ensureClaudeAvailable): answer it like a healthy CLI, with no session
@@ -109,6 +108,11 @@ if [[ -z "${WAVEMILL_PHASE:-}" ]]; then
     for arg in "$@"; do
       if [[ "$arg" == "--verbose" ]]; then tool_report_verbose=1; break; fi
     done
+    if (( tool_report_verbose )) && [[ -n "${FAKE_JUDGE_PROMPT_FILE:-}" ]]; then
+      cat > "$FAKE_JUDGE_PROMPT_FILE"
+    else
+      cat >/dev/null
+    fi
     if (( ! tool_report_verbose )); then
       printf '%s\n' '{"type":"result","result":"ok","usage":{"input_tokens":1,"output_tokens":1},"total_cost_usd":0}'
       printf '%s judge preflight served\n' "$(date -u +%FT%TZ)" >> "${FAKE_AGENT_LOG:-/dev/null}"
@@ -239,44 +243,15 @@ default_coding() {
 }
 
 fake_append_tool_review_iteration() {
-  local head verdict findings
-  head="$(git rev-parse HEAD)"
-  verdict="${1:-ready}"
-  findings="${2:-[]}"
-  (
-    cd "$FAKE_AGENT_TOOLS_DIR/.."
-    node --import tsx --input-type=module - "$FEATURE_DIR" "$head" "$verdict" "$findings" <<'NODE'
-import { appendToolReviewIterationToFeatureDir, bindStageAttempt, readStageResult } from './shared/lib/stage-result.ts';
-import { readLatestStageLaunchForBinding } from './shared/lib/session-ownership.ts';
-const [featureDir, headSha, verdict, findingsJson] = process.argv.slice(2);
-const stage = await readStageResult({ featureDir, stage: 'review' });
-const attemptRef = stage?.attemptRef ?? readLatestStageLaunchForBinding(featureDir, 'review')?.attemptRef;
-if (!attemptRef) throw new Error('fake review attempt identity missing');
-await bindStageAttempt(featureDir, 'review', attemptRef);
-await appendToolReviewIterationToFeatureDir(featureDir, {
-  headSha,
-  verdict,
-  findings: JSON.parse(findingsJson),
-  recordedAt: new Date().toISOString(),
-}, attemptRef);
-NODE
-  )
+  run_tool ../tests/fakes/review-tool.ts "${WAVEMILL_FEATURE_DIR:-$FEATURE_DIR}" "$(git rev-parse HEAD)" "$@"
 }
 
 default_review() {
-  local artifacts title body head blocker_resolutions
+  local artifacts title body
   title="$WAVEMILL_ISSUE: journey change"
   body="$(printf '## Summary\n- journey\n\n## Self-review\nready\n\n<!-- wavemill-meta\ntask: %s\n-->\n' "$WAVEMILL_ISSUE")"
-  head="$(git rev-parse HEAD)"
   fake_append_tool_review_iteration
-  blocker_resolutions='[]'
-  if [[ -f "$FEATURE_DIR/.review-blocker-obligations.json" ]]; then
-    blocker_resolutions="$(jq -c '[.obligations[]? | {id, status:"fixed", evidence:"Verified resolved on the current task head."}]' \
-      "$FEATURE_DIR/.review-blocker-obligations.json" 2>/dev/null || echo '[]')"
-  fi
-  artifacts="$(jq -cn --arg title "$title" --arg body "$body" --arg head "$head" --argjson resolutions "$blocker_resolutions" \
-    '{type:"review",prTitle:$title,prBody:$body,exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:0,reviewHeadSha:$head,findings:[]}
-     + (if ($resolutions | length) > 0 then {blockerResolutions:$resolutions} else {} end)')"
+  artifacts="$(jq -cn --arg title "$title" --arg body "$body"     '{type:"review",prTitle:$title,prBody:$body}')"
   run_tool stage-result-cli.ts update "$FEATURE_DIR" review --notes "Review complete; PR handoff ready" --artifacts "$artifacts"
   # HOK-3690: the mill derives review completion from the tool verdict at head;
   # the agent no longer writes --status completed.
