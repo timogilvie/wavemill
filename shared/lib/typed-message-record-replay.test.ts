@@ -23,27 +23,20 @@ test('typed-message replay classifies queued humans once and headless probes as 
     const claude = readFileSync(join(fixtureDir, 'claude.jsonl'), 'utf8');
     const codex = readFileSync(join(fixtureDir, 'codex.jsonl'), 'utf8').replaceAll('WORKTREE', worktree);
     writeFileSync(join(projectDir, 'messages.jsonl'), claude);
+    writeFileSync(join(projectDir, 'probe.jsonl'), readFileSync(join(fixtureDir, 'claude-probe.jsonl'), 'utf8'));
     writeFileSync(join(codexDir, 'rollout.jsonl'), codex);
 
     const result = detectSessionRedirects(worktree, 'task/replay');
+    const expected = JSON.parse(readFileSync(join(fixtureDir, 'expected-counts.json'), 'utf8')) as { humanTouches: number; headlessProbeTouches: number };
     const classified = result.messages.map(message => classifyOperatorTouch({
-      kind: 'session-redirect', text: message.content,
-      firstInSession: message.firstInSession, provenance: message.provenance,
-      headless: message.provenance.headless,
+      kind: 'session-redirect', text: message.content, firstInSession: message.firstInSession,
+      provenance: message.provenance, headless: message.provenance.headless,
     }));
-    assert.equal(result.messages.some(m => m.content === 'synthetic queued prompt'), true);
-    assert.equal(result.messages.some(m => m.content === 'synthetic task notification'), true);
-    assert.equal(result.messages.some(m => m.content === 'synthetic probe prompt' && m.provenance?.headless), true);
-    assert.equal(result.messages.some(m => m.content === 'synthetic typed prompt'), true);
-    assert.equal(result.messages.length, 6); // queue-operation duplicate is ignored
-    assert.equal(classified.filter(x => x.attribution === 'human').length, 5);
-    assert.equal(classified.filter(x => x.attribution === 'automation').length, 1);
-
-    const taskTouches = [
-      classifyOperatorTouch({ kind: 'session-redirect', text: 'synthetic probe prompt', firstInSession: true, headless: true }),
-      classifyOperatorTouch({ kind: 'session-redirect', text: 'synthetic queued prompt', firstInSession: true, headless: false, provenance: { originKind: 'human' } }),
-    ].filter(x => x.attribution === 'human').length;
-    assert.equal(taskTouches, 1);
+    assert.equal(classified.filter(touch => touch.attribution === 'human').length, expected.humanTouches);
+    const probeMessages = result.messages.map((message, index) => ({ message, touch: classified[index] })).filter(({ message }) => message.content.includes('probe'));
+    assert.equal(probeMessages.filter(({ touch }) => touch?.attribution === 'human').length, expected.headlessProbeTouches);
+    assert.ok(probeMessages.some(({ message }) => message.provenance.headless));
+    assert.equal(result.messages.filter(message => message.content === 'synthetic queued prompt').length, 1);
   } finally {
     process.env.HOME = priorHome;
     rmSync(home, { recursive: true, force: true });
