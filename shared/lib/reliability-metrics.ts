@@ -1213,6 +1213,7 @@ function readSessionRedirectTouches(
     detail: msg.content.slice(0, 100),
     text: msg.content,
     provenance: msg.provenance,
+    headless: msg.headless,
     sessionKind: sessionKindForWindow(result.ownedWindows, msg.sessionId),
     firstInSession: msg.firstInSession === true,
   }));
