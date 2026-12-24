@@ -324,6 +324,28 @@ fakes_kill_world_stragglers() {
   done
 }
 
+# Return 0 if $1 is still the group leader of a process that belongs to this
+# world — the leader must exist and either carry FAKE_ROOT=$2 in its env
+# (Linux /proc) or reference the world dir ($3) or socket ($4) in its args.
+# If the pid has gone away, or the pid has been reused by a process outside
+# the world, return 1 so the caller skips signalling that pgid (HOK-3770).
+_fakes_pgid_in_world() {
+  local pgid="$1" fake_root="$2" world="$3" sock="$4"
+  [[ "$pgid" =~ ^[0-9]+$ ]] || return 1
+  kill -0 "$pgid" 2>/dev/null || return 1
+  if [[ -r "/proc/$pgid/environ" ]]; then
+    tr '\0' '\n' < "/proc/$pgid/environ" 2>/dev/null \
+      | grep -qxF "FAKE_ROOT=$fake_root" && return 0
+    return 1
+  fi
+  local leader_args
+  leader_args="$(ps -p "$pgid" -o args= 2>/dev/null || true)"
+  [[ -z "$leader_args" ]] && return 1
+  [[ -n "$world" && "$leader_args" == *"$world"* ]] && return 0
+  [[ -n "$sock" && "$leader_args" == *"$sock"* ]] && return 0
+  return 1
+}
+
 # Tear down one world: TERM→grace→KILL every pane's process group, kill every
 # registered pgid the same way, stop the world's private tmux server, kill any
 # straggler processes that have the world's FAKE_ROOT in their environment, and
@@ -333,9 +355,10 @@ fakes_kill_world_stragglers() {
 fakes_teardown_world() {
   local record="${1:?record required}"
   [[ -f "$record" ]] || return 0
-  local sock world pgid pgids real_tmux pane_pids pane_pid pane_pgid
+  local sock world fake_root pgid pgids real_tmux pane_pids pane_pid pane_pgid
   sock="$(jq -r '.tmuxSocket // ""' "$record" 2>/dev/null || true)"
   world="$(jq -r '.worldDir // ""' "$record" 2>/dev/null || true)"
+  fake_root="$(jq -r '.fakeRoot // ""' "$record" 2>/dev/null || true)"
   pgids="$(jq -r '.pgids[]? // empty' "$record" 2>/dev/null || true)"
   real_tmux="${FAKE_TMUX_REAL:-$(term_resolve_real_tmux 2>/dev/null || true)}"
   # Phase 1: TERM every pane's process group and every recorded pgid, so a fake
@@ -357,7 +380,7 @@ fakes_teardown_world() {
   fi
   if [[ -n "$pgids" ]]; then
     for pgid in $pgids; do
-      [[ "$pgid" =~ ^[0-9]+$ ]] || continue
+      _fakes_pgid_in_world "$pgid" "$fake_root" "$world" "$sock" || continue
       kill -TERM -- "-$pgid" 2>/dev/null && signalled=1 || true
     done
   fi
@@ -371,7 +394,8 @@ fakes_teardown_world() {
   done
   if [[ -n "$pgids" ]]; then
     for pgid in $pgids; do
-      [[ "$pgid" =~ ^[0-9]+$ ]] && kill -KILL -- "-$pgid" 2>/dev/null || true
+      _fakes_pgid_in_world "$pgid" "$fake_root" "$world" "$sock" || continue
+      kill -KILL -- "-$pgid" 2>/dev/null || true
     done
   fi
   if [[ -n "$sock" ]]; then

@@ -79,9 +79,6 @@ chmod +x "$FAKE_REPO/tests/run-related.sh"
 # Point module resolution at the real node_modules so the fake repo can resolve it.
 export NODE_PATH="$REPO_ROOT/node_modules"
 export RELATED_TEST_COORD_ROOT="$TMP/coord"
-# Fake repos lack tools/discover-tests.ts; supply the limit directly so
-# run-related.sh skips the node call (HOK-3770 added the time-limit read).
-export TIME_LIMIT_OVERRIDE=300
 
 COORD_LIB="$FAKE_REPO/shared/lib/related-test-coordinator.sh"
 # GNU stat accepts -f but emits filesystem metadata rather than permissions;

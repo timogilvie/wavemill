@@ -24,6 +24,14 @@ trap 'rm -rf "$TMP_SCRATCH"' EXIT
 fakes_setup "$TMP_SCRATCH"
 
 # ── 1. Single-owner teardown kills registered and straggler processes.
+# The straggler path depends on /proc/<pid>/environ reads (Linux-only); CI runs
+# on Linux, but a mill developer running this test locally on macOS skips the
+# straggler assertion to avoid a spurious failure.
+SKIP_STRAGGLER_ASSERTION=0
+if [[ ! -d /proc ]]; then
+  SKIP_STRAGGLER_ASSERTION=1
+  echo "note: /proc not present; skipping straggler assertion (Linux-only path)"
+fi
 
 fakes_spawn sleep 300
 REGISTERED_PID="$FAKES_LAST_SPAWN_PID"
@@ -48,7 +56,10 @@ else
   echo "ok: registered process (pid=$REGISTERED_PID) stopped"
 fi
 
-if kill -0 "$STRAGGLER_PID" 2>/dev/null; then
+if (( SKIP_STRAGGLER_ASSERTION == 1 )); then
+  kill -KILL "$STRAGGLER_PID" 2>/dev/null || true
+  echo "ok: skipped unregistered-straggler assertion (no /proc)"
+elif kill -0 "$STRAGGLER_PID" 2>/dev/null; then
   echo "FAIL: unregistered straggler (pid=$STRAGGLER_PID) is still running after teardown" >&2
   kill -KILL "$STRAGGLER_PID" 2>/dev/null || true
   fail=1
