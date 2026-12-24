@@ -3,6 +3,9 @@
 worktree="$(pwd -P)"
 project="${worktree//[^[:alnum:]]/-}"
 projects_dir="$HOME/.claude/projects/$project"
+debug_log="${JOURNEY_TMP:-/tmp}/fake-agent-debug.log"
+printf 'fake coding cwd=%s HOME=%s target=%s JOURNEY_TMP=%s\n' "$worktree" "$HOME" "$projects_dir" "${JOURNEY_TMP:-<unset>}" >&2
+printf 'fake coding cwd=%s HOME=%s target=%s JOURNEY_TMP=%s\n' "$worktree" "$HOME" "$projects_dir" "${JOURNEY_TMP:-<unset>}" >> "$debug_log"
 mkdir -p "$projects_dir"
 fixture_dir="$FAKE_AGENT_SCRIPT_DIR/../../../../fixtures/incident-replay/real/hok3772-typed-message-provenance"
 # Keep the first user entry in the human session so the queued message is not
