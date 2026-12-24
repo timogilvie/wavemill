@@ -44,6 +44,18 @@ world_run_with_limit() {
   set +m
   [[ "$child_pgid" =~ ^[0-9]+$ ]] || child_pgid="$child_pid"
 
+  # Forward INT/TERM to the child pgid: with `set -m` the child is in its own
+  # pgid, so a Ctrl-C at the user's tty reaches the runner's pgid but not the
+  # child. The trap sets a sentinel and signals the group; wait returns and
+  # the function tears down normally, restoring the caller's prior handlers.
+  local prev_int prev_term interrupted=''
+  prev_int="$(trap -p INT 2>/dev/null)"
+  prev_term="$(trap -p TERM 2>/dev/null)"
+  # shellcheck disable=SC2064
+  trap "interrupted=INT;  kill -TERM -- -$child_pgid 2>/dev/null; true" INT
+  # shellcheck disable=SC2064
+  trap "interrupted=TERM; kill -TERM -- -$child_pgid 2>/dev/null; true" TERM
+
   # Watchdog subshell: waits `limit` seconds, then stops the group if the
   # child is still alive. One sleep, not a polling loop. The sentinel is
   # written only after SIGTERM actually goes through (kill returns 0), so a
@@ -60,16 +72,28 @@ world_run_with_limit() {
   local watchdog_pid=$!
 
   local rc=0
+  # `wait` returns on signal (bash exits wait with 128+N) and on child exit.
+  # If the caller's signal landed, the trap already killed the pgid; wait
+  # again to reap the child, then continue with normal teardown.
   wait "$child_pid" 2>/dev/null
   rc=$?
+  if [[ -n "$interrupted" ]]; then
+    wait "$child_pid" 2>/dev/null || true
+  fi
 
   kill -0 "$watchdog_pid" 2>/dev/null && kill "$watchdog_pid" 2>/dev/null || true
   wait "$watchdog_pid" 2>/dev/null || true
+
+  # Restore the caller's INT/TERM handlers (or clear them when there were none).
+  if [[ -n "$prev_int" ]]; then eval "$prev_int"; else trap - INT; fi
+  if [[ -n "$prev_term" ]]; then eval "$prev_term"; else trap - TERM; fi
 
   local fired=0
   [[ -s "$sentinel" ]] && fired=1
   rm -f "$sentinel"
 
+  if [[ "$interrupted" == INT ]]; then return 130; fi
+  if [[ "$interrupted" == TERM ]]; then return 143; fi
   if (( fired == 1 )); then
     printf '[test-time-limit] FAIL %s exceeded %ss\n' "$label" "$limit" >&2
     return 124

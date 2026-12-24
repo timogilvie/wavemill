@@ -132,7 +132,8 @@ export const WORLD_LIFETIME_GUARD: GuardSpec = {
       lang: 'sh',
       scopedPaths: ['tests/'],
       // `tests/fakes/bin/<name> ... &` or `"$FAKES_DIR/bin/<name>" ... &`.
-      re: /(?:tests\/fakes\/bin\/\w+|\$(?:\{[A-Z_]+\}|[A-Z_]+)\/bin\/\w+)[^&\n]*\s&(?:$|\s)/,
+      // `[\w-]+` so hyphenated fake names (e.g. `claude-cli`) are not missed.
+      re: /(?:tests\/fakes\/bin\/[\w-]+|\$(?:\{[A-Z_]+\}|[A-Z_]+)\/bin\/[\w-]+)[^&\n]*\s&(?:$|\s)/,
     },
     {
       name: 'ad-hoc-setsid',
