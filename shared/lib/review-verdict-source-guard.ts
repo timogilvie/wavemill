@@ -42,6 +42,13 @@ export const REVIEW_VERDICT_SOURCE_GUARD: GuardSpec = {
       re: /\breconcile(?:Tool|Review)Blockers\s*\(/,
       scopedPaths: ['shared/lib/stage-result.ts', 'shared/lib/review-gate-remediation.ts', 'tools/review-gate-remediation-cli.ts'],
     },
+    {
+      name: 'raw-review-requirements',
+      description: 'review prompts use the requirements projection from buildTaskContract',
+      lang: 'ts',
+      re: /\b(?:PLAN_CONTEXT|TASK_PACKET_CONTEXT)\b|\bcontext\??\.(?:taskPacket|plan)\b/,
+      scopedPaths: ['shared/lib/review-engine.ts'],
+    },
     // HOK-3690: guard the three completion-decision seams.
     {
       name: 'review-status-completion-read',

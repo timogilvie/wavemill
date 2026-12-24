@@ -91,7 +91,6 @@ if [[ -z "${WAVEMILL_PHASE:-}" ]]; then
   # array form with the tool_use, matching tool_result, and final result, in
   # the real CLI message shape (blocks under `message.content`).
   if [[ "${1:-}" == "-p" && -n "${FAKE_JUDGE_TOOL_REPORT_FILE:-}" && -f "${FAKE_JUDGE_TOOL_REPORT_FILE}" ]]; then
-    cat >/dev/null
     # Only the review adapter asks for the verbose array. A non-verbose
     # `claude -p` here is the review path's CLI availability preflight
     # (ensureClaudeAvailable): answer it like a healthy CLI, with no session
@@ -100,6 +99,11 @@ if [[ -z "${WAVEMILL_PHASE:-}" ]]; then
     for arg in "$@"; do
       if [[ "$arg" == "--verbose" ]]; then tool_report_verbose=1; break; fi
     done
+    if (( tool_report_verbose )) && [[ -n "${FAKE_JUDGE_PROMPT_FILE:-}" ]]; then
+      cat > "$FAKE_JUDGE_PROMPT_FILE"
+    else
+      cat >/dev/null
+    fi
     if (( ! tool_report_verbose )); then
       printf '%s\n' '{"type":"result","result":"ok","usage":{"input_tokens":1,"output_tokens":1},"total_cost_usd":0}'
       printf '%s judge preflight served\n' "$(date -u +%FT%TZ)" >> "${FAKE_AGENT_LOG:-/dev/null}"

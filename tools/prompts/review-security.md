@@ -64,14 +64,14 @@ Your expertise: Application security, OWASP Top 10, smart contract security, cry
 This prompt expects the following parameters to be substituted:
 
 - **`{{DIFF}}`** (required) - The git diff content to review
-- **`{{PLAN_CONTEXT}}`** (optional) - The implementation plan document for context
-- **`{{TASK_PACKET_CONTEXT}}`** (optional) - The task packet specification for requirements
+- **`{{TASK_REQUIREMENTS}}`** - Effective task contract and requirement sources
+- **`{{ADDITIONAL_REVIEW_CONTEXT}}`** - Review evidence and prior blocker accounts
 
 ---
 
 ## Security Review Focus Areas
 
-Review the diff below against the plan and task packet (if provided) to identify **security issues only**.
+Review the diff below against the task contract (if provided) to identify **security issues only**.
 
 ### What to SKIP (Not Security Concerns)
 
@@ -202,7 +202,7 @@ Focus your review on these security categories:
 
 #### 9. Plan Compliance (Security Requirements)
 
-**CONDITIONAL**: Only include this section if `{{TASK_PACKET_CONTEXT}}` is provided.
+**CONDITIONAL**: Only include this section if `{{TASK_REQUIREMENTS}}` is provided.
 
 - **Missing security requirements** - Plan specifies auth/encryption but not implemented
 - **Weakened security** - Implementation less secure than plan specified
@@ -222,13 +222,11 @@ Focus your review on these security categories:
 {{DIFF}}
 ```
 
-### Implementation Plan
+### Task requirements
 
-{{PLAN_CONTEXT}}
+{{TASK_REQUIREMENTS}}
 
-### Task Packet
-
-{{TASK_PACKET_CONTEXT}}
+{{ADDITIONAL_REVIEW_CONTEXT}}
 
 ---
 
@@ -266,7 +264,7 @@ Return your review as a JSON object with this exact structure:
 
 - **`security`** - Direct security vulnerability (injection, XSS, auth bypass, crypto flaw)
 - **`error_handling`** - Missing error handling that could leak sensitive information or enable attacks
-- **`requirements`** - Implementation doesn't meet security requirements from task packet
+- **`requirements`** - Implementation doesn't meet security requirements from the task contract
 - **`plan_compliance`** - Security deviation from the plan that weakens protection
 
 ---

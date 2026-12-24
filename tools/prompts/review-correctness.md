@@ -64,14 +64,14 @@ Your expertise: Edge case analysis, boundary conditions, race conditions, type s
 This prompt expects the following parameters to be substituted:
 
 - **`{{DIFF}}`** (required) - The git diff content to review
-- **`{{PLAN_CONTEXT}}`** (optional) - The implementation plan document for context
-- **`{{TASK_PACKET_CONTEXT}}`** (optional) - The task packet specification for requirements
+- **`{{TASK_REQUIREMENTS}}`** - Effective task contract and requirement sources
+- **`{{ADDITIONAL_REVIEW_CONTEXT}}`** - Review evidence and prior blocker accounts
 
 ---
 
 ## Correctness Review Focus Areas
 
-Review the diff below against the plan and task packet (if provided) to identify **correctness issues only**.
+Review the diff below against the task contract (if provided) to identify **correctness issues only**.
 
 ### What to SKIP (Not Correctness Concerns)
 
@@ -206,7 +206,7 @@ Focus your review on these correctness categories:
 
 #### 9. Plan Compliance (Correctness Requirements)
 
-**CONDITIONAL**: Only include this section if `{{TASK_PACKET_CONTEXT}}` is provided.
+**CONDITIONAL**: Only include this section if `{{TASK_REQUIREMENTS}}` is provided.
 
 - **Missing validation steps** - Plan requires validation but not implemented
 - **Incorrect behavior** - Implementation doesn't match specified behavior
@@ -226,13 +226,11 @@ Focus your review on these correctness categories:
 {{DIFF}}
 ```
 
-### Implementation Plan
+### Task requirements
 
-{{PLAN_CONTEXT}}
+{{TASK_REQUIREMENTS}}
 
-### Task Packet
-
-{{TASK_PACKET_CONTEXT}}
+{{ADDITIONAL_REVIEW_CONTEXT}}
 
 ---
 
@@ -270,7 +268,7 @@ Return your review as a JSON object with this exact structure:
 
 - **`logic`** - Logical error, off-by-one, wrong condition, edge case not handled
 - **`error_handling`** - Missing error handling, swallowed errors, wrong error propagation
-- **`requirements`** - Doesn't meet correctness requirements from task packet
+- **`requirements`** - Doesn't meet correctness requirements from the task contract
 - **`plan_compliance`** - Correctness deviation from the plan
 
 ---

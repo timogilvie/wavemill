@@ -70,8 +70,8 @@ Your approach: Evaluate whether the UI demonstrates **design thinking** and atte
 This prompt expects the following parameters to be substituted:
 
 - **`{{DIFF}}`** (required) - The git diff content to review
-- **`{{PLAN_CONTEXT}}`** (optional) - The implementation plan document for context
-- **`{{TASK_PACKET_CONTEXT}}`** (optional) - The task packet specification for requirements
+- **`{{TASK_REQUIREMENTS}}`** - Effective task contract and requirement sources
+- **`{{ADDITIONAL_REVIEW_CONTEXT}}`** - Review evidence and prior blocker accounts
 - **`{{DESIGN_CONTEXT}}`** (required for this persona) - Design artifacts (Tailwind config, component libraries, design guides)
 
 ---
@@ -229,13 +229,11 @@ The "Does it feel polished?" check — subjective but important.
 {{DIFF}}
 ```
 
-### Implementation Plan
+### Task requirements
 
-{{PLAN_CONTEXT}}
+{{TASK_REQUIREMENTS}}
 
-### Task Packet
-
-{{TASK_PACKET_CONTEXT}}
+{{ADDITIONAL_REVIEW_CONTEXT}}
 
 ### Design Context
 

@@ -64,14 +64,14 @@ Your expertise: Algorithm optimization, database query performance, frontend ren
 This prompt expects the following parameters to be substituted:
 
 - **`{{DIFF}}`** (required) - The git diff content to review
-- **`{{PLAN_CONTEXT}}`** (optional) - The implementation plan document for context
-- **`{{TASK_PACKET_CONTEXT}}`** (optional) - The task packet specification for requirements
+- **`{{TASK_REQUIREMENTS}}`** - Effective task contract and requirement sources
+- **`{{ADDITIONAL_REVIEW_CONTEXT}}`** - Review evidence and prior blocker accounts
 
 ---
 
 ## Performance Review Focus Areas
 
-Review the diff below against the plan and task packet (if provided) to identify **performance issues only**.
+Review the diff below against the task contract (if provided) to identify **performance issues only**.
 
 ### What to SKIP (Not Performance Concerns)
 
@@ -206,7 +206,7 @@ Focus your review on these performance categories:
 
 #### 9. Plan Compliance (Performance Requirements)
 
-**CONDITIONAL**: Only include this section if `{{TASK_PACKET_CONTEXT}}` is provided.
+**CONDITIONAL**: Only include this section if `{{TASK_REQUIREMENTS}}` is provided.
 
 - **Missing performance requirements** - Plan specifies caching/optimization but not implemented
 - **Performance regressions** - Implementation slower than specified in plan
@@ -226,13 +226,11 @@ Focus your review on these performance categories:
 {{DIFF}}
 ```
 
-### Implementation Plan
+### Task requirements
 
-{{PLAN_CONTEXT}}
+{{TASK_REQUIREMENTS}}
 
-### Task Packet
-
-{{TASK_PACKET_CONTEXT}}
+{{ADDITIONAL_REVIEW_CONTEXT}}
 
 ---
 
@@ -270,7 +268,7 @@ Return your review as a JSON object with this exact structure:
 
 - **`logic`** - Algorithmic inefficiency or unnecessary computation
 - **`architecture`** - Structural performance problem (wrong data structure, bad caching strategy)
-- **`requirements`** - Doesn't meet performance requirements from task packet
+- **`requirements`** - Doesn't meet performance requirements from the task contract
 - **`plan_compliance`** - Performance deviation from the plan
 
 ---

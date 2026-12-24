@@ -8,9 +8,8 @@
  * @module task-contract
  */
 
-import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
+import { parsePlanPacketBinding, planInputDigest, checkPlanPacketBinding, planPacketBytes, readPlanInput } from './plan-packet-binding.ts';
 import {
   extractPredictedFiles,
   extractReleaseReadiness,
@@ -111,11 +110,20 @@ export interface BuildTaskContractOptions {
   featureDir: string;
   /** Optional slug override (derived from dir basename or selected-task.json if absent). */
   slug?: string;
+  /** Supplies recorded source bytes for replay. */
+  readSource?: (name: string) => Buffer | null;
 }
 
 /** Result of building a task contract. */
 export interface BuildTaskContractResult {
   contract: TaskContract;
+  /** Review context rendered from the same inputs and field precedence. */
+  reviewContext: {
+    taskRequirements: string;
+    /** Compatibility context for diagnostics. Prompts use taskRequirements. */
+    taskPacket: string | null;
+    plan: string | null;
+  };
   warnings: string[];
 }
 
@@ -134,53 +142,10 @@ const CANDIDATE_SOURCE_PATHS = [
   'task-packet-header.md',
   'task-packet-details.md',
   'plan.md',
+  '.plan-packet-hash',
   '.initial-route.json',
   '.post-expansion-route.json',
 ] as const;
-
-// ── Source Loading ─────────────────────────────────────────────────────────
-
-function sha256Hex(bytes: Buffer): string {
-  return createHash('sha256').update(bytes).digest('hex');
-}
-
-function loadSourceEntry(featureDir: string, sourcePath: string): TaskContractSource {
-  const absPath = join(featureDir, sourcePath);
-  try {
-    if (!existsSync(absPath)) {
-      return { path: sourcePath, exists: false, sha256: null };
-    }
-    const bytes = readFileSync(absPath);
-    return { path: sourcePath, exists: true, sha256: sha256Hex(bytes) };
-  } catch {
-    return { path: sourcePath, exists: false, sha256: null };
-  }
-}
-
-function loadSources(featureDir: string): TaskContractSource[] {
-  return CANDIDATE_SOURCE_PATHS.map(p => loadSourceEntry(featureDir, p));
-}
-
-function readText(featureDir: string, sourcePath: string): string | null {
-  const absPath = join(featureDir, sourcePath);
-  try {
-    if (!existsSync(absPath)) return null;
-    const text = readFileSync(absPath, 'utf-8');
-    return text.trim().length > 0 ? text : null;
-  } catch {
-    return null;
-  }
-}
-
-// Load all candidate text files upfront
-function loadAllTexts(featureDir: string): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const p of CANDIDATE_SOURCE_PATHS) {
-    const text = readText(featureDir, p);
-    if (text !== null) map.set(p, text);
-  }
-  return map;
-}
 
 // ── ID/Slug Resolution ─────────────────────────────────────────────────────
 
@@ -342,10 +307,11 @@ function present<T>(value: T, source: string): TaskContractField<T> {
 
 // ── Section-Aware Field Extractors ─────────────────────────────────────────
 
-function extractObjectiveSummary(sources: SourceText[]): TaskContractField<string> {
+function extractObjectiveSummary(sources: SourceText[], approvedPlan?: SourceText): TaskContractField<string> {
   for (const { path, text } of sources) {
     // Try "## Objective", "## 1. Objective", or header-style
-    let sectionText = extractSection(text, /^#{2,3}\s+(?:\d+\.\s+)?Objective\s*$/im);
+    const sectionText = extractSection(text, /^#{2,3}\s+(?:\d+\.\s+)?Objective\s*$/im)
+      ?? (path === approvedPlan?.path ? extractSection(text, /^##\s+Summary\s*$/im) : null);
     if (sectionText) {
       // Look for "### What" sub-section first
       const whatText = extractSection(sectionText, /^###\s+What\s*$/im);
@@ -508,16 +474,20 @@ function extractOutOfScope(sources: SourceText[]): TaskContractField<string[]> {
   return absent('no Scope Out or Non-goals section found');
 }
 
-function extractSuccessCriteria(sources: SourceText[]): TaskContractField<SuccessCriterion[]> {
+function extractSuccessCriteria(sources: SourceText[], approvedPlan?: SourceText): TaskContractField<SuccessCriterion[]> {
   for (const { path, text } of sources) {
     // Try "## 4. Success Criteria", "## Success Criteria", or sub-sections
-    const sectionText = extractSection(text, /^#{2,3}\s+(?:\d+\.\s+)?Success\s+Criteria\s*$/im);
+    const sectionText = extractSection(text, /^#{2,3}\s+(?:\d+\.\s+)?(?:Success\s+Criteria|Acceptance\s+Criteria)\s*$/im);
     if (sectionText) {
       // Also check for "### Functional Requirements" sub-section
       const funcText = extractSection(sectionText, /^###\s+Functional\s+Requirements?\s*$/im);
       const criteriaText = funcText ?? sectionText;
       const criteria = parseSuccessCriteria(criteriaText);
       if (criteria.length > 0) return present(criteria, path);
+      if (path === approvedPlan?.path) {
+        const explicit = parseSuccessCriteria(extractListItems(criteriaText).map((item) => `- [ ] ${item}`).join('\n'));
+        if (explicit.length > 0) return present(explicit, path);
+      }
     }
 
     // Try a "### Functional Requirements" section directly
@@ -759,22 +729,37 @@ export function serializeTaskContract(contract: TaskContract): string {
 export function buildTaskContract(options: BuildTaskContractOptions): BuildTaskContractResult {
   const { featureDir, slug: slugOverride } = options;
 
-  const sources = loadSources(featureDir);
-  const texts = loadAllTexts(featureDir);
-
+  const read = options.readSource ?? ((name: string) => readPlanInput(featureDir, name));
+  const raw = new Map<string, Buffer | null>(CANDIDATE_SOURCE_PATHS.map((name) => [name, read(name)]));
+  const sources = [...raw].map(([path, bytes]) => ({ path, exists: bytes !== null, sha256: planInputDigest(bytes) }));
+  const texts = new Map<string, string>();
+  for (const [name, bytes] of raw) {
+    const text = bytes?.toString('utf-8');
+    if (text?.trim()) texts.set(name, text);
+  }
   const { issueId, slug } = resolveIdAndSlug(texts, featureDir, slugOverride);
 
-  // Build ordered source list for extraction (priority: details > full > header > plan)
-  const orderedMdSources: SourceText[] = [];
-  for (const path of ['task-packet-details.md', 'task-packet.md', 'task-packet-header.md', 'plan.md'] as const) {
+  const packetPaths = ['task-packet-details.md', 'task-packet.md', 'task-packet-header.md'];
+  const orderedMdSources = [...packetPaths, 'plan.md'].flatMap((path) => {
     const text = texts.get(path);
-    if (text) orderedMdSources.push({ path, text });
-  }
+    return text ? [{ path, text }] : [];
+  });
+  const plan = orderedMdSources.find(({ path }) => path === 'plan.md');
+  const packets = orderedMdSources.filter(({ path }) => path !== 'plan.md');
+  const binding = parsePlanPacketBinding(raw.get('.plan-packet-hash') ?? null);
+  const packetDigest = planInputDigest(planPacketBytes((name) => raw.get(name) ?? null));
+  const planDigest = planInputDigest(raw.get('plan.md') ?? null);
+  const approvedPlan = plan && typeof binding?.approvedAt === 'string' && binding.approvedAt.trim()
+    && (binding.approver === undefined || binding.approver === 'human' || binding.approver === 'automatic')
+    && checkPlanPacketBinding(binding, packetDigest, planDigest).ok ? plan : undefined;
+  const hasSplit = raw.get('task-packet-header.md') && raw.get('task-packet-details.md');
+  const boundPackets = packets.filter(({ path }) => path === 'task-packet.md' || hasSplit);
+  const requirements = approvedPlan ? [approvedPlan, ...boundPackets] : orderedMdSources;
 
   const selectedTaskText = texts.get('selected-task.json');
 
   // Extract fields
-  const objectiveSummary = extractObjectiveSummary(orderedMdSources);
+  const objectiveSummary = extractObjectiveSummary(requirements, approvedPlan);
   const taskType = extractTaskType(
     [...orderedMdSources, ...buildRouteSourceTexts(texts)],
     selectedTaskText,
@@ -782,13 +767,15 @@ export function buildTaskContract(options: BuildTaskContractOptions): BuildTaskC
   const subsystems = extractSubsystems(orderedMdSources);
   const componentLabels = extractComponentLabels(selectedTaskText);
   const { level: riskLevel, reasons: riskReasons } = extractRiskLevelAndReasons(orderedMdSources);
-  const allowedPaths = extractAllowedPaths(orderedMdSources);
+  const planPaths = approvedPlan ? extractAllowedPaths([approvedPlan]) : null;
+  const allowedPaths = planPaths?.source?.endsWith(DECLARED_SCOPE_FILE_LIST)
+    ? planPaths : extractAllowedPaths(requirements);
   const expectedPaths: TaskContractField<string[]> = absent('expected paths not separately tracked');
-  const outOfScope = extractOutOfScope(orderedMdSources);
-  const successCriteria = extractSuccessCriteria(orderedMdSources);
+  const outOfScope = extractOutOfScope(requirements);
+  const successCriteria = extractSuccessCriteria(requirements, approvedPlan);
   const { commands: verificationCommands, scenarios: verificationScenarios } =
-    extractVerificationItems([...orderedMdSources]);
-  const releaseReadiness = extractReleaseReadinessProjection(orderedMdSources);
+    extractVerificationItems(requirements);
+  const releaseReadiness = extractReleaseReadinessProjection(packets);
 
   const fields: TaskContractFields = {
     objectiveSummary,
@@ -819,7 +806,37 @@ export function buildTaskContract(options: BuildTaskContractOptions): BuildTaskC
     warnings,
   };
 
-  return { contract, warnings };
+  const primaryPacket = (approvedPlan ? boundPackets : packets)[0];
+  const packetBackground = approvedPlan && primaryPacket
+    ? extractSection(primaryPacket.text, /^###\s+Why\s*$/im)
+    : null;
+  const fieldFallback = approvedPlan && successCriteria.source !== 'plan.md'
+    ? ' Apply packet criteria only where the approved plan leaves the requirement unspecified.'
+    : '';
+  const requirementSections = [
+    approvedPlan
+      ? `Authoritative approved plan (plan.md). Its decisions govern conflicts with packet-derived fields below.\n\n${approvedPlan.text}`
+      : primaryPacket ? `Primary requirements (${primaryPacket.path})\n\n${primaryPacket.text}` : plan?.text,
+    objectiveSummary.value ? `Objective (${objectiveSummary.source}): ${objectiveSummary.value}` : null,
+    successCriteria.value ? [
+      `Acceptance criteria (${successCriteria.source}).${fieldFallback}`,
+      ...successCriteria.value.map(({ id, text }) => `- [${id}] ${text}`),
+    ].join('\n') : null,
+    allowedPaths.value ? `Allowed paths (${allowedPaths.source}): ${allowedPaths.value.join(', ')}` : null,
+    packetBackground ? `Packet rationale for context (${primaryPacket?.path}, Why): ${packetBackground}` : null,
+    outOfScope.value ? `Out of scope (${outOfScope.source}): ${outOfScope.value.join('; ')}` : null,
+  ];
+  const header = texts.get('task-packet-header.md');
+  const details = texts.get('task-packet-details.md');
+  return {
+    contract,
+    warnings,
+    reviewContext: {
+      taskRequirements: requirementSections.filter(Boolean).join('\n\n'),
+      taskPacket: header ? [header, details].filter(Boolean).join('\n\n---\n\n') : texts.get('task-packet.md') ?? null,
+      plan: plan?.text ?? null,
+    },
+  };
 }
 
 export type DeclaredScopeAssessment =

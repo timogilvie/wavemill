@@ -1,0 +1,20 @@
+# shellcheck shell=bash
+# Exercise the real review CLI and observe the prompt at its fake model edge.
+export FAKE_JUDGE_TOOL_REPORT_FILE="$FAKE_AGENT_SCRIPT_DIR/../tool-report.json"
+export FAKE_JUDGE_PROMPT_FILE="$FAKE_ROOT/logs/approved-review-prompt.md"
+unset FAKE_JUDGE_VERDICT_FILE
+grep -Fxq "implemented $WAVEMILL_ISSUE" journey-output.txt
+grep -Fq 'packet-only-output' "$FEATURE_DIR/task-packet.md"
+(
+  unset WAVEMILL_PHASE
+  run_tool review-changes.ts "$BASE_BRANCH" "$WT" --json --skip-ui --model "$FAKE_LAUNCH_MODEL"
+) > "$FAKE_ROOT/logs/approved-review-result.json"
+grep -Fq 'Acceptance criteria (plan.md)' "$FAKE_JUDGE_PROMPT_FILE"
+grep -Fq 'journey-output.txt contains the line "implemented JRN-3758"' "$FAKE_JUDGE_PROMPT_FILE"
+if grep -Fq 'packet-only-output' "$FAKE_JUDGE_PROMPT_FILE"; then
+  echo 'The review prompt carried a superseded requirement' >&2
+  exit 1
+fi
+printf '%s verified approved review contract\n' "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+run_tool stage-result-cli.ts update "$FEATURE_DIR" review \
+  --artifacts '{"type":"review","prTitle":"Review against the approved requirement","prBody":"## Summary\n- Record the approved content."}'

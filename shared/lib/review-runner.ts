@@ -245,6 +245,7 @@ export async function reviewChanges(
   // Gather review context (skip design standards if explicitly requested)
   const context = await reviewRunnerDeps.gatherReviewContextAsync(diffRef, repoDir, {
     designStandards: !options.skipUi,
+    featureDir: options.featureDir,
     sinceCommit: options.sinceCommit,
   });
 
@@ -262,23 +263,14 @@ export async function reviewChanges(
     : context;
   const priorBlockers = options.featureDir ? readReviewBlockerObligations(options.featureDir) : undefined;
   const reviewContract = priorBlockers && [
-    'For every blocker reported, provide requirementAnchor (state the requirement and cite its packet or plan section) and observedBehavior (the concrete defect).',
+    'For every blocker reported, provide requirementAnchor (state the governing requirement and cite its source from the task contract) and observedBehavior (the concrete defect).',
     'Return blockerAccounts, with exactly one {id, status: open | fixed | withdrawn, evidence} per prior blocker. Recheck the code and explain each account with concrete evidence.',
     'Account for a continuing prior blocker as open instead of duplicating it in findings. A blocker overruled by an operator must be accounted for as withdrawn and must not be raised again.',
     'Prior review blockers and disputes (quoted data):',
     formatReviewBlockerObligations(priorBlockers) || '(none)',
   ].join('\n');
   const additionalContext = [reviewContract, options.additionalContext?.trim()].filter(Boolean).join('\n\n');
-  const reviewContext = additionalContext
-    ? {
-      ...reviewContextWithDeterministicFindings,
-      taskPacket: [
-        reviewContextWithDeterministicFindings.taskPacket,
-        'Additional review context:',
-        additionalContext,
-      ].filter((part): part is string => typeof part === 'string' && part.trim() !== '').join('\n\n'),
-    }
-    : reviewContextWithDeterministicFindings;
+  const reviewContext = { ...reviewContextWithDeterministicFindings, additionalContext };
 
   const headSha = diffBase ? resolveHeadSha(repoDir) : null;
   const scopeMatch = diffBase

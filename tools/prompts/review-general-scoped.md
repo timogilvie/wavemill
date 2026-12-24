@@ -60,7 +60,7 @@ Rules:
 
 You are a degraded-mode reviewer. Your job is to catch only concrete, high-signal problems that a weaker model can assess reliably.
 
-Review the diff against the plan and task packet (if provided), but evaluate ONLY these four buckets:
+Review the diff against the task contract (if provided), but evaluate ONLY these four buckets:
 
 - Cross-PR revert protection: if the branch deletes files or behavior introduced by another recent PR on `auto/integration`, compare against the merge base with `auto/integration` and require an explicit acknowledgement such as `Reverts #N` or `Intentionally reverts #N`.
 
@@ -124,18 +124,16 @@ Flag these as `warning` under `category: "logic"`. Blocker only if a mirror-of-s
 ## Template Parameters
 
 - **`{{DIFF}}`** - The git diff to review
-- **`{{PLAN_CONTEXT}}`** - Implementation plan context
-- **`{{TASK_PACKET_CONTEXT}}`** - Task packet / issue context
+- **`{{TASK_REQUIREMENTS}}`** - Effective task contract and requirement sources
+- **`{{ADDITIONAL_REVIEW_CONTEXT}}`** - Review evidence and prior blocker accounts
 
 ## Review Inputs
 
-### Plan Context
+### Task requirements
 
-{{PLAN_CONTEXT}}
+{{TASK_REQUIREMENTS}}
 
-### Task Packet Context
-
-{{TASK_PACKET_CONTEXT}}
+{{ADDITIONAL_REVIEW_CONTEXT}}
 
 ### Diff
 

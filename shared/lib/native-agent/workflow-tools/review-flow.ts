@@ -1029,6 +1029,7 @@ export async function runReviewFlow(options: ReviewFlowOptions): Promise<ReviewF
   // Effective readiness (HOK-2932): the same rule as the monitor's ready gate.
   // A raw blocker no longer withholds wm:ready when every blocker was
   // auditably dismissed with a justification.
+  // allow-attempt-lineage: boundAttemptRef was projected from the existing review attempt above.
   const reviewPassedReadyGate = reviewOutcomePassesReadyGate(extractReviewOutcome({
     attemptRef: boundAttemptRef,
     artifacts: { type: 'review', reviewIterations },

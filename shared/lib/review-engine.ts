@@ -454,8 +454,8 @@ state writers, ready stage). Before returning your verdict you MUST:
  *
  * Substitutes:
  * - {{DIFF}}
- * - {{PLAN_CONTEXT}}
- * - {{TASK_PACKET_CONTEXT}}
+ * - {{TASK_REQUIREMENTS}}
+ * - {{ADDITIONAL_REVIEW_CONTEXT}}
  * - {{DESIGN_CONTEXT}}
  * - {{HIGH_BLAST_RADIUS_GUIDANCE}}
  */
@@ -465,8 +465,6 @@ export function fillReviewPromptTemplate(
   skipDesignContext: boolean
 ): string {
   const diff = context.diff || '(No diff available)';
-  const plan = context.plan || 'No plan document provided.';
-  const taskPacket = context.taskPacket || 'No task packet provided.';
 
   // Design context handling:
   // - If skipDesignContext is true OR designContext is null, set to null (which tells LLM to skip UI review)
@@ -487,8 +485,8 @@ export function fillReviewPromptTemplate(
 
   return fillPromptSlots(template, {
     DIFF: diff,
-    PLAN_CONTEXT: plan,
-    TASK_PACKET_CONTEXT: taskPacket,
+    TASK_REQUIREMENTS: context.taskRequirements || 'No task requirements provided.',
+    ADDITIONAL_REVIEW_CONTEXT: context.additionalContext ?? '',
     DESIGN_CONTEXT: designContext,
     HIGH_BLAST_RADIUS_GUIDANCE: highBlastRadiusGuidance,
   });

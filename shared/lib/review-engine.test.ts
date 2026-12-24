@@ -599,7 +599,7 @@ describe('review-engine CLI helpers (HOK-3247, HOK-3248)', () => {
 
 describe('review-engine blast-radius guidance (HOK-3238)', () => {
   it('substitutes the HIGH blast-radius block when context.blastRadius is high', () => {
-    const template = 'Preamble\n{{HIGH_BLAST_RADIUS_GUIDANCE}}\nAfter\n{{DIFF}}\n{{PLAN_CONTEXT}}\n{{TASK_PACKET_CONTEXT}}\n{{DESIGN_CONTEXT}}';
+    const template = 'Preamble\n{{HIGH_BLAST_RADIUS_GUIDANCE}}\nAfter\n{{DIFF}}\n{{TASK_REQUIREMENTS}}\n{{ADDITIONAL_REVIEW_CONTEXT}}\n{{DESIGN_CONTEXT}}';
     const context: ReviewContext = {
       diff: 'd', plan: 'p', taskPacket: 't', designContext: null,
       metadata: { branch: 'b', files: ['shared/lib/tend-loop.ts'], hasUiChanges: false },
@@ -612,7 +612,7 @@ describe('review-engine blast-radius guidance (HOK-3238)', () => {
   });
 
   it('leaves the HIGH slot empty when context.blastRadius is normal', () => {
-    const template = 'Preamble\n{{HIGH_BLAST_RADIUS_GUIDANCE}}\nAfter\n{{DIFF}}\n{{PLAN_CONTEXT}}\n{{TASK_PACKET_CONTEXT}}\n{{DESIGN_CONTEXT}}';
+    const template = 'Preamble\n{{HIGH_BLAST_RADIUS_GUIDANCE}}\nAfter\n{{DIFF}}\n{{TASK_REQUIREMENTS}}\n{{ADDITIONAL_REVIEW_CONTEXT}}\n{{DESIGN_CONTEXT}}';
     const context: ReviewContext = {
       diff: 'd', plan: 'p', taskPacket: 't', designContext: null,
       metadata: { branch: 'b', files: ['src/components/Button.tsx'], hasUiChanges: false },
@@ -624,7 +624,7 @@ describe('review-engine blast-radius guidance (HOK-3238)', () => {
   });
 
   it('treats missing blastRadius as normal', () => {
-    const template = 'Preamble\n{{HIGH_BLAST_RADIUS_GUIDANCE}}\nAfter\n{{DIFF}}\n{{PLAN_CONTEXT}}\n{{TASK_PACKET_CONTEXT}}\n{{DESIGN_CONTEXT}}';
+    const template = 'Preamble\n{{HIGH_BLAST_RADIUS_GUIDANCE}}\nAfter\n{{DIFF}}\n{{TASK_REQUIREMENTS}}\n{{ADDITIONAL_REVIEW_CONTEXT}}\n{{DESIGN_CONTEXT}}';
     const context: ReviewContext = {
       diff: 'd', plan: 'p', taskPacket: 't', designContext: null,
       metadata: { branch: 'b', files: ['docs/foo.md'], hasUiChanges: false },

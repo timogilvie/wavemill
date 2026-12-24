@@ -3,7 +3,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { routeBatch } from './route-batch.ts';
 import { runReview, type ReviewResult } from './review-engine.ts';
-import type { ReviewContext } from './review-context-gatherer.ts';
+import { buildTaskContract } from './task-contract.ts';
+import { analyzeDiffMetadata, type ReviewContext } from './review-context-gatherer.ts';
 import { evaluateTask } from './eval.ts';
 import { expandIssue } from './issue-expander.ts';
 import { errorMessage } from './error-utils.ts';
@@ -286,14 +287,22 @@ async function replayReviewCase(
     return malformed(testCase.id, testCase.surface, context.harnessId, testCase.stable, 'review case requires diff and expectedVerdict');
   }
 
+  const sources = new Map([['plan.md', input.plan], ['task-packet.md', input.taskPacket]]);
+  const { reviewContext: taskContext } = buildTaskContract({
+    featureDir: context.repoDir,
+    readSource: (name) => {
+      const value = sources.get(name);
+      return value ? Buffer.from(value) : null;
+    },
+  });
   const reviewContext: ReviewContext = {
     diff: input.diff,
-    plan: input.plan ?? 'No plan provided.',
-    taskPacket: input.taskPacket ?? 'No task packet provided.',
+    ...taskContext,
     designContext: null,
     metadata: {
       branch: input.branch ?? `harness-replay/${testCase.id}`,
       files: input.files ?? [],
+      lineCount: analyzeDiffMetadata(input.diff).lineCount,
       hasUiChanges: input.hasUiChanges ?? false,
     },
   };
