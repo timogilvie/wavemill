@@ -10,10 +10,6 @@ mkdir -p "$projects_dir"
 fixture_dir="$FAKE_AGENT_SCRIPT_DIR/../../../../fixtures/incident-replay/real/hok3772-typed-message-provenance"
 # Keep the first user entry in the human session so the queued message is not
 # first-in-session; include its matching queue-operation to prove no duplicate.
-{ sed -n '1p;2p;4p' "$fixture_dir/claude.jsonl"; } > "$projects_dir/queued.jsonl"
-cp "$fixture_dir/claude-probe.jsonl" "$projects_dir/probe.jsonl"
-evidence_dir="$JOURNEY_TMP/typed-message-evidence"
-mkdir -p "$evidence_dir"
-printf '%s\n' "$worktree" > "$evidence_dir/worktree.txt"
-cp "$projects_dir/queued.jsonl" "$projects_dir/probe.jsonl" "$evidence_dir/"
+{ sed -n '1p;2p;4p' "$fixture_dir/claude.jsonl"; } | jq -c --arg cwd "$worktree" '. + {cwd:$cwd}' > "$projects_dir/queued.jsonl"
+jq -c --arg cwd "$worktree" '. + {cwd:$cwd}' "$fixture_dir/claude-probe.jsonl" > "$projects_dir/probe.jsonl"
 default_coding

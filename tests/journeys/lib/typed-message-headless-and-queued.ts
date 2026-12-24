@@ -1,29 +1,25 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, readdirSync, copyFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { detectSessionRedirects } from '../../../shared/lib/intervention-detector.ts';
 import { classifyOperatorTouch } from '../../../shared/lib/operator-intervention.ts';
 
-const evidenceDir = join(process.env.JOURNEY_TMP ?? '', 'typed-message-evidence');
-assert.ok(process.env.JOURNEY_TMP, 'journey temp directory must be available');
-const worktree = readFileSync(join(evidenceDir, 'worktree.txt'), 'utf8').trim();
-assert.ok(worktree, 'fake coder must record its task worktree');
-const encodeProjectDir = (path: string) => path.replace(/[^a-zA-Z0-9]/g, '-');
-const projectDir = join(process.env.HOME ?? '', '.claude', 'projects', encodeProjectDir(worktree));
-mkdirSync(projectDir, { recursive: true });
-for (const name of ['queued.jsonl', 'probe.jsonl']) {
-  const source = join(evidenceDir, name);
-  assert.ok(existsSync(source), `fake coder evidence is missing: ${name}`);
-  copyFileSync(source, join(projectDir, name));
-}
+const home = process.env.HOME;
+assert.ok(home, 'journey HOME must be available');
+const projectsRoot = join(home, '.claude', 'projects');
+const projectDir = readdirSync(projectsRoot, { withFileTypes: true })
+  .filter(entry => entry.isDirectory())
+  .map(entry => join(projectsRoot, entry.name))
+  .find(dir => existsSync(join(dir, 'queued.jsonl')) && existsSync(join(dir, 'probe.jsonl')));
+assert.ok(projectDir, 'fake coder transcript evidence must exist in journey HOME');
 
+const queuedRows = await import('node:fs').then(({ readFileSync }) => readFileSync(join(projectDir, 'queued.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line)));
+const worktree = queuedRows.find((row: { cwd?: string }) => typeof row.cwd === 'string')?.cwd;
+assert.ok(worktree, 'queued transcript must carry its task worktree cwd');
 const result = detectSessionRedirects(worktree, 'task/replay');
 const classified = result.messages.map(message => classifyOperatorTouch({
-  kind: 'session-redirect',
-  text: message.content,
-  firstInSession: message.firstInSession,
-  provenance: message.provenance,
-  headless: message.headless,
+  kind: 'session-redirect', text: message.content, firstInSession: message.firstInSession,
+  provenance: message.provenance, headless: message.headless,
 }));
 const humanTouches = classified.filter(touch => touch.attribution === 'human').length;
 assert.equal(result.messages.filter(message => message.content === 'synthetic queued prompt').length, 1);
