@@ -704,6 +704,7 @@ export function validateReviewScope(options: ReviewScopeGuardOptions): ReviewSco
             ...committedEntries.map((entry) => entry.path),
             ...uncommittedEntries.map((entry) => entry.path),
           ])],
+          stagedPaths: new Set(stagedPaths),
           shellRunner,
         }),
       },
@@ -1752,6 +1753,7 @@ function collectAllowlistEdits(input: {
   headRef: string;
   includeWorkingTree: boolean;
   paths: readonly string[];
+  stagedPaths: ReadonlySet<string>;
   shellRunner: ShellRunner;
 }): Map<string, ReturnType<typeof classifyAllowlistEdit>> {
   const edits = new Map<string, ReturnType<typeof classifyAllowlistEdit>>();
@@ -1765,12 +1767,10 @@ function collectAllowlistEdits(input: {
     try {
       if (input.includeWorkingTree && existsSync(join(input.repoDir, path))) {
         headText = readFileSync(join(input.repoDir, path), 'utf-8');
+      } else if (input.includeWorkingTree || input.stagedPaths.has(path)) {
+        headText = runGit(input.shellRunner, input.repoDir, `git show ${escapeShellArg(`:${path}`)}`);
       } else {
-        try {
-          headText = runGit(input.shellRunner, input.repoDir, `git show ${escapeShellArg(`:${path}`)}`);
-        } catch {
-          headText = runGit(input.shellRunner, input.repoDir, `git show ${escapeShellArg(`${input.headRef}:${path}`)}`);
-        }
+        headText = runGit(input.shellRunner, input.repoDir, `git show ${escapeShellArg(`${input.headRef}:${path}`)}`);
       }
     } catch { /* deleted or absent in head */ }
     const classified = classifyAllowlistEdit(baseText, headText);
