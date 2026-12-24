@@ -528,6 +528,12 @@ describe('decodeClaudeSessionEntry queued messages', () => {
       { ...attachment, commandMode: 'other', origin: { kind: 'human' } },
     ]) assert.equal(decodeClaudeSessionEntry({ ...base, type: 'attachment', attachment: invalid }, '/tmp/claude.jsonl'), undefined);
   });
+  it('rejects queued prompts without a recognized human or notification origin', () => {
+    for (const origin of [undefined, { kind: 'agent' }, { kind: 'unknown' }]) {
+      const attachment = { type: 'queued_command', prompt: 'synthetic queued prompt', commandMode: 'prompt', origin };
+      assert.equal(decodeClaudeSessionEntry({ ...base, type: 'attachment', attachment }, '/tmp/claude.jsonl'), undefined);
+    }
+  });
   it('does not decode queue-operation duplicates', () => {
     assert.equal(decodeClaudeSessionEntry({ ...base, type: 'queue-operation', content: 'synthetic queued prompt' }, '/tmp/claude.jsonl'), undefined);
   });
