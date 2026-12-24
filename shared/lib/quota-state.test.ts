@@ -33,6 +33,16 @@ import {
 
 let tempRoot: string;
 let repoDir: string;
+// Frontier models added after these fixtures were first written (HOK-3777).
+const NEWER_FRONTIER_MODELS = [
+  'claude-fable-5-2',
+  'gpt-6.1-sol',
+  'gpt-6.2-sol',
+  'gpt-6-astra',
+  'gpt-6.2-astra',
+  'gpt-6.3-astra',
+];
+
 const originalDeepSeekQuotaTestKey = process.env.TEST_DEEPSEEK_KEY;
 
 function git(command: string, cwd: string): string {
@@ -601,6 +611,10 @@ describe('quota-state', () => {
             status: 'degrading',
             reason: 'aggregate frontier capacity check',
           },
+          ...Object.fromEntries(NEWER_FRONTIER_MODELS.map((modelId) => [modelId, {
+            status: 'degrading',
+            reason: 'aggregate frontier capacity check',
+          }])),
         },
       },
     });
@@ -688,6 +702,9 @@ describe('quota-state', () => {
       modelId: 'gpt-6-sol',
       reason: '429 rate_limit',
     }, repoDir);
+    for (const modelId of NEWER_FRONTIER_MODELS) {
+      recordLimitError({ modelId, reason: '429 rate_limit' }, repoDir);
+    }
 
     assert.equal(getCurrentOperatingMode(repoDir), 'constrained');
   });
@@ -702,6 +719,9 @@ describe('quota-state', () => {
     markExhausted({ modelId: 'claude-opus-4-6', reason: 'quota_exhausted' }, repoDir);
     markExhausted({ modelId: 'gpt-5.5', reason: 'quota_exhausted' }, repoDir);
     markExhausted({ modelId: 'gpt-6-sol', reason: 'quota_exhausted' }, repoDir);
+    for (const modelId of NEWER_FRONTIER_MODELS) {
+      markExhausted({ modelId, reason: 'quota_exhausted' }, repoDir);
+    }
 
     assert.equal(getCurrentOperatingMode(repoDir), 'survival');
   });
