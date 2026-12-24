@@ -454,7 +454,8 @@ describe('decodeCodexSessionEntry', () => {
   it('marks codex_exec as headless and codex-tui as interactive', () => {
     const entry = { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'hello' }] } };
     assert.equal(decodeCodexSessionEntry(entry, { sessionFile: '/tmp/a', originator: 'codex_exec' })?.provenance?.headless, true);
-    assert.equal(decodeCodexSessionEntry(entry, { sessionFile: '/tmp/a', originator: 'codex-tui' })?.provenance?.headless, false);
+    assert.equal(decodeCodexSessionEntry(entry, { sessionFile: '/tmp/a', originator: 'codex-tui' })?.provenance.headless, false);
+    assert.equal(decodeCodexSessionEntry(entry, { sessionFile: '/tmp/a' })?.provenance.headless, false);
   });
   it('keeps an operator message that mentions AGENTS.md', () => {
     assert.equal(decode('please re-read AGENTS.md')?.content, 'please re-read AGENTS.md');
@@ -479,12 +480,21 @@ describe('decodeClaudeSessionEntry queued messages', () => {
     const result = decodeClaudeSessionEntry({ ...base, type: 'attachment', attachment: { type: 'queued_command', prompt: 'synthetic queued prompt', commandMode: 'prompt', origin: { kind: 'human' } } }, '/tmp/claude.jsonl');
     assert.equal(result?.content, 'synthetic queued prompt');
     assert.equal(result?.provenance?.originKind, 'human');
-    assert.equal(result?.provenance?.headless, false);
+    assert.equal(result?.provenance.headless, false);
   });
-  it('preserves task-notification provenance and decodes headless entrypoint', () => {
-    const result = decodeClaudeSessionEntry({ ...base, entrypoint: 'sdk-cli', type: 'attachment', attachment: { type: 'queued_command', prompt: 'synthetic notification', commandMode: 'task-notification', origin: { kind: 'task-notification' } } }, '/tmp/claude.jsonl');
-    assert.equal(result?.provenance?.originKind, 'task-notification');
-    assert.equal(result?.provenance?.headless, true);
+  it('marks sdk promptSource as headless', () => {
+    const result = decodeClaudeSessionEntry({ ...base, promptSource: 'sdk', type: 'user', message: { content: 'synthetic probe' } }, '/tmp/claude.jsonl');
+    assert.equal(result?.provenance.headless, true);
+  });
+  it('rejects queued attachments without human prompt metadata', () => {
+    const attachment = { type: 'queued_command', prompt: 'synthetic queued prompt', commandMode: 'prompt', origin: { kind: 'human' } };
+    for (const invalid of [
+      { ...attachment, origin: undefined },
+      { ...attachment, commandMode: undefined },
+      { ...attachment, commandMode: 'task-notification', origin: { kind: 'task-notification' } },
+      { ...attachment, commandMode: 'other', origin: { kind: 'human' } },
+      { ...attachment, origin: { kind: 'system' } },
+    ]) assert.equal(decodeClaudeSessionEntry({ ...base, type: 'attachment', attachment: invalid }, '/tmp/claude.jsonl'), undefined);
   });
   it('does not decode queue-operation duplicates', () => {
     assert.equal(decodeClaudeSessionEntry({ ...base, type: 'queue-operation', content: 'synthetic queued prompt' }, '/tmp/claude.jsonl'), undefined);
