@@ -76,7 +76,7 @@ export const HUMAN_TOUCH_GUARD: GuardSpec = {
       name: 'private-provenance-person-check',
       description: 'reading isMeta, isCompactSummary, promptSource or origin.kind to judge a person must use classifyOperatorTouch',
       lang: 'ts',
-      re: /\b(isMeta|isCompactSummary|promptSource|origin(?:\?.|\.)kind)\b/,
+      re: /\b(isMeta|isCompactSummary|promptSource|origin(?:\?.|\.)kind|entrypoint|originator|queued_command)\b/,
       excludePaths: ['shared/lib/operator-intervention.ts'],
     },
   ],

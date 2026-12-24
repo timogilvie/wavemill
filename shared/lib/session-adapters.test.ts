@@ -8,7 +8,7 @@
 
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -536,5 +536,27 @@ describe('decodeClaudeSessionEntry queued messages', () => {
   });
   it('does not decode queue-operation duplicates', () => {
     assert.equal(decodeClaudeSessionEntry({ ...base, type: 'queue-operation', content: 'synthetic queued prompt' }, '/tmp/claude.jsonl'), undefined);
+  });
+});
+
+describe('HOK-3772 incident replay fixture', () => {
+  it('decodes each typed/queued prompt once and preserves session headless facts', () => {
+    const root = join(process.cwd(), 'tests/fixtures/incident-replay/real/hok3772-typed-message-provenance');
+    const claude = readFileSync(join(root, 'claude.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    const claudeDecoded = claude.map(entry => decodeClaudeSessionEntry(entry, 'claude.jsonl')).filter(Boolean);
+    assert.equal(claudeDecoded.length, 4, 'queue-operation must not create a duplicate record');
+    assert.deepEqual(claudeDecoded.map(message => message?.headless), [false, false, false, true]);
+    assert.equal(claudeDecoded[1]?.provenance.originKind, 'human');
+    assert.equal(claudeDecoded[2]?.provenance.originKind, 'task-notification');
+
+    const codex = readFileSync(join(root, 'codex.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    let originator = '';
+    const codexDecoded = codex.flatMap(entry => {
+      if (entry.type === 'session_meta') { originator = entry.payload.originator; return []; }
+      const message = decodeCodexSessionEntry(entry, { sessionFile: 'codex.jsonl', originator });
+      return message ? [message] : [];
+    });
+    assert.equal(codexDecoded.length, 2);
+    assert.deepEqual(codexDecoded.map(message => message.headless), [false, true]);
   });
 });

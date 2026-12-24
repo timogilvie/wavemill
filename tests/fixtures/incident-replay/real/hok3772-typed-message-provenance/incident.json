@@ -1,11 +1,1 @@
-{
-  "schemaVersion": 1,
-  "identifier": "HOK-3772",
-  "title": "Typed message provenance",
-  "description": "Sanitized replay evidence for queued human prompts and headless probes.",
-  "expected": {
-    "humanTouches": 1,
-    "headlessProbeTouches": 0
-  },
-  "fixtures": ["claude.jsonl", "codex.jsonl"]
-}
+{"incident":"HOK-3772","expected":{"claude":{"decoded":4,"human":2,"automation":2},"codex":{"decoded":2,"human":1,"automation":1}},"files":["claude.jsonl","codex.jsonl"]}

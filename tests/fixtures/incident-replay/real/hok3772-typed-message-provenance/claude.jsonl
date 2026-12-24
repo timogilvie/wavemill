@@ -1,4 +1,5 @@
-{"type":"user","message":{"content":"synthetic typed launch prompt"},"timestamp":"2026-12-20T03:05:34Z","sessionId":"claude-human","gitBranch":"task/replay"}
-{"type":"attachment","attachment":{"type":"queued_command","prompt":"synthetic queued prompt","commandMode":"prompt","origin":{"kind":"human"}},"timestamp":"2026-12-20T03:06:34Z","sessionId":"claude-human","gitBranch":"task/replay","entrypoint":"cli"}
-{"type":"attachment","attachment":{"type":"queued_command","prompt":"synthetic task notification","commandMode":"task-notification","origin":{"kind":"task-notification"}},"timestamp":"2026-12-20T03:07:34Z","sessionId":"claude-notification","gitBranch":"task/replay","entrypoint":"cli"}
-{"type":"queue-operation","content":"synthetic queued prompt","timestamp":"2026-12-20T03:06:34Z","sessionId":"claude-human","gitBranch":"task/replay"}
+{"type":"user","entrypoint":"cli","sessionId":"claude-human","timestamp":"2026-12-20T00:00:00Z","message":{"role":"user","content":"synthetic interactive prompt"}}
+{"type":"attachment","entrypoint":"cli","sessionId":"claude-human","timestamp":"2026-12-20T00:00:01Z","attachment":{"type":"queued_command","commandMode":"prompt","prompt":"synthetic queued prompt","origin":{"kind":"human"}}}
+{"type":"attachment","entrypoint":"cli","sessionId":"claude-human","timestamp":"2026-12-20T00:00:02Z","attachment":{"type":"queued_command","commandMode":"prompt","prompt":"synthetic notification","origin":{"kind":"task-notification"}}}
+{"type":"user","entrypoint":"sdk-cli","sessionId":"claude-probe","timestamp":"2026-12-20T00:00:03Z","message":{"role":"user","content":"synthetic probe"}}
+{"type":"queue-operation","entrypoint":"cli","sessionId":"claude-human","timestamp":"2026-12-20T00:00:04Z","operation":"remove"}
