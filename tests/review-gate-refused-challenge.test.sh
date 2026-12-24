@@ -234,7 +234,7 @@ try {
     || (failureCategory === 'review-model-unlaunchable' && verdict !== 'not_ready')
     || verdict === 'error';
   if (command === 'decide-ready') {
-    console.log(JSON.stringify({ infraFailure, hasFinalEvidence: Boolean(toolIteration), passes: verdict === 'ready', fixableBlockers: verdict === 'not_ready', verdict: verdict || null }));
+    console.log(JSON.stringify({ infraFailure, hasFinalEvidence: Boolean(toolIteration), passes: verdict === 'ready', fixableBlockers: verdict === 'not_ready', verdict: verdict || null, failureCategory: failureCategory || null }));
   } else if (infraCategories.includes(failureCategory)) {
     console.log('retryable');
   } else if (failureCategory === 'review-model-unlaunchable' && verdict !== 'not_ready') {
@@ -655,7 +655,7 @@ fi
 # even when every recorded identity agrees (the analysis never ran on the pin).
 UNLAUNCHABLE_ROUTED_ARTIFACTS='{"type":"review","exitCode":1,"verdict":"error","iterations":1,"blockerCount":0,"failureCategory":"review-model-unlaunchable","reviewToolError":"review-model-unlaunchable: model=gpt-5.6-terra reason=codex-chatgpt-ineligible"}'
 UNLAUNCHABLE_ROUTED_NO_TOOL_ERROR='{"type":"review","exitCode":1,"verdict":"error","iterations":1,"blockerCount":0,"failureCategory":"review-model-unlaunchable"}'
-UNLAUNCHABLE_PINNED_ARTIFACTS='{"type":"review","exitCode":1,"verdict":"not_ready","iterations":3,"blockerCount":1,"failureCategory":"review-model-unlaunchable","reviewHeadSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","reviewIterations":[{"source":"tool","headSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","iteration":3,"recordedAt":"2026-12-13T12:00:00Z","verdict":"not_ready","findings":[{"location":"src/a.ts:1","category":"logic","severity":"blocker","description":"tool blocker","disposition":"open"}]}]}'
+UNLAUNCHABLE_PINNED_ARTIFACTS='{"type":"review","exitCode":1,"verdict":"not_ready","iterations":3,"blockerCount":1,"failureCategory":"review-model-unlaunchable","reviewHeadSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","reviewIterations":[{"source":"tool","headSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","iteration":3,"recordedAt":"2026-12-13T12:00:00Z","verdict":"not_ready","failureCategory":"review-model-unlaunchable","findings":[{"location":"src/a.ts:1","category":"logic","severity":"blocker","description":"tool blocker","disposition":"open"}]}]}'
 unl_ok=true
 seed "HOK-3097_c" "completed"
 dir="$(state_dir_for HOK-3097_c)"
