@@ -30,12 +30,12 @@ test('typed-message replay classifies queued humans once and headless probes as 
     const expected = JSON.parse(readFileSync(join(fixtureDir, 'expected-counts.json'), 'utf8')) as { humanTouches: number; headlessProbeTouches: number };
     const classified = result.messages.map(message => classifyOperatorTouch({
       kind: 'session-redirect', text: message.content, firstInSession: message.firstInSession,
-      provenance: message.provenance, headless: message.provenance.headless,
+      provenance: message.provenance, headless: message.headless,
     }));
     assert.equal(classified.filter(touch => touch.attribution === 'human').length, expected.humanTouches);
     const probeMessages = result.messages.map((message, index) => ({ message, touch: classified[index] })).filter(({ message }) => message.content.includes('probe'));
     assert.equal(probeMessages.filter(({ touch }) => touch?.attribution === 'human').length, expected.headlessProbeTouches);
-    assert.ok(probeMessages.some(({ message }) => message.provenance.headless));
+    assert.ok(probeMessages.some(({ message }) => message.headless));
     assert.equal(result.messages.filter(message => message.content === 'synthetic queued prompt').length, 1);
   } finally {
     process.env.HOME = priorHome;

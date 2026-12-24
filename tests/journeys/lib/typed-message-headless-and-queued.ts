@@ -27,13 +27,13 @@ try {
   const classified = result.messages.map(message => classifyOperatorTouch({
     kind: 'session-redirect', text: message.content, firstInSession: message.firstInSession,
     provenance: { originKind: message.provenance.originKind, isMeta: message.provenance.isMeta, isCompactSummary: message.provenance.isCompactSummary },
-    headless: message.provenance.headless,
+    headless: message.headless,
   }));
   const humanTouches = classified.filter(touch => touch.attribution === 'human').length;
   const probeMessages = result.messages.map((message, index) => ({ message, touch: classified[index] })).filter(({ message }) => message.content.includes('probe'));
   assert.equal(humanTouches, expected.humanTouches);
   assert.equal(probeMessages.filter(({ touch }) => touch?.attribution === 'human').length, expected.headlessProbeTouches);
-  assert.ok(probeMessages.some(({ message }) => message.provenance.headless));
+  assert.ok(probeMessages.some(({ message }) => message.headless));
   assert.equal(result.messages.filter(message => message.content === 'synthetic queued prompt').length, 1);
   console.log(`human-touch-count=${humanTouches}`);
 } finally {
