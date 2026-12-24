@@ -44,13 +44,15 @@ world_run_with_limit() {
   set +m
   [[ "$child_pgid" =~ ^[0-9]+$ ]] || child_pgid="$child_pid"
 
-  # Watchdog subshell: waits `limit` seconds and then stops the group if the
-  # child is still alive. One sleep, not a polling loop.
+  # Watchdog subshell: waits `limit` seconds, then stops the group if the
+  # child is still alive. One sleep, not a polling loop. The sentinel is
+  # written only after SIGTERM actually goes through (kill returns 0), so a
+  # child that exits on its own between the liveness check and the signal
+  # is not misreported as a timeout.
   (
     sleep "$limit"
-    if kill -0 -- "-$child_pgid" 2>/dev/null; then
+    if kill -TERM -- "-$child_pgid" 2>/dev/null; then
       printf 'fired' > "$sentinel"
-      kill -TERM -- "-$child_pgid" 2>/dev/null || true
       sleep 1
       kill -KILL -- "-$child_pgid" 2>/dev/null || true
     fi
