@@ -1677,6 +1677,21 @@ export async function getInitiativeDocuments(
   return initiative?.documents?.nodes ?? [];
 }
 
+/** Get documents attached directly to a Linear project. */
+export async function getProjectDocuments(projectId: string): Promise<LinearInitiativeDocument[]> {
+  const data = await request(`query($id: String!) { project(id: $id) { documents { nodes { id title content updatedAt url } } } }`, { id: projectId });
+  const project = data.project as { documents?: { nodes?: LinearInitiativeDocument[] } } | undefined;
+  return project?.documents?.nodes ?? [];
+}
+
+/** Create a document attached directly to a Linear project. */
+export async function createProjectDocument(projectId: string, input: { title: string; content: string }): Promise<LinearDocumentPayload> {
+  const data = await request(`mutation($input: DocumentCreateInput!) { documentCreate(input: $input) { success document { id url } } }`, { input: { projectId, title: input.title, content: input.content } });
+  const result = data.documentCreate as { success: boolean; document?: LinearDocumentPayload } | undefined;
+  if (!result?.success || !result.document) throw new LinearApiError('Linear documentCreate returned no document', { category: 'graphql' });
+  return result.document;
+}
+
 /**
  * Create a new document attached to a Linear initiative.
  *
