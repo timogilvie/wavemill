@@ -434,10 +434,10 @@ export interface SessionMessageProvenance {
   isCompactSummary?: boolean;
   /** Origin kind, e.g. `task-notification`, `human`. */
   originKind?: string;
-  /** Prompt source, e.g. `system`, `sdk`, `typed`. */
+  /** Prompt source, e.g. `system` or `typed`. */
   promptSource?: string;
-  /** Claude Code session entrypoint, e.g. `sdk-cli` for a headless `-p` run. */
-  entrypoint?: string;
+  /** Harness-neutral fact decoded from session metadata. */
+  headless?: boolean;
 }
 
 export interface ClassifiableTouch {
@@ -560,13 +560,13 @@ function classifySessionRedirect(touch: ClassifiableTouch): { attribution: Opera
   if (prov.isMeta || prov.isCompactSummary) {
     return { attribution: 'automation', class: 'L' };
   }
-  if (prov.originKind === 'task-notification' || prov.promptSource === 'system' || prov.promptSource === 'sdk') {
+  if (prov.originKind === 'task-notification' || prov.promptSource === 'system') {
     return { attribution: 'automation', class: 'L' };
   }
   // HOK-3468: a headless (`claude -p …`) session's first message is the caller's
   // prompt, not a person redirecting the agent — e.g. the `claude -p test` auth
   // probe from llm-cli.ts. Interactive unowned sessions keep counting as human.
-  if (touch.firstInSession && prov.entrypoint?.startsWith('sdk-')) {
+  if (touch.firstInSession && prov.headless) {
     return { attribution: 'automation', class: 'L' };
   }
   if (touch.sessionKind?.startsWith('helper:')) {

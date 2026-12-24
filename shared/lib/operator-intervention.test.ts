@@ -201,7 +201,7 @@ describe('classifyOperatorTouch (HOK-3455)', () => {
         kind: 'session-redirect',
         text: 'test',
         firstInSession: true,
-        provenance: { entrypoint: 'sdk-cli' },
+        provenance: { headless: true },
       }),
       { attribution: 'automation', class: 'L' },
     );
@@ -221,7 +221,7 @@ describe('classifyOperatorTouch (HOK-3455)', () => {
         kind: 'session-redirect',
         text: 'keep going',
         firstInSession: false,
-        provenance: { entrypoint: 'sdk-cli' },
+        provenance: { headless: true },
       }).attribution,
       'human',
     );

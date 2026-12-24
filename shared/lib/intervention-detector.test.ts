@@ -564,7 +564,7 @@ describe('intervention-detector', () => {
         assert.equal(event.transcriptsRead, true);
         assert.equal(event.messages.length, 2);
         assert.equal(event.messages[0].firstInSession, true);
-        assert.equal(event.messages[0].provenance.entrypoint, 'sdk-cli');
+        assert.equal(event.messages[0].provenance.headless, true);
         assert.equal(event.messages[0].provenance.isMeta, false);
         assert.equal(event.messages[1].firstInSession, false);
         assert.equal(event.messages[1].provenance.isMeta, true);

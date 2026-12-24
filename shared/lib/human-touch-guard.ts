@@ -35,6 +35,12 @@ export const HUMAN_TOUCH_GUARD: GuardSpec = {
       re: /entry\.type\s*!==\s*['"]user['"]|payload\.role\s*===\s*['"]user['"]|payload\.type\s*===\s*['"]message['"]|payload\.role\s*===\s*['"]user['"]/, 
     },
     {
+      name: 'harness-provenance-outside-session-adapters',
+      description: 'harness-specific headless and queued-message signals are decoded only in session-adapters.ts',
+      lang: 'ts',
+      re: /[.?]entrypoint\b|['\"]entrypoint['\"]|\.originator\b|\bqueued_command\b/,
+    },
+    {
       name: 'retired-non-operator-eval-detectors',
       description: 'NON_OPERATOR_EVAL_DETECTORS is retired; route touch classification through shared/lib/operator-intervention.ts',
       lang: 'ts',

@@ -11,6 +11,7 @@
 
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import type { DecodedSessionMessage } from './session-adapters.ts';
 import { discoverSessionUserMessages, ownedSessionEndTimes, resolveClaudeProjectsDirsFor, resolveCodexSessionRoots } from './session-adapters.ts';
 import { loadWavemillConfig } from './config.ts';
 import { errorMessage } from './error-utils.ts';
@@ -478,28 +479,6 @@ function looksLikeLaunchPrompt(content: string): boolean {
   return LAUNCH_PROMPT_PATTERNS.some((pattern) => pattern.test(prompt));
 }
 
-/** A user message extracted from a session transcript, with classification facts. */
-export interface SessionUserMessage {
-  content: string;
-  timestamp: string;
-  sessionId: string;
-  /** Session file it came from (for grouping "first message per session"). */
-  sessionFile: string;
-  /**
-   * `true` when this is the first string-content user message in its session
-   * file — the caller's prompt, not a redirect (HOK-3468).
-   */
-  firstInSession?: boolean;
-  provenance?: {
-    isMeta?: boolean; // allow-human-touch: one transcript reader feeds classifyOperatorTouch
-    isCompactSummary?: boolean; // allow-human-touch: one transcript reader feeds classifyOperatorTouch
-    originKind?: string;
-    promptSource?: string; // allow-human-touch: one transcript reader feeds classifyOperatorTouch
-    /** Top-level Claude Code `entrypoint` (e.g. `sdk-cli`), carried for the classifier. */
-    entrypoint?: string; // allow-human-touch: one transcript reader feeds classifyOperatorTouch
-  };
-}
-
 /** Result of `detectSessionRedirects`: messages plus ownership context. */
 export interface SessionRedirectResult {
   type: 'session_redirect';
@@ -507,7 +486,7 @@ export interface SessionRedirectResult {
   details: string[];
   timestamps?: string[];
   /** Full messages with facts for the reliability classifier. */
-  messages: SessionUserMessage[];
+  messages: DecodedSessionMessage[];
   /** Owned session windows active for this branch. */
   ownedWindows: OwnedSessionWindow[];
   /** Map from session file to whether it is an owned session. */
@@ -520,28 +499,6 @@ export interface SessionRedirectResult {
   transcriptsRead: boolean;
 }
 
-interface SessionTranscriptRead {
-  messages: SessionUserMessage[];
-  /** Transcript files successfully parsed (whether or not they held user messages). */
-  filesRead: number;
-}
-
-/**
- * The one Claude Code transcript reader (HOK-3455 / HOK-3468).
- *
- * Provenance flags are read from the top level first, because that is where
- * Claude Code writes `isMeta`, `isCompactSummary` and `entrypoint`; the nested
- * `provenance.*` object is kept as a fallback for older/other writers.
- */
-function readSessionUserMessages(worktreePath: string, branchName: string, repoDir?: string, issueId?: string): SessionTranscriptRead {
-  const { messages, filesRead } = discoverSessionUserMessages({ worktreePath, branchName, repoDir, issueId });
-  const seenFiles = new Set<string>();
-  return { messages: messages.map(message => {
-    const firstInSession = !seenFiles.has(message.sessionFile);
-    seenFiles.add(message.sessionFile);
-    return { ...message, firstInSession };
-  }), filesRead };
-}
 
 interface OwnedSessions {
   rows: SessionOwnershipRow[];
@@ -583,7 +540,7 @@ export function detectSessionRedirects(
     transcriptsRead: false,
   };
 
-  const { messages, filesRead } = readSessionUserMessages(worktreePath, branchName, repoDir, issueId);
+  const { messages, filesRead } = discoverSessionUserMessages({ worktreePath, branchName, repoDir, issueId });
   result.transcriptsRead = filesRead > 0;
   if (messages.length === 0) return result;
 
@@ -593,7 +550,7 @@ export function detectSessionRedirects(
   const byRef = indexBySessionRef(ownership.rows);
 
   // Group messages by session file and mark first string message per session.
-  const byFile = new Map<string, SessionUserMessage[]>();
+  const byFile = new Map<string, DecodedSessionMessage[]>();
   for (const msg of messages) {
     const list = byFile.get(msg.sessionFile) ?? [];
     list.push(msg);
@@ -608,7 +565,7 @@ export function detectSessionRedirects(
 
   result.ownedWindows = ownership.windows;
 
-  const redirections: SessionUserMessage[] = [];
+  const redirections: DecodedSessionMessage[] = [];
   for (const [file, list] of byFile) {
     const isOwned = result.ownedSessionFiles.has(file);
     for (let i = 0; i < list.length; i++) {
