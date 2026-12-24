@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { detectSessionRedirects } from './intervention-detector.ts';
 import { classifyOperatorTouch } from './operator-intervention.ts';
 
-const fixtureDir = fileURLToPath(new URL('../../tests/fixtures/typed-message-record/', import.meta.url));
+const fixtureDir = fileURLToPath(new URL('../../tests/fixtures/incident-replay/real/hok3772-typed-message-provenance/', import.meta.url));
 const encodeProjectDir = (p: string) => p.replace(/[^a-zA-Z0-9]/g, '-');
 
 test('typed-message replay classifies queued humans once and headless probes as automation', () => {
