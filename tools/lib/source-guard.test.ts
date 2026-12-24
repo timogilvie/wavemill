@@ -220,10 +220,11 @@ describe('classifyAllowlistEdit', () => {
     ]);
   });
 
-  it('omits unchanged rows and recognizes allowlist paths independent of directory', () => {
+  it('omits unchanged rows and recognizes registered allowlist paths', () => {
     assert.deepEqual(classifyAllowlistEdit(row('same.ts', 2), row('same.ts', 2)), []);
-    assert.equal(isGuardAllowlistPath('tools/guard-allowlist.txt'), true);
-    assert.equal(isGuardAllowlistPath('tests/guard-allowlist.txt'), true);
+    assert.equal(isGuardAllowlistPath('tools/retry-sentinel-allowlist.txt'), true);
+    assert.equal(isGuardAllowlistPath('tests/marker-clear-allowlist.txt'), true);
+    assert.equal(isGuardAllowlistPath('tools/not-registered-allowlist.txt'), false);
     assert.equal(isGuardAllowlistPath('tools/guard-allowlist.md'), false);
     assert.equal(isAllowlistShrink('removed'), true);
     assert.equal(isAllowlistShrink('lowered'), true);
