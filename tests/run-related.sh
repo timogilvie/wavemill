@@ -384,9 +384,12 @@ run_one() {
 
 # Per-test wall-clock limit: read now that --list and --dry-run have already
 # returned. Skip discovery for fake/custom-executor runs (world_run_with_limit
-# is never reached in those paths so the value is set but unused).
+# is never reached in those paths). Use the same default the production path
+# would end up with (5 minutes) rather than a tiny value: if a future change
+# ever does reach world_run_with_limit under a fake runner, tests get a sane
+# budget instead of being killed after 1 second with a cryptic FAIL line.
 if [[ -n "${WAVEMILL_RUN_RELATED_FAKE_RUNNER:-}" || -n "${WAVEMILL_RUN_RELATED_EXECUTOR:-}" ]]; then
-  PER_TEST_TIMEOUT_SECONDS=1
+  PER_TEST_TIMEOUT_SECONDS=300
 elif [[ -n "$TIME_LIMIT_OVERRIDE" ]]; then
   PER_TEST_TIMEOUT_SECONDS="$TIME_LIMIT_OVERRIDE"
 else

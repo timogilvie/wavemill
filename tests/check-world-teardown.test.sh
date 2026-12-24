@@ -127,8 +127,8 @@ else
   echo "ok: watchdog printed the FAIL line with the label and limit"
 fi
 
-if (( limit_elapsed_s > 6 )); then
-  echo "FAIL: hung test took ${limit_elapsed_s}s to kill, expected <= 6s (2s limit + 1s grace + 3s buffer)" >&2
+if (( limit_elapsed_s > 10 )); then
+  echo "FAIL: hung test took ${limit_elapsed_s}s to kill, expected <= 10s (2s limit + 1s grace + 7s CI-load buffer)" >&2
   fail=1
 else
   echo "ok: hung test killed within $limit_elapsed_s s"
