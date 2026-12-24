@@ -1492,6 +1492,34 @@ test('validateReviewScope admits a ratchet count lowered after the review baseli
   }
 });
 
+test('validateReviewScope admits a ratchet row deleted after the review baseline was captured', () => {
+  const { repoDir, featureDir, cleanup } = makeRepo();
+  try {
+    const allowlist = 'tools/settled-attempt-allowlist.txt';
+    git(repoDir, 'checkout auto/integration');
+    const launchBase = commitFile(
+      repoDir,
+      allowlist,
+      'src/app.ts 1 # final task-path-probe finding\n',
+      'base settled-attempt entry',
+    );
+    git(repoDir, 'checkout task/scope-guard');
+    git(repoDir, 'merge --ff-only auto/integration');
+
+    commitFile(repoDir, 'src/app.ts', 'export const value = 1;\n', 'coding removes last finding');
+    validateReviewScope({ repoDir, featureDir, sinceCommit: launchBase, writeBaseline: true });
+
+    commitFile(repoDir, allowlist, '', 'delete exhausted allowlist row');
+    const result = validateReviewScope({ repoDir, featureDir, writeBaseline: false });
+
+    assert.equal(result.ok, true, result.message);
+    assert.deepEqual(result.ruleAdmittedPaths, [{ path: allowlist, ruleId: 'ratchet-allowlist' }]);
+    assert.equal(result.baselinePaths.includes(allowlist), false);
+  } finally {
+    cleanup();
+  }
+});
+
 test('a companion without its trigger, or a non-companion file, is still refused (HOK-3545)', () => {
   const { repoDir, featureDir, baseCommit, cleanup } = makeRepo();
   try {
