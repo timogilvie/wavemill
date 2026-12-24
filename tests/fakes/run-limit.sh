@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# allow-world-lifetime: this file is the one process-group watchdog for the
+# shared test runners (HOK-3770); its `set -m` is the only sanctioned
+# process-group launcher outside tests/fakes/lib.sh.
+#
+# One shared wall-clock limit for every shared test runner. Lives in a tiny
+# file so tests/run-unit-tests.sh, tests/run-shell-suite.sh,
+# tests/run-custom-tests.sh and tests/run-related.sh can source it without
+# the full fakes world's startup overhead or env scrub (fakes_setup unsets
+# WAVEMILL_*, which the runners should not inherit through just sourcing a
+# process-group helper).
+#
+# Usage: world_run_with_limit <seconds> <label> -- <cmd> [args...]
+#
+# On expiry sends TERM then KILL to the child's process group, prints
+# `[test-time-limit] FAIL <label> exceeded <N>s` and returns status 124
+# (GNU-timeout convention). On normal completion returns the child's status.
+#
+# Portable across GNU and BSD userlands: no GNU `timeout`, no `stat -c`, no
+# `/proc` dependency.
+
+world_run_with_limit() {
+  local limit="${1:?world_run_with_limit: limit seconds required}"
+  local label="${2:?world_run_with_limit: label required}"
+  shift 2
+  [[ "${1:-}" == "--" ]] && shift
+  [[ $# -ge 1 ]] || { echo "world_run_with_limit: command required" >&2; return 2; }
+  [[ "$limit" =~ ^[0-9]+$ ]] && (( limit > 0 )) || \
+    { echo "world_run_with_limit: limit must be a positive integer, got '$limit'" >&2; return 2; }
+
+  set -m
+  "$@" &
+  local child_pid=$!
+  local child_pgid
+  child_pgid="$(ps -o pgid= -p "$child_pid" 2>/dev/null | tr -d ' ' || true)"
+  set +m
+  [[ "$child_pgid" =~ ^[0-9]+$ ]] || child_pgid="$child_pid"
+
+  # Watchdog subshell: waits `limit` seconds and then stops the group if the
+  # child is still alive. One sleep, not a polling loop.
+  (
+    sleep "$limit"
+    if kill -0 -- "-$child_pgid" 2>/dev/null; then
+      kill -TERM -- "-$child_pgid" 2>/dev/null || true
+      sleep 1
+      kill -KILL -- "-$child_pgid" 2>/dev/null || true
+    fi
+  ) &
+  local watchdog_pid=$!
+
+  local rc=0
+  wait "$child_pid" 2>/dev/null
+  rc=$?
+
+  kill -0 "$watchdog_pid" 2>/dev/null && kill "$watchdog_pid" 2>/dev/null || true
+  wait "$watchdog_pid" 2>/dev/null || true
+
+  if (( rc == 143 || rc == 137 )); then
+    printf '[test-time-limit] FAIL %s exceeded %ss\n' "$label" "$limit" >&2
+    return 124
+  fi
+  return "$rc"
+}

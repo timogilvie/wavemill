@@ -44,6 +44,7 @@ SHARD_INDEX=1
 SHARD_TOTAL=1
 LIST_ONLY=0
 TIMING_OUT="${TIMING_OUTPUT:-}"
+TIME_LIMIT_OVERRIDE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -66,6 +67,14 @@ while [[ $# -gt 0 ]]; do
         exit 2
       fi
       TIMING_OUT="$2"
+      shift 2
+      ;;
+    --time-limit-seconds)
+      if [[ ! "${2:-}" =~ ^[0-9]+$ ]] || (( ${2:-0} < 1 )); then
+        echo "run-custom-tests.sh: --time-limit-seconds must be a positive integer" >&2
+        exit 2
+      fi
+      TIME_LIMIT_OVERRIDE="$2"
       shift 2
       ;;
     *)
@@ -133,9 +142,26 @@ now_ms() {
 source "$SCRIPT_DIR/lib/tracked-tree-guard.sh"
 TREE_BEFORE="$(tracked_tree_snapshot "$REPO_DIR")"
 
+# Per-test wall-clock limit (HOK-3770). Shared portable watchdog.
+# shellcheck source=fakes/run-limit.sh
+source "$SCRIPT_DIR/fakes/run-limit.sh"
+if [[ -n "$TIME_LIMIT_OVERRIDE" ]]; then
+  CUSTOM_TEST_TIMEOUT="$TIME_LIMIT_OVERRIDE"
+else
+  if ! CUSTOM_TEST_TIMEOUT="$(cd "$REPO_DIR" && node tools/discover-tests.ts --time-limit-seconds 2>/dev/null)"; then
+    echo "run-custom-tests.sh: [test-time-limit] could not read limit" >&2
+    exit 2
+  fi
+fi
+if [[ ! "$CUSTOM_TEST_TIMEOUT" =~ ^[0-9]+$ ]] || (( CUSTOM_TEST_TIMEOUT < 1 )); then
+  echo "run-custom-tests.sh: [test-time-limit] could not read limit" >&2
+  exit 2
+fi
+
 PASS=0
 FAIL=0
 TIMING_ENTRIES=()
+TIMED_OUT=()
 
 record_timing() {
   local id="$1" elapsed="$2" result="$3"
@@ -143,28 +169,31 @@ record_timing() {
 }
 
 run_one() {
-  local f="$1" kind="$2" start end elapsed result
+  local f="$1" kind="$2" start end elapsed result rc
   echo -n "  $f: "
   start="$(now_ms)"
   if [[ "$kind" == "ts" ]]; then
-    if node --import "$TSX_LOADER" "$REPO_DIR/$f" > /dev/null 2>&1; then
-      result=pass
-    else
-      result=fail
-    fi
+    world_run_with_limit "$CUSTOM_TEST_TIMEOUT" "$f" -- \
+      node --import "$TSX_LOADER" "$REPO_DIR/$f" > /dev/null 2>&1
+    rc=$?
   else
-    if bash "$REPO_DIR/$f" > /dev/null 2>&1; then
-      result=pass
-    else
-      result=fail
-    fi
+    world_run_with_limit "$CUSTOM_TEST_TIMEOUT" "$f" -- \
+      bash "$REPO_DIR/$f" > /dev/null 2>&1
+    rc=$?
   fi
   end="$(now_ms)"
   elapsed=$((end - start))
-  if [[ "$result" == "pass" ]]; then
+  if (( rc == 0 )); then
+    result=pass
     echo "PASS"
     PASS=$((PASS + 1))
+  elif (( rc == 124 )); then
+    result=timeout
+    echo "TIMEOUT"
+    FAIL=$((FAIL + 1))
+    TIMED_OUT+=("$f")
   else
+    result=fail
     echo "FAIL"
     FAIL=$((FAIL + 1))
   fi
@@ -204,6 +233,10 @@ if [[ -n "$TIMING_OUT" ]]; then
 fi
 
 echo ""
+if (( ${#TIMED_OUT[@]} > 0 )); then
+  echo "--- Custom harness shard ${SHARD_INDEX}/${SHARD_TOTAL}: ${#TIMED_OUT[@]} tests timed out ---"
+  for t in "${TIMED_OUT[@]}"; do printf '  %s\n' "$t"; done
+fi
 echo "--- Results: $PASS passed, $FAIL failed ---"
 
 GUARD_RC=0

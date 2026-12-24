@@ -43,6 +43,7 @@ SHARD_INDEX=1
 SHARD_TOTAL=1
 LIST_ONLY=0
 TIMING_OUT="${TIMING_OUTPUT:-}"
+TIME_LIMIT_OVERRIDE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -65,6 +66,14 @@ while [[ $# -gt 0 ]]; do
         exit 2
       fi
       TIMING_OUT="$2"
+      shift 2
+      ;;
+    --time-limit-seconds)
+      if [[ ! "${2:-}" =~ ^[0-9]+$ ]] || (( ${2:-0} < 1 )); then
+        echo "run-shell-suite.sh: --time-limit-seconds must be a positive integer" >&2
+        exit 2
+      fi
+      TIME_LIMIT_OVERRIDE="$2"
       shift 2
       ;;
     *)
@@ -109,13 +118,23 @@ if (( LIST_ONLY == 1 )); then
   exit 0
 fi
 
-# Per-test wall-clock limit (HOK-3770). Hardcoded to 300 s (matching the
-# --test-timeout=300000 value in run-unit-tests.sh) so we do not add cold
-# npx overhead to every shard start. Guard with command -v: older macOS
-# without coreutils lacks timeout(1); CI always has it.
-SHELL_TEST_TIMEOUT=300
-if ! command -v timeout >/dev/null 2>&1; then
-  SHELL_TEST_TIMEOUT=""
+# Per-test wall-clock limit (HOK-3770). Read once from the one derived value
+# — max(relatedTests.maxLocalCiSeconds, max per-test median) — and passed to
+# world_run_with_limit, a portable process-group watchdog that works on GNU
+# and BSD userlands.
+# shellcheck source=fakes/run-limit.sh
+source "$SCRIPT_DIR/fakes/run-limit.sh"
+if [[ -n "$TIME_LIMIT_OVERRIDE" ]]; then
+  SHELL_TEST_TIMEOUT="$TIME_LIMIT_OVERRIDE"
+else
+  if ! SHELL_TEST_TIMEOUT="$(cd "$REPO_DIR" && node tools/discover-tests.ts --time-limit-seconds 2>/dev/null)"; then
+    echo "run-shell-suite.sh: [test-time-limit] could not read limit" >&2
+    exit 2
+  fi
+fi
+if [[ ! "$SHELL_TEST_TIMEOUT" =~ ^[0-9]+$ ]] || (( SHELL_TEST_TIMEOUT < 1 )); then
+  echo "run-shell-suite.sh: [test-time-limit] could not read limit" >&2
+  exit 2
 fi
 
 if (( SHARD_TOTAL > 1 )); then
@@ -167,6 +186,7 @@ write_timing_doc() {
 # a truncated shard is more useful for diagnosis than no data at all.
 trap 'write_timing_doc' EXIT
 
+TIMED_OUT=()
 for f in "${SELECTED[@]}"; do
   path="$SCRIPT_DIR/$f"
   if [[ ! -f "$path" ]]; then
@@ -177,21 +197,18 @@ for f in "${SELECTED[@]}"; do
   echo ">>> $f"
   start="$(now_ms)"
   # Preserve fail-fast without letting set -e skip the timing record. Any
-  # non-zero exit (including 124 from timeout) is captured, recorded, re-emitted.
+  # non-zero exit (including 124 from world_run_with_limit) is captured,
+  # recorded, re-emitted.
   set +e
-  if [[ -n "$SHELL_TEST_TIMEOUT" ]]; then
-    timeout "$SHELL_TEST_TIMEOUT" bash "$path"
-  else
-    bash "$path"
-  fi
+  world_run_with_limit "$SHELL_TEST_TIMEOUT" "$f" -- bash "$path"
   rc=$?
   set -e
   end="$(now_ms)"
   elapsed=$((end - start))
   if (( rc == 0 )); then
     record_timing "$f" "$elapsed" "pass"
-  elif (( rc == 124 )) && [[ -n "$SHELL_TEST_TIMEOUT" ]]; then
-    echo "run-shell-suite.sh: test timed out after ${SHELL_TEST_TIMEOUT}s: $f" >&2
+  elif (( rc == 124 )); then
+    TIMED_OUT+=("$f")
     record_timing "$f" "$elapsed" "timeout"
     exit "$rc"
   else
@@ -201,4 +218,8 @@ for f in "${SELECTED[@]}"; do
 done
 
 echo ""
+if (( ${#TIMED_OUT[@]} > 0 )); then
+  echo "--- Shell suite shard ${SHARD_INDEX}/${SHARD_TOTAL}: ${#TIMED_OUT[@]} tests timed out ---"
+  for t in "${TIMED_OUT[@]}"; do printf '  %s\n' "$t"; done
+fi
 echo "--- Shell suite shard ${SHARD_INDEX}/${SHARD_TOTAL}: ${#SELECTED[@]} test files passed ---"

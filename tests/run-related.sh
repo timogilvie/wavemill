@@ -118,16 +118,19 @@ fi
 timestamp_start=$(date +%s)
 RELATED_COMPLETED=0
 
-# Per-test wall-clock limit (HOK-3770). Read from config; default 300 s
-# matches the --test-timeout=300000 already in run-unit-tests.sh.
-PER_TEST_TIMEOUT_SECONDS=300
-if [[ -f "$REPO_ROOT/shared/lib/config.ts" ]]; then
-  _timeout_read="$(cd "$REPO_ROOT" && npx tsx -e "
-    import {getRelatedTestsConfig} from './shared/lib/config.ts';
-    const c=getRelatedTestsConfig(process.cwd());
-    console.log(c.perTestTimeoutSeconds)" 2>/dev/null || true)"
-  [[ "$_timeout_read" =~ ^[0-9]+$ ]] && PER_TEST_TIMEOUT_SECONDS="$_timeout_read"
-  unset _timeout_read
+# Per-test wall-clock limit (HOK-3770). Read once from the one derived value
+# — max(relatedTests.maxLocalCiSeconds, max per-test median) — and passed to
+# world_run_with_limit, a portable process-group watchdog that works on GNU
+# and BSD userlands.
+# shellcheck source=fakes/run-limit.sh
+source "$SCRIPT_DIR/fakes/run-limit.sh"
+if ! PER_TEST_TIMEOUT_SECONDS="$(cd "$REPO_ROOT" && node tools/discover-tests.ts --time-limit-seconds 2>/dev/null)"; then
+  echo "run-related.sh: [test-time-limit] could not read limit" >&2
+  exit 2
+fi
+if [[ ! "$PER_TEST_TIMEOUT_SECONDS" =~ ^[0-9]+$ ]] || (( PER_TEST_TIMEOUT_SECONDS < 1 )); then
+  echo "run-related.sh: [test-time-limit] could not read limit" >&2
+  exit 2
 fi
 
 resolve_base_ref() {
@@ -386,26 +389,22 @@ if [[ "$RUN_PREFLIGHT" -eq 1 ]]; then
   run_one "preflight (npm run test:preflight)" npm run test:preflight
 fi
 
-# Unit tests via node --test (single invocation batches them).
-if [[ ${#NODE_TEST_FILES[@]} -gt 0 ]]; then
-  _node_timeout_ms=$(( PER_TEST_TIMEOUT_SECONDS * 1000 ))
-  run_one "node --test (${#NODE_TEST_FILES[@]} files)" node --test "--test-timeout=${_node_timeout_ms}" "${NODE_TEST_FILES[@]}"
-  unset _node_timeout_ms
-fi
-
-# Custom-harness TS tests under tsx.
-for tf in "${TSX_TEST_FILES[@]}"; do
-  run_one "tsx $tf" npx tsx "$tf"
+# Unit tests: one node --test invocation per file under the shared watchdog
+# (HOK-3770). `node --test-timeout` cannot interrupt a synchronous busy loop,
+# which was the 2026-12-22 incident's case; the shared process-group watchdog
+# does.
+for uf in "${NODE_TEST_FILES[@]}"; do
+  run_one "node --test $uf" world_run_with_limit "$PER_TEST_TIMEOUT_SECONDS" "$uf" -- node --test "$uf"
 done
 
-# Bash tests under bash, each wrapped with a wall-clock limit when timeout(1)
-# is available (CI always has it; older macOS without coreutils does not).
+# Custom-harness TS tests under tsx, each under the shared watchdog.
+for tf in "${TSX_TEST_FILES[@]}"; do
+  run_one "tsx $tf" world_run_with_limit "$PER_TEST_TIMEOUT_SECONDS" "$tf" -- npx tsx "$tf"
+done
+
+# Bash tests, each under the shared watchdog.
 for sf in "${BASH_TEST_FILES[@]}"; do
-  if command -v timeout >/dev/null 2>&1; then
-    run_one "bash $sf" timeout "$PER_TEST_TIMEOUT_SECONDS" bash "$sf"
-  else
-    run_one "bash $sf" bash "$sf"
-  fi
+  run_one "bash $sf" world_run_with_limit "$PER_TEST_TIMEOUT_SECONDS" "$sf" -- bash "$sf"
 done
 
 # Journeys last (longest), in one run-journeys.sh call so its stale-world

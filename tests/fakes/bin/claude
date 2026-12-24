@@ -11,6 +11,15 @@
 # "hang", "fail review", etc.
 set -euo pipefail
 
+# Exit cleanly when the terminal goes away (HOK-3770). SIGHUP (tmux
+# kill-server reparents our pty), SIGPIPE (stdout became a dead pty),
+# SIGTERM/SIGINT (direct signals from the world watchdog or operator) must
+# stop the fake with status 0 so it never busy-loops on a failed read /
+# write loop. `set -euo pipefail` plus trap-EXIT would otherwise take 30-120
+# minutes for one of these fakes to burn 85% CPU on a disconnected pty, as
+# the 2026-12-22 incident showed.
+trap 'exit 0' HUP PIPE TERM INT
+
 # The same session contract covers phase agents and owned helper calls.
 record_fake_session() {
   local fake_cwd="$(pwd -P)"

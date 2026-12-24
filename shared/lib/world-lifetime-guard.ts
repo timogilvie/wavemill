@@ -29,6 +29,7 @@ export const WORLD_LIFETIME_GUARD: GuardSpec = {
   allowlistFile: 'tools/world-lifetime-allowlist.txt',
   invariantPaths: [
     'tests/fakes/lib.sh',
+    'tests/fakes/run-limit.sh',
     'tests/fakes/world-watcher.sh',
     'shared/lib/terminal-backend.sh',
     'shared/lib/world-lifetime-guard.ts',
@@ -102,6 +103,50 @@ export const WORLD_LIFETIME_GUARD: GuardSpec = {
       lang: 'sh',
       scopedPaths: ['tests/'],
       re: /^\s*nohup\s+\S/,
+    },
+    {
+      name: 'ad-hoc-kill-session',
+      description:
+        'ad-hoc tmux kill-session — fakes_teardown_world owns a test world; private test tmux sessions use `# allow-world-lifetime: <reason>`',
+      lang: 'sh',
+      scopedPaths: ['tests/'],
+      // Invocation-shaped only: a literal `tmux ... kill-session` command.
+      re: /\btmux\b[^;|&]*\bkill-session\b/,
+      // Pre-HOK-3770 tests that own their own private tmux session for
+      // backstage/observer fakes. Each is explicitly out of the world host
+      // model and migrates in a later task; a ratcheting allowlist keeps the
+      // target empty.
+      excludePaths: [
+        'shared/agent-bin/tmux',
+        'tests/agent-tmux-runtime-guard.test.sh',
+        'tests/backstage-observer-pane-promotion.test.sh',
+        'tests/claude-tmux-server-guard.test.sh',
+        'tests/control-layout.test.sh',
+        'tests/launch-cleanup-safety.test.sh',
+      ],
+    },
+    {
+      name: 'ad-hoc-fakes-bin-background',
+      description:
+        'direct background launch of tests/fakes/bin/* — use fakes_spawn so the pgid is registered with the world',
+      lang: 'sh',
+      scopedPaths: ['tests/'],
+      // `tests/fakes/bin/<name> ... &` or `"$FAKES_DIR/bin/<name>" ... &`.
+      re: /(?:tests\/fakes\/bin\/\w+|\$(?:\{[A-Z_]+\}|[A-Z_]+)\/bin\/\w+)[^&\n]*\s&(?:$|\s)/,
+    },
+    {
+      name: 'ad-hoc-setsid',
+      description: 'setsid in test code — fakes_spawn owns the new session',
+      lang: 'sh',
+      scopedPaths: ['tests/'],
+      re: /^\s*setsid\s+\S/,
+    },
+    {
+      name: 'ad-hoc-disown',
+      description: 'disown in test code — fakes_spawn / fakes_teardown_world own the pgid lifetime',
+      lang: 'sh',
+      scopedPaths: ['tests/'],
+      re: /^\s*disown\b/,
     },
   ],
   structuralChecks: [

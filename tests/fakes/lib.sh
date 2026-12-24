@@ -324,30 +324,57 @@ fakes_kill_world_stragglers() {
   done
 }
 
-# Tear down one world: kill every registered pgid (TERM then KILL), stop the
-# world's private tmux server, kill any straggler processes that have the
-# world's FAKE_ROOT in their environment, and remove the socket, world dir
-# and record. The one teardown, called by the owner's EXIT trap
-# (fakes_teardown), the owner watcher and the startup reaper. Idempotent:
-# safe to re-run after a half-finished teardown.
+# Tear down one world: TERM→grace→KILL every pane's process group, kill every
+# registered pgid the same way, stop the world's private tmux server, kill any
+# straggler processes that have the world's FAKE_ROOT in their environment, and
+# remove the socket, world dir and record. The one teardown, called by the
+# owner's EXIT trap (fakes_teardown), the owner watcher and the startup reaper.
+# Idempotent: safe to re-run after a half-finished teardown.
 fakes_teardown_world() {
   local record="${1:?record required}"
   [[ -f "$record" ]] || return 0
-  local sock world pgid pgids real_tmux
+  local sock world pgid pgids real_tmux pane_pids pane_pid pane_pgid
   sock="$(jq -r '.tmuxSocket // ""' "$record" 2>/dev/null || true)"
   world="$(jq -r '.worldDir // ""' "$record" 2>/dev/null || true)"
   pgids="$(jq -r '.pgids[]? // empty' "$record" 2>/dev/null || true)"
+  real_tmux="${FAKE_TMUX_REAL:-$(term_resolve_real_tmux 2>/dev/null || true)}"
+  # Phase 1: TERM every pane's process group and every recorded pgid, so a fake
+  # with a HUP trap gets a termination signal it won't ignore before the server
+  # reparents its pty (HOK-3770). The grace between TERM and KILL is only paid
+  # when something was signalled, so a world with no live panes still tears
+  # down in under 1 s.
+  local signalled=0
+  pane_pids=""
+  if [[ -n "$sock" && -n "$real_tmux" && -S "$sock" ]]; then
+    pane_pids="$("$real_tmux" -S "$sock" list-panes -a -F '#{pane_pid}' 2>/dev/null || true)"
+    for pane_pid in $pane_pids; do
+      [[ "$pane_pid" =~ ^[0-9]+$ ]] || continue
+      pane_pgid="$(ps -o pgid= -p "$pane_pid" 2>/dev/null | tr -d ' ' || true)"
+      if [[ "$pane_pgid" =~ ^[0-9]+$ ]]; then
+        kill -TERM -- "-$pane_pgid" 2>/dev/null && signalled=1 || true
+      fi
+    done
+  fi
   if [[ -n "$pgids" ]]; then
     for pgid in $pgids; do
-      [[ "$pgid" =~ ^[0-9]+$ ]] && kill -TERM -- "-$pgid" 2>/dev/null || true
+      [[ "$pgid" =~ ^[0-9]+$ ]] || continue
+      kill -TERM -- "-$pgid" 2>/dev/null && signalled=1 || true
     done
-    sleep 0.3
+  fi
+  # 2 s grace matches the teardown grace documented in
+  # docs/invariants/golden-journeys.md, not a per-test wall-clock limit.
+  (( signalled == 1 )) && sleep 2
+  for pane_pid in $pane_pids; do
+    [[ "$pane_pid" =~ ^[0-9]+$ ]] || continue
+    pane_pgid="$(ps -o pgid= -p "$pane_pid" 2>/dev/null | tr -d ' ' || true)"
+    [[ "$pane_pgid" =~ ^[0-9]+$ ]] && kill -KILL -- "-$pane_pgid" 2>/dev/null || true
+  done
+  if [[ -n "$pgids" ]]; then
     for pgid in $pgids; do
       [[ "$pgid" =~ ^[0-9]+$ ]] && kill -KILL -- "-$pgid" 2>/dev/null || true
     done
   fi
   if [[ -n "$sock" ]]; then
-    real_tmux="${FAKE_TMUX_REAL:-$(term_resolve_real_tmux 2>/dev/null || true)}"
     if [[ -n "$real_tmux" && -S "$sock" ]]; then
       "$real_tmux" -S "$sock" kill-server >/dev/null 2>&1 || true
     fi
@@ -380,6 +407,11 @@ fakes_teardown() {
   [[ -n "${WORLD_RECORD:-}" ]] || return 0
   fakes_teardown_world "$WORLD_RECORD"
 }
+
+# Portable per-test wall-clock limit (HOK-3770). Loaded from a tiny file so
+# the shared runners can source it without pulling in the full fakes world.
+# shellcheck source=run-limit.sh
+source "$FAKES_DIR/run-limit.sh"
 
 # A journey dir from before world records has no live owner when its monitor
 # was reparented to pid 1 (the owner shell died), or, with no monitor at all,

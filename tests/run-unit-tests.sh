@@ -44,6 +44,7 @@ SHARD_INDEX=1
 SHARD_TOTAL=1
 LIST_ONLY=0
 TIMING_OUT="${TIMING_OUTPUT:-}"
+TIME_LIMIT_OVERRIDE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -66,6 +67,14 @@ while [[ $# -gt 0 ]]; do
         exit 2
       fi
       TIMING_OUT="$2"
+      shift 2
+      ;;
+    --time-limit-seconds)
+      if [[ ! "${2:-}" =~ ^[0-9]+$ ]] || (( ${2:-0} < 1 )); then
+        echo "run-unit-tests.sh: --time-limit-seconds must be a positive integer" >&2
+        exit 2
+      fi
+      TIME_LIMIT_OVERRIDE="$2"
       shift 2
       ;;
     *)
@@ -132,40 +141,94 @@ fi
 
 cd "$REPO_DIR"
 
-# HOK-3157: snapshot the tracked-file state before running tests. The guard
-# below compares a post-run snapshot and fails if any tracked file was left
-# modified. Untracked artifacts (CI timing JSON, etc.) are ignored. We drop
-# `exec` so node --test runs as a child and this script can run the check
-# after it exits.
+# Per-test wall-clock limit (HOK-3770). One `node --test <file>` per file
+# under the shared process-group watchdog: `node --test-timeout` cannot
+# interrupt a synchronous busy loop, which was the 2026-12-22 incident's case
+# (tend-scratch-prep.test.ts at 97% CPU for 19.7 h). The watchdog is what
+# actually bounds a hung test by sending TERM/KILL to its process group.
+# shellcheck source=fakes/run-limit.sh
+source "$SCRIPT_DIR/fakes/run-limit.sh"
+if [[ -n "$TIME_LIMIT_OVERRIDE" ]]; then
+  UNIT_TEST_TIMEOUT="$TIME_LIMIT_OVERRIDE"
+else
+  if ! UNIT_TEST_TIMEOUT="$(node "$REPO_DIR/tools/discover-tests.ts" --time-limit-seconds 2>/dev/null)"; then
+    echo "run-unit-tests.sh: [test-time-limit] could not read limit" >&2
+    exit 2
+  fi
+fi
+if [[ ! "$UNIT_TEST_TIMEOUT" =~ ^[0-9]+$ ]] || (( UNIT_TEST_TIMEOUT < 1 )); then
+  echo "run-unit-tests.sh: [test-time-limit] could not read limit" >&2
+  exit 2
+fi
+
+# HOK-3157: snapshot the tracked-file state before running tests.
 # shellcheck source=lib/tracked-tree-guard.sh
 source "$SCRIPT_DIR/lib/tracked-tree-guard.sh"
 TREE_BEFORE="$(tracked_tree_snapshot "$REPO_DIR")"
 
+# One `node --test <file>` per file so the shared watchdog can send SIGKILL
+# to the exact test's process group. Serial within this shard: node --test's
+# cross-file internal parallelism is replaced by cross-shard parallelism
+# (CI already runs 7 shards). A shard-wide watchdog cannot name the failing
+# test, which REQ-F3 requires.
+export WAVEMILL_TIMING_SHARD="${SHARD_INDEX}/${SHARD_TOTAL}"
+
+TMP_UNIT="$(mktemp -d "${TMPDIR:-/tmp}/wm-run-unit.XXXXXX")"
+# shellcheck disable=SC2064
+trap "rm -rf '$TMP_UNIT'" EXIT
+
 status=0
+TIMED_OUT=()
+file_index=0
+set +e
+for f in "${SELECTED[@]}"; do
+  if [[ -n "$TIMING_OUT" ]]; then
+    world_run_with_limit "$UNIT_TEST_TIMEOUT" "$f" -- \
+      node --test "--test-timeout=$(( UNIT_TEST_TIMEOUT * 1000 ))" \
+        --test-reporter spec --test-reporter-destination stdout \
+        --test-reporter "$REPO_DIR/tests/lib/unit-timing-reporter.mjs" \
+        --test-reporter-destination "$TMP_UNIT/timing.$file_index.json" \
+        "$f"
+  else
+    world_run_with_limit "$UNIT_TEST_TIMEOUT" "$f" -- \
+      node --test "--test-timeout=$(( UNIT_TEST_TIMEOUT * 1000 ))" "$f"
+  fi
+  rc=$?
+  if (( rc == 124 )); then
+    TIMED_OUT+=("$f")
+    if (( status == 0 )); then status=124; fi
+  elif (( rc != 0 )); then
+    if (( status == 0 )); then status="$rc"; fi
+  fi
+  file_index=$(( file_index + 1 ))
+done
+set -e
+
+# Aggregate per-file timing JSONs into one bounded document. Each per-file
+# JSON is {suite,tests:[{id,elapsedMs,result}...]}; we splice the entries.
 if [[ -n "$TIMING_OUT" ]]; then
-  # Second reporter writes the bounded per-file timing JSON to $TIMING_OUT
-  # while the spec reporter keeps human-readable output on stdout. The shard
-  # label reaches the reporter through the environment.
-  export WAVEMILL_TIMING_SHARD="${SHARD_INDEX}/${SHARD_TOTAL}"
-  # --test-timeout: bound any single test at 5 minutes so a hung child or
-  # never-resolving await cannot burn the shard's whole 20-minute CI budget.
-  # Route-tasks's slowest subtest runs ~14s and tend-scratch-prep's process-
-  # group tests carry explicit 15s timeouts, so 300000ms is a wide safety net.
-  # Without this, shard 7 was hanging in CI for the full 20m timeout when a
-  # tend-scratch-prep child kept a stdio pipe alive; --test-force-exit hid
-  # that at the cost of racing subprocess-spawning shards to exit, which
-  # then stalled shard 3 for its full 20m — see HOK-3039.
-  node --test --test-timeout=300000 \
-    --test-reporter spec --test-reporter-destination stdout \
-    --test-reporter "$REPO_DIR/tests/lib/unit-timing-reporter.mjs" \
-    --test-reporter-destination "$TIMING_OUT" \
-    "${SELECTED[@]}" || status=$?
-else
-  node --test --test-timeout=300000 "${SELECTED[@]}" || status=$?
+  _tmp="${TIMING_OUT}.tmp.$$"
+  {
+    printf '{"suite":"unit","shard":"%s/%s","runId":"%s","sha":"%s","generatedAt":"%s","tests":[' \
+      "$SHARD_INDEX" "$SHARD_TOTAL" "${GITHUB_RUN_ID:-local}" "${GITHUB_SHA:-local}" \
+      "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    _sep=""
+    for ((i = 0; i < file_index; i++)); do
+      [[ -s "$TMP_UNIT/timing.$i.json" ]] || continue
+      _entries="$(node -e "const d=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));const t=d.tests||[];process.stdout.write(t.length?JSON.stringify(t).slice(1,-1):'')" "$TMP_UNIT/timing.$i.json" 2>/dev/null || true)"
+      [[ -n "$_entries" ]] && { printf '%s%s' "$_sep" "$_entries"; _sep=","; }
+    done
+    printf ']}\n'
+  } > "$_tmp" && mv "$_tmp" "$TIMING_OUT"
+  unset _tmp _sep _entries
 fi
 
-# Only promote a passing status to failure on guard failure; preserve a
-# non-zero node --test exit code either way.
+if (( ${#TIMED_OUT[@]} > 0 )); then
+  echo ""
+  echo "--- Unit tests shard ${SHARD_INDEX}/${SHARD_TOTAL}: ${#TIMED_OUT[@]} tests timed out ---" >&2
+  for t in "${TIMED_OUT[@]}"; do printf '  %s\n' "$t" >&2; done
+fi
+
 if ! tracked_tree_check "$REPO_DIR" "$TREE_BEFORE" run-unit-tests.sh; then
   if (( status == 0 )); then
     status=1

@@ -102,8 +102,6 @@ export interface RelatedTestsConfig {
   heavyTestThreshold?: number;
   maxHeavyRuns?: number;
   lockWaitSeconds?: number;
-  /** Wall-clock seconds before a single test is killed and reported as failed (HOK-3770). */
-  perTestTimeoutSeconds?: number;
 }
 
 /**
@@ -2908,7 +2906,6 @@ export function getRelatedTestsConfig(repoDir?: string): Required<RelatedTestsCo
     heavyTestThreshold: config.heavyTestThreshold ?? 10,
     maxHeavyRuns: config.maxHeavyRuns ?? 1,
     lockWaitSeconds: config.lockWaitSeconds ?? 1800,
-    perTestTimeoutSeconds: config.perTestTimeoutSeconds ?? 300,
   };
 }
 
