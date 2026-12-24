@@ -104,7 +104,8 @@ export interface DecodedSessionMessage {
   sessionFile: string;
   cwd?: string;
   firstInSession?: boolean;
-  provenance: { isMeta?: boolean; isCompactSummary?: boolean; originKind?: string; headless: boolean };
+  headless: boolean;
+  provenance: { isMeta?: boolean; isCompactSummary?: boolean; originKind?: string };
 }
 
 export function decodeClaudeSessionEntry(entry: Record<string, unknown>, sessionFile: string): DecodedSessionMessage | undefined {
@@ -135,8 +136,8 @@ export function decodeClaudeSessionEntry(entry: Record<string, unknown>, session
     provenance: {
       isMeta: Boolean(flag('isMeta')), isCompactSummary: Boolean(flag('isCompactSummary')),
       originKind,
-      headless,
     },
+    headless,
   };
 }
 
@@ -162,7 +163,7 @@ export function decodeCodexSessionEntry(entry: Record<string, unknown>, ctx: { s
     .filter(text => text.length > 0)
     .join('\n');
   if (!content) return;
-  return { content, timestamp: typeof entry.timestamp === 'string' ? entry.timestamp : new Date().toISOString(), sessionId: ctx.sessionId ?? ctx.sessionFile, sessionFile: ctx.sessionFile, cwd: ctx.cwd, provenance: { headless: ctx.originator === 'codex_exec' } };
+  return { content, timestamp: typeof entry.timestamp === 'string' ? entry.timestamp : new Date().toISOString(), sessionId: ctx.sessionId ?? ctx.sessionFile, sessionFile: ctx.sessionFile, cwd: ctx.cwd, headless: ctx.originator === 'codex_exec', provenance: {} };
 }
 
 /** Discover user messages through the shared Claude/Codex session roots. */
