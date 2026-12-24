@@ -24,4 +24,13 @@ describe('HOK-3636 allowlist deletion replay', () => {
       allowlistEdits: new Map([['tools/not-registered-allowlist.txt', edits]]),
     }), []);
   });
+
+  it('admits the registered HOK-3636 allowlist deletion for its changed target', () => {
+    const edits = classifyAllowlistEdit(baseText, headText);
+    assert.deepEqual(admitCompanionPaths([allowlist], {
+      changedPaths: [target],
+      addedLines: new Map(),
+      allowlistEdits: new Map([[allowlist, edits]]),
+    }), [{ path: allowlist, ruleId: 'ratchet-allowlist' }]);
+  });
 });
