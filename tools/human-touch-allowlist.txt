@@ -1,4 +1,2 @@
 # Allowlisted findings are reviewed with the operator-touch invariant.
 shared/lib/reliability-metrics.ts 1  # counts active minutes from transcript timestamps; does not decode or classify user messages.
-shared/lib/session-adapters.ts 1  # the canonical decoder reads harness fields to emit one neutral headless fact and queued message record.
-shared/lib/session-adapters.test.ts 1  # decoder contract tests assert harness-specific input fields and queued transcript shapes.
