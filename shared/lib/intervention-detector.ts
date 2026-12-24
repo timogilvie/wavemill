@@ -572,7 +572,7 @@ export function detectSessionRedirects(
       // The first interactive user message starts the session, not a redirect.
       // Keep a first headless prompt visible as automation for downstream
       // provenance reporting; later messages can still redirect a busy agent.
-      if (i === 0 && !msg.headless) continue;
+      if (i === 0 && !msg.headless && msg.provenance.originKind !== 'human') continue;
       redirections.push(msg);
     }
   }
