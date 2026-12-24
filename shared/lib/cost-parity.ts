@@ -201,8 +201,7 @@ function translateFixtureLine(
         payload: {
           id: meta.session_id ?? meta.id ?? ctx.sessionRef,
           cwd: meta.cwd ?? ctx.worktree,
-          // allow-human-touch: cost-parity log translation, not touch classification
-          originator: meta.originator ?? null,
+          originator: meta.originator ?? null, // allow-human-touch: cost-parity log translation, not touch classification
         },
       });
     }
