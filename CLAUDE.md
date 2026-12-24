@@ -84,7 +84,6 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Executed-model record (HOK-3369, HOK-3498)** — No second derivation site or hand-written fallback markers outside `stage-result.ts` / the resolver. Guard: `tools/check-executed-model-resolver.ts`. → [details](docs/invariants/executed-model-resolver.md)
 - **Task identity (HOK-3113..HOK-3118)** — Use shared helpers; never parse/build `_c` or write issue-ID regexes inline. Guard: `tools/check-task-identity.ts`. → [details](docs/invariants/task-identity.md)
 - **Workflow-state shape (HOK-3220)** — Narrow with `Pick<TaskRecord, ...>`; a new written field goes into the schema + `TaskRecord`. Guard: `tools/check-task-record-shape.ts`. → [details](docs/invariants/workflow-state-shape.md)
-- **Side-effect ledger** — _Retired 2026-11; see `docs/mill-task-ledger-design.md`._
 - **Incident replay fixtures (HOK-3231)** — A PR that fixes a recorded incident must include its evidence as a replay fixture. Guard: prompt rule (`tools/prompts/coding-phase.md`, both review prompts). → [details](docs/invariants/incident-replay-fixtures.md)
 - **Feature flags (HOK-3235)** — New flag writers must add their row in the same PR as the flag — no new `WAVEMILL_*` without a doc entry. Guard: `tools/check-feature-flags.ts`. → [details](docs/invariants/feature-flags.md)
 - **Behavioural tests (HOK-3237)** — Tests assert against *behaviour*, not against the source text of `shared/lib/**` or `tools/**`. Guard: `tools/check-source-text-assertions.ts`. → [details](docs/invariants/behavioural-tests.md)
@@ -111,8 +110,8 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **NativePatch (HOK-3500)** — Schema validates; never hand-parse. Guard: `tools/check-native-patch-fields.ts`. → [details](docs/invariants/native-patch-fields.md)
 - **Model transport (HOK-3460)** — Model CLI transport stays in `shared/lib/model-adapters/`. Guard: `tools/check-model-transport.ts`. → [details](docs/invariants/model-transport.md)
 - **Mill-code currency (HOK-3749)** — `wavemill_record_mill_code_sha` writes `millCodeSha` once per run; only I11 in `state-invariants.ts` compares the install against its base. Guard: `tools/check-mill-code-currency.ts`. → [details](docs/invariants/mill-code-currency.md)
-- **Allowlist grammar (HOK-3691)** — `parseGuardAllowlist` in `tools/lib/source-guard.ts` is the only allowlist-row parser; classify ratchet shrinks with `classifyAllowlistEdit`. Guard: `tools/check-allowlist-grammar.ts`. → [details](docs/invariants/allowlist-grammar.md)
-- **Launchable-issue predicate (HOK-3717)** — `isLaunchableIssue` in `shared/lib/workflow-classifier.ts` is the only code that answers "is this Linear issue a launchable task?"; containers are filtered once at backlog emission and never re-derived in shell. Guard: `tools/check-launchable-issue.ts`. → [details](docs/invariants/launchable-issue.md)
+- **Allowlist grammar (HOK-3691)** — `parseGuardAllowlist`/`classifyAllowlistEdit` own rows. Guard: `tools/check-allowlist-grammar.ts`. → [details](docs/invariants/allowlist-grammar.md)
+- **Launchable-issue predicate (HOK-3717)** — `isLaunchableIssue` in `shared/lib/workflow-classifier.ts` answers "is this a launchable task?"; containers are filtered once at backlog emission, never re-derived in shell. Guard: `tools/check-launchable-issue.ts`. → [details](docs/invariants/launchable-issue.md)
 - **Related-test budget (HOK-3687)** — `select-core.ts` alone bounds the local plan by `maxLocalCiSeconds`; runners never filter by reason. Guard: `tools/check-related-test-selector.ts`. → [details](docs/invariants/related-test-selector.md)
 - Supporting utilities include prompt, CLI, string, shell, Linear, config, registry, and resource modules.
 

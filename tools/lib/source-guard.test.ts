@@ -9,7 +9,6 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   checkGuardSource,
-  collectDeclaredAllowlistFiles,
   classifyAllowlistEdit,
   isGuardAllowlistPath,
   isAllowlistShrink,
@@ -163,24 +162,6 @@ describe('parseGuardAllowlist', () => {
   });
 });
 
-describe('collectDeclaredAllowlistFiles', () => {
-  it('finds literal and const-declared allowlist paths in tracked source files', () => {
-    const repo = mkdtempSync(join(tmpdir(), 'allowlist-registry-'));
-    try {
-      execFileSync('git', ['init', '-q'], { cwd: repo });
-      mkdirSync(join(repo, 'shared/lib'), { recursive: true });
-      writeFileSync(join(repo, 'shared/lib/a.ts'), "const FILE = 'tools/const-allowlist.txt';\nexport const spec = { allowlistFile: FILE };\n");
-      writeFileSync(join(repo, 'shared/lib/b.ts'), "export const spec = { allowlistFile: 'tools/literal-allowlist.txt' };\n");
-      mkdirSync(join(repo, 'tests'), { recursive: true });
-      writeFileSync(join(repo, 'tests/check-twin.test.sh'), '#!/usr/bin/env bash\nALLOWLIST="$SCRIPT_DIR/marker-clear-allowlist.txt"\n');
-      execFileSync('git', ['add', '.'], { cwd: repo });
-      assert.deepEqual([...collectDeclaredAllowlistFiles(repo)].sort(), [
-        'tests/marker-clear-allowlist.txt', 'tools/const-allowlist.txt', 'tools/literal-allowlist.txt',
-      ]);
-    } finally { rmSync(repo, { recursive: true, force: true }); }
-  });
-});
-
 describe('classifyAllowlistEdit', () => {
   const row = (path: string, count?: number, reason = 'reason') =>
     `${path}${count === undefined ? '' : ` ${count}`}  # ${reason}`;
@@ -287,6 +268,24 @@ describe('runSourceGuard', () => {
     assert.deepEqual(summary(), ['shared/lib/bad.ts:1:ts-forbidden']);
     assert.equal(result.scannedFiles, 1);
     assert.equal(result.ok, false);
+  });
+
+  it('flags an allowlistFile absent from GUARD_ALLOWLIST_PATHS, only when scanning the real repo root', () => {
+    const unregisteredSpec: GuardSpec = {
+      name: 'unregistered-probe',
+      findingNoun: 'probe finding(s)',
+      suppressionMarker: 'allow-unregistered-probe',
+      allowlistFile: 'tools/not-registered-allowlist.txt',
+      invariantPaths: [],
+      patterns: [],
+      remediation: [],
+    };
+    assert.deepEqual(
+      runSourceGuard(unregisteredSpec, repoRoot).findings.map((f) => f.pattern),
+      ['allowlist-unregistered'],
+    );
+    // A tmp repo (not the checked-out root) is never scanned for registration.
+    assert.deepEqual(runSourceGuard(unregisteredSpec, repo).findings, []);
   });
 
   it('includeTests: true scans *.test.* files; testsOnly: true scans ONLY *.test.*', () => {

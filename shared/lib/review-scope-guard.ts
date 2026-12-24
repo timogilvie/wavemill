@@ -1765,9 +1765,13 @@ function collectAllowlistEdits(input: {
       if (input.baseRef) baseText = runGit(input.shellRunner, input.repoDir, `git show ${escapeShellArg(`${input.baseRef}:${path}`)}`);
     } catch { /* absent in base */ }
     try {
-      if (input.includeWorkingTree && existsSync(join(input.repoDir, path))) {
-        headText = readFileSync(join(input.repoDir, path), 'utf-8');
-      } else if (input.includeWorkingTree || input.stagedPaths.has(path)) {
+      if (input.includeWorkingTree) {
+        // The working tree is authoritative: an unstaged `rm` must read as
+        // deleted, not fall back to the index's stale pre-deletion blob.
+        if (existsSync(join(input.repoDir, path))) {
+          headText = readFileSync(join(input.repoDir, path), 'utf-8');
+        }
+      } else if (input.stagedPaths.has(path)) {
         headText = runGit(input.shellRunner, input.repoDir, `git show ${escapeShellArg(`:${path}`)}`);
       } else {
         headText = runGit(input.shellRunner, input.repoDir, `git show ${escapeShellArg(`${input.headRef}:${path}`)}`);

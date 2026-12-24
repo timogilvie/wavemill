@@ -204,7 +204,6 @@ export const GUARD_ALLOWLIST_PATHS: ReadonlySet<string> = new Set([
   'tools/install-verdict-allowlist.txt',
   'tools/journey-wall-clock-budget-allowlist.txt',
   'tools/launchable-issue-allowlist.txt',
-  'tools/literal-allowlist.txt',
   'tools/merge-block-writers-allowlist.txt',
   'tools/mill-code-currency-allowlist.txt',
   'tools/mill-log-reader-allowlist.txt',
@@ -250,6 +249,7 @@ export const GUARD_ALLOWLIST_PATHS: ReadonlySet<string> = new Set([
   'tools/state-lock-allowlist.txt',
   'tools/task-evidence-allowlist.txt',
   'tools/task-identity-allowlist.txt',
+  'tools/task-record-shape-allowlist.txt',
   'tools/task-recovery-ownership-allowlist.txt',
   'tools/template-curly-allowlist.txt',
   'tools/terminal-release-decision-allowlist.txt',
@@ -258,29 +258,6 @@ export const GUARD_ALLOWLIST_PATHS: ReadonlySet<string> = new Set([
 
 export function isGuardAllowlistPath(file: string): boolean {
   return GUARD_ALLOWLIST_PATHS.has(normalizePath(file));
-}
-
-/** Collect allowlist paths declared by tracked guard specs in this checkout. */
-export function collectDeclaredAllowlistFiles(repoDir: string = guardRepoRoot): Set<string> {
-  const files = listTrackedSourceFiles(repoDir, DEFAULT_TS_EXTENSIONS).filter((file) => (
-    !isTestFile(file) && !DEFAULT_EXCLUDED_PREFIXES.some((prefix) => file.startsWith(prefix))
-  ));
-  const declared = new Set<string>();
-  const quotedAllowlist = /['\"]([^'\"]+-allowlist\.txt)['\"]/g;
-  for (const file of files) {
-    const source = readText(join(repoDir, file));
-    if (source === null || !source.includes('allowlistFile')) continue;
-    for (const match of source.matchAll(quotedAllowlist)) declared.add(normalizePath(match[1]));
-  }
-  const shellFiles = listTrackedSourceFiles(repoDir, DEFAULT_SHELL_EXTENSIONS)
-    .filter((file) => /^tests\/check-.*\.test\.sh$/.test(file));
-  const shellAllowlist = /^\s*ALLOWLIST\s*=\s*["']\$SCRIPT_DIR\/([^"']+-allowlist\.txt)["']/gm;
-  for (const file of shellFiles) {
-    const source = readText(join(repoDir, file));
-    if (source === null) continue;
-    for (const match of source.matchAll(shellAllowlist)) declared.add(normalizePath(`tests/${match[1]}`));
-  }
-  return declared;
 }
 
 /**
@@ -553,12 +530,12 @@ export function runSourceGuard(spec: GuardSpec, repoDir: string): GuardResult {
   const findings: GuardFinding[] = missingReason.map((entry) => (
     allowlistFinding(spec, entry, 'allowlist-missing-reason', `allowlist entry ${entry.path} has no "# reason"`)
   ));
-  if (resolve(repoDir) === resolve(guardRepoRoot) && !collectDeclaredAllowlistFiles().has(normalizePath(spec.allowlistFile))) {
+  if (resolve(repoDir) === resolve(guardRepoRoot) && !isGuardAllowlistPath(spec.allowlistFile)) {
     findings.push(allowlistFinding(
       spec,
       { path: spec.allowlistFile, reason: '', line: 1 },
       'allowlist-unregistered',
-      `${spec.allowlistFile} is not declared by a tracked guard spec`,
+      `${spec.allowlistFile} is not in GUARD_ALLOWLIST_PATHS; add it there`,
     ));
   }
   const findingsByAllowedFile = new Map<string, number>();
