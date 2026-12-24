@@ -1542,6 +1542,28 @@ test('validateReviewScope classifies a staged ratchet edit from the index, not t
   }
 });
 
+test('validateReviewScope admits a staged ratchet row deletion when the path is absent from the index', () => {
+  const { repoDir, featureDir, cleanup } = makeRepo();
+  try {
+    const allowlist = 'tools/settled-attempt-allowlist.txt';
+    git(repoDir, 'checkout auto/integration');
+    const launchBase = commitFile(repoDir, allowlist, 'src/app.ts 1 # final finding\n', 'base settled-attempt entry');
+    git(repoDir, 'checkout task/scope-guard');
+    git(repoDir, 'merge --ff-only auto/integration');
+    commitFile(repoDir, 'src/app.ts', 'export const value = 1;\n', 'coding removes last finding');
+    validateReviewScope({ repoDir, featureDir, sinceCommit: launchBase, writeBaseline: true });
+
+    writeFileSync(join(repoDir, allowlist), '');
+    git(repoDir, `add ${allowlist}`);
+    const result = validateReviewScope({ repoDir, featureDir, includeWorkingTree: false, writeBaseline: false });
+
+    assert.equal(result.ok, true, result.message);
+    assert.deepEqual(result.ruleAdmittedPaths, [{ path: allowlist, ruleId: 'ratchet-allowlist' }]);
+  } finally {
+    cleanup();
+  }
+});
+
 test('a companion without its trigger, or a non-companion file, is still refused (HOK-3545)', () => {
   const { repoDir, featureDir, baseCommit, cleanup } = makeRepo();
   try {

@@ -678,12 +678,14 @@ export function validateReviewScope(options: ReviewScopeGuardOptions): ReviewSco
 
     const ruleAdmittedPaths = admitCompanionPaths(
       [...new Set([
+        ...stagedPaths,
         ...committedEntries.map((entry) => entry.path),
         ...uncommittedEntries.map((entry) => entry.path),
       ])],
       {
         changedPaths: [...new Set([
           ...taskPaths,
+          ...stagedPaths,
           ...committedEntries.map((entry) => entry.path),
           ...uncommittedEntries.map((entry) => entry.path),
         ])],
@@ -697,7 +699,11 @@ export function validateReviewScope(options: ReviewScopeGuardOptions): ReviewSco
         }),
         allowlistEdits: collectAllowlistEdits({
           repoDir, baseRef, headRef, includeWorkingTree,
-          paths: [...new Set([...committedEntries, ...uncommittedEntries].map((entry) => entry.path))],
+          paths: [...new Set([
+            ...stagedPaths,
+            ...committedEntries.map((entry) => entry.path),
+            ...uncommittedEntries.map((entry) => entry.path),
+          ])],
           shellRunner,
         }),
       },
