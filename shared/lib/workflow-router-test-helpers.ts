@@ -135,8 +135,14 @@ export function frontierSiblingConfig() {
 export function restoredFrontierQuotaState(status: QuotaStatus): Record<string, QuotaStatus> {
   return {
     'claude-fable-5': status,
+    'claude-fable-5-2': status,
     'claude-opus-5-5': status,
     'gpt-6-sol': status,
+    'gpt-6.1-sol': status,
+    'gpt-6.2-sol': status,
+    'gpt-6-astra': status,
+    'gpt-6.2-astra': status,
+    'gpt-6.3-astra': status,
     'deepseek-r1': status,
     'gemini-3.1-pro-preview': status,
     'qwen-3-235b': status,

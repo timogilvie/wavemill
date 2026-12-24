@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "test-world-teardown-incident/1",
+  "incident": "hok3770-leaked-journey-agents",
+  "observedOn": "2026-12-22",
+  "taskId": "HOK-3770",
+  "provenance": "Sanitised evidence from the 2026-12-22 cloud-host load incident (HOK-3770). The behavioural replay for this incident is tests/check-world-teardown.test.sh, which exercises the single-owner teardown (REQ-F1/F6) and the hung-test wall-clock limit (REQ-F3) against a fixture world under mktemp -d; the invariants it fails without the fix are the two the ps snapshot below shows.",
+  "host": {
+    "cores": 8,
+    "loadAverage": {
+      "oneMinute": 15.3,
+      "fiveMinute": 23.7,
+      "fifteenMinute": 27.1
+    }
+  },
+  "orphanedFakeClaudes": [
+    {
+      "ppid": 1,
+      "pgid": "deleted",
+      "tty": "pts-deleted",
+      "cwd": "deleted",
+      "cpuPercent": 85,
+      "ageMinutes": 100,
+      "args": "tests/fakes/bin/claude (fake agent, looping on dead pty)"
+    },
+    {
+      "ppid": 1,
+      "cpuPercent": 82,
+      "ageMinutes": 60,
+      "args": "tests/fakes/bin/claude"
+    },
+    {
+      "ppid": 1,
+      "cpuPercent": 87,
+      "ageMinutes": 40,
+      "args": "tests/fakes/bin/claude"
+    },
+    {
+      "ppid": 1,
+      "cpuPercent": 84,
+      "ageMinutes": 25,
+      "args": "tests/fakes/bin/claude"
+    }
+  ],
+  "hungUnitTest": {
+    "args": "node shared/lib/tend-scratch-prep.test.ts",
+    "cpuPercent": 97,
+    "wallHours": 19.7,
+    "parent": "tests/run-related.sh",
+    "effect": "blocked HOK-3687's active coding agent for the whole 19.7 h"
+  },
+  "runRelatedWall": {
+    "measuredSeconds": 1632,
+    "promptTargetSeconds": 60,
+    "overshoot": "27.2x the coding prompt's under-60-s target"
+  },
+  "rootCause": "tests/fakes/lib.sh kills its private tmux server, but the fake claude processes it launched are reparented to init and loop on failed reads of their now-deleted pty; separately, no shared test runner enforced a per-test wall-clock limit, so one hung node --test blocked the heavy-run slot indefinitely.",
+  "fix": "HOK-3770: one teardown owner (fakes_teardown_world kills every pane pgid and every recorded spawn pgid before kill-server), fake claude exits on HUP/PIPE/TERM/INT (trap in tests/fakes/bin/claude), and every shared runner wraps each test with world_run_with_limit, which runs it in its own process group under a watchdog that works on both GNU and BSD userlands."
+}

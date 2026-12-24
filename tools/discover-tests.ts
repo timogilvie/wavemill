@@ -16,6 +16,7 @@ import {
   OTHER_SUITES,
   discoverTestSuites,
   listShellScripts,
+  testTimeLimitSeconds,
   type RunnerSuite,
   type OtherSuite,
 } from '../shared/lib/test-discovery.ts';
@@ -28,15 +29,21 @@ runTool({
   options: {
     suite: { type: 'string', description: `Suite to list (${ALL_SUITES.join('|')}); journeys returns ids relative to tests/` },
     'shell-scripts': { type: 'boolean', description: 'List every shell script in the repo (for bash -n) instead of a suite' },
+    'time-limit-seconds': { type: 'boolean', description: 'Print the per-test wall-clock limit (HOK-3770) and exit' },
     'repo-dir': { type: 'string', description: 'Repository directory (default: cwd)' },
   },
   examples: [
     'node tools/discover-tests.ts --suite unit',
     'node tools/discover-tests.ts --suite lifecycle',
     'node tools/discover-tests.ts --shell-scripts',
+    'node tools/discover-tests.ts --time-limit-seconds',
   ],
   async run({ args }) {
     const repoDir = args['repo-dir'] ?? process.cwd();
+    if (args['time-limit-seconds']) {
+      process.stdout.write(`${testTimeLimitSeconds(repoDir)}\n`);
+      return;
+    }
     let lines: string[];
     if (args['shell-scripts']) {
       lines = listShellScripts(repoDir);

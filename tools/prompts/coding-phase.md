@@ -26,13 +26,14 @@ This is a one-shot statement, not a running commentary.
    - Follow the architectural decisions from the plan
 
 3. **Verify changes with:** `bash tests/run-related.sh` — selects transitive
-   dependents of your diff, under 60 s for a typical change, and prints only
-   failing tests. Agents MUST NOT run `npm test` or any unsharded
-   `tests/run-*.sh`; CI runs the full suite.
-   - Invoke it once. Let a duplicate invocation attach to the existing worktree
-     run and let queued heavy runs proceed; do not start another copy while one
-     is active. Never use `pkill -f` or another pattern-based process kill for
-     tests. A queued follower or a passing focused run with explicit PR CI
+   dependents of your diff and prints only failing tests. Each test runs
+   under the shared per-test wall-clock limit; the runner fails a test that
+   exceeds the limit and reports its path (HOK-3770). Agents MUST NOT run
+   `npm test` or any unsharded `tests/run-*.sh`; CI runs the full suite.
+   - Invoke it once. A duplicate invocation attaches to the existing worktree
+     run; do not start another copy while one is active. Never use `pkill -f`
+     or another pattern-based process kill for tests. A queued follower or a
+     passing focused run with explicit PR CI
      deferral is valid verification evidence; continue to completion when the
      locally run checks pass.
    - Run it between phases, not just at the end.
