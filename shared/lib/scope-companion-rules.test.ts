@@ -143,6 +143,16 @@ describe('SCOPE_COMPANION_RULES', () => {
     assert.deepEqual(admitted, []);
   });
 
+  it('ratchet-allowlist: admits a whole-file row deleted from the test-task-literals allowlist', () => {
+    const target = 'tests/some-migrated.test.ts';
+    const allowlist = 'tools/test-task-literals-allowlist.txt';
+    const admitted = admitCompanionPaths([allowlist], {
+      changedPaths: [target, allowlist], addedLines: new Map(),
+      allowlistEdits: new Map([[allowlist, [{ target, kind: 'removed' }]]]),
+    });
+    assert.deepEqual(admitted, [{ path: allowlist, ruleId: 'ratchet-allowlist' }]);
+  });
+
   it('a companion never admits itself from its own added lines', () => {
     const admitted = admitCompanionPaths(['shared/lib/condition-reconciler.sh'], ctx(['shared/lib/condition-reconciler.sh'], {
       'shared/lib/condition-reconciler.sh': ['  marker_write "$x" --expires-on head'],

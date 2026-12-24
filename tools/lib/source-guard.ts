@@ -253,6 +253,7 @@ export const GUARD_ALLOWLIST_PATHS: ReadonlySet<string> = new Set([
   'tools/task-recovery-ownership-allowlist.txt',
   'tools/template-curly-allowlist.txt',
   'tools/terminal-release-decision-allowlist.txt',
+  'tools/test-task-literals-allowlist.txt',
   'tools/world-lifetime-allowlist.txt',
 ] as const);
 
