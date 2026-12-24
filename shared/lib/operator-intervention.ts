@@ -436,8 +436,6 @@ export interface SessionMessageProvenance {
   originKind?: string;
   /** Prompt source, e.g. `system` or `typed`. */
   promptSource?: string;
-  /** Harness-neutral fact decoded from session metadata. */
-  headless?: boolean;
 }
 
 export interface ClassifiableTouch {
@@ -451,6 +449,8 @@ export interface ClassifiableTouch {
   sessionKind?: string;
   /** For `session-redirect`: `true` if this is the first string message of an owned session. */
   firstInOwnedSession?: boolean;
+  /** Decoded harness-neutral headless fact for this session message. */
+  headless?: boolean;
   /** For `session-redirect`: `true` if this is the first string message of its session file. */
   firstInSession?: boolean;
   /** For `manual-push` / `eval-intervention`: commit attribution evidence. */
@@ -566,7 +566,7 @@ function classifySessionRedirect(touch: ClassifiableTouch): { attribution: Opera
   // HOK-3468: a headless (`claude -p …`) session's first message is the caller's
   // prompt, not a person redirecting the agent — e.g. the `claude -p test` auth
   // probe from llm-cli.ts. Interactive unowned sessions keep counting as human.
-  if (touch.firstInSession && prov.headless) {
+  if (touch.firstInSession && touch.headless) {
     return { attribution: 'automation', class: 'L' };
   }
   if (touch.sessionKind?.startsWith('helper:')) {

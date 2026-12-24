@@ -29,6 +29,7 @@ test('typed-message replay classifies queued humans once and headless probes as 
     const classified = result.messages.map(message => classifyOperatorTouch({
       kind: 'session-redirect', text: message.content,
       firstInSession: message.firstInSession, provenance: message.provenance,
+      headless: message.provenance.headless,
     }));
     assert.equal(result.messages.some(m => m.content === 'synthetic queued prompt'), true);
     assert.equal(result.messages.some(m => m.content === 'synthetic task notification'), true);
@@ -39,8 +40,8 @@ test('typed-message replay classifies queued humans once and headless probes as 
     assert.equal(classified.filter(x => x.attribution === 'automation').length, 1);
 
     const taskTouches = [
-      classifyOperatorTouch({ kind: 'session-redirect', text: 'synthetic probe prompt', firstInSession: true, provenance: { headless: true } }),
-      classifyOperatorTouch({ kind: 'session-redirect', text: 'synthetic queued prompt', firstInSession: true, provenance: { headless: false, originKind: 'human' } }),
+      classifyOperatorTouch({ kind: 'session-redirect', text: 'synthetic probe prompt', firstInSession: true, headless: true }),
+      classifyOperatorTouch({ kind: 'session-redirect', text: 'synthetic queued prompt', firstInSession: true, headless: false, provenance: { originKind: 'human' } }),
     ].filter(x => x.attribution === 'human').length;
     assert.equal(taskTouches, 1);
   } finally {
