@@ -12,6 +12,7 @@ fi
 
 ISSUE="JRN-3772"
 journey_init typed-message-headless-and-queued
+export JOURNEY_TMP
 journey_set_tick_budget 60
 export FAKE_AGENT_SCRIPT_DIR="$(dirname "$0")/fixtures/typed-message-headless-and-queued/fake-agent"
 fakes_linear_add_issue "$ISSUE" "Count one queued human message and ignore headless probe" Todo

@@ -9,4 +9,8 @@ fixture_dir="$FAKE_AGENT_SCRIPT_DIR/../../../../fixtures/incident-replay/real/ho
 # first-in-session; include its matching queue-operation to prove no duplicate.
 { sed -n '1p;2p;4p' "$fixture_dir/claude.jsonl"; } > "$projects_dir/queued.jsonl"
 cp "$fixture_dir/claude-probe.jsonl" "$projects_dir/probe.jsonl"
+evidence_dir="$JOURNEY_TMP/typed-message-evidence"
+mkdir -p "$evidence_dir"
+printf '%s\n' "$worktree" > "$evidence_dir/worktree.txt"
+cp "$projects_dir/queued.jsonl" "$projects_dir/probe.jsonl" "$evidence_dir/"
 default_coding
