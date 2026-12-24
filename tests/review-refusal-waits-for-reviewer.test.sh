@@ -52,8 +52,9 @@ dir="$(seed_state_dir r1)"
 mark_completed "$dir"
 out="$(decide_ready "$dir")"
 if [[ "$(jq -r '.passes' <<<"$out")" == false && "$(jq -r '.fixableBlockers' <<<"$out")" == false \
-      && "$(jq -r '.failureCategory' <<<"$out")" == review-malformed-response ]]; then
-  pass "R1 completed before resolutions: the ready verdict is refused on open obligations"
+      && "$(jq -r '.infraFailure' <<<"$out")" == true \
+      && "$(jq -r '.failureCategory' <<<"$out")" == review-obligations-changed ]]; then
+  pass "R1 the stale ready verdict requires fresh review without coding remediation"
 else
   fail "R1 incident snapshot did not reproduce the refusal: $out"
 fi
