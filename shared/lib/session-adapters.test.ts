@@ -504,6 +504,11 @@ describe('decodeClaudeSessionEntry queued messages', () => {
     assert.equal(result?.provenance?.originKind, 'human');
     assert.equal(result?.headless, false);
   });
+  it('decodes queued task-notification provenance for classifier handling', () => {
+    const result = decodeClaudeSessionEntry({ ...base, type: 'attachment', attachment: { type: 'queued_command', prompt: 'synthetic notification', commandMode: 'prompt', origin: { kind: 'task-notification' } } }, '/tmp/claude.jsonl');
+    assert.equal(result?.content, 'synthetic notification');
+    assert.equal(result?.provenance?.originKind, 'task-notification');
+  });
   it('does not decode a queued human command from a headless session', () => {
     const attachment = { type: 'queued_command', prompt: 'synthetic queued prompt', commandMode: 'prompt', origin: { kind: 'human' } };
     for (const session of [{ entrypoint: 'sdk-cli' }, { promptSource: 'sdk' }]) {
@@ -516,14 +521,11 @@ describe('decodeClaudeSessionEntry queued messages', () => {
     assert.equal(result?.headless, true);
     assert.equal('promptSource' in (result?.provenance ?? {}), false);
   });
-  it('rejects queued attachments without human prompt metadata', () => {
+  it('rejects queued attachments without prompt metadata', () => {
     const attachment = { type: 'queued_command', prompt: 'synthetic queued prompt', commandMode: 'prompt', origin: { kind: 'human' } };
     for (const invalid of [
-      { ...attachment, origin: undefined },
       { ...attachment, commandMode: undefined },
-      { ...attachment, commandMode: 'task-notification', origin: { kind: 'task-notification' } },
       { ...attachment, commandMode: 'other', origin: { kind: 'human' } },
-      { ...attachment, origin: { kind: 'system' } },
     ]) assert.equal(decodeClaudeSessionEntry({ ...base, type: 'attachment', attachment: invalid }, '/tmp/claude.jsonl'), undefined);
   });
   it('does not decode queue-operation duplicates', () => {
