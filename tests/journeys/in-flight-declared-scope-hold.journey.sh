@@ -90,10 +90,10 @@ journey_assert "touch set is the declared scope with an empty diff" \
   "$feature_dir/.in-flight-touch-set-result.json"
 journey_assert "candidate is still held" candidate_held_by_file
 
-touch "$JOURNEY_CODER_RELEASE_FILE"
-journey_wait_until "$ISSUE" 60 "PR merged by tend" journey_pr_merged
 journey_assert "candidate was never offered before the merge" \
   test "$(candidate_verdicts "$handoff" | grep -c '^offered' || true)" = 0
+touch "$JOURNEY_CODER_RELEASE_FILE"
+journey_wait_until "$ISSUE" 60 "PR merged by tend" journey_pr_merged
 merged="$(picker_offset)"
 journey_wait_until "$ISSUE" 12 "task reaped" journey_task_reaped "$ISSUE"
 candidate_offered() { [[ "$(latest_verdict "$merged")" == "offered" ]]; }
