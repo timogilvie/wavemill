@@ -50,6 +50,16 @@ export const DISABLED_MODEL_IDS = new Set<string>([
   // out of model attribution). Both variants are paused together.
   'gemini-3.1-pro-preview',
   'gemini-3.1-pro-preview-customtools',
+  // Disabled 2026-12-24 by operator decision. Review loops: since 2026-11-30,
+  // tasks coded or reviewed by gpt-6-luna on both sides averaged 9.7 review
+  // rounds (15 tasks, max 82), against 2.8 for Claude on both sides (20 tasks);
+  // every task past 20 rounds had luna on at least one side. Reviewer sessions
+  // reported a fixed 3 findings in round 1, then 1-3 new findings per round,
+  // 83-94% on files already cited (HOK-3442, HOK-3601, HOK-3636). Coder and
+  // reviewer effects are not separated (one luna-coder/claude-reviewer task).
+  // This is a reliability hold on completing tasks, not a judgement of output
+  // quality in isolation. Re-enable only after a completion-rate review.
+  'gpt-6-luna',
 ]);
 
 export function isDisabledModel(modelId: string | undefined | null): boolean {
