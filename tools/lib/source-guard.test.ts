@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   checkGuardSource,
+  collectDeclaredAllowlistFiles,
   classifyAllowlistEdit,
   isGuardAllowlistPath,
   isAllowlistShrink,
@@ -159,6 +160,22 @@ describe('parseGuardAllowlist', () => {
     const parsed = parseGuardAllowlist('# reason above\nshared/lib/a.ts\n', false);
     assert.deepEqual(parsed.entries, [{ path: 'shared/lib/a.ts', reason: '', line: 2 }]);
     assert.deepEqual(parsed.missingReason, []);
+  });
+});
+
+describe('collectDeclaredAllowlistFiles', () => {
+  it('finds literal and const-declared allowlist paths in tracked source files', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'allowlist-registry-'));
+    try {
+      execFileSync('git', ['init', '-q'], { cwd: repo });
+      mkdirSync(join(repo, 'shared/lib'), { recursive: true });
+      writeFileSync(join(repo, 'shared/lib/a.ts'), "const FILE = 'tools/const-allowlist.txt';\nexport const spec = { allowlistFile: FILE };\n");
+      writeFileSync(join(repo, 'shared/lib/b.ts'), "export const spec = { allowlistFile: 'tools/literal-allowlist.txt' };\n");
+      execFileSync('git', ['add', '.'], { cwd: repo });
+      assert.deepEqual([...collectDeclaredAllowlistFiles(repo)].sort(), [
+        'tools/const-allowlist.txt', 'tools/literal-allowlist.txt',
+      ]);
+    } finally { rmSync(repo, { recursive: true, force: true }); }
   });
 });
 

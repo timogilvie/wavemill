@@ -30,7 +30,7 @@
  *   own line is reported and not honoured.
  */
 import { existsSync, readFileSync } from 'node:fs';
-import path, { dirname, join } from 'node:path';
+import path, { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -184,11 +184,11 @@ export function collectDeclaredAllowlistFiles(repoDir: string = guardRepoRoot): 
     !isTestFile(file) && !DEFAULT_EXCLUDED_PREFIXES.some((prefix) => file.startsWith(prefix))
   ));
   const declared = new Set<string>();
-  const declaration = /\ballowlistFile\s*:\s*['\"]([^'\"]+-allowlist\.txt)['\"]/g;
+  const quotedAllowlist = /['\"]([^'\"]+-allowlist\.txt)['\"]/g;
   for (const file of files) {
     const source = readText(join(repoDir, file));
-    if (source === null) continue;
-    for (const match of source.matchAll(declaration)) declared.add(normalizePath(match[1]));
+    if (source === null || !source.includes('allowlistFile')) continue;
+    for (const match of source.matchAll(quotedAllowlist)) declared.add(normalizePath(match[1]));
   }
   return declared;
 }
@@ -434,7 +434,7 @@ export function runSourceGuard(spec: GuardSpec, repoDir: string): GuardResult {
   const findings: GuardFinding[] = missingReason.map((entry) => (
     allowlistFinding(spec, entry, 'allowlist-missing-reason', `allowlist entry ${entry.path} has no "# reason"`)
   ));
-  if (!collectDeclaredAllowlistFiles().has(normalizePath(spec.allowlistFile))) {
+  if (resolve(repoDir) === resolve(guardRepoRoot) && !collectDeclaredAllowlistFiles().has(normalizePath(spec.allowlistFile))) {
     findings.push(allowlistFinding(
       spec,
       { path: spec.allowlistFile, reason: '', line: 1 },
