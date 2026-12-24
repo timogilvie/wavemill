@@ -1,4 +1,4 @@
-{"type":"user","message":{"content":"synthetic typed launch prompt"},"timestamp":"2026-12-20T03:05:34Z","sessionId":"claude-human","gitBranch":"task/replay","entrypoint":"sdk-cli"}
+{"type":"user","message":{"content":"synthetic typed launch prompt"},"timestamp":"2026-12-20T03:05:34Z","sessionId":"claude-human","gitBranch":"task/replay"}
 {"type":"attachment","attachment":{"type":"queued_command","prompt":"synthetic queued prompt","commandMode":"prompt","origin":{"kind":"human"}},"timestamp":"2026-12-20T03:06:34Z","sessionId":"claude-human","gitBranch":"task/replay","entrypoint":"cli"}
 {"type":"attachment","attachment":{"type":"queued_command","prompt":"synthetic task notification","commandMode":"task-notification","origin":{"kind":"task-notification"}},"timestamp":"2026-12-20T03:07:34Z","sessionId":"claude-notification","gitBranch":"task/replay","entrypoint":"cli"}
 {"type":"queue-operation","content":"synthetic queued prompt","timestamp":"2026-12-20T03:06:34Z","sessionId":"claude-human","gitBranch":"task/replay"}
