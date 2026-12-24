@@ -283,60 +283,51 @@ export function collectDeclaredAllowlistFiles(repoDir: string = guardRepoRoot): 
   return declared;
 }
 
-/** Classify semantic row changes using the canonical allowlist parser. */
+/**
+ * Classify semantic row changes using the canonical allowlist parser.
+ * A target whose rows are byte-identical between base and head is never
+ * reported, even when those rows are malformed: an untouched malformed row
+ * elsewhere in the file must not block a genuine shrink of another target.
+ */
 export function classifyAllowlistEdit(baseText: string, headText: string): AllowlistEditedRow[] {
-  const parseRows = (text: string): { rows: Map<string, GuardAllowlistEntry>; invalid: Set<string> } => {
-    const rows = new Map<string, GuardAllowlistEntry>();
-    const invalid = new Set<string>();
+  type Occurrence = { raw: string; entry: GuardAllowlistEntry };
+  const parseSide = (text: string): Map<string, Occurrence[]> => {
     const parsed = parseGuardAllowlist(text, false);
-    const validLines = new Set(parsed.entries.map((entry) => entry.line));
+    const byTarget = new Map<string, Occurrence[]>();
     text.split(/\r?\n/).forEach((raw, index) => {
       const trimmed = raw.trim();
       if (!trimmed || trimmed.startsWith('#')) return;
-      if (!validLines.has(index + 1)) {
-        const target = trimmed.split(/\s+/, 1)[0];
-        invalid.add(target);
-        rows.delete(target);
-        return;
-      }
       const entry = parsed.entries.find((candidate) => candidate.line === index + 1)!;
-      if (/\s/.test(entry.path)) {
-        const target = entry.path.split(/\s+/, 1)[0];
-        invalid.add(target);
-        rows.delete(target);
-        return;
-      }
-      if (rows.has(entry.path)) invalid.add(entry.path);
-      else rows.set(entry.path, entry);
+      const target = /\s/.test(entry.path) ? entry.path.split(/\s+/, 1)[0] : entry.path;
+      const occurrences = byTarget.get(target) ?? [];
+      occurrences.push({ raw: trimmed, entry });
+      byTarget.set(target, occurrences);
     });
-    return { rows, invalid };
+    return byTarget;
   };
-  const baseParsed = parseRows(baseText);
-  const headParsed = parseRows(headText);
-  const base = baseParsed.rows;
-  const head = headParsed.rows;
+  const baseSide = parseSide(baseText);
+  const headSide = parseSide(headText);
+  const signature = (occurrences: Occurrence[]) => occurrences.map((occ) => occ.raw).sort().join('\n');
+  const soleValidEntry = (occurrences: Occurrence[]): GuardAllowlistEntry | null => (
+    occurrences.length === 1 && !/\s/.test(occurrences[0].entry.path) ? occurrences[0].entry : null
+  );
   const edits: AllowlistEditedRow[] = [];
-  const targets = new Set([...base.keys(), ...head.keys(), ...baseParsed.invalid, ...headParsed.invalid]);
-  for (const target of targets) {
-    if (baseParsed.invalid.has(target) || headParsed.invalid.has(target)) {
-      edits.push({ target, kind: 'added' });
-      continue;
-    }
-    const before = base.get(target);
-    const after = head.get(target);
-    if (!before) edits.push({ target, kind: 'added' });
-    else if (!after) edits.push({ target, kind: 'removed' });
-    else if (before.maxFindings !== after.maxFindings) {
+  for (const target of new Set([...baseSide.keys(), ...headSide.keys()])) {
+    const baseOccs = baseSide.get(target) ?? [];
+    const headOccs = headSide.get(target) ?? [];
+    if (signature(baseOccs) === signature(headOccs)) continue;
+    const before = soleValidEntry(baseOccs);
+    const after = soleValidEntry(headOccs);
+    if (!before || !after) {
+      if (baseOccs.length === 0) edits.push({ target, kind: 'added' });
+      else if (headOccs.length === 0) edits.push({ target, kind: 'removed' });
+      else edits.push({ target, kind: 'added' });
+    } else if (before.maxFindings !== after.maxFindings) {
       const lowered = after.maxFindings !== undefined && (before.maxFindings === undefined || after.maxFindings < before.maxFindings);
       edits.push({ target, kind: lowered ? 'lowered' : 'raised' });
     } else if (before.reason !== after.reason) edits.push({ target, kind: 'reason-only' });
   }
-  const byTarget = new Map<string, AllowlistEditedRow>();
-  for (const edit of edits) {
-    const existing = byTarget.get(edit.target);
-    if (!existing || edit.kind === 'added') byTarget.set(edit.target, edit);
-  }
-  return [...byTarget.values()].sort((left, right) => left.target.localeCompare(right.target));
+  return edits.sort((left, right) => left.target.localeCompare(right.target));
 }
 
 export const DEFAULT_TS_EXTENSIONS: readonly string[] = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];

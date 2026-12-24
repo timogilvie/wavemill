@@ -216,6 +216,13 @@ describe('classifyAllowlistEdit', () => {
     ), [{ target: 'same.ts', kind: 'added' }]);
   });
 
+  it('ignores an unrelated malformed row that is unchanged, so it never blocks a genuine shrink', () => {
+    assert.deepEqual(classifyAllowlistEdit(
+      'shrink.ts 2  # valid\nstale.ts nope  # pre-existing malformed row, untouched',
+      'shrink.ts 1  # valid\nstale.ts nope  # pre-existing malformed row, untouched',
+    ), [{ target: 'shrink.ts', kind: 'lowered' }]);
+  });
+
   it('classifies whole-file removal and count/unbounded transitions', () => {
     assert.deepEqual(classifyAllowlistEdit(
       [row('whole.ts'), row('to-count.ts'), row('to-unbounded.ts', 7)].join('\n'),
