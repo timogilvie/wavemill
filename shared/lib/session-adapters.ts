@@ -104,7 +104,7 @@ export interface DecodedSessionMessage {
   sessionFile: string;
   cwd?: string;
   firstInSession?: boolean;
-  provenance: { isMeta?: boolean; isCompactSummary?: boolean; originKind?: string; promptSource?: string; headless: boolean };
+  provenance: { isMeta?: boolean; isCompactSummary?: boolean; originKind?: string; headless: boolean };
 }
 
 export function decodeClaudeSessionEntry(entry: Record<string, unknown>, sessionFile: string): DecodedSessionMessage | undefined {
@@ -135,7 +135,6 @@ export function decodeClaudeSessionEntry(entry: Record<string, unknown>, session
     provenance: {
       isMeta: Boolean(flag('isMeta')), isCompactSummary: Boolean(flag('isCompactSummary')),
       originKind,
-      promptSource: typeof flag('promptSource') === 'string' ? flag('promptSource') as string : undefined,
       headless,
     },
   };

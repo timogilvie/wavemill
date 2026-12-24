@@ -434,8 +434,6 @@ export interface SessionMessageProvenance {
   isCompactSummary?: boolean;
   /** Origin kind, e.g. `task-notification`, `human`. */
   originKind?: string;
-  /** Prompt source, e.g. `system` or `typed`. */
-  promptSource?: string;
 }
 
 export interface ClassifiableTouch {
@@ -560,7 +558,7 @@ function classifySessionRedirect(touch: ClassifiableTouch): { attribution: Opera
   if (prov.isMeta || prov.isCompactSummary) {
     return { attribution: 'automation', class: 'L' };
   }
-  if (prov.originKind === 'task-notification' || prov.promptSource === 'system') {
+  if (prov.originKind === 'task-notification') {
     return { attribution: 'automation', class: 'L' };
   }
   // HOK-3468: a headless (`claude -p …`) session's first message is the caller's
