@@ -1202,6 +1202,34 @@ describe('prompt-cache hit rate section', () => {
       }
     });
 
+    it('records zero human touches for Codex headless probe messages', () => {
+      const repo = makeTmpDir();
+      const previousCodexHome = process.env.CODEX_HOME;
+      try {
+        const worktree = join(repo, 'wt');
+        const branch = 'task/hok-3772';
+        const codexHome = join(repo, 'codex-home');
+        const codexDir = join(codexHome, 'sessions', '2026', '12', '24');
+        mkdirSync(codexDir, { recursive: true });
+        process.env.CODEX_HOME = codexHome;
+        writeFixture(join(codexDir, 'rollout-probe.jsonl'), [
+          { type: 'session_meta', payload: { id: 'probe', cwd: worktree, originator: 'codex_exec' } },
+          { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'synthetic probe prompt' }] }, timestamp: '2026-12-24T10:00:00Z', gitBranch: branch },
+          { type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'ack' }] } },
+          { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'synthetic follow-up probe prompt' }] }, timestamp: '2026-12-24T10:01:00Z', gitBranch: branch },
+        ]);
+        const task: MergedTaskRef = { issue: 'HOK-3772', title: 't', mergedAt: '2026-12-24T11:00:00Z', branch, worktree };
+        const ctx: ReliabilityContext = { repoDir: repo, evals: buildEvalsIndex(join(repo, 'missing')), github: { enabled: false } };
+        const touches = collectOperatorTouches({ repoDir: repo, task, context: ctx, timeline: null })
+          .filter((touch) => touch.kind === 'session-redirect' && touch.attribution === 'human');
+        assert.equal(touches.length, 0);
+      } finally {
+        if (previousCodexHome === undefined) delete process.env.CODEX_HOME;
+        else process.env.CODEX_HOME = previousCodexHome;
+        rmSync(repo, { recursive: true, force: true });
+      }
+    });
+
     it('drops eval session-redirect copies when the transcripts were readable', () => {
       // protects: the transcript (with its provenance) is the source of truth;
       // the eval copy would otherwise double-count the same message.

@@ -2466,7 +2466,7 @@ function configIntegrityFinding(issue: ConfigIntegrityIssue, session: string, re
   const location = issue.line && issue.column ? ` at line ${issue.line} column ${issue.column}` : '';
   const filename = basename(issue.file);
   const schemaImpact = filename === 'wavemill-config.schema.json'
-    ? ' - every TS entrypoint will exit 1'
+    ? ' - every TS entrypoint will exit 1' // allow-human-touch: diagnostic text, not transcript touch judgment
     : '';
   return {
     id: `config-integrity-${session}-${hashText(`${repoDir ?? 'global'}:${issue.file}:${issue.kind}`)}`,

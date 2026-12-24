@@ -104,30 +104,45 @@ export interface DecodedSessionMessage {
   sessionFile: string;
   cwd?: string;
   firstInSession?: boolean;
-  provenance?: { isMeta?: boolean; isCompactSummary?: boolean; originKind?: string; promptSource?: string; entrypoint?: string };
+  headless: boolean;
+  provenance: { isMeta?: boolean; isCompactSummary?: boolean; originKind?: string; promptSource?: string };
 }
 
 export function decodeClaudeSessionEntry(entry: Record<string, unknown>, sessionFile: string): DecodedSessionMessage | undefined {
-  if (entry.type !== 'user') return;
-  const message = entry.message as Record<string, unknown> | undefined;
-  if (typeof message?.content !== 'string') return;
   const nested = entry.provenance as Record<string, unknown> | undefined;
   const flag = (key: string) => entry[key] !== undefined ? entry[key] : nested?.[key];
+  const entrypoint = flag('entrypoint');
+  const headless = (typeof entrypoint === 'string' && entrypoint.startsWith('sdk-')) || flag('promptSource') === 'sdk';
+  let content: string | undefined;
+  let originKind: string | undefined;
+  if (entry.type === 'user') {
+    const message = entry.message as Record<string, unknown> | undefined;
+    if (typeof message?.content !== 'string') return;
+    content = message.content;
+    originKind = typeof flag('originKind') === 'string' ? flag('originKind') as string : undefined;
+  } else if (entry.type === 'attachment') {
+    const attachment = entry.attachment as Record<string, unknown> | undefined;
+    const origin = attachment?.origin as Record<string, unknown> | undefined;
+    if (attachment?.type !== 'queued_command' || !['prompt', 'task-notification'].includes(String(attachment.commandMode)) || typeof attachment.prompt !== 'string') return;
+    if (origin?.kind !== 'human' && origin?.kind !== 'task-notification') return;
+    content = attachment.prompt;
+    originKind = typeof origin?.kind === 'string' ? origin.kind : undefined;
+  } else return;
   return {
-    content: message.content,
+    content,
     timestamp: typeof entry.timestamp === 'string' ? entry.timestamp : new Date().toISOString(),
     sessionId: typeof entry.sessionId === 'string' ? entry.sessionId : sessionFile,
     sessionFile,
     provenance: {
       isMeta: Boolean(flag('isMeta')), isCompactSummary: Boolean(flag('isCompactSummary')),
-      originKind: typeof flag('originKind') === 'string' ? flag('originKind') as string : undefined,
+      originKind,
       promptSource: typeof flag('promptSource') === 'string' ? flag('promptSource') as string : undefined,
-      entrypoint: typeof flag('entrypoint') === 'string' ? flag('entrypoint') as string : undefined,
     },
+    headless,
   };
 }
 
-export function decodeCodexSessionEntry(entry: Record<string, unknown>, ctx: { sessionFile: string; sessionId?: string; cwd?: string }): DecodedSessionMessage | undefined {
+export function decodeCodexSessionEntry(entry: Record<string, unknown>, ctx: { sessionFile: string; sessionId?: string; cwd?: string; originator?: string }): DecodedSessionMessage | undefined {
   const payload = entry.payload as Record<string, unknown> | undefined;
   if (entry.type !== 'response_item' || payload?.type !== 'message' || payload.role !== 'user') return;
   const parts = Array.isArray(payload.content) ? payload.content : [];
@@ -149,7 +164,7 @@ export function decodeCodexSessionEntry(entry: Record<string, unknown>, ctx: { s
     .filter(text => text.length > 0)
     .join('\n');
   if (!content) return;
-  return { content, timestamp: typeof entry.timestamp === 'string' ? entry.timestamp : new Date().toISOString(), sessionId: ctx.sessionId ?? ctx.sessionFile, sessionFile: ctx.sessionFile, cwd: ctx.cwd };
+  return { content, timestamp: typeof entry.timestamp === 'string' ? entry.timestamp : new Date().toISOString(), sessionId: ctx.sessionId ?? ctx.sessionFile, sessionFile: ctx.sessionFile, cwd: ctx.cwd, headless: ctx.originator === 'codex_exec', provenance: {} };
 }
 
 /** Discover user messages through the shared Claude/Codex session roots. */
@@ -162,17 +177,32 @@ export function discoverSessionUserMessages(opts: { worktreePath: string; branch
     try {
       const raw = readFileSync(file);
       const data = file.endsWith('.zst') ? zstdDecompressSync(raw) : raw;
-      let sessionId: string | undefined; let cwd: string | undefined; let first = true;
+      let sessionId: string | undefined; let cwd: string | undefined; let originator: string | undefined; let first = true;
       filesRead++;
-      for (const line of data.toString('utf8').split('\n')) {
+      const lines = data.toString('utf8').split('\n');
+      // Codex session metadata describes the whole rollout and can appear
+      // after an early response_item, so resolve it before decoding messages.
+      if (harness === 'codex') for (const line of lines) {
+        let entry: Record<string, unknown>; try { entry = JSON.parse(line); } catch { continue; }
+        if (entry.type !== 'session_meta') continue;
+        const meta = entry.payload as Record<string, unknown> | undefined;
+        if (typeof meta?.id === 'string') sessionId = meta.id;
+        if (typeof meta?.cwd === 'string') cwd = meta.cwd;
+        if (typeof meta?.originator === 'string') originator = meta.originator;
+        break;
+      }
+      for (const line of lines) {
         let entry: Record<string, unknown>; try { entry = JSON.parse(line); } catch { continue; }
         if (harness === 'codex' && entry.type === 'session_meta') {
+          // A later session_meta in the same rollout file starts a new
+          // segment; apply its facts to the messages that follow it.
           const meta = entry.payload as Record<string, unknown> | undefined;
           if (typeof meta?.id === 'string') sessionId = meta.id;
           if (typeof meta?.cwd === 'string') cwd = meta.cwd;
+          if (typeof meta?.originator === 'string') originator = meta.originator;
           continue;
         }
-        const decoded = harness === 'claude' ? decodeClaudeSessionEntry(entry, file) : decodeCodexSessionEntry(entry, { sessionFile: file, sessionId, cwd });
+        const decoded = harness === 'claude' ? decodeClaudeSessionEntry(entry, file) : decodeCodexSessionEntry(entry, { sessionFile: file, sessionId, cwd, originator });
         if (!decoded || (harness === 'claude' ? entry.gitBranch !== opts.branchName : !cwd || !allowed(cwd))) continue;
         const key = JSON.stringify([decoded.sessionId, decoded.timestamp, decoded.content]); if (seen.has(key)) continue; seen.add(key);
         decoded.firstInSession = first; first = false; messages.push(decoded);
