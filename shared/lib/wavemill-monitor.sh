@@ -8534,32 +8534,27 @@ check_stage_aborted() {
 # Review/Ready keep separate head/base arguments so bounded-retry preserves its
 # existing "missing git information never resets" behavior.
 stage_failure_retry_key() {
-  local issue="$1" feature_dir="$2" stage="$3" bucket="${4:-}" checks_input="${5:-}" key state_file="${STATE_FILE:-/dev/null}"
+  local issue="$1" feature_dir="$2" stage="$3" bucket="${4:-}" checks_input="${5:-}"
+  local key launch run_id remediation
   case "$stage:$bucket" in
-    ready:ready-remediation)
-      key="$(jq -r --arg issue "$issue" '
-        .tasks[$issue] | "input:\(.runId // "legacy"):\(.lifecycle.launchContract.baseSha // "unknown")"
-      ' "$state_file" 2>/dev/null || echo "input:legacy:unknown")"
-      [[ -n "$key" ]] || key="input:legacy:unknown"
-      local checks digest ready_result_file wt_dir
-      if [[ -n "$checks_input" ]]; then
-        checks="$(jq -r '.[]? // empty' <<<"$checks_input" 2>/dev/null | LC_ALL=C sort -u)"
-      else
-        wt_dir="${feature_dir%/features/*}"
-        ready_result_file="$(resolve_stage_artifact_path "$issue" "$(basename "$feature_dir")" ready "$wt_dir" 2>/dev/null || true)"
-        checks="$(jq -r '.artifacts.remediationFailures[]?' "$ready_result_file" 2>/dev/null | LC_ALL=C sort -u)"
+    planning:*|coding:*|ready:ready-remediation)
+      launch="$(jq -c --arg issue "$issue" '
+        .tasks[$issue] | {run:(.runId // "legacy"),base:(.lifecycle.launchContract.baseSha // "unknown")}
+      ' "${STATE_FILE:-/dev/null}" 2>/dev/null || true)"
+      if [[ -z "$launch" && "$stage" == "ready" ]]; then
+        launch='{"run":"legacy","base":"unknown"}'
       fi
-      if [[ -n "$checks" ]]; then
-        digest="$(printf '%s\n' "$checks" | shasum -a 256 | awk '{print substr($1,1,16)}')"
-      else
-        digest="$(printf '%s\n' unknown-checks | shasum -a 256 | awk '{print substr($1,1,16)}')"
+      key=""
+      if [[ -n "$launch" ]]; then
+        run_id="$(jq -r .run <<<"$launch")"
+        key="input:$run_id:$(jq -r .base <<<"$launch")"
+        if remediation="$(stage_remediation_input_identity "$issue" "$feature_dir" "$stage" "$run_id" "$checks_input")"; then
+          key="$key${remediation:+:$remediation}"
+        else
+          # Unreadable input must not refill the currently recorded allowance.
+          key=""
+        fi
       fi
-      jq -cn --arg key "$key:$digest" '{head:$key,base:""}'
-      ;;
-    planning:*|coding:*)
-      key="$(jq -r --arg issue "$issue" '
-        .tasks[$issue] | "input:\(.runId // "legacy"):\(.lifecycle.launchContract.baseSha // "unknown")"
-      ' "$STATE_FILE" 2>/dev/null || true)"
       jq -cn --arg key "$key" '{head:$key,base:""}'
       ;;
     *) jq -cn --arg head "$(phase_launch_head "$feature_dir")" \

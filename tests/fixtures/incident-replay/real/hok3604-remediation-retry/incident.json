@@ -1,0 +1,162 @@
+{
+  "source": "HOK-3670 incident timeline for HOK-3604 on 2026-12-13",
+  "events": [
+    "failure",
+    "failure",
+    "failure",
+    "review-first",
+    "output",
+    "review-second",
+    "output",
+    "failure"
+  ],
+  "reviewResults": {
+    "review-first": {
+      "stage": "review",
+      "status": "failed",
+      "startedAt": "2026-12-13T15:21:00.000Z",
+      "finishedAt": "2026-12-13T15:21:00.000Z",
+      "agent": "claude",
+      "model": "fixture-reviewer",
+      "notes": null,
+      "runId": "contract-run",
+      "attemptRef": {
+        "task_id": "HOK-3604",
+        "run_id": "019b4a65-7b3a-7e28-b671-47f6f431c216",
+        "stage_attempt_id": "019b4a65-7b3a-7e28-b671-47f6f431c211"
+      },
+      "artifacts": {
+        "type": "review",
+        "failureKind": "review-blocking-finding",
+        "reviewIterations": [
+          {
+            "iteration": 1,
+            "recordedAt": "2026-12-13T15:21:00.000Z",
+            "headSha": "dab6583200000000000000000000000000000000",
+            "verdict": "not_ready",
+            "findings": [
+              {
+                "location": "fixture.ts:1",
+                "category": "correctness",
+                "severity": "blocker",
+                "description": "Reconstructed finding 1",
+                "disposition": "open"
+              },
+              {
+                "location": "fixture.ts:2",
+                "category": "correctness",
+                "severity": "blocker",
+                "description": "Reconstructed finding 2",
+                "disposition": "open"
+              },
+              {
+                "location": "fixture.ts:3",
+                "category": "correctness",
+                "severity": "blocker",
+                "description": "Reconstructed finding 3",
+                "disposition": "open"
+              },
+              {
+                "location": "fixture.ts:4",
+                "category": "correctness",
+                "severity": "blocker",
+                "description": "Reconstructed finding 4",
+                "disposition": "open"
+              }
+            ],
+            "attemptRef": {
+              "task_id": "HOK-3604",
+              "run_id": "019b4a65-7b3a-7e28-b671-47f6f431c216",
+              "stage_attempt_id": "019b4a65-7b3a-7e28-b671-47f6f431c211"
+            },
+            "source": "tool"
+          }
+        ]
+      }
+    },
+    "review-second": {
+      "stage": "review",
+      "status": "failed",
+      "startedAt": "2026-12-13T16:39:00.000Z",
+      "finishedAt": "2026-12-13T16:39:00.000Z",
+      "agent": "claude",
+      "model": "fixture-reviewer",
+      "notes": null,
+      "runId": "contract-run",
+      "attemptRef": {
+        "task_id": "HOK-3604",
+        "run_id": "019b4a65-7b3a-7e28-b671-47f6f431c216",
+        "stage_attempt_id": "019b4a65-7b3a-7e28-b671-47f6f431c212"
+      },
+      "artifacts": {
+        "type": "review",
+        "failureKind": "review-blocking-finding",
+        "reviewIterations": [
+          {
+            "iteration": 1,
+            "recordedAt": "2026-12-13T15:21:00.000Z",
+            "headSha": "dab6583200000000000000000000000000000000",
+            "verdict": "not_ready",
+            "findings": [
+              {
+                "location": "fixture.ts:1",
+                "category": "correctness",
+                "severity": "blocker",
+                "description": "Reconstructed finding 1",
+                "disposition": "open"
+              },
+              {
+                "location": "fixture.ts:2",
+                "category": "correctness",
+                "severity": "blocker",
+                "description": "Reconstructed finding 2",
+                "disposition": "open"
+              },
+              {
+                "location": "fixture.ts:3",
+                "category": "correctness",
+                "severity": "blocker",
+                "description": "Reconstructed finding 3",
+                "disposition": "open"
+              },
+              {
+                "location": "fixture.ts:4",
+                "category": "correctness",
+                "severity": "blocker",
+                "description": "Reconstructed finding 4",
+                "disposition": "open"
+              }
+            ],
+            "attemptRef": {
+              "task_id": "HOK-3604",
+              "run_id": "019b4a65-7b3a-7e28-b671-47f6f431c216",
+              "stage_attempt_id": "019b4a65-7b3a-7e28-b671-47f6f431c211"
+            },
+            "source": "tool"
+          },
+          {
+            "iteration": 2,
+            "recordedAt": "2026-12-13T16:39:00.000Z",
+            "headSha": "573dd23500000000000000000000000000000000",
+            "verdict": "not_ready",
+            "findings": [
+              {
+                "location": "fixture.ts:5",
+                "category": "correctness",
+                "severity": "blocker",
+                "description": "Reconstructed finding 5",
+                "disposition": "open"
+              }
+            ],
+            "attemptRef": {
+              "task_id": "HOK-3604",
+              "run_id": "019b4a65-7b3a-7e28-b671-47f6f431c216",
+              "stage_attempt_id": "019b4a65-7b3a-7e28-b671-47f6f431c212"
+            },
+            "source": "tool"
+          }
+        ]
+      }
+    }
+  }
+}

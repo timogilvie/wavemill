@@ -1418,9 +1418,17 @@ export function latestToolIterationAtHead(
   headSha: string,
   attemptRef?: TaskAttemptRef | null,
 ): ReviewIterationRecord | null {
+  return latestToolIterationForAttempt(artifacts, attemptRef, headSha);
+}
+
+export function latestToolIterationForAttempt(
+  artifacts: ReviewArtifacts | StageArtifacts | null | undefined,
+  attemptRef: TaskAttemptRef | null | undefined,
+  headSha?: string,
+): ReviewIterationRecord | null {
   return existingReviewIterations(artifacts)
     .filter((entry) => {
-      if (entry.source !== 'tool' || entry.headSha !== headSha) return false;
+      if (entry.source !== 'tool' || !entry.headSha || (headSha !== undefined && entry.headSha !== headSha)) return false;
       const entryRef = entry.attemptRef;
       if (!attemptRef) return !entryRef;
       if (!entryRef) return false;

@@ -88,6 +88,11 @@ export const RETRY_SENTINEL_GUARD: GuardSpec = {
     paths: ['shared/lib/wavemill-monitor.sh'],
     find(source) {
       const findings: {line: number; detail: string}[] = [];
+      const adapter = /^stage_failure_retry_key\(\) \{[\s\S]*?^\}/m.exec(source);
+      if (adapter && (!adapter[0].includes('stage_remediation_input_identity')
+        || /remediationFailures|read_stage_result|stage_result_field|resolve_stage_artifact_path|-result\.json/.test(adapter[0]))) {
+        findings.push({line: source.slice(0, adapter.index).split('\n').length, detail: 'stage_failure_retry_key must delegate remediation evidence reads'});
+      }
       const functions = /^(_monitor_claim_failed_stage_action|_dispatch_failed_stage_recovery)\(\) \{[\s\S]*?^\}/gm;
       for (const match of source.matchAll(functions)) {
         const body = match[0];

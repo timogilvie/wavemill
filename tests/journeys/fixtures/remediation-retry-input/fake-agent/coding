@@ -1,0 +1,15 @@
+# shellcheck shell=bash
+count_file="$FEATURE_DIR/.journey-coding-count"
+count=$(( $(cat "$count_file" 2>/dev/null || echo 0) + 1 ))
+printf '%s\n' "$count" > "$count_file"
+case "$count" in
+  1|2|4)
+    # The two initial stops consume the initial allowance. The first fix-up
+    # also produces a commit and stops without a successful handoff.
+    printf 'partial coding launch %s\n' "$count" >> journey-output.txt
+    git add journey-output.txt
+    git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q -m "$WAVEMILL_ISSUE: partial output"
+    exit 143
+    ;;
+  *) default_coding ;;
+esac

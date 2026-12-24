@@ -30,6 +30,7 @@ import {
   isValidStage,
   isValidStatus,
   executionTruthFields,
+  latestToolIterationForAttempt,
   withStageResultRunFence,
 } from '../shared/lib/stage-result.ts';
 import type {
@@ -313,6 +314,24 @@ async function main(): Promise<void> {
   }
 
   const stage: StageName = stageArg;
+
+  if (subcommand === 'remediation-input') {
+    if (stage !== 'review') throw new Error('remediation-input requires the review stage');
+    const result = await readStageResult(featureDir, stage);
+    if (!result) throw new Error('Review result unavailable');
+    const review = result.artifacts;
+    if (result.status !== 'failed' || review?.type !== 'review' || !('failureKind' in review)
+      || (review.failureKind !== 'review-blocking-finding' && review.failureKind !== 'review-scope-finding')) return;
+    if (result.runId && args[3] !== result.runId) return;
+    const attempt = result.attemptRef;
+    if (!attempt?.run_id || !attempt.stage_attempt_id) return;
+    const iteration = latestToolIterationForAttempt(review, attempt);
+    if (iteration?.verdict === 'not_ready' || (iteration?.verdict === 'ready' && review.failureKind === 'review-scope-finding')) {
+      console.log(['review', attempt.run_id, attempt.stage_attempt_id, iteration.headSha,
+        iteration.iterationId ?? iteration.iteration].join(':'));
+    }
+    return;
+  }
 
   if (subcommand === 'dispute') {
     const [id, actor, evidence] = args.slice(3);
