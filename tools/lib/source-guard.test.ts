@@ -9,6 +9,9 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   checkGuardSource,
+  classifyAllowlistEdit,
+  isGuardAllowlistPath,
+  isAllowlistShrink,
   formatGuardResult,
   isCommentLine,
   parseGuardAllowlist,
@@ -156,6 +159,45 @@ describe('parseGuardAllowlist', () => {
     const parsed = parseGuardAllowlist('# reason above\nshared/lib/a.ts\n', false);
     assert.deepEqual(parsed.entries, [{ path: 'shared/lib/a.ts', reason: '', line: 2 }]);
     assert.deepEqual(parsed.missingReason, []);
+  });
+});
+
+describe('classifyAllowlistEdit', () => {
+  const row = (path: string, count?: number, reason = 'reason') =>
+    `${path}${count === undefined ? '' : ` ${count}`}  # ${reason}`;
+
+  it('classifies removal, addition, lowering, raising, and reason-only edits', () => {
+    assert.deepEqual(classifyAllowlistEdit(
+      [row('removed.ts', 1), row('lowered.ts', 4), row('raised.ts', 2), row('reason.ts', 3)].join('\n'),
+      [row('lowered.ts', 2), row('raised.ts', 5), row('reason.ts', 3, 'updated') , row('added.ts', 1)].join('\n'),
+    ), [
+      { target: 'removed.ts', kind: 'removed' },
+      { target: 'lowered.ts', kind: 'lowered' },
+      { target: 'raised.ts', kind: 'raised' },
+      { target: 'reason.ts', kind: 'reason-only' },
+      { target: 'added.ts', kind: 'added' },
+    ]);
+  });
+
+  it('classifies whole-file removal and count/unbounded transitions', () => {
+    assert.deepEqual(classifyAllowlistEdit(
+      [row('whole.ts'), row('to-count.ts'), row('to-unbounded.ts', 7)].join('\n'),
+      [row('to-count.ts', 4), row('to-unbounded.ts')].join('\n'),
+    ), [
+      { target: 'whole.ts', kind: 'removed' },
+      { target: 'to-count.ts', kind: 'lowered' },
+      { target: 'to-unbounded.ts', kind: 'raised' },
+    ]);
+  });
+
+  it('omits unchanged rows and recognizes allowlist paths independent of directory', () => {
+    assert.deepEqual(classifyAllowlistEdit(row('same.ts', 2), row('same.ts', 2)), []);
+    assert.equal(isGuardAllowlistPath('tools/guard-allowlist.txt'), true);
+    assert.equal(isGuardAllowlistPath('tests/guard-allowlist.txt'), true);
+    assert.equal(isGuardAllowlistPath('tools/guard-allowlist.md'), false);
+    assert.equal(isAllowlistShrink('removed'), true);
+    assert.equal(isAllowlistShrink('lowered'), true);
+    assert.equal(isAllowlistShrink('raised'), false);
   });
 });
 
