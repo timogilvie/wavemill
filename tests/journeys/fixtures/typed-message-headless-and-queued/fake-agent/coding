@@ -12,4 +12,7 @@ fixture_dir="$FAKE_AGENT_SCRIPT_DIR/../../../../fixtures/incident-replay/real/ho
 # first-in-session; include its matching queue-operation to prove no duplicate.
 { sed -n '1p;2p;4p' "$fixture_dir/claude.jsonl"; } | jq -c --arg cwd "$worktree" '. + {cwd:$cwd}' > "$projects_dir/queued.jsonl"
 jq -c --arg cwd "$worktree" '. + {cwd:$cwd}' "$fixture_dir/claude-probe.jsonl" > "$projects_dir/probe.jsonl"
+codex_dir="$HOME/.codex/sessions/2026/12/24"
+mkdir -p "$codex_dir"
+jq -nc --arg cwd "$worktree" '[{type:"session_meta",payload:{id:"typed-message-codex-probe",cwd:$cwd,originator:"codex_exec"}},{type:"response_item",timestamp:"2026-12-24T00:00:00Z",payload:{type:"message",role:"user",content:[{type:"input_text",text:"synthetic Codex probe"}]}}][]' > "$codex_dir/rollout-typed-message-probe.jsonl"
 default_coding

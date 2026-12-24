@@ -34,6 +34,7 @@ try {
   const probeMessages = result.messages.map((message, index) => ({ message, touch: classified[index] })).filter(({ message }) => message.content.includes('probe'));
   assert.equal(probeMessages.filter(({ touch }) => touch?.attribution === 'human').length, expected.headlessProbeTouches);
   assert.ok(probeMessages.some(({ message }) => message.headless));
+  assert.ok(probeMessages.some(({ message }) => message.content === 'synthetic Codex probe' && message.headless));
   assert.equal(result.messages.filter(message => message.content === 'synthetic queued prompt').length, 1);
 } finally {
   process.env.HOME = priorHome;
