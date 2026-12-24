@@ -94,23 +94,6 @@ export function checkTaskRecordShapeSource(fileName: string, sourceText: string)
   return checkGuardSource(TASK_RECORD_SHAPE_GUARD, fileName, sourceText);
 }
 
-export interface AllowlistEntry {
-  path: string;
-  reason: string;
-}
-
-/**
- * Parse the allowlist: `<repo-relative path>  # <reason>`, one per line.
- * Entries without a reason are returned in `missingReason` so the guard fails
- * on them instead of silently honouring an unexplained exception.
- */
-export function parseTaskRecordShapeAllowlist(contents: string): { entries: AllowlistEntry[]; missingReason: string[] } {
-  const parsed = parseGuardAllowlist(contents);
-  return {
-    entries: parsed.entries.map(({ path, reason }) => ({ path, reason })),
-    missingReason: parsed.missingReason.map((entry) => entry.path),
-  };
-}
 
 export function checkTaskRecordShapes(repoDir = defaultRepoRoot): TaskRecordShapeResult {
   return runSourceGuard(TASK_RECORD_SHAPE_GUARD, repoDir);

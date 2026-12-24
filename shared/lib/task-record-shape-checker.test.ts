@@ -9,7 +9,6 @@ import {
   checkTaskRecordShapes,
   checkTaskRecordShapeSource,
   formatTaskRecordShapes,
-  parseTaskRecordShapeAllowlist,
   TASK_RECORD_SHAPE_ALLOWLIST_FILE,
 } from './task-record-shape-checker.ts';
 
@@ -55,14 +54,6 @@ describe('checkTaskRecordShapeSource', () => {
 
   it('ignores non-TypeScript files', () => {
     assert.deepEqual(patternsOf('tasks?: Record<string, X>;', 'shared/lib/example.sh'), []);
-  });
-});
-
-describe('parseTaskRecordShapeAllowlist', () => {
-  it('requires a reason on every entry', () => {
-    const parsed = parseTaskRecordShapeAllowlist('# header\n\nshared/lib/a.ts  # render view\nshared/lib/b.ts\n');
-    assert.deepEqual(parsed.entries, [{ path: 'shared/lib/a.ts', reason: 'render view' }]);
-    assert.deepEqual(parsed.missingReason, ['shared/lib/b.ts']);
   });
 });
 
