@@ -434,7 +434,14 @@ for tick in 0 100 200; do
     100) category=review-tool-error ;;
     200) category=review-infrastructure-timeout ;;
   esac
-  jq -n --arg category "$category" '{stage:"review",status:"failed",artifacts:{type:"review",failureCategory:$category,verdict:"error",reviewToolError:"transient"}}' > "$FEATURE_DIR/.review-result.json"
+  jq -n --arg category "$category" --arg head "$RECOVERY_HEAD" '{
+    stage:"review",status:"failed",startedAt:"2026-12-19T00:00:00Z",finishedAt:"2026-12-19T00:01:00Z",
+    agent:"claude",model:"fixture-reviewer",notes:null,
+    artifacts:{type:"review",reviewHeadSha:$head,reviewIterations:[{
+      iteration:1,source:"tool",headSha:$head,recordedAt:"2026-12-19T00:01:00Z",
+      verdict:"error",failureCategory:$category,reviewToolError:"transient",findings:[]
+    }]}
+  }' > "$FEATURE_DIR/.review-result.json"
   relaunch_review_after_infra_recovery "HOK-2999" "slug" "Task" "$WT_DIR" "task/slug" "auto/integration" "1378" "$FEATURE_DIR" || true
 done
 assert_eq "mixed categories launch twice before limit" "2" "$(wc -l < "$LAUNCH_LOG" | tr -d ' ')"
