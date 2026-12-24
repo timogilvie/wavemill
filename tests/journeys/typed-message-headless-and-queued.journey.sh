@@ -14,6 +14,9 @@ ISSUE="JRN-3772"
 export FAKE_AGENT_SCRIPT_DIR="$(cd "$(dirname "$0")/fixtures/typed-message-headless-and-queued/fake-agent" && pwd -P)"
 journey_init typed-message-headless-and-queued
 export JOURNEY_TMP
+printf '{"verdict":"ready","codeReviewFindings":[]}\n' > "$JOURNEY_TMP/review-verdict.json"
+export FAKE_JUDGE_VERDICT_FILE="$JOURNEY_TMP/review-verdict.json"
+journey_write_monitor_env
 journey_set_tick_budget 60
 fakes_linear_add_issue "$ISSUE" "Count one queued human message and ignore headless probe" Todo
 journey_start_monitor
