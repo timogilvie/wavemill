@@ -126,24 +126,10 @@ fi
 timestamp_start=$(date +%s)
 RELATED_COMPLETED=0
 
-# Per-test wall-clock limit (HOK-3770). Read once from the one derived value
-# — max(relatedTests.maxLocalCiSeconds, max per-test median) — and passed to
-# world_run_with_limit, a portable process-group watchdog that works on GNU
-# and BSD userlands. --time-limit-seconds overrides the computed value.
+# Per-test wall-clock limit (HOK-3770). world_run_with_limit is defined here;
+# the limit value itself is read later (after --list/--dry-run early exits).
 # shellcheck source=fakes/run-limit.sh
 source "$SCRIPT_DIR/fakes/run-limit.sh"
-if [[ -n "$TIME_LIMIT_OVERRIDE" ]]; then
-  PER_TEST_TIMEOUT_SECONDS="$TIME_LIMIT_OVERRIDE"
-else
-  if ! PER_TEST_TIMEOUT_SECONDS="$(cd "$REPO_ROOT" && node tools/discover-tests.ts --time-limit-seconds 2>/dev/null)"; then
-    echo "run-related.sh: [test-time-limit] could not read limit" >&2
-    exit 2
-  fi
-fi
-if [[ ! "$PER_TEST_TIMEOUT_SECONDS" =~ ^[0-9]+$ ]] || (( PER_TEST_TIMEOUT_SECONDS < 1 )); then
-  echo "run-related.sh: [test-time-limit] could not read limit" >&2
-  exit 2
-fi
 
 resolve_base_ref() {
   if [[ -n "$BASE_REF" ]]; then
@@ -395,6 +381,24 @@ run_one() {
     return 0
   fi
 }
+
+# Per-test wall-clock limit: read now that --list and --dry-run have already
+# returned. Skip discovery for fake/custom-executor runs (world_run_with_limit
+# is never reached in those paths so the value is set but unused).
+if [[ -n "${WAVEMILL_RUN_RELATED_FAKE_RUNNER:-}" || -n "${WAVEMILL_RUN_RELATED_EXECUTOR:-}" ]]; then
+  PER_TEST_TIMEOUT_SECONDS=1
+elif [[ -n "$TIME_LIMIT_OVERRIDE" ]]; then
+  PER_TEST_TIMEOUT_SECONDS="$TIME_LIMIT_OVERRIDE"
+else
+  if ! PER_TEST_TIMEOUT_SECONDS="$(cd "$REPO_ROOT" && node tools/discover-tests.ts --time-limit-seconds 2>/dev/null)"; then
+    echo "run-related.sh: [test-time-limit] could not read limit" >&2
+    exit 2
+  fi
+fi
+if [[ ! "$PER_TEST_TIMEOUT_SECONDS" =~ ^[0-9]+$ ]] || (( PER_TEST_TIMEOUT_SECONDS < 1 )); then
+  echo "run-related.sh: [test-time-limit] could not read limit" >&2
+  exit 2
+fi
 
 # Preflight runs first (fast, catches structural errors early).
 if [[ "$RUN_PREFLIGHT" -eq 1 ]]; then

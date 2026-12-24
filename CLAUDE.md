@@ -171,7 +171,7 @@ Shards use **deterministic weighted partitioning**: `tools/partition-tests.ts` (
 
 **CI job layout** (`.github/workflows/ci.yml`): `preflight`, `shell` (×3 weighted shards), `unit` (×7 weighted shards), `custom` (×3 weighted shards), `smoke`, and `certification` run in parallel. The `shell-and-unit` job aggregates them into the single required `main` status check **"Shell and Unit Tests"** — do not rename it without updating branch protection. Shell/unit/custom jobs upload `timing-*` artifacts, feeding the weights manifest.
 
-- **Golden journeys and shared fakes (HOK-3226, HOK-3770)** — Never start a test tmux server, `set -m` launch, background launch of `tests/fakes/bin/*`, or placeholder outside `tests/fakes/lib.sh`; never resolve tmux privately; never kill a world process outside `fakes_teardown_world`. Every shared test runner wraps each test in `world_run_with_limit` (one derived value, no new constant). Guard: `tools/check-test-world-lifetime.ts`. → [details](docs/invariants/golden-journeys.md)
+- **Golden journeys and shared fakes (HOK-3226, HOK-3770)** — Never start a test tmux server, `set -m` launch, or `tests/fakes/bin/*` outside `tests/fakes/lib.sh`; never kill a world process outside `fakes_teardown_world`. Guard: `tools/check-test-world-lifetime.ts`. → [details](docs/invariants/golden-journeys.md)
 
 - **Tracked-repo-path writes in tests (HOK-3157)** — Tests must write only to `mkdtemp` directories and inject the path; a killed run must not leave tracked files modified. Guard: `tools/check-test-tracked-writes.ts`, `tests/lib/tracked-tree-guard.sh`. → [details](docs/invariants/test-tracked-writes.md)
 
