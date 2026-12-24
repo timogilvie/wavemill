@@ -482,8 +482,8 @@ describe('decodeClaudeSessionEntry queued messages', () => {
     assert.equal(result?.provenance?.originKind, 'human');
     assert.equal(result?.provenance.headless, false);
   });
-  it('marks sdk promptSource as headless', () => {
-    const result = decodeClaudeSessionEntry({ ...base, promptSource: 'sdk', type: 'user', message: { content: 'synthetic probe' } }, '/tmp/claude.jsonl');
+  it('marks sdk promptSource as headless even with cli entrypoint', () => {
+    const result = decodeClaudeSessionEntry({ ...base, entrypoint: 'cli', promptSource: 'sdk', type: 'user', message: { content: 'synthetic probe' } }, '/tmp/claude.jsonl');
     assert.equal(result?.provenance.headless, true);
   });
   it('rejects queued attachments without human prompt metadata', () => {
