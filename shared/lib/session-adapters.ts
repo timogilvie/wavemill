@@ -124,7 +124,7 @@ export function decodeClaudeSessionEntry(entry: Record<string, unknown>, session
   } else if (entry.type === 'attachment') {
     const attachment = entry.attachment as Record<string, unknown> | undefined;
     const origin = attachment?.origin as Record<string, unknown> | undefined;
-    if (attachment?.type !== 'queued_command' || attachment.commandMode !== 'prompt' || origin?.kind !== 'human' || typeof attachment.prompt !== 'string') return;
+    if (attachment?.type !== 'queued_command' || attachment.commandMode !== 'prompt' || origin?.kind !== 'human' || typeof attachment.prompt !== 'string' || headless) return;
     content = attachment.prompt;
     originKind = 'human';
   } else return;

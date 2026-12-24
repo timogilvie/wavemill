@@ -482,6 +482,13 @@ describe('decodeClaudeSessionEntry queued messages', () => {
     assert.equal(result?.provenance?.originKind, 'human');
     assert.equal(result?.headless, false);
   });
+  it('does not decode a queued human command from a headless session', () => {
+    const attachment = { type: 'queued_command', prompt: 'synthetic queued prompt', commandMode: 'prompt', origin: { kind: 'human' } };
+    for (const session of [{ entrypoint: 'sdk-cli' }, { promptSource: 'sdk' }]) {
+      const result = decodeClaudeSessionEntry({ ...base, ...session, type: 'attachment', attachment }, '/tmp/claude.jsonl');
+      assert.equal(result, undefined);
+    }
+  });
   it('marks sdk promptSource as headless even with cli entrypoint', () => {
     const result = decodeClaudeSessionEntry({ ...base, entrypoint: 'cli', promptSource: 'sdk', type: 'user', message: { content: 'synthetic probe' } }, '/tmp/claude.jsonl');
     assert.equal(result?.headless, true);
