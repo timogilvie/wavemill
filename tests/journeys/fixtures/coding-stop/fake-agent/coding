@@ -1,0 +1,9 @@
+# Fixture provenance: CLI volunteer stop, HOK-3604. The shared fake has
+# already recorded this attempt's model in its owned Claude session.
+if [[ ! -f "$FAKE_ROOT/first-coder" ]]; then
+  echo "$FAKE_LAUNCH_MODEL" > "$FAKE_ROOT/first-coder"
+  jq -cn --arg sid "$FAKE_SESSION_ID" '{hook_event_name:"Stop",session_id:$sid}' \
+    | WAVEMILL_DASHBOARD_PID="" bash "$FAKE_AGENT_TOOLS_DIR/../shared/hooks/claude-status-hook.sh"
+  exit 0
+fi
+default_coding

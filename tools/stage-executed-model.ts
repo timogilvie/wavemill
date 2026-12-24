@@ -3,8 +3,7 @@
  * stage-executed-model — resolve the executed-model identity for a
  * (feature-dir, stage) pair through the HOK-3498 resolver.
  *
- * HOK-3531: the voluntary-stop stamp calls this to attach
- * `executionEvidence` to a settled-without-result record. The tool is a
+ * Diagnostic only. The stage-result writer resolves in process. This is a
  * thin wrapper over `resolveStageExecutedModel`: the resolver's rules
  * (ownership + session telemetry, no launch-intent fabrication) are
  * respected unchanged. On a direct resolve the tool prints one JSON line

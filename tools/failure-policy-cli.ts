@@ -32,6 +32,7 @@ runTool({
     'job-reason': { type: 'string', description: 'Async job settlement reason (eval_failure_disposition)' },
     'job-exit-code': { type: 'string', description: 'Async job exit code (integer or empty)' },
     'job-excerpt': { type: 'string', description: 'Bounded async job log tail (pass as --job-excerpt=<text>)' },
+    'execution-evidence-status': { type: 'string', description: 'Recorded stage execution verdict' },
     'execution-evidence-source': { type: 'string', description: 'provider-response | attested (HOK-3143)' },
     'execution-evidence-model': { type: 'string', description: 'Model the execution evidence names' },
     'next-action-only': { type: 'boolean', description: 'Print only the next-action hint for --failure-kind' },
@@ -62,6 +63,7 @@ runTool({
     const jobReason = args['job-reason'];
     const jobExitRaw = args['job-exit-code'];
     const jobExcerpt = args['job-excerpt'];
+    const evidenceStatus = args['execution-evidence-status'];
     const evidenceSource = args['execution-evidence-source'];
     const evidenceModel = args['execution-evidence-model'];
     const launchRefusalReason = args['launch-refusal-reason'];
@@ -81,9 +83,11 @@ runTool({
           excerpt: jobExcerpt ?? null,
         }
         : undefined,
-      executionEvidence: evidenceSource === 'provider-response' || evidenceSource === 'attested'
-        ? { source: evidenceSource, model: evidenceModel ?? '' }
-        : undefined,
+      executionEvidence: evidenceStatus !== undefined
+        ? (evidenceStatus === 'direct' && evidenceModel ? { status: 'direct', model: evidenceModel } : undefined)
+        : evidenceSource === 'provider-response' || evidenceSource === 'attested'
+          ? { source: evidenceSource, model: evidenceModel ?? '' }
+          : undefined,
       launchRefusal: launchRefusalReason != null || launchRefusalCert != null
         ? { reason: launchRefusalReason ?? null, certification: launchRefusalCert ?? null }
         : undefined,

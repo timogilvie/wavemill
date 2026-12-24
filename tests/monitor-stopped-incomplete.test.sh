@@ -59,62 +59,18 @@ log_error() { :; }
 stage_result_field() { jq -r --arg f "$3" '.[$f] // empty' "$1/.${2}-result.json" 2>/dev/null || true; }
 resolve_stage_result_model() { stage_result_field "$1" "$2" model; }
 
-# A minimal write_stage_result that forwards the new HOK-3531 flags into the
-# written result file (mirrors stage-result-cli's --executed-model and
-# --execution-evidence-source handling).
-write_stage_result() {
-  local feature_dir="$1" stage="$2" status="$3" agent="${4:-}" model="${5:-}" notes="${6:-}" artifacts="${7:-}"
-  local executed_model_override="${9:-}" evidence_source_override="${10:-}" evidence_status_override="${11:-}"
-  local result_file="$feature_dir/.${stage}-result.json" started_at="2026-01-01T00:00:00Z" finished_at="null"
-  mkdir -p "$feature_dir"
-  [[ -f "$result_file" ]] && started_at="$(jq -r '.startedAt // "2026-01-01T00:00:00Z"' "$result_file" 2>/dev/null)"
-  if [[ "$status" == "completed" || "$status" == "aborted" || "$status" == "failed" ]]; then
-    finished_at="\"$(date -u +"%Y-%m-%dT%H:%M:%SZ")\""
-  fi
-  local evidence_block="null"
-  if [[ -n "$evidence_source_override" ]]; then
-    evidence_block="$(jq -cn --arg source "$evidence_source_override" \
-      --arg status "${evidence_status_override:-direct}" \
-      '{source:$source,status:$status,recordedAt:"2026-01-01T00:00:00Z"}')"
-  fi
-  if [[ -n "$artifacts" ]]; then
-    jq -n --arg stage "$stage" --arg status "$status" --arg startedAt "$started_at" --argjson finishedAt "$finished_at" \
-      --arg agent "$agent" --arg model "$model" --arg notes "$notes" --argjson artifacts "$artifacts" \
-      --arg executedModel "$executed_model_override" --argjson evidence "$evidence_block" \
-      '{stage:$stage,status:$status,startedAt:$startedAt,finishedAt:$finishedAt,agent:$agent,model:$model,notes:$notes,artifacts:$artifacts}
-        + (if $executedModel == "" then {} else {executedModel:$executedModel} end)
-        + (if $evidence == null then {} else {executionEvidence:$evidence} end)' \
-      > "$result_file"
-  else
-    jq -n --arg stage "$stage" --arg status "$status" --arg startedAt "$started_at" --argjson finishedAt "$finishedAt" \
-      --arg agent "$agent" --arg model "$model" --arg notes "$notes" \
-      --arg executedModel "$executed_model_override" --argjson evidence "$evidence_block" \
-      '{stage:$stage,status:$status,startedAt:$startedAt,finishedAt:$finishedAt,agent:$agent,model:$model,notes:$notes}
-        + (if $executedModel == "" then {} else {executedModel:$executedModel} end)
-        + (if $evidence == null then {} else {executionEvidence:$evidence} end)' \
-      > "$result_file"
-  fi
-}
-
-# Stub wavemill_run_tool so stage-executed-model.ts "resolves" the model we
-# injected via WAVEMILL_FAKE_EXECUTED_MODEL (direct) or returns non-zero (none).
-# allow-executed-model-resolver: test double for the real resolver; the shell
-# never writes a direct evidence block itself.
-wavemill_run_tool() {
-  local tool="$1"; shift
-  if [[ "$tool" == "stage-executed-model.ts" ]]; then
-    if [[ -n "${WAVEMILL_FAKE_EXECUTED_MODEL:-}" ]]; then
-      printf '{"source":"provider-response","model":"%s"}\n' "$WAVEMILL_FAKE_EXECUTED_MODEL"
-      return 0
-    fi
-    return 1
-  fi
-  return 0
-}
+# Exercise the real CLI and resolver, including the subsequent policy decision.
+eval "$(extract_function write_stage_result)"
+eval "$(extract_function stage_failure_decision)"
+_write_stage_result_trace_event() { :; }
+export HOME="$TMP_ROOT/home" CODEX_HOME="$TMP_ROOT/home/.codex"
+mkdir -p "$CODEX_HOME/sessions/2026/12/13"
+git -C "$TMP_ROOT" init -q -b task/HOK-3604
+git -C "$TMP_ROOT" -c user.email=fake@example.invalid -c user.name=fake commit -qm init --allow-empty
 
 seed_feature() {
   local slug="$1"
-  local fd="$TMP_ROOT/$slug"
+  local fd="$TMP_ROOT/features/$slug"
   rm -rf "$fd"
   mkdir -p "$fd"
   cat > "$fd/.coding-result.json" <<'JSON'
@@ -126,8 +82,15 @@ JSON
 HEAD_SHA="deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
 
 # ── Case 1: voluntary stop + executed-model evidence ────────────────────────
-WAVEMILL_FAKE_EXECUTED_MODEL="openai/gpt-6-luna"
 fd="$(seed_feature case-voluntary)"
+# HOK-3604, Dec 13 17:14. Only the owned Codex turn identifies the stopped model.
+ref=bb8835a2-2108-4099-9f83-a4157e006990
+(cd "$REPO_DIR" && node --import tsx --input-type=module -e '
+  import { appendOwnershipRow } from "./shared/lib/session-ownership.ts";
+  appendOwnershipRow(process.argv[1], {sessionRef:process.argv[2], harness:"codex", kind:"coding", model:"gpt-6-luna"});
+' "$fd" "$ref")
+jq -cn --arg ref "$ref" --arg cwd "$TMP_ROOT"   '{type:"session_meta",timestamp:"2026-12-13T17:13:01Z",payload:{id:$ref,cwd:$cwd}}'   > "$CODEX_HOME/sessions/2026/12/13/rollout-2026-12-13T17-13-01-$ref.jsonl"
+cat "$REPO_DIR/tests/fixtures/incident-replay/hok-3604-codex-stop.jsonl" >> "$CODEX_HOME/sessions/2026/12/13/rollout-2026-12-13T17-13-01-$ref.jsonl"
 _stage_stamp_settled_without_result "HOK-3531" "$fd" coding "agent-idle-after-launch" "$HEAD_SHA" "" ""
 notes="$(jq -r '.notes' "$fd/.coding-result.json")"
 status="$(jq -r '.status' "$fd/.coding-result.json")"
@@ -135,15 +98,15 @@ exec_model="$(jq -r '.executedModel // empty' "$fd/.coding-result.json")"
 evidence_source="$(jq -r '.executionEvidence.source // empty' "$fd/.coding-result.json")"
 if [[ "$status" == "failed" \
    && "$notes" == *"agent stopped incomplete (agent-idle-after-launch)"* \
-   && "$exec_model" == "openai/gpt-6-luna" \
-   && "$evidence_source" == "provider-response" ]]; then
+   && "$exec_model" == "gpt-6-luna" \
+   && "$evidence_source" == "codex-session" ]] && jq -e '.executionEvidence.status == "direct"' "$fd/.coding-result.json" >/dev/null \
+   && stage_failure_decision HOK-3604 "$fd" coding | jq -e '.attribution == "model"' >/dev/null; then
   pass "voluntary stop gets the stopped-incomplete wording and executionEvidence"
 else
   fail "voluntary stop evidence wrong (status=$status notes='$notes' model='$exec_model' source='$evidence_source')"
 fi
 
 # ── Case 2: voluntary stop but the resolver returned no evidence ────────────
-unset WAVEMILL_FAKE_EXECUTED_MODEL
 fd="$(seed_feature case-no-evidence)"
 _stage_stamp_settled_without_result "HOK-3531" "$fd" coding "agent-idle-after-launch" "$HEAD_SHA" "" ""
 notes="$(jq -r '.notes' "$fd/.coding-result.json")"
@@ -151,14 +114,27 @@ exec_model="$(jq -r '.executedModel // empty' "$fd/.coding-result.json")"
 evidence_source="$(jq -r '.executionEvidence.source // empty' "$fd/.coding-result.json")"
 if [[ "$notes" == *"agent stopped incomplete (agent-idle-after-launch)"* \
    && -z "$exec_model" \
-   && -z "$evidence_source" ]]; then
+   && "$evidence_source" == "unknown" ]]; then
   pass "voluntary stop without resolved model keeps the kind but no evidence"
 else
   fail "voluntary stop without evidence wrong (notes='$notes' model='$exec_model' source='$evidence_source')"
 fi
 
+# Older, owned sessions cannot supply proof for a launch with no transcript.
+(cd "$REPO_DIR" && node --import tsx --input-type=module -e '
+  import { appendOwnershipRow } from "./shared/lib/session-ownership.ts";
+  for (const sessionRef of [process.argv[2], "missing-session"])
+    appendOwnershipRow(process.argv[1], {sessionRef, harness:"codex", kind:"coding", model:"gpt-6-luna"});
+' "$fd" "$ref")
+_stage_stamp_settled_without_result "HOK-3604" "$fd" coding "agent-idle-after-launch" "$HEAD_SHA"
+if jq -e '.executedModel == null and .executionEvidence.status == "missing"' "$fd/.coding-result.json" >/dev/null \
+  && stage_failure_decision HOK-3604 "$fd" coding | jq -e '.attribution == "unattributed"' >/dev/null; then
+  pass "a prior coder cannot be blamed for a launch with no evidence"
+else
+  fail "old evidence crossed a launch boundary"
+fi
+
 # ── Case 3: harness-hung branch still uses the generic wording ──────────────
-WAVEMILL_FAKE_EXECUTED_MODEL="openai/gpt-6-luna"
 fd="$(seed_feature case-harness-hung)"
 hold_json='{"toolName":"run_tests","toolCallId":"call-1","startedAt":"2026-11-28T15:44:00Z"}'
 _stage_stamp_settled_without_result "HOK-3531" "$fd" coding "harness-hung" "$HEAD_SHA" "" "$hold_json"
@@ -169,14 +145,13 @@ hold_tool="$(jq -r '.artifacts.exitEvidence.harnessHold.toolName // empty' "$fd/
 if [[ "$notes" == *"agent settled without a result (harness-hung)"* \
    && "$hold_tool" == "run_tests" \
    && -z "$exec_model" \
-   && -z "$evidence_source" ]]; then
+   && "$evidence_source" == "unknown" ]]; then
   pass "harness-hung keeps the generic wording and never writes executed-model evidence"
 else
   fail "harness-hung wording wrong (notes='$notes' hold=$hold_tool model='$exec_model' source='$evidence_source')"
 fi
 
 # ── Case 4: .coding-complete present ⇒ generic wording (voluntary branch skipped) ──
-WAVEMILL_FAKE_EXECUTED_MODEL="openai/gpt-6-luna"
 fd="$(seed_feature case-marker-present)"
 : > "$fd/.coding-complete"
 _stage_stamp_settled_without_result "HOK-3531" "$fd" coding "agent-idle-after-launch" "$HEAD_SHA" "" ""
@@ -213,8 +188,9 @@ else
 fi
 
 # ── Case 7: retirement keeps provider-reported execution identity ───────────
-WAVEMILL_FAKE_EXECUTED_MODEL="openai/gpt-6.1-terra"
 fd="$(seed_feature case-codex-retirement)"
+wavemill_run_tool stage-result-cli.ts update "$fd" coding --executed-model openai/gpt-6.1-terra \
+  --execution-evidence-source provider-response --execution-evidence-status direct
 _stage_stamp_settled_without_result "HOK-3517" "$fd" coding "codex-model-retirement" "$HEAD_SHA" "" ""
 notes="$(jq -r '.notes' "$fd/.coding-result.json")"
 exec_model="$(jq -r '.executedModel // empty' "$fd/.coding-result.json")"

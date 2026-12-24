@@ -3808,19 +3808,11 @@ check_routing_complete() {
 # ────────────────────────────────────────────────────────────────
 
 # Write a structured stage result JSON file.
-# Usage: write_stage_result <feature_dir> <stage> <status> [agent] [model] [notes] [artifacts_json] [started_at] [executed_model] [evidence_source] [evidence_status]
-# Stages: routing, planning, coding, review, ready
-# Statuses: running, awaiting_user, completed, aborted, failed
-# artifacts_json: optional JSON string for stage-specific artifacts (HOK-1192)
-# HOK-3531: executed_model / evidence_source / evidence_status are optional
-# flags forwarded to stage-result-cli so a shell write path (the stamp) can
-# attach direct executed-model evidence without hand-writing an evidence
-# block (the executed-model-resolver invariant).
+# Usage: write_stage_result <feature_dir> <stage> <status> [agent] [model] [notes] [artifacts_json] [started_at]
 write_stage_result() {
   local feature_dir="$1" stage="$2" status="$3"
   local agent="${4:-}" model="${5:-}" notes="${6:-}" artifacts_json="${7:-}"
   local started_at_override="${8:-}"
-  local executed_model_override="${9:-}" evidence_source_override="${10:-}" evidence_status_override="${11:-}"
   local result_file="$feature_dir/.${stage}-result.json" previous_status=""
 
   # Capture the transition before either writer replaces the result. A malformed
@@ -3831,7 +3823,7 @@ write_stage_result() {
 
   # HOK-3369: the one resolver + merge rule live in stage-result-cli.ts, so
   # the shell no longer runs a per-agent resolver block or passes resolver
-  # flags. On a `completed` write the CLI reads the ownership record and
+  # flags. On completion or failure the CLI reads the ownership record and
   # resolves executed-model evidence in-process for every harness.
   if [[ -n "${TOOLS_DIR:-}" ]]; then
     local cli_args=("$feature_dir" "$stage" "$status")
@@ -3841,10 +3833,6 @@ write_stage_result() {
     [[ -n "$notes" ]] && cli_args+=(--notes "$notes")
     [[ -n "$artifacts_json" ]] && cli_args+=(--artifacts "$artifacts_json")
     [[ -n "$started_at_override" ]] && cli_args+=(--started-at "$started_at_override")
-    [[ -n "$executed_model_override" ]] && cli_args+=(--executed-model "$executed_model_override")
-    [[ -n "$evidence_source_override" ]] && cli_args+=(--execution-evidence-source "$evidence_source_override")
-    [[ -n "$evidence_status_override" ]] && cli_args+=(--execution-evidence-status "$evidence_status_override")
-
     if wavemill_run_tool "stage-result-cli.ts" write "${cli_args[@]}" 2>/dev/null; then
       _write_stage_result_trace_event "$feature_dir" "$stage" "$status" "$agent" "$model" "$previous_status"
       return 0
@@ -4245,7 +4233,7 @@ _stage_stamp_merge_review_artifacts() {
 _stage_stamp_settled_without_result() {
   local issue="$1" feature_dir="$2" result_stage="$3" reason="$4" current_head="${5:-}" fallback_agent="${6:-}" harness_hold_json="${7:-}"
   local agent model evidence_json detail artifacts_json
-  local stopped_incomplete=false executed_model=""
+  local stopped_incomplete=false executed_model
   agent="$(stage_result_field "$feature_dir" "$result_stage" "agent")"
   [[ -n "$agent" ]] || agent="$fallback_agent"
   model="$(resolve_stage_result_model "$feature_dir" "$result_stage" "")"
@@ -4278,18 +4266,6 @@ _stage_stamp_settled_without_result() {
     stopped_incomplete=true
   fi
 
-  if [[ "$stopped_incomplete" == "true" || "$reason" == "codex-model-retirement" ]]; then
-    local resolver_out=""
-    if resolver_out="$(wavemill_run_tool stage-executed-model.ts --feature-dir="$feature_dir" --stage="$result_stage" 2>/dev/null)" \
-        && [[ -n "$resolver_out" ]]; then
-      local resolver_source
-      resolver_source="$(jq -r '.source // empty' <<<"$resolver_out" 2>/dev/null || true)"
-      if [[ "$resolver_source" == "provider-response" ]]; then
-        executed_model="$(jq -r '.model // empty' <<<"$resolver_out" 2>/dev/null || true)"
-      fi
-    fi
-  fi
-
   if [[ "$stopped_incomplete" == "true" ]]; then
     detail="Interrupted: ${result_stage} agent stopped incomplete (${reason})"
   else
@@ -4305,17 +4281,9 @@ _stage_stamp_settled_without_result() {
   if [[ "$result_stage" == "review" ]]; then
     artifacts_json="$(_stage_stamp_merge_review_artifacts "$feature_dir" "$artifacts_json")"
   fi
-  # HOK-3531: hand `executed_model` + `provider-response` as explicit flags so
-  # stage-result-cli builds a `direct` evidence block through
-  # `executionTruthFields` (the one attribution decision). No hand-written
-  # `{status: ...}` block here — the executed-model-resolver invariant.
-  if [[ -n "$executed_model" ]]; then
-    write_stage_result "$feature_dir" "$result_stage" "failed" "$agent" "$model" "$detail" "$artifacts_json" "" \
-      "$executed_model" "provider-response" "direct"
-  else
-    write_stage_result "$feature_dir" "$result_stage" "failed" "$agent" "$model" "$detail" "$artifacts_json"
-  fi
+  write_stage_result "$feature_dir" "$result_stage" "failed" "$agent" "$model" "$detail" "$artifacts_json"
   if [[ "$stopped_incomplete" == "true" ]]; then
+    executed_model="$(stage_result_field "$feature_dir" "$result_stage" executedModel)"
     if [[ -n "$executed_model" ]]; then
       log_warn "$issue → ${result_stage} agent stopped incomplete (${reason}) - routing to stage-failure-${result_stage} with executed-model=${executed_model}"
     else
@@ -7604,7 +7572,7 @@ stage_failure_decision() {
   local issue="$1" feature_dir="$2" stage="$3"
   local detail envelope_json="" failure_kind="" envelope_cause="" envelope_model="" handoff_reason=""
   local budget_exhausted="" budget_kind="" remaining_usd=""
-  local evidence_source="" evidence_model=""
+  local evidence_status="" evidence_model=""
   local is_challenge cache fingerprint cached decision
 
   if [[ "$stage" == "ready" ]]; then
@@ -7617,20 +7585,13 @@ stage_failure_decision() {
   is_challenge="$(get_task_meta "$issue" "challenge" 2>/dev/null || true)"
   [[ "$is_challenge" == "true" ]] || is_challenge="false"
 
-  # HOK-3531: carry recorded executionEvidence (source + executedModel) through
-  # so the policy can attribute a model-fault kind (e.g. `coding-stopped-
-  # incomplete`) to the model. A stage result without evidence keeps today's
-  # unattributed verdict.
+  # Use the resolver verdict, including direct CLI sessions. Provenance stays
+  # on the result. The policy needs the verdict and model from the same write.
   local stage_result_file="$feature_dir/.${stage}-result.json"
-  if [[ -f "$stage_result_file" ]] && command -v jq >/dev/null 2>&1; then
-    evidence_source="$(jq -r '.executionEvidence.source // empty' "$stage_result_file" 2>/dev/null || true)"
-    evidence_model="$(jq -r '.executedModel // empty' "$stage_result_file" 2>/dev/null || true)"
-    # The policy accepts `provider-response` and `attested`; everything else
-    # (including the shell-fallback `shell-fallback` block) is not proof.
-    if [[ "$evidence_source" != "provider-response" && "$evidence_source" != "attested" ]]; then
-      evidence_source=""
-      evidence_model=""
-    fi
+  if [[ -f "$stage_result_file" ]]; then
+    IFS=$'\t' read -r evidence_status evidence_model < <(
+      jq -r '[.executionEvidence.status // "missing", .executedModel // ""] | @tsv' "$stage_result_file" 2>/dev/null
+    ) || true
   fi
 
   cache="$feature_dir/.${stage}-failure-decision.json"
@@ -7640,7 +7601,7 @@ stage_failure_decision() {
     "$(cat "$feature_dir/.${stage}-failure-envelope.json" 2>/dev/null || true)" \
     "$(cat "$feature_dir/.coding-failure-handoff.json" 2>/dev/null || true)" \
     "$(jq -r '.artifacts.failureKind // empty' "$stage_result_file" 2>/dev/null || true)" \
-    "$evidence_source" "$evidence_model" | cksum | awk '{print $1}')"
+    "$evidence_status" "$evidence_model" | cksum | awk '{print $1}')"
 
   # Review-specific early branch for scope stop classification
   local scope_evidence
@@ -7705,7 +7666,7 @@ stage_failure_decision() {
   fi
 
   decision="$(failure_policy_decide "$stage" "$failure_kind" "$detail" "$handoff_reason" "$is_challenge" "$budget_kind" \
-    "$evidence_source" "$evidence_model" \
+    "$evidence_status" "$evidence_model" \
     | jq -c --arg detail "$detail" --arg handoffReason "$handoff_reason" --arg envelopeCause "$envelope_cause" \
         --arg envelopeModel "$envelope_model" --arg fingerprint "$fingerprint" \
         --arg budgetExhausted "$budget_exhausted" \

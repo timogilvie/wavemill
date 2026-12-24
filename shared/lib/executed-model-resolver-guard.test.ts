@@ -38,6 +38,15 @@ function commit(repo: string): void {
 }
 
 describe('EXECUTED_MODEL_RESOLVER_GUARD', () => {
+  it('rejects shell and TypeScript filters that discard direct session evidence', () => {
+    const repo = tempRepo();
+    track(repo, 'shared/lib/bad.sh', 'if [[ "$resolver_source" == "provider-response" ]]; then exit 1; fi');
+    track(repo, 'shared/lib/bad.ts', 'if (resolved.evidenceSource !== "provider-response") return;');
+    commit(repo);
+    const violations = runSourceGuard(EXECUTED_MODEL_RESOLVER_GUARD, repo).findings;
+    assert.equal(violations.filter(f => f.pattern === 'resolver-source-filter').length, 2);
+  });
+
   it('fails on a shell that spawns resolve-executed-model.ts', () => {
     const repo = tempRepo();
     track(repo, 'scripts/offender.sh', `#!/usr/bin/env bash\nnpx tsx tools/resolve-executed-model.ts --feature-dir f --stage coding\n`);

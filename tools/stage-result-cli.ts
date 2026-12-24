@@ -6,7 +6,7 @@ import { validateTaskAttemptRef } from '../shared/lib/sdk-task-cost/contract.ts'
  * Provides write/read/update subcommands so the shell orchestrator can manage
  * stage result files without constructing JSON via heredoc.
  *
- * HOK-3369: on `completed` status, every write path resolves the executed
+ * HOK-3369: on completion or failure, every write path resolves the executed
  * model in-process through {@link resolveStageExecutedModel} — one resolver
  * for Claude Code / Codex / native, keyed on the ownership row rather than
  * the `agent` label. The shell gate (claude|codex) is gone.
@@ -155,7 +155,7 @@ function latestLaunchAtFor(featureDir: string, stage: StageName): string | null 
 }
 
 /**
- * HOK-3369: call the one resolver when the status is `completed` and no
+ * HOK-3369: call the one resolver on completion or failure when no
  * explicit `--executed-model` flag was supplied. Resolver exceptions are
  * caught and surfaced as `missing` — a stage transition must never fail on
  * attribution.
@@ -167,7 +167,7 @@ function maybeResolveExecutedModel(input: {
   flags: Record<string, string>;
   existing: StageResult | null;
 }): ResolvedStageExecutedModel | null {
-  if (input.status !== 'completed') return null;
+  if (input.status !== 'completed' && input.status !== 'failed') return null;
   if (input.flags['executed-model'] !== undefined) return null;
   if (!(OWNERSHIP_STAGES as readonly string[]).includes(input.stage)) return null;
   const ctx = evidenceContext(input.featureDir, input.stage);
@@ -180,6 +180,7 @@ function maybeResolveExecutedModel(input: {
       branchName: ctx.branchName,
       repoDir: ctx.repoDir,
       existing: input.existing,
+      failedAttempt: input.status === 'failed',
       agentHint: input.flags['agent'] ?? input.existing?.agent,
     });
   } catch (error) {
@@ -498,10 +499,10 @@ async function main(): Promise<void> {
       || updateFlags['model-attribution-eligible'] !== undefined;
 
     // HOK-3369: run executionTruthFields whenever the resulting status is
-    // `completed` OR an evidence flag was passed. `update --status completed`
+    // `completed` or `failed` OR an evidence flag was passed. `update --status completed`
     // (review-phase prompt) now routes through the one resolver too; without
     // flags, the merge rule keeps prior `direct` evidence as a whole block.
-    if (status === 'completed' || hasEvidenceFlag) {
+    if (status === 'completed' || status === 'failed' || hasEvidenceFlag) {
       const resolved = maybeResolveExecutedModel({
         featureDir,
         stage,

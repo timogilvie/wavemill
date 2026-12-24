@@ -43,10 +43,9 @@ export type FailureClass = 'terminal' | 'code-failure' | 'retryable';
  * turn; `attested` — a certification identity attests it. Eval failures
  * never carry this: the eval harness runs the judge, not the arm's model.
  */
-export interface ExecutionEvidence {
-  source: 'provider-response' | 'attested';
-  model: string;
-}
+export type ExecutionEvidence =
+  | { source: 'provider-response' | 'attested'; model: string }
+  | { status: 'direct'; model: string }; // Stage resolver verdict across all harnesses.
 
 /** Typed evidence from the async job layer (`job-tracker.ts` / monitor poll). */
 export interface JobEvidence {
