@@ -372,6 +372,10 @@ fakes_teardown_world() {
     pane_pids="$("$real_tmux" -S "$sock" list-panes -a -F '#{pane_pid}' 2>/dev/null || true)"
     for pane_pid in $pane_pids; do
       [[ "$pane_pid" =~ ^[0-9]+$ ]] || continue
+      # Skip our own pane: the owner watcher runs teardown from inside the
+      # world's tmux server, so its own pane_pid is $$; signalling its pgid
+      # would kill the teardown before it finishes.
+      [[ "$pane_pid" == "$$" ]] && continue
       pane_pgid="$(ps -o pgid= -p "$pane_pid" 2>/dev/null | tr -d ' ' || true)"
       if [[ "$pane_pgid" =~ ^[0-9]+$ ]]; then
         kill -TERM -- "-$pane_pgid" 2>/dev/null && signalled=1 || true
@@ -389,6 +393,7 @@ fakes_teardown_world() {
   (( signalled == 1 )) && sleep 2
   for pane_pid in $pane_pids; do
     [[ "$pane_pid" =~ ^[0-9]+$ ]] || continue
+    [[ "$pane_pid" == "$$" ]] && continue
     pane_pgid="$(ps -o pgid= -p "$pane_pid" 2>/dev/null | tr -d ' ' || true)"
     [[ "$pane_pgid" =~ ^[0-9]+$ ]] && kill -KILL -- "-$pane_pgid" 2>/dev/null || true
   done
