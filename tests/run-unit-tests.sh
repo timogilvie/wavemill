@@ -151,7 +151,7 @@ source "$SCRIPT_DIR/fakes/run-limit.sh"
 if [[ -n "$TIME_LIMIT_OVERRIDE" ]]; then
   UNIT_TEST_TIMEOUT="$TIME_LIMIT_OVERRIDE"
 else
-  if ! UNIT_TEST_TIMEOUT="$(node "$REPO_DIR/tools/discover-tests.ts" --time-limit-seconds 2>/dev/null)"; then
+  if ! UNIT_TEST_TIMEOUT="$(node "$REPO_DIR/tools/discover-tests.ts" --time-limit-seconds)"; then
     echo "run-unit-tests.sh: [test-time-limit] could not read limit" >&2
     exit 2
   fi

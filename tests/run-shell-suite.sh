@@ -127,7 +127,7 @@ source "$SCRIPT_DIR/fakes/run-limit.sh"
 if [[ -n "$TIME_LIMIT_OVERRIDE" ]]; then
   SHELL_TEST_TIMEOUT="$TIME_LIMIT_OVERRIDE"
 else
-  if ! SHELL_TEST_TIMEOUT="$(cd "$REPO_DIR" && node tools/discover-tests.ts --time-limit-seconds 2>/dev/null)"; then
+  if ! SHELL_TEST_TIMEOUT="$(cd "$REPO_DIR" && node tools/discover-tests.ts --time-limit-seconds)"; then
     echo "run-shell-suite.sh: [test-time-limit] could not read limit" >&2
     exit 2
   fi

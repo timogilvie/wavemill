@@ -393,7 +393,7 @@ if [[ -n "${WAVEMILL_RUN_RELATED_FAKE_RUNNER:-}" || -n "${WAVEMILL_RUN_RELATED_E
 elif [[ -n "$TIME_LIMIT_OVERRIDE" ]]; then
   PER_TEST_TIMEOUT_SECONDS="$TIME_LIMIT_OVERRIDE"
 else
-  if ! PER_TEST_TIMEOUT_SECONDS="$(cd "$REPO_ROOT" && node tools/discover-tests.ts --time-limit-seconds 2>/dev/null)"; then
+  if ! PER_TEST_TIMEOUT_SECONDS="$(cd "$REPO_ROOT" && node tools/discover-tests.ts --time-limit-seconds)"; then
     echo "run-related.sh: [test-time-limit] could not read limit" >&2
     exit 2
   fi
