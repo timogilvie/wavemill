@@ -171,9 +171,11 @@ describe('collectDeclaredAllowlistFiles', () => {
       mkdirSync(join(repo, 'shared/lib'), { recursive: true });
       writeFileSync(join(repo, 'shared/lib/a.ts'), "const FILE = 'tools/const-allowlist.txt';\nexport const spec = { allowlistFile: FILE };\n");
       writeFileSync(join(repo, 'shared/lib/b.ts'), "export const spec = { allowlistFile: 'tools/literal-allowlist.txt' };\n");
+      mkdirSync(join(repo, 'tests'), { recursive: true });
+      writeFileSync(join(repo, 'tests/check-twin.test.sh'), '#!/usr/bin/env bash\nALLOWLIST="$SCRIPT_DIR/marker-clear-allowlist.txt"\n');
       execFileSync('git', ['add', '.'], { cwd: repo });
       assert.deepEqual([...collectDeclaredAllowlistFiles(repo)].sort(), [
-        'tools/const-allowlist.txt', 'tools/literal-allowlist.txt',
+        'tests/marker-clear-allowlist.txt', 'tools/const-allowlist.txt', 'tools/literal-allowlist.txt',
       ]);
     } finally { rmSync(repo, { recursive: true, force: true }); }
   });

@@ -190,6 +190,14 @@ export function collectDeclaredAllowlistFiles(repoDir: string = guardRepoRoot): 
     if (source === null || !source.includes('allowlistFile')) continue;
     for (const match of source.matchAll(quotedAllowlist)) declared.add(normalizePath(match[1]));
   }
+  const shellFiles = listTrackedSourceFiles(repoDir, DEFAULT_SHELL_EXTENSIONS)
+    .filter((file) => /^tests\/check-.*\.test\.sh$/.test(file));
+  const shellAllowlist = /^\s*ALLOWLIST\s*=\s*["']\$SCRIPT_DIR\/([^"']+-allowlist\.txt)["']/gm;
+  for (const file of shellFiles) {
+    const source = readText(join(repoDir, file));
+    if (source === null) continue;
+    for (const match of source.matchAll(shellAllowlist)) declared.add(normalizePath(`tests/${match[1]}`));
+  }
   return declared;
 }
 
