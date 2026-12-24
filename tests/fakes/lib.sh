@@ -110,8 +110,8 @@ fakes_setup() {
   export WORLD_RECORD WORLD_ID WORLD_OWNER_PID WORLD_OWNER_START
   local _record_tmp="$WORLD_RECORD.tmp.$$"
   jq -n --arg id "$WORLD_ID" --argjson pid "$WORLD_OWNER_PID" --arg start "$WORLD_OWNER_START" \
-       --arg world "$world_dir" --arg sock "$FAKE_TMUX_SOCK" \
-    '{schemaVersion:1,id:$id,ownerPid:$pid,ownerStartTime:$start,worldDir:$world,tmuxSocket:$sock,pgids:[]}' \
+       --arg world "$world_dir" --arg sock "$FAKE_TMUX_SOCK" --arg fakeRoot "$root" \
+    '{schemaVersion:1,id:$id,ownerPid:$pid,ownerStartTime:$start,worldDir:$world,tmuxSocket:$sock,fakeRoot:$fakeRoot,pgids:[]}' \
     > "$_record_tmp" && mv "$_record_tmp" "$WORLD_RECORD"
   fakes_world_log_append "$(jq -c '{world:.}' "$WORLD_RECORD")"
   fakes_reap_stale_worlds
@@ -299,11 +299,37 @@ fakes_start_world_host() {
     "exec bash $(printf '%q' "$FAKES_DIR/world-watcher.sh") $(printf '%q' "$WORLD_RECORD") $WORLD_OWNER_PID $(printf '%q' "$WORLD_OWNER_START")"
 }
 
+# Kill any process still running with FAKE_ROOT=<fakeRoot> in its environment
+# (HOK-3770): catches agents in tmux panes that ignored SIGHUP from kill-server
+# and are looping on a closed pty. Linux-only (requires /proc/<pid>/environ);
+# no-op on non-Linux. Tolerates already-dead pids.
+fakes_kill_world_stragglers() {
+  local record="${1:?record required}"
+  [[ -f "$record" ]] || return 0
+  local fake_root
+  fake_root="$(jq -r '.fakeRoot // ""' "$record" 2>/dev/null || true)"
+  [[ -n "$fake_root" ]] || return 0
+  # /proc is Linux-only; skip gracefully on macOS.
+  [[ -d /proc ]] || return 0
+  local pid env_file
+  for env_file in /proc/[0-9]*/environ; do
+    [[ -r "$env_file" ]] || continue
+    pid="${env_file%/environ}"; pid="${pid##*/proc/}"
+    [[ "$pid" =~ ^[0-9]+$ ]] || continue
+    # Avoid killing ourselves or our own process group.
+    [[ "$pid" == "$$" ]] && continue
+    if tr '\0' '\n' < "$env_file" 2>/dev/null | grep -qxF "FAKE_ROOT=$fake_root"; then
+      kill -KILL "$pid" 2>/dev/null || true
+    fi
+  done
+}
+
 # Tear down one world: kill every registered pgid (TERM then KILL), stop the
-# world's private tmux server, and remove the socket, world dir and record.
-# The one teardown, called by the owner's EXIT trap (fakes_teardown), the owner
-# watcher and the startup reaper. Idempotent: safe to re-run after a
-# half-finished teardown.
+# world's private tmux server, kill any straggler processes that have the
+# world's FAKE_ROOT in their environment, and remove the socket, world dir
+# and record. The one teardown, called by the owner's EXIT trap
+# (fakes_teardown), the owner watcher and the startup reaper. Idempotent:
+# safe to re-run after a half-finished teardown.
 fakes_teardown_world() {
   local record="${1:?record required}"
   [[ -f "$record" ]] || return 0
@@ -327,6 +353,9 @@ fakes_teardown_world() {
     fi
     rm -f "$sock"
   fi
+  # Kill any stragglers that survived the pgid kills and tmux kill-server
+  # (e.g. agents in panes that looped on a closed pty after SIGHUP).
+  fakes_kill_world_stragglers "$record"
   if [[ "${JOURNEY_KEEP_TMP:-0}" != "1" && -n "$world" && -d "$world" ]]; then
     # Shells reparented by the tmux kill-server above take a moment to finish
     # their own exit traps (zsh writes .zsh_history, bash writes .bash_history,

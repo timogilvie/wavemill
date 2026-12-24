@@ -4279,6 +4279,12 @@
                     "minimum": 1,
                     "default": 1800,
                     "description": "Maximum seconds to wait for a worktree owner or heavy execution slot."
+                },
+                "perTestTimeoutSeconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 300,
+                    "description": "Wall-clock seconds before a single test is killed and reported as failed (HOK-3770). Matches the --test-timeout=300000 value already in run-unit-tests.sh."
                 }
             },
             "additionalProperties": false

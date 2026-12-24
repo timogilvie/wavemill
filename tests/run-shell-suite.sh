@@ -109,6 +109,15 @@ if (( LIST_ONLY == 1 )); then
   exit 0
 fi
 
+# Per-test wall-clock limit (HOK-3770). Hardcoded to 300 s (matching the
+# --test-timeout=300000 value in run-unit-tests.sh) so we do not add cold
+# npx overhead to every shard start. Guard with command -v: older macOS
+# without coreutils lacks timeout(1); CI always has it.
+SHELL_TEST_TIMEOUT=300
+if ! command -v timeout >/dev/null 2>&1; then
+  SHELL_TEST_TIMEOUT=""
+fi
+
 if (( SHARD_TOTAL > 1 )); then
   echo "=== Shell suite shard ${SHARD_INDEX}/${SHARD_TOTAL} (${#SELECTED[@]} of ${#TESTS[@]} tests) ==="
 else
@@ -168,15 +177,23 @@ for f in "${SELECTED[@]}"; do
   echo ">>> $f"
   start="$(now_ms)"
   # Preserve fail-fast without letting set -e skip the timing record. Any
-  # non-zero exit from the child is captured, recorded, then re-emitted.
+  # non-zero exit (including 124 from timeout) is captured, recorded, re-emitted.
   set +e
-  bash "$path"
+  if [[ -n "$SHELL_TEST_TIMEOUT" ]]; then
+    timeout "$SHELL_TEST_TIMEOUT" bash "$path"
+  else
+    bash "$path"
+  fi
   rc=$?
   set -e
   end="$(now_ms)"
   elapsed=$((end - start))
   if (( rc == 0 )); then
     record_timing "$f" "$elapsed" "pass"
+  elif (( rc == 124 )) && [[ -n "$SHELL_TEST_TIMEOUT" ]]; then
+    echo "run-shell-suite.sh: test timed out after ${SHELL_TEST_TIMEOUT}s: $f" >&2
+    record_timing "$f" "$elapsed" "timeout"
+    exit "$rc"
   else
     record_timing "$f" "$elapsed" "fail"
     exit "$rc"

@@ -118,6 +118,18 @@ fi
 timestamp_start=$(date +%s)
 RELATED_COMPLETED=0
 
+# Per-test wall-clock limit (HOK-3770). Read from config; default 300 s
+# matches the --test-timeout=300000 already in run-unit-tests.sh.
+PER_TEST_TIMEOUT_SECONDS=300
+if [[ -f "$REPO_ROOT/shared/lib/config.ts" ]]; then
+  _timeout_read="$(cd "$REPO_ROOT" && npx tsx -e "
+    import {getRelatedTestsConfig} from './shared/lib/config.ts';
+    const c=getRelatedTestsConfig(process.cwd());
+    console.log(c.perTestTimeoutSeconds)" 2>/dev/null || true)"
+  [[ "$_timeout_read" =~ ^[0-9]+$ ]] && PER_TEST_TIMEOUT_SECONDS="$_timeout_read"
+  unset _timeout_read
+fi
+
 resolve_base_ref() {
   if [[ -n "$BASE_REF" ]]; then
     if git -C "$REPO_ROOT" rev-parse --verify "$BASE_REF" >/dev/null 2>&1; then
@@ -376,7 +388,9 @@ fi
 
 # Unit tests via node --test (single invocation batches them).
 if [[ ${#NODE_TEST_FILES[@]} -gt 0 ]]; then
-  run_one "node --test (${#NODE_TEST_FILES[@]} files)" node --test "${NODE_TEST_FILES[@]}"
+  _node_timeout_ms=$(( PER_TEST_TIMEOUT_SECONDS * 1000 ))
+  run_one "node --test (${#NODE_TEST_FILES[@]} files)" node --test "--test-timeout=${_node_timeout_ms}" "${NODE_TEST_FILES[@]}"
+  unset _node_timeout_ms
 fi
 
 # Custom-harness TS tests under tsx.
@@ -384,9 +398,14 @@ for tf in "${TSX_TEST_FILES[@]}"; do
   run_one "tsx $tf" npx tsx "$tf"
 done
 
-# Bash tests under bash.
+# Bash tests under bash, each wrapped with a wall-clock limit when timeout(1)
+# is available (CI always has it; older macOS without coreutils does not).
 for sf in "${BASH_TEST_FILES[@]}"; do
-  run_one "bash $sf" bash "$sf"
+  if command -v timeout >/dev/null 2>&1; then
+    run_one "bash $sf" timeout "$PER_TEST_TIMEOUT_SECONDS" bash "$sf"
+  else
+    run_one "bash $sf" bash "$sf"
+  fi
 done
 
 # Journeys last (longest), in one run-journeys.sh call so its stale-world

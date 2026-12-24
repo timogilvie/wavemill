@@ -96,6 +96,13 @@ export const WORLD_LIFETIME_GUARD: GuardSpec = {
       // resolvers, and are allowed.
       re: /\$\([^)]*\bcommand\s+-v\s+tmux\b/,
     },
+    {
+      name: 'ad-hoc-nohup',
+      description: 'nohup in test code — use fakes_spawn to register the pgid',
+      lang: 'sh',
+      scopedPaths: ['tests/'],
+      re: /^\s*nohup\s+\S/,
+    },
   ],
   structuralChecks: [
     {
