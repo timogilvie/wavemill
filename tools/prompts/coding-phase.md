@@ -102,6 +102,8 @@ that incident's evidence as a replay fixture under
 in `shared/lib/review-scope-guard.ts`), and that fixture must fail on the
 base and pass with the fix.
 
+Changes to when a stage finishes, settles, or is refused must add or update a golden journey in `tests/journeys/` for the affected path (HOK-3228).
+
 Convert the incident with:
 
 ```bash

@@ -133,6 +133,7 @@ Focus your review on these categories:
 #### Incident fixtures (HOK-3231)
 
 - A PR that fixes an incident recorded in `.wavemill/incidents/` must add that incident's evidence as a replay fixture under `tests/fixtures/incident-replay/real/` (one of the paths in `REQUIRED_PATHS` in `shared/lib/review-scope-guard.ts`), and the fixture must fail on the base and pass with the fix. Report a missing fixture, or a fixture that would pass on the base, as `severity: "blocker"`, category `requirements`.
+- Changes to when a stage finishes, settles, or is refused must add or update a golden journey in `tests/journeys/` for the affected path (HOK-3228). Report a missing journey as a blocker.
 
 #### 1. Logical Errors and Edge Cases
 - **Off-by-one errors** - Array indexing, loop boundaries

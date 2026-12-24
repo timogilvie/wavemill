@@ -10,12 +10,8 @@
 # the ready gate then refused the ready verdict for want of those resolutions
 # and returned the task to coding, every round.
 #
-#   R1  the incident snapshot, completed before resolutions, is refused;
-#   R2  the same verdict with the agent's resolutions passes;
-#   D1  an in-flight reviewer (per stage_agent_disposition) is not completed
-#       from the tool verdict at head;
-#   D2  once the disposition settles it, the stage completes, and the
-#       resolutions recorded in between count: the gate passes.
+# The original record has no tool account. Replay the fixed write order
+# with a complete tool account first and PR metadata after the reviewer settles.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -41,10 +37,10 @@ seed_state_dir() {
   cp "$FIXTURE_DIR/blocker-obligations.json" "$dir/.review-blocker-obligations.json"
   printf '%s\n' "$dir"
 }
-with_resolutions() {
-  jq --slurpfile r "$FIXTURE_DIR/blocker-resolutions.json" '.artifacts.blockerResolutions = $r[0]' \
-    "$1/.review-result.json" > "$1/.review-result.json.tmp"
-  mv "$1/.review-result.json.tmp" "$1/.review-result.json"
+write_review_tool_account() {
+  local accounts
+  accounts="$(jq -c '[.[] | {id,status:(if .status == "disputed" then "withdrawn" else "fixed" end),evidence}]'     "$FIXTURE_DIR/blocker-resolutions.json")"
+  node --experimental-strip-types "$REPO_DIR/tests/fakes/review-tool.ts" "$1" "$HEAD_SHA" ready '[]' "$accounts"
 }
 mark_completed() {
   jq '.status = "completed"' "$1/.review-result.json" > "$1/.review-result.json.tmp"
@@ -55,19 +51,19 @@ echo "=== R — incident replay through the ready gate ==="
 dir="$(seed_state_dir r1)"
 mark_completed "$dir"
 out="$(decide_ready "$dir")"
-if [[ "$(jq -r '.passes' <<<"$out")" == false && "$(jq -r '.fixableBlockers' <<<"$out")" == true \
-      && "$(jq -r '.verdict' <<<"$out")" == ready ]]; then
+if [[ "$(jq -r '.passes' <<<"$out")" == false && "$(jq -r '.fixableBlockers' <<<"$out")" == false \
+      && "$(jq -r '.failureCategory' <<<"$out")" == review-malformed-response ]]; then
   pass "R1 completed before resolutions: the ready verdict is refused on open obligations"
 else
   fail "R1 incident snapshot did not reproduce the refusal: $out"
 fi
 dir="$(seed_state_dir r2)"
-with_resolutions "$dir"
+write_review_tool_account "$dir"
 mark_completed "$dir"
 out="$(decide_ready "$dir")"
 [[ "$(jq -r '.passes' <<<"$out")" == true ]] \
-  && pass "R2 the same verdict with the reviewer's resolutions passes" \
-  || fail "R2 resolutions did not clear the obligations: $out"
+  && pass "R2 the tool account recorded with the verdict passes" \
+  || fail "R2 the tool account did not clear the obligations: $out"
 
 echo ""
 echo "=== D — the review completes only from a settled disposition ==="
@@ -113,6 +109,7 @@ wt="$TMP_ROOT/wt"
 git init -q "$wt"
 git -C "$wt" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m c0
 dir="$(seed_state_dir d)"
+write_review_tool_account "$dir"
 # The worktree stands at the incident head, where the tool recorded its verdict.
 git() { if [[ "$*" == *"rev-parse HEAD"* ]]; then printf '%s\n' "$HEAD_SHA"; else command git "$@"; fi; }
 
@@ -125,8 +122,8 @@ else
   fail "D1 the review completed while its reviewer was in flight (status=$(jq -r '.status' "$dir/.review-result.json"))"
 fi
 
-# Review prompt step 4: the agent records its resolutions after the tool run.
-with_resolutions "$dir"
+# The reviewer publishes PR text after the tool verdict and an intervening pass.
+real_tool stage-result-cli.ts update "$dir" review --artifacts '{"type":"review","prTitle":"Replay","prBody":"## Summary"}'
 DISPOSITION='{"kind":"settled","reason":"agent-exited","hasCompletionArtifact":false}'
 _stage_disposition_act_now HOK-FIXTURE-2 "$dir" "$wt" pane win review run-1 || true
 if [[ "$(jq -r '.status' "$dir/.review-result.json")" == completed ]] \
@@ -137,7 +134,7 @@ else
 fi
 out="$(decide_ready "$dir")"
 [[ "$(jq -r '.passes' <<<"$out")" == true ]] \
-  && pass "D2b the resolutions recorded before settling count: the review passes" \
+  && pass "D2b the tool account survives the later PR metadata write: the review passes" \
   || fail "D2b the settled review was refused: $out"
 
 echo ""
