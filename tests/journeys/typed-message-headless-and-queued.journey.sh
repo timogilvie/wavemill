@@ -26,7 +26,6 @@ journey_wait_until "$ISSUE" 15 "PR merged" journey_pr_merged
 journey_wait_until "$ISSUE" 8 "task reaped" journey_task_reaped "$ISSUE"
 
 journey_assert "queued human message and headless probe score exactly one human touch" \
-  node --import tsx "$(dirname "$0")/fixtures/typed-message-headless-and-queued/attribution-check.ts" \
-  "$REPO_DIR" "$ISSUE"
+  npx tsx "$(dirname "$0")/lib/typed-message-headless-and-queued.ts"
 journey_assert_landed "$ISSUE"
 journey_finish
