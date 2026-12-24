@@ -194,9 +194,10 @@ describe('classifyOperatorTouch (HOK-3455)', () => {
     assert.equal(classifyOperatorTouch({ kind: 'session-redirect', text: 'synthetic notification', provenance: { originKind: 'task-notification' } }).attribution, 'automation');
   });
 
-  it('does not count a headless session\'s first prompt as a human redirect', () => {
+  it('does not count any prompt in a headless session as a human redirect', () => {
     // protects: the `claude -p test` auth probe and other sdk-cli launches
-    // looked like operators redirecting the agent (HOK-3468).
+    // looked like operators redirecting the agent (HOK-3468), including
+    // probe follow-up turns in the same headless session (HOK-3772).
     assert.deepEqual(
       classifyOperatorTouch({
         kind: 'session-redirect',
@@ -206,8 +207,7 @@ describe('classifyOperatorTouch (HOK-3455)', () => {
       }),
       { attribution: 'automation', class: 'L' },
     );
-    // Without the headless entrypoint a first message is still a person, and
-    // a later message inside a headless session is a redirect too.
+    // Without the headless fact a first message is still a person.
     assert.equal(
       classifyOperatorTouch({
         kind: 'session-redirect',
@@ -217,6 +217,8 @@ describe('classifyOperatorTouch (HOK-3455)', () => {
       }).attribution,
       'human',
     );
+    // A later message inside a headless session is still automation: the
+    // session-level fact applies to every prompt in it, not only the first.
     assert.equal(
       classifyOperatorTouch({
         kind: 'session-redirect',
@@ -224,7 +226,7 @@ describe('classifyOperatorTouch (HOK-3455)', () => {
         firstInSession: false,
         headless: true,
       }).attribution,
-      'human',
+      'automation',
     );
   });
 

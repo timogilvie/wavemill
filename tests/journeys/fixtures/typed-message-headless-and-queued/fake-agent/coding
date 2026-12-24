@@ -10,7 +10,7 @@ mkdir -p "$projects_dir"
 fixture_dir="$FAKE_AGENT_SCRIPT_DIR/../../../../fixtures/incident-replay/real/hok3772-typed-message-provenance"
 # Replay only the queued human message and its duplicate queue-operation record.
 # The typed launch prompt belongs in decoder coverage, not this one-touch task.
-{ sed -n '2p;4p' "$fixture_dir/claude.jsonl"; } | jq -c --arg cwd "$worktree" '. + {cwd:$cwd}' > "$projects_dir/queued.jsonl"
+{ sed -n '2p;5p' "$fixture_dir/claude.jsonl"; } | jq -c --arg cwd "$worktree" '. + {cwd:$cwd}' > "$projects_dir/queued.jsonl"
 jq -c --arg cwd "$worktree" '. + {cwd:$cwd}' "$fixture_dir/claude-probe.jsonl" > "$projects_dir/probe.jsonl"
 codex_dir="$HOME/.codex/sessions/2026/12/24"
 mkdir -p "$codex_dir"

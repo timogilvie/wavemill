@@ -193,6 +193,12 @@ export function discoverSessionUserMessages(opts: { worktreePath: string; branch
       for (const line of lines) {
         let entry: Record<string, unknown>; try { entry = JSON.parse(line); } catch { continue; }
         if (harness === 'codex' && entry.type === 'session_meta') {
+          // A later session_meta in the same rollout file starts a new
+          // segment; apply its facts to the messages that follow it.
+          const meta = entry.payload as Record<string, unknown> | undefined;
+          if (typeof meta?.id === 'string') sessionId = meta.id;
+          if (typeof meta?.cwd === 'string') cwd = meta.cwd;
+          if (typeof meta?.originator === 'string') originator = meta.originator;
           continue;
         }
         const decoded = harness === 'claude' ? decodeClaudeSessionEntry(entry, file) : decodeCodexSessionEntry(entry, { sessionFile: file, sessionId, cwd, originator });
