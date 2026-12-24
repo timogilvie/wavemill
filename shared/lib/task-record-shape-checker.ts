@@ -20,7 +20,6 @@ import { fileURLToPath } from 'node:url';
 import {
   checkGuardSource,
   formatGuardResult,
-  parseGuardAllowlist,
   runSourceGuard,
   type GuardFinding,
   type GuardPattern,
@@ -93,7 +92,6 @@ export const TASK_RECORD_SHAPE_GUARD: GuardSpec = {
 export function checkTaskRecordShapeSource(fileName: string, sourceText: string): TaskRecordShapeFinding[] {
   return checkGuardSource(TASK_RECORD_SHAPE_GUARD, fileName, sourceText);
 }
-
 
 export function checkTaskRecordShapes(repoDir = defaultRepoRoot): TaskRecordShapeResult {
   return runSourceGuard(TASK_RECORD_SHAPE_GUARD, repoDir);

@@ -174,91 +174,47 @@ export function isAllowlistShrink(kind: AllowlistEditKind): boolean {
   return kind === 'removed' || kind === 'lowered';
 }
 
-export const GUARD_ALLOWLIST_PATHS: ReadonlySet<string> = new Set([
-  'tests/state-surface-write-allowlist.txt',
-  'tests/marker-clear-allowlist.txt',
-  'tests/label-write-allowlist.txt',
-  'tools/agent-background-work-allowlist.txt',
-  'tools/allowlist-row-grammar-allowlist.txt',
-  'tools/arm-termination-allowlist.txt',
-  'tools/attempt-lineage-allowlist.txt',
-  'tools/attention-allowlist.txt',
-  'tools/base-merge-allowlist.txt',
-  'tools/challenge-arm-state-allowlist.txt',
-  'tools/challenge-selection-site-allowlist.txt',
-  'tools/cleanup-decision-allowlist.txt',
-  'tools/command-parse-allowlist.txt',
-  'tools/completion-gate-allowlist.txt',
-  'tools/condition-markers-allowlist.txt',
-  'tools/cost-ownership-allowlist.txt',
-  'tools/defect-escalation-allowlist.txt',
-  'tools/demo-allowlist.txt',
-  'tools/executed-model-resolver-allowlist.txt',
-  'tools/failure-policy-allowlist.txt',
-  'tools/handoff-state-allowlist.txt',
-  'tools/head-publication-allowlist.txt',
-  'tools/hook-ttl-allowlist.txt',
-  'tools/human-touch-allowlist.txt',
-  'tools/in-flight-touch-set-allowlist.txt',
-  'tools/incident-currentness-allowlist.txt',
-  'tools/install-verdict-allowlist.txt',
-  'tools/journey-wall-clock-budget-allowlist.txt',
-  'tools/launchable-issue-allowlist.txt',
-  'tools/merge-block-writers-allowlist.txt',
-  'tools/mill-code-currency-allowlist.txt',
-  'tools/mill-log-reader-allowlist.txt',
-  'tools/mill-owned-paths-allowlist.txt',
-  'tools/model-equivalence-allowlist.txt',
-  'tools/model-input-allowlist.txt',
-  'tools/model-transport-allowlist.txt',
-  'tools/native-harness-deadline-allowlist.txt',
-  'tools/native-patch-fields-allowlist.txt',
-  'tools/one-task-packet-producer-allowlist.txt',
-  'tools/output-reservation-allowlist.txt',
-  'tools/post-refusal-phase-allowlist.txt',
-  'tools/pr-task-lookup-allowlist.txt',
-  'tools/provider-identity-allowlist.txt',
-  'tools/queue-alert-allowlist.txt',
-  'tools/queue-events-writers-allowlist.txt',
-  'tools/queue-state-allowlist.txt',
-  'tools/ready-failure-policy-allowlist.txt',
-  'tools/ready-remediation-disposition-allowlist.txt',
-  'tools/reconciler-label-scope-allowlist.txt',
-  'tools/related-test-selector-allowlist.txt',
-  'tools/release-readiness-allowlist.txt',
-  'tools/required-files-list-allowlist.txt',
-  'tools/retry-sentinel-allowlist.txt',
-  'tools/review-gate-remediation-allowlist.txt',
-  'tools/review-launch-decision-allowlist.txt',
-  'tools/review-report-boundary-allowlist.txt',
-  'tools/review-verdict-source-allowlist.txt',
-  'tools/scope-finding-category-allowlist.txt',
-  'tools/scope-stop-record-allowlist.txt',
-  'tools/session-capabilities-allowlist.txt',
-  'tools/session-ownership-allowlist.txt',
-  'tools/settled-attempt-allowlist.txt',
-  'tools/source-text-assertions-allowlist.txt',
-  'tools/stage-agent-exit-allowlist.txt',
-  'tools/stage-artifact-lookup-allowlist.txt',
-  'tools/stage-attempt-anchor-allowlist.txt',
-  'tools/stage-executor-allowlist.txt',
-  'tools/stage-exit-identity-allowlist.txt',
-  'tools/stage-exit-settle-allowlist.txt',
-  'tools/stage-launchability-allowlist.txt',
-  'tools/stage-teardown-allowlist.txt',
-  'tools/state-lock-allowlist.txt',
-  'tools/task-evidence-allowlist.txt',
-  'tools/task-identity-allowlist.txt',
-  'tools/task-record-shape-allowlist.txt',
-  'tools/task-recovery-ownership-allowlist.txt',
-  'tools/template-curly-allowlist.txt',
-  'tools/terminal-release-decision-allowlist.txt',
-  'tools/test-task-literals-allowlist.txt',
-  'tools/world-lifetime-allowlist.txt',
-] as const);
+const ALLOWLIST_PATH_LITERAL = /['"]((?:tools|tests)\/[\w.-]+-allowlist\.txt)['"]/g;
+const SHELL_TWIN_ALLOWLIST_LITERAL = /\bALLOWLIST=(["'])\$SCRIPT_DIR\/([\w.-]+-allowlist\.txt)\1/g;
+
+let declaredAllowlistFilesCache: { repoDir: string; files: ReadonlySet<string> } | undefined;
+
+/**
+ * The one list of guard allowlist paths (HOK-3691), read from the specs
+ * themselves rather than hand-maintained: every `allowlistFile: '...'`
+ * literal a `GuardSpec` declares in tracked, non-test TS/JS source (skipping
+ * {@link DEFAULT_EXCLUDED_PREFIXES}), plus every shell twin's own
+ * `ALLOWLIST="$SCRIPT_DIR/...-allowlist.txt"` literal under
+ * `tests/check-*.test.sh`. Registering a new guard's allowlist is automatic —
+ * it is found the moment the spec names it, with nothing else to update.
+ * Defaults to `guardRepoRoot` (the checkout that defines the guards, not
+ * `repoDir`), so a disposable test/journey fixture repo never needs its own
+ * copy of every guard spec.
+ */
+export function collectDeclaredAllowlistFiles(repoDir: string = guardRepoRoot): ReadonlySet<string> {
+  const resolved = resolve(repoDir);
+  if (declaredAllowlistFilesCache?.repoDir === resolved) return declaredAllowlistFilesCache.files;
+  const declared = new Set<string>();
+  for (const file of listTrackedSourceFiles(resolved, DEFAULT_TS_EXTENSIONS)) {
+    if (isTestFile(file) || DEFAULT_EXCLUDED_PREFIXES.some((prefix) => file.startsWith(prefix))) continue;
+    const text = readText(join(resolved, file));
+    if (text === null) continue;
+    for (const match of text.matchAll(ALLOWLIST_PATH_LITERAL)) declared.add(normalizePath(match[1]));
+  }
+  for (const file of listTrackedSourceFiles(resolved, DEFAULT_SHELL_EXTENSIONS)) {
+    if (!/^tests\/check-.*\.test\.sh$/.test(file)) continue;
+    const text = readText(join(resolved, file));
+    if (text === null) continue;
+    for (const match of text.matchAll(SHELL_TWIN_ALLOWLIST_LITERAL)) {
+      declared.add(normalizePath(join(dirname(file), match[2])));
+    }
+  }
+  declaredAllowlistFilesCache = { repoDir: resolved, files: declared };
+  return declared;
+}
 
 export function isGuardAllowlistPath(file: string): boolean {
-  return GUARD_ALLOWLIST_PATHS.has(normalizePath(file));
+  return collectDeclaredAllowlistFiles().has(normalizePath(file));
 }
 
 /**
@@ -536,7 +492,7 @@ export function runSourceGuard(spec: GuardSpec, repoDir: string): GuardResult {
       spec,
       { path: spec.allowlistFile, reason: '', line: 1 },
       'allowlist-unregistered',
-      `${spec.allowlistFile} is not in GUARD_ALLOWLIST_PATHS; add it there`,
+      `${spec.allowlistFile} is not discoverable by collectDeclaredAllowlistFiles; declare it as this spec's allowlistFile literal`,
     ));
   }
   const findingsByAllowedFile = new Map<string, number>();

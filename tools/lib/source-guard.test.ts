@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import {
   checkGuardSource,
   classifyAllowlistEdit,
+  collectDeclaredAllowlistFiles,
   isGuardAllowlistPath,
   isAllowlistShrink,
   formatGuardResult,
@@ -227,6 +228,31 @@ describe('classifyAllowlistEdit', () => {
   });
 });
 
+describe('collectDeclaredAllowlistFiles', () => {
+  it('finds a GuardSpec allowlistFile literal and a shell twin literal, skipping tests and excluded prefixes', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'declared-allowlists-'));
+    try {
+      const write = (relPath: string, contents: string) => {
+        const fullPath = join(repo, relPath);
+        mkdirSync(dirname(fullPath), { recursive: true });
+        writeFileSync(fullPath, contents);
+      };
+      execFileSync('git', ['init', '-q'], { cwd: repo });
+      write('shared/lib/some-guard.ts', "export const SPEC = { allowlistFile: 'tools/some-allowlist.txt' };\n");
+      write('shared/lib/some-guard.test.ts', "export const SPEC = { allowlistFile: 'tools/test-only-allowlist.txt' };\n");
+      write('features/x/plan.ts', "const allowlistFile = 'tools/excluded-allowlist.txt';\n");
+      write('tests/check-foo-sites.test.sh', '#!/usr/bin/env bash\nALLOWLIST="$SCRIPT_DIR/foo-sites-allowlist.txt"\n');
+      execFileSync('git', ['add', '.'], { cwd: repo });
+      assert.deepEqual(
+        [...collectDeclaredAllowlistFiles(repo)].sort(),
+        ['tests/foo-sites-allowlist.txt', 'tools/some-allowlist.txt'],
+      );
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('runSourceGuard', () => {
   let repo: string;
 
@@ -270,7 +296,7 @@ describe('runSourceGuard', () => {
     assert.equal(result.ok, false);
   });
 
-  it('flags an allowlistFile absent from GUARD_ALLOWLIST_PATHS, only when scanning the real repo root', () => {
+  it('flags an allowlistFile no GuardSpec declares, only when scanning the real repo root', () => {
     const unregisteredSpec: GuardSpec = {
       name: 'unregistered-probe',
       findingNoun: 'probe finding(s)',

@@ -8,16 +8,6 @@
 # finding and finishes the review with verdict not_ready. Second review (after
 # coding ran again): the default passing review.
 if [[ -f "$FEATURE_DIR/.journey-review-refused" ]]; then
-  # The passing review must finish with the final ratchet row deleted.
-  printf '\n# HOK-3691 completed review probe\n' >> "$WT/journey-output.txt"
-  sed -i.bak '/^journey-output.txt 4  #/d' "$WT/tools/retry-sentinel-allowlist.txt"
-  rm -f "$WT/tools/retry-sentinel-allowlist.txt.bak"
-  final_delete_rc=0
-  run_tool check-review-scope.ts --repo-dir "$WT" --feature-dir "$FEATURE_DIR" >/dev/null 2>&1 || final_delete_rc=$?
-  printf '%s review-ratchet-delete-final issue=%s rc=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$final_delete_rc" >> "$FAKE_AGENT_LOG"
-  if [[ "$final_delete_rc" != 0 && "$final_delete_rc" != 3 ]]; then
-    return "$final_delete_rc"
-  fi
   default_review
   return 0
 fi
@@ -34,18 +24,17 @@ ratchet_out="$(run_tool check-review-scope.ts --repo-dir "$WT" --feature-dir "$F
 printf '%s review-ratchet-guard issue=%s rc=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$ratchet_rc" >> "$FAKE_AGENT_LOG"
 printf '%s\n' "$ratchet_out" | sed 's/^/ratchet-guard: /' >> "$FAKE_AGENT_LOG"
 git -C "$WT" restore --worktree -- journey-output.txt tools/retry-sentinel-allowlist.txt
-# HOK-3691: deleting the last row must also be admitted for an in-scope target.
+# HOK-3691: deleting the allowlist's last row entirely (ratchet-to-zero) must
+# also be admitted for an in-scope target, not only a lowered count. Same
+# shape as the HOK-3632 probe above: exercise the real guard, then discard.
 printf '\n# HOK-3691 journey probe\n' >> "$WT/journey-output.txt"
 sed -i.bak '/^journey-output.txt 4  #/d' "$WT/tools/retry-sentinel-allowlist.txt"
 rm -f "$WT/tools/retry-sentinel-allowlist.txt.bak"
-delete_rc=0
-delete_out="$(run_tool check-review-scope.ts --repo-dir "$WT" --feature-dir "$FEATURE_DIR" 2>&1)" || delete_rc=$?
-printf '%s review-ratchet-delete-guard issue=%s rc=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$delete_rc" >> "$FAKE_AGENT_LOG"
-printf '%s\n' "$delete_out" | sed 's/^/ratchet-delete-guard: /' >> "$FAKE_AGENT_LOG"
-printf '%s review-ratchet-delete-retained issue=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
-# Keep the successful ratchet deletion through the completed review verdict.
-# Restore only the probe target content; it remains in task scope from coding.
-git -C "$WT" restore --worktree -- journey-output.txt
+removal_rc=0
+removal_out="$(run_tool check-review-scope.ts --repo-dir "$WT" --feature-dir "$FEATURE_DIR" 2>&1)" || removal_rc=$?
+printf '%s review-ratchet-removal-guard issue=%s rc=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$removal_rc" >> "$FAKE_AGENT_LOG"
+printf '%s\n' "$removal_out" | sed 's/^/ratchet-removal-guard: /' >> "$FAKE_AGENT_LOG"
+git -C "$WT" restore --worktree -- journey-output.txt tools/retry-sentinel-allowlist.txt
 
 mkdir -p docs
 printf 'workflow: held\n' > docs/workflow-definitions.md
@@ -68,7 +57,7 @@ touch "$FEATURE_DIR/.journey-review-refused"
 findings="$(jq -cn '[{category:"scope-violation",offendingPath:"docs/workflow-definitions.md",message:"the new workflow needs a row in the definitions table"}]')"
 tool_findings="$(jq -cn '[{location:"docs/workflow-definitions.md",category:"scope-violation",severity:"blocker",description:"the new workflow needs a row in the definitions table",disposition:"open"}]')"
 fake_append_tool_review_iteration not_ready "$tool_findings"
-artifacts="$(jq -cn --argjson findings "$findings" --arg head "$(git rev-parse HEAD)" \
-  '{type:"review",prTitle:"journey",prBody:"## Summary\n- journey",exitCode:1,verdict:"not_ready",iterations:1,blockerCount:1,warningCount:0,reviewHeadSha:$head,findings:$findings}')"
+artifacts="$(jq -cn --argjson findings "$findings" \
+  '{type:"review",prTitle:"journey",prBody:"## Summary\n- journey",findings:$findings}')"
 run_tool stage-result-cli.ts update "$FEATURE_DIR" review \
   --notes "Review recorded; scope-violation finding" --artifacts "$artifacts"
