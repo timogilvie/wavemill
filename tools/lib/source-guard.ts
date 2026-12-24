@@ -179,7 +179,7 @@ export const GUARD_ALLOWLIST_PATHS: ReadonlySet<string> = new Set([
   'tests/marker-clear-allowlist.txt',
   'tests/label-write-allowlist.txt',
   'tools/agent-background-work-allowlist.txt',
-  'tools/allowlist-grammar-allowlist.txt',
+  'tools/allowlist-row-grammar-allowlist.txt',
   'tools/arm-termination-allowlist.txt',
   'tools/attempt-lineage-allowlist.txt',
   'tools/attention-allowlist.txt',

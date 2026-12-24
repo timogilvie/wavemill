@@ -1,1 +1,0 @@
-# Whole-file exemptions for private allowlist grammar sites.

@@ -1,15 +1,15 @@
 /** Preflight guard: allowlist row grammar belongs only to source-guard. */
 import type { GuardSpec } from '../../tools/lib/source-guard.ts';
 
-export const ALLOWLIST_GRAMMAR_GUARD: GuardSpec = {
-  name: 'allowlist-grammar',
-  invariantDocs: ['docs/invariants/allowlist-grammar.md'],
+export const ALLOWLIST_ROW_GRAMMAR_GUARD: GuardSpec = {
+  name: 'allowlist-row-grammar',
+  invariantDocs: ['docs/invariants/allowlist-row-grammar.md'],
   findingNoun: 'private allowlist row parser(s)',
-  suppressionMarker: 'allow-allowlist-grammar',
-  allowlistFile: 'tools/allowlist-grammar-allowlist.txt',
+  suppressionMarker: 'allow-allowlist-row-grammar',
+  allowlistFile: 'tools/allowlist-row-grammar-allowlist.txt',
   invariantPaths: [
     'tools/lib/source-guard.ts', // install-paths: allow invariantPaths list, not an argv target
-    'shared/lib/allowlist-grammar-guard.ts',
+    'shared/lib/allowlist-row-grammar-guard.ts',
   ],
   patterns: [{
     name: 'private-allowlist-row-regex',
