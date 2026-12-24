@@ -24,6 +24,15 @@ ratchet_out="$(run_tool check-review-scope.ts --repo-dir "$WT" --feature-dir "$F
 printf '%s review-ratchet-guard issue=%s rc=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$ratchet_rc" >> "$FAKE_AGENT_LOG"
 printf '%s\n' "$ratchet_out" | sed 's/^/ratchet-guard: /' >> "$FAKE_AGENT_LOG"
 git -C "$WT" restore --worktree -- journey-output.txt tools/retry-sentinel-allowlist.txt
+# HOK-3691: deleting the last row must also be admitted for an in-scope target.
+printf '\n# HOK-3691 journey probe\n' >> "$WT/journey-output.txt"
+sed -i.bak '/^journey-output.txt 4  #/d' "$WT/tools/retry-sentinel-allowlist.txt"
+rm -f "$WT/tools/retry-sentinel-allowlist.txt.bak"
+delete_rc=0
+delete_out="$(run_tool check-review-scope.ts --repo-dir "$WT" --feature-dir "$FEATURE_DIR" 2>&1)" || delete_rc=$?
+printf '%s review-ratchet-delete-guard issue=%s rc=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$delete_rc" >> "$FAKE_AGENT_LOG"
+printf '%s\n' "$delete_out" | sed 's/^/ratchet-delete-guard: /' >> "$FAKE_AGENT_LOG"
+git -C "$WT" restore --worktree -- journey-output.txt tools/retry-sentinel-allowlist.txt
 
 mkdir -p docs
 printf 'workflow: held\n' > docs/workflow-definitions.md
