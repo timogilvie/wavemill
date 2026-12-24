@@ -60,13 +60,16 @@ world_run_with_limit() {
   # child is still alive. One sleep, not a polling loop. The sentinel is
   # written only after SIGTERM actually goes through (kill returns 0), so a
   # child that exits on its own between the liveness check and the signal
-  # is not misreported as a timeout.
+  # is not misreported as a timeout. `kill -0 "$child_pid"` before signalling
+  # the pgid closes the recycle race: once the parent has reaped `child_pid`,
+  # its pgid is free for the kernel to allocate to an unrelated group, and a
+  # blind `kill -TERM -- -$child_pgid` could land on that group's processes.
   (
     sleep "$limit"
-    if kill -TERM -- "-$child_pgid" 2>/dev/null; then
+    if kill -0 "$child_pid" 2>/dev/null && kill -TERM -- "-$child_pgid" 2>/dev/null; then
       printf 'fired' > "$sentinel"
       sleep 1
-      kill -KILL -- "-$child_pgid" 2>/dev/null || true
+      kill -0 "$child_pid" 2>/dev/null && kill -KILL -- "-$child_pgid" 2>/dev/null || true
     fi
   ) &
   local watchdog_pid=$!
