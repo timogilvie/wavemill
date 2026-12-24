@@ -186,6 +186,9 @@ write_timing_doc() {
 # a truncated shard is more useful for diagnosis than no data at all.
 trap 'write_timing_doc' EXIT
 
+# Fail-fast on the first non-timeout failure (preserves the previous && chain
+# semantics); accumulate timeouts and report them all so REQ-F3's "lists that
+# path in its final summary" holds when more than one file hangs in a shard.
 TIMED_OUT=()
 for f in "${SELECTED[@]}"; do
   path="$SCRIPT_DIR/$f"
@@ -196,9 +199,6 @@ for f in "${SELECTED[@]}"; do
   echo ""
   echo ">>> $f"
   start="$(now_ms)"
-  # Preserve fail-fast without letting set -e skip the timing record. Any
-  # non-zero exit (including 124 from world_run_with_limit) is captured,
-  # recorded, re-emitted.
   set +e
   world_run_with_limit "$SHELL_TEST_TIMEOUT" "$f" -- bash "$path"
   rc=$?
@@ -210,7 +210,7 @@ for f in "${SELECTED[@]}"; do
   elif (( rc == 124 )); then
     TIMED_OUT+=("$f")
     record_timing "$f" "$elapsed" "timeout"
-    exit "$rc"
+    # keep going so the summary names every timed-out path.
   else
     record_timing "$f" "$elapsed" "fail"
     exit "$rc"
@@ -221,5 +221,6 @@ echo ""
 if (( ${#TIMED_OUT[@]} > 0 )); then
   echo "--- Shell suite shard ${SHARD_INDEX}/${SHARD_TOTAL}: ${#TIMED_OUT[@]} tests timed out ---"
   for t in "${TIMED_OUT[@]}"; do printf '  %s\n' "$t"; done
+  exit 124
 fi
 echo "--- Shell suite shard ${SHARD_INDEX}/${SHARD_TOTAL}: ${#SELECTED[@]} test files passed ---"

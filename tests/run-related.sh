@@ -86,6 +86,7 @@ DRY_RUN=0
 NO_JOURNEYS=0
 ALL_JOURNEYS=0
 POSITIONAL_FILES=()
+TIME_LIMIT_OVERRIDE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -103,6 +104,13 @@ while [[ $# -gt 0 ]]; do
     --dry-run) DRY_RUN=1; shift ;;
     --no-journeys) NO_JOURNEYS=1; shift ;;
     --all-journeys) ALL_JOURNEYS=1; shift ;;
+    --time-limit-seconds)
+      shift
+      [[ $# -gt 0 && "$1" =~ ^[0-9]+$ ]] && (( $1 > 0 )) || \
+        { echo "run-related.sh: --time-limit-seconds must be a positive integer" >&2; exit 2; }
+      TIME_LIMIT_OVERRIDE="$1"
+      shift
+      ;;
     --help|-h) print_usage; exit 0 ;;
     --) shift; while [[ $# -gt 0 ]]; do POSITIONAL_FILES+=("$1"); shift; done ;;
     --*) echo "run-related.sh: unknown argument: $1" >&2; print_usage >&2; exit 2 ;;
@@ -121,12 +129,16 @@ RELATED_COMPLETED=0
 # Per-test wall-clock limit (HOK-3770). Read once from the one derived value
 # — max(relatedTests.maxLocalCiSeconds, max per-test median) — and passed to
 # world_run_with_limit, a portable process-group watchdog that works on GNU
-# and BSD userlands.
+# and BSD userlands. --time-limit-seconds overrides the computed value.
 # shellcheck source=fakes/run-limit.sh
 source "$SCRIPT_DIR/fakes/run-limit.sh"
-if ! PER_TEST_TIMEOUT_SECONDS="$(cd "$REPO_ROOT" && node tools/discover-tests.ts --time-limit-seconds 2>/dev/null)"; then
-  echo "run-related.sh: [test-time-limit] could not read limit" >&2
-  exit 2
+if [[ -n "$TIME_LIMIT_OVERRIDE" ]]; then
+  PER_TEST_TIMEOUT_SECONDS="$TIME_LIMIT_OVERRIDE"
+else
+  if ! PER_TEST_TIMEOUT_SECONDS="$(cd "$REPO_ROOT" && node tools/discover-tests.ts --time-limit-seconds 2>/dev/null)"; then
+    echo "run-related.sh: [test-time-limit] could not read limit" >&2
+    exit 2
+  fi
 fi
 if [[ ! "$PER_TEST_TIMEOUT_SECONDS" =~ ^[0-9]+$ ]] || (( PER_TEST_TIMEOUT_SECONDS < 1 )); then
   echo "run-related.sh: [test-time-limit] could not read limit" >&2

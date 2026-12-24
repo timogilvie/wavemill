@@ -28,6 +28,14 @@ world_run_with_limit() {
   [[ "$limit" =~ ^[0-9]+$ ]] && (( limit > 0 )) || \
     { echo "world_run_with_limit: limit must be a positive integer, got '$limit'" >&2; return 2; }
 
+  # Watchdog sentinel: the watchdog subshell writes this file the moment it
+  # decides to signal the child, so we can tell a watchdog kill apart from a
+  # test that itself exited with 143/137 (e.g. a test asserting signal
+  # handling). Without the sentinel, the sole evidence would be the child's
+  # exit code and we would misclassify either side.
+  local sentinel
+  sentinel="$(mktemp "${TMPDIR:-/tmp}/wm-limit.XXXXXX")"
+
   set -m
   "$@" &
   local child_pid=$!
@@ -41,6 +49,7 @@ world_run_with_limit() {
   (
     sleep "$limit"
     if kill -0 -- "-$child_pgid" 2>/dev/null; then
+      printf 'fired' > "$sentinel"
       kill -TERM -- "-$child_pgid" 2>/dev/null || true
       sleep 1
       kill -KILL -- "-$child_pgid" 2>/dev/null || true
@@ -55,7 +64,11 @@ world_run_with_limit() {
   kill -0 "$watchdog_pid" 2>/dev/null && kill "$watchdog_pid" 2>/dev/null || true
   wait "$watchdog_pid" 2>/dev/null || true
 
-  if (( rc == 143 || rc == 137 )); then
+  local fired=0
+  [[ -s "$sentinel" ]] && fired=1
+  rm -f "$sentinel"
+
+  if (( fired == 1 )); then
     printf '[test-time-limit] FAIL %s exceeded %ss\n' "$label" "$limit" >&2
     return 124
   fi
