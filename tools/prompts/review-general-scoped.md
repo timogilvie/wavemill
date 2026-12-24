@@ -6,33 +6,7 @@
 - Any text before or after the JSON object
 - Comments or notes outside the JSON structure
 
-Your response must be parseable by JSON.parse() and match this exact schema:
-
-```json
-{
-  "verdict": "ready" | "not_ready",
-  "codeReviewFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "file.ts:line",
-      "category": "logic" | "security" | "requirements" | "error_handling" | "architecture" | "plan_compliance",
-      "description": "string"
-    }
-  ],
-  "needs_stronger_reviewer": true | false,
-  "stronger_reviewer_reason": "string"
-}
-```
-
-If you have no findings and no escalation reason, return:
-```json
-{
-  "verdict": "ready",
-  "codeReviewFindings": [],
-  "needs_stronger_reviewer": false
-}
-```
-
+{{REVIEW_RESPONSE_CONTRACT}}
 
 ## Dismissed findings (audited false positives)
 
@@ -49,7 +23,6 @@ A finding may additionally carry a **dismissal** when you identified a potential
 Rules:
 - Keep the dismissed finding in the output — never silently drop a disproved finding. Dismissals are audited.
 - A dismissal without a non-blank `dismissalJustification` is rejected and the finding remains blocking.
-- Only *undismissed* blockers count toward the verdict: use `"not_ready"` when at least one undismissed blocker remains; if every blocker is dismissed (or none exist), use `"ready"`.
 - Dismiss only findings you actually disproved with specific reasoning or verification — never to lower the count.
 
 {{HIGH_BLAST_RADIUS_GUIDANCE}}
@@ -139,3 +112,15 @@ Flag these as `warning` under `category: "logic"`. Blocker only if a mirror-of-s
 ### Diff
 
 {{DIFF}}
+
+## Example response for a first review with no blocking findings
+
+<!-- review-example: first-review -->
+```json
+{
+  "verdict": "ready",
+  "codeReviewFindings": [],
+  "blockerAccounts": [],
+  "needs_stronger_reviewer": false
+}
+```

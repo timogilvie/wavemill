@@ -32,12 +32,23 @@ journey_command "select 1"
 journey_wait_until "$ISSUE" 45 "upheld dispute waits for the operator" dispute_waiting
 journey_assert "the dispute did not launch another coder" test "$(journey_agent_launch_count "$ISSUE" coding)" = "2"
 feature="$(journey_feature_dir "$ISSUE")"
+journey_assert "the worker command was rejected before the coder dispute" \
+  grep -Fq 'Review adjudication requires a separate interactive operator terminal' "$feature/.journey-worker-adjudication"
 blocker="$(jq -r '.obligations[0].id' "$feature/.review-blocker-obligations.json")"
-node --import tsx "$JOURNEY_INSTALL_DIR/tools/stage-result-cli.ts" dispute "$feature" review "$blocker" operator \
-  "Plan section 2 expressly requires keeping the line."
-journey_command "re-review $ISSUE"
+# Run the operator command from the harness terminal, outside the task pane.
+# script supplies the interactive terminal on headless runners.
+adjudicate=(node --import tsx "$JOURNEY_INSTALL_DIR/tools/stage-result-cli.ts" adjudicate "$feature" review "$blocker"
+  "The approved plan makes this operation optional. Verification confirms the documented behavior.")
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  script -q /dev/null "${adjudicate[@]}"
+else
+  printf -v adjudicate_command '%q ' "${adjudicate[@]}"
+  script -q -e -c "$adjudicate_command" /dev/null
+fi
+journey_assert "interactive operator adjudication was recorded" \
+  jq -e '.obligations[0].dispute.actor == "operator"' "$feature/.review-blocker-obligations.json"
 journey_wait_until "$ISSUE" 28 "PR merged after the review withdrew the blocker" journey_pr_merged
 journey_wait_until "$ISSUE" 8 "task reaped after merge" journey_task_reaped "$ISSUE"
-journey_assert "the operator decision required one additional review" test "$(journey_agent_launch_count "$ISSUE" review)" = "3"
+journey_assert "the operator decision triggered exactly one fresh review" test "$(journey_agent_launch_count "$ISSUE" review)" = "3"
 journey_assert_landed "$ISSUE"
 journey_finish

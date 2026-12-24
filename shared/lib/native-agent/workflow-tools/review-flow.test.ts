@@ -1315,7 +1315,7 @@ describe('runReviewFlow prior blockers (HOK-3753)', () => {
       githubDeps: createGitHubDeps(state), networkPolicy: ALLOW_REVIEW_FLOW_NETWORK_POLICY,
       publishBranchImpl: stubPublishBranch,
       reviewChangesImpl: async () => makeReview({
-        verdict: 'ready', codeReviewFindings: [], uiFindings: [],
+        verdict: 'ready', codeReviewFindings: [], uiFindings: [], priorBlockers: [obligation],
         ...(status ? { blockerAccounts: [{ id: obligation.id, status, evidence: 'Verified the journey reaps the row.' }] } : {}),
       }),
     });

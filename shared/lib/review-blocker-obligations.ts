@@ -36,6 +36,7 @@ import {
   reviewBlockerObligationsPath,
   reviewEffectiveBlockerCount,
   reviewResultPassed,
+  sameReviewBlockerInput,
   writeStageResult,
   type ReviewArtifacts,
   type ReviewBlockerObligation,
@@ -176,8 +177,36 @@ async function updateObligationLedger(
   }
 }
 
-/** Record a dispute through stage-result-cli for the next substantive review. */
-export async function recordReviewBlockerDispute(
+/** Record a coder's dispute for the next substantive review. */
+export async function recordCoderReviewDispute(featureDir: string, id: string, evidence: string): Promise<void> {
+  await recordReviewBlockerDispute(featureDir, id, 'coder', evidence);
+}
+
+/** Operator decisions originate in an interactive terminal outside a worker launch. */
+export async function adjudicateReviewBlocker(featureDir: string, id: string, evidence: string): Promise<void> {
+  // allow-stage-attempt-anchor: launch context only denies authority; featureDir is explicit.
+  if (process.env.WAVEMILL_PHASE || process.env.WAVEMILL_ISSUE || process.env.WAVEMILL_FEATURE_DIR
+      || !process.stdin.isTTY || !process.stderr.isTTY) {
+    throw new Error('Review adjudication requires a separate interactive operator terminal');
+  }
+  // Check kernel-reported ancestry as well as launch context. A child cannot
+  // become the operator by changing its environment or opening another PTY.
+  let pid = process.ppid;
+  while (pid > 1) {
+    const row = execFileSync('/bin/ps', ['-o', 'ppid=', '-o', 'comm=', '-p', String(pid)],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const match = /^(\d+)\s+(.+)$/.exec(row);
+    if (!match || /(?:^|\/)tmux(?:$|:|\s)/i.test(match[2])) {
+      throw new Error('Review adjudication requires a separate interactive operator terminal');
+    }
+    const parent = Number(match[1]);
+    if (parent === pid) throw new Error('Could not verify the operator terminal process');
+    pid = parent;
+  }
+  await recordReviewBlockerDispute(featureDir, id, 'operator', evidence);
+}
+
+async function recordReviewBlockerDispute(
   featureDir: string,
   id: string,
   actor: 'coder' | 'operator',
@@ -236,10 +265,11 @@ export async function recordReviewBlockerObligations(featureDir: string, current
   const artifacts = reviewArtifacts(result);
   const head = currentHeadSha ?? artifacts?.reviewHeadSha;
   const iteration = head ? latestToolIterationAtHead(artifacts ?? undefined, head, result?.attemptRef) : null;
-  if (iteration?.verdict === 'error') return readReviewBlockerObligations(featureDir);
+  if (iteration?.verdict === 'error' || iteration?.failureCategory) return readReviewBlockerObligations(featureDir);
   const findings = openReviewBlockers(result, currentHeadSha);
   const next = await updateObligationLedger(featureDir, (ledger) => {
-    const reviewed = iteration?.priorBlockers ?? artifacts?.priorBlockers ?? ledger;
+    const reviewed = iteration?.priorBlockers ?? [];
+    if (iteration && !sameReviewBlockerInput(reviewed, ledger)) return ledger;
     const { valid, open } = reconcileToolBlockers(reviewed, iteration?.blockerAccounts);
     if (!valid) return dedupe([...ledger, ...findings]);
     const openIds = new Set(open.map((entry) => entry.id));
@@ -292,11 +322,11 @@ export async function applyReviewBlockerObligations(
       // An unreadable worktree head cannot authorize clearing blocker history.
     }
   }
-  if (currentHeadSha && reviewResultPassed(attached, currentHeadSha)) {
+  if (currentHeadSha && reviewResultPassed(attached, currentHeadSha, obligations)) {
     const reviewed = latestToolIterationAtHead(attached.artifacts, currentHeadSha, attached.attemptRef)?.priorBlockers
       ?? obligations;
     const remaining = await updateObligationLedger(featureDir, (current) =>
-      JSON.stringify(current) === JSON.stringify(reviewed) ? [] : current);
+      sameReviewBlockerInput(current, reviewed) ? [] : current);
     return remaining.length === 0 || attached !== result;
   }
   return attached !== result;

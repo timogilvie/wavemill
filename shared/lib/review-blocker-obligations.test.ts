@@ -16,13 +16,13 @@ import {
   formatReviewBlockerObligations,
   openReviewBlockers,
   readReviewBlockerObligations,
-  recordReviewBlockerDispute,
+  recordCoderReviewDispute,
   recordReviewBlockerObligations,
   writeReviewBlockerObligations,
   reviewBlockerId,
   reviewBlockerObligationsPath,
 } from './review-blocker-obligations.ts';
-import { extractReviewOutcome, isInfrastructureReviewFailure, readStageResult, reviewOutcomePassesReadyGate, reviewResultPassed, writeStageResult, type StageResult, type ReviewIterationRecord, type ReviewBlockerObligation } from './stage-result.ts';
+import { appendToolReviewIterationToFeatureDir, extractReviewOutcome, isInfrastructureReviewFailure, readStageResult, reviewOutcomePassesReadyGate, reviewResultPassed, writeStageResult, type StageResult, type ReviewIterationRecord, type ReviewBlockerObligation } from './stage-result.ts';
 
 import { validateReviewContract } from './review-engine.ts';
 import { buildExecutedIdentity } from './challenge-execution-contract.ts';
@@ -201,7 +201,7 @@ describe('obligation ledger lifecycle (HOK-3547)', () => {
       type: 'review', exitCode: 0, verdict: 'ready', iterations: 1, blockerCount: 0,
       reviewHeadSha: HEAD,
       reviewIterations: [{ source: 'tool', iteration: 2, recordedAt: '2026-12-01T16:00:00.000Z',
-        headSha: HEAD, verdict: 'ready', findings: [], blockerAccounts: [
+        headSha: HEAD, verdict: 'ready', findings: [], priorBlockers: recorded, blockerAccounts: [
           { id: recorded[0].id, status: 'fixed', evidence: 'journey now reaps the primary row before the challenger (line 175)' },
         ] }],
     }));
@@ -216,7 +216,9 @@ describe('obligation ledger lifecycle (HOK-3547)', () => {
     const [first] = await recordReviewBlockerObligations(dir, HEAD);
     await writeStageResult(dir, review('completed', {
       type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 1, blockerCount: 1, reviewHeadSha: 'd'.repeat(40),
-      reviewIterations: [{ source: 'tool', iteration: 1, recordedAt: '2026-12-01T15:40:00.000Z', headSha: 'd'.repeat(40), verdict: 'not_ready', findings: [{
+      reviewIterations: [{ source: 'tool', iteration: 1, recordedAt: '2026-12-01T15:40:00.000Z', headSha: 'd'.repeat(40), verdict: 'not_ready', priorBlockers: [first], blockerAccounts: [{
+        id: first.id, status: 'open', evidence: 'The earlier defect is still reproducible.',
+      }], findings: [{
         category: 'review-blocking', severity: 'blocker', description: 'new problem', disposition: 'open',
       }] }],
     }));
@@ -241,6 +243,85 @@ describe('obligation ledger lifecycle (HOK-3547)', () => {
 });
 
 describe('review-gate-remediation-cli (HOK-3547)', () => {
+  it('invalidates a ready iteration after a ledger write or a change to dispute evidence', async () => {
+    const dir = featureDir();
+    const cli = join(REPO_ROOT, 'tools', 'review-gate-remediation-cli.ts');
+    const manifest = join(dir, 'manifest.json');
+    writeFileSync(manifest, JSON.stringify([{ taskId: 'HOK-1', stateDir: dir, headSha: HEAD }]));
+    const gate = (batch: boolean) => {
+      const args = batch ? ['--batch', manifest] : ['--state-dir', dir, '--head-sha', HEAD];
+      const result = JSON.parse(execFileSync(process.execPath, ['--import', 'tsx', cli, 'decide-ready', ...args],
+        { cwd: REPO_ROOT, encoding: 'utf8' }));
+      return batch ? result[0] : result;
+    };
+    const appendReady = async () => {
+      const priorBlockers = readReviewBlockerObligations(dir);
+      await appendToolReviewIterationToFeatureDir(dir, {
+        iteration: 1, source: 'tool', headSha: HEAD, recordedAt: new Date().toISOString(),
+        verdict: 'ready', findings: [], priorBlockers,
+        blockerAccounts: priorBlockers.map(({ id }) => ({ id, status: 'fixed', evidence: 'The recorded verification succeeds.' })),
+      });
+    };
+    const complete = async () => {
+      const running = await readStageResult(dir, 'review');
+      await writeStageResult(dir, { ...running!, status: 'completed' });
+      await applyReviewBlockerObligations(dir, HEAD);
+    };
+    await writeStageResult(dir, review('running'));
+    await appendReady();
+    const obligation = { id: 'rb-1', description: 'Confirm failing requests remain visible' };
+    writeReviewBlockerObligations(dir, [obligation]);
+    await complete();
+    for (const batch of [false, true]) {
+      const decision = gate(batch);
+      assert.equal(decision.passes, false);
+      assert.equal(decision.failureCategory, 'review-obligations-changed');
+      assert.equal(decision.infraFailure, true);
+      assert.equal(decision.fixableBlockers, false);
+    }
+
+    await recordCoderReviewDispute(dir, obligation.id, 'The implementation already handles this error.');
+    await writeStageResult(dir, review('running'));
+    await appendReady();
+    await recordCoderReviewDispute(dir, obligation.id, 'The approved plan describes a different error state.');
+    await complete();
+    for (const batch of [false, true]) assert.equal(gate(batch).failureCategory, 'review-obligations-changed');
+    assert.equal(readReviewBlockerObligations(dir).length, 1);
+
+    await writeStageResult(dir, review('running'));
+    await appendReady();
+    await complete();
+    assert.deepEqual(readReviewBlockerObligations(dir), []);
+    for (const batch of [false, true]) assert.equal(gate(batch).passes, true);
+  });
+
+  for (const [category, disposition] of [
+    ['native-context-window-exceeded', 'terminal'],
+    ['native-provider-identity-mismatch', 'retryable'],
+  ] as const) {
+    it(`keeps ${category} typed through a persisted tool result and the monitor recovery CLI`, async () => {
+      const dir = featureDir();
+      const cli = join(REPO_ROOT, 'tools', 'review-gate-remediation-cli.ts');
+      await writeStageResult(dir, review('running'));
+      await appendToolReviewIterationToFeatureDir(dir, {
+        iteration: 1, headSha: HEAD, recordedAt: new Date().toISOString(),
+        verdict: 'not_ready', findings: [JOURNEY_BLOCKER], failureCategory: category,
+        diagnostics: { nativeLoopStopReason: 'executor diagnostic' }, reviewToolError: 'Executor diagnostic',
+      });
+      const result = await readStageResult(dir, 'review');
+      await writeStageResult(dir, { ...result!, status: 'completed' });
+      const run = (command: string) => execFileSync(process.execPath, ['--import', 'tsx', cli, command, '--state-dir', dir, '--head-sha', HEAD],
+        { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
+      const decision = JSON.parse(run('decide-ready'));
+      assert.equal(decision.failureCategory, category);
+      assert.equal(decision.executionFailure.failureKind, category);
+      assert.equal(decision.executionFailure.attribution, 'unattributed');
+      assert.equal(decision.fixableBlockers, false);
+      assert.equal(extractReviewOutcome(result, HEAD)?.diagnostics?.nativeLoopStopReason, 'executor diagnostic');
+      assert.equal(run('decide'), disposition);
+    });
+  }
+
   it('decides code-failure from the tool iteration at the supplied head', async () => {
     const dir = featureDir();
     await writeStageResult(dir, review('completed', {
@@ -356,14 +437,14 @@ describe('HOK-3753 incident replay', () => {
 
     const dir = featureDir();
     writeReviewBlockerObligations(dir, fixture.obligations);
-    await recordReviewBlockerDispute(dir, contradictory, 'coder',
+    await recordCoderReviewDispute(dir, contradictory,
       'The operator decision in plan.md section 2 supersedes the seven-kind requirement.');
     const head = 'e'.repeat(40);
     const blockerAccounts = fixture.obligations.map(({ id }) => ({
       id, status: id === contradictory ? 'open' as const : id === afterFix ? 'fixed' as const : 'withdrawn' as const,
       evidence,
     }));
-    const tool = { ...fixture.reviewIterations[6], headSha: head, findings: [], blockerAccounts };
+    const tool = { ...fixture.reviewIterations[6], headSha: head, findings: [], blockerAccounts, priorBlockers: readReviewBlockerObligations(dir) };
     await writeStageResult(dir, review('completed', {
       type: 'review', reviewHeadSha: head, reviewIterations: [tool],
     }));
@@ -374,7 +455,10 @@ describe('HOK-3753 incident replay', () => {
       { cwd: REPO_ROOT, encoding: 'utf8' }).trim(), 'operator-decision');
     assert.deepEqual((await recordReviewBlockerObligations(dir, head)).map(({ id }) => id), [contradictory]);
 
-    await recordReviewBlockerDispute(dir, contradictory, 'operator', 'The approved plan calls for every inbox kind.');
+    const adjudicated = readReviewBlockerObligations(dir).map((entry) => ({
+      ...entry, dispute: { actor: 'operator' as const, evidence: 'The approved plan calls for every inbox kind.' },
+    }));
+    writeReviewBlockerObligations(dir, adjudicated);
     const reopened = validateReviewContract({
       verdict: 'not_ready', codeReviewFindings: [],
       blockerAccounts: [{ id: contradictory, status: 'open', evidence }],
@@ -386,7 +470,7 @@ describe('HOK-3753 incident replay', () => {
     }, readReviewBlockerObligations(dir));
     assert.equal(accepted.verdict, 'ready');
 
-    const iteration = { ...tool, iteration: 8, verdict: accepted.verdict, blockerAccounts: accepted.blockerAccounts };
+    const iteration = { ...tool, iteration: 8, verdict: accepted.verdict, blockerAccounts: accepted.blockerAccounts, priorBlockers: adjudicated };
     await writeStageResult(dir, review('completed', {
       type: 'review', reviewHeadSha: head, reviewIterations: [iteration],
     }));

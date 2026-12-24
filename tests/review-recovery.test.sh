@@ -35,7 +35,7 @@ extract_function() {
 FUNCS_FILE="$TMP_DIR/review-recovery-functions.sh"
 : > "$FUNCS_FILE"
 for fn in \
-  review_gate_decision_json \
+  review_gate_input_sha review_gate_decision_json \
   review_gate_cache_field \
   review_recovery_claim_path \
   review_recovery_write_claim \

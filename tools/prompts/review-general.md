@@ -6,43 +6,7 @@
 - Any text before or after the JSON object
 - Comments or notes outside the JSON structure
 
-Your response must be parseable by JSON.parse() and match this exact schema:
-
-```json
-{
-  "verdict": "ready" | "not_ready",
-  "blockerAccounts": [],
-  "codeReviewFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "file.ts:line",
-      "category": "logic" | "security" | "requirements" | "error_handling" | "architecture" | "plan_compliance",
-      "description": "string",
-      "requirementAnchor": "applicable plan or task packet section, required for blockers",
-      "observedBehavior": "concrete defect, required for blockers"
-    }
-  ],
-  "uiFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "component.tsx:line",
-      "category": "consistency" | "component_library" | "console_errors" | "responsive" | "style_guide",
-      "description": "string",
-      "requirementAnchor": "applicable plan or task packet section, required for blockers",
-      "observedBehavior": "concrete defect, required for blockers"
-    }
-  ]
-}
-```
-
-If you have no findings, return:
-```json
-{
-  "verdict": "ready",
-  "codeReviewFindings": []
-}
-```
-
+{{REVIEW_RESPONSE_CONTRACT}}
 
 ## Dismissed findings (audited false positives)
 
@@ -59,7 +23,6 @@ A finding may additionally carry a **dismissal** when you identified a potential
 Rules:
 - Keep the dismissed finding in the output — never silently drop a disproved finding. Dismissals are audited.
 - A dismissal without a non-blank `dismissalJustification` is rejected and the finding remains blocking.
-- Only *undismissed* blockers count toward the verdict: use `"not_ready"` when at least one undismissed blocker remains; if every blocker is dismissed (or none exist), use `"ready"`.
 - Dismiss only findings you actually disproved with specific reasoning or verification — never to lower the count.
 
 {{HIGH_BLAST_RADIUS_GUIDANCE}}
@@ -303,43 +266,10 @@ Note: Only flag if the diff touches responsive-sensitive files (layouts, compone
 
 ---
 
-## Output Format
-
-**REMINDER**: Return ONLY the JSON object below. No markdown fences, no explanations, no conversational text.
-
-Return your review as a JSON object with this exact structure:
-
-```json
-{
-  "verdict": "ready" | "not_ready",
-  "codeReviewFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "file.ts:line",
-      "category": "logic" | "security" | "requirements" | "error_handling" | "architecture" | "plan_compliance",
-      "description": "Clear description of the issue and why it matters"
-    }
-  ],
-  "uiFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "component.tsx:line",
-      "category": "consistency" | "component_library" | "console_errors" | "responsive" | "style_guide",
-      "description": "Clear description of the UI issue"
-    }
-  ]
-}
-```
-
 ### Severity Levels
 
 - **`blocker`** - Must be fixed before merge. Will cause bugs, security issues, or production failures.
 - **`warning`** - Should be addressed but won't block merge. Potential issues or tech debt.
-
-### Verdict
-
-- **`ready`** - No blockers found. Changes are safe to merge (warnings are acceptable).
-- **`not_ready`** - One or more blockers found. Must be fixed before merge.
 
 ### Field Descriptions
 
@@ -362,6 +292,7 @@ Return your review as a JSON object with this exact structure:
 
 ### Example 1: Code Issues Found (No Design Context)
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "not_ready",
@@ -370,13 +301,17 @@ Return your review as a JSON object with this exact structure:
       "severity": "blocker",
       "location": "src/api/users.ts:45",
       "category": "security",
-      "description": "SQL injection vulnerability: User input from req.body.email is directly interpolated into query without sanitization"
+      "description": "SQL injection vulnerability: User input from req.body.email is directly interpolated into query without sanitization",
+      "requirementAnchor": "Security requirements §2 requires parameterized database queries for untrusted input.",
+      "observedBehavior": "SQL injection vulnerability: User input from req.body.email is directly interpolated into query without sanitization"
     },
     {
       "severity": "blocker",
       "location": "src/services/auth.ts:78",
       "category": "error_handling",
-      "description": "Missing error handling for fetch() call to external auth service. Network failures will cause unhandled promise rejection"
+      "description": "Missing error handling for fetch() call to external auth service. Network failures will cause unhandled promise rejection",
+      "requirementAnchor": "Auth integration plan §3 requires network failures to return a handled service-unavailable result.",
+      "observedBehavior": "Missing error handling for fetch() call to external auth service. Network failures will cause unhandled promise rejection"
     },
     {
       "severity": "warning",
@@ -384,21 +319,25 @@ Return your review as a JSON object with this exact structure:
       "category": "logic",
       "description": "Array access items[items.length] will be undefined. Should be items[items.length - 1] or use items.at(-1)"
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 2: Clean Code (No Issues)
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "ready",
-  "codeReviewFindings": []
+  "codeReviewFindings": [],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 3: Code + UI Issues (Design Context Provided)
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "not_ready",
@@ -407,7 +346,9 @@ Return your review as a JSON object with this exact structure:
       "severity": "blocker",
       "location": "src/api/orders.ts:56",
       "category": "requirements",
-      "description": "Task packet requires order confirmation email to be sent, but implementation is missing the email service call"
+      "description": "Task packet requires order confirmation email to be sent, but implementation is missing the email service call",
+      "requirementAnchor": "Approved order-flow plan §4 requires a confirmation email after successful placement.",
+      "observedBehavior": "Task packet requires order confirmation email to be sent, but implementation is missing the email service call"
     }
   ],
   "uiFindings": [
@@ -415,7 +356,9 @@ Return your review as a JSON object with this exact structure:
       "severity": "blocker",
       "location": "src/components/OrderForm.tsx:34",
       "category": "console_errors",
-      "description": "Missing key prop in list items will cause React warning: Each child in a list should have a unique key prop"
+      "description": "Missing key prop in list items will cause React warning: Each child in a list should have a unique key prop",
+      "requirementAnchor": "UI acceptance criteria §2 requires an order form with no React console warnings.",
+      "observedBehavior": "Missing key prop in list items will cause React warning: Each child in a list should have a unique key prop"
     },
     {
       "severity": "warning",
@@ -429,12 +372,14 @@ Return your review as a JSON object with this exact structure:
       "category": "consistency",
       "description": "Using arbitrary spacing value 'p-[13px]' instead of design token from spacing scale (p-3 or p-4)"
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 4: UI Review Only (Design Context Provided, Clean Code)
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "ready",
@@ -446,12 +391,14 @@ Return your review as a JSON object with this exact structure:
       "category": "responsive",
       "description": "Fixed width w-96 on dashboard layout component will overflow on mobile. Consider adding responsive variants like w-full md:w-96"
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 5: Plan Compliance Issues (Task Packet Provided)
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "not_ready",
@@ -460,13 +407,17 @@ Return your review as a JSON object with this exact structure:
       "severity": "blocker",
       "location": "task-packet.md:Section 4",
       "category": "plan_compliance",
-      "description": "Acceptance criterion 'User receives confirmation email after signup' is not implemented. No email service integration found in the diff"
+      "description": "Acceptance criterion 'User receives confirmation email after signup' is not implemented. No email service integration found in the diff",
+      "requirementAnchor": "Task packet §4 requires a confirmation email after signup.",
+      "observedBehavior": "Acceptance criterion 'User receives confirmation email after signup' is not implemented. No email service integration found in the diff"
     },
     {
       "severity": "blocker",
       "location": "task-packet.md:Section 6",
       "category": "plan_compliance",
-      "description": "Validation step 'Test with invalid email formats' is missing. No test file for email validation included in diff"
+      "description": "Validation step 'Test with invalid email formats' is missing. No test file for email validation included in diff",
+      "requirementAnchor": "Task packet §6 requires an invalid-email validation test.",
+      "observedBehavior": "Validation step 'Test with invalid email formats' is missing. No test file for email validation included in diff"
     },
     {
       "severity": "warning",
@@ -474,12 +425,14 @@ Return your review as a JSON object with this exact structure:
       "category": "plan_compliance",
       "description": "Plan specifies using bcrypt for password hashing but implementation uses argon2. While argon2 is secure, this deviation from the plan should be acknowledged"
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 6: Mixed Findings with Plan Compliance
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "not_ready",
@@ -488,13 +441,17 @@ Return your review as a JSON object with this exact structure:
       "severity": "blocker",
       "location": "src/auth/login.ts:34",
       "category": "security",
-      "description": "Password comparison using == instead of constant-time comparison. Vulnerable to timing attacks"
+      "description": "Password comparison using == instead of constant-time comparison. Vulnerable to timing attacks",
+      "requirementAnchor": "Login security plan §2 requires constant-time comparison of the stored and supplied digest.",
+      "observedBehavior": "Password comparison using == instead of constant-time comparison. Vulnerable to timing attacks"
     },
     {
       "severity": "blocker",
       "location": "task-packet.md:Section 4",
       "category": "plan_compliance",
-      "description": "Acceptance criterion 'Implement rate limiting on login endpoint' is missing. No rate limiting middleware found"
+      "description": "Acceptance criterion 'Implement rate limiting on login endpoint' is missing. No rate limiting middleware found",
+      "requirementAnchor": "Task packet §4 requires rate limiting on the login endpoint.",
+      "observedBehavior": "Acceptance criterion 'Implement rate limiting on login endpoint' is missing. No rate limiting middleware found"
     },
     {
       "severity": "warning",
@@ -502,11 +459,45 @@ Return your review as a JSON object with this exact structure:
       "category": "error_handling",
       "description": "Redis session store has no error handling for connection failures. Will crash on Redis downtime"
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 
 ---
+
+## Prior blocker examples
+
+The current ledger contains `rb-cache` (cache remains stale), `rb-docs`
+(documentation requirement superseded by the approved plan) and `rb-status`
+(the failed request displays a successful status).
+
+<!-- review-example: rb-cache,rb-docs,rb-status -->
+```json
+{
+  "verdict": "not_ready",
+  "codeReviewFindings": [],
+  "blockerAccounts": [
+    {"id": "rb-cache", "status": "fixed", "evidence": "The cache invalidation test reads the new value after a write."},
+    {"id": "rb-docs", "status": "withdrawn", "evidence": "Approved plan section 2 supersedes the old documentation requirement."},
+    {"id": "rb-status", "status": "open", "evidence": "The 503 fixture still renders a successful status in the UI."}
+  ]
+}
+```
+
+If `rb-status` is the sole remaining obligation and its failure test now
+passes, the result is ready.
+
+<!-- review-example: rb-status -->
+```json
+{
+  "verdict": "ready",
+  "codeReviewFindings": [],
+  "blockerAccounts": [
+    {"id": "rb-status", "status": "fixed", "evidence": "The 503 fixture now renders the unavailable status."}
+  ]
+}
+```
 
 ## Anti-Patterns (What NOT to Report)
 

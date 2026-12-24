@@ -151,4 +151,4 @@ If the user asks you to stop work, close the issue, abort, or otherwise disconti
 
 ### Disputing a review blocker
 
-When coding remediation receives an obligation that conflicts with the approved plan or verified code, record the dispute with `npx tsx tools/stage-result-cli.ts dispute "{{FEATURE_DIR}}" review <blocker-id> coder "<requirement and verification evidence>"`. The next substantive review receives the dispute.
+When coding remediation receives an obligation that conflicts with the approved plan or verified code, record the dispute with `npx tsx tools/stage-result-cli.ts dispute "{{FEATURE_DIR}}" review <blocker-id> "<requirement and verification evidence>"`. The next substantive review receives the dispute.

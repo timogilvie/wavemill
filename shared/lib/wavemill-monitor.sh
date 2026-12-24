@@ -12404,6 +12404,15 @@ ready_failed_check_summary() {
 # with a non-blank justification. Malformed dismissals or count mismatches fail
 # closed — the raw count is never reduced by an unexplained number.
 # The TypeScript gate also requires the tool to account for each prior blocker.
+review_gate_input_sha() {
+  # allow-stage-artifact-lookup: fingerprint the live review and obligation ledger together
+  local review="$1/.review-result.json" ledger="$1/.review-blocker-obligations.json"
+  {
+    shasum -a 256 "$review" 2>/dev/null || return 1
+    if [[ -e "$ledger" ]]; then shasum -a 256 "$ledger" 2>/dev/null || return 1; fi
+  } | shasum -a 256 | awk '{print $1}'
+}
+
 review_gate_decision_json() {
   # allow-stage-artifact-lookup: current feature result is fingerprinted for the head-keyed review gate cache
   local feature_dir="$1" review_file="$1/.review-result.json" cache_root cache_key content_key cache_file result err worktree_path current_head current_sha head_arg=()
@@ -12412,7 +12421,7 @@ review_gate_decision_json() {
     result="$(jq -c --arg task_id "$feature_dir" '[.[] | select(.taskId == $task_id)] | first // empty' <<< "$REVIEW_GATE_BATCH_DECISIONS_JSON" 2>/dev/null || true)"
     worktree_path="${feature_dir%/features/*}"
     current_head="$(git -C "$worktree_path" rev-parse HEAD 2>/dev/null || true)"
-    current_sha="$(shasum -a 256 "$review_file" 2>/dev/null | awk '{print $1}')"
+    current_sha="$(review_gate_input_sha "$feature_dir")"
     if [[ -n "$result" ]] \
       && [[ "$(jq -r '.headSha // ""' <<< "$result")" == "$current_head" ]] \
       && [[ "$(jq -r '.artifactSha // ""' <<< "$result")" == "$current_sha" ]]; then
@@ -12428,7 +12437,7 @@ review_gate_decision_json() {
   cache_root="${TMPDIR:-/tmp}/wavemill-review-gate-cache-${USER:-user}"
   mkdir -p "$cache_root" 2>/dev/null || true
   cache_key="$(printf '%s' "$feature_dir" | shasum -a 256 2>/dev/null | awk '{print $1}')"
-  content_key="$(shasum -a 256 "$review_file" 2>/dev/null | awk '{print $1}')"
+  content_key="$(review_gate_input_sha "$feature_dir")"
   worktree_path="${feature_dir%/features/*}"
   current_head="$(git -C "$worktree_path" rev-parse HEAD 2>/dev/null || true)"
   [[ -z "$current_head" ]] || head_arg=(--head-sha "$current_head")
@@ -12437,6 +12446,11 @@ review_gate_decision_json() {
   err="$(mktemp)" || return 1
   result="$(cd "$REPO_DIR" && wavemill_run_tool "${REVIEW_GATE_CLI_PATH:-review-gate-remediation-cli.ts}" decide-ready --state-dir "$feature_dir" --repo-dir "$REPO_DIR" "${head_arg[@]}" 2>"$err")"
   if [[ -n "$result" ]] && jq -e 'type == "object" and has("passes")' >/dev/null 2>&1 <<< "$result"; then
+    if [[ "$content_key" != "$(review_gate_input_sha "$feature_dir")" ]]; then
+      rm -f "$err"
+      printf '{"deferred":true,"passes":false,"hasFinalEvidence":false,"infraFailure":false,"fixableBlockers":false,"verdict":null}\n'
+      return 0
+    fi
     printf '%s\n' "$result" > "$cache_file"
     rm -f "$err"
     printf '%s\n' "$result"
@@ -12466,7 +12480,7 @@ monitor_refresh_review_gate_batch() {
     head="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)" # allow-settled-attempt: registered task worktree selected for the review batch
     [[ -n "$head" ]] || continue
     # allow-stage-artifact-lookup: bind the cached batch entry to this live result version
-    artifact_sha="$(shasum -a 256 "$feature_dir/.review-result.json" 2>/dev/null | awk '{print $1}')"
+    artifact_sha="$(review_gate_input_sha "$feature_dir")"
     manifest_json="$(jq -c --arg task_id "$feature_dir" --arg state_dir "$feature_dir" --arg head "$head" --arg artifact_sha "$artifact_sha" '. + [{taskId:$task_id,stateDir:$state_dir,headSha:$head,artifactSha:$artifact_sha}]' <<< "$manifest_json")"
   done
   printf '%s\n' "$manifest_json" > "$manifest_file"
@@ -12533,7 +12547,8 @@ review_launch_needed() {
   if [[ -f "$feature_dir/.review-result.json" ]]; then
     decision="$(cd "$REPO_DIR" && wavemill_run_tool "${REVIEW_GATE_CLI_PATH:-review-gate-remediation-cli.ts}" \
       decide-ready --state-dir "$feature_dir" --repo-dir "$REPO_DIR" --head-sha "$head" 2>/dev/null || true)"
-    case "$(jq -r 'if (.infraFailure | type) == "boolean" then .infraFailure else "unavailable" end' <<<"$decision" 2>/dev/null || true)" in
+    case "$(jq -r 'if .failureCategory == "review-obligations-changed" then "new-input" elif (.infraFailure | type) == "boolean" then .infraFailure else "unavailable" end' <<<"$decision" 2>/dev/null || true)" in
+      new-input) printf 'review-obligations-changed\n'; return 0 ;;
       false) printf 'verdict-at-head\n'; return 1 ;;
       true) ;;
       *) printf 'undetermined\n'; return 2 ;;
@@ -12932,9 +12947,12 @@ review_recovery_coordinator_locked() {
     # terminal (e.g. the budgeted review input still exceeds the reviewer's
     # context window) cannot succeed on relaunch, so it escalates with the
     # recorded evidence without consuming the retry budget.
-    policy_json="$(failure_policy_decide "review" "$category" \
-      "$(jq -r '(.artifacts // {}) as $a | (if ($a.type // "") == "review" then $a else ($a.review // {}) end).reviewToolError // ""' \
-        "$feature_dir/.review-result.json" 2>/dev/null || true)")"
+    policy_json="$(review_gate_cache_field "$feature_dir" executionFailure)"
+    if [[ -z "$policy_json" || "$policy_json" == "false" ]]; then
+      policy_json="$(failure_policy_decide "review" "$category" \
+        "$(jq -r '(.artifacts // {}) as $a | (if ($a.type // "") == "review" then $a else ($a.review // {}) end).reviewToolError // ""' \
+          "$feature_dir/.review-result.json" 2>/dev/null || true)")"
+    fi
     if [[ "$(jq -r '.class // ""' <<<"$policy_json" 2>/dev/null)" == "terminal" ]]; then
       failure_reason="Review failed terminally (${category}) for PR #$pr_number; $(jq -r '.nextAction // "manual re-review required"' <<<"$policy_json")"
       bounded_retry_mark_exhausted "$feature_dir" "review-infra-recovery" "$failure_reason" \
@@ -13190,7 +13208,7 @@ handle_review_gate_refusal() {
     operator-decision)
       [[ -z "$pr_number" ]] || strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
       operator_escalation_has_marker "$state_dir" || escalate_operator_attention "$state_dir" operator-decision review-blocker-dispute \
-        "Review upheld a disputed blocker${pr_context}. Review the disputes in .review-blocker-obligations.json, record the operator decision with stage-result-cli, then re-review." \
+        "Review upheld a disputed blocker${pr_context}. Review the disputes in .review-blocker-obligations.json, run stage-result-cli adjudicate from a separate operator terminal to trigger fresh verification." \
         --head "$current_head" --expires-on "head,operator-event" || true
       return 6
       ;;
@@ -13234,7 +13252,10 @@ handle_review_gate_refusal() {
       ;;
     terminal)
       [[ -z "$pr_number" ]] || strip_ready_label_if_review_not_passed "$wt_dir" "$pr_number" "$state_dir" || true
-      escalate_operator_attention "$state_dir" policy-terminal "$disposition" \
+      local execution_failure
+      execution_failure="$(review_gate_cache_field "$state_dir" executionFailure)"
+      if [[ "$execution_failure" == false || -z "$execution_failure" ]]; then execution_failure="$disposition"; fi
+      escalate_operator_attention "$state_dir" policy-terminal "$execution_failure" \
         "Review verdict does not pass readiness gate${pr_context} ($review_summary). Configuration or policy review required." \
         --head "$current_head" --expires-on "head,operator-event,review-artifact" --review-artifact || true
       log_error "  $issue: refusing review publication${pr_context}; $review_summary (terminal)"

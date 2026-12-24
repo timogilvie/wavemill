@@ -74,7 +74,7 @@ for fn in \
   ready_state_dir \
   read_stage_status \
   stage_result_field \
-  review_gate_decision_json \
+  review_gate_input_sha review_gate_decision_json \
   review_gate_cache_field \
   review_gate_passes \
   review_gate_has_final_evidence \

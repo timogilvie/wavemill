@@ -267,6 +267,7 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
           ...(result.usage ? { usage: result.usage } : {}),
           ...(result.failureCategory ? { failureCategory: result.failureCategory } : {}),
           ...(result.reviewToolError ? { reviewToolError: result.reviewToolError } : {}),
+          ...(result.failureCategory && result.metadata ? { diagnostics: result.metadata } : {}),
           // allow-attempt-lineage: attemptRef was projected from the bound stage result above.
         }, attemptRef);
       }

@@ -1,7 +1,15 @@
 # shellcheck shell=bash
 if [[ -f "$FEATURE_DIR/.review-blocker-obligations.json" ]]; then
   blocker="$(jq -r '.obligations[0].id' "$FEATURE_DIR/.review-blocker-obligations.json")"
-  run_tool stage-result-cli.ts dispute "$FEATURE_DIR" review "$blocker" coder \
+  if run_tool stage-result-cli.ts adjudicate "$FEATURE_DIR" review "$blocker" \
+    "A worker must not persist an operator decision." > "$FEATURE_DIR/.journey-worker-adjudication" 2>&1; then
+    exit 1
+  fi
+  if run_tool stage-result-cli.ts dispute "$FEATURE_DIR" review "$blocker" operator \
+    "Legacy syntax must not grant operator authority." >/dev/null 2>&1; then
+    exit 1
+  fi
+  run_tool stage-result-cli.ts dispute "$FEATURE_DIR" review "$blocker" \
     "The operator-approved plan requires keeping the line that the earlier review asked us to remove."
 fi
 default_coding

@@ -108,7 +108,7 @@ for fn in \
   monitor_command_timestamp \
   render_unknown_input_for_log \
   normalize_prompt_command_reply \
-  review_gate_decision_json \
+  review_gate_input_sha review_gate_decision_json \
   review_gate_cache_field \
   review_gate_has_final_evidence \
   review_gate_missing_final_evidence \

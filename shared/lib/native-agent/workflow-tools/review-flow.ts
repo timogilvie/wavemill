@@ -814,10 +814,11 @@ export async function runReviewFlow(options: ReviewFlowOptions): Promise<ReviewF
     verdict: review.verdict,
     ...(review.failureCategory ? { failureCategory: review.failureCategory } : {}),
     ...(review.reviewToolError ? { reviewToolError: review.reviewToolError } : {}),
+    ...(review.diagnostics ? { diagnostics: review.diagnostics } : {}),
     ...(options.headSha ? { headSha: options.headSha } : {}),
     findings: buildFindingRecords(parsedReview, fixes),
     ...(parsedReview.blockerAccounts ? { blockerAccounts: parsedReview.blockerAccounts } : {}),
-    priorBlockers: parsedReview.priorBlockers ?? readReviewBlockerObligations(options.featureDir),
+    priorBlockers: parsedReview.priorBlockers ?? [],
     ...(reviewCall.executedIdentity?.substantiveAnalysis
       ? { substantiveAnalysisIdentity: reviewCall.executedIdentity.substantiveAnalysis } : {}),
     ...(reviewerDelta ? { reviewerDelta } : {}),
@@ -1033,7 +1034,7 @@ export async function runReviewFlow(options: ReviewFlowOptions): Promise<ReviewF
   const reviewPassedReadyGate = reviewOutcomePassesReadyGate(extractReviewOutcome({
     attemptRef: boundAttemptRef,
     artifacts: { type: 'review', reviewIterations },
-  }, options.headSha));
+  }, options.headSha, readReviewBlockerObligations(options.featureDir)));
   const dedupedLabels = [...new Set((options.labels ?? []).map((label) => label.trim()).filter(Boolean))]
     .filter((label) => label !== 'wm:ready' || reviewPassedReadyGate);
   for (const label of dedupedLabels) {

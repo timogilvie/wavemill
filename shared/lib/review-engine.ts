@@ -54,6 +54,7 @@ import {
 import type { ReviewProgressReporter } from './review-progress.ts';
 import type { OperatingMode } from './operating-mode.ts';
 import { loadPromptResourceSync, resolveRuntimeResource } from './resource-retrieval.ts';
+import { REVIEW_BLOCKER_ACCOUNT_MIN_EVIDENCE } from './stage-result.ts';
 import type { runNativeReview as runNativeReviewFn } from './native-agent/review.ts';
 import { buildExecutedIdentity, type ExecutedIdentity } from './challenge-execution-contract.ts';
 
@@ -459,6 +460,15 @@ state writers, ready stage). Before returning your verdict you MUST:
  * - {{DESIGN_CONTEXT}}
  * - {{HIGH_BLAST_RADIUS_GUIDANCE}}
  */
+const REVIEW_RESPONSE_CONTRACT = [
+  'Return one JSON object. Required keys: verdict ("ready" or "not_ready"), codeReviewFindings (array), and blockerAccounts (array). Include uiFindings only when design context is available.',
+  'Each finding requires severity ("blocker" or "warning"), location, category, and description. Each undismissed blocker also requires requirementAnchor (the applicable requirement) and observedBehavior (the concrete defect).',
+  `Each prior blocker ID must appear exactly once in blockerAccounts. Each account has exactly three keys: id, status ("fixed", "withdrawn", or "open"), and evidence (at least ${REVIEW_BLOCKER_ACCOUNT_MIN_EVIDENCE} characters after trimming whitespace). Use [] when there are no prior blockers.`,
+  'Use fixed for a verified repair, withdrawn for a disproved or superseded finding, and open when the defect still stands. Explain the verification or requirement behind each decision. An obligation overruled by an operator must be withdrawn. Account for a continuing prior blocker as open without duplicating it in findings.',
+  'Return not_ready when any undismissed blocker or open prior account remains. Never mark a blocker fixed or withdrawn while reporting the same defect as blocking.',
+  'Scoped review may include needs_stronger_reviewer (boolean) and stronger_reviewer_reason (string).',
+].join('\n');
+
 export function fillReviewPromptTemplate(
   template: string,
   context: ReviewContext,
@@ -485,6 +495,7 @@ export function fillReviewPromptTemplate(
 
   return fillPromptSlots(template, {
     DIFF: diff,
+    REVIEW_RESPONSE_CONTRACT,
     TASK_REQUIREMENTS: context.taskRequirements || 'No task requirements provided.',
     ADDITIONAL_REVIEW_CONTEXT: context.additionalContext ?? '',
     DESIGN_CONTEXT: designContext,
@@ -933,7 +944,9 @@ export function validateReviewContract(
   result: ReviewResult,
   prior: readonly ReviewBlockerObligation[] | undefined,
 ): ReviewResult {
-  if (!prior || result.verdict === 'error') return result;
+  // Native execution can return typed failure evidence in a synthetic finding.
+  // Model-output parsing never accepts failureCategory from the model.
+  if (!prior || result.verdict === 'error' || result.failureCategory) return result;
   const account = reconcileToolBlockers(prior, result.blockerAccounts);
   const findings = [...result.codeReviewFindings, ...(result.uiFindings ?? [])];
   const nonBlank = (value: unknown) => typeof value === 'string' && value.trim().length > 0;

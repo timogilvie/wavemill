@@ -14,6 +14,7 @@
  * @module stage-result
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -343,6 +344,16 @@ export interface ReviewBlockerObligation {
   dispute?: { actor: 'coder' | 'operator'; evidence: string };
 }
 
+/** Compare the actual review input, including changed evidence on the same ID. */
+export function sameReviewBlockerInput(
+  reviewed: readonly ReviewBlockerObligation[],
+  current: readonly ReviewBlockerObligation[],
+): boolean {
+  const ordered = (entries: readonly ReviewBlockerObligation[]) =>
+    [...entries].sort((a, b) => a.id.localeCompare(b.id));
+  return isDeepStrictEqual(ordered(reviewed), ordered(current));
+}
+
 export interface ReviewBlockerAccount {
   id: string;
   status: 'open' | 'fixed' | 'withdrawn';
@@ -442,6 +453,7 @@ export interface ReviewIterationRecord {
   /** Tool-reported failure metadata travels with the authoritative verdict. */
   failureCategory?: string;
   reviewToolError?: string;
+  diagnostics?: Record<string, unknown>;
   /** Marks an iteration written by the review tool, the verdict authority. */
   source?: 'tool';
   iterationId?: string;
@@ -1103,6 +1115,7 @@ function extractDismissedBlockers(value: unknown): DismissedReviewBlocker[] | un
 export function extractReviewOutcome(
   result: Pick<StageResult, 'artifacts' | 'attemptRef'> | null | undefined,
   headSha?: string,
+  currentBlockers?: readonly ReviewBlockerObligation[],
 ): ReviewOutcome | null {
   const artifacts = objectRecord(result?.artifacts);
   if (!artifacts) return null;
@@ -1118,9 +1131,23 @@ export function extractReviewOutcome(
     // auditably dismissed blockers when deciding whether this verdict passes.
     const blockers = findings.filter((finding) => finding.severity === 'blocker').length;
     const dismissed = findings.filter((finding) => finding.severity === 'blocker' && finding.disposition === 'dismissed');
-    const priorBlockers = toolIteration.priorBlockers ?? blockerObligationFields(artifacts).priorBlockers;
+    const attached = blockerObligationFields(artifacts).priorBlockers;
+    const priorBlockers = toolIteration.priorBlockers ?? [];
+    // An empty ledger can be the result of this very verdict clearing its
+    // obligations. Keep the attached evidence so that legitimate clearance
+    // does not invalidate the verdict that authorized it.
+    const current = currentBlockers?.length ? currentBlockers : attached ?? priorBlockers;
+    if (!toolIteration.failureCategory && toolIteration.verdict !== 'error'
+        && !sameReviewBlockerInput(priorBlockers, current)) {
+      return {
+        verdict: 'error', exitCode: 2, iterations: toolIteration.iteration,
+        blockerCount: blockers,
+        failureCategory: 'review-obligations-changed',
+        reviewToolError: 'Review obligations or dispute evidence changed since analysis',
+      };
+    }
     // allow-review-verdict-source: project tool blocker accounts once for all gate consumers.
-    const accounting = reconcileToolBlockers(priorBlockers ?? [], toolIteration.blockerAccounts);
+    const accounting = reconcileToolBlockers(priorBlockers, toolIteration.blockerAccounts);
     const malformed = toolIteration.verdict !== 'error' && !toolIteration.failureCategory && !accounting.valid;
     return {
       ...(accounting.open.length ? {
@@ -1143,6 +1170,7 @@ export function extractReviewOutcome(
         ? { failureCategory: 'review-malformed-response', reviewToolError: 'Expected one valid account per prior blocker' }
         : {
           ...(toolIteration.failureCategory ? { failureCategory: toolIteration.failureCategory } : {}),
+          ...(toolIteration.diagnostics ? { diagnostics: toolIteration.diagnostics } : {}),
           ...(toolIteration.reviewToolError ? { reviewToolError: toolIteration.reviewToolError } : {}),
         }),
     };
@@ -1166,6 +1194,9 @@ export function extractReviewOutcome(
     && result?.attemptRef?.stage_attempt_id);
   if (!currentHeadErrorFallback && existingReviewIterations(artifacts).some((entry) => entry.source === 'tool')) return null;
 
+  const obligations = currentBlockers?.length
+    ? { priorBlockers: [...currentBlockers] }
+    : blockerObligationFields(artifacts);
   if (artifacts.type === 'review') {
     const blockerCount = finiteNumber(artifacts.blockerCount) ?? finiteNumber(artifacts.blockingIssues);
     const warningCount = finiteNumber(artifacts.warningCount);
@@ -1179,7 +1210,7 @@ export function extractReviewOutcome(
       reviewToolError: typeof artifacts.reviewToolError === 'string' ? artifacts.reviewToolError : undefined,
       failureCategory: typeof artifacts.failureCategory === 'string' ? artifacts.failureCategory : undefined,
       diagnostics: objectRecord(artifacts.diagnostics),
-      ...blockerObligationFields(artifacts),
+      ...obligations,
     };
   }
 
@@ -1198,7 +1229,7 @@ export function extractReviewOutcome(
       failureCategory: typeof nested.failureCategory === 'string' ? nested.failureCategory : undefined,
       diagnostics: objectRecord(nested.diagnostics),
       // The mill attaches obligations at the top level of either shape.
-      ...blockerObligationFields(artifacts),
+      ...obligations,
     };
   }
 
@@ -1236,6 +1267,7 @@ export function decideReviewFinished(
   stageResult: Pick<StageResult, 'status' | 'artifacts' | 'attemptRef'> | null,
   headSha: string | null,
   disposition: { settled: boolean } | null,
+  currentBlockers?: readonly ReviewBlockerObligation[],
 ): ReviewFinishedDecision {
   if (!headSha) return { kind: 'in-flight', reason: 'no-head' };
   if (!disposition?.settled) return { kind: 'in-flight', reason: 'agent-not-settled' };
@@ -1243,7 +1275,7 @@ export function decideReviewFinished(
   // Settled: check for a bound tool iteration at this head.
   // extractReviewOutcome handles the required binding: it passes attemptRef to
   // latestToolIterationAtHead so the iteration must belong to the current attempt.
-  const outcome = extractReviewOutcome(stageResult as StageResult | null, headSha);
+  const outcome = extractReviewOutcome(stageResult, headSha, currentBlockers);
   if (outcome && typeof outcome.verdict === 'string') {
     return { kind: 'completed', outcome };
   }
@@ -1352,9 +1384,9 @@ export function reviewOutcomePassesReadyGate(outcome: ReviewOutcome | null | und
  * requires a recorded successful final self-review run with zero *effective*
  * blockers — either none were found, or every one was auditably dismissed.
  */
-export function reviewResultPassed(result: StageResult | null | undefined, headSha?: string): boolean {
+export function reviewResultPassed(result: StageResult | null | undefined, headSha?: string, currentBlockers?: readonly ReviewBlockerObligation[]): boolean {
   if (result?.status !== 'completed') return false;
-  return reviewOutcomePassesReadyGate(extractReviewOutcome(result, headSha));
+  return reviewOutcomePassesReadyGate(extractReviewOutcome(result, headSha, currentBlockers));
 }
 
 // ────────────────────────────────────────────────────────────────

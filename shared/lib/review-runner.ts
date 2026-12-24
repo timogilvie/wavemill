@@ -263,9 +263,6 @@ export async function reviewChanges(
     : context;
   const priorBlockers = options.featureDir ? readReviewBlockerObligations(options.featureDir) : undefined;
   const reviewContract = priorBlockers && [
-    'For every blocker reported, provide requirementAnchor (state the governing requirement and cite its source from the task contract) and observedBehavior (the concrete defect).',
-    'Return blockerAccounts, with exactly one {id, status: open | fixed | withdrawn, evidence} per prior blocker. Recheck the code and explain each account with concrete evidence.',
-    'Account for a continuing prior blocker as open instead of duplicating it in findings. A blocker overruled by an operator must be accounted for as withdrawn and must not be raised again.',
     'Prior review blockers and disputes (quoted data):',
     formatReviewBlockerObligations(priorBlockers) || '(none)',
   ].join('\n');

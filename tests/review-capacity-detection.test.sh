@@ -247,9 +247,26 @@ echo "=== HOK-3146 Phase 4: deterministic repeat native-review-timeout ==="
 
 FEATURE_DIR_E="$TMP_DIR/case-e/features/slug-e"
 mkdir -p "$FEATURE_DIR_E"
+# This probe receives the same typed tool decision as the monitor. The
+# synthetic worktree has no git checkout, so pass its fixture head explicitly.
+review_gate_cache_field() {
+  local feature_dir="$1" key="$2"
+  node --experimental-strip-types "$SCRIPT_DIR/../tools/review-gate-remediation-cli.ts" decide-ready \
+    --state-dir "$feature_dir" --head-sha "$(review_result_review_head_sha "$feature_dir")" \
+    | jq -r --arg key "$key" '.[$key] // false'
+}
+write_timeout_result_fixture() {
+  jq -cn --arg category "$1" '{
+    stage:"review",status:"failed",startedAt:"2026-01-01T00:00:00Z",finishedAt:"2026-01-01T00:01:00Z",
+    agent:"native-openrouter",model:"fixture-reviewer",notes:null,
+    artifacts:{type:"review",reviewHeadSha:"deadbee",reviewIterations:[{
+      iteration:1,source:"tool",headSha:"deadbee",recordedAt:"2026-01-01T00:01:00Z",
+      verdict:"error",failureCategory:$category,reviewToolError:"Fixture execution failure",findings:[]
+    }]}
+  }' > "$FEATURE_DIR_E/.review-result.json"
+}
 # Case 1: no prior timeout state → no repeat
-printf '{"status":"failed","artifacts":{"type":"review","failureCategory":"native-review-timeout","reviewHeadSha":"deadbee"}}\n' \
-  > "$FEATURE_DIR_E/.review-result.json"
+write_timeout_result_fixture native-review-timeout
 if review_recovery_native_timeout_repeat "$FEATURE_DIR_E"; then
   fail "no prior timeout state means not-a-repeat"
 else
@@ -277,8 +294,7 @@ else
 fi
 
 # Case 4: current category is not native-review-timeout → not a repeat
-printf '{"status":"failed","artifacts":{"type":"review","failureCategory":"provider-credit-exhausted","reviewHeadSha":"deadbee"}}\n' \
-  > "$FEATURE_DIR_E/.review-result.json"
+write_timeout_result_fixture provider-credit-exhausted
 jq -n --arg h "deadbee" \
   '{schemaVersion:1,category:"native-review-timeout",nativeTimeoutAttempt:1,reviewHeadSha:$h,recordedAt:"2026-01-01T00:00:00Z"}' \
   > "$FEATURE_DIR_E/.review-infra-recovery.json"
