@@ -128,6 +128,21 @@ sys.stdout.write('deep needle line\n')
   rm -rf "$TMP"
 }
 
+# ── empty needle is a usage error, never a silent pass ──────────────────────
+{
+  TMP="$(mktemp -d)"
+  mkdir -p "$TMP/logs"
+  printf 'some line\n' > "$TMP/logs/status.log"
+  JOURNEY_TMP="$TMP"
+  rc=0; err="$(journey_mill_logged "" 2>&1 >/dev/null)" || rc=$?
+  if [[ "$rc" -eq 2 && "$err" == *"empty needle"* ]]; then pass "journey_mill_logged '' → exit 2 with 'empty needle'"; else fail "journey_mill_logged '' → exit 2 with 'empty needle' (rc=$rc err=$err)"; fi
+  rc=0; err="$(journey_mill_log_count 2>&1 >/dev/null)" || rc=$?
+  if [[ "$rc" -eq 2 && "$err" == *"empty needle"* ]]; then pass "journey_mill_log_count (no arg) → exit 2 with 'empty needle'"; else fail "journey_mill_log_count (no arg) → exit 2 with 'empty needle' (rc=$rc err=$err)"; fi
+  rc=0; journey_mill_not_logged "" 2>/dev/null || rc=$?
+  if [[ "$rc" -eq 2 ]]; then pass "journey_mill_not_logged '' passes the usage error through (exit 2)"; else fail "journey_mill_not_logged '' passes the usage error through (rc=$rc)"; fi
+  rm -rf "$TMP"
+}
+
 # ── summary ──────────────────────────────────────────────────────────────────
 echo ""
 echo "mill-log-reader: $PASS passed, $FAIL failed"

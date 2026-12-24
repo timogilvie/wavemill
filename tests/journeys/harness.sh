@@ -279,16 +279,33 @@ journey_mill_log() {
 # True iff the mill logged <fixed-string>. Uses a captured variable, not a
 # pipeline, so grep -q cannot SIGPIPE sed under pipefail (the HOK-3715 race).
 journey_mill_logged() {
+  if [[ -z "${1:-}" ]]; then
+    echo "journey_mill_logged: empty needle" >&2
+    return 2
+  fi
   local text; text="$(journey_mill_log)"
   grep -qF -- "$1" <<<"$text"
 }
 
 # Opposite form: lets assertions avoid `bash -c '! … | grep -q …'`.
-journey_mill_not_logged() { ! journey_mill_logged "$1"; }
+# A usage error (exit 2) is passed through, never turned into a pass.
+journey_mill_not_logged() {
+  local rc=0
+  journey_mill_logged "${1:-}" || rc=$?
+  case "$rc" in
+    0) return 1 ;;
+    1) return 0 ;;
+    *) return "$rc" ;;
+  esac
+}
 
 # Count of fixed-string matches in the mill log. Always succeeds; prints 0
 # on no match.
 journey_mill_log_count() {
+  if [[ -z "${1:-}" ]]; then
+    echo "journey_mill_log_count: empty needle" >&2
+    return 2
+  fi
   local text; text="$(journey_mill_log)"
   grep -cF -- "$1" <<<"$text" || true
 }

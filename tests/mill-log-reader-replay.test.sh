@@ -58,6 +58,18 @@ JOURNEY_TMP="$TMP"
   fi
 }
 
+# ── test 3: hard-coded count, counted by hand with grep -cF on status.log ───
+# `grep -cF 'routing to stage-failure-review' status.log` printed 1 when this
+# fixture was recorded (run 50082384782).
+{
+  COUNT="$(journey_mill_log_count "routing to stage-failure-review")"
+  if [[ "$COUNT" == "1" ]]; then
+    pass "journey_mill_log_count 'routing to stage-failure-review' on the fixture is 1 (hand count)"
+  else
+    fail "journey_mill_log_count 'routing to stage-failure-review' on the fixture should be 1, got $COUNT"
+  fi
+}
+
 # ── summary ──────────────────────────────────────────────────────────────────
 rm -rf "$TMP"
 echo ""
