@@ -1760,7 +1760,11 @@ function collectAllowlistEdits(input: {
       if (input.includeWorkingTree && existsSync(join(input.repoDir, path))) {
         headText = readFileSync(join(input.repoDir, path), 'utf-8');
       } else {
-        headText = runGit(input.shellRunner, input.repoDir, `git show ${escapeShellArg(`${input.headRef}:${path}`)}`);
+        try {
+          headText = runGit(input.shellRunner, input.repoDir, `git show ${escapeShellArg(`:${path}`)}`);
+        } catch {
+          headText = runGit(input.shellRunner, input.repoDir, `git show ${escapeShellArg(`${input.headRef}:${path}`)}`);
+        }
       }
     } catch { /* deleted or absent in head */ }
     const classified = classifyAllowlistEdit(baseText, headText);
