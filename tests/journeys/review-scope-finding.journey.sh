@@ -83,6 +83,8 @@ journey_wait_until "$ISSUE" 8  "review launched"                     phase_is re
 journey_wait_until "$ISSUE" 20 "coding relaunched on the finding"    coding_relaunched
 journey_assert "the scope refusal created no blocker obligation" scope_obligation_absent
 journey_wait_until "$ISSUE" 30 "task reached Ready after scope remediation" phase_is ready
+journey_assert "the completed review verdict is passing" \
+  jq -e '.artifacts.verdict == "ready" or .artifacts.verdict == "approved" or .artifacts.verdict == "pass"' "$(journey_feature_dir "$ISSUE")/.review-result.json" >/dev/null
 journey_wait_until "$ISSUE" 30 "PR merged by tend"                   journey_pr_merged
 journey_wait_until "$ISSUE" 8  "task reaped after merge"             journey_task_reaped "$ISSUE"
 
@@ -104,8 +106,6 @@ journey_assert "no scope-stop record was written for the ratchet deletion" \
   bash -c '! test -e "$1/.review-scope-stop.json"' _ "$(journey_feature_dir "$ISSUE")"
 journey_assert "no review-scope obligation remains" \
   bash -c '! test -f "$1/.review-blocker-obligations.json" || ! jq -e ".obligations[]? | select(.category == \\\"review-scope\\\" or .category == \\\"scope-violation\\\")" "$1/.review-blocker-obligations.json" >/dev/null' _ "$(journey_feature_dir "$ISSUE")"
-journey_assert "the completed review verdict is passing" \
-  jq -e '.artifacts.verdict == "ready" or .artifacts.verdict == "approved" or .artifacts.verdict == "pass"' "$(journey_feature_dir "$ISSUE")/.review-result.json" >/dev/null
 journey_assert "zero operator touches beyond the required plan approval" \
   test "$(journey_approval_count)" = "1"
 journey_assert "the guard printed the restore command for the refused path" \
