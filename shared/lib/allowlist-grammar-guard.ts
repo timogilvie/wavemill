@@ -12,7 +12,7 @@ export const ALLOWLIST_GRAMMAR_GUARD: GuardSpec = {
     name: 'private-allowlist-row-regex',
     description: 'private allowlist row grammar; use parseGuardAllowlist in tools/lib/source-guard.ts',
     lang: 'ts',
-    re: /^.*\/\^\\\(\?\\S\+\).*\\\(\?\\d\+\).*\$\//,
+    re: /\^\(\\S\+\)[^\n]*\(\\d\+\)[^\n]*\$/,
   }, {
     name: 'private-allowlist-parser-declaration',
     description: 'private allowlist parser declaration; use parseGuardAllowlist in tools/lib/source-guard.ts',
