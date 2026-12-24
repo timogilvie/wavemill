@@ -178,13 +178,21 @@ export function discoverSessionUserMessages(opts: { worktreePath: string; branch
       const data = file.endsWith('.zst') ? zstdDecompressSync(raw) : raw;
       let sessionId: string | undefined; let cwd: string | undefined; let originator: string | undefined; let first = true;
       filesRead++;
-      for (const line of data.toString('utf8').split('\n')) {
+      const lines = data.toString('utf8').split('\n');
+      // Codex session metadata describes the whole rollout and can appear
+      // after an early response_item, so resolve it before decoding messages.
+      if (harness === 'codex') for (const line of lines) {
+        let entry: Record<string, unknown>; try { entry = JSON.parse(line); } catch { continue; }
+        if (entry.type !== 'session_meta') continue;
+        const meta = entry.payload as Record<string, unknown> | undefined;
+        if (typeof meta?.id === 'string') sessionId = meta.id;
+        if (typeof meta?.cwd === 'string') cwd = meta.cwd;
+        if (typeof meta?.originator === 'string') originator = meta.originator;
+        break;
+      }
+      for (const line of lines) {
         let entry: Record<string, unknown>; try { entry = JSON.parse(line); } catch { continue; }
         if (harness === 'codex' && entry.type === 'session_meta') {
-          const meta = entry.payload as Record<string, unknown> | undefined;
-          if (typeof meta?.id === 'string') sessionId = meta.id;
-          if (typeof meta?.cwd === 'string') cwd = meta.cwd;
-          if (typeof meta?.originator === 'string') originator = meta.originator;
           continue;
         }
         const decoded = harness === 'claude' ? decodeClaudeSessionEntry(entry, file) : decodeCodexSessionEntry(entry, { sessionFile: file, sessionId, cwd, originator });

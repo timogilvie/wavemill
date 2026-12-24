@@ -17,6 +17,7 @@ import {
   matchesIssue,
   decodeCodexSessionEntry,
   decodeClaudeSessionEntry,
+  discoverSessionUserMessages,
 } from './session-adapters.ts';
 
 // ── Helpers ──────────────────────────────────────────────────────
@@ -456,6 +457,27 @@ describe('decodeCodexSessionEntry', () => {
     assert.equal(decodeCodexSessionEntry(entry, { sessionFile: '/tmp/a', originator: 'codex_exec' })?.headless, true);
     assert.equal(decodeCodexSessionEntry(entry, { sessionFile: '/tmp/a', originator: 'codex-tui' })?.headless, false);
     assert.equal(decodeCodexSessionEntry(entry, { sessionFile: '/tmp/a' })?.headless, false);
+  });
+  it('applies session_meta originator to messages before the metadata line', () => {
+    const oldCodexHome = process.env.CODEX_HOME;
+    const root = mkdtempSync(join(tmpdir(), 'codex-late-meta-'));
+    const sessions = join(root, 'sessions');
+    mkdirSync(join(sessions, '2026', '12', '24'), { recursive: true });
+    const file = join(sessions, '2026', '12', '24', 'rollout.jsonl');
+    writeFileSync(file, [
+      JSON.stringify({ type: 'response_item', timestamp: '2026-12-24T00:00:00Z', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'probe' }] } }),
+      JSON.stringify({ type: 'session_meta', payload: { id: 'thread-1', cwd: '/repo/task', originator: 'codex_exec' } }),
+    ].join('\n'));
+    process.env.CODEX_HOME = root;
+    try {
+      const result = discoverSessionUserMessages({ worktreePath: '/repo/task', branchName: 'task/test' });
+      assert.equal(result.messages.length, 1);
+      assert.equal(result.messages[0].headless, true);
+    } finally {
+      if (oldCodexHome === undefined) delete process.env.CODEX_HOME;
+      else process.env.CODEX_HOME = oldCodexHome;
+      rmSync(root, { recursive: true, force: true });
+    }
   });
   it('keeps an operator message that mentions AGENTS.md', () => {
     assert.equal(decode('please re-read AGENTS.md')?.content, 'please re-read AGENTS.md');
