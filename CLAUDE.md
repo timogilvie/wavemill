@@ -143,7 +143,7 @@ Available in `~/.claude/commands/`:
 ### Native Certification CLI
 `wavemill native-agent certifications` subcommands: `list`, `inspect`, `verify`, `report`, `certify`, `re-certify`, `reidentify`, `invalidate`, `migrate`, `prune`.
 
-`wavemill native-agent certify --provider <provider> --model <model> --phase <phase>` certifies one model; `--all --phase workflow` the full matrix. `npx tsx tools/native-agent-certify.ts --refresh-canary-cohort` refreshes the `canaryCohort` live canaries (HOK-3062); preflight runs it once per episode unless `canaryAutoRefresh: false` and auto-remediates suite gaps, identity drift, stale artifacts and near-TTL renewal. `WAVEMILL_SKIP_CERTIFICATION_AUTO_REMEDIATE=1` requires manual certification; `WAVEMILL_SKIP_CERTIFICATION_COVERAGE_GUARD=1` is operator-only. `certifications prune` lists orphans (`--yes` removes).
+`wavemill native-agent certify --provider <provider> --model <model> --phase <phase>` certifies one model; `--all --phase workflow` the full matrix. Canary refresh, auto-remediation and the `WAVEMILL_SKIP_CERTIFICATION_*` overrides are detailed in `docs/native-certification-contract.md`.
 
 ## Test Discovery
 
