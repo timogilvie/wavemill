@@ -1,0 +1,5 @@
+base (tools/settled-attempt-allowlist.txt):
+shared/lib/terminal-inbox-cleanup.ts 1  # pre-HOK-3373 site
+
+head (row deleted):
+# no terminal-inbox-cleanup.ts row remains

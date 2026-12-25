@@ -59,7 +59,7 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Bounded retry (HOK-2924)** — New relaunch paths must use this helper — never implement a private retry counter. Guard: `tools/check-retry-sentinel.ts`. → [details](docs/invariants/bounded-retry.md)
 - **Install-health verdict (HOK-3315)** — Use the shared lockfile and package diff. Guard: `tools/check-install-verdict.ts`. → [details](docs/invariants/install-health-verdict.md)
 - **Failure policy (HOK-3176/HOK-3513)** — Classifier branches never park; only `invalidate_ready_verdict` invalidates passed Ready; conflicts never park. Guard: `tools/check-failure-policy.ts`, `tools/check-ready-failure-policy.ts`. → [details](docs/invariants/failure-policy.md)
-- **Scope stop record (HOK-3457, HOK-3545, HOK-3694)** — Scope-guard refusals write `.review-scope-stop.json`; only `isScopeGuardFinding` decides the scope category. Guard: `tools/check-scope-stop-record.ts`, `tools/check-scope-finding-category.ts`. → [details](docs/invariants/scope-stop-record.md)
+- **Scope stop record (HOK-3457, HOK-3545, HOK-3694, HOK-3691)** — Scope-guard refusals write `.review-scope-stop.json`; only `isScopeGuardFinding` decides the scope category. Guard: `tools/check-scope-stop-record.ts`, `tools/check-scope-finding-category.ts`. → [details](docs/invariants/scope-stop-record.md)
 - **Merge labels (HOK-3181, HOK-3449)** — Only `setMergeLabel` changes `wm:ready`/`wm:blocked`; never write `wm:blocked` or run `gh pr comment` elsewhere. Guard: `tests/check-label-write-sites.test.sh`, `tools/check-merge-block-writers.ts`. → [details](docs/invariants/merge-labels.md)
 - **Handoff gate (HOK-3450)** — Never compare a handoff state outside its module. Guard: `tools/check-handoff-state.ts`. → [details](docs/invariants/handoff-gate.md)
 - **Queue-state vocabulary (HOK-3453)** — Never write a `queueState` literal outside `MERGE_QUEUE_STATES`; decide lane membership through `mergeLanePosition`. Guard: `tools/check-queue-state.ts`. → [details](docs/invariants/queue-state.md)
@@ -111,6 +111,7 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **NativePatch (HOK-3500)** — Schema validates; never hand-parse. Guard: `tools/check-native-patch-fields.ts`. → [details](docs/invariants/native-patch-fields.md)
 - **Model transport (HOK-3460)** — Model CLI transport stays in `shared/lib/model-adapters/`. Guard: `tools/check-model-transport.ts`. → [details](docs/invariants/model-transport.md)
 - **Mill-code currency (HOK-3749)** — `wavemill_record_mill_code_sha` writes `millCodeSha` once per run; only I11 in `state-invariants.ts` compares the install against its base. Guard: `tools/check-mill-code-currency.ts`. → [details](docs/invariants/mill-code-currency.md)
+- **Allowlist row grammar (HOK-3691)** — `parseGuardAllowlist`/`classifyAllowlistEdit` own rows. Guard: `tools/check-allowlist-row-grammar.ts`. → [details](docs/invariants/allowlist-row-grammar.md)
 - **Launchable-issue predicate (HOK-3717)** — `isLaunchableIssue` in `shared/lib/workflow-classifier.ts` is the only code that answers "is this Linear issue a launchable task?"; containers are filtered once at backlog emission and never re-derived in shell. Guard: `tools/check-launchable-issue.ts`. → [details](docs/invariants/launchable-issue.md)
 - **Related-test budget (HOK-3687)** — `select-core.ts` alone bounds the local plan by `maxLocalCiSeconds`; runners never filter by reason. Guard: `tools/check-related-test-selector.ts`. → [details](docs/invariants/related-test-selector.md)
 - Supporting utilities include prompt, CLI, string, shell, Linear, config, registry, and resource modules.
@@ -142,7 +143,7 @@ Available in `~/.claude/commands/`:
 ### Native Certification CLI
 `wavemill native-agent certifications` subcommands: `list`, `inspect`, `verify`, `report`, `certify`, `re-certify`, `reidentify`, `invalidate`, `migrate`, `prune`.
 
-`wavemill native-agent certify --provider <provider> --model <model> --phase <phase>` certifies one model; `--all --phase workflow` the full matrix. `npx tsx tools/native-agent-certify.ts --refresh-canary-cohort` refreshes the `canaryCohort` live canaries (HOK-3062); preflight runs it once per episode unless `canaryAutoRefresh: false` and auto-remediates suite gaps, identity drift, stale artifacts and near-TTL renewal. `WAVEMILL_SKIP_CERTIFICATION_AUTO_REMEDIATE=1` requires manual certification; `WAVEMILL_SKIP_CERTIFICATION_COVERAGE_GUARD=1` is operator-only. `certifications prune` lists orphans (`--yes` removes).
+`wavemill native-agent certify --provider <provider> --model <model> --phase <phase>` certifies one model; `--all --phase workflow` the full matrix. Canary refresh, auto-remediation and the `WAVEMILL_SKIP_CERTIFICATION_*` overrides are detailed in `docs/native-certification-contract.md`.
 
 ## Test Discovery
 

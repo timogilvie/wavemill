@@ -32,7 +32,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path, { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { formatInvariantDocPointer } from '../../tools/lib/source-guard.ts';
+import { formatInvariantDocPointer, parseGuardAllowlist } from '../../tools/lib/source-guard.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const defaultRepoRoot = join(dirname(__filename), '..', '..');
@@ -138,30 +138,6 @@ export function checkTestTaskLiteralSource(fileName: string, sourceText: string)
   return findings;
 }
 
-export interface AllowlistEntry {
-  path: string;
-  reason: string;
-}
-
-/**
- * Parse the allowlist: `<repo-relative path>  # <reason>`, one per line.
- * Entries without a reason are returned in `missingReason` so the guard fails
- * on them instead of silently honouring an unexplained exception.
- */
-export function parseTestTaskLiteralsAllowlist(contents: string): { entries: AllowlistEntry[]; missingReason: string[] } {
-  const entries: AllowlistEntry[] = [];
-  const missingReason: string[] = [];
-  for (const raw of contents.split(/\r?\n/)) {
-    const trimmed = raw.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const hash = trimmed.indexOf('#');
-    const file = normalizePath((hash === -1 ? trimmed : trimmed.slice(0, hash)).trim());
-    const reason = hash === -1 ? '' : trimmed.slice(hash + 1).trim();
-    if (!reason) missingReason.push(file);
-    else entries.push({ path: file, reason });
-  }
-  return { entries, missingReason };
-}
 
 function listTrackedFiles(repoDir: string): string[] {
   const output = execFileSync('git', ['ls-files', '-z'], {
@@ -178,12 +154,13 @@ function allowlistFinding(pattern: string, description: string, file: string): T
 
 export function checkTestTaskLiterals(repoDir = defaultRepoRoot): TestTaskLiteralResult {
   const allowlistPath = join(repoDir, TEST_TASK_LITERALS_ALLOWLIST_FILE);
-  const { entries, missingReason } = existsSync(allowlistPath)
-    ? parseTestTaskLiteralsAllowlist(readFileSync(allowlistPath, 'utf-8'))
+  const parsedAllowlist = existsSync(allowlistPath)
+    ? parseGuardAllowlist(readFileSync(allowlistPath, 'utf-8'))
     : { entries: [], missingReason: [] };
+  const { entries, missingReason } = parsedAllowlist;
   const allowed = new Set(entries.map((entry) => entry.path));
 
-  const findings: TestTaskLiteralFinding[] = missingReason.map((file) =>
+  const findings: TestTaskLiteralFinding[] = missingReason.map(({ path: file }) =>
     allowlistFinding('allowlist-missing-reason', `allowlist entry ${file} has no "# reason"`, file));
 
   const tracked = listTrackedFiles(repoDir);

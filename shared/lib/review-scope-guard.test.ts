@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -1487,6 +1487,101 @@ test('validateReviewScope admits a ratchet count lowered after the review baseli
     assert.equal(result.ok, true, result.message);
     assert.deepEqual(result.ruleAdmittedPaths, [{ path: allowlist, ruleId: 'ratchet-allowlist' }]);
     assert.equal(result.baselinePaths.includes(allowlist), false);
+  } finally {
+    cleanup();
+  }
+});
+
+test('validateReviewScope admits a ratchet row deleted after the review baseline was captured', () => {
+  const { repoDir, featureDir, cleanup } = makeRepo();
+  try {
+    const allowlist = 'tools/settled-attempt-allowlist.txt';
+    git(repoDir, 'checkout auto/integration');
+    const launchBase = commitFile(
+      repoDir,
+      allowlist,
+      'src/app.ts 1 # final task-path-probe finding\n',
+      'base settled-attempt entry',
+    );
+    git(repoDir, 'checkout task/scope-guard');
+    git(repoDir, 'merge --ff-only auto/integration');
+
+    commitFile(repoDir, 'src/app.ts', 'export const value = 1;\n', 'coding removes last finding');
+    validateReviewScope({ repoDir, featureDir, sinceCommit: launchBase, writeBaseline: true });
+
+    commitFile(repoDir, allowlist, '', 'delete exhausted allowlist row');
+    const result = validateReviewScope({ repoDir, featureDir, writeBaseline: false });
+
+    assert.equal(result.ok, true, result.message);
+    assert.deepEqual(result.ruleAdmittedPaths, [{ path: allowlist, ruleId: 'ratchet-allowlist' }]);
+    assert.equal(result.baselinePaths.includes(allowlist), false);
+  } finally {
+    cleanup();
+  }
+});
+
+test('validateReviewScope classifies a staged ratchet edit from the index, not the committed head', () => {
+  const { repoDir, featureDir, cleanup } = makeRepo();
+  try {
+    const allowlist = 'tools/retry-sentinel-allowlist.txt';
+    git(repoDir, 'checkout auto/integration');
+    const launchBase = commitFile(repoDir, allowlist, 'src/app.ts 6 # bounded retry increments\n', 'base ratchet count');
+    git(repoDir, 'checkout task/scope-guard');
+    git(repoDir, 'merge --ff-only auto/integration');
+    commitFile(repoDir, 'src/app.ts', 'export const value = 1;\n', 'coding');
+    validateReviewScope({ repoDir, featureDir, sinceCommit: launchBase, writeBaseline: true });
+
+    writeFileSync(join(repoDir, allowlist), 'src/app.ts 5 # bounded retry increments\n');
+    git(repoDir, `add ${allowlist}`);
+    const result = validateReviewScope({ repoDir, featureDir, writeBaseline: false, includeWorkingTree: false });
+
+    assert.equal(result.ok, true, result.message);
+    assert.deepEqual(result.ruleAdmittedPaths, [{ path: allowlist, ruleId: 'ratchet-allowlist' }]);
+  } finally {
+    cleanup();
+  }
+});
+
+test('validateReviewScope admits a staged ratchet row deletion when the path is absent from the index', () => {
+  const { repoDir, featureDir, cleanup } = makeRepo();
+  try {
+    const allowlist = 'tools/settled-attempt-allowlist.txt';
+    git(repoDir, 'checkout auto/integration');
+    const launchBase = commitFile(repoDir, allowlist, 'src/app.ts 1 # final finding\n', 'base settled-attempt entry');
+    git(repoDir, 'checkout task/scope-guard');
+    git(repoDir, 'merge --ff-only auto/integration');
+    commitFile(repoDir, 'src/app.ts', 'export const value = 1;\n', 'coding removes last finding');
+    validateReviewScope({ repoDir, featureDir, sinceCommit: launchBase, writeBaseline: true });
+
+    writeFileSync(join(repoDir, allowlist), '');
+    git(repoDir, `add ${allowlist}`);
+    const result = validateReviewScope({ repoDir, featureDir, includeWorkingTree: false, writeBaseline: false });
+
+    assert.equal(result.ok, true, result.message);
+    assert.deepEqual(result.ruleAdmittedPaths, [{ path: allowlist, ruleId: 'ratchet-allowlist' }]);
+  } finally {
+    cleanup();
+  }
+});
+
+test('validateReviewScope admits an unstaged ratchet row deletion in the working tree (includeWorkingTree)', () => {
+  const { repoDir, featureDir, cleanup } = makeRepo();
+  try {
+    const allowlist = 'tools/settled-attempt-allowlist.txt';
+    git(repoDir, 'checkout auto/integration');
+    const launchBase = commitFile(repoDir, allowlist, 'src/app.ts 1 # final finding\n', 'base settled-attempt entry');
+    git(repoDir, 'checkout task/scope-guard');
+    git(repoDir, 'merge --ff-only auto/integration');
+    commitFile(repoDir, 'src/app.ts', 'export const value = 1;\n', 'coding removes last finding');
+    validateReviewScope({ repoDir, featureDir, sinceCommit: launchBase, writeBaseline: true });
+
+    // `rm`, not `git rm` or `git add`: the index still holds the pre-deletion
+    // blob, so the working tree is the only place the deletion is visible.
+    unlinkSync(join(repoDir, allowlist));
+    const result = validateReviewScope({ repoDir, featureDir, includeWorkingTree: true, writeBaseline: false });
+
+    assert.equal(result.ok, true, result.message);
+    assert.deepEqual(result.ruleAdmittedPaths, [{ path: allowlist, ruleId: 'ratchet-allowlist' }]);
   } finally {
     cleanup();
   }

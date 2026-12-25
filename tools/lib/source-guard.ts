@@ -30,7 +30,7 @@
  *   own line is reported and not honoured.
  */
 import { existsSync, readFileSync } from 'node:fs';
-import path, { dirname, join } from 'node:path';
+import path, { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -165,6 +165,103 @@ export interface ParsedGuardAllowlist {
   entries: GuardAllowlistEntry[];
   /** Entries without a same-line reason (only populated when reasons are required). */
   missingReason: GuardAllowlistEntry[];
+}
+
+export type AllowlistEditKind = 'removed' | 'lowered' | 'raised' | 'added' | 'reason-only';
+export interface AllowlistEditedRow { target: string; kind: AllowlistEditKind }
+
+export function isAllowlistShrink(kind: AllowlistEditKind): boolean {
+  return kind === 'removed' || kind === 'lowered';
+}
+
+const ALLOWLIST_PATH_LITERAL = /['"]((?:tools|tests)\/[\w.-]+-allowlist\.txt)['"]/g;
+const SHELL_TWIN_ALLOWLIST_LITERAL = /\bALLOWLIST=(["'])\$SCRIPT_DIR\/([\w.-]+-allowlist\.txt)\1/g;
+
+let declaredAllowlistFilesCache: { repoDir: string; files: ReadonlySet<string> } | undefined;
+
+/**
+ * The one list of guard allowlist paths (HOK-3691), read from the specs
+ * themselves rather than hand-maintained: every `allowlistFile: '...'`
+ * literal a `GuardSpec` declares in tracked, non-test TS/JS source (skipping
+ * {@link DEFAULT_EXCLUDED_PREFIXES}), plus every shell twin's own
+ * `ALLOWLIST="$SCRIPT_DIR/...-allowlist.txt"` literal under
+ * `tests/check-*.test.sh`. Registering a new guard's allowlist is automatic —
+ * it is found the moment the spec names it, with nothing else to update.
+ * Defaults to `guardRepoRoot` (the checkout that defines the guards, not
+ * `repoDir`), so a disposable test/journey fixture repo never needs its own
+ * copy of every guard spec.
+ */
+export function collectDeclaredAllowlistFiles(repoDir: string = guardRepoRoot): ReadonlySet<string> {
+  const resolved = resolve(repoDir);
+  if (declaredAllowlistFilesCache?.repoDir === resolved) return declaredAllowlistFilesCache.files;
+  const declared = new Set<string>();
+  for (const file of listTrackedSourceFiles(resolved, DEFAULT_TS_EXTENSIONS)) {
+    if (isTestFile(file) || DEFAULT_EXCLUDED_PREFIXES.some((prefix) => file.startsWith(prefix))) continue;
+    const text = readText(join(resolved, file));
+    if (text === null) continue;
+    for (const match of text.matchAll(ALLOWLIST_PATH_LITERAL)) declared.add(normalizePath(match[1]));
+  }
+  for (const file of listTrackedSourceFiles(resolved, DEFAULT_SHELL_EXTENSIONS)) {
+    if (!/^tests\/check-.*\.test\.sh$/.test(file)) continue;
+    const text = readText(join(resolved, file));
+    if (text === null) continue;
+    for (const match of text.matchAll(SHELL_TWIN_ALLOWLIST_LITERAL)) {
+      declared.add(normalizePath(join(dirname(file), match[2])));
+    }
+  }
+  declaredAllowlistFilesCache = { repoDir: resolved, files: declared };
+  return declared;
+}
+
+export function isGuardAllowlistPath(file: string): boolean {
+  return collectDeclaredAllowlistFiles().has(normalizePath(file));
+}
+
+/**
+ * Classify semantic row changes using the canonical allowlist parser.
+ * A target whose rows are byte-identical between base and head is never
+ * reported, even when those rows are malformed: an untouched malformed row
+ * elsewhere in the file must not block a genuine shrink of another target.
+ */
+export function classifyAllowlistEdit(baseText: string, headText: string): AllowlistEditedRow[] {
+  type Occurrence = { raw: string; entry: GuardAllowlistEntry };
+  const parseSide = (text: string): Map<string, Occurrence[]> => {
+    const parsed = parseGuardAllowlist(text, false);
+    const byTarget = new Map<string, Occurrence[]>();
+    text.split(/\r?\n/).forEach((raw, index) => {
+      const trimmed = raw.trim();
+      if (!trimmed || trimmed.startsWith('#')) return;
+      const entry = parsed.entries.find((candidate) => candidate.line === index + 1)!;
+      const target = /\s/.test(entry.path) ? entry.path.split(/\s+/, 1)[0] : entry.path;
+      const occurrences = byTarget.get(target) ?? [];
+      occurrences.push({ raw: trimmed, entry });
+      byTarget.set(target, occurrences);
+    });
+    return byTarget;
+  };
+  const baseSide = parseSide(baseText);
+  const headSide = parseSide(headText);
+  const signature = (occurrences: Occurrence[]) => occurrences.map((occ) => occ.raw).sort().join('\n');
+  const soleValidEntry = (occurrences: Occurrence[]): GuardAllowlistEntry | null => (
+    occurrences.length === 1 && !/\s/.test(occurrences[0].entry.path) ? occurrences[0].entry : null
+  );
+  const edits: AllowlistEditedRow[] = [];
+  for (const target of new Set([...baseSide.keys(), ...headSide.keys()])) {
+    const baseOccs = baseSide.get(target) ?? [];
+    const headOccs = headSide.get(target) ?? [];
+    if (signature(baseOccs) === signature(headOccs)) continue;
+    const before = soleValidEntry(baseOccs);
+    const after = soleValidEntry(headOccs);
+    if (!before || !after) {
+      if (baseOccs.length === 0) edits.push({ target, kind: 'added' });
+      else if (headOccs.length === 0) edits.push({ target, kind: 'removed' });
+      else edits.push({ target, kind: 'added' });
+    } else if (before.maxFindings !== after.maxFindings) {
+      const lowered = after.maxFindings !== undefined && (before.maxFindings === undefined || after.maxFindings < before.maxFindings);
+      edits.push({ target, kind: lowered ? 'lowered' : 'raised' });
+    } else if (before.reason !== after.reason) edits.push({ target, kind: 'reason-only' });
+  }
+  return edits.sort((left, right) => left.target.localeCompare(right.target));
 }
 
 export const DEFAULT_TS_EXTENSIONS: readonly string[] = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
@@ -380,6 +477,9 @@ function allowlistFinding(spec: GuardSpec, entry: GuardAllowlistEntry, pattern: 
 
 /** Scan every tracked source file in `repoDir` and apply the allowlist. */
 export function runSourceGuard(spec: GuardSpec, repoDir: string): GuardResult {
+  if (resolve(repoDir) === resolve(guardRepoRoot) && !isGuardAllowlistPath(spec.allowlistFile)) {
+    throw new Error(`unregistered guard allowlist: ${spec.allowlistFile}; add it to GUARD_ALLOWLIST_PATHS`);
+  }
   const resolved = resolveSpec(spec);
   const allowlistText = readText(join(repoDir, spec.allowlistFile));
   const { entries, missingReason } = allowlistText === null
