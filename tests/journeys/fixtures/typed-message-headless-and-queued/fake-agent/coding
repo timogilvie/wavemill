@@ -1,0 +1,18 @@
+# shellcheck shell=bash
+# HOK-3772: emit the real Claude transcript evidence while coding is active.
+worktree="$(pwd -P)"
+project="${worktree//[^[:alnum:]]/-}"
+projects_dir="$HOME/.claude/projects/$project"
+debug_log="${JOURNEY_TMP:-/tmp}/fake-agent-debug.log"
+printf 'fake coding cwd=%s HOME=%s target=%s JOURNEY_TMP=%s\n' "$worktree" "$HOME" "$projects_dir" "${JOURNEY_TMP:-<unset>}" >&2
+printf 'fake coding cwd=%s HOME=%s target=%s JOURNEY_TMP=%s\n' "$worktree" "$HOME" "$projects_dir" "${JOURNEY_TMP:-<unset>}" >> "$debug_log"
+mkdir -p "$projects_dir"
+fixture_dir="$FAKE_AGENT_SCRIPT_DIR/../../../../fixtures/incident-replay/real/hok3772-typed-message-provenance"
+# Replay only the queued human message and its duplicate queue-operation record.
+# The typed launch prompt belongs in decoder coverage, not this one-touch task.
+{ sed -n '2p;5p' "$fixture_dir/claude.jsonl"; } | jq -c --arg cwd "$worktree" '. + {cwd:$cwd}' > "$projects_dir/queued.jsonl"
+jq -c --arg cwd "$worktree" '. + {cwd:$cwd}' "$fixture_dir/claude-probe.jsonl" > "$projects_dir/probe.jsonl"
+codex_dir="$HOME/.codex/sessions/2026/12/24"
+mkdir -p "$codex_dir"
+jq -nc --arg cwd "$worktree" '[{type:"session_meta",payload:{id:"typed-message-codex-probe",cwd:$cwd,originator:"codex_exec"}},{type:"response_item",timestamp:"2026-12-24T00:00:00Z",payload:{type:"message",role:"user",content:[{type:"input_text",text:"synthetic Codex probe"}]}}][]' > "$codex_dir/rollout-typed-message-probe.jsonl"
+default_coding

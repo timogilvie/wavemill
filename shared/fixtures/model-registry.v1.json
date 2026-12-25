@@ -2,6 +2,53 @@
   "schemaVersion": "1",
   "models": [
     {
+      "id": "claude-fable-5-2",
+      "capabilities": {
+        "vendor": "anthropic",
+        "class": "frontier",
+        "strengths": ["frontier reasoning", "long-horizon agentic work", "code review", "architecture"],
+        "weaknesses": ["highest cost", "slower", "new routing candidate; evaluation evidence is still accumulating"],
+        "releasedAt": "2026-11-09",
+        "qualityScores": {
+          "routing": 62,
+          "planning": 99,
+          "coding": 95,
+          "review": 98,
+          "classify": 62
+        },
+        "pricing": {
+          "inputCostPerMTok": 8,
+          "outputCostPerMTok": 40,
+          "cacheWriteCostPerMTok": 10,
+          "cacheReadCostPerMTok": 0.2
+        },
+        "contextWindowTokens": 1000000,
+        "toolSupport": "full",
+        "multimodal": {
+          "text": true,
+          "image": true
+        },
+        "latencyTier": "slow",
+        "reasoningTier": "advanced",
+        "costPerMillionInputTokensUsd": 8,
+        "costPerMillionOutputTokensUsd": 40,
+        "agent": "claude",
+        "identity": {
+          "status": "verified",
+          "revision": 1,
+          "fingerprint": "db91c33dbdc8ab3db102221f6afc26d259f2789895739e4be85ff04faf16e882",
+          "displayName": "claude-fable-5-2",
+          "family": "claude",
+          "evidencePolicy": "eligible",
+          "lineage": {
+            "predecessors": ["claude-fable-5"],
+            "disclosedAt": "2026-11-09",
+            "disclosureSource": "https://www.anthropic.com/claude-fable-and-mythos-5-2"
+          }
+        }
+      }
+    },
+    {
       "id": "claude-fable-5",
       "capabilities": {
         "vendor": "anthropic",
@@ -42,7 +89,7 @@
         "class": "frontier",
         "strengths": ["long-horizon reasoning", "code review", "architecture", "agentic coding"],
         "weaknesses": ["higher cost", "slower"],
-        "releasedAt": "2026-09-15",
+        "releasedAt": "2026-09-22",
         "qualityScores": {
           "routing": 62,
           "planning": 97,
@@ -178,6 +225,53 @@
       }
     },
     {
+      "id": "claude-sonnet-5-5",
+      "capabilities": {
+        "vendor": "anthropic",
+        "class": "strong_generalist",
+        "strengths": ["code generation", "balanced quality/cost", "instruction following"],
+        "weaknesses": ["less deep reasoning", "new routing candidate; evaluation evidence is still accumulating"],
+        "releasedAt": "2026-09-28",
+        "qualityScores": {
+          "routing": 77,
+          "planning": 84,
+          "coding": 92,
+          "review": 84,
+          "classify": 80
+        },
+        "pricing": {
+          "inputCostPerMTok": 2,
+          "outputCostPerMTok": 10,
+          "cacheWriteCostPerMTok": 2.5,
+          "cacheReadCostPerMTok": 0.1
+        },
+        "contextWindowTokens": 1000000,
+        "toolSupport": "full",
+        "multimodal": {
+          "text": true,
+          "image": true
+        },
+        "latencyTier": "standard",
+        "reasoningTier": "standard",
+        "costPerMillionInputTokensUsd": 2,
+        "costPerMillionOutputTokensUsd": 10,
+        "agent": "claude",
+        "identity": {
+          "status": "verified",
+          "revision": 1,
+          "fingerprint": "f5e673a7dd4e596acc1ba81d2ddc88b1bc443c79056b45be874006afdf1928c0",
+          "displayName": "claude-sonnet-5-5",
+          "family": "claude",
+          "evidencePolicy": "eligible",
+          "lineage": {
+            "predecessors": ["claude-sonnet-5"],
+            "disclosedAt": "2026-09-28",
+            "disclosureSource": "https://www.anthropic.com/claude-sonnet-5-5"
+          }
+        }
+      }
+    },
+    {
       "id": "claude-sonnet-5",
       "capabilities": {
         "vendor": "anthropic",
@@ -272,6 +366,53 @@
         "reasoningTier": "standard",
         "costPerMillionInputTokensUsd": 3,
         "costPerMillionOutputTokensUsd": 15
+      }
+    },
+    {
+      "id": "claude-haiku-5-5",
+      "capabilities": {
+        "vendor": "anthropic",
+        "class": "fast_economy",
+        "strengths": ["fast", "cheap", "classification and routing"],
+        "weaknesses": ["less capable on complex tasks", "prompts over 100K tokens cost 5x the listed rates (not modelled by the registry)", "new routing candidate; evaluation evidence is still accumulating"],
+        "releasedAt": "2026-10-07",
+        "qualityScores": {
+          "routing": 88,
+          "planning": 55,
+          "coding": 60,
+          "review": 55,
+          "classify": 92
+        },
+        "pricing": {
+          "inputCostPerMTok": 0.1,
+          "outputCostPerMTok": 0.5,
+          "cacheWriteCostPerMTok": 0.125,
+          "cacheReadCostPerMTok": 0.01
+        },
+        "contextWindowTokens": 1000000,
+        "toolSupport": "full",
+        "multimodal": {
+          "text": true,
+          "image": true
+        },
+        "latencyTier": "fast",
+        "reasoningTier": "basic",
+        "costPerMillionInputTokensUsd": 0.1,
+        "costPerMillionOutputTokensUsd": 0.5,
+        "agent": "claude",
+        "identity": {
+          "status": "verified",
+          "revision": 1,
+          "fingerprint": "3a333b947ff3d66b56cb1c0f7184a73caf3b4509d74d244365297b62b6131761",
+          "displayName": "claude-haiku-5-5",
+          "family": "claude",
+          "evidencePolicy": "eligible",
+          "lineage": {
+            "predecessors": ["claude-haiku-4-5-20251001"],
+            "disclosedAt": "2026-10-07",
+            "disclosureSource": "https://www.anthropic.com/claude-haiku-5-5"
+          }
+        }
       }
     },
     {
@@ -494,6 +635,255 @@
           "evidencePolicy": "eligible",
           "lineage": {
             "predecessors": ["gpt-5.6-sol"]
+          }
+        }
+      }
+    },
+    {
+      "id": "gpt-6.1-sol",
+      "capabilities": {
+        "vendor": "openai",
+        "class": "frontier",
+        "strengths": ["complex coding", "professional reasoning", "tool use"],
+        "weaknesses": ["new routing candidate; evaluation evidence is still accumulating"],
+        "releasedAt": "2026-09-29",
+        "qualityScores": {
+          "routing": 62,
+          "planning": 94,
+          "coding": 91,
+          "review": 93,
+          "classify": 66
+        },
+        "pricing": {
+          "inputCostPerMTok": 2,
+          "outputCostPerMTok": 10,
+          "cacheWriteCostPerMTok": 2.5,
+          "cacheReadCostPerMTok": 0.1
+        },
+        "contextWindowTokens": 1050000,
+        "toolSupport": "full",
+        "multimodal": {
+          "text": true,
+          "image": true
+        },
+        "latencyTier": "slow",
+        "reasoningTier": "advanced",
+        "costPerMillionInputTokensUsd": 2,
+        "costPerMillionOutputTokensUsd": 10,
+        "agent": "codex",
+        "codexChatgptCapability": {
+          "supported": true
+        },
+        "identity": {
+          "status": "verified",
+          "revision": 1,
+          "fingerprint": "5847c8545c6d6ae8fcfa9b8d658164fb63501bcaac8cb44d815b86b97ebab1cf",
+          "displayName": "gpt-6.1-sol",
+          "family": "gpt",
+          "evidencePolicy": "eligible",
+          "lineage": {
+            "predecessors": ["gpt-6-sol"],
+            "disclosedAt": "2026-09-29",
+            "disclosureSource": "https://developers.openai.com/api/docs/changelog"
+          }
+        }
+      }
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "capabilities": {
+        "vendor": "openai",
+        "class": "frontier",
+        "strengths": ["everyday coding", "tests and review", "multistep agent workflows", "tool use"],
+        "weaknesses": ["new routing candidate; evaluation evidence is still accumulating"],
+        "releasedAt": "2026-11-17",
+        "qualityScores": {
+          "routing": 62,
+          "planning": 94,
+          "coding": 91,
+          "review": 93,
+          "classify": 66
+        },
+        "pricing": {
+          "inputCostPerMTok": 2,
+          "outputCostPerMTok": 10,
+          "cacheWriteCostPerMTok": 2.5,
+          "cacheReadCostPerMTok": 0.1
+        },
+        "contextWindowTokens": 1050000,
+        "toolSupport": "full",
+        "multimodal": {
+          "text": true,
+          "image": true
+        },
+        "latencyTier": "slow",
+        "reasoningTier": "advanced",
+        "costPerMillionInputTokensUsd": 2,
+        "costPerMillionOutputTokensUsd": 10,
+        "agent": "codex",
+        "codexChatgptCapability": {
+          "supported": true
+        },
+        "identity": {
+          "status": "verified",
+          "revision": 1,
+          "fingerprint": "93d700ef1ddc23c5e6c9d57c5c44e1b153c308627eb5a82a8387afeb19101f23",
+          "displayName": "gpt-6.2-sol",
+          "family": "gpt",
+          "evidencePolicy": "eligible",
+          "lineage": {
+            "predecessors": ["gpt-6.1-sol"],
+            "disclosedAt": "2026-11-17",
+            "disclosureSource": "https://developers.openai.com/api/docs/changelog"
+          }
+        }
+      }
+    },
+    {
+      "id": "gpt-6-astra",
+      "capabilities": {
+        "vendor": "openai",
+        "class": "frontier",
+        "strengths": ["hardest end-to-end work", "complex coding", "computer use", "tool use"],
+        "weaknesses": ["highest OpenAI cost", "new routing candidate; evaluation evidence is still accumulating"],
+        "releasedAt": "2026-09-03",
+        "qualityScores": {
+          "routing": 62,
+          "planning": 94,
+          "coding": 91,
+          "review": 93,
+          "classify": 66
+        },
+        "pricing": {
+          "inputCostPerMTok": 10,
+          "outputCostPerMTok": 50,
+          "cacheWriteCostPerMTok": 12.5,
+          "cacheReadCostPerMTok": 1
+        },
+        "contextWindowTokens": 1050000,
+        "toolSupport": "full",
+        "multimodal": {
+          "text": true,
+          "image": true
+        },
+        "latencyTier": "slow",
+        "reasoningTier": "advanced",
+        "costPerMillionInputTokensUsd": 10,
+        "costPerMillionOutputTokensUsd": 50,
+        "agent": "codex",
+        "codexChatgptCapability": {
+          "supported": true
+        },
+        "identity": {
+          "status": "verified",
+          "revision": 1,
+          "fingerprint": "2367b60d9caa5f1ca7513400461292ff03c4872fb0648a1368b5149a020a5f8e",
+          "displayName": "gpt-6-astra",
+          "family": "gpt",
+          "evidencePolicy": "eligible",
+          "lineage": {
+            "disclosedAt": "2026-09-03",
+            "disclosureSource": "https://developers.openai.com/api/docs/changelog"
+          }
+        }
+      }
+    },
+    {
+      "id": "gpt-6.2-astra",
+      "capabilities": {
+        "vendor": "openai",
+        "class": "frontier",
+        "strengths": ["demanding reasoning", "complex coding", "research", "tool use"],
+        "weaknesses": ["higher cost", "new routing candidate; evaluation evidence is still accumulating"],
+        "releasedAt": "2026-11-17",
+        "qualityScores": {
+          "routing": 62,
+          "planning": 94,
+          "coding": 91,
+          "review": 93,
+          "classify": 66
+        },
+        "pricing": {
+          "inputCostPerMTok": 8,
+          "outputCostPerMTok": 40,
+          "cacheWriteCostPerMTok": 10,
+          "cacheReadCostPerMTok": 0.4
+        },
+        "contextWindowTokens": 1050000,
+        "toolSupport": "full",
+        "multimodal": {
+          "text": true,
+          "image": true
+        },
+        "latencyTier": "slow",
+        "reasoningTier": "advanced",
+        "costPerMillionInputTokensUsd": 8,
+        "costPerMillionOutputTokensUsd": 40,
+        "agent": "codex",
+        "codexChatgptCapability": {
+          "supported": true
+        },
+        "identity": {
+          "status": "verified",
+          "revision": 1,
+          "fingerprint": "7e3889558f7ae111fdac0d865ad6194f40f17ac01b39e670a21f7adf4d911c61",
+          "displayName": "gpt-6.2-astra",
+          "family": "gpt",
+          "evidencePolicy": "eligible",
+          "lineage": {
+            "predecessors": ["gpt-6-astra"],
+            "disclosedAt": "2026-11-17",
+            "disclosureSource": "https://developers.openai.com/api/docs/changelog"
+          }
+        }
+      }
+    },
+    {
+      "id": "gpt-6.3-astra",
+      "capabilities": {
+        "vendor": "openai",
+        "class": "frontier",
+        "strengths": ["hardest debugging", "architecture", "large refactors", "tool use"],
+        "weaknesses": ["higher cost", "new routing candidate; evaluation evidence is still accumulating"],
+        "releasedAt": "2026-12-11",
+        "qualityScores": {
+          "routing": 62,
+          "planning": 94,
+          "coding": 91,
+          "review": 93,
+          "classify": 66
+        },
+        "pricing": {
+          "inputCostPerMTok": 8,
+          "outputCostPerMTok": 40,
+          "cacheWriteCostPerMTok": 10,
+          "cacheReadCostPerMTok": 0.4
+        },
+        "contextWindowTokens": 1050000,
+        "toolSupport": "full",
+        "multimodal": {
+          "text": true,
+          "image": true
+        },
+        "latencyTier": "slow",
+        "reasoningTier": "advanced",
+        "costPerMillionInputTokensUsd": 8,
+        "costPerMillionOutputTokensUsd": 40,
+        "agent": "codex",
+        "codexChatgptCapability": {
+          "supported": true
+        },
+        "identity": {
+          "status": "verified",
+          "revision": 1,
+          "fingerprint": "4f60969047175a407caf5532c9babeaa82461033641779772b97c15a88ba2b19",
+          "displayName": "gpt-6.3-astra",
+          "family": "gpt",
+          "evidencePolicy": "eligible",
+          "lineage": {
+            "predecessors": ["gpt-6.2-astra"],
+            "disclosedAt": "2026-12-11",
+            "disclosureSource": "https://developers.openai.com/api/docs/changelog"
           }
         }
       }
@@ -3094,19 +3484,28 @@
   "ladders": {
     "routing": [
       "claude-haiku-4-5-20251001",
+      "claude-haiku-5-5",
       "deepseek-v4-flash",
       "claude-sonnet-5",
+      "claude-sonnet-5-5",
       "gpt-5.6-terra",
       "gpt-6.1-terra",
       "deepseek-v4-pro",
       "claude-fable-5",
+      "claude-fable-5-2",
       "claude-opus-4-8",
       "claude-opus-4-7"
     ],
     "planning": [
       "claude-opus-5-5",
       "gpt-6-sol",
+      "gpt-6.1-sol",
+      "gpt-6.2-sol",
+      "gpt-6-astra",
+      "gpt-6.2-astra",
+      "gpt-6.3-astra",
       "claude-fable-5",
+      "claude-fable-5-2",
       "claude-opus-4-8",
       "claude-opus-4-7",
       "gpt-5.6-terra",
@@ -3114,37 +3513,55 @@
       "deepseek-reasoner",
       "deepseek-v4-pro",
       "claude-sonnet-5",
-      "claude-haiku-4-5-20251001"
+      "claude-sonnet-5-5",
+      "claude-haiku-4-5-20251001",
+      "claude-haiku-5-5"
     ],
     "coding": [
       "claude-opus-5-5",
       "gpt-6-sol",
+      "gpt-6.1-sol",
+      "gpt-6.2-sol",
+      "gpt-6-astra",
+      "gpt-6.2-astra",
+      "gpt-6.3-astra",
       "claude-fable-5",
+      "claude-fable-5-2",
       "gpt-5.6-terra",
       "gpt-6.1-terra",
       "deepseek-v4-pro",
       "claude-sonnet-5",
+      "claude-sonnet-5-5",
       "claude-opus-4-8",
       "claude-opus-4-7",
       "gpt-6-luna",
       "deepseek-chat",
       "deepseek-v4-flash",
-      "claude-haiku-4-5-20251001"
+      "claude-haiku-4-5-20251001",
+      "claude-haiku-5-5"
     ],
     "review": [
       "claude-fable-5",
+      "claude-fable-5-2",
       "claude-opus-5-5",
       "gpt-6-sol",
+      "gpt-6.1-sol",
+      "gpt-6.2-sol",
+      "gpt-6-astra",
+      "gpt-6.2-astra",
+      "gpt-6.3-astra",
       "claude-opus-4-8",
       "claude-opus-4-7",
       "gpt-5.6-terra",
       "gpt-6.1-terra",
       "deepseek-v4-pro",
       "claude-sonnet-5",
+      "claude-sonnet-5-5",
       "deepseek-reasoner",
-      "claude-haiku-4-5-20251001"
+      "claude-haiku-4-5-20251001",
+      "claude-haiku-5-5"
     ],
-    "classify": ["claude-haiku-4-5-20251001", "deepseek-v4-flash", "claude-sonnet-5", "gpt-5.6-terra", "gpt-6.1-terra", "claude-fable-5"]
+    "classify": ["claude-haiku-4-5-20251001", "claude-haiku-5-5", "deepseek-v4-flash", "claude-sonnet-5", "claude-sonnet-5-5", "gpt-5.6-terra", "gpt-6.1-terra", "claude-fable-5", "claude-fable-5-2"]
   },
   "openrouterMappings": [
     {

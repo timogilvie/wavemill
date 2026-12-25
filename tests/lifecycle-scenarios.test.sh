@@ -151,7 +151,7 @@ for fn in \
   ready_recovery_running \
   inject_depends_on_pr_block \
   dispatch_queued_children_for_parent \
-  review_gate_decision_json \
+  review_gate_input_sha review_gate_decision_json \
   review_gate_cache_field \
   review_gate_passes \
   review_gate_has_final_evidence \

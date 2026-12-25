@@ -27,7 +27,6 @@ WAVEMILL_ATTEMPT_IDENTITY_SH_LOADED  # plumbing: double-source guard for attempt
 WAVEMILL_ATTEMPT_NUMBER  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_ATTEMPT_SLUG  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_ATTEMPT_WORKTREE  # plumbing: internal mill variable (HOK-3235 baseline seed)
-WAVEMILL_BACKLOG_SCORE_TODAY  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_BACKSTAGE_JOBS_PANE_TITLE  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_BACKSTAGE_OBSERVER_PANE_TITLE  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_BACKSTAGE_QUEUE_PANE_TITLE  # plumbing: internal mill variable (HOK-3235 baseline seed)

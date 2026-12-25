@@ -6,33 +6,7 @@
 - Any text before or after the JSON object
 - Comments or notes outside the JSON structure
 
-Your response must be parseable by JSON.parse() and match this exact schema:
-
-```json
-{
-  "verdict": "ready" | "not_ready",
-  "codeReviewFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "file.ts:line",
-      "category": "logic" | "security" | "requirements" | "error_handling" | "architecture" | "plan_compliance",
-      "description": "string"
-    }
-  ],
-  "needs_stronger_reviewer": true | false,
-  "stronger_reviewer_reason": "string"
-}
-```
-
-If you have no findings and no escalation reason, return:
-```json
-{
-  "verdict": "ready",
-  "codeReviewFindings": [],
-  "needs_stronger_reviewer": false
-}
-```
-
+{{REVIEW_RESPONSE_CONTRACT}}
 
 ## Dismissed findings (audited false positives)
 
@@ -49,7 +23,6 @@ A finding may additionally carry a **dismissal** when you identified a potential
 Rules:
 - Keep the dismissed finding in the output — never silently drop a disproved finding. Dismissals are audited.
 - A dismissal without a non-blank `dismissalJustification` is rejected and the finding remains blocking.
-- Only *undismissed* blockers count toward the verdict: use `"not_ready"` when at least one undismissed blocker remains; if every blocker is dismissed (or none exist), use `"ready"`.
 - Dismiss only findings you actually disproved with specific reasoning or verification — never to lower the count.
 
 {{HIGH_BLAST_RADIUS_GUIDANCE}}
@@ -60,7 +33,7 @@ Rules:
 
 You are a degraded-mode reviewer. Your job is to catch only concrete, high-signal problems that a weaker model can assess reliably.
 
-Review the diff against the plan and task packet (if provided), but evaluate ONLY these four buckets:
+Review the diff against the task contract (if provided), but evaluate ONLY these four buckets:
 
 - Cross-PR revert protection: if the branch deletes files or behavior introduced by another recent PR on `auto/integration`, compare against the merge base with `auto/integration` and require an explicit acknowledgement such as `Reverts #N` or `Intentionally reverts #N`.
 
@@ -88,6 +61,7 @@ Review the diff against the plan and task packet (if provided), but evaluate ONL
    - Removed tests without replacement
    - Mill-core PRs (the `journeys` path filter in `.github/workflows/ci.yml`, e.g. `shared/lib/wavemill-*.sh`, `shared/lib/tend-*.ts`, `shared/lib/ready-*.ts`, `tests/journeys/`, `tests/fakes/`; the canonical required-paths registry is `REQUIRED_PATHS` in `shared/lib/review-scope-guard.ts`) must pass the journey job (the required Golden Journeys check); a fix for an incident on the plan → merge chain, or for a class a journey already covers, must add or extend a journey in `tests/journeys/`. A missing journey, or a journey removed/skipped without replacement, is a `blocker`.
    - A PR that fixes an incident recorded in `.wavemill/incidents/` (HOK-3231) must include that incident's evidence as a replay fixture under `tests/fixtures/incident-replay/real/` (one of the paths in `REQUIRED_PATHS` in `shared/lib/review-scope-guard.ts`); the fixture must fail on the base and pass with the fix. A missing fixture, or one that would already pass on the base, is a `blocker` (category `requirements`).
+   - Changes to when a stage finishes, settles, or is refused must add or update a golden journey in `tests/journeys/` for the affected path (HOK-3228). Report a missing journey as a blocker.
 
 Predicted test failures must stay scoped: if you infer "this will fail tests" from code inspection alone, label it `Hypothesis (not reproduced):` and keep it at `warning` until you have failing output, CI evidence, or a literal fixture mismatch.
 
@@ -124,19 +98,29 @@ Flag these as `warning` under `category: "logic"`. Blocker only if a mirror-of-s
 ## Template Parameters
 
 - **`{{DIFF}}`** - The git diff to review
-- **`{{PLAN_CONTEXT}}`** - Implementation plan context
-- **`{{TASK_PACKET_CONTEXT}}`** - Task packet / issue context
+- **`{{TASK_REQUIREMENTS}}`** - Effective task contract and requirement sources
+- **`{{ADDITIONAL_REVIEW_CONTEXT}}`** - Review evidence and prior blocker accounts
 
 ## Review Inputs
 
-### Plan Context
+### Task requirements
 
-{{PLAN_CONTEXT}}
+{{TASK_REQUIREMENTS}}
 
-### Task Packet Context
-
-{{TASK_PACKET_CONTEXT}}
+{{ADDITIONAL_REVIEW_CONTEXT}}
 
 ### Diff
 
 {{DIFF}}
+
+## Example response for a first review with no blocking findings
+
+<!-- review-example: first-review -->
+```json
+{
+  "verdict": "ready",
+  "codeReviewFindings": [],
+  "blockerAccounts": [],
+  "needs_stronger_reviewer": false
+}
+```

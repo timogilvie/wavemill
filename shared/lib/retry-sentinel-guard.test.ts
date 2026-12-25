@@ -67,6 +67,14 @@ describe('stage retry input ownership', () => {
     }
   });
 
+  it('requires the adapter to delegate stage result reads', () => {
+    const start = 'stage_failure_retry_key() {\n';
+    const reader = '  stage_remediation_input_identity "$issue" "$feature_dir" "$stage" "$run_id"\n';
+    assert.deepEqual(patternsOf('shared/lib/wavemill-monitor.sh', start + reader + '}\n'), []);
+    const privateRead = '  checks="$(jq .artifacts.remediationFailures "$result")"\n';
+    assert.deepEqual(patternsOf('shared/lib/wavemill-monitor.sh', start + reader + privateRead + '}\n'), ['stage-retry-input']);
+  });
+
   it('accepts both callers consuming the declared input key', () => {
     const source = '_monitor_claim_failed_stage_action() {\n'
       + '  retry_identity="$(stage_failure_retry_key "$issue" "$feature_dir" "$stage")"\n'

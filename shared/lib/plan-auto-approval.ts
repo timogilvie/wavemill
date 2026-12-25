@@ -17,9 +17,8 @@
  *
  * Risk is about the task, never the model: nothing here reads a route.
  */
-import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { parsePlanPacketBinding, planInputDigest, checkPlanPacketBinding, planPacketBytes, readPlanInput, type PlanPacketBindingView } from './plan-packet-binding.ts';
+export type { PlanPacketBindingView } from './plan-packet-binding.ts';
 import { getPlanAutoApprovalConfig, getTaskSizeConfig, type PlanningMode } from './config.ts';
 import { extractRiskLevel } from './task-packet-utils.ts';
 import {
@@ -57,15 +56,6 @@ export type PlanAutoApprovalDecision =
   | { approve: true; rule: PlanAutoApprovalRule; packetDigest: string; planDigest: string }
   | { approve: false; reason: PlanAutoApprovalDecline };
 
-/** The `.plan-packet-hash` fields the decision reads. */
-export interface PlanPacketBindingView {
-  packetHash?: string;
-  planHash?: string;
-  source?: string;
-  approvedAt?: string;
-  approver?: string;
-}
-
 export interface PlanAutoApprovalInput {
   mode: PlanningMode;
   /** The inputs-before-approval gate passed this pass. */
@@ -93,12 +83,8 @@ export function decidePlanAutoApproval(input: PlanAutoApprovalInput): PlanAutoAp
   if (!binding || binding.source !== 'preparation' || !binding.packetHash) {
     return { approve: false, reason: 'binding_missing' };
   }
-  if (!input.packetDigest || binding.packetHash !== input.packetDigest) {
-    return { approve: false, reason: 'packet_digest_mismatch' };
-  }
-  if (!input.planDigest || !binding.planHash || binding.planHash !== input.planDigest) {
-    return { approve: false, reason: 'plan_digest_mismatch' };
-  }
+  const current = checkPlanPacketBinding(binding, input.packetDigest, input.planDigest);
+  if (current.ok === false) return { approve: false, reason: current.reason };
 
   if (extractRiskLevel(input.packetText) === 'High') {
     return { approve: false, reason: 'risk_high' };
@@ -112,8 +98,8 @@ export function decidePlanAutoApproval(input: PlanAutoApprovalInput): PlanAutoAp
 
   return {
     approve: true,
-    packetDigest: input.packetDigest,
-    planDigest: input.planDigest,
+    packetDigest: current.packetDigest,
+    planDigest: current.planDigest,
     rule: {
       id: PLAN_AUTO_APPROVAL_RULE_ID,
       inputs: {
@@ -128,30 +114,6 @@ export function decidePlanAutoApproval(input: PlanAutoApprovalInput): PlanAutoAp
 
 // ── IO: assemble the input from a feature dir ────────────────────────────────
 
-const PACKET_FILES = ['task-packet-header.md', 'task-packet-details.md', 'task-packet.md'] as const;
-
-/** Packet files in the order `plan_packet_current_hash` concatenates them. */
-function packetFiles(featureDir: string): string[] {
-  const [header, details, single] = PACKET_FILES.map((name) => join(featureDir, name));
-  const files: string[] = [];
-  if (existsSync(header) && existsSync(details)) files.push(header, details);
-  if (existsSync(single)) files.push(single);
-  return files;
-}
-
-function sha256(bytes: Buffer): string {
-  return createHash('sha256').update(bytes).digest('hex');
-}
-
-function readBinding(featureDir: string): PlanPacketBindingView | null {
-  try {
-    const parsed = JSON.parse(readFileSync(join(featureDir, '.plan-packet-hash'), 'utf-8')) as unknown;
-    return parsed && typeof parsed === 'object' ? (parsed as PlanPacketBindingView) : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Read a feature dir and config into a decision input. Unreadable parts stay null. */
 export function readPlanAutoApprovalInput(
   featureDir: string,
@@ -159,13 +121,11 @@ export function readPlanAutoApprovalInput(
 ): PlanAutoApprovalInput {
   const { mode } = getPlanAutoApprovalConfig(options.repoDir);
   const sizeLimits = getTaskSizeConfig(options.repoDir);
-  const files = packetFiles(featureDir);
-  const bytes = files.map((file) => readFileSync(file));
-  const packetBytes = Buffer.concat(bytes);
-  const packetText = packetBytes.toString('utf-8');
-  const planPath = join(featureDir, 'plan.md');
+  const read = (name: string) => readPlanInput(featureDir, name);
+  const packetBytes = planPacketBytes(read);
+  const packetText = packetBytes?.toString('utf-8') ?? '';
   let sizeEstimate: TaskSizeEstimate | null = null;
-  if (files.length > 0) {
+  if (packetBytes) {
     sizeEstimate = estimateTaskSize(packetText, { repoDir: options.repoDir, limits: sizeLimits });
     if (sizeEstimate.addedLines === null) {
       const recorded = parseSizeSection(packetText)?.addedLines ?? null;
@@ -176,9 +136,9 @@ export function readPlanAutoApprovalInput(
     mode,
     inputsReady: options.inputsReady,
     packetText,
-    packetDigest: files.length > 0 ? sha256(packetBytes) : null,
-    planDigest: existsSync(planPath) ? sha256(readFileSync(planPath)) : null,
-    binding: readBinding(featureDir),
+    packetDigest: planInputDigest(packetBytes),
+    planDigest: planInputDigest(read('plan.md')),
+    binding: parsePlanPacketBinding(read('.plan-packet-hash')),
     sizeLimits,
     sizeEstimate,
   };

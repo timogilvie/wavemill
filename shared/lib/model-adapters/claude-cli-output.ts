@@ -160,7 +160,7 @@ function contentBlocks(content: unknown): unknown[] {
   return [];
 }
 
-const ALLOWED_TOP_KEYS = new Set(['findings', 'level']);
+const ALLOWED_TOP_KEYS = new Set(['findings', 'level', 'blockerAccounts']);
 const ALLOWED_FINDING_KEYS = new Set([
   'file',
   'line',
@@ -169,6 +169,8 @@ const ALLOWED_FINDING_KEYS = new Set([
   'short_summary',
   'summary',
   'failure_scenario',
+  'requirementAnchor',
+  'observedBehavior',
   'verdict',
   'outcome',
   // The review prompts (tools/prompts/review-*.md) define these dismissal
@@ -234,7 +236,7 @@ function validateFindings(input: unknown): { findings: ReportedReviewFinding[]; 
     if (f.dismissed !== undefined && typeof f.dismissed !== 'boolean') {
       return { findings: [], error: 'dismissed must be a boolean' };
     }
-    for (const key of ['dismissalJustification', 'dismissalEvidence'] as const) {
+    for (const key of ['dismissalJustification', 'dismissalEvidence', 'requirementAnchor', 'observedBehavior'] as const) {
       if (f[key] !== undefined && typeof f[key] !== 'string') {
         return { findings: [], error: `${key} must be a string` };
       }
@@ -246,6 +248,8 @@ function validateFindings(input: unknown): { findings: ReportedReviewFinding[]; 
       summary: f.summary,
       failure_scenario: f.failure_scenario,
     };
+    if (typeof f.requirementAnchor === 'string') finding.requirementAnchor = f.requirementAnchor;
+    if (typeof f.observedBehavior === 'string') finding.observedBehavior = f.observedBehavior;
     if (f.line !== undefined) finding.line = f.line as number;
     if (typeof f.short_summary === 'string' && f.short_summary.trim() !== '') {
       finding.short_summary = f.short_summary;
@@ -355,6 +359,8 @@ function extractToolReport(
       sessionId: call.elementSessionId ?? resultEnvelope?.session_id,
       toolUseId: call.id,
       findings: validated.findings,
+      ...((call.input as Record<string, unknown>).blockerAccounts !== undefined
+        ? { blockerAccounts: (call.input as Record<string, unknown>).blockerAccounts } : {}),
     },
   };
 }

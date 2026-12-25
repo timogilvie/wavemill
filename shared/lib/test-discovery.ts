@@ -28,6 +28,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { closeSync, openSync, readSync, readdirSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
 /** Suites executed by the sharded runners. */
@@ -208,6 +209,38 @@ export function discoverTestSuites(repoDir: string): DiscoveredSuites {
   result.shell.sort(byCodePoint);
   result.journeys.sort(byCodePoint);
   return result;
+}
+
+/**
+ * Per-test wall-clock limit in whole seconds (HOK-3770): the ceiling of the
+ * larger of the local-CI budget (`relatedTests.maxLocalCiSeconds`) and the
+ * largest per-test median recorded in `tests/ci-test-weights.json`. No new
+ * constant and no new flag — the value comes from existing knobs only.
+ *
+ * A missing or unreadable manifest falls back to the config value and prints
+ * a stderr warning so the caller sees the degraded source.
+ */
+export function testTimeLimitSeconds(repoDir: string): number {
+  // Lazy require so this module stays free of a load cycle: shard-balance.ts
+  // imports test-discovery.ts for its own discovery pass.
+  const req = createRequire(import.meta.url);
+  const { getRelatedTestsConfig } = req('./config.ts') as typeof import('./config.ts');
+  const { WEIGHTS_MANIFEST_PATH, loadWeightsManifest } = req('./shard-balance.ts') as typeof import('./shard-balance.ts');
+  const maxLocalCiSeconds = getRelatedTestsConfig(repoDir).maxLocalCiSeconds;
+  let maxMedianMs = 0;
+  try {
+    const manifest = loadWeightsManifest(join(repoDir, WEIGHTS_MANIFEST_PATH));
+    for (const weights of Object.values(manifest.suites)) {
+      for (const ms of Object.values(weights)) {
+        if (typeof ms === 'number' && ms > maxMedianMs) maxMedianMs = ms;
+      }
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`[test-time-limit] weights manifest unreadable: ${message}; using maxLocalCiSeconds\n`);
+    return maxLocalCiSeconds;
+  }
+  return Math.max(maxLocalCiSeconds, Math.ceil(maxMedianMs / 1000));
 }
 
 /**

@@ -66,6 +66,7 @@ Each one repairs historical records once. Most were written for a specific past 
 
 | Tool | What it does | Writes |
 | -- | -- | -- |
+| `tools/publish-mill-daily-record.ts` | Publishes daily mill touches, merged-task costs and monitor facts to Linear | Linear document on the `wavemill` project |
 | `tools/analyze-cost-baseline.ts` | Cost and wall-clock per merged task, queue depth and integration failures (HOK-3336) | Report files |
 | `tools/analyze-packet-signal.ts` | Compares task packet structure with historical eval outcomes | No |
 | `tools/classify-packet.ts` | Says whether a file is a task packet or a raw issue | No |

@@ -2,8 +2,10 @@ import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { loadPromptResourceSync } from './resource-retrieval.ts';
+import { classifyFailure } from './failure-policy.ts';
 import { tmpdir } from 'node:os';
-import { HIGH_BLAST_RADIUS_GUIDANCE, isBlockingFinding, isDismissedFinding, reviewContractFromToolReport, reviewEngineTestUtils } from './review-engine.ts';
+import { HIGH_BLAST_RADIUS_GUIDANCE, isBlockingFinding, isDismissedFinding, parseNativeReviewResponse, reviewContractFromToolReport, reviewEngineTestUtils, validateReviewContract, type ReviewResult } from './review-engine.ts';
 import type { ReviewContext } from './review-context-gatherer.ts';
 import type { callLLM } from './llm-cli.ts';
 import type { ReviewToolReport } from './model-adapters/transport-adapter.ts';
@@ -297,6 +299,7 @@ describe('review-engine per-model dispatch (HOK-3247)', () => {
     agents?: Record<string, string>;
     nativeOptedIn?: boolean;
     reportedModel?: (options: CallOptions) => string | undefined;
+    nativeResult?: ReviewResult;
   }) {
     const calls: CallOptions[] = [];
     const nativeCalls: Array<string | undefined> = [];
@@ -346,6 +349,7 @@ describe('review-engine per-model dispatch (HOK-3247)', () => {
     reviewEngineTestUtils.setLoadNativeReviewModule(async () => ({
       async runNativeReview(context, _repoDir, options) {
         nativeCalls.push(options?.model);
+        if (input.nativeResult) return input.nativeResult;
         return {
           verdict: 'ready',
           codeReviewFindings: [],
@@ -362,7 +366,7 @@ describe('review-engine per-model dispatch (HOK-3247)', () => {
     return { calls, nativeCalls };
   }
 
-  async function review(model?: string, wavemillConfig?: Record<string, unknown>) {
+  async function review(model?: string, wavemillConfig?: Record<string, unknown>, managed = false) {
     const repoDir = mkdtempSync(join(tmpdir(), 'review-engine-dispatch-'));
     if (wavemillConfig) {
       writeFileSync(join(repoDir, '.wavemill-config.json'), JSON.stringify(wavemillConfig));
@@ -371,6 +375,7 @@ describe('review-engine per-model dispatch (HOK-3247)', () => {
       const { runReview } = await import('./review-engine.ts');
       return await runReview(makeReviewContext(), repoDir, {
         skipClaudePreflight: true,
+        ...(managed ? { priorBlockers: [] } : {}),
         ...(model ? { model } : {}),
       });
     } finally {
@@ -451,6 +456,35 @@ describe('review-engine per-model dispatch (HOK-3247)', () => {
     assert.deepEqual(nativeCalls, ['kimi-k2']);
     assert.equal(calls.length, 0);
     assert.equal(result.verdict, 'ready');
+  });
+
+  for (const [category, expected] of [
+    ['native-context-window-exceeded', 'terminal'],
+    ['native-provider-identity-mismatch', 'retryable'],
+  ] as const) {
+    it(`preserves ${category} through managed review dispatch and failure policy`, async () => {
+      const native = {
+        verdict: 'not_ready' as const,
+        codeReviewFindings: [{
+          severity: 'blocker' as const, category, location: 'native-runtime', description: 'Executor diagnostic',
+        }],
+        failureCategory: category,
+        reviewToolError: 'Executor diagnostic',
+        metadata: { ...makeReviewContext().metadata, designContextAvailable: false, uiVerificationRun: false },
+      };
+      setup({ agents: { 'kimi-k2': 'native-openrouter' }, nativeOptedIn: true, nativeResult: native });
+      const result = await review('kimi-k2', undefined, true);
+      assert.equal(result, native);
+      assert.equal(classifyFailure({ stage: 'review', failureKind: result.failureCategory }).class, expected);
+    });
+  }
+
+  it('still rejects malformed substantive native review output', async () => {
+    setup({ agents: { 'kimi-k2': 'native-openrouter' }, nativeOptedIn: true, nativeResult: {
+      verdict: 'not_ready',
+      codeReviewFindings: [{ severity: 'blocker', category: 'logic', location: 'app.ts:1', description: 'Missing proof' }],
+    } });
+    assert.equal((await review('kimi-k2', undefined, true)).failureCategory, 'review-malformed-response');
   });
 
   it('fails closed with review-model-unlaunchable for an unresolvable requested model', async () => {
@@ -599,7 +633,7 @@ describe('review-engine CLI helpers (HOK-3247, HOK-3248)', () => {
 
 describe('review-engine blast-radius guidance (HOK-3238)', () => {
   it('substitutes the HIGH blast-radius block when context.blastRadius is high', () => {
-    const template = 'Preamble\n{{HIGH_BLAST_RADIUS_GUIDANCE}}\nAfter\n{{DIFF}}\n{{PLAN_CONTEXT}}\n{{TASK_PACKET_CONTEXT}}\n{{DESIGN_CONTEXT}}';
+    const template = 'Preamble\n{{HIGH_BLAST_RADIUS_GUIDANCE}}\nAfter\n{{DIFF}}\n{{TASK_REQUIREMENTS}}\n{{ADDITIONAL_REVIEW_CONTEXT}}\n{{DESIGN_CONTEXT}}';
     const context: ReviewContext = {
       diff: 'd', plan: 'p', taskPacket: 't', designContext: null,
       metadata: { branch: 'b', files: ['shared/lib/tend-loop.ts'], hasUiChanges: false },
@@ -612,7 +646,7 @@ describe('review-engine blast-radius guidance (HOK-3238)', () => {
   });
 
   it('leaves the HIGH slot empty when context.blastRadius is normal', () => {
-    const template = 'Preamble\n{{HIGH_BLAST_RADIUS_GUIDANCE}}\nAfter\n{{DIFF}}\n{{PLAN_CONTEXT}}\n{{TASK_PACKET_CONTEXT}}\n{{DESIGN_CONTEXT}}';
+    const template = 'Preamble\n{{HIGH_BLAST_RADIUS_GUIDANCE}}\nAfter\n{{DIFF}}\n{{TASK_REQUIREMENTS}}\n{{ADDITIONAL_REVIEW_CONTEXT}}\n{{DESIGN_CONTEXT}}';
     const context: ReviewContext = {
       diff: 'd', plan: 'p', taskPacket: 't', designContext: null,
       metadata: { branch: 'b', files: ['src/components/Button.tsx'], hasUiChanges: false },
@@ -624,7 +658,7 @@ describe('review-engine blast-radius guidance (HOK-3238)', () => {
   });
 
   it('treats missing blastRadius as normal', () => {
-    const template = 'Preamble\n{{HIGH_BLAST_RADIUS_GUIDANCE}}\nAfter\n{{DIFF}}\n{{PLAN_CONTEXT}}\n{{TASK_PACKET_CONTEXT}}\n{{DESIGN_CONTEXT}}';
+    const template = 'Preamble\n{{HIGH_BLAST_RADIUS_GUIDANCE}}\nAfter\n{{DIFF}}\n{{TASK_REQUIREMENTS}}\n{{ADDITIONAL_REVIEW_CONTEXT}}\n{{DESIGN_CONTEXT}}';
     const context: ReviewContext = {
       diff: 'd', plan: 'p', taskPacket: 't', designContext: null,
       metadata: { branch: 'b', files: ['docs/foo.md'], hasUiChanges: false },
@@ -934,4 +968,42 @@ describe('reviewContractFromToolReport dismissals', () => {
     } as Parameters<typeof reviewContractFromToolReport>[0]);
     assert.equal(contract.verdict, 'not_ready');
   });
+});
+
+
+describe('worked review prompt examples', () => {
+  for (const persona of ['general', 'general-scoped', 'correctness', 'security', 'performance', 'design']) {
+    it(`validates every complete ${persona} response against its declared input`, () => {
+      const mode = persona === 'general-scoped' ? 'survival' : 'normal';
+      const template = loadPromptResourceSync({
+        kind: 'prompt', role: 'reviewer', persona: persona === 'general-scoped' ? 'general' : persona,
+        operatingMode: mode,
+      }).content;
+      assert.ok(template);
+      const context = { metadata: { branch: 'task', files: [], hasUiChanges: true }, designContext: null } as unknown as ReviewContext;
+      const statuses = new Set<string>();
+      let checked = 0;
+      for (const match of template.matchAll(/(?:<!-- review-example: ([^\n]+) -->\s*)?```json\n([\s\S]*?)\n```/g)) {
+        if (!match[2].includes('"codeReviewFindings"')) continue;
+        assert.ok(match[1], 'every full response declares its prior blocker IDs');
+        const prior = match[1] === 'first-review' ? [] : match[1].split(',').map(id => ({ id, description: id }));
+        const parsed = parseNativeReviewResponse(match[2], context, mode);
+        assert.ok(Array.isArray(parsed.blockerAccounts));
+        const shouldBlock = [...parsed.codeReviewFindings, ...parsed.uiFindings ?? []].some(isBlockingFinding)
+          || parsed.blockerAccounts.some(account => account.status === 'open');
+        assert.equal(parsed.verdict, shouldBlock ? 'not_ready' : 'ready');
+        parsed.blockerAccounts.forEach(account => statuses.add(account.status));
+        const validated = validateReviewContract(parsed, prior);
+        assert.equal(validated.verdict, parsed.verdict, validated.reviewToolError);
+        assert.equal(validated.failureCategory, undefined, validated.reviewToolError);
+        checked += 1;
+      }
+      if (persona === 'general') {
+        assert.ok(checked >= 8);
+        assert.deepEqual([...statuses].sort(), ['fixed', 'open', 'withdrawn']);
+      } else {
+        assert.ok(checked >= (persona === 'general-scoped' ? 1 : 3));
+      }
+    });
+  }
 });

@@ -14,27 +14,24 @@ if [[ "$WAVEMILL_ISSUE" == "JRN-2" ]]; then
   printf 'three ordinary review iterations completed; verification still found blocker\n' >> "$FEATURE_DIR/.journey-review-events"
   findings='[{"location":"default namespace","category":"review-blocking","severity":"blocker","description":"default namespace remains user scoped","disposition":"open"}]'
   fake_append_tool_review_iteration not_ready "$findings"
-  artifacts="$(jq -cn --arg head "$(git rev-parse HEAD)" --argjson findings "$findings" \
-    '{type:"review",exitCode:1,verdict:"not_ready",iterations:4,blockerCount:1,warningCount:0,reviewHeadSha:$head,findings:$findings}')"
-  run_tool stage-result-cli.ts update "$FEATURE_DIR" review --notes "Verification-only pass retained unresolved blocker" --artifacts "$artifacts"
+  run_tool stage-result-cli.ts update "$FEATURE_DIR" review --notes "Verification-only pass retained unresolved blocker"
   exit 0
 fi
 
 # One review-stage process plays three ordinary iterations, commits the
 # third-pass fix, then performs one verification-only invocation.
 printf 'three ordinary review iterations completed; third found one blocker\n' >> "$FEATURE_DIR/.journey-review-events"
-for iteration in 1 2 3; do
-  if (( iteration == 3 )); then
-    printf 'blocker fix committed at iteration 3\n' >> "$FEATURE_DIR/.journey-review-events"
-    printf 'verified review fix for %s\n' "$WAVEMILL_ISSUE" >> journey-output.txt
-    git add journey-output.txt
-    git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q -m "fix: Address self-review findings (iteration 3)"
-  fi
-done
+fake_append_tool_review_iteration ready
+fake_append_tool_review_iteration ready
+fake_append_tool_review_iteration not_ready \
+  '[{"location":"journey-output.txt:1","category":"correctness","severity":"blocker","description":"Output needs the verification line","disposition":"open"}]'
+printf 'blocker fix committed at iteration 3\n' >> "$FEATURE_DIR/.journey-review-events"
+printf 'verified review fix for %s\n' "$WAVEMILL_ISSUE" >> journey-output.txt
+git add journey-output.txt
+git -c user.name=fake-agent -c user.email=fake-agent@example.invalid commit -q -m "fix: Address self-review findings (iteration 3)"
 printf 'verification-only invocation passed\n' >> "$FEATURE_DIR/.journey-review-events"
 fake_append_tool_review_iteration
-artifacts="$(jq -cn --arg head "$(git rev-parse HEAD)" --arg title "$WAVEMILL_ISSUE: verified final review" \
+artifacts="$(jq -cn --arg title "$WAVEMILL_ISSUE: verified final review" \
   --arg body "## Self-review\nThird ordinary pass found one blocker; committed fix and automatic verification passed." \
-  '{type:"review",prTitle:$title,prBody:$body,exitCode:0,verdict:"ready",iterations:4,blockerCount:0,warningCount:0,reviewHeadSha:$head}')"
-printf '%s\n' "$artifacts" > "$FEATURE_DIR/.journey-verified-review.json"
+  '{type:"review",prTitle:$title,prBody:$body}')"
 run_tool stage-result-cli.ts update "$FEATURE_DIR" review --notes "Verification-only pass passed after final finding fix" --artifacts "$artifacts"

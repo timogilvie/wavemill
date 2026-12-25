@@ -35,23 +35,25 @@ trap cleanup EXIT
 seed_world() {
   mkdir -p "$TMP/$1"
   jq -n --arg id "$ID-$1" --argjson pid "$2" --arg start "$3" --argjson pgids "$4" \
-        --arg world "$TMP/$1" --arg sock "$TMP/$1.sock" \
-    '{schemaVersion:1,id:$id,ownerPid:$pid,ownerStartTime:$start,worldDir:$world,tmuxSocket:$sock,pgids:$pgids}' \
+        --arg world "$TMP/$1" --arg sock "$TMP/$1.sock" --arg fakeRoot "$TMP/$1" \
+    '{schemaVersion:1,id:$id,ownerPid:$pid,ownerStartTime:$start,worldDir:$world,tmuxSocket:$sock,fakeRoot:$fakeRoot,pgids:$pgids}' \
     > "$FAKES_WORLDS_DIR/$ID-$1.json"
   : > "$TMP/$1.sock"
 }
 
-# A child in its own process group, standing in for an orphaned monitor.
+# A child in its own process group, standing in for an orphaned monitor. The
+# child carries FAKE_ROOT=<world> in its environment so _fakes_pgid_in_world
+# recognises it as belonging to that world (HOK-3770).
 spawn_group() {
   # allow-world-lifetime: deliberately an orphaned group no live world registered.
   set -m
-  sleep 300 >/dev/null 2>&1 &
+  FAKE_ROOT="$1" sleep 300 >/dev/null 2>&1 &
   set +m
   printf '%s\n' "$!"
 }
 
 install -d -m 700 "$FAKES_WORLDS_DIR"
-orphan_pgid="$(spawn_group)"
+orphan_pgid="$(spawn_group "$TMP/dead")"
 SPAWNED+=("$orphan_pgid")
 seed_world live "$$" "$(fakes_pid_start_time "$$")" '[]'
 seed_world dead 999999 "Mon Oct 27 08:30:17 2026" "[$orphan_pgid]"

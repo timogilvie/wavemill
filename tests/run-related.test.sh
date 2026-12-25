@@ -27,7 +27,7 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/wm-run-related-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 FAKE_REPO="$TMP/repo"
-mkdir -p "$FAKE_REPO/shared/lib" "$FAKE_REPO/tools/related-tests" "$FAKE_REPO/tests"
+mkdir -p "$FAKE_REPO/shared/lib" "$FAKE_REPO/tools/related-tests" "$FAKE_REPO/tests" "$FAKE_REPO/tests/fakes"
 git -C "$FAKE_REPO" init -q
 
 # TS graph: a.ts imports b.ts; tests/a.test.ts imports a.ts
@@ -70,6 +70,7 @@ cp "$REPO_ROOT/tools/related-tests/select-core.ts" "$FAKE_REPO/tools/related-tes
 cp "$REPO_ROOT/tools/related-tests/build-ts-graph.ts" "$FAKE_REPO/tools/related-tests/"
 cp "$REPO_ROOT/shared/lib/test-discovery.ts" "$FAKE_REPO/shared/lib/"
 cp "$REPO_ROOT/tests/run-related.sh" "$FAKE_REPO/tests/"
+cp "$REPO_ROOT/tests/fakes/run-limit.sh" "$FAKE_REPO/tests/fakes/"
 cp "$REPO_ROOT/shared/lib/related-test-coordinator.sh" "$FAKE_REPO/shared/lib/"
 cp "$REPO_ROOT/shared/lib/state-lock.sh" "$FAKE_REPO/shared/lib/"
 cp "$REPO_ROOT/shared/lib/process-identity.sh" "$FAKE_REPO/shared/lib/"
@@ -312,6 +313,10 @@ else
   fail "sorted" "output not sorted:\n$OUT1\n---sorted---\n$SORTED"
 fi
 
+# Remove z.test.ts (added for the sorted test) so coordinator tests see exactly
+# one test file importing b.ts; the count checks below rely on a single file.
+rm "$FAKE_REPO/tests/z.test.ts"
+
 echo "=== same-worktree duplicate attaches to one execution ==="
 cat > "$TMP/executor.sh" <<'EOF'
 #!/usr/bin/env bash
@@ -484,10 +489,11 @@ fi
 
 echo "=== the selector's time budget bounds a shell-only change ==="
 FAKE_REPO3="$TMP/repo3"
-mkdir -p "$FAKE_REPO3/shared/lib" "$FAKE_REPO3/tools/related-tests" "$FAKE_REPO3/tests"
+mkdir -p "$FAKE_REPO3/shared/lib" "$FAKE_REPO3/tools/related-tests" "$FAKE_REPO3/tests" "$FAKE_REPO3/tests/fakes"
 cp "$REPO_ROOT/tools/related-tests/"*.ts "$FAKE_REPO3/tools/related-tests/"
 cp "$REPO_ROOT/shared/lib/test-discovery.ts" "$FAKE_REPO3/shared/lib/"
 cp "$REPO_ROOT/tests/run-related.sh" "$FAKE_REPO3/tests/"
+cp "$REPO_ROOT/tests/fakes/run-limit.sh" "$FAKE_REPO3/tests/fakes/"
 printf '#!/usr/bin/env bash\nfn_alpha_one() {\n  echo alpha\n}\n\nfn_beta_two() {\n  echo beta\n}\n' \
   > "$FAKE_REPO3/shared/lib/budget-lib.sh"
 for i in 1 2 3 4; do
@@ -536,11 +542,12 @@ echo "=== [FAIL] output truncates to first 20 lines ==="
 # Create a shell test that fails with 100 lines of output, drive run-related
 # with WAVEMILL_RUN_RELATED_FAKE_RUNNER unset so the real runner executes.
 FAKE_REPO2="$TMP/repo2"
-mkdir -p "$FAKE_REPO2/shared/lib" "$FAKE_REPO2/tools/related-tests" "$FAKE_REPO2/tests"
+mkdir -p "$FAKE_REPO2/shared/lib" "$FAKE_REPO2/tools/related-tests" "$FAKE_REPO2/tests" "$FAKE_REPO2/tests/fakes"
 git -C "$FAKE_REPO2" init -q
 cp "$REPO_ROOT/tools/related-tests/"*.ts "$FAKE_REPO2/tools/related-tests/"
 cp "$REPO_ROOT/shared/lib/test-discovery.ts" "$FAKE_REPO2/shared/lib/"
 cp "$REPO_ROOT/tests/run-related.sh" "$FAKE_REPO2/tests/"
+cp "$REPO_ROOT/tests/fakes/run-limit.sh" "$FAKE_REPO2/tests/fakes/"
 cp "$REPO_ROOT/shared/lib/related-test-coordinator.sh" "$FAKE_REPO2/shared/lib/"
 cp "$REPO_ROOT/shared/lib/state-lock.sh" "$FAKE_REPO2/shared/lib/"
 cp "$REPO_ROOT/shared/lib/process-identity.sh" "$FAKE_REPO2/shared/lib/"
@@ -561,7 +568,7 @@ chmod +x "$FAKE_REPO2/tests/loud.test.sh"
 OUT="$(
   cd "$FAKE_REPO2"
   WAVEMILL_RUN_RELATED_SCAN_ROOTS="$FAKE_REPO2/shared:$FAKE_REPO2/tests" \
-    bash "$FAKE_REPO2/tests/run-related.sh" shared/lib/subject.sh 2>&1 || true
+    bash "$FAKE_REPO2/tests/run-related.sh" --time-limit-seconds 300 shared/lib/subject.sh 2>&1 || true
 )"
 # Count LOUD-OUTPUT-LINE occurrences in reported output; must be <= 20
 COUNT=$(printf '%s\n' "$OUT" | grep -c 'LOUD-OUTPUT-LINE' || true)

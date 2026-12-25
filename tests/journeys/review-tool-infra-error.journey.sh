@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Golden journey: a review tool infra error (ETIMEDOUT, no reviewIterations)
+# Golden journey: a review tool infra error (ETIMEDOUT)
 # is routed through relaunch_review_after_infra_recovery, not stage-failure-review.
 #
-# Protects against: an infra error written via the currentHeadErrorFallback
-# path being misclassified as a code-failure or no-usable-verdict, or the
+# Protects against: a head-bound tool error being misclassified as a code-failure or no-usable-verdict, or the
 # mill failing to route it to the infra recovery relaunch path (HOK-3690).
 set -euo pipefail
 source "$(dirname "$0")/harness.sh"
@@ -46,7 +45,7 @@ journey_assert "monitor logged infra recovery relaunch" \
   journey_mill_logged "review relaunched after infrastructure recovery"
 journey_assert "review was not routed to stage-failure-review (code-failure bucket)" \
   journey_mill_not_logged "stage-failure-review"
-journey_assert "review settled 'without a result' was not logged (error used currentHeadErrorFallback)" \
+journey_assert "review settled 'without a result' was not logged (the tool error supplied final evidence)" \
   journey_mill_not_logged "settled without a result"
 
 journey_finish

@@ -30,7 +30,7 @@ journey_wait_until "$ISSUE" 40 "first coding launch recorded" first_coding_launc
 before="$(journey_tick)"
 kill -TERM "$JOURNEY_MONITOR_PID"
 wait "$JOURNEY_MONITOR_PID" 2>/dev/null || true
-tmux kill-session -t "=$SESSION"
+tmux kill-session -t "=$SESSION"  # allow-world-lifetime: journey models a missing-window recovery by removing the mill session itself; the world host (tmux server) stays alive
 fakes_start_world_host "$SESSION" "$REPO_DIR" mill
 journey_start_monitor
 recovered() { [[ "$(journey_agent_launch_count "$ISSUE" coding)" -ge 2 ]]; }

@@ -731,16 +731,20 @@ describe('routing-policy integration', () => {
 
       assert.equal(decision.routingMode, 'hokusai');
       assert.ok(requestBody);
+      const criticalPool = [
+        'claude-fable-5', 'claude-fable-5-2', 'claude-opus-5-5', 'claude-opus-4-6', 'claude-opus-4-7', 'claude-opus-4-8',
+        'gpt-6-sol', 'gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-6.2-astra', 'gpt-6.3-astra',
+      ];
       const availableModels = (requestBody?.inputs as { routing?: Record<string, string[]> } | undefined)?.routing;
       // Disabled models are filtered from the pools fed to Hokusai, so apply
       // the same filter to the expected sets (robust to the disable set).
       assert.deepEqual(
         availableModels?.available_coder_models?.sort(),
-        filterDisabledModels(['claude-fable-5', 'claude-opus-5-5', 'claude-opus-4-6', 'claude-opus-4-7', 'claude-opus-4-8', 'gpt-6-sol']).sort(),
+        filterDisabledModels(criticalPool).sort(),
       );
       assert.deepEqual(
         availableModels?.available_planner_models?.sort(),
-        filterDisabledModels(['claude-fable-5', 'claude-opus-5-5', 'claude-opus-4-6', 'claude-opus-4-7', 'claude-opus-4-8', 'gpt-6-sol']).sort(),
+        filterDisabledModels(criticalPool).sort(),
       );
       assert.equal(decision.signals.taskDifficulty, 'critical');
     } finally {

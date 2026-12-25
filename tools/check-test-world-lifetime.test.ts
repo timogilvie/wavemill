@@ -58,6 +58,34 @@ describe('world-lifetime guard', () => {
     assert.deepEqual(findings.map((f) => f.pattern), []);
   });
 
+  it('catches tests/fakes/bin/<name> backgrounded after a redirection', () => {
+    // Regression for HOK-3770 self-review: `cmd 2>&1 &` is the canonical
+    // background-launch idiom and must not slip past the guard because the
+    // redirection contains a `&`.
+    const source = [
+      '#!/usr/bin/env bash',
+      'tests/fakes/bin/claude 2>&1 &',
+      'tests/fakes/bin/claude >log 2>&1 &',
+      '"$FAKES_DIR/bin/claude" 2>&1 &',
+    ].join('\n');
+    const findings = checkGuardSource(WORLD_LIFETIME_GUARD, 'tests/synthetic-journey.sh', source);
+    const bgFindings = findings.filter((f) => f.pattern === 'ad-hoc-fakes-bin-background');
+    assert.equal(bgFindings.length, 3, `expected 3 background-launch findings, got ${bgFindings.length}`);
+    assert.deepEqual(
+      bgFindings.map((f) => f.line).sort((a, b) => a - b),
+      [2, 3, 4],
+    );
+  });
+
+  it('does not flag `&&` chained commands with fakes/bin', () => {
+    const source = [
+      '#!/usr/bin/env bash',
+      'tests/fakes/bin/claude --once && echo ok',
+    ].join('\n');
+    const findings = checkGuardSource(WORLD_LIFETIME_GUARD, 'tests/synthetic-journey.sh', source);
+    assert.deepEqual(findings.map((f) => f.pattern), []);
+  });
+
   it('excludes the invariant source itself from the repo scan', () => {
     // runSourceGuard is what applies invariantPaths exclusion (checkGuardSource
     // is the per-file primitive, used above); scanning the real repo must be

@@ -942,7 +942,7 @@ IN_FLIGHT_TOUCH_SET_KEY_PREFIX="in-flight-v3"
 # the packet prediction reads too). Empty only when hashing itself fails.
 in_flight_declared_scope_digest() {
   local state_dir="$1" name
-  for name in task-packet-details.md task-packet.md task-packet-header.md plan.md; do
+  for name in task-packet-details.md task-packet.md task-packet-header.md plan.md .plan-packet-hash; do
     printf '%s\0' "$name"
     if [[ -f "$state_dir/$name" ]]; then cat "$state_dir/$name"; fi
   done 2>/dev/null | shasum -a 256 2>/dev/null | awk '{print substr($1, 1, 12)}' || true

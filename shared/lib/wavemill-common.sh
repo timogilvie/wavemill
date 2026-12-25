@@ -825,6 +825,28 @@ resolve_stage_artifact_path() {
   resolve_task_artifact_path "$issue" "$slug" ".${stage}-result.json" "$worktree_dir"
 }
 
+# Read the assignment handed to coding or the Ready remediation agent.
+# Use only recorded reviewer input or observed failed checks, never coder output.
+stage_remediation_input_identity() {
+  local issue="$1" feature_dir="$2" stage="$3" run_id="$4" checks_input="${5:-}"
+  local ready_result_file checks wt_dir
+  case "$stage" in
+    coding)
+      [[ -f "$feature_dir/.review-result.json" ]] || return 0
+      wavemill_run_tool stage-result-cli.ts remediation-input "$feature_dir" review "$run_id"
+      ;;
+    ready)
+      if [[ -z "$checks_input" ]]; then
+        wt_dir="${feature_dir%/features/*}"
+        ready_result_file="$(resolve_stage_artifact_path "$issue" "$(basename "$feature_dir")" ready "$wt_dir" 2>/dev/null || true)"
+        checks_input="$(jq -c '.artifacts.remediationFailures // []' "$ready_result_file" 2>/dev/null || true)"
+      fi
+      checks="$(jq -r '.[]? // empty' <<<"$checks_input" 2>/dev/null | LC_ALL=C sort -u)"
+      printf '%s\n' "${checks:-unknown-checks}" | shasum -a 256 | awk '{print substr($1,1,16)}'
+      ;;
+  esac
+}
+
 # HOK-3475: one typed inventory and verified copy path for all cleanup callers.
 archive_stage_artifacts() {
   local issue="$1" slug="$2"
@@ -6765,32 +6787,13 @@ score_and_rank_issues() {
   local backlog_json="$1"
   local show_limit="${2:-9}"
   local focus_milestones_json="${3:-[]}"
-  local today="${WAVEMILL_BACKLOG_SCORE_TODAY:-$(date +%F)}"
 
   printf '%s\n' "$backlog_json" | jq -r \
-    --argjson show_limit "$show_limit" \
-    --argjson focus_milestones "$focus_milestones_json" \
-    --arg today "$today" '
-    def epoch_ymd:
-      try (strptime("%Y-%m-%d") | mktime) catch null;
-    def days_until:
-      . as $date
-      | ($date | epoch_ymd) as $target
-      | ($today | epoch_ymd) as $now
-      | if $target == null or $now == null then null else (($target - $now) / 86400 | floor) end;
-    def date_urgency($days):
-      if $days == null then 0
-      elif $days < 0 then 55
-      elif $days <= 3 then 45
-      elif $days <= 7 then 30
-      elif $days <= 14 then 15
-      else 0
-      end;
-
+    --argjson show_limit "$show_limit" '
     # Filter to backlog/todo only (BacklogRecord has .state as a string)
     map(select((.state|ascii_downcase) == "todo" or (.state|ascii_downcase) == "backlog"))
 
-    # Enrich each task with scoring factors
+    # Enrich each task with output fields
     | map(. + {
         # Extract area for conflict detection (BacklogRecord has .labels as a flat string array)
         area: (
@@ -6799,87 +6802,29 @@ score_and_rank_issues() {
           | .[0] // ""
         ),
 
-        # Check if task has detailed description (task packet)
+        # Check if task has detailed description (task packet); used by expand.sh to filter
         has_detailed_plan: (
           .description // ""
           | test("##+ (1\\.|Objective|What|Technical Context|Success Criteria|Implementation)")
         ),
 
-        # Check for foundational labels (not epic — containers are filtered before scoring)
-        is_foundational: (
-          (.labels // [])
-          | map(ascii_downcase)
-          | any(test("foundational|architecture|infrastructure"))
-        ),
-
-        # Count how many issues this blocks (foundational work)
-        # Reads pre-emitted .blocks array from list-backlog-json.ts
-        blocks_count: ((.blocks // []) | length),
-
-        # Count how many incomplete issues block this (dependency risk)
-        # Reads pre-emitted .dependsOn array from list-backlog-json.ts
-        blocked_by_count: ((.dependsOn // []) | length),
-
-        is_focus_milestone: (
-          (.projectMilestone.name // "") as $milestone
-          | ((($focus_milestones // []) | length) > 0 and (($focus_milestones // []) | index($milestone)) != null)
-        ),
-
-        milestone_days_until: (.projectMilestone.targetDate // null | days_until),
-        due_days_until: (.dueDate // null | days_until)
+        # Count how many incomplete issues block this; callers split UNBLOCKED/BLOCKED on this
+        blocked_by_count: ((.dependsOn // []) | length)
       })
 
-    | map(. + {
-        milestone_urgency: (
-          if .is_focus_milestone then 80
-          else date_urgency(.milestone_days_until)
-          end
-        ),
-        due_urgency: date_urgency(.due_days_until)
-      })
-
-    | map(. + {
-        # Prefer work on earlier dated milestones when score is otherwise close.
-        milestone_sort_date: (.projectMilestone.targetDate // "9999-12-31"),
-        due_sort_date: (.dueDate // "9999-12-31")
-      })
-
-    # Calculate composite priority score (higher = higher priority)
+    # Score: priority descending, estimate ascending (missing = 2), then age ascending.
+    # Priority 0 (unscored) is treated as Medium (3).
+    # score = (5 - normalized_priority) * 100 - normalized_estimate
     | map(. + {
         score: (
-          # Base: Baseline for all items (prevents negative scores)
-          20
-
-          # Linear priority (1=urgent, 0=none, 4=low)
-          + (if .priority > 0 then (5 - .priority) * 20 else 0 end)
-
-          # Boost: Has detailed task packet (+30 points)
-          + (if .has_detailed_plan then 30 else 0 end)
-
-          # Boost: Foundational/architecture work (+25 points)
-          + (if .is_foundational then 25 else 0 end)
-
-          # Boost: Blocks other work (+10 per blocked issue)
-          + (.blocks_count * 10)
-
-          # Boost: Unblocked work is ready to go (+15 points)
-          + (if .blocked_by_count == 0 then 15 else 0 end)
-
-          # Boost: User-configured focus milestones, near milestone targets, and due dates
-          + .milestone_urgency
-          + .due_urgency
-
-          # Penalty: Blocked by other work (-20 per blocker, harder penalty)
-          - (.blocked_by_count * 20)
-
-          # Penalty: Large estimates (prefer smaller, deliverable work)
-          - ((.estimate // 3) * 2)
+          ((if (.priority // 0) == 0 then 3 else .priority end) as $p
+          | (5 - $p) * 100)
+          - (.estimate // 2)
         )
       })
 
-    # Sort by score descending (higher score = higher priority)
-    # BacklogRecord uses .id (not .identifier)
-    | sort_by(-.score, .milestone_sort_date, .due_sort_date, .id)
+    # Sort: score descending (higher = more urgent), then id ascending (older issue first)
+    | sort_by(-.score, .id)
 
     # Take top candidates for display
     | .[0:$show_limit]
