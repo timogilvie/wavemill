@@ -29,13 +29,13 @@ Shared tooling for Claude and Codex workflows:
 All business logic lives in `shared/lib/`, reusable across CLI tools, commands and workflows:
 
 #### Issue Expansion
-- `issue-expander.ts` - Issue parsing, formatting, expansion, drift checking
+- `issue-expander.ts` - Issue parsing, context formatting, LLM expansion, drift checking
 - `codebase-context-gatherer.ts` - Directory tree, git activity, subsystem search, file discovery
 - `task-packet-utils.ts` - Task packet splitting, validation, format detection
 - `validation-formatter.ts` - Format validation issues for display
 
 #### Plan Decomposition
-- `plan-decomposer.ts` - Initiative decomposition, research phase
+- `plan-decomposer.ts` - LLM-powered initiative decomposition, research phase
 - `plan-validator.ts` - Validate plan structure and schema
 - `initiative-lister.ts` - List and rank Linear initiatives
 - `initiative-decomposer.ts` - Full decomposition workflow with Linear integration
@@ -84,6 +84,7 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Executed-model record (HOK-3369, HOK-3498)** — No second derivation site or hand-written fallback markers outside `stage-result.ts` / the resolver. Guard: `tools/check-executed-model-resolver.ts`. → [details](docs/invariants/executed-model-resolver.md)
 - **Task identity (HOK-3113..HOK-3118)** — Use shared helpers; never parse/build `_c` or write issue-ID regexes inline. Guard: `tools/check-task-identity.ts`. → [details](docs/invariants/task-identity.md)
 - **Workflow-state shape (HOK-3220)** — Narrow with `Pick<TaskRecord, ...>`; a new written field goes into the schema + `TaskRecord`. Guard: `tools/check-task-record-shape.ts`. → [details](docs/invariants/workflow-state-shape.md)
+- **Side-effect ledger** — _Retired 2026-11; see `docs/mill-task-ledger-design.md`._
 - **Incident replay fixtures (HOK-3231)** — A PR that fixes a recorded incident must include its evidence as a replay fixture. Guard: prompt rule (`tools/prompts/coding-phase.md`, both review prompts). → [details](docs/invariants/incident-replay-fixtures.md)
 - **Feature flags (HOK-3235)** — New flag writers must add their row in the same PR as the flag — no new `WAVEMILL_*` without a doc entry. Guard: `tools/check-feature-flags.ts`. → [details](docs/invariants/feature-flags.md)
 - **Behavioural tests (HOK-3237)** — Tests assert against *behaviour*, not against the source text of `shared/lib/**` or `tools/**`. Guard: `tools/check-source-text-assertions.ts`. → [details](docs/invariants/behavioural-tests.md)
@@ -111,7 +112,7 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Model transport (HOK-3460)** — Model CLI transport stays in `shared/lib/model-adapters/`. Guard: `tools/check-model-transport.ts`. → [details](docs/invariants/model-transport.md)
 - **Mill-code currency (HOK-3749)** — `wavemill_record_mill_code_sha` writes `millCodeSha` once per run; only I11 in `state-invariants.ts` compares the install against its base. Guard: `tools/check-mill-code-currency.ts`. → [details](docs/invariants/mill-code-currency.md)
 - **Allowlist row grammar (HOK-3691)** — `parseGuardAllowlist`/`classifyAllowlistEdit` own rows. Guard: `tools/check-allowlist-row-grammar.ts`. → [details](docs/invariants/allowlist-row-grammar.md)
-- **Launchable-issue predicate (HOK-3717)** — `isLaunchableIssue` answers "is this a launchable task?"; containers filter once at backlog emission, never re-derived in shell. Guard: `tools/check-launchable-issue.ts`. → [details](docs/invariants/launchable-issue.md)
+- **Launchable-issue predicate (HOK-3717)** — `isLaunchableIssue` in `shared/lib/workflow-classifier.ts` is the only code that answers "is this Linear issue a launchable task?"; containers are filtered once at backlog emission and never re-derived in shell. Guard: `tools/check-launchable-issue.ts`. → [details](docs/invariants/launchable-issue.md)
 - **Related-test budget (HOK-3687)** — `select-core.ts` alone bounds the local plan by `maxLocalCiSeconds`; runners never filter by reason. Guard: `tools/check-related-test-selector.ts`. → [details](docs/invariants/related-test-selector.md)
 - Supporting utilities include prompt, CLI, string, shell, Linear, config, registry, and resource modules.
 
@@ -128,7 +129,7 @@ npx tsx tools/get-backlog.ts "Project Name"
 ```
 
 ### Operator Tools
-Hand-run/recovery tools are listed in `docs/operator-tools.md` (what each does, whether it writes); check before writing a one-off script. `tools/check-operator-tools.ts` (preflight) fails when a tool is unlisted or fails `--help`; self-parsing tools call `exitOnHelp` from `shared/lib/tool-runner.ts` first.
+Hand-run and recovery tools are listed in `docs/operator-tools.md` (what each does, whether it writes); check it before writing a one-off recovery script. `tools/check-operator-tools.ts` (preflight) fails when an unreferenced tool is unlisted or a listed tool fails `--help`; self-parsing tools call `exitOnHelp` from `shared/lib/tool-runner.ts` first.
 
 ### Workflow Commands
 Available in `~/.claude/commands/`:
@@ -142,7 +143,7 @@ Available in `~/.claude/commands/`:
 ### Native Certification CLI
 `wavemill native-agent certifications` subcommands: `list`, `inspect`, `verify`, `report`, `certify`, `re-certify`, `reidentify`, `invalidate`, `migrate`, `prune`.
 
-`wavemill native-agent certify --provider <provider> --model <model> --phase <phase>` certifies one model; `--all --phase workflow` the full matrix. `npx tsx tools/native-agent-certify.ts --refresh-canary-cohort` refreshes `canaryCohort` canaries (HOK-3062); preflight runs it once per episode unless `canaryAutoRefresh: false`, auto-remediating suite gaps, identity drift, stale artifacts and near-TTL renewal. `WAVEMILL_SKIP_CERTIFICATION_AUTO_REMEDIATE=1` requires manual certification; `WAVEMILL_SKIP_CERTIFICATION_COVERAGE_GUARD=1` is operator-only. `certifications prune` lists orphans (`--yes` removes).
+`wavemill native-agent certify --provider <provider> --model <model> --phase <phase>` certifies one model; `--all --phase workflow` the full matrix. `npx tsx tools/native-agent-certify.ts --refresh-canary-cohort` refreshes the `canaryCohort` live canaries (HOK-3062); preflight runs it once per episode unless `canaryAutoRefresh: false` and auto-remediates suite gaps, identity drift, stale artifacts and near-TTL renewal. `WAVEMILL_SKIP_CERTIFICATION_AUTO_REMEDIATE=1` requires manual certification; `WAVEMILL_SKIP_CERTIFICATION_COVERAGE_GUARD=1` is operator-only. `certifications prune` lists orphans (`--yes` removes).
 
 ## Test Discovery
 
@@ -167,7 +168,7 @@ bash tests/run-unit-tests.sh --list        # print selection without running
 bash tests/run-custom-tests.sh --shard 2/3 # custom harness CI shard 2 of 3
 ```
 
-Shards use **deterministic weighted partitioning**: `tools/partition-tests.ts` balances by per-test medians from `tests/ci-test-weights.json`; a new test gets the `defaultMs` weight. `tools/check-shard-balance.ts` (preflight) enforces exactly-once assignment and the 130%-of-median rule; refresh via `npx tsx tools/ci-test-timings.ts collect` from ≥3 CI artifacts (`docs/ci-test-timings.md`).
+Shards use **deterministic weighted partitioning**: `tools/partition-tests.ts` (LPT over `shared/lib/test-partitioner.ts`) balances by per-test medians from `tests/ci-test-weights.json`; a new test gets the `defaultMs` weight. `tools/check-shard-balance.ts` (preflight) enforces exactly-once assignment and the 130%-of-median rule; refresh via `npx tsx tools/ci-test-timings.ts collect` from ≥3 CI timing artifacts (`docs/ci-test-timings.md`).
 
 **CI job layout** (`.github/workflows/ci.yml`): `preflight`, `shell` (×3 weighted shards), `unit` (×7 weighted shards), `custom` (×3 weighted shards), `smoke`, and `certification` run in parallel. The `shell-and-unit` job aggregates them into the single required `main` status check **"Shell and Unit Tests"** — do not rename it without updating branch protection. Shell/unit/custom jobs upload `timing-*` artifacts, feeding the weights manifest.
 
