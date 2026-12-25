@@ -477,6 +477,9 @@ function allowlistFinding(spec: GuardSpec, entry: GuardAllowlistEntry, pattern: 
 
 /** Scan every tracked source file in `repoDir` and apply the allowlist. */
 export function runSourceGuard(spec: GuardSpec, repoDir: string): GuardResult {
+  if (resolve(repoDir) === resolve(guardRepoRoot) && !isGuardAllowlistPath(spec.allowlistFile)) {
+    throw new Error(`unregistered guard allowlist: ${spec.allowlistFile}; add it to GUARD_ALLOWLIST_PATHS`);
+  }
   const resolved = resolveSpec(spec);
   const allowlistText = readText(join(repoDir, spec.allowlistFile));
   const { entries, missingReason } = allowlistText === null
@@ -487,14 +490,6 @@ export function runSourceGuard(spec: GuardSpec, repoDir: string): GuardResult {
   const findings: GuardFinding[] = missingReason.map((entry) => (
     allowlistFinding(spec, entry, 'allowlist-missing-reason', `allowlist entry ${entry.path} has no "# reason"`)
   ));
-  if (resolve(repoDir) === resolve(guardRepoRoot) && !isGuardAllowlistPath(spec.allowlistFile)) {
-    findings.push(allowlistFinding(
-      spec,
-      { path: spec.allowlistFile, reason: '', line: 1 },
-      'allowlist-unregistered',
-      `${spec.allowlistFile} is not discoverable by collectDeclaredAllowlistFiles; declare it as this spec's allowlistFile literal`,
-    ));
-  }
   const findingsByAllowedFile = new Map<string, number>();
   let scannedFiles = 0;
 

@@ -296,7 +296,7 @@ describe('runSourceGuard', () => {
     assert.equal(result.ok, false);
   });
 
-  it('flags an allowlistFile no GuardSpec declares, only when scanning the real repo root', () => {
+  it('throws for an allowlistFile no GuardSpec declares, only when scanning the real repo root', () => {
     const unregisteredSpec: GuardSpec = {
       name: 'unregistered-probe',
       findingNoun: 'probe finding(s)',
@@ -306,9 +306,9 @@ describe('runSourceGuard', () => {
       patterns: [],
       remediation: [],
     };
-    assert.deepEqual(
-      runSourceGuard(unregisteredSpec, repoRoot).findings.map((f) => f.pattern),
-      ['allowlist-unregistered'],
+    assert.throws(
+      () => runSourceGuard(unregisteredSpec, repoRoot),
+      /^Error: unregistered guard allowlist: tools\/not-registered-allowlist\.txt; add it to GUARD_ALLOWLIST_PATHS$/,
     );
     // A tmp repo (not the checked-out root) is never scanned for registration.
     assert.deepEqual(runSourceGuard(unregisteredSpec, repo).findings, []);

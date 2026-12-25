@@ -1,1 +1,2 @@
 # Whole-file exemptions for private allowlist row grammar sites.
+shared/lib/task-record-shape-checker.ts 1  # pre-existing parseTaskRecordShapeAllowlist; out of HOK-3691's declared scope (test-task-literal-checker.ts only), left for a follow-up migration
