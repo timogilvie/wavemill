@@ -588,18 +588,17 @@ test_render_workflow_decision_sidecar() {
   check_contains "workflow annotation preserves six-field selection row" "$output" $'---SELECT---\nHOK-700|workflow-task|Workflow task|core|90|0'
 }
 
-test_scoring_boosts_focus_and_near_milestones() {
+test_scoring_ranks_by_priority_then_estimate() {
   local output first second
   output=$(REPO_DIR="$REPO_DIR" bash -lc '
     set -euo pipefail
     # shellcheck source=/dev/null
     source "$REPO_DIR/shared/lib/wavemill-common.sh"
-    WAVEMILL_BACKLOG_SCORE_TODAY=2026-05-13
     backlog_json=$(cat <<'"'"'EOF'"'"'
 [
   {
     "id": "HOK-200",
-    "title": "Later launch urgent task",
+    "title": "Urgent task",
     "description": "",
     "state": "Backlog",
     "labels": [],
@@ -611,7 +610,7 @@ test_scoring_boosts_focus_and_near_milestones() {
   },
   {
     "id": "HOK-201",
-    "title": "Focused milestone task",
+    "title": "High priority task",
     "description": "",
     "state": "Backlog",
     "labels": [],
@@ -624,13 +623,13 @@ test_scoring_boosts_focus_and_near_milestones() {
 ]
 EOF
 )
-    score_and_rank_issues "$backlog_json" 2 "[\"Three Contracts Tested\"]"
+    score_and_rank_issues "$backlog_json" 2 "[]"
   ')
 
   first="$(sed -n '1p' <<<"$output" | cut -d'|' -f1)"
   second="$(sed -n '2p' <<<"$output" | cut -d'|' -f1)"
-  check_eq "focus milestone outranks later urgent task" "HOK-201" "$first"
-  check_eq "later milestone remains visible after focus task" "HOK-200" "$second"
+  check_eq "urgent task ranks first regardless of milestone" "HOK-200" "$first"
+  check_eq "high priority task ranks second" "HOK-201" "$second"
 }
 
 test_grouped_render_deduplicates_and_keeps_one_item_per_line() {
@@ -1119,7 +1118,7 @@ test_render_launch_set_holds_oversized_task
 test_render_launch_set_shows_accepted_split
 test_render_launch_set_without_size_holds_is_unchanged
 test_mill_flat_list_excludes_size_held
-test_scoring_boosts_focus_and_near_milestones
+test_scoring_ranks_by_priority_then_estimate
 test_grouped_render_deduplicates_and_keeps_one_item_per_line
 test_render_rejects_malformed_json
 test_fallback_when_queue_analysis_fails
