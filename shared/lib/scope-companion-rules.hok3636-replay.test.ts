@@ -18,10 +18,11 @@ describe('HOK-3636 allowlist deletion replay', () => {
   it('classifies the deleted row and refuses an unregistered allowlist path', () => {
     const edits = classifyAllowlistEdit(baseText, headText);
     assert.deepEqual(edits, [{ target, kind: 'removed' }]);
-    assert.deepEqual(admitCompanionPaths([allowlist], {
-      changedPaths: [target, allowlist],
+    const unregistered = 'tools/not-registered-allowlist.txt';
+    assert.deepEqual(admitCompanionPaths([unregistered], {
+      changedPaths: [target, unregistered],
       addedLines: new Map(),
-      allowlistEdits: new Map([['tools/not-registered-allowlist.txt', edits]]),
+      allowlistEdits: new Map([[unregistered, edits]]),
     }), []);
   });
 
