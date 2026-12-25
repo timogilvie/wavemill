@@ -43,6 +43,7 @@
 
 import { basename, join } from 'node:path';
 import { statSync } from 'node:fs';
+import { acceptCodingCompletion } from './native-agent/completion-normalizer.ts';
 import { createStateDirRetry } from './bounded-retry.ts';
 import { projectTaskAttemptRef } from './attempt-identity.ts';
 import { readLatestStageLaunch, type OwnershipKind, type OwnershipStage } from './session-ownership.ts';
@@ -216,7 +217,7 @@ export type StageAgentProgress = Pick<
 export interface StageAgentDispositionInput {
   stage: StageAgentStage;
   stageStatus: string | null;
-  /** Completion marker present (e.g. `.coding-complete`) OR terminal status. */
+  /** Completion marker accepted (e.g. `.coding-complete`) OR terminal status. */
   hasCompletionArtifact: boolean;
   launch: StageAgentLaunch | null;
   currentHead: string | null;
@@ -486,7 +487,7 @@ function completionMarkerPathsForStage(stateDir: string, stage: StageAgentStage)
     case 'planning':
       return [join(stateDir, 'plan.md'), join(stateDir, '.plan-approved')];
     case 'coding':
-      return [join(stateDir, '.coding-complete')];
+      return []; // Validated by acceptCodingCompletion, including when a path override is set.
     case 'review':
       return []; // HOK-3690: no agent-written marker; completion comes from the tool verdict
     default:
@@ -500,6 +501,9 @@ function stageHasCompletionArtifact(
   stageResult: Pick<StageResult, 'status'> | null,
   markerPath?: string,
 ): boolean {
+  const terminalStatuses = new Set(['completed', 'failed', 'aborted', 'awaiting_user']);
+  if (stageResult?.status && terminalStatuses.has(stageResult.status)) return true;
+  if (stage === 'coding') return acceptCodingCompletion(stateDir).status === 'accepted';
   const candidates = markerPath ? [markerPath] : completionMarkerPathsForStage(stateDir, stage);
   for (const candidate of candidates) {
     try {
@@ -509,8 +513,7 @@ function stageHasCompletionArtifact(
       // Not present; try the next candidate.
     }
   }
-  const terminalStatuses = new Set(['completed', 'failed', 'aborted', 'awaiting_user']);
-  return !!stageResult?.status && terminalStatuses.has(stageResult.status);
+  return false;
 }
 
 /**

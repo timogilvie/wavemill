@@ -211,7 +211,7 @@ test('coding-complete: derives coding phase from stage result', async () => {
 test('coding-complete: uses .coding-complete marker when no stage result', async () => {
   const featureDir = makeTempDir();
   try {
-    writeFileSync(join(featureDir, '.coding-complete'), '', 'utf-8');
+    writeFileSync(join(featureDir, '.coding-complete'), '{"stage":"coding","confidence":"high"}', 'utf-8');
 
     const state = await deriveFeatureState({ featureDir });
 
@@ -440,7 +440,7 @@ test('merged/evaled: archive-only artifacts work when featureDir is absent', asy
 test('legacy-marker-only: no stage results, only .coding-complete marker', async () => {
   const featureDir = makeTempDir();
   try {
-    writeFileSync(join(featureDir, '.coding-complete'), '', 'utf-8');
+    writeFileSync(join(featureDir, '.coding-complete'), '{"stage":"coding","confidence":"high"}', 'utf-8');
     writeFileSync(join(featureDir, '.plan-approved'), '', 'utf-8');
 
     const state = await deriveFeatureState({ featureDir, issueId: 'HOK-6', slug: 'legacy-slug' });

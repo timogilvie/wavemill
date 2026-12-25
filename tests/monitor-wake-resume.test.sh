@@ -101,6 +101,10 @@ task_progress_json() { printf '%s\n' "${TASK_PROGRESS[$1]:-{\}}"; }
 stage_agent_disposition() {
   local issue="$1" feature_dir="$2" phase="$5"
   local progress="${TASK_PROGRESS[$issue]:-{\}}"
+  if [[ "$phase" == coding ]] && coding_completion_accepted "$feature_dir"; then
+    printf '%s\n' '{"kind":"settled","reason":"agent-idle-after-launch","hasCompletionArtifact":true}'
+    return 0
+  fi
   local started_at started_epoch
   started_at="$(jq -r '.startedAt // empty' "$feature_dir/.${phase}-result.json" 2>/dev/null || true)"
   started_epoch="$(wavemill_iso8601_to_epoch "$started_at" 2>/dev/null || true)"
@@ -214,7 +218,7 @@ TASK_PROGRESS[HOK-1]="$(idle_progress idle)"
 make_task HOK-2 errored-agent
 TASK_PROGRESS[HOK-2]="$(idle_progress error)"
 make_task HOK-3 completed-agent
-touch "$WORKTREE_ROOT/completed-agent/features/completed-agent/.coding-complete"
+printf '%s\n' '{"stage":"coding","confidence":"high"}' > "$WORKTREE_ROOT/completed-agent/features/completed-agent/.coding-complete"
 TASK_PROGRESS[HOK-3]="$(idle_progress idle)"
 make_task HOK-4 working-agent
 TASK_PROGRESS[HOK-4]="$(jq -cn '{terminal:false, blockingPrompt:null, agentIdle:false, agentRecord:{state:"working", timestamp:0}}')"

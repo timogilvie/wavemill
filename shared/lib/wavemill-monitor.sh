@@ -310,11 +310,6 @@ fi
 if [[ -f "$LIB_DIR/condition-reconciler.sh" ]]; then
 source "$LIB_DIR/condition-reconciler.sh"
 fi
-# Agent remediation delivery helper (HOK-2890). Sourced after condition-reconciler and
-# wavemill-common.sh so all dependencies are available.
-if [[ -f "$LIB_DIR/agent-remediation-delivery.sh" ]]; then
-source "$LIB_DIR/agent-remediation-delivery.sh"
-fi
 # Async ready-path checks (HOK-3206): cross-PR guard, CI status, ready
 # watchdog and routing run as tracked jobs. Sourced after the condition
 # reconciler so marker and bounded-retry helpers are available.
@@ -658,7 +653,7 @@ challenge_intent_is_sealed() {
     esac
   done
 
-  [[ -f "$feature_dir/.coding-complete" ]] && return 0
+  coding_completion_accepted "$feature_dir" && return 0
   return 1
 }
 
@@ -4248,22 +4243,23 @@ _stage_stamp_settled_without_result() {
     evidence_json="{}"
   fi
 
-  # HOK-3531: a coding stage that settled on `agent-idle-after-launch` with
-  # no `.coding-complete` and no `.coding-blocked-completion.json` is the
-  # model voluntarily ending its own turn alive without a terminal result.
-  # The stamp emits a distinct wording so `detectFailureKind` returns
-  # `coding-stopped-incomplete` (model-fault), and attaches the executed-
-  # model identity to the stage result so `classifyFailure` can attribute
-  # the stop to the model. The harness-hung branch (above, via
-  # `harness_hold_json`) and non-`agent-idle-after-launch` reasons are
-  # screened out here on purpose. A Codex retirement chooser is separate:
-  # it remains a harness failure, but it may have provider-reported identity
-  # evidence that must survive into the failed result for HOK-3143/HOK-3369.
-  if [[ "$result_stage" == "coding" && "$reason" == "agent-idle-after-launch" \
-        && -z "$harness_hold_json" \
-        && ! -f "$feature_dir/.coding-complete" \
-        && ! -f "$feature_dir/.coding-blocked-completion.json" ]]; then
-    stopped_incomplete=true
+  # HOK-3531 / HOK-3748. Recheck after disposition in case the coder just
+  # finished. Only a settled writer can surrender an invalid marker for repair.
+  if [[ "$result_stage" == coding && -z "$harness_hold_json" && ! -f "$feature_dir/.coding-blocked-completion.json" ]] &&
+      [[ "$reason" == agent-idle-after-launch || "$reason" == agent-exited || "$reason" == agent-stalled ]]; then
+    local acceptance_rc=0
+    coding_completion_accepted "$feature_dir" --preserve-invalid || acceptance_rc=$?
+    if (( acceptance_rc != 1 )); then
+      (( acceptance_rc == 0 )) || log_warn "$issue → cannot inspect coding completion, deferring stamp"
+      return 0
+    fi
+    if [[ "$CODING_COMPLETION_STATUS" == invalid ]]; then
+      evidence_json="$(jq -c --argjson validation "$CODING_COMPLETION_JSON" \
+        '.completionValidation = ($validation | del(.status))' <<<"$evidence_json")"
+      stopped_incomplete=true
+    elif [[ "$reason" == agent-idle-after-launch ]]; then
+      stopped_incomplete=true
+    fi
   fi
 
   if [[ "$stopped_incomplete" == "true" ]]; then
@@ -4816,7 +4812,7 @@ coding_interrupted_late_completion_reconcile() {
   # allow-stage-artifact-lookup: in-stage result of the caller's resolved feature dir (same record write_stage_result rewrites)
   local result_file="$feature_dir/.coding-result.json"
   local slug status termination_class finished_at finished_epoch marker_epoch
-  local marker_commit head dirty_paths verdict_cache cached_mtime seam_rc
+  local marker_commit head dirty_paths
   local result_agent result_model current_failure_kind stamp_kind="interrupted"
 
   [[ -f "$result_file" ]] || return 1
@@ -4837,7 +4833,7 @@ coding_interrupted_late_completion_reconcile() {
 
   slug="$(basename "$feature_dir")"
   recover_misplaced_coding_complete_marker "$issue" "$worktree" "$feature_dir" "$slug" || true
-  [[ -f "$feature_dir/.coding-complete" ]] || return 1
+  coding_completion_accepted "$feature_dir" || return 1
 
   # [REQ-F2 edge] marker must be strictly newer than the interrupted stamp.
   finished_at="$(jq -r '.finishedAt // empty' "$result_file" 2>/dev/null || true)"
@@ -4859,30 +4855,6 @@ coding_interrupted_late_completion_reconcile() {
   marker_commit="$(jq -r '.commit // empty' "$feature_dir/.coding-complete" 2>/dev/null || true)"
   if [[ -n "$marker_commit" ]]; then
     [[ "$marker_commit" == "$head" ]] || return 1
-  fi
-
-  # Seam validation spawns tsx; cache the verdict keyed by marker mtime so a
-  # permanently-invalid marker does not re-spawn the validator every tick.
-  verdict_cache="$feature_dir/.late-completion-reconcile.json"
-  cached_mtime=""
-  if [[ -f "$verdict_cache" ]]; then
-    cached_mtime="$(jq -r '.markerMtime // empty' "$verdict_cache" 2>/dev/null || true)"
-    if [[ "$cached_mtime" == "$marker_epoch" ]]; then
-      [[ "$(jq -r '.valid // false' "$verdict_cache" 2>/dev/null || echo false)" == "true" ]] || return 1
-    else
-      cached_mtime=""
-    fi
-  fi
-  if [[ -z "$cached_mtime" ]]; then
-    seam_rc=0
-    seam_validate_artifact coding-complete "$feature_dir/.coding-complete" --canonicalize || seam_rc=$?
-    local verdict_tmp
-    verdict_tmp="$(mktemp "$verdict_cache.tmp.XXXXXX" 2>/dev/null)" && {
-      jq -cn --arg mtime "$marker_epoch" --argjson valid "$([[ "$seam_rc" -eq 0 ]] && echo true || echo false)" \
-        '{markerMtime: $mtime, valid: $valid}' > "$verdict_tmp" 2>/dev/null \
-        && mv "$verdict_tmp" "$verdict_cache" 2>/dev/null || rm -f "$verdict_tmp"
-    }
-    [[ "$seam_rc" -eq 0 ]] || return 1
   fi
 
   result_agent="$(jq -r '.agent // empty' "$result_file" 2>/dev/null || true)"
@@ -4920,12 +4892,12 @@ coding_interrupted_late_completion_reconcile() {
 planning_late_coding_complete_reconcile() {
   local issue="$1" feature_dir="$2" worktree="$3" win="$4" current_agent="${5:-}"
   local slug planning_status marker_commit head base
-  local dirty_paths verdict_cache cached_mtime marker_epoch seam_rc
+  local dirty_paths
   local coding_model
 
   slug="$(basename "$feature_dir")"
   recover_misplaced_coding_complete_marker "$issue" "$worktree" "$feature_dir" "$slug" || true
-  [[ -f "$feature_dir/.coding-complete" ]] || return 1
+  coding_completion_accepted "$feature_dir" || return 1
 
   # Only reconcile from a planning state. HOK-3137 reconciler already covers
   # the coding-stage interrupted/failed path; these two guards are mutually
@@ -4955,33 +4927,6 @@ planning_late_coding_complete_reconcile() {
   base="$(phase_launch_base "$feature_dir")"
   [[ -n "$base" ]] || return 1
   [[ "$base" != "$head" ]] || return 1
-
-  marker_epoch="$(portable_file_mtime_epoch "$feature_dir/.coding-complete" 2>/dev/null || true)"
-  [[ "$marker_epoch" =~ ^[0-9]+$ ]] || return 1
-
-  # Seam validation spawns tsx; cache the verdict keyed by marker mtime so a
-  # permanently-invalid marker does not re-spawn the validator every tick.
-  verdict_cache="$feature_dir/.late-planning-reconcile.json"
-  cached_mtime=""
-  if [[ -f "$verdict_cache" ]]; then
-    cached_mtime="$(jq -r '.markerMtime // empty' "$verdict_cache" 2>/dev/null || true)"
-    if [[ "$cached_mtime" == "$marker_epoch" ]]; then
-      [[ "$(jq -r '.valid // false' "$verdict_cache" 2>/dev/null || echo false)" == "true" ]] || return 1
-    else
-      cached_mtime=""
-    fi
-  fi
-  if [[ -z "$cached_mtime" ]]; then
-    seam_rc=0
-    seam_validate_artifact coding-complete "$feature_dir/.coding-complete" --canonicalize || seam_rc=$?
-    local verdict_tmp
-    verdict_tmp="$(mktemp "$verdict_cache.tmp.XXXXXX" 2>/dev/null)" && {
-      jq -cn --arg mtime "$marker_epoch" --argjson valid "$([[ "$seam_rc" -eq 0 ]] && echo true || echo false)" \
-        '{markerMtime: $mtime, valid: $valid}' > "$verdict_tmp" 2>/dev/null \
-        && mv "$verdict_tmp" "$verdict_cache" 2>/dev/null || rm -f "$verdict_tmp"
-    }
-    [[ "$seam_rc" -eq 0 ]] || return 1
-  fi
 
   # Write planning=completed via approve_plan + clear any pending marker, so
   # the next pass does not re-enter the approve branch and re-archive. Then
@@ -5071,7 +5016,9 @@ wake_resume_interrupted_agent() {
   esac
   [[ "$(read_stage_status "$feature_dir" "$phase")" == "running" ]] || return 1
   # Completion signal already present: the stage checks advance it.
-  [[ -e "$feature_dir/.${phase}-complete" || -e "$feature_dir/.${phase}-blocked-completion.json" ]] && return 1
+  # Coding completion is included in the disposition below.
+  [[ "$phase" != coding && -e "$feature_dir/.${phase}-complete" ]] && return 1
+  [[ -e "$feature_dir/.${phase}-blocked-completion.json" ]] && return 1
 
   # Native stages run headless; there is no prompt to type into.
   result_file="$feature_dir/.${phase}-result.json"
@@ -6879,7 +6826,7 @@ coding_complete_marker_condition_valid() {
   local marker="$feature_dir/.coding-complete"
   local worktree slug head marker_commit dirty_paths
 
-  [[ -f "$marker" ]] || return 1
+  coding_completion_accepted "$feature_dir" || return 1
   worktree="${feature_dir%/features/*}"
   [[ -n "$worktree" && "$worktree" != "$feature_dir" && -d "$worktree" ]] || return 1
   slug="$(basename "$feature_dir")"
@@ -6905,12 +6852,15 @@ maybe_log_planning_wait_coding_present() {
   local issue="$1" feature_dir="$2" worktree="$3"
   local guard_var="_coding_present_wait_logged_${issue//[^a-zA-Z0-9]/_}"
   local marker="$feature_dir/.coding-complete"
-  local head base marker_commit dirty_paths seam_rc slug
+  local head base marker_commit dirty_paths slug
   local marker_present="false" ahead_of_base="false" seam_valid="false"
 
   [[ "${!guard_var:-}" == "true" ]] && return 0
 
-  if [[ -f "$marker" ]]; then
+  if coding_completion_accepted "$feature_dir"; then
+    seam_valid="true"
+    marker_present="true"
+  elif [[ "$CODING_COMPLETION_STATUS" == invalid ]]; then
     marker_present="true"
   fi
 
@@ -6937,9 +6887,6 @@ maybe_log_planning_wait_coding_present() {
   marker_commit=""
   if [[ "$marker_present" == "true" ]]; then
     marker_commit="$(jq -r '.commit // empty' "$marker" 2>/dev/null || true)"
-    seam_rc=0
-    seam_validate_artifact coding-complete "$marker" --canonicalize >/dev/null 2>&1 || seam_rc=$?
-    [[ "$seam_rc" -eq 0 ]] && seam_valid="true"
   fi
 
   log "status" "⚠ $issue → coder finished work during planning wait but marker not condition-valid — marker=${marker_present} marker_commit=${marker_commit:-none} head=${head:0:9} ahead_of_base=${ahead_of_base} dirty_paths=${dirty_count} seam_valid=${seam_valid}"
@@ -7145,6 +7092,7 @@ recover_misplaced_coding_complete_marker() {
   local expected_marker misplaced_marker rel_marker audit_path audit_tmp recovered_at
 
   expected_marker="$feature_dir/.coding-complete"
+  # allow-completion-gate: relocation must never overwrite a file being written
   [[ -f "$expected_marker" ]] && return 1
   [[ -d "$worktree" ]] || return 1
 
@@ -7153,6 +7101,7 @@ recover_misplaced_coding_complete_marker() {
       -path "$expected_marker" -prune -o \
       -path "*/features/$slug/.coding-complete" -type f -print -quit 2>/dev/null || true
   )"
+  # allow-completion-gate: relocation of untracked files only, never proof of completion
   if [[ -z "$misplaced_marker" && -f "$worktree/.coding-complete" ]]; then
     if git -C "$worktree" ls-files --error-unmatch .coding-complete >/dev/null 2>&1; then
       return 1
@@ -7698,7 +7647,11 @@ emit_native_terminal_failure_attention() {
   [[ "$stage_status" == "running" ]] || return 1
 
   # Never override a run that actually produced its completion artifact.
-  [[ ! -f "$feature_dir/.${stage}-complete" ]] || return 1
+  if [[ "$stage" == coding ]]; then
+    coding_completion_accepted "$feature_dir" && return 1
+  elif [[ -f "$feature_dir/.${stage}-complete" ]]; then
+    return 1
+  fi
 
   identity="$(stage_launch_identity "$feature_dir" "$stage" "$fallback_agent" "$fallback_model")"
   agent="${identity%%$'\t'*}"
@@ -8003,8 +7956,7 @@ _dispatch_failed_stage_recovery() {
     # succeeds — a transient launch failure must not discard the previously
     # approved baseline.
     # HOK-3558: the remediation travels in the relaunched coder's launch
-    # prompt. A pane message after launch never reached it (the monitor has
-    # no WAVEMILL_WINDOW, so agent_remediation_deliver returned before sending).
+    # prompt.
     if _stage_failure_coding_relaunch "$issue" "$feature_dir" "$win" "$failure_kind" "$failure_class" "$attempts" "$limit" " (code remediation)" \
       "Repair the recorded ${stage} code failure: $remediation_message"; then
       if [[ "$stage" == "review" && -n "$scope_evidence" ]]; then
@@ -8239,6 +8191,14 @@ _stage_failure_coding_relaunch() {
   [[ -n "$depth" ]] || depth="$(get_task_meta "$issue" "codeDepth" 2>/dev/null || true)"
   [[ -n "$depth" ]] || depth="medium"
 
+  # Read before launch preparation archives the failed attempt.
+  if [[ "$failure_kind" == coding-stopped-incomplete ]]; then
+    local guidance
+    guidance="$(stage_result_field "$feature_dir" coding artifacts \
+      | jq -r '.exitEvidence.completionValidation.retryGuidance // empty')"
+    [[ -z "$guidance" ]] || remediation="${remediation:+$remediation$'\n\n'}$guidance"
+  fi
+
   if ! _prepare_recovery_phase_launch "$issue" "$slug" "coding" "$feature_dir" "$worktree" "$agent" "$model" "$contract_payload"; then
     [[ "${recovery_cancelled:-false}" != true ]] || return 2
     return 1
@@ -8359,7 +8319,7 @@ _coding_terminal_blocked_completion_detected() {
 
   coding_status="$(read_stage_status "$feature_dir" "coding")"
   [[ "$coding_status" == "running" ]] || return 1
-  [[ ! -f "$feature_dir/.coding-complete" ]] || return 1
+  coding_completion_accepted "$feature_dir" && return 1
   [[ ! -f "$feature_dir/.coding-blocked-completion.json" ]] || return 1
   [[ -n "$win_target" ]] || return 1
   _pane_is_dead_or_idle "$win_target" 2>/dev/null || return 1
@@ -9799,7 +9759,7 @@ _restore_inflight_task_window_if_missing() {
   # finished-coding agent is never relaunched spuriously.
   if [[ "$phase" == "coding" ]] \
     && { [[ "$(read_stage_status "$feature_dir" "coding" 2>/dev/null || true)" == "completed" ]] \
-      || [[ -f "$feature_dir/.coding-complete" ]]; }; then
+      || coding_completion_accepted "$feature_dir"; }; then
     return 0
   fi
 
@@ -20281,8 +20241,9 @@ handle_re_review_command() {
   # commits over the base; otherwise this is a planning crash with no work to
   # review and the historical "no open PR" error still fires.
   if [[ ! "$pr" =~ ^[0-9]+$ ]]; then
-    local branch_head base_head commit_count=""
-    if [[ -f "$feature_dir/.coding-complete" ]]; then
+    local branch_head base_head commit_count="" accepted=false
+    if coding_completion_accepted "$feature_dir"; then
+      accepted=true
       branch_head="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || echo "")"
       base_head="$(get_main_head_sha "$worktree" "$base_branch" 2>/dev/null || echo "")"
       if [[ -z "$base_head" ]]; then
@@ -20293,7 +20254,7 @@ handle_re_review_command() {
       fi
     fi
 
-    if [[ -f "$feature_dir/.coding-complete" ]] && [[ "$commit_count" =~ ^[0-9]+$ ]] && (( commit_count > 0 )); then
+    if [[ "$commit_count" =~ ^[0-9]+$ ]] && (( commit_count > 0 )); then
       local contract_payload reviewer_model reviewer_agent review_mode
       if ! contract_payload="$(review_recovery_contract_payload "$issue" "$feature_dir")"; then
         log_warn "$issue re-review launch refused: ${REVIEW_RECOVERY_CONTRACT_ERROR:-persisted review contract unavailable}"
@@ -20337,8 +20298,8 @@ handle_re_review_command() {
       return 0
     fi
 
-    if [[ ! -f "$feature_dir/.coding-complete" ]]; then
-      log_warn "$issue has no open PR to re-review (coding not committed: .coding-complete missing)"
+    if [[ "$accepted" != true ]]; then
+      log_warn "$issue has no open PR to re-review (coding not committed: .coding-complete missing or invalid)"
     else
       log_warn "$issue has no open PR to re-review (no new commits over $base_branch)"
     fi
@@ -21649,29 +21610,13 @@ monitor_issue_state() {
           fi
 
           # HOK-1194: Detect running→completed transition
-          # When stage result is "running" and .coding-complete exists,
+          # When stage result is "running" and .coding-complete is accepted,
           # write completed status (next iteration will launch review)
           local coding_status
           coding_status=$(read_stage_status "$FEATURE_DIR" "coding")
           if [[ "$coding_status" == "running" ]]; then
             recover_misplaced_coding_complete_marker "$ISSUE" "${WORKTREE_ROOT}/${SLUG}" "$FEATURE_DIR" "$SLUG" || true
-            if [[ -f "$FEATURE_DIR/.coding-complete" ]]; then
-              local coding_complete_validation_rc=0
-              seam_validate_artifact coding-complete "$FEATURE_DIR/.coding-complete" --canonicalize
-              coding_complete_validation_rc=$?
-              if [[ "$coding_complete_validation_rc" -ne 0 ]]; then
-                local coding_complete_summary
-                if [[ "$coding_complete_validation_rc" -eq 1 ]]; then
-                  coding_complete_summary="$(seam_validation_error_summary "$SEAM_VALIDATION_JSON")"
-                else
-                  coding_complete_summary="seam validator unavailable"
-                fi
-                log_warn "$ISSUE needs attention: invalid .coding-complete: $coding_complete_summary"
-                write_stage_result "$FEATURE_DIR" "coding" "running" "$current_agent" "$(resolve_stage_result_model "$FEATURE_DIR" "coding" "claude-opus-4-7")" "Invalid .coding-complete: $coding_complete_summary"
-                set_window_attention_state "$WIN" "needs-user"
-                active_count=$((active_count + 1))
-                return 0
-              fi
+            if coding_completion_accepted "$FEATURE_DIR" --canonicalize; then
               # HOK-3359: tear down (settle, terminate, record) BEFORE the
               # dirty-tree guard runs — the 2026-10-30 incident (HOK-3315) was
               # this exact kill firing 3s after the marker, mid-write, with
@@ -21715,7 +21660,10 @@ monitor_issue_state() {
               active_count=$((active_count + 1))
               return 0
             fi
-            if [[ ! -f "$FEATURE_DIR/.coding-blocked-completion.json" ]] \
+            # Only an absent handoff needs fallback pane diagnostics. A malformed
+            # one belongs to disposition, even if the pane describes an old failure.
+            local coding_handoff="$CODING_COMPLETION_STATUS"
+            if [[ "$coding_handoff" == absent && ! -f "$FEATURE_DIR/.coding-blocked-completion.json" ]] \
               && [[ "${current_agent:-}" == "codex" || "${AGENT_CMD:-}" == "codex" ]] \
               && codex_capacity_idle_confirmed "$ISSUE" "$SLUG" "$FEATURE_DIR" "${WORKTREE_ROOT}/${SLUG}"; then
               local codex_capacity_source codex_capacity_model
@@ -21735,13 +21683,13 @@ monitor_issue_state() {
             if emit_blocked_completion_attention "$ISSUE" "$FEATURE_DIR"; then
               return 0
             fi
-            if emit_pane_divergence_attention "$ISSUE" "$SLUG" "$FEATURE_DIR" "$WIN" "$WIN_TARGET"; then
+            if [[ "$coding_handoff" == absent ]] && emit_pane_divergence_attention "$ISSUE" "$SLUG" "$FEATURE_DIR" "$WIN" "$WIN_TARGET"; then
               return 0
             fi
-            if emit_native_terminal_failure_attention "$ISSUE" "$FEATURE_DIR" "coding" "$WIN" "$WIN_TARGET" "$current_agent" "$(resolve_stage_result_model "$FEATURE_DIR" "coding" "claude-opus-4-7")"; then
+            if [[ "$coding_handoff" == absent ]] && emit_native_terminal_failure_attention "$ISSUE" "$FEATURE_DIR" "coding" "$WIN" "$WIN_TARGET" "$current_agent" "$(resolve_stage_result_model "$FEATURE_DIR" "coding" "claude-opus-4-7")"; then
               return 0
             fi
-            if emit_terminal_blocked_completion_attention "$ISSUE" "$SLUG" "$FEATURE_DIR" "$WIN" "$WIN_TARGET"; then
+            if [[ "$coding_handoff" == absent ]] && emit_terminal_blocked_completion_attention "$ISSUE" "$SLUG" "$FEATURE_DIR" "$WIN" "$WIN_TARGET"; then
               return 0
             fi
             # HOK-3386: the one in-flight/settled decision for the coding
@@ -22231,7 +22179,7 @@ monitor_issue_state() {
         local _review_status_missing_window
         _review_status_missing_window="$(read_stage_status "$FEATURE_DIR" "review" 2>/dev/null || true)"
         if [[ "$current_phase" == "review" ]] \
-          && [[ -f "$FEATURE_DIR/.coding-complete" ]] \
+          && coding_completion_accepted "$FEATURE_DIR" \
           && [[ "$_review_status_missing_window" != "completed" \
              && "$_review_status_missing_window" != "aborted" ]]; then
           _restore_inflight_task_window_if_missing "$ISSUE" "$SLUG" "$BRANCH" "review"

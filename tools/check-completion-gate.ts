@@ -1,7 +1,7 @@
 #!/usr/bin/env -S npx tsx
 /**
- * Preflight guard (HOK-3514): fail when a native `.coding-complete` write path
- * bypasses `evaluateCodingCompletionGate`.
+ * Preflight guard (HOK-3514, HOK-3748) for native completion writes and
+ * shared marker acceptance across all harnesses.
  *
  * Usage: npx tsx tools/check-completion-gate.ts [repoRoot]
  */

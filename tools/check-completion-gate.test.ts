@@ -56,3 +56,19 @@ describe('check-completion-gate guard', () => {
     assert.deepEqual(checkGuardSource(COMPLETION_GATE_GUARD, 'shared/lib/native-agent/fixtures/session.ts', source), []);
   });
 });
+
+describe('coding completion readers', () => {
+  for (const [extension, code] of [
+    ['ts', "existsSync(join(dir, '.coding-complete'))"],
+    ['ts', "const marker = join(dir, '.coding-complete');\nif (existsSync(marker)) advance();"],
+    ['sh', 'local marker="$dir/.coding-complete"\n[[ -f "$marker" ]]'],
+    ['ts', "fs.statSync(join(dir, '.coding-complete'))"],
+    ['sh', '[[ -e "$dir/.coding-complete" ]]'],
+    ['sh', 'if [[ ! -f "$dir/.coding-complete" ]]; then'],
+    ['sh', 'seam_validate_artifact coding-complete "$marker"'],
+  ]) {
+    it('rejects ' + code, () => {
+      assert.equal(checkGuardSource(COMPLETION_GATE_GUARD, 'shared/lib/other.' + extension, code).length, 1);
+    });
+  }
+});

@@ -1,7 +1,9 @@
 #!/usr/bin/env -S npx tsx
 import { writeFile } from 'node:fs/promises';
+import { acceptCodingCompletion, preserveInvalidArtifact } from '../shared/lib/native-agent/completion-normalizer.ts';
 
 import {
+  buildSeamArtifactRetryGuidance,
   describeSeamArtifactContract,
   getSeamArtifactPath,
   getSeamArtifactSpec,
@@ -15,6 +17,7 @@ import {
 const USAGE = `seam-artifact-cli — validate shared seam artifacts
 
 Subcommands:
+  accept-coding <feature-dir> [--canonicalize | --preserve-invalid]
   validate <artifact> <path> [--canonicalize] [--coerce-unverified-claim]
   validate <artifact> --feature-dir <dir> [--stage <stage>] [--canonicalize] [--coerce-unverified-claim]
   describe <artifact>
@@ -35,6 +38,25 @@ async function main(): Promise<void> {
   if (!subcommand || subcommand === '--help' || subcommand === '-h') {
     console.log(USAGE);
     process.exit(0);
+  }
+
+  if (subcommand === 'accept-coding') {
+    const [dir, option] = rest;
+    if (!dir || rest.length > 2 || (option && !['--canonicalize', '--preserve-invalid'].includes(option))) {
+      throw new Error(USAGE);
+    }
+    const result = acceptCodingCompletion(dir);
+    if (result.status === 'invalid' && option === '--preserve-invalid') {
+      const retryGuidance = buildSeamArtifactRetryGuidance('coding-complete', result.errors);
+      const preservedPath = preserveInvalidArtifact(result.path);
+      console.log(JSON.stringify({ status: result.status, errors: result.errors, retryGuidance, preservedPath }));
+      return;
+    }
+    if (result.status === 'accepted' && option === '--canonicalize' && result.normalized.changed) {
+      await writeFile(result.path, result.normalized.canonicalContent);
+    }
+    console.log(JSON.stringify(result.status === 'invalid' ? result : { status: result.status }));
+    return;
   }
 
   if (subcommand === 'list') {

@@ -347,6 +347,28 @@ wavemill_run_tool() {
   fi
 }
 
+# Cheap negative probe for hot paths. Only accept-coding can establish completion.
+coding_completion_candidate() {
+  # allow-completion-gate: skip the CLI when there is nothing to read
+  [[ -f "$1/.coding-complete" ]]
+}
+
+# Return 1 for no accepted completion, 2 for an unavailable validator. Only
+# settled callers request preservation. Keep the evidence from that same read.
+coding_completion_accepted() {
+  CODING_COMPLETION_STATUS=absent
+  CODING_COMPLETION_JSON=''
+  coding_completion_candidate "$1" || return 1
+  CODING_COMPLETION_STATUS=unavailable
+  CODING_COMPLETION_JSON="$(wavemill_run_tool seam-artifact-cli.ts accept-coding "$@")" || return 2
+  CODING_COMPLETION_STATUS="$(jq -r '.status' <<<"$CODING_COMPLETION_JSON")" || return 2
+  case "$CODING_COMPLETION_STATUS" in
+    accepted) return 0 ;;
+    absent|invalid) return 1 ;;
+    *) return 2 ;;
+  esac
+}
+
 # Run tools/failure-policy-cli.ts via the shared fast-strip path.
 _failure_policy_cli() {
   wavemill_run_tool failure-policy-cli.ts "$@" 2>/dev/null

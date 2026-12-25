@@ -1,0 +1,16 @@
+# HOK-3688. An empty root marker and an idle CLI, then a bad field in place.
+attempt=$(($(cat "$FAKE_ROOT/attempt" 2>/dev/null || echo 0) + 1))
+echo "$attempt" > "$FAKE_ROOT/attempt"
+printf '%s\n' "$*" > "$FAKE_ROOT/prompt-$attempt"
+if (( attempt == 1 )); then
+  echo "$FAKE_LAUNCH_MODEL" > "$FAKE_ROOT/first-coder"
+  : > "$WT/.coding-complete"
+elif (( attempt == 2 )) || [[ -f "$FAKE_ROOT/never-fix" ]]; then
+  printf '%s\n' '{"stage":"coding","confidence":"high","notes":false}' > "$FEATURE_DIR/.coding-complete"
+else
+  default_coding
+  exit 0
+fi
+jq -cn --arg sid "$FAKE_SESSION_ID" '{hook_event_name:"Stop",session_id:$sid}' \
+  | WAVEMILL_DASHBOARD_PID="" bash "$FAKE_AGENT_TOOLS_DIR/../shared/hooks/claude-status-hook.sh"
+exit 0

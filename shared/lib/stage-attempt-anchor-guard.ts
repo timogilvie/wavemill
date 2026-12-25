@@ -51,7 +51,6 @@ export const STAGE_ATTEMPT_ANCHOR_GUARD: GuardSpec = {
     name: 'direct-agent-record-read',
     description: 'shell scripts must not read .agentRecord from the hook file directly',
     paths: [
-      'shared/lib/agent-remediation-delivery.sh',
       'shared/lib/task-progress.sh',
     ],
     find(sourceText, file) {

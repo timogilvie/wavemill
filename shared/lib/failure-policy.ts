@@ -599,7 +599,7 @@ const NEXT_ACTIONS: Readonly<Record<string, string>> = {
   'planning-artifact-invalid': 'the plan artifact failed structural validation after one repair turn. Inspect the recorded validationError; the model for the next attempt is Hokusai\'s decision',
   'review-no-output': 'the review model finished without emitting findings or a terminal verdict. Relaunch the review phase on a stronger reviewer',
   'coding-exited-without-result': 'the coding agent settled without recording a terminal result — either it exited, or a harness tool held the loop until the recovery controller settled it. Inspect the worktree before relaunching coding',
-  'coding-stopped-incomplete': 'the coding model ended its own turn alive with no terminal result and no blocked-completion note; the attributed record reaches Hokusai so routing can learn from it. Relaunch coding under the standard stage-failure-coding bucket',
+  'coding-stopped-incomplete': 'the coding model stopped without an accepted completion or blocked-completion note; the attributed record reaches Hokusai so routing can learn from it. Relaunch coding under the standard stage-failure-coding bucket',
   'github-rate-limited': 'the GitHub API rate-limit is exhausted; this is an external dependency fault, not a model/provider signal. The mill retries it with backoff; wait for the window to reset or top up CI minutes',
   'native-unclassified': 'unrecognised failure signature: the mill retries it with backoff and one fresh relaunch before escalating. Inspect the recorded detail if it escalates',
 };

@@ -610,6 +610,11 @@ export interface StageExitEvidence {
   observedAt?: string;
   /** Present only when a harness tool (not the model) was holding the loop. */
   harnessHold?: StageHarnessHold;
+  completionValidation?: {
+    errors: import('./seam-artifacts.ts').SeamValidationError[];
+    preservedPath: string;
+    retryGuidance: string;
+  };
 }
 
 export type StageArtifacts = (

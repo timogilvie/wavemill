@@ -353,7 +353,7 @@ describe('diagnoseArtifacts', () => {
     writeSelectedTask(featureDir, 'HOK-0006', slug);
 
     // Create .coding-complete marker
-    writeFileSync(join(featureDir, '.coding-complete'), '', 'utf-8');
+    writeFileSync(join(featureDir, '.coding-complete'), '{"stage":"coding","confidence":"high"}', 'utf-8');
 
     // Feature state with only legacy_marker evidence and no positive outcome
     writeFeatureState(featureDir, {

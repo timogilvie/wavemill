@@ -7,11 +7,8 @@
  *   `canBeRemediated` / `isRecoverable` scoped to review-gate — these are
  *   competing private classifiers; the one disposition lives in
  *   `shared/lib/review-gate-remediation.ts`.
- * - `notify_review_scope_agent` / `notify_review_rejection_agent` — use the
- *   shared `agent_remediation_deliver` helper.
- * - `wavemill_pane_send_message` calls introduced for review-gate purposes
- *   outside `agent-remediation-delivery.sh` — the shared delivery helper is
- *   the one review-gate transport.
+ * - Review-specific notifiers and pane messages. Deliver repair guidance
+ *   in the relaunched coder's prompt.
  *
  * Usage: npx tsx tools/check-review-gate-remediation.ts [repoRoot]
  */
@@ -31,7 +28,6 @@ const REVIEW_GATE_REMEDIATION_GUARD: GuardSpec = {
   invariantPaths: [
     'shared/lib/review-gate-remediation.ts',
     'shared/lib/review-gate-remediation.test.ts',
-    'shared/lib/agent-remediation-delivery.sh',
     './tools/review-gate-remediation-cli.ts', // install-paths: allow metadata-only string
     './tools/check-review-gate-remediation.ts', // install-paths: allow metadata-only string
   ],
@@ -46,21 +42,21 @@ const REVIEW_GATE_REMEDIATION_GUARD: GuardSpec = {
     {
       name: 'notify-review-scope-agent-reintroduction',
       description:
-        'Use the shared agent_remediation_deliver helper in agent-remediation-delivery.sh instead of a review-scope-specific notifier.',
+        'Deliver review remediation in the coder launch prompt.',
       lang: 'both',
       re: /\bnotify_review_scope_agent\b|\bnotify_review_rejection_agent\b|\bnotify_review_agent\b/,
     },
     {
-      name: 'review-gate-pane-send-outside-helper',
+      name: 'review-gate-pane-send',
       description:
-        'wavemill_pane_send_message for review-gate purposes must route through shared/lib/agent-remediation-delivery.sh.',
+        'Review remediation must travel in the coder launch prompt.',
       lang: 'sh',
       re: /wavemill_pane_send_message\s+[^\n]*(?:review-gate|review_gate|review-scope-stop|review-gate-remediation)/,
     },
   ],
   remediation: [
     'The review-gate remediation decision is centralized in shared/lib/review-gate-remediation.ts.',
-    'Agent delivery uses shared/lib/agent-remediation-delivery.sh via agent_remediation_deliver.',
+    'Deliver guidance in the coder launch prompt.',
     'Pre-D7a review artifacts without typed findings[] route through',
     'dispositionFromReviewArtifactSignals, which preserves review_result_infra_failure semantics.',
   ],

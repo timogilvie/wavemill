@@ -829,13 +829,23 @@ test('evaluateStageAgentDisposition judges the exit against a completion marker 
       boundAttemptRef: bound,
       completionMarkerPath: marker,
       getProgress: () => {
-        writeFileSync(marker, '{}');
+        writeFileSync(marker, '{"stage":"coding","confidence":"high"}');
         return exitedProgress;
       },
     });
     assert.equal(finishedDuringGather.kind, 'settled');
     assert.equal(finishedDuringGather.reason, 'agent-exited');
     assert.equal(finishedDuringGather.hasCompletionArtifact, true);
+
+    // HOK-3688: an empty marker cannot keep a settled agent in flight.
+    writeFileSync(marker, '');
+    const invalid = evaluateStageAgentDisposition({
+      stateDir: dir, stage: 'coding', currentHead: CURRENT, launchHead: CURRENT,
+      stageResult: { status: 'running', startedAt: LAUNCH_ISO, artifacts: {} },
+      boundAttemptRef: bound, completionMarkerPath: marker, getProgress: () => exitedProgress,
+    });
+    assert.equal(invalid.kind, 'settled');
+    assert.equal(invalid.hasCompletionArtifact, false);
 
     // Control: an agent that exits without ever writing the marker has no result.
     rmSync(marker);

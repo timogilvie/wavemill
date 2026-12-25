@@ -1,5 +1,8 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync, renameSync } from 'node:fs';
 import {
   buildSeamArtifactRetryGuidance,
+  getSeamArtifactPath,
   parseLenientObject,
   validateSeamArtifactContent,
   type ParseLenientObjectResult,
@@ -55,6 +58,33 @@ export function normalizeCodingCompleteContent(raw: string): NormalizeCodingComp
     warnings: result.warnings,
     changed: result.changed,
   };
+}
+
+export type CodingCompletion =
+  | { status: 'absent' }
+  | { status: 'invalid'; path: string; errors: SeamValidationError[] }
+  | { status: 'accepted'; path: string; normalized: Extract<NormalizeCodingCompleteResult, { ok: true }> };
+
+/** Read-only, including while a coder is still writing. I/O failures are not model errors. */
+export function acceptCodingCompletion(featureDir: string): CodingCompletion {
+  const path = getSeamArtifactPath('coding-complete', featureDir);
+  let raw: string;
+  try {
+    raw = readFileSync(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { status: 'absent' };
+    throw error;
+  }
+  const normalized = normalizeCodingCompleteContent(raw);
+  return normalized.ok
+    ? { status: 'accepted', path, normalized }
+    : { status: 'invalid', path, errors: normalized.errors };
+}
+
+export function preserveInvalidArtifact(path: string, attempt: number | string = randomUUID()): string {
+  const preservedPath = `${path}.invalid-${attempt}`;
+  renameSync(path, preservedPath);
+  return preservedPath;
 }
 
 export function normalizeBlockedCompletionContent(raw: string): NormalizeBlockedCompletionResult {

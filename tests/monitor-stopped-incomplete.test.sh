@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
-# HOK-3531: _stage_stamp_settled_without_result screens the voluntary-stop
-# case (coding + agent-idle-after-launch + no .coding-complete + no
-# .coding-blocked-completion.json) into the distinct `coding-stopped-incomplete`
-# detail wording, so the policy classifies the model as the author of the
-# stop. The three parallel cases (harness-hung, blocked-completion present,
-# completion marker present) keep the generic "settled without a result"
-# wording.
+# HOK-3531, HOK-3669 and HOK-3748. A voluntary stop or settled invalid
+# handoff records model evidence. A valid marker wins a race with the stamp.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -151,18 +146,36 @@ else
   fail "harness-hung wording wrong (notes='$notes' hold=$hold_tool model='$exec_model' source='$evidence_source')"
 fi
 
-# ── Case 4: .coding-complete present ⇒ generic wording (voluntary branch skipped) ──
+# A valid marker appearing after disposition wins the race.
 fd="$(seed_feature case-marker-present)"
-: > "$fd/.coding-complete"
+printf '%s\n' '{"stage":"coding","confidence":"high"}' > "$fd/.coding-complete"
 _stage_stamp_settled_without_result "HOK-3531" "$fd" coding "agent-idle-after-launch" "$HEAD_SHA" "" ""
-notes="$(jq -r '.notes' "$fd/.coding-result.json")"
-exec_model="$(jq -r '.executedModel // empty' "$fd/.coding-result.json")"
-if [[ "$notes" == *"agent settled without a result (agent-idle-after-launch)"* \
-   && -z "$exec_model" ]]; then
-  pass ".coding-complete present keeps the generic wording and no executed-model"
+if [[ "$(jq -r '.status' "$fd/.coding-result.json")" == running ]]; then
+  pass "a valid marker prevents the interrupted stamp"
 else
-  fail ".coding-complete branch wrong (notes='$notes' model='$exec_model')"
+  fail "valid completion overwritten"
 fi
+
+# HOK-3688. Relocation is independent of acceptance, and only the settled
+# stamp may move the malformed bytes out of the way of the next attempt.
+eval "$(extract_function recover_misplaced_coding_complete_marker)"
+git -C "$TMP_ROOT" init -q
+for reason in agent-idle-after-launch agent-stalled agent-exited; do
+  fd="$(seed_feature "$reason")"
+  : > "$TMP_ROOT/.coding-complete"
+  recover_misplaced_coding_complete_marker HOK-3688 "$TMP_ROOT" "$fd" "$reason"
+  if coding_completion_accepted "$fd" || [[ ! -f "$fd/.coding-complete" ]]; then fail "live invalid marker lost"; fi
+  _stage_stamp_settled_without_result HOK-3688 "$fd" coding "$reason" "$HEAD_SHA"
+  saved="$(jq -r '.artifacts.exitEvidence.completionValidation.preservedPath' "$fd/.coding-result.json")"
+  if [[ -f "$saved" && ! -s "$saved" && ! -f "$fd/.coding-complete" ]] &&
+      jq -e '.status == "failed" and (.notes | contains("stopped incomplete")) and
+        (.artifacts.exitEvidence.completionValidation | .errors[0].code == "MALFORMED_JSON" and
+         (.retryGuidance | contains("Rewrite .coding-complete")))' "$fd/.coding-result.json" >/dev/null; then
+    pass "$reason preserved the invalid marker and recorded its evidence"
+  else
+    fail "$reason invalid marker was not recoverable"
+  fi
+done
 
 # ── Case 5: .coding-blocked-completion.json present ⇒ generic wording ───────
 fd="$(seed_feature case-blocked-completion)"
