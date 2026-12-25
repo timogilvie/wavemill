@@ -59,12 +59,12 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Bounded retry (HOK-2924)** — New relaunch paths must use this helper — never implement a private retry counter. Guard: `tools/check-retry-sentinel.ts`. → [details](docs/invariants/bounded-retry.md)
 - **Install-health verdict (HOK-3315)** — Use the shared lockfile and package diff. Guard: `tools/check-install-verdict.ts`. → [details](docs/invariants/install-health-verdict.md)
 - **Failure policy (HOK-3176/HOK-3513)** — Classifier branches never park; only `invalidate_ready_verdict` invalidates passed Ready; conflicts never park. Guard: `tools/check-failure-policy.ts`, `tools/check-ready-failure-policy.ts`. → [details](docs/invariants/failure-policy.md)
-- **Scope stop record (HOK-3457, HOK-3545, HOK-3694, HOK-3691)** — Scope-guard refusals write `.review-scope-stop.json`; only `isScopeGuardFinding` decides the category. Guard: `tools/check-scope-stop-record.ts`, `tools/check-scope-finding-category.ts`. → [details](docs/invariants/scope-stop-record.md)
+- **Scope stop record (HOK-3457, HOK-3545, HOK-3694, HOK-3691)** — Scope-guard refusals write `.review-scope-stop.json`; only `isScopeGuardFinding` decides the scope category. Guard: `tools/check-scope-stop-record.ts`, `tools/check-scope-finding-category.ts`. → [details](docs/invariants/scope-stop-record.md)
 - **Merge labels (HOK-3181, HOK-3449)** — Only `setMergeLabel` changes `wm:ready`/`wm:blocked`; never write `wm:blocked` or run `gh pr comment` elsewhere. Guard: `tests/check-label-write-sites.test.sh`, `tools/check-merge-block-writers.ts`. → [details](docs/invariants/merge-labels.md)
 - **Handoff gate (HOK-3450)** — Never compare a handoff state outside its module. Guard: `tools/check-handoff-state.ts`. → [details](docs/invariants/handoff-gate.md)
 - **Queue-state vocabulary (HOK-3453)** — Never write a `queueState` literal outside `MERGE_QUEUE_STATES`; decide lane membership through `mergeLanePosition`. Guard: `tools/check-queue-state.ts`. → [details](docs/invariants/queue-state.md)
-- **Head publication (HOK-3370)** — Never instruct an agent to push or open a PR, publish a task-branch head outside the seam, or compare head SHAs raw. Guard: `tools/check-head-publication.ts`. → [details](docs/invariants/head-publication.md)
-- **Challenge route (HOK-3156, HOK-3506)** — New pair writers assert through this check, never diff routes privately; finalization reads the sealed choice. Guard: `tools/check-challenge-route.ts`, `tools/check-challenge-selection-site.ts`. → [details](docs/invariants/challenge-route.md)
+- **Head publication (HOK-3370)** — Never instruct an agent to push or open a PR, publish a task-branch head outside the seam, or compare evidence head SHAs raw. Guard: `tools/check-head-publication.ts`. → [details](docs/invariants/head-publication.md)
+- **Challenge route (HOK-3156, HOK-3506)** — New pair writers assert through this check, never diff routes privately; finalization reads the sealed launch choice. Guard: `tools/check-challenge-route.ts`, `tools/check-challenge-selection-site.ts`. → [details](docs/invariants/challenge-route.md)
 - **Challenge arm state (HOK-3451)** — Use the declared predicate; write via `challenge_arms_set_state`. Guard: `tools/check-challenge-arm-state.ts`. → [details](docs/invariants/challenge-arm-state.md)
 - **Session capabilities (HOK-3102)** — Producer sites use the shared capability predicate, not raw integration flags. Guard: `tools/check-session-capabilities.ts`. → [details](docs/invariants/session-capabilities.md)
 - **Task progress / liveness (HOK-3101)** — Decision sites use the shared primitive, never private TTL checks. Guard: `tools/check-hook-ttl.ts`, `tools/check-agent-background-work.ts`. → [details](docs/invariants/task-progress.md)
@@ -72,16 +72,16 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Stage-exit settle (HOK-3602)** — Settle every stage exit before publishing its head; only authorised readers run `git status --porcelain`. Guard: `tools/check-stage-exit-settle.ts`. → [details](docs/invariants/stage-exit-settle.md)
 - **Ready remediation disposition (HOK-3322)** — Never decide "remediation in flight" from running + same head or pane activity — read the disposition. Guard: `tools/check-ready-remediation-disposition.ts`. → [details](docs/invariants/ready-remediation-disposition.md)
 - **Stage-agent disposition (HOK-3386)** — Use `stage_agent_disposition` for in-flight decisions; no private progress filters. Guard: `tools/check-ready-remediation-disposition.ts`, `tools/check-stage-agent-exit.ts`. → [details](docs/invariants/stage-agent-disposition.md)
-- **Attention (HOK-3423)** — Inbox membership, attention, retry exhaustion and `.needs-attention` decisions use the escalation module, reconciler and `attention.ts`, never raw hook state. Guard: `tools/check-attention.ts`. → [details](docs/invariants/attention.md)
+- **Attention (HOK-3423)** — Inbox membership, attention, retry exhaustion and `.needs-attention` decisions use the escalation module, reconciler and `attention.ts`, never dashboard or raw hook state. Guard: `tools/check-attention.ts`. → [details](docs/invariants/attention.md)
 - **Condition-keyed markers (HOK-3172, HOK-3452)** — Declare `--expires-on`; clears live in the reconciler; read eval-failure decisions via `eval_failure_decision_current`. Guard: `tools/check-condition-markers.ts`. → [details](docs/invariants/condition-markers.md)
 - **Monitor hot pass (HOK-3206)** — New slow ready-path reads must be a tracked job; new per-task PR reads must try the cache first. Guard: none (see `.wavemill/context/ready-stage.md`). → [details](docs/invariants/monitor-hot-pass.md)
 - **In-flight touch set (HOK-3660)** — `computeInFlightTouchSet` alone decides which files a running task owns, in every phase. Guard: `tools/check-in-flight-touch-set.ts`. → [details](docs/invariants/in-flight-touch-set.md)
 - **Stage launchability (HOK-3142)** — Every router-selected model must pass this predicate — never add a routing path that returns without `finalizeDecision`. Guard: `tools/check-stage-launchability.ts`. → [details](docs/invariants/stage-launchability.md)
-- **Provider identity (HOK-3143)** — Never trust the requested wire id as `executedModel` — results must carry the provider-reported id and `executionEvidence.source: 'provider-response'`. Guard: `tools/check-provider-identity.ts`. → [details](docs/invariants/provider-identity.md)
-- **Per-stage route record (HOK-3363)** — Never replace a decided stage model without appending an override, and never keep a private route-change flag or coder ranking. Guard: `tools/check-stage-launchability.ts`. → [details](docs/invariants/route-override-record.md)
-- **Stage executor (HOK-3511)** — `resolveStageExecutor` maps models to agents/providers; `writePersistedContract` / `phase_config_write_stages` write stage blocks; recovery re-derives it. Guard: `tools/check-stage-executor.ts`. → [details](docs/invariants/stage-executor.md)
+- **Provider identity (HOK-3143)** — Never trust the requested wire id as `executedModel` — stage results must carry the provider-reported id and `executionEvidence.source: 'provider-response'`. Guard: `tools/check-provider-identity.ts`. → [details](docs/invariants/provider-identity.md)
+- **Per-stage route record (HOK-3363)** — Never replace a decided stage model without appending an override, and never keep a private route-change flag or a local coder ranking. Guard: `tools/check-stage-launchability.ts`. → [details](docs/invariants/route-override-record.md)
+- **Stage executor (HOK-3511)** — `resolveStageExecutor` maps models to agents/providers; `writePersistedContract` / `phase_config_write_stages` write stage blocks; recovery re-derives the agent. Guard: `tools/check-stage-executor.ts`. → [details](docs/invariants/stage-executor.md)
 - **Model identity (HOK-3321)** — Never compare a model-named identifier with `===`/`!==` in challenge code. Guard: `tools/check-model-equivalence.ts`. → [details](docs/invariants/model-equivalence.md)
-- **Executed-model record (HOK-3369, HOK-3498)** — No second derivation site or hand-written fallback marker outside `stage-result.ts` / the resolver. Guard: `tools/check-executed-model-resolver.ts`. → [details](docs/invariants/executed-model-resolver.md)
+- **Executed-model record (HOK-3369, HOK-3498)** — No second derivation site or hand-written fallback markers outside `stage-result.ts` / the resolver. Guard: `tools/check-executed-model-resolver.ts`. → [details](docs/invariants/executed-model-resolver.md)
 - **Task identity (HOK-3113..HOK-3118)** — Use shared helpers; never parse/build `_c` or write issue-ID regexes inline. Guard: `tools/check-task-identity.ts`. → [details](docs/invariants/task-identity.md)
 - **Workflow-state shape (HOK-3220)** — Narrow with `Pick<TaskRecord, ...>`; a new written field goes into the schema + `TaskRecord`. Guard: `tools/check-task-record-shape.ts`. → [details](docs/invariants/workflow-state-shape.md)
 - **Side-effect ledger** — _Retired 2026-11; see `docs/mill-task-ledger-design.md`._
@@ -95,10 +95,10 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Task evidence (HOK-3475)** — Archive transcripts and Ready results via the inventory. Guard: `tools/check-task-evidence.ts`. → [details](docs/invariants/task-evidence.md)
 - **Mill-owned paths (HOK-3503)** — Declare worktree outputs once; unknown paths stay dirty. Guard: `tools/check-mill-owned-paths.ts`. → [details](docs/invariants/mill-owned-paths.md)
 - **Terminal release (HOK-3636, HOK-3680)** — `decideTerminalTask` releases; physical step classifies once and hands back on evidence drift. Guard: `tools/check-terminal-release-decision.ts`. → [rule](docs/invariants/terminal-release-decision.md)
-- **Session ownership and cost (HOK-3077, HOK-3635)** — Record launch costs only via `recordLaunch` / `session_ownership_append`, files/windows via `session-adapters.ts`; never a private cost engine. Guard: `tools/check-cost-ownership.ts`, `tools/check-session-ownership.ts`. → [details](docs/invariants/session-ownership-cost.md)
+- **Session ownership and cost (HOK-3077, HOK-3635)** — Record launch costs only through `recordLaunch` / `session_ownership_append`; files/windows via `session-adapters.ts`; never add a private cost engine. Guard: `tools/check-cost-ownership.ts`, `tools/check-session-ownership.ts`. → [details](docs/invariants/session-ownership-cost.md)
 - **Inputs before approval (HOK-3253)** — Never write planning `awaiting_user` without passing this gate. Guard: journey only. → [details](docs/invariants/inputs-before-approval.md)
 - **One task-packet producer (HOK-3655)** — The controller prepares the packet and post-expansion route; planner prompts only read them. Guard: `tools/check-one-task-packet-producer.ts`. → [details](docs/invariants/one-task-packet-producer.md)
-- **Native loop budget** — Native coding uses the shared loop budget; whole tool batches, invalid calls included, admit before dispatch. Production launches supply the spend limit (`resolveTaskSpendRemainder`, HOK-3492). Guard: `tools/check-stage-exit-identity.ts`. → [details](docs/invariants/native-loop-budget.md)
+- **Native loop budget** — Native coding uses the shared loop budget; whole tool batches, invalid calls included, are admitted before dispatch. Production launches supply the task spend limit (`resolveTaskSpendRemainder`, HOK-3492). Guard: `tools/check-stage-exit-identity.ts`. → [details](docs/invariants/native-loop-budget.md)
 - **Native harness deadlines (HOK-3382)** — No private harness-time deadline on a native stage. Guard: `tools/check-native-harness-deadlines.ts`. → [details](docs/invariants/native-harness-deadlines.md)
 - **Output reservation (HOK-3448)** — `AdapterLimits.reservedOutputTokens` is preflight context space, not the invocation cap `AdapterInvokeOptions.maxOutputTokens`. Guard: `tools/check-output-reservation.ts`. → [details](docs/invariants/output-reservation.md)
 - **Model input (HOK-3493)** — Fetch diffs via `fetchPrDiff`; use `buildBudgetedChangeInput` for prompts. Guard: `tools/check-model-input.ts`. → [details](docs/invariants/model-input.md)
@@ -110,9 +110,9 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Post-refusal phase (HOK-3601)** — Refusal persists through coding; a new coding head restores review. Guard: `tools/check-post-refusal-phase.ts`. → [details](docs/invariants/post-refusal-phase.md)
 - **NativePatch (HOK-3500)** — Schema validates; never hand-parse. Guard: `tools/check-native-patch-fields.ts`. → [details](docs/invariants/native-patch-fields.md)
 - **Model transport (HOK-3460)** — Model CLI transport stays in `shared/lib/model-adapters/`. Guard: `tools/check-model-transport.ts`. → [details](docs/invariants/model-transport.md)
-- **Mill-code currency (HOK-3749)** — `wavemill_record_mill_code_sha` writes `millCodeSha` once per run; only I11 in `state-invariants.ts` compares install against base. Guard: `tools/check-mill-code-currency.ts`. → [details](docs/invariants/mill-code-currency.md)
+- **Mill-code currency (HOK-3749)** — `wavemill_record_mill_code_sha` writes `millCodeSha` once per run; only I11 in `state-invariants.ts` compares the install against its base. Guard: `tools/check-mill-code-currency.ts`. → [details](docs/invariants/mill-code-currency.md)
 - **Allowlist row grammar (HOK-3691)** — `parseGuardAllowlist`/`classifyAllowlistEdit` own rows. Guard: `tools/check-allowlist-row-grammar.ts`. → [details](docs/invariants/allowlist-row-grammar.md)
-- **Launchable-issue predicate (HOK-3717)** — `isLaunchableIssue` in `shared/lib/workflow-classifier.ts` alone answers "is this launchable?"; containers are filtered once at backlog emission, never re-derived in shell. Guard: `tools/check-launchable-issue.ts`. → [details](docs/invariants/launchable-issue.md)
+- **Launchable-issue predicate (HOK-3717)** — `isLaunchableIssue` in `shared/lib/workflow-classifier.ts` is the only code that answers "is this Linear issue a launchable task?"; containers are filtered once at backlog emission and never re-derived in shell. Guard: `tools/check-launchable-issue.ts`. → [details](docs/invariants/launchable-issue.md)
 - **Related-test budget (HOK-3687)** — `select-core.ts` alone bounds the local plan by `maxLocalCiSeconds`; runners never filter by reason. Guard: `tools/check-related-test-selector.ts`. → [details](docs/invariants/related-test-selector.md)
 - Supporting utilities include prompt, CLI, string, shell, Linear, config, registry, and resource modules.
 
@@ -129,7 +129,7 @@ npx tsx tools/get-backlog.ts "Project Name"
 ```
 
 ### Operator Tools
-Hand-run tools are listed in `docs/operator-tools.md` (what each does, whether it writes); check before writing a one-off recovery script. `tools/check-operator-tools.ts` (preflight) fails when an unreferenced tool is unlisted or fails `--help`; self-parsing tools call `exitOnHelp` from `shared/lib/tool-runner.ts` first.
+Hand-run and recovery tools are listed in `docs/operator-tools.md` (what each does, whether it writes); check it before writing a one-off recovery script. `tools/check-operator-tools.ts` (preflight) fails when an unreferenced tool is unlisted or a listed tool fails `--help`; self-parsing tools call `exitOnHelp` from `shared/lib/tool-runner.ts` first.
 
 ### Workflow Commands
 Available in `~/.claude/commands/`:
@@ -143,11 +143,11 @@ Available in `~/.claude/commands/`:
 ### Native Certification CLI
 `wavemill native-agent certifications` subcommands: `list`, `inspect`, `verify`, `report`, `certify`, `re-certify`, `reidentify`, `invalidate`, `migrate`, `prune`.
 
-`wavemill native-agent certify --provider <provider> --model <model> --phase <phase>` certifies one model; `--all --phase workflow` the full matrix. `npx tsx tools/native-agent-certify.ts --refresh-canary-cohort` refreshes the `canaryCohort` canaries (HOK-3062); preflight runs it once per episode unless `canaryAutoRefresh: false`, auto-remediating gaps, drift, stale artifacts and near-TTL renewal. `WAVEMILL_SKIP_CERTIFICATION_AUTO_REMEDIATE=1` requires manual certification; `WAVEMILL_SKIP_CERTIFICATION_COVERAGE_GUARD=1` is operator-only. `certifications prune` lists orphans (`--yes` removes).
+`wavemill native-agent certify --provider <provider> --model <model> --phase <phase>` certifies one model; `--all --phase workflow` the full matrix. `npx tsx tools/native-agent-certify.ts --refresh-canary-cohort` refreshes the `canaryCohort` live canaries (HOK-3062); preflight runs it once per episode unless `canaryAutoRefresh: false` and auto-remediates suite gaps, identity drift, stale artifacts and near-TTL renewal. `WAVEMILL_SKIP_CERTIFICATION_AUTO_REMEDIATE=1` requires manual certification; `WAVEMILL_SKIP_CERTIFICATION_COVERAGE_GUARD=1` is operator-only. `certifications prune` lists orphans (`--yes` removes).
 
 ## Test Discovery
 
-A test runs because it exists; there is no list to edit (HOK-3466). `shared/lib/test-discovery.ts` decides the suite from the file:
+A test runs because it exists. There is no list to edit (HOK-3466); `shared/lib/test-discovery.ts` decides the suite from the file itself:
 
 | File | Suite |
 |------|-------|
@@ -155,7 +155,7 @@ A test runs because it exists; there is no list to edit (HOK-3466). `shared/lib/
 | `tests/**/*.test.sh` | `shell` (`tests/run-shell-suite.sh`) |
 | Any `.sh` file, or an extensionless script whose first line is a bash shebang or `# shellcheck shell=bash` | syntax-checked by `tests/check-shell.sh` |
 
-A file overrides the default with a marker comment in its first lines: `// wavemill-test-suite: custom` (custom-harness `process.exit(1)` style, `tests/run-custom-tests.sh`), or `# wavemill-test-suite: lifecycle | standalone | none` to stay out of sharded runners. An unknown suite name fails discovery; `node tools/discover-tests.ts --suite <shell|unit|custom>` prints a suite.
+A file overrides the default with a marker comment in its first lines: `// wavemill-test-suite: custom` (custom-harness `process.exit(1)` style, `tests/run-custom-tests.sh`), or `# wavemill-test-suite: lifecycle | standalone | none` to stay out of the sharded runners. An unknown suite name fails discovery; `node tools/discover-tests.ts --suite <shell|unit|custom>` prints a suite.
 
 All three suites delegate to sharding runners:
 
@@ -168,15 +168,15 @@ bash tests/run-unit-tests.sh --list        # print selection without running
 bash tests/run-custom-tests.sh --shard 2/3 # custom harness CI shard 2 of 3
 ```
 
-Shards use **deterministic weighted partitioning**: `tools/partition-tests.ts` (LPT over `shared/lib/test-partitioner.ts`) balances by per-test medians from `tests/ci-test-weights.json`; a new test gets the `defaultMs` weight. `tools/check-shard-balance.ts` (preflight) enforces exactly-once assignment and the 130%-of-median rule; refresh via `npx tsx tools/ci-test-timings.ts collect` from 3+ CI artifacts (`docs/ci-test-timings.md`).
+Shards use **deterministic weighted partitioning**: `tools/partition-tests.ts` (LPT over `shared/lib/test-partitioner.ts`) balances by per-test medians from `tests/ci-test-weights.json`; a new test gets the `defaultMs` weight. `tools/check-shard-balance.ts` (preflight) enforces exactly-once assignment and the 130%-of-median rule; refresh via `npx tsx tools/ci-test-timings.ts collect` from ≥3 CI timing artifacts (`docs/ci-test-timings.md`).
 
-**CI job layout** (`.github/workflows/ci.yml`): `preflight`, `shell` (×3 shards), `unit` (×7 shards), `custom` (×3 shards), `smoke`, and `certification` run in parallel. The `shell-and-unit` job aggregates them into the required `main` status check **"Shell and Unit Tests"** — do not rename without updating branch protection. Shell/unit/custom jobs upload `timing-*` artifacts, feeding the weights manifest.
+**CI job layout** (`.github/workflows/ci.yml`): `preflight`, `shell` (×3 weighted shards), `unit` (×7 weighted shards), `custom` (×3 weighted shards), `smoke`, and `certification` run in parallel. The `shell-and-unit` job aggregates them into the single required `main` status check **"Shell and Unit Tests"** — do not rename it without updating branch protection. Shell/unit/custom jobs upload `timing-*` artifacts, feeding the weights manifest.
 
 - **Golden journeys and shared fakes (HOK-3226, HOK-3770)** — Never start a test tmux server, `set -m` launch, or `tests/fakes/bin/*` outside `tests/fakes/lib.sh`; never kill a world process outside `fakes_teardown_world`. Guard: `tools/check-test-world-lifetime.ts`. → [details](docs/invariants/golden-journeys.md)
 
-- **Tracked-repo-path writes in tests (HOK-3157)** — Tests write only to `mkdtemp` directories and inject the path; a killed run must not leave tracked files modified. Guard: `tools/check-test-tracked-writes.ts`, `tests/lib/tracked-tree-guard.sh`. → [details](docs/invariants/test-tracked-writes.md)
+- **Tracked-repo-path writes in tests (HOK-3157)** — Tests must write only to `mkdtemp` directories and inject the path; a killed run must not leave tracked files modified. Guard: `tools/check-test-tracked-writes.ts`, `tests/lib/tracked-tree-guard.sh`. → [details](docs/invariants/test-tracked-writes.md)
 
-- **Schema-validated test fixtures (HOK-3223)** — Tests seed workflow state via the schema-validated builders (`buildTask`/`buildWorkflowState`, `fixture_*`), never a hand-written `tasks: { ... }` literal. Guard: `tools/check-test-task-literals.ts`. → [details](docs/invariants/test-state-fixtures.md)
+- **Schema-validated test fixtures (HOK-3223)** — Tests seed workflow state through the schema-validated builders (`buildTask`/`buildWorkflowState`, `fixture_*`), never a hand-written `tasks: { ... }` literal. Guard: `tools/check-test-task-literals.ts`. → [details](docs/invariants/test-state-fixtures.md)
 
 ## Prompt Locations
 
@@ -190,7 +190,7 @@ Wavemill tracks agent lifecycle through a JSON status file contract at `/tmp/wav
 
 - **State locks (HOK-3403)** — All state lock ownership and reclaim decisions go through `shared/lib/state-lock.{ts,sh}` and `process-identity.{ts,sh}`. Guard: `tools/check-state-lock.ts`. → [details](docs/invariants/state-lock.md)
 
-- **State mutation** — All JSON read-modify-write updates use `state_mutate` / `mutateJsonState` (and `mutateWorkflowState` for `workflow-state.json`), never a raw write. Guard: write-seam validation (`tools/validate-task-record-write.ts`, HOK-3222). → [details](docs/invariants/state-mutation.md)
+- **State mutation** — All JSON state read-modify-write updates use `state_mutate` / `mutateJsonState` (and `mutateWorkflowState` for `workflow-state.json`), never a raw write. Guard: write-seam validation (`tools/validate-task-record-write.ts`, HOK-3222). → [details](docs/invariants/state-mutation.md)
 
 ### Prompt Version Registry
 
