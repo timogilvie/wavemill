@@ -1,0 +1,9 @@
+# Guard allowlist: review-failure-dispatch
+# Format: file_path:line_number reason: ...
+#
+# A finding here (found by check-review-failure-dispatch.ts, enforced by
+# tools/lib/invariant-index.test.ts) means code at this location diverges from
+# "failed review dispatch goes through one unified path, with or without a PR".
+# If the exception is temporary (a known regression, an in-flight refactor),
+# mark it with an expiration; otherwise it represents standing design.
+# See docs/invariants/review-failure-dispatch.md.
