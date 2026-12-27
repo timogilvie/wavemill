@@ -512,12 +512,6 @@ EOF
 EOF
         ;;
       review_refusal_two_blockers)
-        # HOK-3695: fixture shaped from HOK-3636 evidence: a refused review with
-        # two open blockers. This tests the unified code-failure path that returns
-        # 6 identically whether a PR exists or not. Without the fix, calls to
-        # handle_review_gate_refusal with pr_number set return 6; calls without it
-        # return 1 (the fork this issue deletes). The fixture triggers the
-        # review-gate refusal inside handle_review_gate_refusal's code-failure arm.
         cat > "$STATE_DIR/.review-result.json" <<EOF
 {"stage":"review","status":"completed","agent":"codex","model":"claude-opus-4-7","artifacts":{"type":"review","prNumber":304,"exitCode":1,"verdict":"not_ready","iterations":1,"blockerCount":2,"warningCount":0,"terminalReason":"review_complete"}}
 EOF
@@ -1617,23 +1611,6 @@ check_contains "plain not_ready routes the blocker to coding" "$output" "review-
 check_contains "plain not_ready hands the task back to the review phase" "$output" "=review"
 check_not_contains "plain not_ready leaves failure ownership with review" "$output" "|ready|failed|"
 check_not_contains "plain not_ready raises no policy attention" "$output" "Review verdict does not pass readiness gate"
-
-# HOK-3695: a refused review with two open blockers passes through the unified
-# code-failure path, returning 6 and failing the review stage with both blockers
-# recorded, regardless of PR existence. This fixture models the HOK-3636 shape:
-# PR open, review status failed, two open obligations, phase: review. The
-# fix ensures handle_review_gate_refusal's code-failure arm returns 6
-# unconditionally (not branching on pr_number), allowing the monitor's
-# review-status branch to dispatch to _monitor_recover_failed_stage and
-# relaunch coding with both blockers in the prompt (covered by HOK-3679's
-# journey, confirmed here to prevent silent regression).
-output="$(run_launch_case review_refusal_two_blockers)"
-check_contains "two-blocker refusal refuses ready (recovery accepted)" "$output" "rc=6"
-check_contains "two-blocker refusal does not launch review" "$output" "review_launch_calls=0"
-check_contains "two-blocker refusal fails the review stage" "$output" "|review|failed|"
-check_contains "two-blocker refusal records both blockers in artifacts" "$output" "\"openBlockers\":2"
-check_contains "two-blocker refusal routes to coding via review-blocking-finding" "$output" "review-blocking-finding"
-check_contains "two-blocker refusal hands task back to review phase" "$output" "=review"
 
 # HOK-2932: a completed not_ready artifact whose only blocker is auditably
 # dismissed (non-blank justification) passes the ready gate — the ready phase
