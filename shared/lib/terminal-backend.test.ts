@@ -102,7 +102,7 @@ describe('tmuxArgv', () => {
     ['new-window', { op: 'new-window', session: 'wm', name: 'HOK-1-x', cwd: '/wt', printHandle: true, command: ['claude'] },
       ['new-window', '-d', '-t', '=wm', '-n', 'HOK-1-x', '-c', '/wt', '-P', '-F', '#{window_id}', 'claude']],
     ['split', { op: 'split', target: 'wm:0', direction: 'horizontal', full: true, percent: 30, cwd: '/wt', printHandle: true, command: ['bash'] },
-      ['split-window', '-t', 'wm:0', '-h', '-f', '-p', '30', '-c', '/wt', '-P', '-F', '#{pane_id}', 'bash']],
+      ['split-window', '-t', 'wm:0', '-h', '-f', '-l', '30%', '-c', '/wt', '-P', '-F', '#{pane_id}', 'bash']],
     ['list-sessions', { op: 'list-sessions' }, ['list-sessions', '-F', '#{session_name}']],
     ['list-windows', { op: 'list-windows', session: 'wm' }, ['list-windows', '-t', '=wm', '-F', '#{window_id}|#{window_name}']],
     ['list-panes all', { op: 'list-panes' }, ['list-panes', '-a', '-F', PANE_ROW_FORMAT]],
