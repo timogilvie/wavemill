@@ -110,9 +110,9 @@ journey_assert "the stamp tool error text reached the mill log" \
 journey_assert "the error text is on the Ready attention record" \
   bash -c 'grep -q "$1" "$2"' _ "$STAMP_ERROR" "$(ready_state_dir)/.needs-attention"
 journey_assert "the recorded detail is the error line, not the first line of output (HOK-3769)" \
-  jq -e --arg err "$STAMP_ERROR" '.artifacts.transitionFailure.detail == $err' "$(ready_state_dir)/.ready-result.json"
+  journey_jq_true --arg err "$STAMP_ERROR" '.artifacts.transitionFailure.detail == $err' "$(ready_state_dir)/.ready-result.json"
 journey_assert "the stamp tool's output tail is kept under the feature dir (HOK-3769)" \
-  bash -c 'grep -qF "$1" "$3" && grep -qF "$2" "$3"' _ "$STAMP_PREAMBLE" "$STAMP_ERROR" \
+  bash -c 'grep -qF -- "$1" "$3" && grep -qF -- "$2" "$3"' _ "$STAMP_PREAMBLE" "$STAMP_ERROR" \
   "$(ready_state_dir)/.tool-failure-stamp-pr-route.log"
 journey_assert "update-from-base never ran for a deterministic transition error" \
   bash -c '(( $1 == 0 ))' _ "$(journey_mill_log_count "updated from origin/")"
