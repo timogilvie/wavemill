@@ -34,7 +34,7 @@ export function reviewStatusFailedWithoutDispatch(sourceText: string): Structura
         }
       }
 
-      if /_monitor_recover_failed_stage/.test(checkLine)) {
+      if (/_monitor_recover_failed_stage/.test(checkLine)) {
         foundDispatch = true;
       }
     }
@@ -82,12 +82,17 @@ export function reviewGateRefusalPrNumberFork(sourceText: string): StructuralMat
   const armText = lines.slice(codeFailureStart, armEnd).join('\n');
 
   // Look for the pattern: if [[ -n "$pr_number" ]] followed by set_task_phase or return
-  if (/if\s+\[\[\s*-n\s+"\$pr_number"\s*\]\][\s\S]*?(set_task_phase|return)/.test(armText)) {
-    matches.push({
-      line: codeFailureStart + 1,
-      column: 1,
-      detail: 'code-failure arm should not branch on pr_number for the return contract'
-    });
+  const prNumberCheck = /if\s+\[\[\s*-n\s+"\$pr_number"\s*\]\]/;
+  if (prNumberCheck.test(armText)) {
+    // Found the pr_number check; now verify it's followed by set_task_phase or return
+    const afterCheck = armText.split(prNumberCheck)[1] || '';
+    if (/(set_task_phase|return)/.test(afterCheck)) {
+      matches.push({
+        line: codeFailureStart + 1,
+        column: 1,
+        detail: 'code-failure arm should not branch on pr_number for the return contract'
+      });
+    }
   }
 
   return matches;
