@@ -8,8 +8,6 @@
  *
  * See docs/invariants/ts-launcher.md for the full invariant text.
  */
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { GuardSpec } from '../../tools/lib/source-guard.ts';
 
 export const TS_LAUNCHER_GUARD: GuardSpec = {
@@ -34,7 +32,7 @@ export const TS_LAUNCHER_GUARD: GuardSpec = {
       name: 'node-import-tsx',
       description: 'Use wavemill_run_tool instead of node --import tsx',
       lang: 'sh',
-      re: /node\s+--import\s+tsx\b/,
+      re: /node\s+--import[=\s]+tsx\b/,
     },
     {
       name: 'node-strip-types',
