@@ -23,7 +23,7 @@ export const FILE_LIST_PARSER_GUARD: GuardSpec = {
   invariantPaths: [
     'shared/lib/file-list-parser-guard.ts',
     'shared/lib/task-packet-utils.ts',
-    'tools/check-file-list-parser.ts',
+    'tools/check-file-list-parser.ts', // install-paths: allow invariantPaths list, not an argv target
   ],
   excludedPrefixes: [
     'features/',
