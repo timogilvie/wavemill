@@ -1612,6 +1612,17 @@ check_contains "plain not_ready hands the task back to the review phase" "$outpu
 check_not_contains "plain not_ready leaves failure ownership with review" "$output" "|ready|failed|"
 check_not_contains "plain not_ready raises no policy attention" "$output" "Review verdict does not pass readiness gate"
 
+# HOK-3695: a refused review with two open blockers passes through the unified
+# code-failure path, returning 6 and failing the review stage with both blockers
+# recorded, regardless of PR existence (HOK-3636 shape).
+output="$(run_launch_case review_refusal_two_blockers)"
+check_contains "two-blocker refusal refuses ready (recovery accepted)" "$output" "rc=6"
+check_contains "two-blocker refusal does not launch review" "$output" "review_launch_calls=0"
+check_contains "two-blocker refusal fails the review stage" "$output" "|review|failed|"
+check_contains "two-blocker refusal records both blockers in artifacts" "$output" "\"blockerCount\":2"
+check_contains "two-blocker refusal routes to coding via review-blocking-finding" "$output" "review-blocking-finding"
+check_contains "two-blocker refusal hands task back to review phase" "$output" "=review"
+
 # HOK-2932: a completed not_ready artifact whose only blocker is auditably
 # dismissed (non-blank justification) passes the ready gate — the ready phase
 # launches, completes, and applies wm:ready instead of parking the arm.
