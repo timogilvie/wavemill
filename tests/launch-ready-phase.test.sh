@@ -247,7 +247,8 @@ run_launch_case() {
 
   CASE_DIR="$case_dir" LAUNCH_FUNC_FILE="$LAUNCH_FUNC_FILE" COMMON_SCRIPT="$COMMON_SCRIPT" TEST_CASE="$test_case" \
     NATIVE_HARNESS_FILE="$NATIVE_HARNESS_FILE" REPLAY_FIXTURE="$REPLAY_FIXTURE" \
-    PRIMARY_REPLAY_FIXTURE="$PRIMARY_REPLAY_FIXTURE" RECONCILER_SCRIPT="$REPO_DIR/shared/lib/condition-reconciler.sh" bash -lc '
+    PRIMARY_REPLAY_FIXTURE="$PRIMARY_REPLAY_FIXTURE" RECONCILER_SCRIPT="$REPO_DIR/shared/lib/condition-reconciler.sh" \
+    LAUNCH_PR_OVERRIDE="${LAUNCH_PR_OVERRIDE:-304}" bash -lc '
     set -euo pipefail
     source "$COMMON_SCRIPT"
     source "$LAUNCH_FUNC_FILE"
@@ -516,6 +517,11 @@ EOF
 {"stage":"review","status":"completed","agent":"codex","model":"claude-opus-4-7","artifacts":{"type":"review","prNumber":304,"exitCode":1,"verdict":"not_ready","iterations":1,"blockerCount":2,"warningCount":0,"terminalReason":"review_complete"}}
 EOF
         ;;
+      review_refusal_parity)
+        cat > "$STATE_DIR/.review-result.json" <<EOF
+{"stage":"review","status":"completed","agent":"codex","model":"claude-opus-4-7","artifacts":{"type":"review","prNumber":304,"exitCode":1,"verdict":"not_ready","iterations":1,"blockerCount":2,"warningCount":0,"terminalReason":"review_complete"}}
+EOF
+        ;;
       pass_operator_merge_needed)
         # HOK-3093: non-tend sessions must surface merge-needed, not publish
         # the tend handoff. TEST_EXECUTOR drives the session capability stubs.
@@ -562,6 +568,40 @@ EOF
             .artifacts.reviewIterations = [iteration($head)]
               + (if ($next_head | length) > 0 then [iteration($next_head)] else [] end)
           else . end
+JQ
+      )" "$STATE_DIR/.review-result.json" > "$STATE_DIR/.review-result.json.tmp"
+      mv "$STATE_DIR/.review-result.json.tmp" "$STATE_DIR/.review-result.json"
+    fi
+
+    # HOK-3695 REQ-F2/REQ-F5: seed the real HOK-3636 obligation ledger directly
+    # (ids are content-hashed by reviewBlockerId; these two were already
+    # carried from a prior review cycle, so the ledger -- not a fresh finding
+    # -- is the source of truth, exactly as in the recorded incident). The
+    # tool iteration priorBlockers/blockerAccounts fields must echo the same two
+    # ids as open with sufficient evidence, or extractReviewOutcome reads the
+    # ledger as having changed since analysis (review-obligations-changed) or
+    # the accounting as malformed, both of which misclassify the disposition
+    # as retryable instead of code-failure -- a fixture-construction hazard,
+    # not something this test is trying to exercise.
+    if [[ "$TEST_CASE" == "review_refusal_parity" ]]; then
+      jq -n "$(cat <<\JQ
+{schemaVersion:1,updatedAt:"2026-12-15T17:50:00.000Z",obligations:[
+  {id:"rb-eb2ab37154d1",location:"shared/lib/terminal-cleanup.ts",category:"review-blocking-finding",description:"HOK-3636 obligation A"},
+  {id:"rb-9ba2acadba95",location:"shared/lib/terminal-cleanup.ts",category:"review-blocking-finding",description:"HOK-3636 obligation B"}
+]}
+JQ
+      )" > "$STATE_DIR/.review-blocker-obligations.json"
+      jq "$(cat <<\JQ
+(.artifacts.reviewIterations[-1]) += {
+  priorBlockers: [
+    {id:"rb-eb2ab37154d1",location:"shared/lib/terminal-cleanup.ts",category:"review-blocking-finding",description:"HOK-3636 obligation A"},
+    {id:"rb-9ba2acadba95",location:"shared/lib/terminal-cleanup.ts",category:"review-blocking-finding",description:"HOK-3636 obligation B"}
+  ],
+  blockerAccounts: [
+    {id:"rb-eb2ab37154d1",status:"open",evidence:"Still reproduces at this head"},
+    {id:"rb-9ba2acadba95",status:"open",evidence:"Still reproduces at this head"}
+  ]
+}
 JQ
       )" "$STATE_DIR/.review-result.json" > "$STATE_DIR/.review-result.json.tmp"
       mv "$STATE_DIR/.review-result.json.tmp" "$STATE_DIR/.review-result.json"
@@ -978,7 +1018,7 @@ JQ
     while (( LAUNCH_PASS < LAUNCH_PASSES )); do
       LAUNCH_PASS=$((LAUNCH_PASS + 1))
       set +e
-      launch_ready_phase "$ISSUE_ID" "fix-failing-ci-tests" "Fix failing CI tests" "$WT_DIR" "task/fix-failing-ci-tests" "main" "304"
+      launch_ready_phase "$ISSUE_ID" "fix-failing-ci-tests" "Fix failing CI tests" "$WT_DIR" "task/fix-failing-ci-tests" "main" "$LAUNCH_PR_OVERRIDE"
       rc=$?
       set -e
       RC_BY_PASS+="pass${LAUNCH_PASS}:${rc} "
@@ -1622,6 +1662,33 @@ check_contains "two-blocker refusal fails the review stage" "$output" "|review|f
 check_contains "two-blocker refusal records both blockers in artifacts" "$output" "\"blockerCount\":2"
 check_contains "two-blocker refusal routes to coding via review-blocking-finding" "$output" "review-blocking-finding"
 check_contains "two-blocker refusal hands task back to review phase" "$output" "=review"
+
+# HOK-3695 REQ-F2: the HOK-3636 shape, replayed through handle_review_gate_refusal
+# directly with and without a PR (via launch_ready_phase's pr_number argument,
+# the only knob that distinguishes the two real call sites). Before this fix the
+# PR-backed call took the `set_task_phase review; return 6` branch and the no-PR
+# call took `return 1`; after it, both branches are identical. The obligation
+# ledger is seeded with the two real HOK-3636 ids directly (they are content
+# hashes of the original incident's findings text, which this fixture does not
+# have — the ledger, not a freshly-hashed finding, is what the incident actually
+# carried forward across review cycles) so parity is checked on literal values,
+# not on freshly-derived ones that would pass by construction either way.
+output_parity_pr="$(LAUNCH_PR_OVERRIDE=304 run_launch_case review_refusal_parity)"
+output_parity_nopr="$(LAUNCH_PR_OVERRIDE="" run_launch_case review_refusal_parity)"
+rc_parity_pr="$(grep -o '^rc=[0-9-]*' <<<"$output_parity_pr")"
+rc_parity_nopr="$(grep -o '^rc=[0-9-]*' <<<"$output_parity_nopr")"
+if [[ -n "$rc_parity_pr" && "$rc_parity_pr" == "$rc_parity_nopr" ]]; then
+  pass "review refusal returns the same code with and without a PR ($rc_parity_pr)"
+else
+  echo "    PR case: $rc_parity_pr, no-PR case: $rc_parity_nopr"
+  fail "review refusal returns the same code with and without a PR"
+fi
+check_contains "PR-backed refusal carries real obligation rb-eb2ab37154d1" "$output_parity_pr" "rb-eb2ab37154d1"
+check_contains "PR-backed refusal carries real obligation rb-9ba2acadba95" "$output_parity_pr" "rb-9ba2acadba95"
+check_contains "no-PR refusal carries the same real obligation rb-eb2ab37154d1" "$output_parity_nopr" "rb-eb2ab37154d1"
+check_contains "no-PR refusal carries the same real obligation rb-9ba2acadba95" "$output_parity_nopr" "rb-9ba2acadba95"
+check_contains "PR-backed refusal fails the review stage" "$output_parity_pr" "|review|failed|"
+check_contains "no-PR refusal fails the review stage" "$output_parity_nopr" "|review|failed|"
 
 # HOK-2932: a completed not_ready artifact whose only blocker is auditably
 # dismissed (non-blank justification) passes the ready gate — the ready phase
