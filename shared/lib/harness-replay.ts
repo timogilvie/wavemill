@@ -307,7 +307,6 @@ async function replayReviewCase(
     },
   };
   const result = await deps.runReview(reviewContext, context.repoDir, {
-    skipClaudePreflight: true,
     reviewers: ['general'],
   });
   const actual = { verdict: result.verdict };

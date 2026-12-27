@@ -268,6 +268,13 @@ export const REVIEW_SCOPE_EMPTY_FAILURE_CATEGORY = 'review-scope-empty';
  * `review_result_infra_failure` / `review_refused_challenge_cause`.
  */
 export const REVIEW_MODEL_UNLAUNCHABLE_FAILURE_CATEGORY = 'review-model-unlaunchable';
+/**
+ * The review tool's Claude CLI call found no credentials (HOK-3769): neither
+ * `CLAUDE_CODE_OAUTH_TOKEN` in its environment nor a stored login. The failure
+ * policy aliases it to the terminal `claude-auth-environment-error`, so the
+ * monitor escalates once instead of spending review-infra relaunches.
+ */
+export const REVIEW_CLI_AUTH_FAILURE_CATEGORY = 'review-cli-auth-failure';
 export const INFRA_REVIEW_FAILURE_CATEGORIES = [
   'native-runtime-unavailable',
   'native-review-prompt-missing',
@@ -279,6 +286,7 @@ export const INFRA_REVIEW_FAILURE_CATEGORIES = [
   NATIVE_REVIEW_TIMEOUT_CATEGORY,
   NATIVE_REVIEW_MALFORMED_RESPONSE_CATEGORY,
   'review-malformed-response',
+  REVIEW_CLI_AUTH_FAILURE_CATEGORY,
 ] as const;
 export type InfrastructureReviewFailureCategory = typeof INFRA_REVIEW_FAILURE_CATEGORIES[number];
 

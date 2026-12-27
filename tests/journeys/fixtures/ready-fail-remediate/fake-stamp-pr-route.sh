@@ -6,7 +6,8 @@
 #
 # Set FAKE_STAMP_CALLS_FILE to a scratch path (never a tracked repo path) and,
 # for delegation, FAKE_STAMP_REAL_TOOL to the tool to exec after the first
-# call.
+# call. FAKE_STAMP_PREAMBLE, when set, is printed to stderr before the error,
+# the HOK-3769 shape where PR body prose preceded the real cause.
 set -euo pipefail
 
 CALLS_FILE="${FAKE_STAMP_CALLS_FILE:?FAKE_STAMP_CALLS_FILE is required (scratch path)}"
@@ -16,6 +17,7 @@ touch "$CALLS_FILE"
 calls="$(wc -l < "$CALLS_FILE" | tr -d ' ')"
 if (( calls == 0 )); then
   printf '%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$CALLS_FILE"
+  [[ -z "${FAKE_STAMP_PREAMBLE:-}" ]] || printf '%s\n' "$FAKE_STAMP_PREAMBLE" >&2
   echo "Expected resolved_model for planner inherited" >&2
   exit 1
 fi

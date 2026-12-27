@@ -32,6 +32,8 @@ const CASES: Case[] = [
   { message: '401 Unauthorized', kind: 'auth', retryable: false },
   { message: 'invalid api key', kind: 'auth', retryable: false },
   { message: 'permission denied', kind: 'auth', retryable: false },
+  // HOK-3769: the Claude CLI with no token and no stored login.
+  { message: 'claude CLI returned is_error: Not logged in · Please run /login', kind: 'auth', retryable: false },
   // Timeouts retry on the same model; other transients stay transient.
   { message: 'claude CLI timed out after 120000ms', kind: 'timeout', retryable: true },
   { message: 'claude CLI timed out due to inactivity after 60000ms', kind: 'timeout', retryable: true },

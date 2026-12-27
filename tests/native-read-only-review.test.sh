@@ -189,7 +189,7 @@ async function main() {
       },
     }));
 
-    const result = await runReview(context, repoDir, { skipClaudePreflight: true });
+    const result = await runReview(context, repoDir, {});
     console.log(JSON.stringify({
       result,
       loaderCalls,

@@ -67,6 +67,16 @@ rm /tmp/mill-env.json
 The mill service reads the secret each time it starts. After you change it,
 restart the service with `sudo systemctl restart wavemill-mill`.
 
+**Which Claude credential each process uses.** The mill and the agents it
+launches read `CLAUDE_CODE_OAUTH_TOKEN` from `/run/wavemill/env`. Stage tools
+that an agent runs through its Bash tool, such as the reviewer's
+`tools/review-changes.ts`, do not get that token: the agent's tool environment
+leaves it out. They use the mill user's stored Claude login
+(`~/.claude/.credentials.json`) instead, so step 3 has you log in once as the
+mill user. Without the stored login, a Claude review fails as
+`review-cli-auth-failure` and the mill escalates it once with "authenticate
+Claude as the mill user" instead of retrying it.
+
 ## 3. Set up the repo
 
 `/data` belongs to root, so first create the repo folder for the `mill` user:
@@ -103,8 +113,9 @@ Copy your Mac's native-agent certifications to the server's
 to a host. Without them the mill's preflight finds no certifications, then
 certifies every model again and runs live coding canaries, which costs money.
 
-Run `claude` once in `/data/wavemill` to finish its first-run screens and
-trust the folder, then exit. Do the same for `codex`; to use a ChatGPT subscription instead of
+Run `claude` once in `/data/wavemill` to finish its first-run screens, trust
+the folder and log in with `/login` (this writes the stored login that stage
+tools use, see step 2), then exit. Do the same for `codex`; to use a ChatGPT subscription instead of
 `OPENAI_API_KEY`, run `codex login --device-auth` first. Start `claude` inside
 tmux (`tmux new -s setup claude`); a bare SSM session may close it at once. Agents launched by the
 mill cannot answer those screens.

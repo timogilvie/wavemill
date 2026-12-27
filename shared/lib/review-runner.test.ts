@@ -137,7 +137,6 @@ describe('review-runner', () => {
       mock.method(reviewRunnerDeps, 'getCurrentBranch', () => 'task/external-harness-challenger');
       mock.method(reviewRunnerDeps, 'getGitDiff', () => 'diff --git a/app.ts b/app.ts');
       mock.method(reviewRunnerDeps, 'assertReviewableDiff', () => undefined);
-      mock.method(reviewRunnerDeps, 'ensureClaudeAvailable', async () => undefined);
       mock.method(reviewRunnerDeps, 'gatherReviewContextAsync', async () => ({
         diff: 'diff --git a/app.ts b/app.ts',
         plan: 'plan',
@@ -191,7 +190,6 @@ describe('review-runner', () => {
       mock.method(reviewRunnerDeps, 'getCurrentBranch', () => 'task/remove-strategy');
       mock.method(reviewRunnerDeps, 'getGitDiff', () => 'diff --git a/strategy.txt b/strategy.txt');
       mock.method(reviewRunnerDeps, 'assertReviewableDiff', () => undefined);
-      mock.method(reviewRunnerDeps, 'ensureClaudeAvailable', async () => undefined);
       mock.method(reviewRunnerDeps, 'gatherReviewContextAsync', async () => ({
         diff: 'diff --git a/strategy.txt b/strategy.txt',
         plan: 'plan',
@@ -264,7 +262,6 @@ describe('review-runner', () => {
       mock.method(reviewRunnerDeps, 'getCurrentBranch', () => 'task/no-integration-branch');
       mock.method(reviewRunnerDeps, 'getGitDiff', () => 'diff --git a/app.ts b/app.ts');
       mock.method(reviewRunnerDeps, 'assertReviewableDiff', () => undefined);
-      mock.method(reviewRunnerDeps, 'ensureClaudeAvailable', async () => undefined);
       mock.method(reviewRunnerDeps, 'gatherReviewContextAsync', async () => ({
         diff: 'diff --git a/app.ts b/app.ts',
         plan: 'plan',
@@ -339,7 +336,6 @@ describe('review-runner', () => {
       mock.method(reviewRunnerDeps, 'getCurrentBranch', () => 'task/scope-guard');
       mock.method(reviewRunnerDeps, 'getGitDiff', () => 'diff --git a/app.ts b/app.ts');
       mock.method(reviewRunnerDeps, 'assertReviewableDiff', () => undefined);
-      mock.method(reviewRunnerDeps, 'ensureClaudeAvailable', async () => undefined);
       mock.method(reviewRunnerDeps, 'gatherReviewContextAsync', async () => ({
         diff: 'diff --git a/app.ts b/app.ts',
         plan: 'plan',
@@ -476,7 +472,6 @@ describe('review-runner', () => {
       const getGitDiff = mock.method(reviewRunnerDeps, 'getGitDiff', () => 'diff --git a/x b/x');
       mock.method(reviewRunnerDeps, 'getCurrentBranch', () => 'task/diff-base');
       mock.method(reviewRunnerDeps, 'assertReviewableDiff', () => undefined);
-      mock.method(reviewRunnerDeps, 'ensureClaudeAvailable', async () => undefined);
       const gather = mock.method(reviewRunnerDeps, 'gatherReviewContextAsync', async () => ({
         diff: 'diff --git a/x b/x',
         plan: 'plan',
@@ -651,10 +646,8 @@ describe('review-runner', () => {
     it('passes the routed reviewer model to the engine (HOK-3247)', async () => {
       const { runReview } = mockPipeline(['a.ts']);
       await reviewChanges({ repoDir: TEST_DIR, targetBranch: 'main', model: 'claude-opus-5-5' });
-      const engineOptions = runReview.mock.calls[0].arguments[2] as { model?: string; skipClaudePreflight?: boolean };
+      const engineOptions = runReview.mock.calls[0].arguments[2] as { model?: string };
       assert.equal(engineOptions.model, 'claude-opus-5-5');
-      // The engine runs the preflight for the executor it dispatches to.
-      assert.equal(engineOptions.skipClaudePreflight, false);
 
       runReview.mock.resetCalls();
       await reviewChanges({ repoDir: TEST_DIR, targetBranch: 'main', model: '  ' });
