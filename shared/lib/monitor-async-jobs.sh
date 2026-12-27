@@ -361,7 +361,7 @@ PR_CI_STATUS_JOB_BUCKET="pr-ci-status-job"
 pr_ci_status_job_run() {
   local wt_dir="$1" state_dir="$2" pr_number="$3" base_branch="$4"
   local output head detail
-  output=$(wavemill_run_tsx_tool "$TOOLS_DIR/pr-ci-status.ts" "$pr_number" --repo-dir "$wt_dir" --base "$base_branch") || return 1
+  output=$(wavemill_run_tool "$TOOLS_DIR/pr-ci-status.ts" "$pr_number" --repo-dir "$wt_dir" --base "$base_branch") || return 1
   printf '%s' "$output" | jq -e '.conclusion' >/dev/null 2>&1 || { echo "pr-ci-status: unparseable output"; return 1; }
   head="$(printf '%s' "$output" | jq -r '.headSha // empty')"
   if [[ -z "$head" ]]; then
@@ -952,7 +952,7 @@ in_flight_touch_set_job_run() {
   local issue="$1" wt_dir="$2" state_dir="$3" head_sha="$4" base_branch="$5" base_sha="$6" scope_digest="$7" cache_key="$8"
   local touch_json head_after base_after rc=0
 
-  touch_json=$(wavemill_run_tsx_tool "$TOOLS_DIR/compute-in-flight-touch-set.ts" \
+  touch_json=$(wavemill_run_tool "$TOOLS_DIR/compute-in-flight-touch-set.ts" \
     --worktree-dir "$wt_dir" --feature-dir "$state_dir" --base-branch "$base_branch" \
     --base-sha "$base_sha" --head-sha "$head_sha" --repo-dir "${REPO_DIR:-$PWD}") || rc=$?
 

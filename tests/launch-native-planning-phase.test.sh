@@ -483,7 +483,7 @@ fi
 
 probe_stdout="$TMPDIR_TEST/role-probe.stdout"
 probe_stderr="$TMPDIR_TEST/role-probe.stderr"
-agent_run_tsx_tool() {
+wavemill_run_tool() {
   printf '%s\n' '{"ok":false,"reason":"native provider openrouter/gemini-2.5-flash is not eligible for planning (eligible roles: coding, review)"}'
   return 1
 }
@@ -492,7 +492,7 @@ if TEST_OPENROUTER_KEY="sk-test" TOOLS_DIR="$REPO_DIR/tools" agent_native_launch
 else
   pass "role-ineligible native launch probe rejects planner route"
 fi
-unset -f agent_run_tsx_tool
+unset -f wavemill_run_tool
 source "$ADAPTERS"
 if grep -q '{"ok":false' "$probe_stderr"; then
   fail "native launch probe does not echo raw JSON rejection"

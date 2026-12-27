@@ -678,16 +678,29 @@ JSON
     }
     _with_timeout() { shift; "$@"; }
     gh() { return 1; }
-    # HOK-3109: ensure_ready_failure_blocks_pr spawns npx tsx; silence it so
+    # HOK-3109: ensure_ready_failure_blocks_pr spawns wavemill_run_tool; silence it so
     # the extracted helper is callable here without pulling in the real tool.
     # HOK-3322: the Ready remediation disposition is the real decision, not a stub.
-    npx() {
-      if [[ "${2:-}" == "$REVIEW_GATE_CLI_PATH" ]]; then
-        (cd "$SOURCE_REPO_DIR" && command npx "$@")
+    # HOK-3692: wavemill_run_tool replaced npx tsx; route review-gate and disposition
+    # tools to the real node execution; silence everything else.
+    wavemill_run_tool() {
+      local tool="${1:-}"
+      local resolved
+      if [[ "$tool" == /* ]]; then
+        resolved="$(realpath "$tool" 2>/dev/null || echo "$tool")"
+      else
+        resolved="$(realpath "$(wavemill_tool_path "$tool")" 2>/dev/null || wavemill_tool_path "$tool")"
+      fi
+      shift
+      if [[ "$resolved" == *"/review-gate-remediation-cli.ts" ]]; then
+        (cd "$SOURCE_REPO_DIR" && node --experimental-strip-types --no-warnings "$resolved" "$@")
         return $?
       fi
-      [[ "${2:-}" == */stage-agent-disposition.ts || "${2:-}" == */task-recovery-controller.ts ]] || return 0
-      command npx "$@"
+      if [[ "$resolved" == *"/stage-agent-disposition.ts" || "$resolved" == *"/task-recovery-controller.ts" ]]; then
+        node --experimental-strip-types --no-warnings "$resolved" "$@"
+        return $?
+      fi
+      return 0
     }
     is_challenge_task() { [[ "${CHALLENGE_TASK:-false}" == "true" ]]; }
     handle_challenge_pending_ready() {

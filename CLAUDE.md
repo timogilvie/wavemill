@@ -115,6 +115,7 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **File-list parser (HOK-3782)** — single. Guard: `tools/check-file-list-parser.ts`. → [rule](docs/invariants/file-list-parser.md)
 - **Launchable-issue predicate (HOK-3717)** — `isLaunchableIssue` in `shared/lib/workflow-classifier.ts` is the only code that answers "is this Linear issue a launchable task?"; containers are filtered once at backlog emission and never re-derived in shell. Guard: `tools/check-launchable-issue.ts`. → [details](docs/invariants/launchable-issue.md)
 - **Related-test budget (HOK-3687)** — `select-core.ts` alone bounds the local plan by `maxLocalCiSeconds`; runners never filter by reason. Guard: `tools/check-related-test-selector.ts`. → [details](docs/invariants/related-test-selector.md)
+- **Ts-launcher (HOK-3692)** — One TS launcher. Guard: `tools/check-ts-launcher.ts`. → [details](docs/invariants/ts-launcher.md)
 - Supporting utilities include prompt, CLI, string, shell, Linear, config, registry, and resource modules.
 
 ### Refactoring Pattern

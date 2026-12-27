@@ -73,18 +73,27 @@ fixture_workflow_state "$STATE_FILE" "$ISSUE" \
 # Intercept archive-task-evidence.ts so archive_stage_artifacts fails on every
 # attempt, charging bounded_retry_increment. With limit=1 the second cleanup
 # pass hits exhaustion and raises operator attention.
-# wavemill_run_tool checks declare -F npx and routes through it; the monitor
-# sources MONITOR_ENV at startup, defining the function in its shell context.
+# HOK-3692: override wavemill_run_tool directly (no longer routes through npx).
+# The monitor sources MONITOR_ENV at startup, so this definition overrides the
+# production implementation in its shell context.
 cat >> "$MONITOR_ENV" <<'EOF'
-npx() {
-  if [[ "${2:-}" == *archive-task-evidence* ]]; then
+wavemill_run_tool() {
+  if [[ "${1:-}" == *archive-task-evidence* ]]; then
     printf 'journey: archive-task-evidence intercepted; forcing archive failure\n' >&2
     return 1
   fi
-  # Use the same node --experimental-strip-types path that wavemill_run_tool
-  # would have used without the npx() intercept, so all other tools work
-  # exactly as they would in production. ${@:2} skips the leading "tsx" arg.
-  node --experimental-strip-types --no-warnings "${@:2}"
+  # Route all other tools through node exactly as the production implementation
+  # would, resolving symlinks so import.meta.url matches process.argv[1].
+  local tool_name="${1:?wavemill_run_tool requires a tool basename}"
+  shift
+  local cli
+  if [[ "$tool_name" == /* ]]; then
+    cli="$tool_name"
+  else
+    cli="$(wavemill_tool_path "$tool_name")"
+  fi
+  cli="$(realpath "$cli" 2>/dev/null || echo "$cli")"
+  node --experimental-strip-types --no-warnings "$cli" "$@"
 }
 WAVEMILL_ASYNC_CHECK_JOB_RETRY_LIMIT=1
 EOF

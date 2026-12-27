@@ -34,14 +34,14 @@ routing_emit_phase() {
 
   [[ -n "$role" && -n "$selector" && -n "$repo_dir" ]] || return 1
   command -v jq >/dev/null 2>&1 || return 0
-  command -v npx >/dev/null 2>&1 || return 0
+  command -v node >/dev/null 2>&1 || return 0
 
   local tools_dir="${TOOLS_DIR:-$(routing_wavemill_tools_dir)}"
   local resolver="$tools_dir/resolve-routing.ts"
   [[ -f "$resolver" ]] || return 0
 
   local decision_json=""
-  if ! decision_json="$(npx tsx "$resolver" --role "$role" --selector "$selector" --repo-dir "$repo_dir" 2>/dev/null)"; then
+  if ! decision_json="$(wavemill_run_tool "$resolver" --role "$role" --selector "$selector" --repo-dir "$repo_dir" 2>/dev/null)"; then
     return 0
   fi
   if ! jq -e . >/dev/null 2>&1 <<<"$decision_json"; then

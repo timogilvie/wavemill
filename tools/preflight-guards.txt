@@ -86,5 +86,6 @@ tools/check-launchable-issue.ts
 tools/check-mill-code-currency.ts
 tools/check-related-test-selector.ts
 tools/check-mill-log-reader.ts
+tools/check-ts-launcher.ts
 tools/check-allowlist-row-grammar.ts
 tools/check-file-list-parser.ts

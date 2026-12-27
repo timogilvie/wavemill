@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # HOK-3254 / HOK-3315 — stale node_modules detector.
+# shellcheck source=wavemill-run-tool.sh
+source "${BASH_SOURCE[0]%/*}/wavemill-run-tool.sh"
 #
 # Thin shell wrapper over the one semantic verdict (shared/lib/deps-drift.ts),
 # shared across the worktree helpers (startup), the monitor tick (REPO_DIR),
@@ -27,6 +29,7 @@ _deps_drift_emit() {
     || printf '{"status":"%s","reason":"%s","packages":[]}\n' "$st" "$reason"
 }
 
+
 # deps_drift_check <dir>
 # Prints the verdict JSON on stdout and exits with 0/1/2 as above. Delegates
 # entirely to deps-drift-cli.ts; Node's type-stripping runs the TS source
@@ -42,7 +45,7 @@ deps_drift_check() {
   fi
 
   local out rc=0
-  out="$(node --experimental-strip-types --disable-warning=ExperimentalWarning "$cli" "$dir" 2>/dev/null)" || rc=$?
+  out="$(wavemill_run_tool "$cli" "$dir" 2>/dev/null)" || rc=$?
   if [[ -z "$out" ]]; then
     _deps_drift_emit unknown "cli-no-output"
     return 2

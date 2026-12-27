@@ -3684,7 +3684,7 @@ Cause: eval evidence repeatedly refused as stale at the current PR head (relaunc
 Retry count: $retry_count/$retry_max
 
 Next action:
-1. Inspect \`npx tsx $TOOLS_DIR/challenge-eval-evidence.ts --pair-id $pair_id --side <side> --pr <pr> --repo-dir .\` and re-run the eval manually if the refusal is transient.
+1. Inspect \`node --experimental-strip-types --no-warnings $TOOLS_DIR/challenge-eval-evidence.ts --pair-id $pair_id --side <side> --pr <pr> --repo-dir .\` and re-run the eval manually if the refusal is transient.  # allow-ts-launcher: operator instruction string
 2. If eval cannot be recovered quickly, compare PRs #${primary_pr:-?} and #${challenger_pr:-?} manually.
 3. Close the losing PR and proceed with the winner.
 EOF
@@ -3749,7 +3749,7 @@ The eval ran at the current PR head. Its record is invalid. Re-running evals wil
 
 Next action:
 1. Retire the invalid arm: close its PR, mark the arm aborted, then ship the surviving PR.
-2. Or assess/supersede the pair with \`npx tsx $TOOLS_DIR/challenge-pair-recovery.ts --pair $pair_id\`. Add \`--apply\` after reviewing the dry run.
+2. Or assess/supersede the pair with \`node --experimental-strip-types --no-warnings $TOOLS_DIR/challenge-pair-recovery.ts --pair $pair_id\`. Add \`--apply\` after reviewing the dry run.  # allow-ts-launcher: operator instruction string
 EOF
   printf '%s\n' "$artifact_path"
 }
@@ -5504,7 +5504,7 @@ maybe_auto_approve_plan() {
   fi
 
   tool="$(wavemill_tool_path plan-auto-approval.ts)"
-  out="$(_with_timeout "$PLAN_AUTO_APPROVAL_TIMEOUT_SECONDS" wavemill_run_tsx_tool "$tool" \
+  out="$(_with_timeout "$PLAN_AUTO_APPROVAL_TIMEOUT_SECONDS" wavemill_run_tool "$tool" \
     --feature-dir="$feature_dir" --repo-dir="${REPO_DIR:-$wt_dir}" 2>/dev/null | tail -n 1)" || rc=$?
   decision_approve="$(jq -r 'if .approve == true then "true" elif .approve == false then "false" else "" end' <<<"$out" 2>/dev/null || echo "")"
   if (( rc != 0 )) || [[ -z "$decision_approve" ]]; then
@@ -5817,7 +5817,7 @@ task_inputs_declared_scope_ready() {
   fi
 
   tool="$(wavemill_tool_path check-declared-scope.ts)"
-  out="$(wavemill_run_tsx_tool "$tool" --feature-dir="$feature_dir" --json 2>/dev/null)" || rc=$?
+  out="$(wavemill_run_tool "$tool" --feature-dir="$feature_dir" --json 2>/dev/null)" || rc=$?
   if (( rc != 0 && rc != 1 )) || ! jq -e 'has("ok")' >/dev/null 2>&1 <<<"$out"; then
     log_warn "  $issue: [task-inputs] declared-scope check unavailable (rc=$rc); not gating on it"
     return 0
@@ -6525,7 +6525,7 @@ seam_validate_artifact() {
 
   cli="$(seam_artifact_cli_path)"
   stderr_file="$(mktemp "${TMPDIR:-/tmp}/seam-validate.XXXXXX" 2>/dev/null)" || return 2
-  SEAM_VALIDATION_JSON="$(wavemill_run_tsx_tool "$cli" validate "$artifact" "$artifact_path" "$@" 2>"$stderr_file")"
+  SEAM_VALIDATION_JSON="$(wavemill_run_tool "$cli" validate "$artifact" "$artifact_path" "$@" 2>"$stderr_file")"
   rc=$?
   if [[ "$rc" -eq 2 ]]; then
     log_warn "seam validator unavailable for $artifact ($artifact_path): $(tail -n 3 "$stderr_file" | tr '\n' ' ')"
@@ -7488,7 +7488,7 @@ review_scope_stop_evidence() {
   # reach here only for a refused or failed review, never every pass.
   findings="[]"
   if [[ -s "$result_file" ]]; then
-    findings="$(wavemill_run_tsx_tool "$TOOLS_DIR/review-gate-remediation-cli.ts" scope-findings --result-file "$result_file" 2>/dev/null || echo "[]")"
+    findings="$(wavemill_run_tool "$TOOLS_DIR/review-gate-remediation-cli.ts" scope-findings --result-file "$result_file" 2>/dev/null || echo "[]")"
   fi
   if [[ -n "$findings" && "$findings" != "[]" ]]; then
     scope_head="$(git -C "$worktree_path" rev-parse HEAD 2>/dev/null || true)" # allow-settled-attempt: resolved task worktree for this feature directory
@@ -10082,7 +10082,7 @@ ensure_review_scope_baseline() {
   if [[ -n "$launch_base_branch" ]]; then
     extra_args+=(--integration-ref "origin/$launch_base_branch")
   fi
-  out="$(wavemill_run_tsx_tool "$TOOLS_DIR/write-review-scope-baseline.ts" \
+  out="$(wavemill_run_tool "$TOOLS_DIR/write-review-scope-baseline.ts" \
     --repo-dir="$worktree" --feature-dir="$feature_dir" "${extra_args[@]}" 2>&1)" || rc=$?
   if (( rc != 0 )); then
     log_warn "$issue → review-scope baseline not materialized (guard falls back to merge-base scope): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"
@@ -10356,24 +10356,12 @@ lane_progress_patch_json() {
   ' "$progress_file" 2>/dev/null || echo "{}"
 }
 
-wavemill_run_tsx_tool() {
-  local tool="$1"
-  shift
-
-  if node --import tsx -e "" >/dev/null 2>&1; then
-    node --import tsx "$tool" "$@"
-  elif command -v tsx >/dev/null 2>&1; then
-    tsx "$tool" "$@"
-  else
-    wavemill_run_tool "$tool" "$@"
-  fi
-}
 
 ready_live_ci_json() {
   local wt_dir="$1" pr_number="$2" base_branch="$3"
   local output rc=0
 
-  output=$(_with_timeout "$API_TIMEOUT" wavemill_run_tsx_tool "$TOOLS_DIR/pr-ci-status.ts" "$pr_number" --repo-dir "$wt_dir" --base "$base_branch" 2>/dev/null) || rc=$?
+  output=$(_with_timeout "$API_TIMEOUT" wavemill_run_tool "$TOOLS_DIR/pr-ci-status.ts" "$pr_number" --repo-dir "$wt_dir" --base "$base_branch" 2>/dev/null) || rc=$?
   if (( rc != 0 )) || [[ -z "$output" ]] || ! printf '%s' "$output" | jq -e . >/dev/null 2>&1; then
     jq -cn \
       --arg reason "pr-ci-status failed for PR #$pr_number" \
@@ -10563,7 +10551,7 @@ write_ready_queue_artifacts() {
       ) | .type = "ready"
     ')
 
-  wavemill_run_tsx_tool "$TOOLS_DIR/stage-result-cli.ts" update "$state_dir" ready --artifacts "$merged_artifacts" >/dev/null 2>&1 || \
+  wavemill_run_tool "$TOOLS_DIR/stage-result-cli.ts" update "$state_dir" ready --artifacts "$merged_artifacts" >/dev/null 2>&1 || \
     log_warn "merge queue: failed to update ready artifacts in $state_dir"
 }
 
@@ -11037,7 +11025,7 @@ refresh_ready_merge_queue_tick() {
   input_file=$(mktemp) || return 0
   output_file=$(mktemp) || { rm -f "$input_file"; return 0; }
   jq -cn --arg now "$now" --argjson prs "$ready_prs" --argjson config "$config_json" '{readyPrs:$prs, now:$now, config:$config}' > "$input_file"
-  if ! wavemill_run_tsx_tool "$TOOLS_DIR/merge-queue-select.ts" --input "$input_file" > "$output_file" 2>/dev/null; then
+  if ! wavemill_run_tool "$TOOLS_DIR/merge-queue-select.ts" --input "$input_file" > "$output_file" 2>/dev/null; then
     rm -f "$input_file" "$output_file"
     printf '{"selectedIssues":[],"stuckIssues":[],"invalidatedIssues":[],"excludedIssues":[]}\n' > "$MERGE_QUEUE_SELECTION_FILE"
     return 0
@@ -18098,10 +18086,10 @@ build_queue_plan_once() {
   # inference call and the cache + queue-health writes.
   if [[ -n "${PROJECT_NAME:-}" ]]; then
     timeout_secs="${QUEUE_PICKER_TIMEOUT_SECS:-20}"
-    planner_cmd="$(_wavemill_tsx_invoker) \"$TOOLS_DIR/plan-queue.ts\" --stdin --json --cache-key \"$cache_key\" --no-infer"
+    planner_cmd="wavemill_run_tool \"$TOOLS_DIR/plan-queue.ts\" --stdin --json --cache-key \"$cache_key\" --no-infer"
   else
     timeout_secs="${QUEUE_PICKER_TIMEOUT_SECS:-20}"
-    planner_cmd="$(_wavemill_tsx_invoker) \"$TOOLS_DIR/plan-queue.ts\" --stdin --json"
+    planner_cmd="wavemill_run_tool \"$TOOLS_DIR/plan-queue.ts\" --stdin --json"
   fi
   # HOK-3306: the monitor builds an in-flight touch-set file before fetch; the
   # planner reads it to synthesize `sharedSurfaceConflicts` edges between each
@@ -18148,7 +18136,7 @@ maybe_launch_queue_inference_refresh() {
   [[ -n "$backlog_json" ]] || return 0
   [[ -n "${PROJECT_NAME:-}" ]] || return 0
   [[ -n "${TOOLS_DIR:-}" ]] || return 0
-  command -v npx >/dev/null 2>&1 || return 0
+  command -v node >/dev/null 2>&1 || return 0
 
   queue_health_should_skip_attempt 2>/dev/null && return 0
   local now
@@ -18195,7 +18183,7 @@ maybe_launch_queue_inference_refresh() {
   [[ -n "$inference_report_file" ]] || return 0
 
   local planner_cmd
-  planner_cmd="$(_wavemill_tsx_invoker) \"$TOOLS_DIR/plan-queue.ts\" --stdin --json --cache-key \"$cache_key\" --refresh-missing-cache --queue-classifier-budget-ms \"$classifier_budget_ms\" --inference-report-file \"$inference_report_file\""
+  planner_cmd="wavemill_run_tool \"$TOOLS_DIR/plan-queue.ts\" --stdin --json --cache-key \"$cache_key\" --refresh-missing-cache --queue-classifier-budget-ms \"$classifier_budget_ms\" --inference-report-file \"$inference_report_file\""
 
   queue_health_init 2>/dev/null || true
 
@@ -23815,14 +23803,14 @@ check_backstage_observer_health() {
       backoff="$(bounded_retry_backoff_seconds "$prior_attempt_count" "$BACKSTAGE_RESTART_COOLDOWN" "$BACKSTAGE_RESTART_BACKOFF_MAX_SECONDS")"
       remaining=$(( backoff - elapsed ))
       (( remaining < 0 )) && remaining=0
-      detail="Backstage observer loop is ${pane_status} (restart attempt ${prior_attempt_count} unconfirmed: $detail); next automatic restart in ${remaining}s. Restart 'npx tsx $TOOLS_DIR/observer.ts --loop --json --repo-dir $REPO_DIR --session $SESSION' in tmux."
+      detail="Backstage observer loop is ${pane_status} (restart attempt ${prior_attempt_count} unconfirmed: $detail); next automatic restart in ${remaining}s. Restart 'node --experimental-strip-types --no-warnings $TOOLS_DIR/observer.ts --loop --json --repo-dir $REPO_DIR --session $SESSION' in tmux." # allow-ts-launcher: operator restart instruction
       [[ -n "$health_file" ]] && wavemill_write_backstage_service_health "$health_file" "observer" "$pane_status" "$detail" "$prior_attempt_count" "$prior_attempt_at" "$observer_pane_id" "$heartbeat_at" "$observer_count"
       LAST_BACKSTAGE_OBSERVER_HEALTH_STATUS="$pane_status"
       return 0
       ;;
     exhausted|exhausted-quiet)
       reason="observer-restart-exhausted evidence=${identity} attempts=${prior_attempt_count}"
-      detail="Backstage window '$WAVEMILL_WINDOW_BACKSTAGE' observer loop restart attempts are exhausted for ${identity} after ${prior_attempt_count}/${retry_limit} attempt(s). Restart 'npx tsx $TOOLS_DIR/observer.ts --loop --json --repo-dir $REPO_DIR --session $SESSION' in tmux after fixing the underlying process evidence."
+      detail="Backstage window '$WAVEMILL_WINDOW_BACKSTAGE' observer loop restart attempts are exhausted for ${identity} after ${prior_attempt_count}/${retry_limit} attempt(s). Restart 'node --experimental-strip-types --no-warnings $TOOLS_DIR/observer.ts --loop --json --repo-dir $REPO_DIR --session $SESSION' in tmux after fixing the underlying process evidence." # allow-ts-launcher: operator restart instruction
       [[ -n "$health_file" ]] && wavemill_write_backstage_service_health "$health_file" "observer" "needs-user" "$detail" "$prior_attempt_count" "$prior_attempt_at" "$observer_pane_id" "$heartbeat_at" "$observer_count"
       marked_exhausted=1
       if [[ "$disposition" == "exhausted" ]]; then
@@ -23927,7 +23915,7 @@ check_backstage_health() {
     heartbeat_epoch="$(wavemill_iso8601_to_epoch "$heartbeat_at" 2>/dev/null || echo 0)"
     [[ "$heartbeat_epoch" =~ ^[0-9]+$ ]] || heartbeat_epoch=0
     if (( prior_attempt_epoch == 0 || heartbeat_epoch <= prior_attempt_epoch )); then
-      detail="Backstage tend restart attempt ${prior_attempt_count} is pending: pane ${executor_pane_id} is alive, awaiting first heartbeat (${elapsed}s elapsed). Restart 'npx tsx $TOOLS_DIR/tend.ts --loop --repo-dir $REPO_DIR' in tmux."
+      detail="Backstage tend restart attempt ${prior_attempt_count} is pending: pane ${executor_pane_id} is alive, awaiting first heartbeat (${elapsed}s elapsed). Restart 'node --experimental-strip-types --no-warnings $TOOLS_DIR/tend.ts --loop --repo-dir $REPO_DIR' in tmux." # allow-ts-launcher: operator restart instruction
       [[ -n "$health_file" ]] && wavemill_write_backstage_service_health "$health_file" "tend" "missing-tend-loop" "$detail" "$prior_attempt_count" "$prior_attempt_at" "$executor_pane_id" "$heartbeat_at" "$tend_count"
       LAST_BACKSTAGE_HEALTH_STATUS="missing-tend-loop"
       LAST_BACKSTAGE_TEND_ALIVE_IDENTITY=""
@@ -24032,9 +24020,9 @@ check_backstage_health() {
       status="$pane_status"
       [[ "$status" == "stalled" ]] || status="missing-tend-loop"
       if [[ "$pane_status" == "stalled" ]]; then
-        detail="Backstage tend loop is stalled (restart attempt ${prior_attempt_count} unconfirmed: $detail); next automatic restart in ${remaining}s. Restart 'npx tsx $TOOLS_DIR/tend.ts --loop --repo-dir $REPO_DIR' in tmux."
+        detail="Backstage tend loop is stalled (restart attempt ${prior_attempt_count} unconfirmed: $detail); next automatic restart in ${remaining}s. Restart 'node --experimental-strip-types --no-warnings $TOOLS_DIR/tend.ts --loop --repo-dir $REPO_DIR' in tmux." # allow-ts-launcher: operator restart instruction
       else
-        detail="Backstage window '$WAVEMILL_WINDOW_BACKSTAGE' is missing the ${WAVEMILL_BACKSTAGE_TEND_PANE_TITLE} executor (restart attempt ${prior_attempt_count} unconfirmed: $detail); next automatic restart in ${remaining}s. Restart 'npx tsx $TOOLS_DIR/tend.ts --loop --repo-dir $REPO_DIR' in tmux."
+        detail="Backstage window '$WAVEMILL_WINDOW_BACKSTAGE' is missing the ${WAVEMILL_BACKSTAGE_TEND_PANE_TITLE} executor (restart attempt ${prior_attempt_count} unconfirmed: $detail); next automatic restart in ${remaining}s. Restart 'node --experimental-strip-types --no-warnings $TOOLS_DIR/tend.ts --loop --repo-dir $REPO_DIR' in tmux." # allow-ts-launcher: operator restart instruction
       fi
       heartbeat_at="$(read_backstage_service_health_field "tend" '.heartbeatAt' || true)"
       [[ -n "$health_file" ]] && wavemill_write_backstage_service_health "$health_file" "tend" "$status" "$detail" "$prior_attempt_count" "$prior_attempt_at" "$executor_pane_id" "$heartbeat_at" "$tend_count"
@@ -24048,7 +24036,7 @@ check_backstage_health() {
     exhausted|exhausted-quiet)
       status="needs-user"
       reason="tend-restart-exhausted evidence=${identity} attempts=${prior_attempt_count}"
-      detail="Backstage tend loop restart attempts are exhausted for ${identity} after ${prior_attempt_count}/${retry_limit} attempt(s). Restart 'npx tsx $TOOLS_DIR/tend.ts --loop --repo-dir $REPO_DIR' in tmux after fixing the underlying process evidence."
+      detail="Backstage tend loop restart attempts are exhausted for ${identity} after ${prior_attempt_count}/${retry_limit} attempt(s). Restart 'node --experimental-strip-types --no-warnings $TOOLS_DIR/tend.ts --loop --repo-dir $REPO_DIR' in tmux after fixing the underlying process evidence." # allow-ts-launcher: operator restart instruction
       heartbeat_at="$(read_backstage_service_health_field "tend" '.heartbeatAt' || true)"
       [[ -n "$health_file" ]] && wavemill_write_backstage_service_health "$health_file" "tend" "$status" "$detail" "$prior_attempt_count" "$prior_attempt_at" "$executor_pane_id" "$heartbeat_at" "$tend_count"
       marked_exhausted=1
@@ -24105,11 +24093,11 @@ check_backstage_health() {
     if bounded_retry_mark_exhausted "$STATE_DIR" "$bucket" "$reason" >/dev/null 2>&1; then
       log_warn "Backstage tend loop restart attempts are exhausted for ${identity} after ${next_attempt_count}/${retry_limit} attempt(s): ${restart_error}"
     fi
-    detail="Backstage tend loop restart attempts are exhausted for ${identity} after ${next_attempt_count}/${retry_limit} attempt(s). Last restart attempt did not produce a fresh heartbeat: $restart_error. Restart 'npx tsx $TOOLS_DIR/tend.ts --loop --repo-dir $REPO_DIR' in tmux after fixing the underlying process evidence."
+    detail="Backstage tend loop restart attempts are exhausted for ${identity} after ${next_attempt_count}/${retry_limit} attempt(s). Last restart attempt did not produce a fresh heartbeat: $restart_error. Restart 'node --experimental-strip-types --no-warnings $TOOLS_DIR/tend.ts --loop --repo-dir $REPO_DIR' in tmux after fixing the underlying process evidence." # allow-ts-launcher: operator restart instruction
   elif [[ -n "$restart_pane_id" ]]; then
-    detail="Backstage tend restart attempt ${next_attempt_count} did not produce a fresh heartbeat within ${BACKSTAGE_TEND_RESTART_CONFIRM_SECONDS}s: $restart_error. Watching the new pane for ${BACKSTAGE_TEND_RESTART_GRACE_SECONDS}s and retrying no earlier than ${next_backoff}s after that. Restart 'npx tsx $TOOLS_DIR/tend.ts --loop --repo-dir $REPO_DIR' in tmux."
+    detail="Backstage tend restart attempt ${next_attempt_count} did not produce a fresh heartbeat within ${BACKSTAGE_TEND_RESTART_CONFIRM_SECONDS}s: $restart_error. Watching the new pane for ${BACKSTAGE_TEND_RESTART_GRACE_SECONDS}s and retrying no earlier than ${next_backoff}s after that. Restart 'node --experimental-strip-types --no-warnings $TOOLS_DIR/tend.ts --loop --repo-dir $REPO_DIR' in tmux." # allow-ts-launcher: operator restart instruction
   else
-    detail="Backstage tend restart attempt ${next_attempt_count} could not split a backstage pane: $restart_error. Retrying no earlier than ${next_backoff}s. Restart 'npx tsx $TOOLS_DIR/tend.ts --loop --repo-dir $REPO_DIR' in tmux."
+    detail="Backstage tend restart attempt ${next_attempt_count} could not split a backstage pane: $restart_error. Retrying no earlier than ${next_backoff}s. Restart 'node --experimental-strip-types --no-warnings $TOOLS_DIR/tend.ts --loop --repo-dir $REPO_DIR' in tmux." # allow-ts-launcher: operator restart instruction
   fi
   restart_instance_count="$tend_count"
   [[ -n "$restart_pane_id" ]] && restart_instance_count=1
