@@ -157,6 +157,7 @@ harness_extract_real_functions() {
   local func
   cat "$REPO_DIR/shared/lib/transient-marker.sh" > "$REAL_FUNC_FILE"
   # HOK-3692: wavemill_run_tool and wavemill_tool_path live in wavemill-run-tool.sh.
+  # allow-source-text-assertion: harness extracts the real launcher definitions to run them (HOK-3692).
   cat "$REPO_DIR/shared/lib/wavemill-run-tool.sh" >> "$REAL_FUNC_FILE"
   # HOK-3206: Ready/routing checks run as async jobs by default; these cases
   # pin the inline contract via the HOK-3235 test-only shim, which redefines
