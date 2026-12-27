@@ -86,7 +86,7 @@ wavemill_tool_path() {
 
 # The single failure policy (HOK-3176), via shared/lib/failure-policy.ts.
 #
-# Usage: failure_policy_decide <stage> <failure_kind> <detail> [handoff_reason] [challenge_arm] [budget_kind] [execution_evidence_source] [execution_evidence_model] [launch_refusal_reason] [launch_refusal_certification]
+# Usage: failure_policy_decide <stage> <failure_kind> <detail> [handoff_reason] [challenge_arm] [budget_kind] [execution_evidence_status] [execution_evidence_model] [launch_refusal_reason] [launch_refusal_certification]
 # Prints one JSON line: {class, failureKind, terminalCode, retryBucket,
 # nextAction, rationale}. class is terminal | code-failure | retryable. Always
 # returns 0: when the bridge cannot run, the decision is the policy default
@@ -97,7 +97,7 @@ wavemill_tool_path() {
 # stage envelope. `cost` is the task's one spend limit exhausted, which the
 # policy treats as terminal; every other kind keeps its existing retry.
 #
-# HOK-3531: `execution_evidence_source` / `execution_evidence_model` carry
+# HOK-3531: `execution_evidence_status` / `execution_evidence_model` carry
 # the attribution evidence a failing stage may have recorded. When both are
 # present the policy attributes the failure to the named model (so a
 # `coding-stopped-incomplete` with the voluntary-stop model becomes model-
@@ -111,14 +111,14 @@ wavemill_tool_path() {
 # model refusals to `coding-launch-refused`.
 failure_policy_decide() {
   local stage="$1" failure_kind="${2:-}" detail="${3:-}" handoff_reason="${4:-}" challenge_arm="${5:-false}" budget_kind="${6:-}"
-  local evidence_source="${7:-}" evidence_model="${8:-}"
+  local evidence_status="${7:-}" evidence_model="${8:-}"
   local launch_refusal_reason="${9:-}" launch_refusal_cert="${10:-}"
   local -a args=(--stage "$stage" "--detail=$detail")
   [[ -z "$failure_kind" ]] || args+=("--failure-kind=$failure_kind")
   [[ -z "$handoff_reason" ]] || args+=("--handoff-reason=$handoff_reason")
   [[ -z "$budget_kind" ]] || args+=("--budget-kind=$budget_kind")
   [[ "$challenge_arm" != "true" ]] || args+=(--challenge-arm)
-  [[ -z "$evidence_source" ]] || args+=("--execution-evidence-source=$evidence_source")
+  [[ -z "$evidence_status" ]] || args+=("--execution-evidence-status=$evidence_status")
   [[ -z "$evidence_model" ]] || args+=("--execution-evidence-model=$evidence_model")
   [[ -z "$launch_refusal_reason" && -z "$launch_refusal_cert" ]] || {
     args+=("--launch-refusal-reason=$launch_refusal_reason")
@@ -345,6 +345,28 @@ wavemill_run_tool() {
   else
     npx tsx "$cli" "$@"
   fi
+}
+
+# Cheap negative probe for hot paths. Only accept-coding can establish completion.
+coding_completion_candidate() {
+  # allow-completion-gate: skip the CLI when there is nothing to read
+  [[ -f "$1/.coding-complete" ]]
+}
+
+# Return 1 for no accepted completion, 2 for an unavailable validator. Only
+# settled callers request preservation. Keep the evidence from that same read.
+coding_completion_accepted() {
+  CODING_COMPLETION_STATUS=absent
+  CODING_COMPLETION_JSON=''
+  coding_completion_candidate "$1" || return 1
+  CODING_COMPLETION_STATUS=unavailable
+  CODING_COMPLETION_JSON="$(wavemill_run_tool seam-artifact-cli.ts accept-coding "$@")" || return 2
+  CODING_COMPLETION_STATUS="$(jq -r '.status' <<<"$CODING_COMPLETION_JSON")" || return 2
+  case "$CODING_COMPLETION_STATUS" in
+    accepted) return 0 ;;
+    absent|invalid) return 1 ;;
+    *) return 2 ;;
+  esac
 }
 
 # Run tools/failure-policy-cli.ts via the shared fast-strip path.

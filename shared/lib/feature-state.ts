@@ -19,6 +19,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { acceptCodingCompletion } from './native-agent/completion-normalizer.ts';
 import {
   extractReviewOutcome,
   readAllStageResults,
@@ -353,7 +354,7 @@ function hasApprovalNeededArtifact(result: StageResult): boolean {
 function readLegacyMarkers(featureDir: string): { codingComplete: boolean; planApproved: boolean; aborted: boolean } {
   const check = (f: string): boolean => existsSync(path.join(featureDir, f));
   return {
-    codingComplete: check('.coding-complete'),
+    codingComplete: acceptCodingCompletion(featureDir).status === 'accepted',
     planApproved: check('.plan-approved'),
     aborted: check('.workflow-aborted'),
   };

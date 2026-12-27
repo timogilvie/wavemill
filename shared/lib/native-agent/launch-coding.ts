@@ -84,7 +84,8 @@ import { validateCodingArtifacts, type CodingArtifacts } from './coding-artifact
 import {
   buildCompletionArtifactRetryGuidance,
   normalizeBlockedCompletionContent,
-  normalizeCodingCompleteContent,
+  acceptCodingCompletion,
+  preserveInvalidArtifact,
   noVerificationEvidenceError,
   type CompletionArtifact,
   type RetryGuidanceError,
@@ -479,7 +480,7 @@ function readOptional(path: string): string | undefined {
 }
 
 function hasCompletionArtifact(featureDir: string): boolean {
-  return existsSync(join(featureDir, '.coding-complete')) || existsSync(getBlockedCompletionPath(featureDir));
+  return acceptCodingCompletion(featureDir).status === 'accepted' || existsSync(getBlockedCompletionPath(featureDir));
 }
 
 function archiveStaleCodingArtifacts(featureDir: string): string[] {
@@ -864,18 +865,12 @@ async function inspectCompletion(input: {
   /** Usage of the loop run whose completion is being inspected (HOK-3260). */
   usage?: StageExecutionUsage;
 }): Promise<CompletionInspectionResult> {
-  const markerPath = join(input.featureDir, '.coding-complete');
-  if (existsSync(markerPath)) {
-    const raw = readFileSync(markerPath, 'utf-8');
-    const normalized = normalizeCodingCompleteContent(raw);
-    if (!normalized.ok) {
-      return {
-        kind: 'invalid',
-        artifact: 'coding-complete',
-        path: markerPath,
-        errors: normalized.errors,
-      };
-    }
+  const completion = acceptCodingCompletion(input.featureDir);
+  if (completion.status === 'invalid') {
+    return { kind: 'invalid', artifact: 'coding-complete', path: completion.path, errors: completion.errors };
+  }
+  if (completion.status === 'accepted') {
+    const { normalized, path: markerPath } = completion;
     if (normalized.changed) {
       atomicWriteText(markerPath, normalized.canonicalContent);
     }
@@ -975,13 +970,6 @@ async function inspectCompletion(input: {
     `Native coding stopped (${input.stopReason}) without .coding-complete or .coding-blocked-completion.json`
     + `; structured handoff: ${handoffRelativePath}${lastErrorText}`,
   );
-}
-
-function preserveInvalidArtifact(path: string, attempt: number): string {
-  const preservedPath = `${path}.invalid-${attempt}`;
-  rmSync(preservedPath, { force: true });
-  renameSync(path, preservedPath);
-  return preservedPath;
 }
 
 function formatInvalidArtifactError(
@@ -1600,7 +1588,9 @@ export async function launchNativeCoding(options: LaunchNativeCodingOptions): Pr
 
     if (
       result.stopReason === 'stop'
-      && !hasCompletionArtifact(featureDir)
+      // Malformed output goes straight to the two artifact repair turns below.
+      && acceptCodingCompletion(featureDir).status === 'absent'
+      && !existsSync(getBlockedCompletionPath(featureDir))
     ) {
       recoveryAttempted = true;
       // Log session_resume and approval events for recovery attempt

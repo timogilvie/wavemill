@@ -39,6 +39,7 @@ eval "$(extract_function native_coding_failure_handoff_reason)"
 eval "$(extract_function native_terminal_failure_kind)"
 eval "$(extract_function native_terminal_failure_next_action)"
 eval "$(extract_function stage_failure_decision)"
+eval "$(extract_function review_scope_stop_evidence)"
 eval "$(extract_function stage_budget_exhausted_json)"
 eval "$(extract_function native_stage_failure_envelope_json)"
 eval "$(extract_function stage_launch_identity)"
@@ -64,6 +65,8 @@ eval "$(extract_common_function _failure_policy_cli)"
 # HOK-3190: _failure_policy_cli now delegates to wavemill_run_tool
 # (fast-strip wrapper). Extract that too so the extracted bridge works.
 eval "$(extract_common_function wavemill_run_tool)"
+eval "$(extract_common_function coding_completion_candidate)"
+eval "$(extract_common_function coding_completion_accepted)"
 # shellcheck source=../shared/lib/bounded-retry.sh
 source "$REPO_DIR/shared/lib/bounded-retry.sh"
 TOOLS_DIR="$REPO_DIR/tools"

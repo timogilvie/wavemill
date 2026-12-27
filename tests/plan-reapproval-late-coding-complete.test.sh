@@ -451,9 +451,7 @@ else
 fi
 
 # ─────────────────────────────────────────────────────────────────────────
-# F8 — Seam-invalid marker stays in awaiting_user and the verdict is
-# cached so the next tick does not re-spawn the tsx validator.
-# ─────────────────────────────────────────────────────────────────────────
+# F8 — Invalid markers stay in awaiting_user until corrected.
 fd="$(seed_worktree "f8-seam-invalid")"
 wt="$TMP_ROOT/f8-seam-invalid"
 write_planning_awaiting_user "$fd"
@@ -461,20 +459,12 @@ printf '{"stage":"coding","confidence":"not-a-real-level"}\n' > "$fd/.coding-com
 reset_state
 rc=0
 planning_late_coding_complete_reconcile "HOK-3211-F8" "$fd" "$wt" "HOK-3211-F8-win" "claude" || rc=$?
-cache_present=0
-if [[ -f "$fd/.late-planning-reconcile.json" ]] \
-  && [[ "$(jq -r 'if .valid == false then "false" elif .valid == true then "true" else "missing" end' "$fd/.late-planning-reconcile.json")" == "false" ]]; then
-  cache_present=1
-fi
-if [[ "$rc" == "1" ]] \
-  && [[ "$(stage_result_field "$fd" planning status)" == "awaiting_user" ]] \
-  && [[ "$cache_present" == "1" ]]; then
-  pass "F8: seam-invalid marker stays in awaiting_user; cached verdict will skip future validator spawns"
+if [[ "$rc" == 1 && "$(stage_result_field "$fd" planning status)" == awaiting_user && ! -f "$fd/.late-planning-reconcile.json" ]]; then
+  pass "F8: invalid marker stays in awaiting_user without a verdict cache"
 else
-  fail "F8: seam-invalid handling wrong (rc=$rc cache=$cache_present)"
+  fail "F8: invalid marker handling wrong (rc=$rc)"
 fi
 
-# ─────────────────────────────────────────────────────────────────────────
 # F9 — coding_complete_marker_condition_valid is used by both the
 # reconciler and archive_stale_coding_artifacts; verify it directly.
 # ─────────────────────────────────────────────────────────────────────────

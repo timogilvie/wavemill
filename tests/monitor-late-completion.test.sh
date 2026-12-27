@@ -84,19 +84,6 @@ for fn in \
   eval "$extracted"
 done
 
-# seam_validate_artifact is wrapped (not extracted verbatim) so tests can
-# assert exactly how many times the real validator actually runs (B4's
-# cache-prevents-a-second-spawn case) while every other test still exercises
-# genuine seam validation end to end.
-extracted_seam="$(extract_function seam_validate_artifact)"
-[[ -n "$extracted_seam" ]] || { echo "Could not extract seam_validate_artifact()" >&2; exit 1; }
-eval "${extracted_seam/seam_validate_artifact()/_real_seam_validate_artifact()}"
-SEAM_CALLS=0
-seam_validate_artifact() {
-  SEAM_CALLS=$((SEAM_CALLS + 1))
-  _real_seam_validate_artifact "$@"
-}
-
 TMP_ROOT="$(mktemp -d)"
 WORKTREE_ROOT="$TMP_ROOT/worktrees"
 mkdir -p "$WORKTREE_ROOT"
@@ -186,10 +173,6 @@ seed_worktree() {
   fd="$wt/features/$slug"
   mkdir -p "$fd"
   : > "$STATUS_LOG"; : > "$WARN_FILE"; : > "$ATTENTION_FILE"; : > "$HOOK_CALLS_FILE"
-  # NOTE: seed_worktree runs in a command-substitution subshell (`fd="$(seed_worktree ...)"`),
-  # so a `SEAM_CALLS=0` reset here would never reach the parent shell's
-  # variable. Callers that assert on SEAM_CALLS reset it themselves after
-  # calling this function.
   printf '%s\n' "$fd"
 }
 
@@ -430,28 +413,27 @@ else
   fail "dirty-tree edge wrong (rc=$rc status=$(stage_result_field "$fd" coding status))"
 fi
 
-# B4: a seam-invalid marker stays interrupted, and the cached verdict
-# prevents a second real validator spawn on the next tick.
+# B4: a same-second correction must be read even when mtime does not change.
 fd="$(seed_worktree "reconcile-invalid-marker")"
 wt="$WORKTREE_ROOT/reconcile-invalid-marker"
 write_interrupted_result "$fd" "$finished_iso"
 printf '{"stage":"coding","confidence":"not-a-real-confidence-level"}\n' > "$fd/.coding-complete"
-SEAM_CALLS=0
+set_mtime_epoch "$fd/.coding-complete" $((finished_epoch + 5))
 rc=0
 coding_interrupted_late_completion_reconcile "HOK-1" "$fd" "$wt" "HOK-1-reconcile-invalid-marker" || rc=$?
-calls_after_first="$SEAM_CALLS"
-rc2=0
-coding_interrupted_late_completion_reconcile "HOK-1" "$fd" "$wt" "HOK-1-reconcile-invalid-marker" || rc2=$?
-if [[ "$rc" == "1" ]] && [[ "$rc2" == "1" ]] \
-  && [[ "$(stage_result_field "$fd" coding status)" == "failed" ]] \
-  && [[ "$calls_after_first" == "1" ]] \
-  && [[ "$SEAM_CALLS" == "1" ]]; then
-  pass "a seam-invalid marker stays interrupted; the cached verdict skips a second real validator spawn"
+if [[ "$rc" == 1 && "$(stage_result_field "$fd" coding status)" == failed ]]; then
+  pass "invalid marker stays interrupted"
 else
-  fail "seam-invalid caching wrong (rc=$rc rc2=$rc2 calls=$calls_after_first/$SEAM_CALLS)"
+  fail "invalid marker accepted"
+fi
+write_marker "$fd"
+set_mtime_epoch "$fd/.coding-complete" $((finished_epoch + 5))
+if coding_interrupted_late_completion_reconcile "HOK-1" "$fd" "$wt" "HOK-1-reconcile-invalid-marker"; then
+  pass "same-mtime replacement accepted"
+else
+  fail "corrected marker missed"
 fi
 
-# ─────────────────────────────────────────────────────────────────────────
 # B5 — REQ-F3: no .coding-complete at all leaves the task interrupted.
 # ─────────────────────────────────────────────────────────────────────────
 
