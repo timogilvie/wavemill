@@ -21,8 +21,11 @@ export function reviewStatusFailedWithoutDispatch(sourceText: string): Structura
       // Skip comments
       if (/^\s*#/.test(checkLine)) continue;
 
-      // Count nested if/then/fi
-      if (/\bif\s+\[\[/.test(checkLine)) braceDepth++;
+      // Count nested if/then/fi. Every `if` (single- or double-bracket, or a
+      // bare command) needs a matching `fi`, so match on `if` itself rather
+      // than `if [[` alone -- a single-bracket if nested in the block would
+      // otherwise close the outer block's depth count early on its own `fi`.
+      if (/\bif\b/.test(checkLine)) braceDepth++;
       if (/\bfi\b/.test(checkLine) && braceDepth > 0) {
         braceDepth--;
         if (braceDepth === 0) {

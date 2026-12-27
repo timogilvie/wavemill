@@ -513,6 +513,10 @@ EOF
 EOF
         ;;
       review_refusal_two_blockers)
+        # Hand-authored fixture (not incident-derived): a generic two-blocker
+        # count with no real finding ids, used only to pin the mechanical
+        # dispatch shape (rc, stage status, failureKind, phase). See
+        # review_refusal_parity below for the real HOK-3636 obligation ids.
         cat > "$STATE_DIR/.review-result.json" <<EOF
 {"stage":"review","status":"completed","agent":"codex","model":"claude-opus-4-7","artifacts":{"type":"review","prNumber":304,"exitCode":1,"verdict":"not_ready","iterations":1,"blockerCount":2,"warningCount":0,"terminalReason":"review_complete"}}
 EOF
