@@ -4254,7 +4254,7 @@ _stage_stamp_settled_without_result() {
       return 0
     fi
     if [[ "$CODING_COMPLETION_STATUS" == invalid ]]; then
-      evidence_json="$(jq -c --argjson validation "$CODING_COMPLETION_JSON" \
+      evidence_json="$(jq -c --argjson validation "${CODING_COMPLETION_JSON:-null}" \
         '.completionValidation = ($validation | del(.status))' <<<"$evidence_json")"
       stopped_incomplete=true
     elif [[ "$reason" == agent-idle-after-launch ]]; then
