@@ -157,7 +157,8 @@ get_task_meta() {
     ".tasks[\$issue][\$field] // empty" "$STATE_FILE"
 }
 
-npx() {
+# HOK-3692: intercept tool launches at wavemill_run_tool directly, not npx.
+wavemill_run_tool() {
   if [[ "$*" == *"challenge-eval-evidence.ts"* ]]; then
     if [[ "${EVIDENCE_FAIL:-false}" == "true" ]]; then
       return 1
@@ -179,8 +180,6 @@ npx() {
   fi
   return 0
 }
-# HOK-3692: route wavemill_run_tool through the npx() stub above.
-wavemill_run_tool() { npx tsx "$@"; }
 
 seed_state() {
   local completed="${1:-true}"

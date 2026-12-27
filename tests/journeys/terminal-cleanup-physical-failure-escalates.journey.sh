@@ -88,10 +88,11 @@ wavemill_run_tool() {
   shift
   local cli
   if [[ "$tool_name" == /* ]]; then
-    cli="$(realpath "$tool_name" 2>/dev/null || echo "$tool_name")"
+    cli="$tool_name"
   else
     cli="$(wavemill_tool_path "$tool_name")"
   fi
+  cli="$(realpath "$cli" 2>/dev/null || echo "$cli")"
   node --experimental-strip-types --no-warnings "$cli" "$@"
 }
 WAVEMILL_ASYNC_CHECK_JOB_RETRY_LIMIT=1

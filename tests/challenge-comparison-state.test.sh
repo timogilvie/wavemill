@@ -177,14 +177,13 @@ bash -lc '
       ".tasks[\$issue][\$field] // empty" "$STATE_FILE"
   }
 
-  npx() {
+  # HOK-3692: intercept tool launches at wavemill_run_tool directly, not npx.
+  wavemill_run_tool() {
     if [[ "$*" == *"job-tracker.ts"* && "$*" == *" launch "* ]]; then
       TRACK_LAUNCH_CALLS=$((TRACK_LAUNCH_CALLS + 1))
     fi
     return 0
   }
-  # HOK-3692: route wavemill_run_tool through the npx() stub above.
-  wavemill_run_tool() { npx tsx "$@"; }
 
   save_task_state "pair-1" "pair-1" "task/pair-1" "/tmp/pair-1" "324" "merged" "codex"
 

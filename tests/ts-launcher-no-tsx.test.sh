@@ -122,6 +122,55 @@ stub_output="$(
 check_eq "declare -F guard: re-source does not overwrite stub" "stub" "$stub_output"
 
 # ---------------------------------------------------------------------------
+# Test 6 (REQ-F4): tool launch does not shell out to npx. A fake npx on PATH
+# records any invocation and exits 99; after running wavemill_run_tool the
+# record file must stay empty, proving plain node is the only launcher.
+# ---------------------------------------------------------------------------
+FAKE_BIN="$TMP_DIR/fake-bin"
+mkdir -p "$FAKE_BIN"
+NPX_RECORD="$TMP_DIR/npx-calls.log"
+: > "$NPX_RECORD"
+cat > "$FAKE_BIN/npx" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$NPX_RECORD"
+exit 99
+EOF
+chmod +x "$FAKE_BIN/npx"
+
+actual="$(
+  export WAVEMILL_INSTALL_DIR="$REPO_DIR"
+  export TOOLS_DIR="$FIXTURE_TOOLS"
+  export PATH="$FAKE_BIN:$PATH"
+  cd "$TMP_DIR"
+  source "$REPO_DIR/shared/lib/wavemill-common.sh"
+  wavemill_run_tool "say-hello.ts"
+)"
+check_eq "tool launch succeeds with npx trap on PATH" "hello" "$actual"
+npx_lines="$(wc -l < "$NPX_RECORD" | tr -d ' ')"
+check_eq "npx on PATH is never invoked by wavemill_run_tool" "0" "$npx_lines"
+
+# ---------------------------------------------------------------------------
+# Test 7 (REQ-F5): CWD is preserved across wavemill_run_tool. Create a tool
+# that prints process.cwd() and run it from a dedicated subdirectory; the
+# reported cwd must match the caller's cwd (launch must not chdir).
+# ---------------------------------------------------------------------------
+cat > "$FIXTURE_TOOLS/print-cwd.ts" <<'TS'
+process.stdout.write(process.cwd() + '\n');
+TS
+
+CWD_PRESERVE_DIR="$TMP_DIR/worktree-cwd"
+mkdir -p "$CWD_PRESERVE_DIR"
+expected_cwd="$(cd "$CWD_PRESERVE_DIR" && pwd)"
+actual_cwd="$(
+  export WAVEMILL_INSTALL_DIR="$REPO_DIR"
+  export TOOLS_DIR="$FIXTURE_TOOLS"
+  cd "$CWD_PRESERVE_DIR"
+  source "$REPO_DIR/shared/lib/wavemill-common.sh"
+  wavemill_run_tool "print-cwd.ts"
+)"
+check_eq "tool inherits caller's CWD (no chdir in launcher)" "$expected_cwd" "$actual_cwd"
+
+# ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------
 echo ""
