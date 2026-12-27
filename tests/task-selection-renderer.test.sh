@@ -96,9 +96,7 @@ extract_monitor_heredoc > "$MONITOR_BODY"
 
 FUNCTIONS_FILE="$TEST_TMP/task-selection-renderer-funcs.sh"
 {
-  extract_function "$COMMON_SCRIPT" "wavemill_tool_path"
-  echo
-  extract_function "$COMMON_SCRIPT" "wavemill_run_tool"
+  cat "$(dirname "$COMMON_SCRIPT")/wavemill-run-tool.sh"
   echo
   extract_function "$MONITOR_BODY" "refresh_backlog_cache"
   echo

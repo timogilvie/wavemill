@@ -792,24 +792,20 @@ JQ
     fi
     # No reviewer is running in any of these cases.
     stage_agent_disposition() { printf "%s\n" "{\"kind\":\"inactive\",\"reason\":\"not-running\"}"; }
-    npx() {
-      if [[ "${2:-}" == "$TOOLS_DIR/review-gate-remediation-cli.ts" ]]; then
-        (cd "${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}" && command npx tsx "$REVIEW_GATE_CLI_PATH" "${@:3}")
+    wavemill_run_tool() {
+      # HOK-3692: wavemill_run_tool replaces npx tsx as the single TS launcher.
+      # Pass through review-gate-remediation-cli.ts to the real tool regardless
+      # of whether it was invoked by basename or absolute path.
+      if [[ "${1:-}" == *"review-gate-remediation-cli.ts" ]]; then
+        node --experimental-strip-types --no-warnings "$REVIEW_GATE_CLI_PATH" "${@:2}"
         return $?
       fi
-      if [[ "${2:-}" == "$REVIEW_GATE_CLI_PATH" ]]; then
-        (cd "${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}" && command npx "$@")
-        return $?
-      fi
-      if [[ "${1:-}" != "tsx" ]]; then
+
+      if [[ "${1:-}" == "stage-launch-attempt-ref.ts" ]]; then
         return 1
       fi
 
-      if [[ "${2:-}" == "$TOOLS_DIR/stage-launch-attempt-ref.ts" ]]; then
-        return 1
-      fi
-
-      if [[ "${2:-}" == "$TOOLS_DIR/check-cross-pr-reverts.ts" ]]; then
+      if [[ "${1:-}" == "check-cross-pr-reverts.ts" ]]; then
         case "$TEST_CASE" in
           cross_pr_revert_blocked)
             printf "%s\n" "{\"blocked\":true,\"reverts\":[{\"prNumber\":437,\"files\":[{\"path\":\"strategy.txt\"}]}],\"acknowledged\":[],\"unacknowledged\":[{\"prNumber\":437,\"files\":[{\"path\":\"strategy.txt\"}]}]}"
@@ -830,20 +826,20 @@ JQ
         esac
       fi
 
-      if [[ "${2:-}" == "$TOOLS_DIR/ready-tend-handoff.ts" ]]; then
+      if [[ "${1:-}" == "ready-tend-handoff.ts" ]]; then
         local arg prev_arg="" head_arg=""
         for arg in "$@"; do
           [[ "$prev_arg" == "--head" ]] && head_arg="$arg"
           prev_arg="$arg"
         done
-        printf "%s:%s\n" "$(basename "$2" .ts)${3:+-$3}" "$head_arg" >> "$HANDOFF_HEADS_FILE"
+        printf "%s:%s\n" "$(basename "$1" .ts)${2:+-$2}" "$head_arg" >> "$HANDOFF_HEADS_FILE"
       fi
 
 
-      if [[ "${2:-}" == "$TOOLS_DIR/ready-tend-handoff.ts" ]]; then
+      if [[ "${1:-}" == "ready-tend-handoff.ts" ]]; then
         case "$TEST_CASE" in
           ready_label_failure)
-            [[ "${3:-}" == "publish" ]] && return 1
+            [[ "${2:-}" == "publish" ]] && return 1
             return 0
             ;;
           tend_claims_during_ready_label)
@@ -855,7 +851,7 @@ JQ
         esac
       fi
 
-      if [[ "${2:-}" == "$TOOLS_DIR/stamp-pr-route.ts" ]]; then
+      if [[ "${1:-}" == "stamp-pr-route.ts" ]]; then
         case "$TEST_CASE" in
           route_stamp_failure) return 1 ;;
           *) printf "%s\n" '{"prNumber":304,"updated":true,"complete":true,"diagnostics":[]}'; return 0 ;;
@@ -864,7 +860,7 @@ JQ
 
       # Failure policy (HOK-3176): only the context-window kind is terminal
       # here; anything else falls back to the bridge default (retryable).
-      if [[ "${2:-}" == "$TOOLS_DIR/failure-policy-cli.ts" ]]; then
+      if [[ "${1:-}" == "failure-policy-cli.ts" ]]; then
         if [[ " $* " == *" --failure-kind=native-context-window-exceeded "* ]]; then
           printf "%s\n" "{\"class\":\"terminal\",\"failureKind\":\"native-context-window-exceeded\",\"terminalCode\":\"context-window-exceeded\",\"nextAction\":\"relaunch with compressed context or a larger-context model; the prompt exceeded the model context window\"}"
           return 0
@@ -1223,9 +1219,10 @@ run_cross_pr_gate_case() {
 
     log() { LOG_OUTPUT+="$*\n"; }
     log_error() { LOG_ERROR_OUTPUT+="$*\n"; }
-    npx() {
-      if [[ "${2:-}" == "$REVIEW_GATE_CLI_PATH" ]]; then
-        (cd "${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}" && command npx "$@")
+    wavemill_run_tool() {
+      # HOK-3692: wavemill_run_tool replaces npx tsx as the single TS launcher.
+      if [[ "${1:-}" == *"review-gate-remediation-cli.ts" ]]; then
+        node --experimental-strip-types --no-warnings "$@"
         return $?
       fi
       printf "%s\n" "$*" > "$CAPTURED_NPX_ARGS_FILE"
@@ -2303,9 +2300,10 @@ run_deadlock_fixture() {
     get_task_meta() {
       jq -r --arg issue "$1" --arg field "$2" ".tasks[\$issue][\$field] // empty" "$STATE_FILE"
     }
-    npx() {
-      if [[ "${2:-}" == "$REVIEW_GATE_CLI_PATH" ]]; then
-        (cd "${COMMON_SCRIPT%/shared/lib/wavemill-common.sh}" && command npx "$@")
+    wavemill_run_tool() {
+      # HOK-3692: wavemill_run_tool replaces npx tsx as the single TS launcher.
+      if [[ "${1:-}" == *"review-gate-remediation-cli.ts" ]]; then
+        node --experimental-strip-types --no-warnings "$@"
         return $?
       fi
       if [[ "$*" == *"challenge-eval-evidence.ts"* ]]; then
