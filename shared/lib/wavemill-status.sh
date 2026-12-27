@@ -443,23 +443,7 @@ render_plan_model_routing() {
     MODEL_RESOLUTION_DISPLAY_ROUTING_COMPLETE_PATH="$routing_complete_file" \
     MODEL_RESOLUTION_DISPLAY_PHASE_CONFIG_PATH="$phase_config_file" \
     MODEL_RESOLUTION_DISPLAY_ROUTING_JSONL_PATH="$routing_jsonl_file" \
-    MODEL_RESOLUTION_DISPLAY_MODULE="$WAVEMILL_INSTALL_DIR/shared/lib/model-resolution-display.ts" \
-    NO_UPDATE_NOTIFIER=1 \
-    npm_config_update_notifier=false \
-    node --import tsx -e '
-      (async () => {
-        const modulePath = process.env.MODEL_RESOLUTION_DISPLAY_MODULE;
-        const { formatRouteLifecycleDisplayTextFromPaths } = await import(modulePath);
-        process.stdout.write(formatRouteLifecycleDisplayTextFromPaths({
-          planningResultPath: process.env.MODEL_RESOLUTION_DISPLAY_PLANNING_RESULT_PATH,
-          initialRoutePath: process.env.MODEL_RESOLUTION_DISPLAY_INITIAL_ROUTE_PATH,
-          postExpansionRoutePath: process.env.MODEL_RESOLUTION_DISPLAY_POST_EXPANSION_PATH,
-          routingCompletePath: process.env.MODEL_RESOLUTION_DISPLAY_ROUTING_COMPLETE_PATH,
-          phaseConfigPath: process.env.MODEL_RESOLUTION_DISPLAY_PHASE_CONFIG_PATH,
-          routingJsonlPath: process.env.MODEL_RESOLUTION_DISPLAY_ROUTING_JSONL_PATH,
-        }));
-      })().catch(() => process.exit(1));
-    ' 2>/dev/null || true
+    wavemill_run_tool "format-route-display.ts" 2>/dev/null || true
   )"
 
   if [[ -z "$rendered" ]]; then

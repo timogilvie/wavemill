@@ -16,6 +16,7 @@ source "$script_dir/session-ownership.sh"
 # shellcheck source=task-worktree-resolver.sh
 source "$script_dir/task-worktree-resolver.sh"
 
+
 agent_tmux_target() {
   local session="$1" window="$2"
   [[ -n "$window" ]] || return 1
@@ -234,7 +235,7 @@ agent_resolve_from_model() {
     return 1
   }
 
-  json_output="$(cd "$repo_dir" 2>/dev/null && agent_run_tsx_tool "$resolver_tool" --model "$model" --phase "$phase" --repo "$repo_dir" 2>"$stderr_file")"
+  json_output="$(wavemill_run_tool "$resolver_tool" --model "$model" --phase "$phase" --repo "$repo_dir" 2>"$stderr_file")"
   local rc=$?
   if [[ -s "$stderr_file" ]]; then
     diagnostic="$(cat "$stderr_file")"
@@ -301,7 +302,7 @@ agent_resolve_models_for_roles() {
     return 1
   }
 
-  json_output="$(cd "$repo_dir" 2>/dev/null && agent_run_tsx_tool "$resolver_tool" "${resolver_args[@]}" 2>"$stderr_file")"
+  json_output="$(wavemill_run_tool "$resolver_tool" "${resolver_args[@]}" 2>"$stderr_file")"
   local rc=$?
   if [[ -s "$stderr_file" ]]; then
     diagnostic="$(cat "$stderr_file")"
@@ -503,14 +504,7 @@ agent_validate_model() {
   # Call TypeScript validator (cd to lib_dir first for imports to work)
   # Exits 0 if valid, 1 if invalid with error message
   validation_stderr="$(mktemp "${TMPDIR:-/tmp}/model-validator-stderr.XXXXXX")" || return 1
-  if (cd "$lib_dir" && agent_run_tsx_tool "$validator" --selector-token "$model" "$repo_dir" > /dev/null 2>"$validation_stderr"); then
-    if grep -Eqi 'tsx: not available|tsx not found|npx: tsx not found' "$validation_stderr"; then
-      cat "$validation_stderr" >&2
-      rm -f "$validation_stderr"
-      # Do not cache this failure: it reflects a missing tooling layer, not a
-      # model-level truth, and will go away as soon as tsx is installed.
-      return 1
-    fi
+  if wavemill_run_tool "$lib_dir/$validator" --selector-token "$model" "$repo_dir" > /dev/null 2>"$validation_stderr"; then
     rm -f "$validation_stderr"
     _agent_model_cache_store valid "$key" 0
     return 0
@@ -554,7 +548,7 @@ agent_resolve_model() {
     return 1
   fi
 
-  if resolved_model="$(cd "$lib_dir" 2>/dev/null && agent_run_tsx_tool "$validator" --resolve-selector-token "$model" --role "$role" "$repo_dir" 2>/dev/null)"; then
+  if resolved_model="$(wavemill_run_tool "$lib_dir/$validator" --resolve-selector-token "$model" --role "$role" "$repo_dir" 2>/dev/null)"; then
     _agent_model_cache_store resolve "$key" "0"$'\t'"$resolved_model"
     printf '%s\n' "$resolved_model"
     return 0
@@ -677,7 +671,8 @@ if [[ -n '$issue' ]]; then
   printf '%s\n' "working" > "/tmp/${session}-${issue}-status.txt"
 fi
 set +e
-npx tsx '$native_launcher' --session '$session' --issue '$issue'${phase_args} --slug '$feature_slug' --wt-dir '$worktree_dir' --repo-dir '$repo_dir'
+# allow-ts-launcher: generated tmux pane command, wavemill_run_tool unavailable in isolated process
+node --experimental-strip-types --no-warnings '$native_launcher' --session '$session' --issue '$issue'${phase_args} --slug '$feature_slug' --wt-dir '$worktree_dir' --repo-dir '$repo_dir'
 native_rc=\$?
 set -e
 if [[ -n "\${STATUS_LOG_FILE:-}" ]]; then
@@ -713,82 +708,8 @@ agent_runtime_resource_selection_enabled() {
   return 0
 }
 
-# HOK-3204: Probe `node --import tsx` once per (process, CWD) and cache the
-# result. `node --import tsx` performs ESM package resolution from the current
-# working directory, so the probe's answer is CWD-sensitive — a positive
-# probe from the wavemill install dir does not imply success from a consumer
-# repo that lacks a local `tsx` dependency. The cache is a (pwd → 0|1) map;
-# in practice there are 2–3 unique CWDs across a monitor pass (lib_dir,
-# repo_dir, worktree dirs). WAVEMILL_SKIP_FAST_STRIP=1 forces the npx tsx
-# fallback (used by tests that intercept via a shell function named `npx`).
-if ! declare -p _WAVEMILL_TSX_PROBE_KEYS >/dev/null 2>&1; then
-  # shellcheck disable=SC2034
-  _WAVEMILL_TSX_PROBE_KEYS=()
-  # shellcheck disable=SC2034
-  _WAVEMILL_TSX_PROBE_VALUES=()
-fi
-
-# Returns 0 when `node --import tsx` works from the current CWD; 1 otherwise.
-# Caches the answer keyed by PWD so a second call from the same CWD is free.
-_agent_tsx_probe() {
-  if [[ "${WAVEMILL_SKIP_FAST_STRIP:-0}" == "1" ]]; then
-    return 1
-  fi
-  local cwd="$PWD"
-  local i
-  for ((i = 0; i < ${#_WAVEMILL_TSX_PROBE_KEYS[@]}; i++)); do
-    if [[ "${_WAVEMILL_TSX_PROBE_KEYS[$i]}" == "$cwd" ]]; then
-      [[ "${_WAVEMILL_TSX_PROBE_VALUES[$i]}" == "1" ]]
-      return $?
-    fi
-  done
-  local result=0
-  if node --import tsx -e "" >/dev/null 2>&1; then
-    result=1
-  fi
-  _WAVEMILL_TSX_PROBE_KEYS+=("$cwd")
-  _WAVEMILL_TSX_PROBE_VALUES+=("$result")
-  # Mirror the strip-type probe's semantics: a single process-wide hint that
-  # at least one CWD has `node --import tsx` available. Consumers reading
-  # WAVEMILL_NODE_IMPORT_TSX_SUPPORTED get a positive signal once any CWD has
-  # proven it works, which matches how WAVEMILL_NODE_STRIP_SUPPORTED behaves.
-  if [[ "$result" == "1" ]]; then
-    WAVEMILL_NODE_IMPORT_TSX_SUPPORTED=1
-    export WAVEMILL_NODE_IMPORT_TSX_SUPPORTED
-    return 0
-  fi
-  return 1
-}
-
-agent_run_tsx_tool() {
-  local tool="$1"
-  shift
-
-  if _agent_tsx_probe; then
-    node --import tsx "$tool" "$@"
-  elif command -v tsx >/dev/null 2>&1; then
-    tsx "$tool" "$@"
-  else
-    npx tsx "$tool" "$@"
-  fi
-}
-
 agent_model_helper_available() {
-  # HOK-3204: reuse the cached probe instead of spawning `node --import tsx`
-  # on every hot-path call. The probe is CWD-keyed, so a repeat call from the
-  # same lib/repo dir is O(1).
-  if _agent_tsx_probe; then
-    return 0
-  fi
-  if command -v tsx >/dev/null 2>&1; then
-    tsx --version >/dev/null 2>&1
-    return $?
-  fi
-  if command -v npx >/dev/null 2>&1; then
-    npx tsx --version >/dev/null 2>&1
-    return $?
-  fi
-  return 1
+  command -v node >/dev/null 2>&1
 }
 
 agent_native_planning_eligible() {
@@ -799,7 +720,7 @@ agent_native_planning_eligible() {
   [[ "$phase" == "planning" ]] || return 1
   agent_model_helper_available || return 1
 
-  model="$(cd "$repo_dir" 2>/dev/null && agent_run_tsx_tool "tools/check-native-eligibility.ts" "$repo_dir" "$phase" 2>/dev/null)" || return 1
+  model="$(wavemill_run_tool "check-native-eligibility.ts" "$repo_dir" "$phase" 2>/dev/null)" || return 1
   [[ -n "$model" ]] || return 1
 
   AGENT_NATIVE_PLANNING_MODEL="$model"
@@ -898,7 +819,7 @@ agent_native_launch_probe() {
     return 1
   fi
 
-  if ! output="$(cd "$repo_dir" 2>/dev/null && agent_run_tsx_tool "$tool" --repo-dir "$repo_dir" --phase "$phase" --agent "$cmd" --model "$model" 2>/dev/null)"; then
+  if ! output="$(wavemill_run_tool "$tool" --repo-dir "$repo_dir" --phase "$phase" --agent "$cmd" --model "$model" 2>/dev/null)"; then
     AGENT_NATIVE_LAUNCH_LAST_REASON="error: native launch probe failed for $cmd/$phase/$model"
     if [[ -n "$output" ]]; then
       AGENT_NATIVE_LAUNCH_LAST_JSON="$output"
@@ -1041,7 +962,7 @@ agent_model_launch_preflight() {
     return 1
   fi
 
-  output="$(cd "$repo_dir" 2>/dev/null && agent_run_tsx_tool "$tool" --model "$model" --phase "$phase" --repo "$repo_dir" --preflight --json 2>/dev/null)" || {
+  output="$(wavemill_run_tool "$tool" --model "$model" --phase "$phase" --repo "$repo_dir" --preflight --json 2>/dev/null)" || {
     if [[ -n "$output" ]]; then
       AGENT_MODEL_PREFLIGHT_LAST_JSON="$output"
       local detail
@@ -1092,10 +1013,7 @@ agent_deepseek_config() {
   local tools_dir="${TOOLS_DIR:-$(agent_wavemill_tools_dir)}"
   local lib_dir="${tools_dir%/tools}/shared/lib"
 
-  (
-    cd "$lib_dir" &&
-    agent_run_tsx_tool "deepseek-provider.ts" config-json "$repo_dir"
-  )
+  wavemill_run_tool "$lib_dir/deepseek-provider.ts" config-json "$repo_dir"
 }
 
 agent_openrouter_config() {
@@ -1103,10 +1021,7 @@ agent_openrouter_config() {
   local tools_dir="${TOOLS_DIR:-$(agent_wavemill_tools_dir)}"
   local lib_dir="${tools_dir%/tools}/shared/lib"
 
-  (
-    cd "$lib_dir" &&
-    agent_run_tsx_tool "openrouter-provider.ts" config-json "$repo_dir"
-  )
+  wavemill_run_tool "$lib_dir/openrouter-provider.ts" config-json "$repo_dir"
 }
 
 # HOTFIX(HOK-3464): delete when HOK-3463 lands (the mill opens the PR, so
@@ -1533,7 +1448,7 @@ build_interactive_prompt() {
   local selected_task_path="$feature_dir/selected-task.json"
   local plan_path="$feature_dir/plan.md"
   local scope_finding_category
-  scope_finding_category="$(npx tsx "$tools_dir/check-scope-finding-category.ts" --category)" || return 1
+  scope_finding_category="$(wavemill_run_tool "$tools_dir/check-scope-finding-category.ts" --category)" || return 1
 
   cat <<_WVML_PROMPT_
 You are working on: $title ($issue)
@@ -1579,7 +1494,7 @@ This is a REQUIRED step — do not skip it or substitute your own review.
 1. Run the self-review tool (up to 3 iterations):
    IMPORTANT: Run from your current directory (the worktree). Do NOT change directories.
    IMPORTANT: This tool calls the Claude API and takes 2-5 minutes. Configure your tool's built-in timeout (for Claude Code's Bash tool: \`timeout: 600000\` — 600000 ms = 10 minutes) so the call is not killed at the default cap. Do NOT prefix the command with the external \`timeout\` binary — it is not installed by default on macOS and will fail with \`command not found: timeout\`.
-   npx tsx $tools_dir/review-changes.ts $base_branch --json
+   node --experimental-strip-types --no-warnings $tools_dir/review-changes.ts $base_branch --json  # allow-ts-launcher: agent prompt text, agent uses node directly
    - Exit code 0 = review passed → proceed to step 3
    - Exit code 1 = issues found → fix blockers and re-run (step 2)
    - Exit code 2 = error → log comprehensive diagnostics, record the final verdict as error, and proceed to step 3 without readiness certification
@@ -1590,7 +1505,7 @@ This is a REQUIRED step — do not skip it or substitute your own review.
    ⚠️  Review tool failed with exit code 2
 
    Diagnostics:
-   - Command: npx tsx $tools_dir/review-changes.ts $base_branch --json
+   - Command: node --experimental-strip-types --no-warnings $tools_dir/review-changes.ts $base_branch --json  # allow-ts-launcher: agent prompt text
    - Working directory: \$(pwd)
    - Tool path: $tools_dir/review-changes.ts
    - Tool exists: \$(ls -lh $tools_dir/review-changes.ts 2>&1 || echo "NOT FOUND")
@@ -1608,7 +1523,7 @@ This is a REQUIRED step — do not skip it or substitute your own review.
    - Fix all blockers (severity: blocker) and straightforward warnings
    - Make targeted fixes only — do not refactor unrelated code
    - Run the review scope guard immediately before committing:
-     npx tsx $tools_dir/check-review-scope.ts --repo-dir .
+     node --experimental-strip-types --no-warnings $tools_dir/check-review-scope.ts --repo-dir .  # allow-ts-launcher: agent prompt text
    - If the guard exits 1, do not commit a refused path. Restore each refused staged or working-tree path (\`git restore --staged --worktree -- <path>\`, or delete it when it is a new untracked file; the guard prints the exact commands) and re-run the guard; once it passes, commit the remaining in-scope fixes. Record every refused path as a finding in the review result, \`{"category":"$scope_finding_category","offendingPath":"<path>","message":"<why the change needs it>"}\`, with verdict \`not_ready\`, and finish the review normally — the mill returns the task to coding with those paths. A refused path that is already in committed history cannot be restored in place: record the same finding and finish with verdict \`not_ready\`. No review commit may be created while the guard refuses it, and never end the review without writing its result.
    - If the guard exits 2, scope could not be verified (tool/git failure — infrastructure, not a violation): capture the guard's stderr, note "review scope unverified (infrastructure)" in the commit message body and PR body, and proceed with the commit. Do not treat exit 2 as a scope violation.
    - If the guard exits 3, scope passed but no PR exists yet for this branch (the normal pre-PR state, not a violation): proceed exactly as for exit 0.
@@ -1628,7 +1543,7 @@ This is a REQUIRED step — do not skip it or substitute your own review.
 Success criteria:
 - [ ] Implementation matches plan and issue requirements
 - [ ] Lint/tests pass
-- [ ] Self-review tool executed (npx tsx $tools_dir/review-changes.ts)
+- [ ] Self-review tool executed (node --experimental-strip-types --no-warnings $tools_dir/review-changes.ts)  # allow-ts-launcher: agent prompt text
 - [ ] No regressions
 - [ ] PR created with descriptive summary linked to $issue
 
@@ -1694,7 +1609,7 @@ You are in the **ROUTING PHASE** of a multi-phase workflow. Your job is to:
 
 1. Read the task context above and understand the requirements
 2. Run the routing tool to get recommendations:
-   npx tsx $tools_dir/route-task.ts --json --file "$selected_task_path" --repo-dir "$wt_dir"
+   node --experimental-strip-types --no-warnings $tools_dir/route-task.ts --json --file "$selected_task_path" --repo-dir "$wt_dir"  # allow-ts-launcher: agent prompt text
 
 3. Save the routing results to $routing_path as JSON:
    {
@@ -1802,7 +1717,7 @@ Scope the plan to the minimum viable change:
   resource_repo_dir="$(agent_runtime_resource_repo_dir "$wt_dir")"
   if [[ -f "$resolver_tool" ]] && agent_runtime_resource_selection_enabled "$resource_repo_dir" "planner"; then
     local resolved_json
-    if resolved_json="$(agent_run_tsx_tool "$resolver_tool" --surface planner --repo-dir "$resource_repo_dir" --json 2>/dev/null)" \
+    if resolved_json="$(wavemill_run_tool "$resolver_tool" --surface planner --repo-dir "$resource_repo_dir" --json 2>/dev/null)" \
       && template_content="$(printf '%s' "$resolved_json" | jq -er '.content')" ; then
       :
     else
@@ -2188,7 +2103,7 @@ build_review_prompt() {
   local feature_dir="$wt_dir/features/$slug"
   local abort_feedback_instruction exit_guard_text review_completion_text
   local scope_finding_category
-  scope_finding_category="$(npx tsx "$tools_dir/check-scope-finding-category.ts" --category)" || return 1
+  scope_finding_category="$(wavemill_run_tool "$tools_dir/check-scope-finding-category.ts" --category)" || return 1
   abort_feedback_instruction="$(agent_abort_feedback_text "$agent_cmd" "$feature_dir/.workflow-aborted")"
   exit_guard_text="$(agent_exit_guard_text "$agent_cmd" "the PR is created and all review steps are done")"
   review_completion_text="$(agent_completion_text "$agent_cmd")"
@@ -2274,7 +2189,7 @@ The reviewer is operating in degraded scoped-review mode.
   resource_repo_dir="$(agent_runtime_resource_repo_dir "$wt_dir")"
   if [[ -f "$resolver_tool" ]] && agent_runtime_resource_selection_enabled "$resource_repo_dir" "reviewer"; then
     local resolved_json
-    if resolved_json="$(agent_run_tsx_tool "$resolver_tool" --surface reviewer --repo-dir "$resource_repo_dir" --json 2>/dev/null)" \
+    if resolved_json="$(wavemill_run_tool "$resolver_tool" --surface reviewer --repo-dir "$resource_repo_dir" --json 2>/dev/null)" \
       && template_content="$(printf '%s' "$resolved_json" | jq -er '.content')" ; then
       :
     else
@@ -2453,7 +2368,7 @@ agent_launch_autonomous() {
       # Validate credentials and resolve env before touching tmux — fail-fast.
       env_block="$(
         cd "$lib_dir" &&
-        agent_run_tsx_tool "$tools_dir/launch-claude-deepseek.ts" \
+        wavemill_run_tool "$tools_dir/launch-claude-deepseek.ts" \
           --repo "$repo_dir" \
           --session "$session" \
           --issue "$issue" \
@@ -2484,7 +2399,8 @@ export WAVEMILL_RESOLVED_MODEL='${resolved_model:-$model}'
 # Resolve credentials at runtime (not embedded in script)
 tools_dir='$tools_dir'
 lib_dir='$lib_dir'
-env_block="\$(cd "\$lib_dir" && npx tsx "\$tools_dir/launch-claude-deepseek.ts" --repo '$repo_dir' --session '$session' --issue '$issue'${model:+ --model '$model'} 2>&1)"
+# allow-ts-launcher: generated tmux pane command, wavemill_run_tool unavailable in isolated process
+env_block="\$(node --experimental-strip-types --no-warnings "\$tools_dir/launch-claude-deepseek.ts" --repo '$repo_dir' --session '$session' --issue '$issue'${model:+ --model '$model'} 2>&1)"
 launch_rc=\$?
 if [[ "\$launch_rc" -eq 2 ]]; then
   echo "Error: Missing DeepSeek API key. Set DEEPSEEK_API_KEY before launching." >&2
@@ -2995,7 +2911,7 @@ agent_launch_interactive() {
       # Validate credentials before touching the pane — fail-fast.
       env_block="$(
         cd "$lib_dir" &&
-        agent_run_tsx_tool "$tools_dir/launch-claude-deepseek.ts" \
+        wavemill_run_tool "$tools_dir/launch-claude-deepseek.ts" \
           --repo "$repo_dir" \
           --session "$session" \
           --issue "$issue" \
@@ -3031,7 +2947,8 @@ if [[ -n '$issue' ]]; then
 fi
 tools_dir='$tools_dir'
 lib_dir='$lib_dir'
-env_block="\$(cd "\$lib_dir" && npx tsx "\$tools_dir/launch-claude-deepseek.ts" --repo '$repo_dir' --session '$session' --issue '$issue'${model:+ --model '$model'} 2>&1)"
+# allow-ts-launcher: generated tmux pane command, wavemill_run_tool unavailable in isolated process
+env_block="\$(node --experimental-strip-types --no-warnings "\$tools_dir/launch-claude-deepseek.ts" --repo '$repo_dir' --session '$session' --issue '$issue'${model:+ --model '$model'} 2>&1)"
 launch_rc=\$?
 if [[ "\$launch_rc" -eq 2 ]]; then
   echo "Error: Missing DeepSeek API key. Set DEEPSEEK_API_KEY before launching." >&2

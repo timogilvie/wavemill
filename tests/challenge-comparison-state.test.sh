@@ -183,6 +183,8 @@ bash -lc '
     fi
     return 0
   }
+  # HOK-3692: route wavemill_run_tool through the npx() stub above.
+  wavemill_run_tool() { npx tsx "$@"; }
 
   save_task_state "pair-1" "pair-1" "task/pair-1" "/tmp/pair-1" "324" "merged" "codex"
 

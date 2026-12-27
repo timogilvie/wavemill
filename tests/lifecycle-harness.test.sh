@@ -172,7 +172,7 @@ harness_extract_real_functions() {
     pr_live_labels_json \
     merge_queue_transition_report \
     merge_queue_exclusion_report \
-    wavemill_run_tsx_tool \
+    wavemill_run_tool \
     get_main_head_sha \
     ready_stage_allows_merge \
     ready_stage_pending_verdict \
@@ -348,6 +348,8 @@ harness_extract_real_functions() {
     source_file="$MONITOR_SCRIPT_FILE"
     [[ "$func" == "trim_outer_whitespace" ]] && source_file="$MILL_SCRIPT"
     [[ "$func" == "stage_agent_teardown" ]] && source_file="$REPO_DIR/shared/lib/stage-teardown.sh"
+    # HOK-3692: wavemill_run_tool moved from wavemill-monitor.sh to wavemill-common.sh
+    [[ "$func" == "wavemill_run_tool" ]] && source_file="$REPO_DIR/shared/lib/wavemill-common.sh"
     extracted="$(extract_function "$source_file" "$func")"
     if [[ -z "$extracted" ]]; then
       echo "Could not extract $func() from $source_file" >&2
@@ -1003,7 +1005,7 @@ $(harness_inline_prepare_gate)
         *) printf '\\n' ;;
       esac
     }
-    npx() {
+    wavemill_run_tool() {
       printf '%s\\n' \"\$*\" >> \"\$REPO_UNDER_TEST/.wavemill/npx-args.log\"
       [[ \"\$*\" == *\"expand-issue.ts\"* ]] || return 0
       cat > \"\$REPO_UNDER_TEST/features/$slug/task-packet.md\" <<'EOF'
@@ -1072,7 +1074,7 @@ $(harness_inline_prepare_gate)
         *) printf '\\n' ;;
       esac
     }
-    npx() {
+    wavemill_run_tool() {
       printf '%s\\n' \"\$*\" >> \"\$REPO_UNDER_TEST/.wavemill/npx-args.log\"
       [[ \"\$*\" == *\"expand-issue.ts\"* ]] || return 0
       cat > \"\$REPO_UNDER_TEST/features/$slug/task-packet.md\" <<'EOF'
@@ -1143,7 +1145,7 @@ $(harness_inline_prepare_gate)
     mkdir -p \"\$(dirname \"\$STATE_FILE\")\"
     [[ -f \"\$STATE_FILE\" ]] || printf '{\"tasks\":{}}\\n' > \"\$STATE_FILE\"
     state_mutate \"\$STATE_FILE\" '.tasks[\$i].linearIssueId = \"HOK-9999\"' --arg i \"\$ISSUE\" >/dev/null
-    npx() {
+    wavemill_run_tool() {
       printf '%s\\n' \"\$*\" >> \"\$REPO_UNDER_TEST/.wavemill/npx-args.log\"
       return 0
     }
@@ -1153,7 +1155,7 @@ $(harness_inline_prepare_gate)
   check_eq "challenger recover skip: no approval offered without inputs" "running" "$(harness_read_stage_status "$repo" "$slug" planning)"
   check_eq "challenger recover skip: recovery state skipped" "skipped" "$(jq -r '.status' "$repo/features/$slug/.expansion-recovery-state.json")"
   check_eq "challenger recover skip: skipped detail stable" "task-identity-linear-issue-id-unresolvable" "$(jq -r '.detail' "$repo/features/$slug/.expansion-recovery-state.json")"
-  check_not_contains "challenger recover skip: expand tool not invoked" "$(cat "$repo/.wavemill/npx-args.log")" "expand-issue.ts"
+  check_not_contains "challenger recover skip: expand tool not invoked" "$(cat "$repo/.wavemill/npx-args.log" 2>/dev/null || echo "")" "expand-issue.ts"
   check_contains "challenger recover skip: warning includes skipped" "$(kv_value "$tick" warn_output)" "RECOVERY_SKIPPED"
   check_contains "challenger recover skip: preparation failure surfaced" "$(kv_value "$tick" warn_output)" "task-input preparation failed before plan approval"
   check_not_contains "challenger recover skip: no invalid identifier log" "$(kv_value "$tick" warn_output)" "Invalid issue identifier"
@@ -1175,7 +1177,7 @@ $(harness_inline_prepare_gate)
     TOOLS_DIR=\"/tmp/\${SESSION}-\${ISSUE}-tools\"
     mkdir -p \"\$TOOLS_DIR\"
     : > \"\$TOOLS_DIR/expand-issue.ts\"
-    npx() {
+    wavemill_run_tool() {
       printf '%s\\n' \"\$*\" >> \"\$REPO_UNDER_TEST/.wavemill/npx-args.log\"
       [[ \"\$*\" == *\"expand-issue.ts\"* ]] || return 0
       cat > \"\$REPO_UNDER_TEST/features/$slug/task-packet.md\" <<'EOF'
@@ -1603,7 +1605,7 @@ test_queue_owned_pane_release_happy_path() {
     ready_base_sha() { jq -r ".artifacts.readyBaseSha // empty" "$1/.ready-result.json"; }
     ready_queue_field() { jq -r ".artifacts.${2} // empty" "$1/.ready-result.json"; }
     task_worktree_release_safety() { printf "%s\n" "ok"; }
-    npx() {
+    wavemill_run_tool() {
       if [[ "$*" == *"reconciliation-capsule.ts validate"* ]]; then
         printf "%s\n" "{\"ok\":true}"
         return 0
@@ -1651,7 +1653,7 @@ test_queue_owned_pane_release_blocks_on_review_no_launch() {
     ready_base_sha() { jq -r ".artifacts.readyBaseSha // empty" "$1/.ready-result.json"; }
     ready_queue_field() { jq -r ".artifacts.${2} // empty" "$1/.ready-result.json"; }
     task_worktree_release_safety() { printf "%s\\n" "ok"; }
-    npx() {
+    wavemill_run_tool() {
       if [[ "$*" == *"reconciliation-capsule.ts validate"* ]]; then
         printf "%s\\n" "{\\"ok\\":true}"
         return 0
@@ -1731,7 +1733,7 @@ test_reconciliation_rehydration_acquires_single_owner() {
       log_warn() { :; }
       escalate_operator_attention() { :; }
       bounded_retry_clear() { :; }
-      npx() {
+      wavemill_run_tool() {
         if [[ "$*" == *"reconciliation-capsule.ts validate"* ]]; then
           printf "%s\n" "{\"ok\":true}"
           return 0
@@ -3422,9 +3424,9 @@ EOF
     is_challenge_task() { return 0; }
     TOOLS_DIR=\"/tmp/\${SESSION}-\${ISSUE}-tools\"
     mkdir -p \"\$TOOLS_DIR\"
-    npx() {
-      if [[ \"\${2:-}\" == *recovery-contract.ts ]]; then
-        node --import tsx \"$REPO_DIR/tools/recovery-contract.ts\" \"\${@:3}\"
+    wavemill_run_tool() {
+      if [[ \"\${1:-}\" == *recovery-contract.ts ]]; then
+        node --experimental-strip-types --no-warnings \"$REPO_DIR/tools/recovery-contract.ts\" \"\${@:2}\"
         return \$?
       fi
       return 1
@@ -3652,7 +3654,7 @@ test_queue_owned_pane_release_blocks_on_missing_capsule() {
     ready_base_sha() { jq -r ".artifacts.readyBaseSha // empty" "$1/.ready-result.json"; }
     ready_queue_field() { jq -r ".artifacts.${2} // empty" "$1/.ready-result.json"; }
     task_worktree_release_safety() { printf "%s\n" "ok"; }
-    npx() {
+    wavemill_run_tool() {
       if [[ "$*" == *"reconciliation-capsule.ts validate"* ]]; then
         printf "%s\n" "{\"ok\":false,\"reason\":\"missing\"}"
         return 1
@@ -3684,7 +3686,7 @@ test_queue_owned_pane_release_blocks_on_stale_review() {
     ready_queue_field() { jq -r ".artifacts.${2} // empty" "$1/.ready-result.json"; }
     task_worktree_release_safety() { printf "%s\n" "ok"; }
     review_gate_passes() { return 1; }
-    npx() {
+    wavemill_run_tool() {
       if [[ "$*" == *"reconciliation-capsule.ts validate"* ]]; then
         printf "%s\n" "{\"ok\":true}"
         return 0
@@ -3715,7 +3717,7 @@ test_reconciliation_returns_to_queue_ownership_after_success() {
     ready_base_sha() { jq -r ".artifacts.readyBaseSha // empty" "$1/.ready-result.json"; }
     ready_queue_field() { jq -r ".artifacts.${2} // empty" "$1/.ready-result.json"; }
     task_worktree_release_safety() { printf "%s\n" "ok"; }
-    npx() {
+    wavemill_run_tool() {
       if [[ "$*" == *"reconciliation-capsule.ts validate"* ]]; then
         printf "%s\n" "{\"ok\":true}"
         return 0

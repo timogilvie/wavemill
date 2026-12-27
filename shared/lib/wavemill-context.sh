@@ -53,7 +53,7 @@ cmd_init() {
   done
 
   # Run context-init.ts
-  if npx tsx "$TOOLS_DIR/context-init.ts" "${args[@]}" "$REPO_DIR"; then
+  if wavemill_run_tool "context-init.ts" "${args[@]}" "$REPO_DIR"; then
     echo ""
     log "Subsystem documentation initialized"
     return 0
@@ -98,7 +98,7 @@ cmd_update() {
   done
 
   # Run context-update.ts
-  if npx tsx "$TOOLS_DIR/context-update.ts" "${args[@]}" "$REPO_DIR"; then
+  if wavemill_run_tool "context-update.ts" "${args[@]}" "$REPO_DIR"; then
     echo ""
     log "Subsystem updated"
     return 0
@@ -127,7 +127,7 @@ cmd_check() {
   done
 
   # Run context-check.ts
-  if npx tsx "$TOOLS_DIR/context-check.ts" "${args[@]}" "$REPO_DIR"; then
+  if wavemill_run_tool "context-check.ts" "${args[@]}" "$REPO_DIR"; then
     return 0
   else
     local rc=$?
@@ -170,7 +170,7 @@ cmd_search() {
   done
 
   # Run context-search.ts
-  if npx tsx "$TOOLS_DIR/context-search.ts" "${args[@]}" "$REPO_DIR"; then
+  if wavemill_run_tool "context-search.ts" "${args[@]}" "$REPO_DIR"; then
     return 0
   else
     local rc=$?
@@ -201,7 +201,7 @@ cmd_compact() {
     esac
   done
 
-  npx tsx "$TOOLS_DIR/compact-project-context.ts" "${args[@]}" "$REPO_DIR"
+  wavemill_run_tool "compact-project-context.ts" "${args[@]}" "$REPO_DIR"
 }
 
 show_help() {

@@ -505,7 +505,6 @@
       "check-install-paths.test.sh": 161,
       "check-label-write-sites.test.sh": 62,
       "check-marker-clear-sites.test.sh": 87,
-      "check-no-npx-in-monitor.sh": 16,
       "check-state-surface-writes.test.sh": 97,
       "claude-tmux-server-guard.test.sh": 283,
       "cleanup-branch.test.sh": 120,

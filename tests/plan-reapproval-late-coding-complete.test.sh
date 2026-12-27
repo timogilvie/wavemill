@@ -66,7 +66,6 @@ for fn in \
   wavemill_owned_dirty_path \
   seam_validate_artifact \
   seam_artifact_cli_path \
-  wavemill_run_tsx_tool \
   recover_misplaced_coding_complete_marker \
   read_stage_status \
   approve_plan \

@@ -20,6 +20,10 @@ export TOOLS_DIR="$DEFAULT_TOOLS_DIR"
 # script, never inherited, so monitor-from-main and worker-from-worktree
 # processes each use their own install copy.
 export WAVEMILL_INSTALL_DIR="$SCRIPT_DIR"
+# HOK-3692: provides wavemill_run_tool (single TypeScript launcher) for all
+# subcommands below. Sourced after TOOLS_DIR and WAVEMILL_INSTALL_DIR are set.
+# shellcheck source=shared/lib/wavemill-common.sh
+source "$LIB_DIR/wavemill-common.sh"
 CONFIG_VERSION="$(
   sed -n "s/.*CURRENT_CONFIG_VERSION = '\([^']*\)'.*/\1/p" "$LIB_DIR/config.ts" 2>/dev/null | head -n 1
 )"
@@ -428,7 +432,7 @@ check_config_version() {
   # Note: must use `|| true` to prevent set -e from exiting on non-zero
   # Redirect stderr to /dev/null so npx warnings don't corrupt the JSON output
   local check_output check_status
-  check_output=$(npx tsx "$check_tool" --json 2>/dev/null) && check_status=0 || check_status=$?
+  check_output=$(wavemill_run_tool "$check_tool" --json 2>/dev/null) && check_status=0 || check_status=$?
 
   # 0 = current, 1 = needs upgrade, 2 = error
   if [[ $check_status -eq 0 ]]; then
@@ -462,14 +466,14 @@ check_config_version() {
     local sync_tool="$TOOLS_DIR/sync-config.ts"
     if [[ -f "$sync_tool" ]]; then
       echo ""
-      npx tsx "$sync_tool" --yes
+      wavemill_run_tool "$sync_tool" --yes
       echo ""
     else
       echo -e "${YELLOW}Warning:${NC} Could not find sync-config.ts"
       return 1
     fi
   else
-    echo -e "${CYAN}Skipped.${NC} Upgrade later with: ${CYAN}npx tsx $SCRIPT_DIR/tools/sync-config.ts${NC}"
+    echo -e "${CYAN}Skipped.${NC} Upgrade later with: ${CYAN}node --experimental-strip-types --no-warnings $SCRIPT_DIR/tools/sync-config.ts${NC}" # allow-ts-launcher: user-facing instruction
     echo -e "  Or run with: ${CYAN}SKIP_CONFIG_CHECK=true wavemill mill${NC} to skip this prompt"
     echo ""
   fi
@@ -498,14 +502,14 @@ check_project_context() {
     local init_tool="$TOOLS_DIR/init-project-context.ts"
     if [[ -f "$init_tool" ]]; then
       echo ""
-      npx tsx "$init_tool"
+      wavemill_run_tool "$init_tool"
       echo ""
     else
       echo -e "${YELLOW}Warning:${NC} Could not find init-project-context.ts"
       return 1
     fi
   else
-    echo -e "${CYAN}Skipped.${NC} Initialize later with: ${CYAN}npx tsx $SCRIPT_DIR/tools/init-project-context.ts${NC}"
+    echo -e "${CYAN}Skipped.${NC} Initialize later with: ${CYAN}node --experimental-strip-types --no-warnings $SCRIPT_DIR/tools/init-project-context.ts${NC}" # allow-ts-launcher: user-facing instruction
     echo -e "  Or run with: ${CYAN}SKIP_CONTEXT_CHECK=true wavemill mill${NC} to skip this prompt"
     echo ""
   fi
@@ -526,7 +530,7 @@ try {
 '; then
     echo ""
     echo -e "${CYAN}Checking CI-to-local verification drift...${NC}"
-    npx tsx "$TOOLS_DIR/check-ci-verification.ts" --repo "$PWD" --propose-mapping || true
+    wavemill_run_tool "check-ci-verification.ts" --repo "$PWD" --propose-mapping || true
   fi
 }
 
@@ -569,7 +573,7 @@ run_mill() {
   # Mill config preflight is unconditional; the former escape hatch was
   # retired in HOK-3278.
   if [[ -f "$preflight_tool" ]]; then
-    if ! npx tsx "$preflight_tool" --repo-dir "$PWD"; then
+    if ! wavemill_run_tool "$preflight_tool" --repo-dir "$PWD"; then
       echo -e "${RED}Error:${NC} Mill config preflight failed." >&2
       echo "  Run: wavemill config migrate-model-settings" >&2
       exit 1
@@ -595,17 +599,8 @@ validate_mill_model_override() {
     exit 1
   fi
 
-  if command -v tsx >/dev/null 2>&1; then
-    if tsx "$validator" --selector-token "$model" "$PWD" >/dev/null; then
-      return 0
-    fi
-  elif command -v npx >/dev/null 2>&1; then
-    if npx tsx "$validator" --selector-token "$model" "$PWD" >/dev/null; then
-      return 0
-    fi
-  else
-    echo -e "${RED}Error:${NC} model validation requires tsx or npx" >&2
-    exit 1
+  if wavemill_run_tool "$validator" --selector-token "$model" "$PWD" >/dev/null 2>&1; then
+    return 0
   fi
 
   echo -e "${RED}Error:${NC} Invalid $env_name: $model" >&2
@@ -1049,7 +1044,7 @@ INIT_EOF
   if [[ "$hokusai_contributions_enabled" == "true" ]]; then
     if [[ "$hokusai_contribution_upload" == "true" ]]; then
       if [[ "$hokusai_api_status" == "found" ]]; then
-        npx tsx "$TOOLS_DIR/hokusai-manage.ts" configure --repo-dir "$PWD"
+        wavemill_run_tool "hokusai-manage.ts" configure --repo-dir "$PWD"
         echo -e "  Contribution mode: ${CYAN}uploading${NC}"
       else
         # Upload requested but no token found
@@ -1085,14 +1080,14 @@ INIT_EOF
       local init_tool="$TOOLS_DIR/init-project-context.ts"
       if [[ -f "$init_tool" ]]; then
         echo ""
-        npx tsx "$init_tool"
+        wavemill_run_tool "$init_tool"
       else
         echo -e "${YELLOW}Warning:${NC} Could not find init-project-context.ts"
-        echo -e "  You can initialize later with: ${CYAN}npx tsx $SCRIPT_DIR/tools/init-project-context.ts${NC}"
+        echo -e "  You can initialize later with: ${CYAN}node --experimental-strip-types --no-warnings $SCRIPT_DIR/tools/init-project-context.ts${NC}" # allow-ts-launcher: user-facing instruction
       fi
     else
       echo -e "${CYAN}Skipped.${NC} You can initialize later with:"
-      echo -e "  ${CYAN}npx tsx $SCRIPT_DIR/tools/init-project-context.ts${NC}"
+      echo -e "  ${CYAN}node --experimental-strip-types --no-warnings $SCRIPT_DIR/tools/init-project-context.ts${NC}" # allow-ts-launcher: user-facing instruction
     fi
   fi
 
@@ -1145,7 +1140,7 @@ run_eval() {
   fi
 
   echo -e "${CYAN}Starting Wavemill Eval...${NC}"
-  exec npx tsx "$eval_tool" "$@"
+  wavemill_run_tool "$eval_tool" "$@"
 }
 
 run_intervention() {
@@ -1156,7 +1151,7 @@ run_intervention() {
     exit 1
   fi
 
-  exec npx tsx "$intervention_tool" "$@"
+  wavemill_run_tool "$intervention_tool" "$@"
 }
 
 # HOK-3177: `wavemill report <subcommand>` dispatcher.
@@ -1187,7 +1182,7 @@ EOF
         echo -e "${RED}Error:${NC} Reliability report tool not found at: $tool" >&2
         exit 1
       fi
-      exec npx tsx "$tool" "$@"
+      wavemill_run_tool "$tool" "$@"
       ;;
     *)
       echo -e "${RED}Error:${NC} Unknown report subcommand: $subcommand" >&2
@@ -1219,7 +1214,7 @@ run_eval_export() {
     exit 1
   fi
 
-  exec npx tsx "$export_tool" "$@"
+  wavemill_run_tool "$export_tool" "$@"
 }
 
 run_eval_aggregate() {
@@ -1231,7 +1226,7 @@ run_eval_aggregate() {
   fi
 
   echo -e "${CYAN}Starting Wavemill Eval Aggregate...${NC}"
-  exec npx tsx "$aggregate_tool" "$@"
+  wavemill_run_tool "$aggregate_tool" "$@"
 }
 
 run_route() {
@@ -1268,7 +1263,7 @@ run_check_routing() {
   fi
 
   echo -e "${CYAN}Starting Wavemill Routing Check...${NC}"
-  exec npx tsx "$check_tool" "$@"
+  wavemill_run_tool "$check_tool" "$@"
 }
 
 run_check_ci_verification() {
@@ -1280,7 +1275,7 @@ run_check_ci_verification() {
   fi
 
   echo -e "${CYAN}Starting Wavemill CI Verification Drift Check...${NC}"
-  exec npx tsx "$check_tool" "$@"
+  wavemill_run_tool "$check_tool" "$@"
 }
 
 run_parity_report() {
@@ -1291,7 +1286,7 @@ run_parity_report() {
     exit 1
   fi
 
-  exec npx tsx "$report_tool" "$@"
+  wavemill_run_tool "$report_tool" "$@"
 }
 
 run_doctor() {
@@ -1300,7 +1295,7 @@ run_doctor() {
 
   case "$subcommand" in
     openrouter)
-      exec npx tsx "$TOOLS_DIR/openrouter-doctor.ts" "$@"
+      wavemill_run_tool "$TOOLS_DIR/openrouter-doctor.ts" "$@"
       ;;
     *)
       echo "Usage: wavemill doctor openrouter [--json] [--stage <planner|coder|reviewer>] [--repo-dir <dir>] [--lookback <N>]" >&2
@@ -1315,7 +1310,7 @@ run_config() {
 
   case "$subcommand" in
     migrate-model-settings)
-      exec npx tsx "$TOOLS_DIR/migrate-model-settings.ts" "$@"
+      wavemill_run_tool "$TOOLS_DIR/migrate-model-settings.ts" "$@"
       ;;
     *)
       echo "Usage: wavemill config migrate-model-settings [--dry-run] [--json] [--yes] [--repo-dir <dir>] [--ack-missing-cert <ids>]" >&2
@@ -1350,7 +1345,7 @@ run_native_agent() {
       shift || true
       case "$sub2" in
         report)
-          exec npx tsx "$TOOLS_DIR/native-agent-models-report.ts" "$@"
+          wavemill_run_tool "$TOOLS_DIR/native-agent-models-report.ts" "$@"
           ;;
         *)
           echo "Usage: wavemill native-agent models report [--json] [--provider <p>] [--model <m>] [--repo <dir>]" >&2
@@ -1359,10 +1354,10 @@ run_native_agent() {
       esac
       ;;
     certify)
-      exec npx tsx "$TOOLS_DIR/native-agent-certify.ts" "$@"
+      wavemill_run_tool "$TOOLS_DIR/native-agent-certify.ts" "$@"
       ;;
     certifications)
-      exec npx tsx "$TOOLS_DIR/native-agent-certifications.ts" "$@"
+      wavemill_run_tool "$TOOLS_DIR/native-agent-certifications.ts" "$@"
       ;;
     *)
       echo "Usage: wavemill native-agent <subcommand> [options]" >&2
@@ -1382,7 +1377,7 @@ run_scaffold() {
   case "$subcommand" in
     migrate-dryrun)
       shift
-      exec npx tsx "$TOOLS_DIR/scaffold-migrate-dryrun.ts" "$@"
+      wavemill_run_tool "$TOOLS_DIR/scaffold-migrate-dryrun.ts" "$@"
       ;;
     *)
       echo "Usage: wavemill scaffold migrate-dryrun <target-repo> [options]" >&2
@@ -1416,7 +1411,7 @@ run_ready() {
   fi
 
   echo -e "${CYAN}Starting Wavemill Ready...${NC}"
-  exec npx tsx "$ready_tool" "$@"
+  wavemill_run_tool "$ready_tool" "$@"
 }
 
 run_tend() {
@@ -1428,7 +1423,7 @@ run_tend() {
   fi
 
   echo -e "${CYAN}Starting Wavemill Tend...${NC}"
-  exec npx tsx "$tend_tool" "$@"
+  wavemill_run_tool "$tend_tool" "$@"
 }
 
 run_observer() {
@@ -1440,7 +1435,7 @@ run_observer() {
   fi
 
   echo -e "${CYAN}Starting Wavemill Observer...${NC}"
-  exec npx tsx "$observer_tool" "$@"
+  wavemill_run_tool "$observer_tool" "$@"
 }
 
 run_promote() {
@@ -1452,7 +1447,7 @@ run_promote() {
   fi
 
   echo -e "${CYAN}Starting Wavemill Promote...${NC}"
-  exec npx tsx "$promote_tool" "$@"
+  wavemill_run_tool "$promote_tool" "$@"
 }
 
 run_abort() {
@@ -1464,7 +1459,7 @@ run_abort() {
   fi
 
   echo -e "${CYAN}Aborting task...${NC}"
-  exec npx tsx "$abort_tool" "$@"
+  wavemill_run_tool "$abort_tool" "$@"
 }
 
 run_cleanup() {
@@ -1475,7 +1470,7 @@ run_cleanup() {
     exit 1
   fi
 
-  exec npx tsx "$cleanup_tool" "$@"
+  wavemill_run_tool "$cleanup_tool" "$@"
 }
 
 run_context() {
@@ -1502,7 +1497,7 @@ run_hokusai() {
     exit 1
   fi
 
-  exec npx tsx "$hokusai_tool" "$@"
+  wavemill_run_tool "$hokusai_tool" "$@"
 }
 
 run_quota() {
@@ -1513,7 +1508,7 @@ run_quota() {
     exit 1
   fi
 
-  exec npx tsx "$quota_tool" "$@"
+  wavemill_run_tool "$quota_tool" "$@"
 }
 
 run_reroute() {
@@ -1524,7 +1519,7 @@ run_reroute() {
     exit 1
   fi
 
-  exec npx tsx "$reroute_tool" "$@"
+  wavemill_run_tool "$reroute_tool" "$@"
 }
 
 # Main command dispatcher
@@ -1542,7 +1537,7 @@ case "${1:-}" in
             echo -e "${RED}Error:${NC} wavemill mill challenge repair requires a pair id" >&2
             exit 1
           fi
-          exec npx tsx "$TOOLS_DIR/repair-challenge-pairing.ts" --pair-id "$pair_id" --repo-dir "$PWD"
+          wavemill_run_tool "$TOOLS_DIR/repair-challenge-pairing.ts" --pair-id "$pair_id" --repo-dir "$PWD"
           ;;
         void)
           shift
@@ -1552,7 +1547,7 @@ case "${1:-}" in
             exit 1
           fi
           shift || true
-          exec npx tsx "$TOOLS_DIR/void-challenge-record.ts" --pair-id "$pair_id" --repo-dir "$PWD" "$@"
+          wavemill_run_tool "$TOOLS_DIR/void-challenge-record.ts" --pair-id "$pair_id" --repo-dir "$PWD" "$@"
           ;;
         *)
           echo -e "${RED}Error:${NC} unknown mill challenge subcommand: ${1:-}" >&2

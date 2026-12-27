@@ -179,6 +179,8 @@ npx() {
   fi
   return 0
 }
+# HOK-3692: route wavemill_run_tool through the npx() stub above.
+wavemill_run_tool() { npx tsx "$@"; }
 
 seed_state() {
   local completed="${1:-true}"

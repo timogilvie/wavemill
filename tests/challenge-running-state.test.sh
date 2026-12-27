@@ -218,6 +218,8 @@ bash -lc '
     fi
     return 0
   }
+  # HOK-3692: route wavemill_run_tool through the npx() stub above.
+  wavemill_run_tool() { npx tsx "$@"; }
 
   maybe_run_challenge_eval "HOK-1563" "101" "task/hok-1563" "hok-1563"
   wait || true

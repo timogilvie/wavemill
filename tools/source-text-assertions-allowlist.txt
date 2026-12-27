@@ -55,7 +55,6 @@ tests/session-capabilities.test.sh                          3  # legacy source-t
 tests/startup-handoff.test.sh                               2  # legacy source-text assertion (HOK-3237)
 tests/startup-terminal-preflight.test.sh                    1  # legacy source-text assertion (HOK-3237)
 tests/task-selection-renderer.test.sh                       2  # legacy source-text assertion (HOK-3237)
-tests/wavemill-expand-direct.test.sh                        5  # legacy source-text assertion (HOK-3237)
 tests/wavemill-mill-advance.test.sh                         1  # legacy source-text assertion (HOK-3237)
 tests/wavemill-mill-challenge.test.sh                       7  # legacy source-text assertion (HOK-3237)
 tests/wavemill-monitor-command-draining.test.sh             1  # legacy source-text assertion (HOK-3237)

@@ -165,10 +165,10 @@ startup_refresh_openrouter_credits() {
   [[ -n "${REPO_DIR:-}" && -n "${TOOLS_DIR:-}" ]] || return 0
 
   if command -v timeout >/dev/null 2>&1; then
-    timeout 5 npx tsx "$TOOLS_DIR/refresh-openrouter-credits.ts" --repo-dir "$REPO_DIR" --timeout-ms 5000 >/dev/null 2>&1 \
+    _with_timeout 5 wavemill_run_tool "refresh-openrouter-credits.ts" --repo-dir "$REPO_DIR" --timeout-ms 5000 >/dev/null 2>&1 \
       || startup_log "WARN: OpenRouter credit refresh failed; continuing with cached balance"
   else
-    npx tsx "$TOOLS_DIR/refresh-openrouter-credits.ts" --repo-dir "$REPO_DIR" --timeout-ms 5000 >/dev/null 2>&1 \
+    wavemill_run_tool "refresh-openrouter-credits.ts" --repo-dir "$REPO_DIR" --timeout-ms 5000 >/dev/null 2>&1 \
       || startup_log "WARN: OpenRouter credit refresh failed; continuing with cached balance"
   fi
 }
@@ -251,7 +251,7 @@ startup_warn_openrouter_status() {
   startup_clear_openrouter_credit_circuit
 
   local doctor_json doctor_rc warning_text status_line line
-  doctor_json="$(npx tsx "$TOOLS_DIR/openrouter-doctor.ts" --json --repo-dir "$REPO_DIR" --lookback 20 2>/dev/null)" || doctor_rc=$?
+  doctor_json="$(wavemill_run_tool "openrouter-doctor.ts" --json --repo-dir "$REPO_DIR" --lookback 20 2>/dev/null)" || doctor_rc=$?
   doctor_rc="${doctor_rc:-0}"
   [[ -n "$doctor_json" ]] || return 0
 
@@ -371,11 +371,7 @@ run_state_archive_migration() {
   # HOK-3203: byte cap and compact-kept defaults
   args+=(--byte-cap "${WAVEMILL_HOT_STATE_BYTE_CAP:-500000}")
   args+=(--compact-kept)
-  # Use the fast-strip path when available; fall back to npx tsx so
-  # startup still works on Node versions without --experimental-strip-types.
-  node --experimental-strip-types --no-warnings "$tool" "${args[@]}" 2>/dev/null \
-    || npx tsx "$tool" "${args[@]}" 2>/dev/null \
-    || true
+  wavemill_run_tool "$tool" "${args[@]}" 2>/dev/null || true
 }
 
 startup_issue_state_from_task() {
@@ -1064,13 +1060,11 @@ challenge_selection_health_ack_launch() {
   local tool
   tool="$(wavemill_tool_path challenge-selection-health.ts)"
   [[ -f "$tool" ]] || return 0
-  (
-    cd "$REPO_DIR" && npx tsx "$tool" ack-launch \
-      --repo-dir "$REPO_DIR" \
-      --pair-id "$pair_id" \
-      --stage "$(challenge_selection_health_stage "$stage")" \
-      --model "$model"
-  ) >/dev/null 2>&1 || true
+  wavemill_run_tool "$tool" ack-launch \
+    --repo-dir "$REPO_DIR" \
+    --pair-id "$pair_id" \
+    --stage "$(challenge_selection_health_stage "$stage")" \
+    --model "$model" >/dev/null 2>&1 || true
 }
 
 challenge_selection_health_release() {
@@ -1079,13 +1073,11 @@ challenge_selection_health_release() {
   local tool
   tool="$(wavemill_tool_path challenge-selection-health.ts)"
   [[ -f "$tool" ]] || return 0
-  (
-    cd "$REPO_DIR" && npx tsx "$tool" release \
-      --repo-dir "$REPO_DIR" \
-      --pair-id "$pair_id" \
-      --stage "$(challenge_selection_health_stage "$stage")" \
-      --model "$model"
-  ) >/dev/null 2>&1 || true
+  wavemill_run_tool "$tool" release \
+    --repo-dir "$REPO_DIR" \
+    --pair-id "$pair_id" \
+    --stage "$(challenge_selection_health_stage "$stage")" \
+    --model "$model" >/dev/null 2>&1 || true
 }
 
 startup_run_task_phases() {
@@ -1362,7 +1354,7 @@ $details_context"
     }' > "$feature_dir/selected-task.json"
 
   local bootstrap_router_mode
-  bootstrap_router_mode="$(npx tsx "$TOOLS_DIR/get-operating-mode.ts" global --repo-dir "$REPO_DIR" 2>/dev/null || echo "normal")"
+  bootstrap_router_mode="$(wavemill_run_tool "get-operating-mode.ts" global --repo-dir "$REPO_DIR" 2>/dev/null || echo "normal")"
 
   local startup_route_file="/tmp/${SESSION}-${issue}-route.json"
   if [[ -f "$startup_route_file" ]] && jq -e '.planner and .coder and .reviewer' "$startup_route_file" >/dev/null 2>&1; then

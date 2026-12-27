@@ -104,7 +104,7 @@ for fn in \
   resolve_stage_result_model \
   write_stage_result \
   write_stage_result_with_history \
-  wavemill_run_tsx_tool \
+  wavemill_run_tool \
   monitor_command_timestamp \
   render_unknown_input_for_log \
   normalize_prompt_command_reply \

@@ -43,6 +43,15 @@ if [[ -n "${WAVEMILL_TASK_PROGRESS_SH_LOADED:-}" ]]; then
 fi
 WAVEMILL_TASK_PROGRESS_SH_LOADED=1
 
+# Standalone fallback: when wavemill-common.sh has not been sourced, provide
+# the minimum needed to run a TypeScript tool with plain node.
+declare -F wavemill_run_tool >/dev/null 2>&1 || \
+wavemill_run_tool() {
+  local _tool="$1"; shift
+  # allow-ts-launcher: standalone fallback for sourcing without wavemill-common.sh
+  node --experimental-strip-types --no-warnings "$_tool" "$@"
+}
+
 WAVEMILL_HOOK_TTL_SECONDS="${WAVEMILL_HOOK_TTL_SECONDS:-300}"
 
 # One shell regex twin of isWavemillControllerProcess in task-progress.ts.
@@ -171,25 +180,11 @@ task_progress_json() {
     runner=""
   fi
 
-  # `--import tsx` / `npx tsx` resolve tsx from the cwd, and the monitor's cwd
-  # is the milled repo, which need not have tsx installed. Run from the
-  # wavemill install so the probe never silently degrades to `{}` ("live /
-  # unknown") on other repos (HOK-3228: the dirty-tree golden journey).
-  local install_dir
-  install_dir="$(cd "$tools_dir/.." 2>/dev/null && pwd)" || install_dir="$tools_dir/.."
   local out=""
-  if command -v node >/dev/null 2>&1 && node --import tsx --version >/dev/null 2>&1; then
-    if [[ -n "$runner" ]]; then
-      out=$(cd "$install_dir" && "$runner" "$timeout_secs" node --import tsx "$script" "${cli_args[@]}" 2>/dev/null || true)
-    else
-      out=$(cd "$install_dir" && node --import tsx "$script" "${cli_args[@]}" 2>/dev/null || true)
-    fi
+  if [[ -n "$runner" ]]; then
+    out=$("$runner" "$timeout_secs" wavemill_run_tool "$script" "${cli_args[@]}" 2>/dev/null || true)
   else
-    if [[ -n "$runner" ]]; then
-      out=$(cd "$install_dir" && "$runner" "$timeout_secs" npx tsx "$script" "${cli_args[@]}" 2>/dev/null || true)
-    else
-      out=$(cd "$install_dir" && npx tsx "$script" "${cli_args[@]}" 2>/dev/null || true)
-    fi
+    out=$(wavemill_run_tool "$script" "${cli_args[@]}" 2>/dev/null || true)
   fi
 
   if [[ -z "$out" ]] || ! printf '%s' "$out" | jq -e . >/dev/null 2>&1; then

@@ -42,7 +42,7 @@ deps_drift_check() {
   fi
 
   local out rc=0
-  out="$(node --experimental-strip-types --disable-warning=ExperimentalWarning "$cli" "$dir" 2>/dev/null)" || rc=$?
+  out="$(wavemill_run_tool "$cli" "$dir" 2>/dev/null)" || rc=$?
   if [[ -z "$out" ]]; then
     _deps_drift_emit unknown "cli-no-output"
     return 2

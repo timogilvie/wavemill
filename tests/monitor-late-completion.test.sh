@@ -32,8 +32,11 @@ pass() { echo "  PASS  $1"; PASS=$((PASS + 1)); }
 fail() { echo "  FAIL  $1"; FAIL=$((FAIL + 1)); }
 
 # Brace-depth-aware extraction so functions with nested braces survive intact.
+COMMON_SCRIPT_FILE="$REPO_DIR/shared/lib/wavemill-common.sh"
+
 extract_function() {
   local function_name="$1"
+  local source_file="${2:-$MONITOR_SCRIPT_FILE}"
   awk -v name="$function_name" '
     function brace_delta(line, stripped, opens, closes) {
       stripped = line
@@ -52,7 +55,7 @@ extract_function() {
       depth += brace_delta($0)
       if (depth == 0) exit
     }
-  ' "$MONITOR_SCRIPT_FILE"
+  ' "$source_file"
 }
 
 # Real shared helpers: wavemill_collect_descendant_pids, wavemill_iso8601_to_epoch,
@@ -74,7 +77,6 @@ for fn in \
   blocked_completion_auto_allowed_dirty_path \
   blocked_completion_commit_matches_head \
   seam_artifact_cli_path \
-  wavemill_run_tsx_tool \
 ; do
   extracted="$(extract_function "$fn")"
   if [[ -z "$extracted" ]]; then

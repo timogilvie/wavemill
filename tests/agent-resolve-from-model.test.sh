@@ -20,6 +20,13 @@ run_resolve() {
   (
     export REPO_DIR
     export TOOLS_DIR
+    # allow-ts-launcher: standalone stub for test that sources agent-adapters.sh alone
+    wavemill_run_tool() {
+      local t="$1"; shift
+      [[ "$t" != /* ]] && t="${TOOLS_DIR:-$REPO_DIR/tools}/$t"
+      node --experimental-strip-types --no-warnings "$t" "$@"
+    }
+    export -f wavemill_run_tool
     # shellcheck disable=SC1090
     source "$LIB_DIR/agent-adapters.sh"
     "$@"
@@ -34,6 +41,13 @@ run_snippet() {
   (
     export REPO_DIR
     export TOOLS_DIR
+    # allow-ts-launcher: standalone stub for test that sources agent-adapters.sh alone
+    wavemill_run_tool() {
+      local t="$1"; shift
+      [[ "$t" != /* ]] && t="${TOOLS_DIR:-$REPO_DIR/tools}/$t"
+      node --experimental-strip-types --no-warnings "$t" "$@"
+    }
+    export -f wavemill_run_tool
     # shellcheck disable=SC1090
     source "$LIB_DIR/agent-adapters.sh"
     eval "$snippet"

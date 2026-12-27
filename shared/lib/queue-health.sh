@@ -445,8 +445,8 @@ queue_alert_projection_stamp() {
   local cli
   cli="$(queue_alert_projection_cli)" || return 0
   [[ -r "$cli" ]] || return 0
-  command -v npx >/dev/null 2>&1 || return 0
-  (npx tsx "$cli" --state-dir "$state_dir" >/dev/null 2>&1) || true
+  declare -F wavemill_run_tool >/dev/null 2>&1 || command -v node >/dev/null 2>&1 || return 0
+  (wavemill_run_tool "$cli" --state-dir "$state_dir" >/dev/null 2>&1) || true
 }
 
 # HOK-3314: project `.currentAlertProjection` fields. Readers call this
@@ -464,8 +464,8 @@ queue_alert_projection_read() {
   fi
   local cli
   cli="$(queue_alert_projection_cli)" || { printf 'null'; return 0; }
-  if [[ -r "$cli" ]] && command -v npx >/dev/null 2>&1; then
-    projection="$(printf '%s' "$health" | npx tsx "$cli" --stdin 2>/dev/null | jq -c '.' 2>/dev/null || true)"
+  if [[ -r "$cli" ]] && { declare -F wavemill_run_tool >/dev/null 2>&1 || command -v node >/dev/null 2>&1; }; then
+    projection="$(printf '%s' "$health" | wavemill_run_tool "$cli" --stdin 2>/dev/null | jq -c '.' 2>/dev/null || true)"
     if [[ -n "$projection" ]]; then
       printf '%s' "$projection"
       return 0

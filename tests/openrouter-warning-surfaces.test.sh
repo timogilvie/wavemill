@@ -41,7 +41,7 @@ startup_log() {
   printf '%s\n' "$*" >> "$STATUS_LOG_FILE"
 }
 
-npx() {
+wavemill_run_tool() {
   if [[ "$*" == *"openrouter-doctor.ts"* ]]; then
     cat <<'EOF'
 {"zeroTrafficAlert":{"headline":"OpenRouter is configured, but the last 20 recent selections used no OpenRouter/native model."},"zeroTrafficAlertText":"OpenRouter is configured, but the last 20 recent selections used no OpenRouter/native model.\n  Eligible configured models: 1.\n  Next challenge candidate: glm-5.2 (least-used-zero-record)."}
@@ -104,8 +104,8 @@ printf 'OpenRouter credits exhausted - challenge coverage disabled, top up at ht
 cat > "$REPO_DIR_TEST/.wavemill/quota-state.json" <<'EOF'
 {"version":2,"updatedAt":"2026-10-03T12:00:00.000Z","models":{},"providers":{"openrouter":{"totalCredits":500,"totalUsage":100,"balanceUsd":400,"usageDaily":10,"updatedAt":"2026-10-03T12:00:00.000Z","lastFetchError":null}}}
 EOF
-# Re-shadow npx so the doctor path is a no-op (no zero-traffic alert).
-npx() { return 0; }
+# Re-shadow wavemill_run_tool so the doctor path is a no-op (no zero-traffic alert).
+wavemill_run_tool() { return 0; }
 startup_warn_openrouter_status
 if [[ -f "$OPENROUTER_WARNING_CACHE" ]]; then
   echo "balance top-up did not clear the warning cache" >&2

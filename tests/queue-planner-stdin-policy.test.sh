@@ -215,22 +215,22 @@ assert_no_temp_files
 # with --no-infer, never requests an inference report, and never touches
 # queue-health based on inference. The background refresh owns inference-
 # driven queue-health updates (see tests above exercising the policy wrapper
-# with an --inference-report-file). `npx` is stubbed so the real planner
-# command line is exercised without spawning tsx.
-npx() {
-  shift 2  # tsx <plan-queue.ts>
+# with an --inference-report-file). `wavemill_run_tool` is stubbed so the real
+# planner command line is exercised without spawning node.
+wavemill_run_tool() {
+  shift 1  # skip tool path (plan-queue.ts)
   "$report_planner" "$@"
 }
-export -f npx 2>/dev/null || true
+export -f wavemill_run_tool 2>/dev/null || true
 printf '{}\n' > "$STATE_DIR/queue-health.json"
 backlog_json='[{"identifier":"HOK-1","title":"Ready task","labels":{"nodes":[]},"state":{"name":"Todo"}}]'
 built_plan="$(PROJECT_NAME="stdin-policy-test" TOOLS_DIR="$TEST_TMP/tools" build_queue_plan_once "$backlog_json")"
-npx() { sleep 2; }
-export -f npx 2>/dev/null || true
+wavemill_run_tool() { sleep 2; }
+export -f wavemill_run_tool 2>/dev/null || true
 before_health="$(cat "$STATE_DIR/queue-health.json")"
 PROJECT_NAME="stdin-policy-test" TOOLS_DIR="$TEST_TMP/tools" QUEUE_PICKER_TIMEOUT_SECS=1 build_queue_plan_once "$backlog_json" >/dev/null || true
 check_eq "picker timeout leaves queue health untouched" "$before_health" "$(cat "$STATE_DIR/queue-health.json")"
-unset -f npx
+unset -f wavemill_run_tool
 check_eq "build_queue_plan_once returns the plan" "HOK-1" "$(printf '%s' "$built_plan" | jq -r '.availableNow[0]')"
 check_eq "build_queue_plan_once does not degrade queue-health from inference" "null" "$(jq -r '.degradationReason' "$STATE_DIR/queue-health.json")"
 check_eq "no stray wavemill-queue-inference tmpfiles after picker call" "" "$(find "$TMPDIR" -maxdepth 1 -name 'wavemill-queue-inference.*' -print 2>/dev/null)"

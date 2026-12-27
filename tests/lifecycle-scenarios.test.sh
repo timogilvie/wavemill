@@ -186,7 +186,7 @@ for fn in \
   seam_validation_error_summary \
   seam_validation_has_code \
   write_coding_complete_marker \
-  wavemill_run_tsx_tool \
+  wavemill_run_tool \
   archive_stale_coding_artifacts \
   coding_complete_marker_condition_valid \
   blocked_completion_commit_matches_head \
