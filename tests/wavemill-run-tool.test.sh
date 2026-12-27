@@ -99,6 +99,40 @@ _check_alone       "wavemill-common: wavemill_run_tool defined alone" "$LIB_DIR/
 _check_bare_name   "wavemill-common: bare name resolves" "$LIB_DIR/wavemill-common.sh"
 _check_stub_wins   "wavemill-common: stub defined before source wins" "$LIB_DIR/wavemill-common.sh"
 
+# --- symlink resolution (HOK-3692) ---
+# Node sets import.meta.url to the real path.  When the tool is reached through
+# a symlink, process.argv[1] must also be the real path so the is-main-module
+# guard fires.  Test both the basename-via-symlinked-TOOLS_DIR form and the
+# explicit-absolute-symlink form.
+
+REAL_TOOLS_DIR="$(cd "$LIB_DIR/../../tools" && pwd)"
+SYM_TMP="$(mktemp -d)"
+trap 'rm -rf "$SYM_TMP"' EXIT
+
+# Symlink-based TOOLS_DIR: basename form
+ln -s "$REAL_TOOLS_DIR" "$SYM_TMP/tools_link"
+result_basename="$(
+  TOOLS_DIR="$SYM_TMP/tools_link" source "$LIB_DIR/wavemill-run-tool.sh" 2>/dev/null || true
+  wavemill_run_tool "migrate-archived-stage-artifacts.ts" --help 2>/dev/null | wc -c | tr -d ' '
+)"
+if [[ "${result_basename:-0}" -gt 0 ]]; then
+  _pass "symlinked TOOLS_DIR basename: tool produces output"
+else
+  _fail "symlinked TOOLS_DIR basename: tool produces output" "got ${result_basename:-0} bytes"
+fi
+
+# Explicit absolute symlink to the tool file: absolute path form
+ln -s "$REAL_TOOLS_DIR/migrate-archived-stage-artifacts.ts" "$SYM_TMP/migrate-link.ts"
+result_abs="$(
+  source "$LIB_DIR/wavemill-run-tool.sh" 2>/dev/null || true
+  wavemill_run_tool "$SYM_TMP/migrate-link.ts" --help 2>/dev/null | wc -c | tr -d ' '
+)"
+if [[ "${result_abs:-0}" -gt 0 ]]; then
+  _pass "symlinked absolute path: tool produces output"
+else
+  _fail "symlinked absolute path: tool produces output" "got ${result_abs:-0} bytes"
+fi
+
 echo ""
 echo "--- Results: $pass passed, $fail failed ---"
 (( fail == 0 )) || exit 1

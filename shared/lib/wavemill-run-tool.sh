@@ -28,11 +28,14 @@ wavemill_run_tool() {
   shift
   local cli
   if [[ "$tool_name" == /* ]]; then
-    # Resolve symlinks: Node sets import.meta.url to the real path, so
-    # process.argv[1] must also be the real path for the is-main-module check.
-    cli="$(realpath "$tool_name" 2>/dev/null || echo "$tool_name")"
+    cli="$tool_name"
   else
     cli="$(wavemill_tool_path "$tool_name")"
   fi
+  # Resolve symlinks: Node sets import.meta.url to the real path, so
+  # process.argv[1] must also be the real path for the is-main-module check.
+  # This applies to both basenames (resolved through TOOLS_DIR, which may be a
+  # symlink tree) and absolute paths passed directly.
+  cli="$(realpath "$cli" 2>/dev/null || echo "$cli")"
   node --experimental-strip-types --no-warnings "$cli" "$@"
 }
