@@ -1657,3 +1657,58 @@ test('check-review-scope CLI prints restore commands and a findings snippet that
     cleanup();
   }
 });
+
+test('admits wavemill declared without ./workaround (HOK-3692 replay)', () => {
+  // HOK-3692: plan declared `wavemill` in ## Files to Modify;
+  // the scope guard refused it because the old parser required a slash or extension.
+  // The workaround was `./wavemill`. This test asserts the workaround is unnecessary.
+  const repoDir = mkdtempSync(join(tmpdir(), 'review-scope-guard-hok3692-'));
+  try {
+    git(repoDir, 'init -b auto/integration');
+    git(repoDir, 'config user.name "Test User"');
+    git(repoDir, 'config user.email "test@example.com"');
+    writeFileSync(join(repoDir, '.wavemill-config.json'), JSON.stringify({
+      reviewMerge: { crossPrRevertCheck: { enabled: false } },
+    }));
+    // Commit `wavemill` as a tracked file on the base branch.
+    writeFileSync(join(repoDir, 'wavemill'), '#!/usr/bin/env node\n');
+    git(repoDir, 'add .');
+    const baseCommit = git(repoDir, 'commit -m "base"');
+    const revBase = git(repoDir, 'rev-parse HEAD');
+
+    git(repoDir, 'checkout -b task/hok3692-test');
+    const featureDir = join(repoDir, 'features', 'hok3692');
+    mkdirSync(featureDir, { recursive: true });
+    writeFileSync(join(featureDir, 'selected-task.json'), JSON.stringify({
+      taskId: 'HOK-3692',
+      featureName: 'hok3692',
+      reviewBaseCommit: revBase,
+    }));
+    writeFileSync(join(featureDir, 'task-packet.md'), [
+      '# Plan: HOK-3692 replay',
+      '',
+      '## Files to Modify',
+      '',
+      '- `wavemill`',
+      '',
+    ].join('\n'));
+
+    // Modify `wavemill` on this task branch.
+    writeFileSync(join(repoDir, 'wavemill'), '#!/usr/bin/env node\n// updated\n');
+    git(repoDir, 'add wavemill');
+    git(repoDir, 'commit -m "update wavemill"');
+
+    const result = validateReviewScope({
+      repoDir,
+      featureDir,
+      sinceCommit: revBase,
+      writeBaseline: true,
+    });
+
+    // `wavemill` is in the declared scope; the guard must admit it.
+    const refusals = result.findings.filter((f) => f.path === 'wavemill');
+    assert.equal(refusals.length, 0, `wavemill should be admitted; findings: ${JSON.stringify(result.findings)}`);
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});

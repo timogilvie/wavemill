@@ -26,6 +26,7 @@ import { existsSync, statSync } from 'node:fs';
 import { isAbsolute, join, normalize, posix } from 'node:path';
 import { execArgvCommand } from './shell-utils.ts';
 import { fillPromptTemplate } from './prompt-utils.ts';
+import { extractPredictedFiles } from './task-packet-utils.ts';
 
 export type TouchSource = 'explicit' | 'resolved' | 'predicted';
 
@@ -197,6 +198,28 @@ export function extractIdentifierCandidates(text: string): string[] {
   return identifiers;
 }
 
+const VERSION_STRING = /^\d+(\.\d+)+(-[a-zA-Z0-9.]+)?$/;
+
+/**
+ * Backtick spans in free text that may name an extensionless tracked file:
+ * no whitespace, no `/`, no known extension, no call/bracket syntax, not a version string.
+ * Confirmed against the repo probe in `predictTouchSetDeterministic`.
+ */
+function extractExtensionlessBacktickTokens(text: string): string[] {
+  const tokens: string[] = [];
+  const seen = new Set<string>();
+  for (const match of text.matchAll(BACKTICK_SPAN)) {
+    const span = match[1].trim();
+    if (!span || seen.has(span)) continue;
+    if (/[\s/(){}[\]@]/.test(span)) continue;
+    if (/\.[A-Za-z0-9]+$/.test(span)) continue; // has extension — PATH_TOKEN already handles it
+    if (VERSION_STRING.test(span)) continue;
+    seen.add(span);
+    tokens.push(span);
+  }
+  return tokens;
+}
+
 function isSecondaryMatch(path: string): boolean {
   return /(^|\/)(tests?|__tests__|fixtures)\//.test(path) || /\.(test|spec)\.[a-z]+$/.test(path) || /\.md$/.test(path);
 }
@@ -265,6 +288,22 @@ export function predictTouchSetDeterministic(task: TouchSetTask, probe: RepoProb
     const matches = preferPrimary(definitions.length > 0 ? definitions : probe.grepFiles(identifier));
     if (matches.length === 0 || matches.length > MAX_FILES_PER_IDENTIFIER) continue;
     for (const match of matches) addEntry(entries, match, 'resolved', identifier);
+  }
+
+  // Declared file lists: extensionless entries silently dropped by PATH_TOKEN
+  // are now accepted when the repo confirms they exist (HOK-3782).
+  for (const declared of extractPredictedFiles(text)) {
+    if (declared.includes('*')) continue; // globs — not a concrete path
+    const normalized = normalizeRepoPath(declared);
+    if (!normalized) continue;
+    if (probe.fileExists(normalized)) addEntry(entries, normalized, 'explicit');
+  }
+
+  // Extensionless backtick tokens in free text confirmed by the repo probe.
+  for (const token of extractExtensionlessBacktickTokens(text)) {
+    const normalized = normalizeRepoPath(token);
+    if (!normalized) continue;
+    if (probe.fileExists(normalized)) addEntry(entries, normalized, 'explicit');
   }
 
   return {
