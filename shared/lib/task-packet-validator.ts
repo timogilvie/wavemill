@@ -193,7 +193,7 @@ function isBoilerplateValidation(validationSteps: string): boolean {
 /** True when the path appears with a `(new)` or `(planned)` annotation in the markdown. */
 function isMarkedAsPlanned(markdown: string, filePath: string): boolean {
   const escaped = escapeRegex(filePath);
-  return new RegExp(`${escaped}[^\\n]*\\((?:new|planned)\\)`, 'i').test(markdown);
+  return new RegExp(`(?<![\\w./-])${escaped}(?![\\w./-])[^\\n]*\\((?:new|planned)\\)`, 'i').test(markdown);
 }
 
 /**
