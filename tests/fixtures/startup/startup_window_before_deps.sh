@@ -43,6 +43,7 @@ setup_env() {
            "$base_dir/home/.claude" "$base_dir/home/.codex"
 
   cp "$REPO_DIR/shared/lib/wavemill-startup-runner.sh" "$repo_dir/shared/lib/"
+  cp "$REPO_DIR/shared/lib/wavemill-run-tool.sh"        "$repo_dir/shared/lib/"
   cp "$REPO_DIR/shared/lib/wavemill-common.sh"         "$repo_dir/shared/lib/"
   cp "$REPO_DIR/shared/lib/mill-owned-paths.sh"        "$repo_dir/shared/lib/"
   # HOK-3360: wavemill-common.sh unconditionally sources operator-escalation.sh.

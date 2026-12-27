@@ -16,9 +16,9 @@ startup_log() {
   printf '%s\n' "$*" >> "$LOG_FILE"
 }
 
-npx() {
+wavemill_run_tool() {
   printf '%s\n' "$*" >> "$NPX_LOG"
-  if [[ "$*" == *"set-issues-state.ts"* ]]; then
+  if [[ "$1" == *"set-issues-state.ts"* ]]; then
     cat <<'EOF'
 {
   "updated": ["HOK-101"],

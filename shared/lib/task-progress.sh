@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # HOK-3101 — shell entry point for the task-progress primitive.
+# shellcheck source=wavemill-run-tool.sh
+source "${BASH_SOURCE[0]%/*}/wavemill-run-tool.sh"
 #
 # Shell callers must never make liveness decisions locally. Two ways to
 # consume the primitive from shell:
@@ -43,14 +45,6 @@ if [[ -n "${WAVEMILL_TASK_PROGRESS_SH_LOADED:-}" ]]; then
 fi
 WAVEMILL_TASK_PROGRESS_SH_LOADED=1
 
-# Standalone fallback: when wavemill-common.sh has not been sourced, provide
-# the minimum needed to run a TypeScript tool with plain node.
-declare -F wavemill_run_tool >/dev/null 2>&1 || \
-wavemill_run_tool() {
-  local _tool="$1"; shift
-  # allow-ts-launcher: standalone fallback for sourcing without wavemill-common.sh
-  node --experimental-strip-types --no-warnings "$_tool" "$@"
-}
 
 WAVEMILL_HOOK_TTL_SECONDS="${WAVEMILL_HOOK_TTL_SECONDS:-300}"
 

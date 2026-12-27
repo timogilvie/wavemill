@@ -3,8 +3,9 @@
  *
  * All TypeScript tools must be launched through `wavemill_run_tool` (plain
  * `node --experimental-strip-types --no-warnings`). The three forbidden
- * patterns below are the old launchers. Only `wavemill-common.sh` (which
- * defines `wavemill_run_tool`) is allowed to contain them.
+ * patterns below are the old launchers. Only `wavemill-run-tool.sh` (which
+ * defines `wavemill_run_tool`, sourced by wavemill-common.sh) is allowed to
+ * contain them.
  *
  * See docs/invariants/ts-launcher.md for the full invariant text.
  */
@@ -16,7 +17,8 @@ export const TS_LAUNCHER_GUARD: GuardSpec = {
   suppressionMarker: 'allow-ts-launcher',
   allowlistFile: 'tools/ts-launcher-allowlist.txt',
   invariantPaths: [
-    'shared/lib/wavemill-common.sh',
+    'shared/lib/wavemill-run-tool.sh', // canonical launcher definition
+    'shared/lib/wavemill-common.sh',   // sources wavemill-run-tool.sh
     'shared/lib/ts-launcher-guard.ts',
     'tools/check-ts-launcher.ts', // install-paths: allow guard self-reference
   ],

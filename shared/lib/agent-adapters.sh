@@ -5,6 +5,8 @@
 #
 # Adding a new agent: add a case block in each function below.
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=wavemill-run-tool.sh
+source "$script_dir/wavemill-run-tool.sh"
 # shellcheck source=/dev/null
 source "$script_dir/routing-emitter.sh"
 # shellcheck source=terminal-backend.sh
@@ -15,6 +17,7 @@ source "$script_dir/task-identity.sh"
 source "$script_dir/session-ownership.sh"
 # shellcheck source=task-worktree-resolver.sh
 source "$script_dir/task-worktree-resolver.sh"
+
 
 
 agent_tmux_target() {
@@ -1523,7 +1526,7 @@ This is a REQUIRED step — do not skip it or substitute your own review.
    - Fix all blockers (severity: blocker) and straightforward warnings
    - Make targeted fixes only — do not refactor unrelated code
    - Run the review scope guard immediately before committing:
-     node --experimental-strip-types --no-warnings $tools_dir/check-review-scope.ts --repo-dir .  # allow-ts-launcher: agent prompt text
+     npx tsx $tools_dir/check-review-scope.ts --repo-dir .  # allow-ts-launcher: agent prompt text
    - If the guard exits 1, do not commit a refused path. Restore each refused staged or working-tree path (\`git restore --staged --worktree -- <path>\`, or delete it when it is a new untracked file; the guard prints the exact commands) and re-run the guard; once it passes, commit the remaining in-scope fixes. Record every refused path as a finding in the review result, \`{"category":"$scope_finding_category","offendingPath":"<path>","message":"<why the change needs it>"}\`, with verdict \`not_ready\`, and finish the review normally — the mill returns the task to coding with those paths. A refused path that is already in committed history cannot be restored in place: record the same finding and finish with verdict \`not_ready\`. No review commit may be created while the guard refuses it, and never end the review without writing its result.
    - If the guard exits 2, scope could not be verified (tool/git failure — infrastructure, not a violation): capture the guard's stderr, note "review scope unverified (infrastructure)" in the commit message body and PR body, and proceed with the commit. Do not treat exit 2 as a scope violation.
    - If the guard exits 3, scope passed but no PR exists yet for this branch (the normal pre-PR state, not a violation): proceed exactly as for exit 0.

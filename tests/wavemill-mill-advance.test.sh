@@ -104,7 +104,6 @@ for fn in \
   resolve_stage_result_model \
   write_stage_result \
   write_stage_result_with_history \
-  wavemill_run_tool \
   monitor_command_timestamp \
   render_unknown_input_for_log \
   normalize_prompt_command_reply \
@@ -156,6 +155,30 @@ do
   printf '%s\n\n' "$extracted" >> "$FUNCS_FILE"
 done
 source "$FUNCS_FILE"
+
+# wavemill_run_tool is defined in wavemill-run-tool.sh (sourced by
+# wavemill-common.sh at the top of this file). Override with a stub that
+# returns valid JSON for the tools the extracted functions call in tests.
+wavemill_run_tool() {
+  case "$1" in
+    *review-gate-remediation-cli.ts*)
+      printf '{"passes":false,"hasFinalEvidence":true,"infraFailure":false,"fixableBlockers":false,"verdict":"not_ready"}\n'
+      ;;
+    *)
+      printf '%s\n' '{}'
+      ;;
+  esac
+}
+
+# write_stage_result_with_history conditionally calls wavemill_run_tool when
+# TOOLS_DIR is set (possible in CI). The test already stubs write_stage_result;
+# override the history variant to always use the stub so test assertions work
+# regardless of whether TOOLS_DIR is set in the outer environment.
+write_stage_result_with_history() {
+  local feature_dir="$1" stage="$2" status="$3"
+  local agent="${4:-}" model="${5:-}" notes="${6:-}" artifacts_json="${7:-}"
+  write_stage_result "$feature_dir" "$stage" "$status" "$agent" "$model" "$notes" "$artifacts_json"
+}
 
 resolve_stage_result_model() {
   local _feature_dir="$1" _stage="$2" fallback="$3"

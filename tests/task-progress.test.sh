@@ -191,6 +191,25 @@ else
   _fail "cache agentIdle=$before, after Stop got '$result' (expected false → true)"
 fi
 
+_case "task_progress_json routes through _with_timeout when both are shell functions (rb-f803efb47fa8)"
+# A reviewer believed \$runner was the literal "timeout" binary (exit 127 for a
+# shell function). In fact task_progress_json sets runner="_with_timeout" (line
+# 178) and _with_timeout skips the external binary via declare -F. This test
+# verifies the full path: _with_timeout is a function, wavemill_run_tool is a
+# function, task_progress_json returns real JSON (not {}).
+result="$(
+  # Stubs live in the subshell to avoid contaminating later tests.
+  _with_timeout() { local _s="$1"; shift; "$@"; }
+  wavemill_run_tool() { printf '{"agentIdle":true,"stalled":false}\n'; }
+  task_progress_json TP-stubtest --session hok3101test 2>/dev/null || true
+)"
+result_idle="$(printf '%s' "$result" | jq -r '.agentIdle // empty' 2>/dev/null || true)"
+if [[ "$result_idle" == "true" ]]; then
+  _pass "got real JSON routed through shell-function _with_timeout and wavemill_run_tool"
+else
+  _fail "expected agentIdle=true, got '$result'"
+fi
+
 echo ""
 echo "task-progress shell tests: $pass passed, $fail failed"
 if (( fail > 0 )); then

@@ -13,31 +13,10 @@ fi
 COMMON_LIB_DIR="$(cd "$(dirname "$common_source")" && pwd)"
 
 # HOK-3692: wavemill_tool_path and wavemill_run_tool are defined BEFORE any
-# source calls so libraries like task-progress.sh that define standalone
-# fallbacks (declare -F guards) see the canonical definitions first.
-
-# Resolve an install-relative tool path. Honours a caller-set TOOLS_DIR so
-# test harnesses can inject fakes without disturbing the install.
-wavemill_tool_path() {
-  local tool="${1:?wavemill_tool_path requires a tool name}"
-  printf '%s/%s\n' "${TOOLS_DIR:-${WAVEMILL_INSTALL_DIR:-$COMMON_LIB_DIR/..}/tools}" "$tool"
-}
-
-# Single TypeScript tool launcher (HOK-3692). Uses plain node with type
-# stripping — no tsx probe, no fallback. Guard allows test-suite overrides.
-# Usage: wavemill_run_tool <tool-basename.ts | /absolute/path.ts> [args...]
-declare -F wavemill_run_tool >/dev/null 2>&1 || \
-wavemill_run_tool() {
-  local tool_name="${1:?wavemill_run_tool requires a tool basename}"
-  shift
-  local cli
-  if [[ "$tool_name" == /* ]]; then
-    cli="$tool_name"
-  else
-    cli="$(wavemill_tool_path "$tool_name")"
-  fi
-  node --experimental-strip-types --no-warnings "$cli" "$@"
-}
+# source calls so libraries like task-progress.sh that use the declare -F
+# guard pattern see the canonical definitions first.
+# shellcheck source=wavemill-run-tool.sh
+source "$COMMON_LIB_DIR/wavemill-run-tool.sh"
 
 # Bounded-retry invariant helpers (HOK-2924): every relaunch path counts
 # attempts, backs off, terminalizes at a ceiling, and resets on a new head SHA
