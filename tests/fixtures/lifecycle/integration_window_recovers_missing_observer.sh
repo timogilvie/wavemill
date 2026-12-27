@@ -8,11 +8,6 @@ if ! command -v tmux >/dev/null 2>&1; then
   exit 0
 fi
 
-if [[ -n "${CI:-}" ]]; then
-  echo "SKIP: tmux layout test not available in CI"
-  exit 0
-fi
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SOURCE_REPO_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 RUNNER="$SOURCE_REPO_DIR/shared/lib/wavemill-startup-runner.sh"
