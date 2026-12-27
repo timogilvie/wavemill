@@ -2988,8 +2988,12 @@ wavemill_list_backstage_panes_by_title() {
 
 wavemill_reconcile_backstage_service_pane() {
   local session_name="${1:?session required}" window_name="${2:?window required}" title="${3:?title required}" command="${4:?command required}" mode="${5:?mode required}" split_target="${6:?split target required}"
-  shift 6
-  local -a split_args=("$@")
+  # The one owner of where each backstage pane goes and how large it starts.
+  local -a geometry=(--vertical --percent 50)
+  case "$title" in
+    "$WAVEMILL_BACKSTAGE_TEND_PANE_TITLE") geometry=(--horizontal --before --percent 60) ;;
+    "$WAVEMILL_BACKSTAGE_JOBS_PANE_TITLE") geometry=(--horizontal --percent 40) ;;
+  esac
   local panes pane_id pane_dead keeper="" keeper_dead="" first_pane="" first_dead="" action="" killed_count=0
   local -a pane_ids=() pane_dead_values=()
 
@@ -3036,7 +3040,7 @@ wavemill_reconcile_backstage_service_pane() {
     return 0
   fi
 
-  keeper="$(tmux split-window -t "$split_target" "${split_args[@]}" -P -F '#{pane_id}' "$command" 2>/dev/null || true)"
+  keeper="$(term_split "$split_target" --detached "${geometry[@]}" --cwd "${REPO_DIR:-$PWD}" --print-handle -- "$command" 2>/dev/null || true)"
   [[ -n "$keeper" ]] || return 1
   wavemill_set_tmux_pane_title "$keeper" "$title"
   printf '%s\tcreated\t0\n' "$keeper"

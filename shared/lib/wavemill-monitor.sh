@@ -23598,7 +23598,7 @@ restart_backstage_tend_loop() {
     printf '%s\n' "$target_pane_id"
     return 0
   fi
-  result="$(wavemill_reconcile_backstage_service_pane "$SESSION" "$WAVEMILL_WINDOW_BACKSTAGE" "$WAVEMILL_BACKSTAGE_TEND_PANE_TITLE" "$integration_cmd" "restart" "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE.0" -d -h -b -p 60 -c "$REPO_DIR" || true)"
+  result="$(wavemill_reconcile_backstage_service_pane "$SESSION" "$WAVEMILL_WINDOW_BACKSTAGE" "$WAVEMILL_BACKSTAGE_TEND_PANE_TITLE" "$integration_cmd" "restart" "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE.0" || true)"
   IFS=$'\t' read -r new_pane action _killed <<< "$result"
   [[ -n "$new_pane" ]] || return 1
   wavemill_capture_tend_pane_output "$new_pane" "$SESSION" "$REPO_DIR"
@@ -23686,7 +23686,7 @@ classify_backstage_observer_health() {
 }
 
 restart_backstage_observer_loop() {
-  local merged observer_interval observer_max_log_lines observer_cmd result new_pane action _killed observer_service_mode
+  local mode="${1:-restart}" merged observer_interval observer_max_log_lines observer_cmd result new_pane action _killed observer_service_mode
   merged="$(wavemill_load_config "$REPO_DIR")"
   observer_interval="$(wavemill_observer_interval_seconds "$merged")"
   observer_max_log_lines="$(wavemill_observer_max_log_lines "$merged")"
@@ -23703,7 +23703,7 @@ restart_backstage_observer_loop() {
     printf '%s\n' "$new_pane"
     return 0
   fi
-  result="$(wavemill_reconcile_backstage_service_pane "$SESSION" "$WAVEMILL_WINDOW_BACKSTAGE" "$WAVEMILL_BACKSTAGE_OBSERVER_PANE_TITLE" "$observer_cmd" "restart" "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE.0" -d -v -p 25 -c "$REPO_DIR" || true)"
+  result="$(wavemill_reconcile_backstage_service_pane "$SESSION" "$WAVEMILL_WINDOW_BACKSTAGE" "$WAVEMILL_BACKSTAGE_OBSERVER_PANE_TITLE" "$observer_cmd" "$mode" "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE.0" || true)"
   IFS=$'\t' read -r new_pane action _killed <<< "$result"
   [[ -n "$new_pane" ]] || return 1
   if [[ "$action" == "created" ]]; then
@@ -23714,8 +23714,7 @@ restart_backstage_observer_loop() {
 
 check_backstage_observer_health() {
   local now health_file merged stale_seconds pane_probe pane_summary pane_status detail pane_count observer_pane_id heartbeat_at observer_count
-  local prior_attempt_at prior_attempt_count prior_attempt_epoch elapsed restart_pane_id observer_cmd observer_interval observer_max_log_lines
-  local reconcile_result _reconcile_pane _reconcile_action _reconcile_killed
+  local prior_attempt_at prior_attempt_count prior_attempt_epoch elapsed restart_pane_id
   local bucket retry_limit identity disposition backoff remaining reason marked_exhausted legacy_count
 
   now=$(date +%s)
@@ -23743,14 +23742,7 @@ check_backstage_observer_health() {
   [[ "$observer_count" =~ ^[0-9]+$ ]] || observer_count=0
 
   if [[ "$pane_status" == "healthy" ]] && (( observer_count > 1 )); then
-    observer_interval="$(wavemill_observer_interval_seconds "$merged")"
-    observer_max_log_lines="$(wavemill_observer_max_log_lines "$merged")"
-    local dup_service_mode
-    dup_service_mode="$(wavemill_observer_linear_service_mode "$merged" "$REPO_DIR")"
-    [[ "$dup_service_mode" == "off" ]] || wavemill_observer_ensure_linear_key "$REPO_DIR"
-    observer_cmd="$(wavemill_build_observer_loop_command "$SESSION" "$REPO_DIR" "$TOOLS_DIR" "$observer_interval" "$observer_max_log_lines" "$dup_service_mode")"
-    reconcile_result="$(wavemill_reconcile_backstage_service_pane "$SESSION" "$WAVEMILL_WINDOW_BACKSTAGE" "$WAVEMILL_BACKSTAGE_OBSERVER_PANE_TITLE" "$observer_cmd" "reuse" "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE.0" -d -v -p 25 -c "$REPO_DIR" || true)"
-    IFS=$'\t' read -r _reconcile_pane _reconcile_action _reconcile_killed <<< "$reconcile_result"
+    restart_backstage_observer_loop reuse >/dev/null || true
     log_warn "Backstage observer had ${observer_count} duplicate panes, reconciled to one"
     sleep 0.3
     pane_probe="$(probe_backstage_panes 2>/dev/null || true)"

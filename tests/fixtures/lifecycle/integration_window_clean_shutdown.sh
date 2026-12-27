@@ -9,12 +9,6 @@ if ! command -v tmux >/dev/null 2>&1; then
   exit 0
 fi
 
-# tmux split-window -p requires an interactive terminal; skip in CI
-if [[ -n "${CI:-}" ]]; then
-  echo "SKIP: tmux layout test not available in CI"
-  exit 0
-fi
-
 if ! command -v pgrep >/dev/null 2>&1; then
   echo "SKIP: pgrep unavailable"
   exit 0
