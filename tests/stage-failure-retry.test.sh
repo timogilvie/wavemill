@@ -56,6 +56,7 @@ for fn in \
   native_hook_terminal_failure_detail \
   native_coding_failure_handoff_reason \
   native_stage_failure_envelope_json \
+  review_scope_stop_evidence \
   stage_failure_decision \
   stage_failure_owned_by_bucket \
   _recovery_continuation_current \

@@ -27,10 +27,16 @@ export const EXECUTED_MODEL_RESOLVER_GUARD: GuardSpec = {
   allowlistFile: 'tools/executed-model-resolver-allowlist.txt',
   patterns: [
     {
+      name: 'resolver-source-filter',
+      description: 'Consume the execution verdict without filtering resolver provenance.',
+      lang: 'both',
+      re: /(?:\b(?:resolver|evidence)_source["']?|\b(?:resolved|resolver|executionEvidence)\??\.evidenceSource)\s*(?:[!=]==?|=\s|-(?:eq|ne)\b)|\.source\s*[!=]==?\s*["'](?:provider-response|codex-session|claude-session)["']/,
+    },
+    {
       name: 'shell-invokes-retired-resolver-tool',
       description: 'Shell no longer runs resolve-executed-model.ts; the CLI write path resolves in-process (HOK-3369).',
       lang: 'sh',
-      re: /resolve-executed-model\.ts\b/,
+      re: /(?:resolve-executed-model|stage-executed-model)\.ts\b/,
     },
     {
       name: 'imports-session-resolver-internals',
@@ -114,7 +120,7 @@ export const EXECUTED_MODEL_RESOLVER_GUARD: GuardSpec = {
   remediation: [
     'HOK-3369: one executed-model resolver (shared/lib/executed-model-resolver.ts)',
     'owns every harness. The CLI write path (tools/stage-result-cli.ts) resolves',
-    'in-process on `completed`. Attribution eligibility lives only in',
+    'in-process on completion or failure. Attribution eligibility lives only in',
     'shared/lib/stage-result.ts; no second site may compute runtime_fallback or',
     'missing_execution_evidence.',
   ],

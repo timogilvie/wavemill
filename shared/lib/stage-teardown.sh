@@ -129,6 +129,7 @@ stage_agent_teardown() {
     # latching `pending` would stall the caller forever. Treat "no marker"
     # as "already elapsed" so the teardown proceeds to terminate — a caller
     # that genuinely wants to hold on a different signal must pass --marker.
+    # allow-completion-gate: the marker mtime anchors teardown grace only
     if [[ -n "$marker" && -f "$marker" ]]; then
       start="$(_stage_teardown_mtime_epoch "$marker")"
       [[ "$start" =~ ^[0-9]+$ ]] || start="$now"

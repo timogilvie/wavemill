@@ -117,7 +117,7 @@ function writeTaskContract(featureDir: string, overrides: Record<string, unknown
 }
 
 function writeCodingCompleteMarker(featureDir: string): void {
-  writeFileSync(join(featureDir, '.coding-complete'), '', 'utf-8');
+  writeFileSync(join(featureDir, '.coding-complete'), '{"stage":"coding","confidence":"high"}', 'utf-8');
 }
 
 function writeTraceContext(featureDir: string, traceId = 'trc_test_1234'): void {

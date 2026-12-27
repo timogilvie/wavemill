@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { acceptCodingCompletion } from './native-agent/completion-normalizer.ts';
 import { resolveEvalsDir, resolveRouteArtifactArchiveDir } from './evals-paths.ts';
 import { resolveTaskArtifact } from './task-artifact-lookup.ts';
 import type { TaskContract } from './task-contract.ts';
@@ -1054,14 +1055,13 @@ function checkCodingCompleteWithoutEvidence(
   featureDir: string,
   featureState: FeatureState,
 ): ArtifactDiagnosticFinding[] {
-  const codingCompleteMarker = join(featureDir, '.coding-complete');
   const codingResultPath = join(featureDir, '.coding-result.json');
 
-  const markerExists = existsSync(codingCompleteMarker);
+  const markerAccepted = acceptCodingCompletion(featureDir).status === 'accepted';
   const codingResult = readJsonTolerant<Record<string, unknown>>(codingResultPath);
   const codingResultCompleted = codingResult.status === 'ok' && codingResult.value.status === 'completed';
 
-  if (!markerExists && !codingResultCompleted) return [];
+  if (!markerAccepted && !codingResultCompleted) return [];
 
   // Check for positive evidence
   const passEvidence = featureState.evidence.filter(e => e.status === 'pass');
@@ -1083,7 +1083,7 @@ function checkCodingCompleteWithoutEvidence(
       {
         file: join(featureDir, 'feature-state.json'),
         details: {
-          markerExists,
+          markerExists: markerAccepted,
           codingResultCompleted,
           evidenceCount: featureState.evidence.length,
           passEvidenceCount: passEvidence.length,

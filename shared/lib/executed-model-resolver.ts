@@ -242,6 +242,8 @@ export interface ResolveStageExecutedModelInput {
   repoDir?: string;
   /** The existing stage result, when the caller already has it. */
   existing?: StageResult | null;
+  /** A failed launch can only be attributed to its own session. */
+  failedAttempt?: boolean;
   /** Agent hint (legacy fallback when the ownership file is absent). */
   agentHint?: string;
 }
@@ -317,7 +319,9 @@ function readOwnershipRowsSafe(stateDir: string, repoDir?: string): SessionOwner
 export function resolveStageExecutedModel(
   input: ResolveStageExecutedModelInput,
 ): ResolvedStageExecutedModel {
-  const ownership = readOwnershipRowsSafe(input.featureDir, input.repoDir);
+  const rows = readOwnershipRowsSafe(input.featureDir, input.repoDir);
+  const failedLaunch = input.failedAttempt && latestStageLaunch(rows, input.stage, input.existing?.attemptRef ?? undefined);
+  const ownership = input.failedAttempt ? (failedLaunch ? [failedLaunch] : []) : rows;
   const harness = selectHarness(ownership, input.stage, input.agentHint);
 
   if (harness === 'native') {
