@@ -221,18 +221,25 @@ agent_send_tmux_guarded_command() { printf "%s\n" "$2" >> "$NATIVE_DISPATCHED"; 
 agent_verify_launch() { return 0; }
 AGENT_LAUNCH_SETTLE_DELAY=0 AGENT_LAUNCH_ENTER_DELAY=0
 mkdir -p "$CASE_DIR/bin"
-cat > "$CASE_DIR/bin/npx" <<NPX
+# HOK-3692: pane launcher now uses `node --experimental-strip-types --no-warnings`
+# instead of `npx tsx`. Intercept `node`; skip the two node flags (args 1-2),
+# print the tool path (arg 3) so tool-identity checks still pass, then capture
+# the remaining tool arguments exactly as the old npx stub did.
+cat > "$CASE_DIR/bin/node" <<NODE
 #!/bin/bash
 out="$CASE_DIR/native-launcher-argv"
+shift 2  # skip --experimental-strip-types --no-warnings
+tool_path="\$1"; shift  # capture and consume <tool-path>
 printf "phase=%s\\n" "\$WAVEMILL_PHASE" > "\$out"
 printf "model=%s\\n" "\$WAVEMILL_RESOLVED_MODEL" >> "\$out"
+printf "tool=%s\\n" "\$tool_path" >> "\$out"
 printf "arg=%s\\n" "\$@" >> "\$out"
 while [[ \$# -gt 0 ]]; do
   [[ "\$1" == "--prompt-file" ]] && cat "\$2" > "$CASE_DIR/native-prompt-seen"
   shift
 done
-NPX
-chmod +x "$CASE_DIR/bin/npx"
+NODE
+chmod +x "$CASE_DIR/bin/node"
 HARNESS
 } > "$NATIVE_HARNESS_FILE"
 
