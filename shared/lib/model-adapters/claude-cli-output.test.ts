@@ -372,6 +372,14 @@ describe('claudeCliErrorFromStdout', () => {
     assert.equal(err, 'context window exceeded');
   });
 
+  // protects: HOK-3769 — a not-logged-in run carries its text only in
+  // `result`; the parser must keep it rather than "no message".
+  it('takes the error text from result when the envelope has no error field', () => {
+    const stdout = JSON.stringify({ type: 'result', is_error: true, result: 'Not logged in · Please run /login' });
+    assert.equal(claudeCliErrorFromStdout(stdout), 'Not logged in · Please run /login');
+    assert.equal(parseClaudeCliOutput(stdout).error, 'Not logged in · Please run /login');
+  });
+
   it('returns undefined for non-error stdout', () => {
     const err = claudeCliErrorFromStdout(JSON.stringify({ result: 'ok' }));
     assert.equal(err, undefined);

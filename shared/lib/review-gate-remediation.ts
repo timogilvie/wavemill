@@ -25,6 +25,7 @@
 import type { FailureClass } from './failure-policy.ts';
 import { isScopeGuardFinding, REVIEW_SCOPE_VIOLATION_CATEGORY } from './review-scope-guard.ts';
 import {
+  INFRA_REVIEW_FAILURE_CATEGORIES,
   reviewEffectiveBlockerCount,
   type DismissedReviewBlocker,
 } from './stage-result.ts';
@@ -210,21 +211,9 @@ export function reviewResultScopeFindings(result: unknown): Record<string, unkno
 
 /**
  * The infra failureCategory set used by `review_result_infra_failure` in
- * wavemill-monitor.sh. Keep in sync with INFRA_REVIEW_FAILURE_CATEGORIES in
- * shared/lib/stage-result.ts.
+ * wavemill-monitor.sh: the one list in shared/lib/stage-result.ts.
  */
-export const INFRA_REVIEW_FAILURE_CATEGORIES: ReadonlySet<string> = new Set([
-  'native-runtime-unavailable',
-  'native-review-prompt-missing',
-  'review-scope-unverifiable',
-  'review-scope-mismatch',
-  'review-scope-empty',
-  'native-context-window-exceeded',
-  'provider-credit-exhausted',
-  'native-review-timeout',
-  'native-review-malformed-response',
-  'review-malformed-response',
-]);
+const INFRA_REVIEW_FAILURE_CATEGORY_SET: ReadonlySet<string> = new Set(INFRA_REVIEW_FAILURE_CATEGORIES);
 
 /** The review fields of either artifact shape (top-level or nested `review`). */
 function reviewSignalFields(review: ReviewArtifactSignals): ReviewSignalFields {
@@ -270,7 +259,7 @@ export function dispositionFromReviewArtifactSignals(
   const verdict = unwrapArtifactField(review, 'verdict');
   const reviewToolError = unwrapArtifactField(review, 'reviewToolError');
 
-  if (INFRA_REVIEW_FAILURE_CATEGORIES.has(failureCategory)) {
+  if (INFRA_REVIEW_FAILURE_CATEGORY_SET.has(failureCategory)) {
     return 'retryable';
   }
   // HOK-3247: a routed reviewer that cannot run is retryable infra; the
