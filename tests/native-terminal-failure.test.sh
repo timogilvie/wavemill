@@ -62,9 +62,10 @@ extract_common_function() {
 eval "$(extract_common_function failure_policy_decide)"
 eval "$(extract_common_function failure_policy_next_action)"
 eval "$(extract_common_function _failure_policy_cli)"
-# HOK-3190: _failure_policy_cli now delegates to wavemill_run_tool
-# (fast-strip wrapper). Extract that too so the extracted bridge works.
-eval "$(extract_common_function wavemill_run_tool)"
+# HOK-3692: wavemill_run_tool moved to wavemill-run-tool.sh.
+# Source it so the extracted bridge functions work.
+# shellcheck source=../shared/lib/wavemill-run-tool.sh
+source "$REPO_DIR/shared/lib/wavemill-run-tool.sh"
 eval "$(extract_common_function coding_completion_candidate)"
 eval "$(extract_common_function coding_completion_accepted)"
 # shellcheck source=../shared/lib/bounded-retry.sh

@@ -73,17 +73,19 @@ cat > "$FAKE_BIN/tmux" <<'EOF'
 printf '%s\n' "$*" >> "$WAVEMILL_TMUX_STUB_LOG"
 exit 0
 EOF
-# Positive-control npx (in its own PATH dir): pretends the mill config
-# preflight passes so the second case can assert that a successful preflight
-# does not block dry-run startup. Kept out of FAKE_BIN so the first case still
-# runs the real preflight tool.
+# Positive-control node wrapper (in its own PATH dir): pretends the mill
+# config preflight passes so the second case can assert that a successful
+# preflight does not block dry-run startup. wavemill_run_tool calls `node`
+# directly (no longer npx), so intercept `node` here.
+# Kept out of FAKE_BIN so the first case still runs the real preflight tool.
 PASS_BIN="$TMP_DIR/pass"
 mkdir -p "$PASS_BIN"
-cat > "$PASS_BIN/npx" <<'EOF'
+cat > "$PASS_BIN/node" <<'EOF'
 #!/usr/bin/env bash
+# Pretend every tool invocation succeeds for the positive-control case.
 exit 0
 EOF
-chmod +x "$FAKE_BIN/bash-stub" "$FAKE_BIN/tmux" "$PASS_BIN/npx"
+chmod +x "$FAKE_BIN/bash-stub" "$FAKE_BIN/tmux" "$PASS_BIN/node"
 
 legacy_repo="$TMP_DIR/legacy"
 make_legacy_repo "$legacy_repo"

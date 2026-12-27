@@ -15,8 +15,8 @@ startup_log() {
   printf '%s\n' "$*" >> "$LOG_FILE"
 }
 
-npx() {
-  if [[ "$*" == *"set-issues-state.ts"* ]]; then
+wavemill_run_tool() {
+  if [[ "$1" == *"set-issues-state.ts"* ]]; then
     cat <<'EOF'
 {
   "updated": [],

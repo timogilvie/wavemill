@@ -45,11 +45,12 @@ eval "$(extract_function native_stage_failure_envelope_json)"
 eval "$(extract_function review_scope_stop_evidence)"
 # HOK-3176: classification is the TS failure policy, reached through the
 # wavemill-common.sh bridge helpers.
-for fn in failure_policy_decide failure_policy_next_action _failure_policy_cli wavemill_run_tool; do
+for fn in failure_policy_decide failure_policy_next_action _failure_policy_cli; do
   eval "$(awk -v name="$fn" '$0 ~ "^" name "\\(\\) \\{" { capture=1 } capture { print } /^}/ && capture { exit }' \
     "$REPO_DIR/shared/lib/wavemill-common.sh")"
 done
-wavemill_tool_path() { printf '%s/%s\n' "$TOOLS_DIR" "$1"; }
+# HOK-3692: wavemill_run_tool and wavemill_tool_path moved to wavemill-run-tool.sh.
+source "$REPO_DIR/shared/lib/wavemill-run-tool.sh"
 
 TMP_ROOT="$(mktemp -d)"
 SESSION="classifysess"

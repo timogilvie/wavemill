@@ -147,7 +147,7 @@ LAUNCH_QUEUE_PLAN=""
 run_mill_config_preflight() {
   local tool="${TOOLS_DIR}/mill-config-preflight.ts"
   if [[ -f "$tool" ]]; then
-    if ! npx tsx "$tool" --repo-dir "$REPO_DIR"; then
+    if ! wavemill_run_tool "mill-config-preflight.ts" --repo-dir "$REPO_DIR"; then
       echo "ERROR: Mill config preflight failed; see the report above for the fix." >&2
       exit 1
     fi
@@ -787,7 +787,7 @@ score_task_packets_shadow() {
     fi
     stdout_file="$(mktemp "/tmp/${SESSION}-${issue}-task-scorer.XXXXXX.out")"
     stderr_file="$(mktemp "/tmp/${SESSION}-${issue}-task-scorer.XXXXXX.err")"
-    if _with_timeout 5 npx tsx "$TOOLS_DIR/score-task-packet.ts" "$packet_file" >"$stdout_file" 2>"$stderr_file" \
+    if _with_timeout 5 wavemill_run_tool "score-task-packet.ts" "$packet_file" >"$stdout_file" 2>"$stderr_file" \
       && jq -e '
         type == "object"
         and (.decision | IN("run","expand","split","return"))
@@ -985,7 +985,7 @@ linear_list_backlog() {
   # Capture stdout (JSON); collect stderr so we can show it on failure
   local stderr_file
   stderr_file=$(mktemp)
-  if retry npx tsx "$TOOLS_DIR/list-backlog-json.ts" "$PROJECT_NAME" 2>"$stderr_file"; then
+  if retry wavemill_run_tool "list-backlog-json.ts" "$PROJECT_NAME" 2>"$stderr_file"; then
     rm -f "$stderr_file"
   else
     local rc=$?
@@ -1019,7 +1019,7 @@ linear_get_issue() {
   # Capture stdout (JSON); collect stderr so we can show it on failure
   local stderr_file
   stderr_file=$(mktemp)
-  if retry npx tsx "$TOOLS_DIR/get-issue.ts" "$1" --json 2>"$stderr_file"; then
+  if retry wavemill_run_tool "get-issue.ts" "$1" --json 2>"$stderr_file"; then
     rm -f "$stderr_file"
   else
     local rc=$?
@@ -1164,7 +1164,7 @@ invoke_first_wave_helper() {
     --argjson m "$max_parallel" \
     '{"plan": $p, "tasks": $t, "maxParallel": ($m | tonumber)}') || return 1
 
-  printf '%s\n' "$input_json" | _with_timeout 10 npx tsx "$TOOLS_DIR/select-wave.ts" 2>/dev/null
+  printf '%s\n' "$input_json" | _with_timeout 10 wavemill_run_tool "select-wave.ts" 2>/dev/null
 }
 
 
@@ -1597,7 +1597,7 @@ fi
 
 check_subsystem_drift() {
   local drift_output
-  drift_output="$(npx tsx "$TOOLS_DIR/check-drift.ts" "$REPO_DIR" 2>/dev/null)" || return 1
+  drift_output="$(wavemill_run_tool "check-drift.ts" "$REPO_DIR" 2>/dev/null)" || return 1
   printf '%s\n' "$drift_output"
 }
 
@@ -1776,7 +1776,7 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
     if [[ "$SELECTED" =~ ^[cC](ompact)?$ ]] && [[ -n "${PROJECT_CONTEXT_OVERSIZED:-}" ]]; then
       echo ""
       log "info" "Compacting project-context.md..."
-      if npx tsx "$TOOLS_DIR/compact-project-context.ts" "$REPO_DIR"; then
+      if wavemill_run_tool "compact-project-context.ts" "$REPO_DIR"; then
         PROJECT_CONTEXT_OVERSIZED=""
         project_context_suggestion_clear 2>/dev/null || true
         echo ""
@@ -1789,7 +1789,7 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
       echo ""
       if [[ -n "$DRIFT_SUBSYSTEMS" ]]; then
         log "info" "Refreshing subsystem docs..."
-        npx tsx "$TOOLS_DIR/init-project-context.ts" --refresh "$REPO_DIR"
+        wavemill_run_tool "init-project-context.ts" --refresh "$REPO_DIR"
         echo ""
         log "info" "Refresh complete. Re-displaying task list..."
       else
@@ -2134,7 +2134,7 @@ elif [[ "${ROUTER_ENABLED:-true}" == "true" ]]; then
 
       if (( ${#BATCH_ROUTE_ISSUES[@]} > 0 )); then
         rm -f "$ROUTE_BATCH_OUTPUT" "$ROUTE_BATCH_STDERR"
-        if npx tsx "$ROUTE_BATCH_TOOL" --jsonl "$ROUTE_BATCH_INPUT" --repo-dir "$REPO_DIR" "${ROUTE_MAX_COST_ARGS[@]}" >"$ROUTE_BATCH_OUTPUT" 2>"$ROUTE_BATCH_STDERR"; then
+        if wavemill_run_tool "$ROUTE_BATCH_TOOL" --jsonl "$ROUTE_BATCH_INPUT" --repo-dir "$REPO_DIR" "${ROUTE_MAX_COST_ARGS[@]}" >"$ROUTE_BATCH_OUTPUT" 2>"$ROUTE_BATCH_STDERR"; then
           replay_route_transparency_logs "$ROUTE_BATCH_STDERR"
           mapfile -t BATCH_ROUTE_LINES < <(grep -v '^[[:space:]]*$' "$ROUTE_BATCH_OUTPUT" 2>/dev/null || true)
           if (( ${#BATCH_ROUTE_LINES[@]} == ${#BATCH_ROUTE_ISSUES[@]} )); then
@@ -2197,7 +2197,7 @@ elif [[ "${ROUTER_ENABLED:-true}" == "true" ]]; then
         if [[ -f "$PACKET_FILE" ]]; then
           ROUTE_STDERR="/tmp/${SESSION}-${ISSUE}-route.stderr"
           rm -f "$ROUTE_STDERR"
-          ROUTE_JSON=$(npx tsx "$ROUTE_TOOL" --json --file "$PACKET_FILE" --repo-dir "$REPO_DIR" "${ROUTE_MAX_COST_ARGS[@]}" 2>"$ROUTE_STDERR" || echo "")
+          ROUTE_JSON=$(wavemill_run_tool "$ROUTE_TOOL" --json --file "$PACKET_FILE" --repo-dir "$REPO_DIR" "${ROUTE_MAX_COST_ARGS[@]}" 2>"$ROUTE_STDERR" || echo "")
           replay_route_transparency_logs "$ROUTE_STDERR"
           rm -f "$ROUTE_STDERR"
           if [[ -n "$ROUTE_JSON" ]] && echo "$ROUTE_JSON" | jq -e '.planner' >/dev/null 2>&1; then
@@ -2337,7 +2337,7 @@ for t in "${TASKS[@]}"; do
     [[ -f "/tmp/${SESSION}-${ISSUE}-taskpacket.md" ]] && challenge_args+=(--file "/tmp/${SESSION}-${ISSUE}-taskpacket.md")
     [[ -n "$rec_model" ]] && challenge_args+=(--primary-model "$rec_model")
     # allow-challenge-selection-site: launch lottery decides challenge-vs-single
-    challenge_plan=$(npx tsx "$TOOLS_DIR/resolve-challenge-task.ts" "${challenge_args[@]}" 2>/dev/null || echo "")
+    challenge_plan=$(wavemill_run_tool "resolve-challenge-task.ts" "${challenge_args[@]}" 2>/dev/null || echo "")
     challenge_mode=$(echo "$challenge_plan" | jq -r '.mode // "single"' 2>/dev/null || echo "single")
     challenge_reason=$(echo "$challenge_plan" | jq -r '.reason // empty' 2>/dev/null || echo "")
     log_challenge_selection_health_plan "$ISSUE" "$challenge_plan"

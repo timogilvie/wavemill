@@ -12,6 +12,12 @@ else
 fi
 COMMON_LIB_DIR="$(cd "$(dirname "$common_source")" && pwd)"
 
+# HOK-3692: wavemill_tool_path and wavemill_run_tool are defined BEFORE any
+# source calls so libraries like task-progress.sh that use the declare -F
+# guard pattern see the canonical definitions first.
+# shellcheck source=wavemill-run-tool.sh
+source "$COMMON_LIB_DIR/wavemill-run-tool.sh"
+
 # Bounded-retry invariant helpers (HOK-2924): every relaunch path counts
 # attempts, backs off, terminalizes at a ceiling, and resets on a new head SHA
 # through this one module. Sourced here so the mill, monitor, and startup
@@ -76,13 +82,6 @@ export WAVEMILL_INSTALL_DIR
 source "$COMMON_LIB_DIR/state-lock.sh"
 # Generated matcher/filter/discard twin of mill-owned-paths.ts.
 source "$COMMON_LIB_DIR/mill-owned-paths.sh"
-
-# Resolve an install-relative tool path. Honours a caller-set TOOLS_DIR so
-# test harnesses can inject fakes without disturbing the install.
-wavemill_tool_path() {
-  local tool="${1:?wavemill_tool_path requires a tool name}"
-  printf '%s/%s\n' "${TOOLS_DIR:-$WAVEMILL_INSTALL_DIR/tools}" "$tool"
-}
 
 # The single failure policy (HOK-3176), via shared/lib/failure-policy.ts.
 #
@@ -292,60 +291,6 @@ failure_policy_next_action() {
     || printf 'inspect the native provider error, then relaunch the phase\n'
 }
 
-# HOK-3190: run a tools/<tool>.ts CLI with Node's type stripping (~0.3s cold
-# start) instead of `npx tsx` (4–7s). Falls back to `npx tsx` when the Node
-# binary does not support --experimental-strip-types.
-#
-# The one-shot capability probe caches its result in
-# WAVEMILL_NODE_STRIP_SUPPORTED so subsequent calls skip the stat.
-# WAVEMILL_SKIP_FAST_STRIP=1 forces the npx tsx path (used by tests).
-#
-# Pass the tool basename (not an absolute path) so wavemill_tool_path can
-# honour the test harness's TOOLS_DIR override.
-#
-# Usage: wavemill_run_tool <tool-basename.ts> [args...]
-wavemill_run_tool() {
-  local tool_name="${1:?wavemill_run_tool requires a tool basename}"
-  shift
-  local cli
-  if [[ "$tool_name" == /* ]]; then
-    cli="$tool_name"
-  else
-    cli="$(wavemill_tool_path "$tool_name")"
-  fi
-  # HOK-3190: test fixtures that intercept tool spawns through a shell
-  # function named `npx` (see tests/*.sh) rely on the `npx tsx <path>`
-  # shape. When `npx` is a shell function (not just a command on PATH),
-  # route through it so mocks keep working. Real `npx` executables are
-  # external, so this never triggers in production.
-  if declare -F npx >/dev/null 2>&1; then
-    npx tsx "$cli" "$@"
-    return $?
-  fi
-  # HOK-3190: honour WAVEMILL_SKIP_FAST_STRIP even when a previous call
-  # already cached a positive probe result in WAVEMILL_NODE_STRIP_SUPPORTED.
-  # A shell suite that runs many tests back to back exports the cached value
-  # the first time wavemill_run_tool fires, so later tests that need the
-  # fallback path (to let a fake npx on PATH intercept the call) would
-  # otherwise be stuck on the strip path.
-  if [[ "${WAVEMILL_SKIP_FAST_STRIP:-0}" == "1" ]]; then
-    npx tsx "$cli" "$@"
-    return $?
-  fi
-  if [[ -z "${WAVEMILL_NODE_STRIP_SUPPORTED:-}" ]]; then
-    if node --experimental-strip-types --no-warnings -e ';' >/dev/null 2>&1; then
-      WAVEMILL_NODE_STRIP_SUPPORTED=1
-    else
-      WAVEMILL_NODE_STRIP_SUPPORTED=0
-    fi
-    export WAVEMILL_NODE_STRIP_SUPPORTED
-  fi
-  if [[ "${WAVEMILL_NODE_STRIP_SUPPORTED:-0}" == "1" ]]; then
-    node --experimental-strip-types --no-warnings "$cli" "$@"
-  else
-    npx tsx "$cli" "$@"
-  fi
-}
 
 # Cheap negative probe for hot paths. Only accept-coding can establish completion.
 coding_completion_candidate() {
@@ -368,6 +313,7 @@ coding_completion_accepted() {
     *) return 2 ;;
   esac
 }
+
 
 # Run tools/failure-policy-cli.ts via the shared fast-strip path.
 _failure_policy_cli() {
@@ -617,37 +563,6 @@ pass_state_root() {
   fi
 }
 
-# HOK-3190: emit the invoker prefix (`node --experimental-strip-types …` or
-# `npx tsx`) for callers that build a command string for `eval` instead of
-# invoking tools directly through `wavemill_run_tool`. Honours the same
-# capability probe + WAVEMILL_SKIP_FAST_STRIP override.
-_wavemill_tsx_invoker() {
-  # Test fixtures override `npx` to intercept tool spawns; preserve that path.
-  if declare -F npx >/dev/null 2>&1; then
-    printf 'npx tsx'
-    return 0
-  fi
-  # HOK-3190: honour SKIP ahead of the cached probe (see wavemill_run_tool
-  # for the same reason — exported WAVEMILL_NODE_STRIP_SUPPORTED must not
-  # outweigh an explicit SKIP from a test).
-  if [[ "${WAVEMILL_SKIP_FAST_STRIP:-0}" == "1" ]]; then
-    printf 'npx tsx' # legacy path for tests
-    return 0
-  fi
-  if [[ -z "${WAVEMILL_NODE_STRIP_SUPPORTED:-}" ]]; then
-    if node --experimental-strip-types --no-warnings -e ';' >/dev/null 2>&1; then
-      WAVEMILL_NODE_STRIP_SUPPORTED=1
-    else
-      WAVEMILL_NODE_STRIP_SUPPORTED=0
-    fi
-    export WAVEMILL_NODE_STRIP_SUPPORTED
-  fi
-  if [[ "${WAVEMILL_NODE_STRIP_SUPPORTED:-0}" == "1" ]]; then
-    printf 'node --experimental-strip-types --no-warnings'
-  else
-    printf 'npx tsx'
-  fi
-}
 
 # HOK-3100: fallback logger stubs so standalone CLI tools (such as
 # `wavemill cleanup`) that source wavemill-common.sh without the mill or
@@ -729,7 +644,7 @@ wavemill_build_tend_loop_command() {
   local issue_name="${4:-integration}"
   local command
 
-  printf -v command 'exec env WAVEMILL_SESSION=%q WAVEMILL_ISSUE=%q npx tsx %q --loop --repo-dir %q' \
+  printf -v command 'exec env WAVEMILL_SESSION=%q WAVEMILL_ISSUE=%q node --experimental-strip-types --no-warnings %q --loop --repo-dir %q' \
     "$session_name" "$issue_name" "$tools_dir/tend.ts" "$repo_dir"
   printf '%s\n' "$command"
 }
@@ -779,7 +694,7 @@ wavemill_build_observer_loop_command() {
     off|*)  incident_flags='' ;;
   esac
 
-  printf -v command 'exec env WAVEMILL_SESSION=%q WAVEMILL_BACKSTAGE_OBSERVER_PANE_TITLE=%q WAVEMILL_OBSERVER_SERVICE=1 npx tsx %q --loop --compact --repo-dir %q --session %q --interval %q --max-log-lines %q%s' \
+  printf -v command 'exec env WAVEMILL_SESSION=%q WAVEMILL_BACKSTAGE_OBSERVER_PANE_TITLE=%q WAVEMILL_OBSERVER_SERVICE=1 node --experimental-strip-types --no-warnings %q --loop --compact --repo-dir %q --session %q --interval %q --max-log-lines %q%s' \
     "$session_name" "$WAVEMILL_BACKSTAGE_OBSERVER_PANE_TITLE" "$tools_dir/observer.ts" "$repo_dir" "$session_name" "$interval_seconds" "$max_log_lines" "$incident_flags"
   printf '%s\n' "$command"
 }
@@ -6917,10 +6832,10 @@ expand_issue_with_tool() {
   local log_file="/tmp/expand-issue-${issue_id}.log"
 
   # Show command being run
-  echo "  Running: npx tsx expand-issue.ts $issue_id --output ... ${no_update_flag}" >&2
+  echo "  Running: wavemill_run_tool expand-issue.ts $issue_id --output ... ${no_update_flag}" >&2
 
   # Use tee to show output in real-time AND capture to log file
-  if npx tsx "${cmd_args[@]}" 2>&1 | tee "$log_file"; then
+  if wavemill_run_tool "${cmd_args[@]}" 2>&1 | tee "$log_file"; then
     return 0
   else
     # Print error summary
@@ -7373,18 +7288,9 @@ _wavemill_validate_task_record_write() {
   fi
   local tool="$tool_dir/tools/validate-task-record-write.ts"
   [[ -f "$tool" ]] || return 0
-  if [[ -z "${WAVEMILL_NODE_STRIP_SUPPORTED:-}" ]]; then
-    if command node --experimental-strip-types --no-warnings -e ';' >/dev/null 2>&1; then
-      WAVEMILL_NODE_STRIP_SUPPORTED=1
-    else
-      WAVEMILL_NODE_STRIP_SUPPORTED=0
-    fi
-    export WAVEMILL_NODE_STRIP_SUPPORTED
-  fi
-  [[ "$WAVEMILL_NODE_STRIP_SUPPORTED" == "1" ]] || return 0
   local -a extra=()
   [[ -n "${WAVEMILL_EXPECTED_RUN_ID:-}" ]] && extra+=(--expected-run-id "$WAVEMILL_EXPECTED_RUN_ID")
-  command node --experimental-strip-types --no-warnings "$tool" \
+  node --experimental-strip-types --no-warnings "$tool" \
     --before "$state_path" --after "$candidate" --state-path "$state_path" ${extra[@]+"${extra[@]}"} >&2
 }
 
@@ -7499,9 +7405,7 @@ enforce_hot_state_byte_cap_if_needed() {
   local -a args=(--state-file "$STATE_FILE" --quiet --byte-cap "$byte_cap" --compact-kept --keep-floor 10)
   [[ -n "${WAVEMILL_STATE_ARCHIVE_MAX_AGE_DAYS:-}" ]] \
     && args+=(--max-age-days "$WAVEMILL_STATE_ARCHIVE_MAX_AGE_DAYS")
-  node --experimental-strip-types --no-warnings "$tool" "${args[@]}" 2>/dev/null \
-    || npx tsx "$tool" "${args[@]}" 2>/dev/null \
-    || true
+  wavemill_run_tool "$tool" "${args[@]}" 2>/dev/null || true
 }
 
 write_terminal_task_history_record() {

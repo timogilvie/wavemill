@@ -46,6 +46,19 @@ cat > "$FAKE_BIN/npx" <<'EOF'
 exec -a "npx $* session=${WAVEMILL_SESSION:-unknown}" sleep 300
 EOF
 chmod +x "$FAKE_BIN/npx"
+_real_node="$(command -v node)"
+cat > "$FAKE_BIN/node" <<EOF
+#!/usr/bin/env bash
+for arg in "\$@"; do
+  case "\$arg" in
+    */tend.ts|*/observer.ts)
+      exec -a "node \$* session=\${WAVEMILL_SESSION:-unknown}" sleep 300
+      ;;
+  esac
+done
+exec "$_real_node" "\$@"
+EOF
+chmod +x "$FAKE_BIN/node"
 touch "$TOOLS_DIR/tend.ts"
 
 cat > "$REPO_UNDER_TEST/.wavemill-config.json" <<'EOF'
