@@ -1231,27 +1231,14 @@ run_eval_aggregate() {
 
 run_route() {
   local route_tool="$TOOLS_DIR/route-task.ts"
-  local tsx_loader
-
-  # Try local tsx first, fall back to global
-  tsx_loader="$(npm root)/tsx/dist/loader.mjs"
-  if [[ ! -f "$tsx_loader" ]]; then
-    tsx_loader="$(npm root -g)/tsx/dist/loader.mjs"
-  fi
 
   if [[ ! -f "$route_tool" ]]; then
     echo -e "${RED}Error:${NC} Route tool not found at: $route_tool" >&2
     exit 1
   fi
 
-  if [[ ! -f "$tsx_loader" ]]; then
-    echo -e "${RED}Error:${NC} tsx loader not found at: $tsx_loader" >&2
-    echo -e "${RED}Error:${NC} Install tsx: npm install --save-dev tsx" >&2
-    exit 1
-  fi
-
   echo -e "${CYAN}Starting Wavemill Route...${NC}"
-  exec node --import "$tsx_loader" "$route_tool" "$@"
+  wavemill_run_tool "$route_tool" "$@"
 }
 
 run_check_routing() {

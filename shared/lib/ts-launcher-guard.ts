@@ -32,9 +32,9 @@ export const TS_LAUNCHER_GUARD: GuardSpec = {
     },
     {
       name: 'node-import-tsx',
-      description: 'Use wavemill_run_tool instead of node --import tsx',
+      description: 'Use wavemill_run_tool instead of node --import',
       lang: 'sh',
-      re: /node\s+--import[=\s]+tsx\b/,
+      re: /node\s+--import[=\s]/,
     },
     {
       name: 'node-strip-types',
