@@ -405,7 +405,7 @@ export function parseClaudeCliOutput(
   }
 
   if (envelope.is_error === true) {
-    return { text: stdout.trim(), error: envelope.error ?? 'claude CLI returned is_error with no message' };
+    return { text: stdout.trim(), error: envelopeErrorMessage(envelope) ?? 'claude CLI returned is_error with no message' };
   }
 
   const text = (envelope.result ?? stdout).trim();
@@ -471,9 +471,17 @@ export function claudeCliErrorFromStdout(stdout: string): string | undefined {
     envelope = parsed as ResultEnvelope;
   }
 
-  if (envelope?.is_error === true) {
-    const message = envelope.error;
-    return typeof message === 'string' && message.length > 0 ? message : undefined;
+  return envelope?.is_error === true ? envelopeErrorMessage(envelope) : undefined;
+}
+
+/**
+ * The CLI's own text for an `is_error` envelope: `error`, else `result` — a
+ * not-logged-in run reports "Not logged in · Please run /login" only in
+ * `result` (HOK-3769).
+ */
+function envelopeErrorMessage(envelope: ResultEnvelope): string | undefined {
+  for (const message of [envelope.error, envelope.result]) {
+    if (typeof message === 'string' && message.trim().length > 0) return message;
   }
   return undefined;
 }

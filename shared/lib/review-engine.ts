@@ -16,8 +16,6 @@ import {
 import type { BlastRadius } from './blast-radius.ts';
 import {
   callLLM,
-  ensureClaudeAvailable,
-  ensureCodexAvailable,
   parseJsonFromLLM,
   type LLMCallResult,
 } from './llm-cli.ts';
@@ -27,6 +25,7 @@ import { isLaunchableForStage, type StageLaunchability } from './stage-launchabi
 import type { BudgetExhaustedFact } from './native-agent/budget-exhaustion.ts';
 import {
   NATIVE_CONTEXT_WINDOW_EXCEEDED_CATEGORY,
+  REVIEW_CLI_AUTH_FAILURE_CATEGORY,
   REVIEW_MODEL_UNLAUNCHABLE_FAILURE_CATEGORY,
   type ReviewBlockerAccount,
   type ReviewBlockerObligation,
@@ -234,8 +233,6 @@ export interface ReviewEngineOptions {
   reviewers?: ReviewerPersona[];
   /** Progress reporter for milestone/status events */
   reporter?: ReviewProgressReporter;
-  /** Skip Claude CLI preflight when a caller already performed it */
-  skipClaudePreflight?: boolean;
   /** Operating mode controls degraded/scoped review behavior */
   operatingMode?: OperatingMode;
   /** Feature directory for stage-result cleanup reporting when review runs natively */
@@ -571,8 +568,9 @@ interface ReviewLLMResponse {
 
 /**
  * Invoke the reviewer through its transport adapter (HOK-3248). A typed
- * context/input-size refusal surfaces as `ReviewCliContextWindowExceededError`;
- * every other adapter error is a plain review-tool error.
+ * context/input-size refusal surfaces as `ReviewCliContextWindowExceededError`,
+ * a credentials refusal as `ReviewCliAuthError` (HOK-3769); every other
+ * adapter error is a plain review-tool error.
  */
 async function invokeLLMWithRetry(
   prompt: string,
@@ -592,6 +590,9 @@ async function invokeLLMWithRetry(
   if (adapterResult.error) {
     if (adapterResult.error.kind === 'context-exceeded' || adapterResult.error.kind === 'input-too-large') {
       throw new ReviewCliContextWindowExceededError(adapterResult.error.message);
+    }
+    if (adapterResult.error.kind === 'auth') {
+      throw new ReviewCliAuthError(adapterResult.error.message);
     }
     throw new Error(adapterResult.error.message);
   }
@@ -817,6 +818,14 @@ class ReviewCliContextWindowExceededError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'ReviewCliContextWindowExceededError';
+  }
+}
+
+/** The review CLI found no credentials; its message is the CLI's own text. */
+class ReviewCliAuthError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ReviewCliAuthError';
   }
 }
 
@@ -1296,8 +1305,6 @@ function resolveReviewAgent(model: string, repoDir: string): StageLaunchability 
 
 const reviewEngineDeps = {
   buildCliReviewAdapter,
-  ensureClaudeAvailable,
-  ensureCodexAvailable,
   filterEnabledPersonas,
   isNativeReviewOptedIn,
   loadConfig,
@@ -1499,27 +1506,8 @@ export async function runReview(
     console.error('');
   }
 
-  // Pre-flight check: verify the executor's CLI is available
-  // Skip if SKIP_PREFLIGHT_CHECK=1 is set (for testing)
-  if (!options.skipClaudePreflight && !process.env.SKIP_PREFLIGHT_CHECK) {
-    if (options.verbose) {
-      console.error('=== Pre-Flight Check ===');
-    }
-
-    const ensureAvailable = cli.provider === 'codex'
-      ? reviewEngineDeps.ensureCodexAvailable
-      : reviewEngineDeps.ensureClaudeAvailable;
-    await ensureAvailable({
-      verbose: options.verbose,
-      reporter: options.reporter,
-    });
-
-    if (options.verbose) {
-      console.error(`✓ ${cli.provider} CLI is available and working\n`);
-    }
-  }
-
-  // Run each persona review in sequence
+  // Run each persona review in sequence. There is no live-API preflight
+  // (HOK-3769): the real call is the one credential check.
   const results: ReviewResult[] = [];
 
   for (const persona of enabledReviewers) {
@@ -1546,23 +1534,28 @@ export async function runReview(
         cli,
       );
     } catch (error) {
-      if (error instanceof ReviewCliContextWindowExceededError) {
-        // Even the budgeted input (HOK-3249) cannot fit: the code alone is
-        // larger than the reviewer. The failure policy (HOK-3176) classifies
-        // this as terminal `context-window-exceeded`; there is no dedicated
-        // recovery. The category name predates CLI reviewers.
+      // Both refusals are terminal through the failure policy (HOK-3176):
+      // the identical relaunch overflows again (HOK-3249; the category name
+      // predates CLI reviewers), and another launch on the same host cannot
+      // supply missing Claude credentials (HOK-3769).
+      const refusal = error instanceof ReviewCliContextWindowExceededError
+        ? { failureCategory: NATIVE_CONTEXT_WINDOW_EXCEEDED_CATEGORY, fallbackReason: 'context_window_preflight_refused' }
+        : error instanceof ReviewCliAuthError
+          ? { failureCategory: REVIEW_CLI_AUTH_FAILURE_CATEGORY, fallbackReason: 'cli_auth_refused' }
+          : undefined;
+      if (refusal) {
         return {
           verdict: 'error',
           codeReviewFindings: [],
-          failureCategory: NATIVE_CONTEXT_WINDOW_EXCEEDED_CATEGORY,
-          reviewToolError: error.message,
+          failureCategory: refusal.failureCategory,
+          reviewToolError: (error as Error).message,
           substantiveAnalysisIdentity: buildExecutedIdentity({
             role: 'substantive_analysis',
             requestedModel: model,
             resolvedModel: model,
             agent: `${cli.provider}-cli`,
             source: 'derived',
-            fallbackReason: 'context_window_preflight_refused',
+            fallbackReason: refusal.fallbackReason,
             verified: false,
           }),
           metadata: reviewResultMetadata(context),

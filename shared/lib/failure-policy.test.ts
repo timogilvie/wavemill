@@ -219,6 +219,18 @@ test('Claude key prompt and exhausted balance require one terminal auth decision
   assert.equal(classifyFailure({stage: 'coding', failureKind: 'claude_first_run_api_key'}).class, 'terminal');
 });
 
+// protects: HOK-3769 — a review CLI with no credentials escalates once with
+// the fix instead of spending review-infra relaunches.
+test('review-cli-auth-failure is the terminal Claude auth fault with its own next action', () => {
+  const typed = classifyFailure({ stage: 'review', failureKind: 'review-cli-auth-failure' });
+  assert.equal(typed.class, 'terminal');
+  assert.equal(typed.retryBucket, undefined);
+  assert.match(typed.nextAction ?? '', /authenticate Claude as the mill user/);
+  const detected = classifyFailure({ stage: 'review', detail: 'claude CLI returned is_error: Not logged in · Please run /login' });
+  assert.equal(detected.failureKind, 'claude-auth-environment-error');
+  assert.equal(detected.class, 'terminal');
+});
+
 test('code failures are recognised and carry their excerpt', () => {
   const conflict = 'Auto-merging a.ts\nCONFLICT (content): Merge conflict in a.ts\nerror: could not apply 1a2b3c4... HOK-1';
   const decision = classifyFailure({ stage: 'tend', detail: conflict });

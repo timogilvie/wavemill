@@ -16,7 +16,6 @@ import {
   getGitDiff,
 } from './review-context-gatherer.ts';
 import { runReview, type ReviewResult, type ReviewFinding, type ReviewerPersona } from './review-engine.ts';
-import { ensureClaudeAvailable } from './llm-cli.ts';
 import type { ReviewProgressReporter } from './review-progress.ts';
 import type { OperatingMode } from './operating-mode.ts';
 import { getIntegrationConfig, getReviewMergeConfig } from './config.ts';
@@ -148,12 +147,6 @@ export function lookupPrChangedFiles(repoDir: string): PrChangedFilesLookup {
 export const reviewRunnerDeps = {
   assertReviewableDiff,
   detectCrossPrReverts,
-  /**
-   * Unused since HOK-3247: the review engine runs the preflight for the
-   * executor it dispatches to (claude or codex). Kept so existing test
-   * doubles that stub it keep compiling.
-   */
-  ensureClaudeAvailable,
   execShellCommand,
   gatherReviewContextAsync,
   getCurrentBranch,
@@ -382,7 +375,6 @@ export async function reviewChanges(
     verbose: options.verbose,
     reviewers: options.reviewers,
     reporter,
-    skipClaudePreflight: false,
     operatingMode: options.operatingMode,
     featureDir: options.featureDir,
     priorBlockers,

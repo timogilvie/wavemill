@@ -13273,11 +13273,16 @@ set_ready_pass_labels() {
       # HOK-3371: the tool's own stderr is the classification evidence. Attach
       # it (redacted, bounded) to the typed sentinel instead of dropping it
       # beside the JSON line, so failure_policy_decide sees the real cause.
-      stamp_stderr=$(head -c 2000 "$stamp_stderr_file" 2>/dev/null || true)
+      # HOK-3769: the detail is the error line, never the first line of
+      # output; the tail stays on disk as .tool-failure-stamp-pr-route.log.
+      local stamp_detail
+      stamp_detail=$(wavemill_run_tool "tool-failure-detail.ts" --feature-dir="$feature_dir" --tool=stamp-pr-route "$stamp_stderr_file" 2>/dev/null || true)
+      stamp_stderr=$(tail -c 2000 "$stamp_stderr_file" 2>/dev/null || true)
       rm -f "$stamp_stderr_file"
       stamp_stderr=$(ready_transition_redact "$stamp_stderr")
-      jq -cn --arg stage "route-stamp" --arg detail "$stamp_stderr" \
-        '{transitionFailure:{stage:$stage,detail:$detail}}' >&2
+      [[ -n "$stamp_detail" ]] || stamp_detail=$(printf '%s\n' "$stamp_stderr" | grep -v '^[[:space:]]*$' | tail -n 1 | head -c 400)
+      jq -cn --arg stage "route-stamp" --arg detail "$stamp_detail" --arg stderr "$stamp_stderr" \
+        '{transitionFailure:{stage:$stage,detail:$detail,stderr:$stderr}}' >&2
       return 1
     fi
     rm -f "$stamp_stderr_file"
@@ -14307,7 +14312,8 @@ launch_ready_phase() {
         log "info" "  $issue: session capability resolver unavailable - retrying next tick"
         return 4
       fi
-      transition_output=$(printf '%s' "$label_output" | ready_transition_redact | head -c 2000)
+      # HOK-3769: keep the end of the output, where the failing tool's error is.
+      transition_output=$(printf '%s' "$label_output" | ready_transition_redact | tail -c 2000)
       transition_failure_json=$(jq -cn --arg stage "$transition_stage" --arg detail "$transition_detail" --arg stderr "$transition_output" \
         '{stage:$stage,detail:$detail,stderr:$stderr,redacted:($stderr | test("REDACTED")),truncated:($stderr | length >= 2000)}')
       label_failed_artifacts_json=$(jq -cn \

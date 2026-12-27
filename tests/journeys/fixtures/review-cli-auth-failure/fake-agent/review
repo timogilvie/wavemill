@@ -1,0 +1,12 @@
+# shellcheck shell=bash
+# HOK-3769 replay: the review tool's Claude CLI call has no credentials (no
+# CLAUDE_CODE_OAUTH_TOKEN in the agent's tool env, no stored login). The tool
+# records the typed category with the CLI's own text. Any later run would be
+# a relaunch the mill must not spend.
+set -euo pipefail
+feature_dir="${WAVEMILL_FEATURE_DIR:-$FEATURE_DIR}"
+runs_file="$feature_dir/.journey-review-runs"
+runs=$(( $(cat "$runs_file" 2>/dev/null || echo 0) + 1 ))
+printf '%s\n' "$runs" > "$runs_file"
+fake_append_tool_review_iteration error '[]' '' review-cli-auth-failure \
+  "claude CLI returned is_error: Not logged in · Please run /login"

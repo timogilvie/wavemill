@@ -63,6 +63,10 @@ cp "$(dirname "$0")/fixtures/ready-failure-disposition/stamp-pr-route-fixture.ts
 export FAKE_STAMP_FIXTURE="$JOURNEY_INSTALL_DIR/tests/journeys/fixtures/ready-fail-remediate/fake-stamp-pr-route.sh"
 export FAKE_STAMP_CALLS_FILE="$JOURNEY_TMP/stamp-calls.log"
 export FAKE_STAMP_REAL_TOOL="$JOURNEY_INSTALL_DIR/tools/stamp-pr-route.ts"
+# HOK-3769 (HOK-3716 / PR #1995): PR body prose precedes the real error, and
+# the recorded detail used to be that prose.
+STAMP_PREAMBLE='- `shared/lib/task-settlement.ts` — new `issueSettledOutcome(...)` helper'
+export FAKE_STAMP_PREAMBLE="$STAMP_PREAMBLE"
 
 fakes_linear_add_issue "$ISSUE" "Change whose route stamp fails deterministically" Todo
 # CI is green from the start: the failure under test is the transition tool,
@@ -105,6 +109,11 @@ journey_assert "the stamp tool error text reached the mill log" \
   bash -c '(( $1 >= 1 ))' _ "$(journey_mill_log_count "$STAMP_ERROR")"
 journey_assert "the error text is on the Ready attention record" \
   bash -c 'grep -q "$1" "$2"' _ "$STAMP_ERROR" "$(ready_state_dir)/.needs-attention"
+journey_assert "the recorded detail is the error line, not the first line of output (HOK-3769)" \
+  jq -e --arg err "$STAMP_ERROR" '.artifacts.transitionFailure.detail == $err' "$(ready_state_dir)/.ready-result.json"
+journey_assert "the stamp tool's output tail is kept under the feature dir (HOK-3769)" \
+  bash -c 'grep -qF "$1" "$3" && grep -qF "$2" "$3"' _ "$STAMP_PREAMBLE" "$STAMP_ERROR" \
+  "$(ready_state_dir)/.tool-failure-stamp-pr-route.log"
 journey_assert "update-from-base never ran for a deterministic transition error" \
   bash -c '(( $1 == 0 ))' _ "$(journey_mill_log_count "updated from origin/")"
 journey_assert "no ready remediation was launched" \
