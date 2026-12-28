@@ -117,6 +117,7 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Launchable-issue predicate (HOK-3717)** — `isLaunchableIssue` (`workflow-classifier.ts`) alone decides if a Linear issue is launchable. Guard: `tools/check-launchable-issue.ts`. → [details](docs/invariants/launchable-issue.md)
 - **Related-test budget (HOK-3687)** — `select-core.ts` alone bounds the local plan by `maxLocalCiSeconds`; runners never filter by reason. Guard: `tools/check-related-test-selector.ts`. → [details](docs/invariants/related-test-selector.md)
 - **Ts-launcher (HOK-3692)** — One TS launcher. Guard: `tools/check-ts-launcher.ts`. → [details](docs/invariants/ts-launcher.md)
+- **Monitor stop contract (HOK-3774)** — An INT/TERM trap on the monitor must exit; the supervisor's wait on it is bounded. Guard: `tools/check-monitor-stop-contract.ts`. → [details](docs/invariants/monitor-stop-contract.md)
 - Supporting utilities include prompt, CLI, string, shell, Linear, config, registry, and resource modules.
 
 ### Refactoring Pattern
