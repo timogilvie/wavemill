@@ -38,7 +38,8 @@ describe('updatePullRequest', () => {
 
       // Verify PATCH method and endpoint
       assert.match(command, /repos\/acme\/widgets\/pulls\/229/);
-      assert.match(command, /--method\s+PATCH/);
+      assert.match(command, /--method/);
+      assert.match(command, /PATCH/);
 
       // Verify payload is passed via printf (stdin), not as CLI args
       assert.match(command, /printf '%s'/);

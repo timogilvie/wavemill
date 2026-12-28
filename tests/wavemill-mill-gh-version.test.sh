@@ -48,14 +48,17 @@ eval "$extracted"
 # Mock gh command to return different versions
 mock_gh() {
   local version="$1"
-  gh() {
-    if [[ "$1" == "--version" ]]; then
-      echo "gh version $version"
-    else
-      command gh "$@"
-    fi
-  }
-  export -f gh
+  # Create a mock gh script
+  cat > "$TMP_DIR/gh" <<EOF
+#!/bin/bash
+if [[ "\$1" == "--version" ]]; then
+  echo "gh version $version"
+else
+  /usr/bin/gh "\$@"
+fi
+EOF
+  chmod +x "$TMP_DIR/gh"
+  export PATH="$TMP_DIR:$PATH"
 }
 
 # Test: Accept gh 2.49.0 (exact match)
