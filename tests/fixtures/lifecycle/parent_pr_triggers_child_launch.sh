@@ -130,14 +130,6 @@ _with_timeout() {
   "$@"
 }
 
-# PR body writes go through the REST write path (update-pr.ts); record the body
-# it would send instead of calling the network.
-wavemill_run_tool() {
-  [[ "${1:-}" == "update-pr.ts" && "${2:-}" == "9010" && "${3:-}" == "--body" ]] || return 1
-  printf '%s' "${4:-}" > "$GH_EDIT_FILE"
-  printf '%s' "${4:-}" > "$GH_BODY_FILE"
-}
-
 log_warn() {
   printf 'WARN:%s\n' "$*" >> "$LOG_FILE"
 }
