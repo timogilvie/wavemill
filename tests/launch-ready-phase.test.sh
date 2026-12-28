@@ -149,6 +149,10 @@ extract_function "$MONITOR_SCRIPT_FILE" "ready_implementation_ready" >> "$LAUNCH
 extract_function "$MONITOR_SCRIPT_FILE" "ready_pending_is_challenge_work" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "handle_challenge_pending_ready" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "launch_ready_phase" >> "$LAUNCH_FUNC_FILE"
+# HOK-3695: Recovery path functions exercised by review-refused-with-open-pr.journey.sh
+extract_function "$MONITOR_SCRIPT_FILE" "_monitor_recover_failed_stage" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "_maybe_retry_failed_stage_now" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "_stage_failure_coding_relaunch" >> "$LAUNCH_FUNC_FILE"
 
 if [[ ! -s "$LAUNCH_FUNC_FILE" ]]; then
   echo "Could not extract launch_ready_phase()"
