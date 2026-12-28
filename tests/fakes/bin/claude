@@ -56,7 +56,8 @@ record_fake_session() {
 }
 
 write_fake_session_transcript() {
-  local fake_cwd="$1" projects_dir
+  # projects_dir is deliberately global: fixtures append later transcript events (e.g. stop_hook_summary) to it.
+  local fake_cwd="$1"
   projects_dir="$(cd "$FAKE_AGENT_TOOLS_DIR/.." && node --import tsx --input-type=module -e \
     "const m = await import('./shared/lib/wavemill-session-paths.ts'); process.stdout.write(m.resolveProjectsDir(process.argv[1]));" "$fake_cwd")"
   mkdir -p "$projects_dir"
