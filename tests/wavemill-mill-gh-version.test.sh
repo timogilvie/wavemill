@@ -122,21 +122,25 @@ if mill_check_gh_version; then
 fi
 echo "PASS: rejects gh 1.0.0"
 
-# Test: the real startup call site is preceded by exactly one function
-# definition (regression guard: a prior version defined the function at
-# line ~324 while calling it at line ~215, aborting every startup with
-# "command not found" regardless of gh version).
-def_line="$(grep -n '^mill_check_gh_version() {' "$MILL_SCRIPT" | head -n1 | cut -d: -f1)"
-def_count="$(grep -c '^mill_check_gh_version() {' "$MILL_SCRIPT")"
-call_line="$(grep -n 'mill_check_gh_version || exit 1' "$MILL_SCRIPT" | head -n1 | cut -d: -f1)"
-if [[ "$def_count" != "1" ]]; then
-  echo "FAIL: expected exactly one mill_check_gh_version definition, found $def_count"
+# protects: startup aborting with "command not found" (function defined after
+# its call site) instead of the gh version rejection. Drive the real entry
+# point with an old gh on PATH and compare the observable output.
+mock_gh "2.45.0"
+startup_rc=0
+mkdir -p "$TMP_DIR/repo" && git -C "$TMP_DIR/repo" init -q
+startup_out="$(cd "$TMP_DIR/repo" && bash "$MILL_SCRIPT" 2>&1)" || startup_rc=$?
+if [[ "$startup_rc" == "0" ]]; then
+  echo "FAIL: mill startup should exit non-zero with gh 2.45.0"
   exit 1
 fi
-if [[ -z "$def_line" || -z "$call_line" || "$def_line" -ge "$call_line" ]]; then
-  echo "FAIL: mill_check_gh_version must be defined (line $def_line) before its call site (line $call_line)"
+if [[ "$startup_out" == *"mill_check_gh_version: command not found"* ]]; then
+  echo "FAIL: startup hit 'command not found' for mill_check_gh_version"
   exit 1
 fi
-echo "PASS: mill_check_gh_version is defined before its call site"
+if [[ "$startup_out" != *"gh version 2.49.0 or later required"* ]]; then
+  echo "FAIL: startup should report the gh version floor; got: $startup_out"
+  exit 1
+fi
+echo "PASS: mill startup rejects old gh with the version message"
 
 echo "All tests passed"
