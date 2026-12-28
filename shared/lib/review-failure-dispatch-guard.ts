@@ -1,133 +1,145 @@
 import type { GuardSpec, StructuralMatch } from '../../tools/lib/source-guard.ts';
 
 /**
- * Find all `if [[ "$review_status" == "failed" ]]` statements in monitor branches.
- * They must call `_monitor_recover_failed_stage` within the same if block.
+ * Find places where review_status == "failed" but _monitor_recover_failed_stage
+ * is not called in the same conditional block.
  */
 export function reviewStatusFailedWithoutDispatch(sourceText: string): StructuralMatch[] {
   const matches: StructuralMatch[] = [];
   const lines = sourceText.split(/\r?\n/);
+  
+  lines.forEach((text, lineIdx) => {
+    if (/^\s*#/.test(text)) return;
+    // Look for: if [[ "$review_status" == "failed" ]]
+    const match = /if\s+\[\[\s*"\$review_status"\s*==\s*"failed"/i.exec(text);
+    if (!match) return;
 
-  lines.forEach((line, index) => {
-    if (/^\s*#/.test(line)) return;
-    if (!/if \[\[\s*"\$review_status"\s*==\s*"failed"\s*\]\]/.test(line)) return;
-
-    // Find the matching fi for this if statement, checking if _monitor_recover_failed_stage is called
-    let braceDepth = 0;
+    // Find the matching fi
+    let depth = 1;
     let foundDispatch = false;
-    for (let i = index; i < lines.length; i++) {
-      const checkLine = lines[i];
-
-      // Skip comments
-      if (/^\s*#/.test(checkLine)) continue;
-
-      // Count nested if/then/fi. Every `if` (single- or double-bracket, or a
-      // bare command) needs a matching `fi`, so match on `if` itself rather
-      // than `if [[` alone -- a single-bracket if nested in the block would
-      // otherwise close the outer block's depth count early on its own `fi`.
-      if (/\bif\b/.test(checkLine)) braceDepth++;
-      if (/\bfi\b/.test(checkLine) && braceDepth > 0) {
-        braceDepth--;
-        if (braceDepth === 0) {
-          // End of this if block
-          if (!foundDispatch) {
-            matches.push({ line: index + 1, column: 1, detail: 'review_status == "failed" without _monitor_recover_failed_stage dispatch' });
-          }
-          break;
-        }
+    for (let i = lineIdx + 1; i < lines.length && depth > 0; i++) {
+      const line = lines[i];
+      if (/^\s*#/.test(line)) continue;
+      
+      // Count nested if/fi
+      const ifCount = (line.match(/\bif\s+\[\[/g) || []).length;
+      const fiCount = (line.match(/\bfi\b/g) || []).length;
+      depth += ifCount - fiCount;
+      
+      if (depth === 0) {
+        // We found the matching fi
+        break;
       }
-
-      if (/_monitor_recover_failed_stage/.test(checkLine)) {
+      
+      // Check if this line calls _monitor_recover_failed_stage
+      if (/_monitor_recover_failed_stage/.test(line)) {
         foundDispatch = true;
       }
     }
+    
+    if (!foundDispatch) {
+      matches.push({
+        line: lineIdx + 1,
+        column: match.index + 1,
+        detail: 'review_status == "failed" without _monitor_recover_failed_stage dispatch',
+      });
+    }
   });
-
+  
   return matches;
 }
 
 /**
- * Inside handle_review_gate_refusal's code-failure arm, flag any branching on pr_number
- * that affects the return code or set_task_phase call. The fix routes all code-failure
- * refusals through the same path regardless of PR existence (HOK-3695).
+ * Find if [[ -n "$pr_number" ]] branches in handle_review_gate_refusal's
+ * code-failure arm that condition the return or set_task_phase behavior.
  */
 export function reviewGateRefusalPrNumberFork(sourceText: string): StructuralMatch[] {
   const matches: StructuralMatch[] = [];
   const lines = sourceText.split(/\r?\n/);
-
-  // Find the handle_review_gate_refusal function
-  let funcStart = -1;
-  for (let i = 0; i < lines.length; i++) {
-    if (/^handle_review_gate_refusal\(\)/.test(lines[i])) {
-      funcStart = i;
-      break;
-    }
-  }
-  if (funcStart === -1) return matches;
-
-  // Find the code-failure case arm
+  
+  // Find the handle_review_gate_refusal function and locate code-failure) arm
+  let inFunction = false;
+  let functionStart = -1;
+  let inCodeFailure = false;
   let codeFailureStart = -1;
   let codeFailureEnd = -1;
-  for (let i = funcStart; i < lines.length; i++) {
-    if (/^\s*code-failure\)/.test(lines[i])) {
+  
+  for (let i = 0; i < lines.length; i++) {
+    const text = lines[i];
+    
+    if (/^\s*handle_review_gate_refusal\(\)/.test(text)) {
+      inFunction = true;
+      functionStart = i;
+    }
+    
+    if (inFunction && /^\s*code-failure\)/.test(text)) {
+      inCodeFailure = true;
       codeFailureStart = i;
     }
-    if (codeFailureStart !== -1 && /^\s*;;/.test(lines[i])) {
+    
+    if (inCodeFailure && /^\s*;;/.test(text)) {
       codeFailureEnd = i;
       break;
     }
   }
-
-  if (codeFailureStart === -1) return matches;
-
-  // Check the code-failure arm for pr_number branching on return/set_task_phase
-  const armEnd = codeFailureEnd === -1 ? Math.min(codeFailureStart + 100, lines.length) : codeFailureEnd;
-  const armText = lines.slice(codeFailureStart, armEnd).join('\n');
-
-  // Look for the pattern: if [[ -n "$pr_number" ]] followed by set_task_phase or return
-  const prNumberCheck = /if\s+\[\[\s*-n\s+"\$pr_number"\s*\]\]/;
-  if (prNumberCheck.test(armText)) {
-    // Found the pr_number check; now verify it's followed by set_task_phase or return
-    const afterCheck = armText.split(prNumberCheck)[1] || '';
-    if (/(set_task_phase|return)/.test(afterCheck)) {
-      matches.push({
-        line: codeFailureStart + 1,
-        column: 1,
-        detail: 'code-failure arm should not branch on pr_number for the return contract'
-      });
-    }
+  
+  if (codeFailureStart < 0 || codeFailureEnd < 0) {
+    return matches; // Could not find the arm
   }
-
+  
+  // Within the code-failure arm, look for: if [[ -n "$pr_number" ]]
+  // that conditions return or set_task_phase
+  for (let i = codeFailureStart; i < codeFailureEnd; i++) {
+    const text = lines[i];
+    
+    // Skip lines that are just the guard clause for strip_ready_label_if_review_not_passed
+    // Pattern: [[ -z "$pr_number" ]] || strip_ready_label_if_review_not_passed
+    if (/\[\[\s*-z\s*"\$pr_number"\s*\]\]\s*\|\|.*strip_ready_label/.test(text)) {
+      continue;
+    }
+    
+    // Look for: if [[ -n "$pr_number" ]]
+    const match = /if\s+\[\[\s*-n\s*"\$pr_number"\s*\]\]/.exec(text);
+    if (!match) continue;
+    
+    // This is a fork on pr_number in the code-failure arm
+    matches.push({
+      line: i + 1,
+      column: match.index + 1,
+      detail: 'code-failure arm should not fork on pr_number',
+    });
+  }
+  
   return matches;
 }
 
 export const REVIEW_FAILURE_DISPATCH_GUARD: GuardSpec = {
   name: 'review-failure-dispatch',
-  findingNoun: 'failed review dispatch(es) that bypass the unified remediation path',
+  findingNoun: 'failed review(s) that bypass the unified dispatch',
   suppressionMarker: 'allow-review-failure-dispatch',
   allowlistFile: 'tools/review-failure-dispatch-allowlist.txt',
   invariantPaths: [
     'shared/lib/review-failure-dispatch-guard.ts',
-    'tools/check-review-failure-dispatch.ts', // install-paths: allow invariantPaths list, not an argv target
+    'tools/check-review-failure-dispatch.ts',
   ],
   invariantDocs: ['docs/invariants/review-failure-dispatch.md'],
   patterns: [],
   structuralChecks: [
     {
       name: 'review-status-failed-without-dispatch',
-      description: 'every `review_status == "failed"` check must call _monitor_recover_failed_stage',
+      description: 'every review_status == "failed" branch must call _monitor_recover_failed_stage',
       scopedPaths: ['shared/lib/'],
-      find: (sourceText, file) => (file === 'shared/lib/wavemill-monitor.sh' ? reviewStatusFailedWithoutDispatch(sourceText) : []),
+      find: (sourceText, file) => (file.endsWith('wavemill-monitor.sh') ? reviewStatusFailedWithoutDispatch(sourceText) : []),
     },
     {
       name: 'review-gate-refusal-pr-number-fork',
-      description: 'code-failure arm in handle_review_gate_refusal never branches on pr_number for the return',
+      description: 'handle_review_gate_refusal code-failure arm must not branch on pr_number',
       scopedPaths: ['shared/lib/'],
-      find: (sourceText, file) => (file === 'shared/lib/wavemill-monitor.sh' ? reviewGateRefusalPrNumberFork(sourceText) : []),
-    }
+      find: (sourceText, file) => (file.endsWith('wavemill-monitor.sh') ? reviewGateRefusalPrNumberFork(sourceText) : []),
+    },
   ],
   remediation: [
-    'All review status == "failed" checks must dispatch to _monitor_recover_failed_stage within the same conditional block.',
-    'The code-failure arm of handle_review_gate_refusal must return 6 and call set_task_phase unconditionally, with or without a PR.',
+    'All failed review results dispatch through _monitor_recover_failed_stage, with or without a PR.',
+    'handle_review_gate_refusal returns 6 uniformly for code-failure, regardless of pr_number.',
   ],
 };
