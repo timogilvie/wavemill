@@ -1,0 +1,79 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "hok3745_agent_not_started",
+  "incidents": [],
+  "initialState": {
+    "task": {
+      "issue": "HOK-FIXTURE-3745",
+      "slug": "agent-not-started",
+      "phase": "coding",
+      "status": "working"
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "agent_interactive_prompt_blocked",
+    "rootCauseClass": "agent_interactive_prompt_blocked",
+    "severity": "high",
+    "confidence": "medium",
+    "summary": "A Codex coding launch stayed on a `pending:` session-ownership row past the stall threshold with no hook, native or owned-session evidence — an unrecognized folder-trust screen, not a mid-turn stall.",
+    "operatorAction": "The observed launch row and elapsed time are recorded separately from reconstructed pane text; no trust decision or relaunch is authorized.",
+    "metadata": {
+      "observedOn": "2026-12-18",
+      "stages": ["coding"],
+      "taskIds": ["HOK-3442"],
+      "observedPromptText": null,
+      "reconstructedPromptShape": ["Folder access", "Trust this folder?"]
+    }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "workflow_state",
+          "source": "HOK-3745 issue description",
+          "timestamp": "2026-12-18T09:14:00Z",
+          "redactedData": "Coding's session-ownership row stayed `pending:<nonce>` for roughly 60 minutes with no hook record, native session stream or owned-session transcript; two of three retries were spent relaunching into the same unrecognized screen before an operator noticed.",
+          "key": "agent-not-started:HOK-3442"
+        }
+      ]
+    }
+  ],
+  "trailingAbsentCycles": 6,
+  "failure": {
+    "stage": "coding",
+    "failureKind": "agent-not-started",
+    "detail": "No agent session has opened since launch; inspect the task pane for an unrecognized prompt or trust dialog.",
+    "survivesRelaunches": "never"
+  },
+  "convergence": {
+    "mustEscalate": true,
+    "maxTickCount": 4,
+    "tickIntervalSeconds": 30
+  },
+  "journey": "agent-not-started-prompt",
+  "expected": {
+    "category": "agent_interactive_prompt_blocked",
+    "rootCauseClass": "agent_interactive_prompt_blocked",
+    "occurrenceCount": 1,
+    "lifecycleWhilePresent": "observed",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "not re-observed",
+    "recurrences": 0
+  },
+  "source": {
+    "category": "agent_interactive_prompt_blocked",
+    "rootCauseClass": "agent_interactive_prompt_blocked",
+    "severity": "high",
+    "confidence": "medium",
+    "recordedLifecycle": "active",
+    "recordedResolution": null,
+    "occurrenceCount": 1,
+    "firstObservedAt": "2026-12-18T09:14:00Z",
+    "lastObservedAt": "2026-12-18T09:14:00Z",
+    "stateSnapshot": null,
+    "convertedBy": "HOK-3745 issue description",
+    "observationsTruncated": false
+  }
+}
