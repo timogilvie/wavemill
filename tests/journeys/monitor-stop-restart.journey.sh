@@ -76,6 +76,11 @@ journey_assert "monitor exited quickly on TERM (< 3s)" monitor_is_dead
 # TERM; journey_stop_monitor's bounded "quit" brings supervisor+monitor down
 # cleanly regardless of that internal retry state.
 journey_stop_monitor
+# The monitor never acknowledges a "quit" line's offset (it relies on the
+# process exiting instead), so the restarted monitor below would otherwise
+# replay this same stale "quit" from the recreated command file and exit
+# immediately.
+rm -f "/tmp/wavemill-${SESSION}-commands" 2>/dev/null || true
 journey_start_monitor
 
 # The task was already in review when the monitor was killed; after the

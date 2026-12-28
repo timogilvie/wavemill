@@ -25,6 +25,11 @@ journey_wait_until "$ISSUE" 40 "first coding launch recorded" first_coding_launc
 
 before="$(journey_tick)"
 journey_stop_monitor
+# The monitor never acknowledges a "quit" line's offset (it relies on the
+# process exiting instead), so the restarted monitor below would otherwise
+# replay this same stale "quit" from the recreated command file and exit
+# immediately.
+rm -f "/tmp/wavemill-${SESSION}-commands" 2>/dev/null || true
 tmux kill-session -t "=$SESSION"  # allow-world-lifetime: journey models a missing-window recovery by removing the mill session itself; the world host (tmux server) stays alive
 fakes_start_world_host "$SESSION" "$REPO_DIR" mill
 journey_start_monitor
