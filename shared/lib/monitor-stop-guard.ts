@@ -17,6 +17,37 @@ import type { GuardSpec, StructuralMatch } from '../../tools/lib/source-guard.ts
 
 const GUARDED_FILES = ['shared/lib/wavemill-monitor.sh', 'shared/lib/wavemill-monitor-supervisor.sh'];
 
+/**
+ * Split `trap HANDLER SIGNALS...` into its handler and signal list. A naive
+ * single regex over the whole line cannot tell a quoted handler containing
+ * a space (`trap 'exit 130' INT`, the real shape this guard must parse) from
+ * the signal list, because both are separated from the handler by the same
+ * whitespace. The handler is parsed explicitly instead: a leading quote
+ * consumes up to its matching close quote; otherwise the handler is the
+ * first whitespace-delimited token.
+ */
+function parseTrapLine(trimmedLine: string): { handler: string; signalsStr: string } | null {
+  const afterTrap = trimmedLine.match(/^trap\s+([\s\S]*)$/);
+  if (!afterTrap) return null;
+  let rest = afterTrap[1];
+  let handler: string;
+
+  const quoted = rest.match(/^(['"])([\s\S]*?)\1(\s+|$)/);
+  if (quoted) {
+    handler = quoted[1] + quoted[2] + quoted[1];
+    rest = rest.slice(quoted[0].length);
+  } else {
+    const bare = rest.match(/^(\S+)(\s+|$)/);
+    if (!bare) return null;
+    handler = bare[1];
+    rest = rest.slice(bare[0].length);
+  }
+
+  const commentIndex = rest.indexOf('#');
+  const signalsStr = (commentIndex >= 0 ? rest.slice(0, commentIndex) : rest).trim();
+  return { handler, signalsStr };
+}
+
 export function findTrapViolations(sourceText: string): StructuralMatch[] {
   const matches: StructuralMatch[] = [];
   const lines = sourceText.split(/\r?\n/);
@@ -60,12 +91,10 @@ export function findTrapViolations(sourceText: string): StructuralMatch[] {
     if (trimmed.startsWith('#')) continue;
 
     // Look for trap statements: `trap <handler> <signals...>`
-    // Match: trap, whitespace, handler, whitespace, signals
-    const trapMatch = trimmed.match(/^trap\s+(.+?)\s+(.+?)(?:\s*$|#)/);
-    if (!trapMatch) continue;
+    const parsed = parseTrapLine(trimmed);
+    if (!parsed) continue;
 
-    const handler = trapMatch[1];
-    const signalsStr = trapMatch[2];
+    const { handler, signalsStr } = parsed;
 
     // Check if this trap handles INT or TERM
     const hasINT = /\bINT\b/.test(signalsStr);

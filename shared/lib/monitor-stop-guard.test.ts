@@ -49,6 +49,18 @@ describe('monitor-stop guard (HOK-3774)', () => {
     assert.match(matches[0].detail ?? '', /handle_shutdown/);
   });
 
+  it('flags a quoted handler with an internal space that does not exit', () => {
+    const src = ["trap 'echo oops' INT"].join('\n');
+    const matches = findTrapViolations(src);
+    assert.equal(matches.length, 1);
+    assert.match(matches[0].detail ?? '', /does not exit/);
+  });
+
+  it('does not flag a quoted handler with an internal space that does exit', () => {
+    const src = ["trap 'exit 130' INT", 'trap \'exit 143\' TERM'].join('\n');
+    assert.deepEqual(findTrapViolations(src), []);
+  });
+
   it('allows resetting INT/TERM to the default disposition', () => {
     const src = ['trap - INT TERM'].join('\n');
     assert.deepEqual(findTrapViolations(src), []);
