@@ -1697,6 +1697,14 @@ check_contains "no-PR refusal carries the same real obligation rb-eb2ab37154d1" 
 check_contains "no-PR refusal carries the same real obligation rb-9ba2acadba95" "$output_parity_nopr" "rb-9ba2acadba95"
 check_contains "PR-backed refusal fails the review stage" "$output_parity_pr" "|review|failed|"
 check_contains "no-PR refusal fails the review stage" "$output_parity_nopr" "|review|failed|"
+check_contains "PR-backed refusal records review-blocking-finding" "$output_parity_pr" "review-blocking-finding"
+check_contains "no-PR refusal records review-blocking-finding" "$output_parity_nopr" "review-blocking-finding"
+# HOK-3695: both PR and no-PR dispatch paths record both open blockers in the
+# stage result's openBlockers field, which the recovery controller uses as the
+# obligation set for the coding remediation launch (REQ-F5: both blockers in
+# the prompt; REQ-F1: coding launch contains every open blocker id).
+check_contains "PR-backed refusal records openBlockers" "$output_parity_pr" "openBlockers"
+check_contains "no-PR refusal records openBlockers" "$output_parity_nopr" "openBlockers"
 
 # HOK-2932: a completed not_ready artifact whose only blocker is auditably
 # dismissed (non-blank justification) passes the ready gate — the ready phase
