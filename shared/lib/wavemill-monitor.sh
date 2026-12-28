@@ -4226,9 +4226,9 @@ _stage_stamp_merge_review_artifacts() {
 # it is merged into `exitEvidence.harnessHold`, which is what makes the failed
 # attempt attribute to the harness rather than the model.
 _stage_stamp_settled_without_result() {
-  local issue="$1" feature_dir="$2" result_stage="$3" reason="$4" current_head="${5:-}" fallback_agent="${6:-}" harness_hold_json="${7:-}"
+  local issue="$1" feature_dir="$2" result_stage="$3" reason="$4" current_head="${5:-}" fallback_agent="${6:-}" harness_hold_json="${7:-}" disposition_json="${8:-}"
   local agent model evidence_json detail artifacts_json
-  local stopped_incomplete=false executed_model
+  local own_turn_ended=false executed_model session_started exited_source
   agent="$(stage_result_field "$feature_dir" "$result_stage" "agent")"
   [[ -n "$agent" ]] || agent="$fallback_agent"
   model="$(resolve_stage_result_model "$feature_dir" "$result_stage" "")"
@@ -4239,12 +4239,30 @@ _stage_stamp_settled_without_result() {
         && jq -e 'type == "object"' >/dev/null 2>&1 <<<"$harness_hold_json"; then
       evidence_json="$(jq -c --argjson hold "$harness_hold_json" '. + {harnessHold: $hold}' <<<"$evidence_json" 2>/dev/null || printf '%s' "$evidence_json")"
     fi
+
+    # HOK-3746: extract exit facts from disposition and add to evidence
+    if [[ -n "$disposition_json" && "$disposition_json" != "null" ]]; then
+      session_started="$(jq -r '.sessionStarted // null' <<<"$disposition_json" 2>/dev/null || echo null)"
+      exited_source="$(jq -r '.exitedSource // null' <<<"$disposition_json" 2>/dev/null || echo null)"
+      own_turn_ended="$(jq -r '.ownTurnEnded // false' <<<"$disposition_json" 2>/dev/null || echo false)"
+
+      # Add sessionStarted to evidence if present
+      if [[ "$session_started" != "null" ]]; then
+        evidence_json="$(jq -c --argjson ss "$session_started" '. + {sessionStarted: $ss}' <<<"$evidence_json" 2>/dev/null || printf '%s' "$evidence_json")"
+      fi
+
+      # Add ownTurnEnded to evidence if true
+      if [[ "$own_turn_ended" == "true" ]]; then
+        evidence_json="$(jq -c '.ownTurnEnded = true' <<<"$evidence_json" 2>/dev/null || printf '%s' "$evidence_json")"
+      fi
+    fi
   else
     evidence_json="{}"
   fi
 
-  # HOK-3531 / HOK-3748. Recheck after disposition in case the coder just
+  # HOK-3531 / HOK-3746 / HOK-3748. Recheck after disposition in case the coder just
   # finished. Only a settled writer can surrender an invalid marker for repair.
+  # This check updates ownTurnEnded for coding stage voluntary stops.
   if [[ "$result_stage" == coding && -z "$harness_hold_json" && ! -f "$feature_dir/.coding-blocked-completion.json" ]] &&
       [[ "$reason" == agent-idle-after-launch || "$reason" == agent-exited || "$reason" == agent-stalled ]]; then
     local acceptance_rc=0
@@ -4256,17 +4274,19 @@ _stage_stamp_settled_without_result() {
     if [[ "$CODING_COMPLETION_STATUS" == invalid ]]; then
       evidence_json="$(jq -c --argjson validation "${CODING_COMPLETION_JSON:-null}" \
         '.completionValidation = ($validation | del(.status))' <<<"$evidence_json")"
-      stopped_incomplete=true
+      own_turn_ended=true
     elif [[ "$reason" == agent-idle-after-launch ]]; then
-      stopped_incomplete=true
+      own_turn_ended=true
     fi
   fi
 
-  if [[ "$stopped_incomplete" == "true" ]]; then
-    detail="Interrupted: ${result_stage} agent stopped incomplete (${reason})"
-  else
-    detail="Interrupted: ${result_stage} agent settled without a result (${reason})"
+  # Update ownTurnEnded in evidence if derived above
+  if [[ "$own_turn_ended" == "true" ]]; then
+    evidence_json="$(jq -c '.ownTurnEnded = true' <<<"$evidence_json" 2>/dev/null || printf '%s' "$evidence_json")"
   fi
+
+  # HOK-3746: stage-agnostic display text; the kind is derived from exitEvidence, not from wording
+  detail="Interrupted: ${result_stage} agent ${reason}"
 
   artifacts_json="$(jq -cn \
     --arg type "$result_stage" \
@@ -4278,8 +4298,9 @@ _stage_stamp_settled_without_result() {
     artifacts_json="$(_stage_stamp_merge_review_artifacts "$feature_dir" "$artifacts_json")"
   fi
   write_stage_result "$feature_dir" "$result_stage" "failed" "$agent" "$model" "$detail" "$artifacts_json"
-  if [[ "$stopped_incomplete" == "true" ]]; then
-    executed_model="$(stage_result_field "$feature_dir" "$result_stage" executedModel)"
+
+  executed_model="$(stage_result_field "$feature_dir" "$result_stage" executedModel)"
+  if [[ "$own_turn_ended" == "true" ]]; then
     if [[ -n "$executed_model" ]]; then
       log_warn "$issue → ${result_stage} agent stopped incomplete (${reason}) - routing to stage-failure-${result_stage} with executed-model=${executed_model}"
     else
@@ -4438,7 +4459,7 @@ _stage_disposition_act_now() {
         return 0
       fi
       _stage_stamp_settled_without_result "$issue" "$feature_dir" "$result_stage" "$settle_reason" \
-        "$current_head" "" "$hold_json"
+        "$current_head" "" "$hold_json" "$disposition"
       wavemill_run_tool task-recovery-controller.ts --state-dir "$feature_dir" \
         --ack "$recovery_claim" --outcome applied >/dev/null
       log_warn "$issue → ${stage} ${settle_reason} (no progress since $(jq -r '.reassessment.lastProgressAt // "launch"' <<<"$recovery_outcome" 2>/dev/null || echo launch)) - settled for stage-failure-${stage}"
@@ -4491,7 +4512,7 @@ _stage_disposition_act_now() {
     return 2
   fi
 
-  _stage_stamp_settled_without_result "$issue" "$feature_dir" "$result_stage" "$reason" "$current_head"
+  _stage_stamp_settled_without_result "$issue" "$feature_dir" "$result_stage" "$reason" "$current_head" "" "" "$disposition"
   return 1
 }
 
