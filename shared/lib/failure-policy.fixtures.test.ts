@@ -27,7 +27,7 @@ interface Fixture {
 const HISTORICAL_FIXTURES: Fixture[] = [
   {
     name: 'HOK-3517: Codex retirement chooser is a retryable harness failure',
-    evidence: { stage: 'review', detail: 'Interrupted: review agent settled without a result (codex-model-retirement)' },
+    evidence: { stage: 'review', failureKind: 'codex-model-retirement', detail: 'Interrupted: review agent settled without a result (codex-model-retirement)' },
     expectedClass: 'retryable',
     expectedKind: 'codex-model-retirement',
   },
@@ -152,25 +152,25 @@ const HISTORICAL_FIXTURES: Fixture[] = [
   // ── HOK-3129 signatures ──
   {
     name: 'HOK-3129: coding agent exited without a result',
-    evidence: { stage: 'coding', detail: 'Interrupted: coding agent exited without recording a result - durable commits preserved at 1a2b3c4' },
+    evidence: { stage: 'coding', detail: 'Interrupted: coding agent exited without recording a result - durable commits preserved at 1a2b3c4', exitEvidence: { ownTurnEnded: false } },
     expectedClass: 'retryable',
     expectedKind: 'coding-exited-without-result',
   },
   {
     name: 'coding interruption whose SHA contains 5xx-looking digits',
-    evidence: { stage: 'coding', detail: 'Interrupted: coding agent exited without recording a result - durable commits preserved at 0c564d2' },
+    evidence: { stage: 'coding', detail: 'Interrupted: coding agent exited without recording a result - durable commits preserved at 0c564d2', exitEvidence: { ownTurnEnded: false } },
     expectedClass: 'retryable',
     expectedKind: 'coding-exited-without-result',
   },
   {
     name: 'HOK-3386: generalised stage-agent disposition settled-without-result wording classifies the same as the legacy coding_stage_mark_interrupted string',
-    evidence: { stage: 'coding', detail: 'Interrupted: coding agent settled without a result (agent-stalled)' },
+    evidence: { stage: 'coding', detail: 'Interrupted: coding agent settled without a result (agent-stalled)', exitEvidence: { ownTurnEnded: false } },
     expectedClass: 'retryable',
     expectedKind: 'coding-exited-without-result',
   },
   {
     name: 'HOK-3382: recovery controller settled a hung harness tool',
-    evidence: { stage: 'coding', detail: 'Interrupted: coding agent settled without a result (harness-hung)' },
+    evidence: { stage: 'coding', detail: 'Interrupted: coding agent settled without a result (harness-hung)', exitEvidence: { harnessHold: { toolName: 'unknown', toolCallId: 'unknown', startedAt: '2026-01-01T00:00:00Z' } } },
     expectedClass: 'retryable',
     expectedKind: 'coding-exited-without-result',
   },
