@@ -348,7 +348,7 @@ test('fixture: at least one materialisable row per disposition kind', () => {
 // forward. Post-fix: the stall clock anchors to the ownership `launchedAt` and
 // fires once the threshold elapses, so the disposition settles with
 // `agent-stalled` and the controller re-runs its own Ready check.
-test('HOK-3422: per-tick ready-result rewrite without agent evidence settles as agent-stalled', () => {
+test('HOK-3422: per-tick ready-result rewrite without agent evidence remains gated as agent-not-started', () => {
   const worktree = mkdtempSync(join(os.tmpdir(), 'hok3422-wt-'));
   try {
     const slug = 'hok3422-replay';
@@ -391,7 +391,7 @@ test('HOK-3422: per-tick ready-result rewrite without agent evidence settles as 
       }),
     });
     assert.equal(disposition.launchedAt, '2026-11-05T13:00:00.000Z');
-    assert.deepEqual([disposition.kind, disposition.reason], ['settled', 'agent-stalled']);
+    assert.deepEqual([disposition.kind, disposition.reason], ['in-flight', 'blocking-prompt:agent-not-started']);
   } finally {
     rmSync(worktree, { recursive: true, force: true });
   }
@@ -399,8 +399,8 @@ test('HOK-3422: per-tick ready-result rewrite without agent evidence settles as 
 
 // protects: HOK-3461 — conflict remediation uses the ownership stage name,
 // not the Ready result's `ci`/`conflict` classification. The latter is not a
-// stage bucket, so it would hide the launch and leave a settled resolver
-// in-flight forever.
+// stage bucket; a recorded launch without a session-open fact remains
+// gated as `agent-not-started`.
 test('HOK-3461: conflict remediation gathers progress from conflict-resolution', () => {
   const worktree = mkdtempSync(join(os.tmpdir(), 'hok3461-conflict-remediation-'));
   try {
@@ -435,7 +435,7 @@ test('HOK-3461: conflict remediation gathers progress from conflict-resolution',
         now: new Date('2026-11-05T13:45:00.000Z'),
       }),
     });
-    assert.deepEqual([disposition.kind, disposition.reason], ['settled', 'agent-stalled']);
+    assert.deepEqual([disposition.kind, disposition.reason], ['in-flight', 'blocking-prompt:agent-not-started']);
   } finally {
     rmSync(worktree, { recursive: true, force: true });
   }
