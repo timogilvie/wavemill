@@ -27,6 +27,7 @@ describe('agent-start-precondition guard (HOK-3745)', () => {
       '}',
       '',
       'agent_codex_start_precondition_flags() {',
+      // allow-template-curly: literal shell text fed to the guard's structural scan, not JS interpolation
       "  add=\"\\${add} -c 'projects.\\\"\\${cwd}\\\".trust_level=\\\"trusted\\\"'\"",
       '}',
     ].join('\n');
