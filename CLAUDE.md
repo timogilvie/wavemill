@@ -120,6 +120,7 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Ts-launcher (HOK-3692)** — One TS launcher. Guard: `tools/check-ts-launcher.ts`. → [details](docs/invariants/ts-launcher.md)
 - **PR write path (HOK-3771)** — PR title/body writes use `updatePullRequest`/`tools/update-pr.ts`, never `gh pr edit`. Guard: `tools/check-pr-write-path.ts`. → [details](docs/invariants/pr-write-path.md)
 - **Monitor stop contract (HOK-3774)** — INT/TERM traps must exit; the supervisor bounds the wait. Guard: `tools/check-monitor-stop-contract.ts`. → [details](docs/invariants/monitor-stop-contract.md)
+- **Agent start precondition (HOK-3745)** — `sessionOpenedAt`/`agent-not-started` (never a new `INTERACTIVE_PROMPT_SIGNATURES` entry) decides whether a launch started; `agent-adapters.sh`'s two seam functions are the only Claude trust/onboarding or Codex `trust_level` writers. Guard: `tools/check-agent-start-precondition.ts`. → [details](docs/invariants/agent-start-precondition.md)
 - Supporting utilities include prompt, CLI, string, shell, Linear, config, registry, and resource modules.
 
 ### Refactoring Pattern

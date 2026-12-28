@@ -120,8 +120,37 @@ test('(a) an idle agent with no other evidence, past threshold, is stalled', () 
   });
   const p = deriveTaskProgress(inputs, { now, stallMinutes: 30 });
   assert.equal(p.stalled, true);
+  // The idle Stop record is agent-authored evidence that a session opened,
+  // so this stays the existing `agent-stalled` case, not `agent-not-started`.
+  assert.ok(p.sessionOpenedAt);
+  assert.equal(p.blockingPrompt, null);
   assert.equal(p.agentIdle, true);
   // status/waiting attention state absent, so `stalled` fires.
+});
+
+test('(a2) no agent evidence at all, past threshold, is agent-not-started', () => {
+  const now = new Date('2026-09-28T16:00:00Z');
+  const inputs = emptyInputs({
+    launchAt: '2026-09-28T15:15:00Z', // 45m ago, no agent evidence since
+    transitionInputs: [{ at: '2026-09-28T15:15:00Z', detail: 'coding.startedAt' }],
+  });
+  const p = deriveTaskProgress(inputs, { now, stallMinutes: 30 });
+  assert.equal(p.stalled, true);
+  assert.equal(p.sessionOpenedAt, null);
+  assert.equal(p.blockingPrompt?.id, 'agent-not-started');
+  assert.equal(p.blockingPrompt?.agent, 'generic');
+});
+
+test('(a3) an agent that exited leaves no agent-not-started prompt, even with no session evidence', () => {
+  const now = new Date('2026-09-28T16:00:00Z');
+  const inputs = emptyInputs({
+    launchAt: '2026-09-28T15:15:00Z',
+    transitionInputs: [{ at: '2026-09-28T15:15:00Z', detail: 'coding.startedAt' }],
+    agentExited: { at: '2026-09-28T15:16:00Z', source: 'launcher' },
+  });
+  const p = deriveTaskProgress(inputs, { now, stallMinutes: 30 });
+  assert.equal(p.sessionOpenedAt, null);
+  assert.equal(p.blockingPrompt, null);
 });
 
 // ── (b) controller-process regex ─────────────────────────────────────────────
@@ -476,11 +505,12 @@ test('a terminal task is never stalled, even after threshold', () => {
 
 // ── blocking prompt matcher (extended catalog) ───────────────────────────────
 
-test('codex_daemon_version_mismatch matches the incident text', () => {
+test('codex daemon text no longer decides whether an agent started', () => {
   const paneText = 'Warning: Cannot use the background server (client 0.157.0 vs daemon 0.158.0)\n> 1. Continue\n> 2. Cancel';
-  const sig = matchInteractivePromptSignature(paneText);
-  assert.ok(sig, 'should match');
-  assert.equal(sig!.id, 'codex_daemon_version_mismatch');
+  // HOK-3745: the daemon-version-mismatch signature is deleted; an unknown
+  // pre-session pane now falls to the generic `agent-not-started` stall path
+  // instead of a dedicated pane-text signature.
+  assert.equal(matchInteractivePromptSignature(paneText), undefined);
 });
 
 test('codex_daemon_version_mismatch does not match source code with the same tokens', () => {
@@ -519,12 +549,11 @@ const CLAUDE_FIRST_RUN_THEME_PANE = [
   '  Syntax theme: Monokai Extended (ctrl+t to disable)',
 ].join('\n');
 
-// protects: an agent parked on the first-run theme chooser being read as agent-stalled and relaunched into the same screen
-test('claude_first_run_theme matches the first-run theme chooser, code preview included', () => {
-  const sig = matchInteractivePromptSignature(CLAUDE_FIRST_RUN_THEME_PANE);
-  assert.ok(sig, 'should match');
-  assert.equal(sig!.id, 'claude_first_run_theme');
-  assert.equal(sig!.agent, 'claude');
+// protects: the first-run theme chooser no longer needs its own signature —
+// an agent parked there with no session evidence resolves via
+// `sessionOpenedAt` / `agent-not-started` instead (HOK-3745).
+test('claude first-run theme chooser no longer matches a dedicated signature', () => {
+  assert.equal(matchInteractivePromptSignature(CLAUDE_FIRST_RUN_THEME_PANE), undefined);
 });
 
 // protects: the API-key and folder-trust screens (reached once the theme is chosen) going unrecognised
@@ -546,8 +575,8 @@ test('claude first-run API-key and folder-trust screens match their own signatur
     '   Yes, I trust this folder',
     ' Enter to confirm · Esc to cancel',
   ].join('\n');
-  assert.equal(matchInteractivePromptSignature(apiKey)?.id, 'claude_first_run_api_key');
-  assert.equal(matchInteractivePromptSignature(trust)?.id, 'claude_first_run_folder_trust');
+  assert.equal(matchInteractivePromptSignature(apiKey), undefined);
+  assert.equal(matchInteractivePromptSignature(trust), undefined);
 });
 
 // protects: a working agent being parked as blocked because its pane mentions a first-run phrase
@@ -563,10 +592,9 @@ test('claude first-run signatures do not match a working pane or a partial menti
   assert.equal(matchInteractivePromptSignature('Yes, I trust this folder'), undefined);
 });
 
-test('INTERACTIVE_PROMPT_SIGNATURES includes both signatures', () => {
+test('INTERACTIVE_PROMPT_SIGNATURES keeps only the retirement signature', () => {
   const ids = INTERACTIVE_PROMPT_SIGNATURES.map((s) => s.id);
-  assert.ok(ids.includes('codex_model_retirement'));
-  assert.ok(ids.includes('codex_daemon_version_mismatch'));
+  assert.deepEqual(ids, ['codex_model_retirement']);
 });
 
 test('normalizeInteractivePromptText caps input length', () => {

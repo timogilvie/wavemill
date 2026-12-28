@@ -1025,7 +1025,7 @@ INSTALL_EOF
   rm -f "$sentinel_file"
 
   if [[ "${rc:-1}" -ne 0 ]]; then
-    startup_log "✗ $issue FAILED at step [3/7]: $pm install (exit $rc)"
+    startup_log "✗ $issue FAILED at step [2/6]: $pm install (exit $rc)"
     startup_log "  See the task pane for full output"
     [[ -n "${STARTUP_TASK_LOG_FILE:-}" ]] && \
       printf '  %s install failed (exit %s) - see task pane\n' "$pm" "$rc" >> "$STARTUP_TASK_LOG_FILE"
@@ -1184,7 +1184,7 @@ startup_run_task_phases() {
   fi
 
   if [[ -d "$wt_dir" ]]; then
-    startup_step "[1/7] Reusing worktree...       ✓"
+    startup_step "[1/6] Reusing worktree...       ✓"
   else
     local worktree_stderr
     worktree_stderr="$(mktemp)"
@@ -1214,7 +1214,7 @@ startup_run_task_phases() {
       created_new=true
     fi
     rm -f "$worktree_stderr"
-    startup_step "[1/7] Creating worktree...     ✓"
+    startup_step "[1/6] Creating worktree...     ✓"
   fi
 
   # Propagate the per-developer overlay (.wavemill-config.local.json) into the
@@ -1231,15 +1231,13 @@ startup_run_task_phases() {
   [[ "${WAVEMILL_NO_PROGRESS:-0}" != "1" ]] && progress_update "$startup_id" worktree done
 
   AGENT_CMD="$task_agent"
-  pretrust_directory "$wt_dir"
-  startup_step "[2/7] Pre-trusting directory... ✓"
 
   # Create the task tmux window immediately after the worktree is ready so all
   # task windows appear before any dependency installs begin. The deps install
   # runs inside this pane so users see live progress.
   win="$issue-$slug"
   if [[ "$DRY_RUN" == "true" ]]; then
-    startup_step "[3/7] Creating tmux window...   [DRY-RUN skip]"
+    startup_step "[2/6] Creating tmux window...   [DRY-RUN skip]"
   else
     wavemill_lock_run "tmux-win" tmux new-window -d -t "=$SESSION" -n "$win" -c "$wt_dir" >/dev/null
     created_window_id="$(tmux display-message -p -t "=$SESSION:$win" '#{window_id}' 2>/dev/null || true)"
@@ -1247,7 +1245,7 @@ startup_run_task_phases() {
     tmux set-window-option -u -t "=$SESSION:$win" window-status-current-style >/dev/null 2>&1 || true
     tmux set-option -t "=$SESSION:$win" remain-on-exit on >/dev/null 2>&1 || true
     created_window=true
-    startup_step "[3/7] Creating tmux window...   ✓"
+    startup_step "[2/6] Creating tmux window...   ✓"
   fi
 
   # Detect whether a dependency install is needed, then run it inside the task
@@ -1443,7 +1441,7 @@ $details_context"
   local planner_agent
   planner_agent="$(agent_resolve_from_model "${planner_model:-gpt-5.6-terra}" "planning" || true)"
   write_stage_result_local "$feature_dir" "planning" "running" "$planner_agent" "${planner_model:-gpt-5.6-terra}" "Startup handoff launched planning" || true
-  startup_step "[4/7] Writing task artifacts...  ✓"
+  startup_step "[3/6] Writing task artifacts...  ✓"
 
   # Persist launched tasks as active planning work in the initial state write so
   # downstream startup checks do not depend on a second jq update succeeding.
@@ -1469,15 +1467,15 @@ $details_context"
     return 1
   fi
   state_written=true
-  startup_step "[5/7] Saving workflow state...  ✓"
+  startup_step "[4/6] Saving workflow state...  ✓"
   if [[ -n "${created_window_id:-}" ]] && declare -F wavemill_apply_window_metadata >/dev/null 2>&1; then
     wavemill_apply_window_metadata "$SESSION" "$issue" "${created_window_id:-}" "$STATE_FILE" >/dev/null 2>&1 || true
   fi
 
   if [[ "$DRY_RUN" == "true" ]]; then
-    startup_step "[6/7] Launching agent...        [DRY-RUN skip]"
+    startup_step "[5/6] Launching agent...        [DRY-RUN skip]"
     [[ "${WAVEMILL_NO_PROGRESS:-0}" != "1" ]] && progress_update "$startup_id" agent done
-    startup_step "[7/7] Setting Linear → In Progress... [DRY-RUN skip]"
+    startup_step "[6/6] Setting Linear → In Progress... [DRY-RUN skip]"
     [[ "${WAVEMILL_NO_PROGRESS:-0}" != "1" ]] && progress_update "$startup_id" linear done
     printf '%s\n' "$issue" >> "$LAUNCHED_ISSUES_FILE"
     startup_task_log "$issue" "✓ $issue validated in dry-run (${coder_model:-$planner_model}, phase: $persisted_phase)"
@@ -1514,7 +1512,7 @@ $details_context"
     return 1
   fi
   wavemill_lock_run "state" wavemill_persist_attempt_reconciliation "$issue" "$attempt_json" "$pr_reconciliation_json" "startup-runner" >/dev/null 2>&1 || true
-  startup_step "[6/7] Launching agent...        ✓"
+  startup_step "[5/6] Launching agent...        ✓"
   if [[ -n "${created_window_id:-}" ]] && declare -F wavemill_apply_window_metadata >/dev/null 2>&1; then
     wavemill_apply_window_metadata "$SESSION" "$issue" "${created_window_id:-}" "$STATE_FILE" >/dev/null 2>&1 || true
   fi
@@ -1531,7 +1529,7 @@ $details_context"
     startup_phase_failed "$startup_id" linear "$issue" "finalizing workflow state"
     return 1
   fi
-  startup_step "[7/7] Setting Linear → In Progress... ✓"
+  startup_step "[6/6] Setting Linear → In Progress... ✓"
   [[ "${WAVEMILL_NO_PROGRESS:-0}" != "1" ]] && progress_update "$startup_id" linear done
 
   printf '%s\n' "$issue" >> "$LAUNCHED_ISSUES_FILE"

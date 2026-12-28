@@ -412,6 +412,33 @@ async function main(): Promise<void> {
     }
   }
 
+  // HOK-3745: nested evidence is a supplemental replay for a Codex coding
+  // launch that never opens a session (an unrecognized pre-session gate),
+  // whose failure must escalate rather than relaunch into the same gate.
+  {
+    const fixturePath = join(REAL_FIXTURES_DIR, 'hok3745-agent-not-started', 'incident.json');
+    if (existsSync(fixturePath)) {
+      runs += 1;
+      try {
+        const fixture = loadIncidentFixture(fixturePath);
+        if (fixture.journey !== 'agent-not-started-prompt') {
+          throw new Error(`expected the HOK-3745 fixture to bind its live monitor journey, got ${fixture.journey ?? 'none'}`);
+        }
+        if (!registered.has(fixture.journey)) {
+          throw new Error(`journey ${fixture.journey} is not registered in discovery`);
+        }
+        const result = await runRealFixture(fixturePath);
+        if (!result.ok) throw new Error(result.reason ?? 'assertion failed');
+        passed += 1;
+        console.log(`  PASS  hok3745-agent-not-started/incident.json — final=${result.cycle.finalLifecycle}`);
+      } catch (err: unknown) {
+        const detail = err instanceof Error ? err.message : String(err);
+        failures.push({ fixture: 'hok3745-agent-not-started/incident.json', reason: detail });
+        console.error(`  FAIL  hok3745-agent-not-started/incident.json — ${detail}`);
+      }
+    }
+  }
+
   // HOK-3591: preserve the no-PR review recovery failure timeline and couple
   // it to the live monitor journey. The generic lifecycle replay alone cannot
   // catch regressions in review_recovery_write_audit or marker reconciliation.

@@ -19144,24 +19144,8 @@ EOF
     fi
   fi
 
-  # Pre-trust worktree directory so Claude doesn't prompt
-  if [[ "$task_agent_cmd" == "claude" ]] && [[ -f "$HOME/.claude.json" ]]; then
-    local already_trusted
-    already_trusted=$(jq -r --arg p "$wt_dir" '.projects[$p].hasTrustDialogAccepted // false' "$HOME/.claude.json" 2>/dev/null)
-    if [[ "$already_trusted" != "true" ]]; then
-      local _tmp
-      _tmp=$(mktemp)
-      if jq --arg p "$wt_dir" '
-        .projects[$p] = (.projects[$p] // {}) |
-        .projects[$p].hasTrustDialogAccepted = true |
-        .projects[$p].hasCompletedProjectOnboarding = true
-      ' "$HOME/.claude.json" > "$_tmp" 2>/dev/null; then
-        mv "$_tmp" "$HOME/.claude.json"
-      else
-        rm -f "$_tmp"
-      fi
-    fi
-  fi
+  # HOK-3745: trust is granted at launch time, inside agent_launch_* via the
+  # agent-adapters.sh start-precondition seam — not here.
 
   # Create tmux window
   local win="$issue-$slug"
