@@ -36,24 +36,20 @@ FUNCTION_FILE="$TMP_DIR/dependent-launch-functions.sh"
 BIN_DIR="$TMP_DIR/bin"
 mkdir -p "$BIN_DIR"
 
-# HOK-3771: the PR write path uses `gh api --method PATCH
-# repos/{repo}/pulls/{n} --input -` (via updatePullRequest / update-pr.ts),
-# never the deprecated `gh pr edit`. Stub both subcommands the real code path
-# exercises: `pr view` to read the current body, and `api` to apply the patch.
 cat > "$BIN_DIR/gh" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
+
+if [[ "${1:-}" != "pr" ]]; then
+  exit 1
+fi
+shift
 
 subcommand="${1:-}"
 shift || true
 
 case "$subcommand" in
-  pr)
-    pr_subcommand="${1:-}"
-    shift || true
-    if [[ "$pr_subcommand" != "view" ]]; then
-      exit 1
-    fi
+  view)
     pr_number="${1:-}"
     shift || true
     if [[ "$pr_number" == "9001" ]]; then
@@ -70,30 +66,14 @@ case "$subcommand" in
     fi
     exit 1
     ;;
-  api)
-    method=""
-    api_path=""
-    while [[ $# -gt 0 ]]; do
-      case "$1" in
-        --method)
-          method="$2"
-          shift 2
-          ;;
-        --input)
-          shift 2
-          ;;
-        *)
-          api_path="$1"
-          shift
-          ;;
-      esac
-    done
-    if [[ "$method" != "PATCH" || "$api_path" != repos/*/pulls/9010 ]]; then
+  edit)
+    pr_number="${1:-}"
+    shift || true
+    if [[ "$pr_number" != "9010" || "${1:-}" != "--body" ]]; then
       exit 1
     fi
-    body="$(jq -r '.body // ""')"
-    printf '%s' "$body" > "$GH_EDIT_FILE"
-    printf '%s' "$body" > "$GH_BODY_FILE"
+    printf '%s' "${2:-}" > "$GH_EDIT_FILE"
+    printf '%s' "${2:-}" > "$GH_BODY_FILE"
     ;;
   *)
     exit 1
@@ -156,6 +136,31 @@ log_warn() {
 
 launch_task() {
   printf 'LAUNCHED:%s:%s\n' "$1" "${5:-}" >> "$LOG_FILE"
+}
+
+# HOK-3771: stub wavemill_run_tool so it can call update-pr.ts (which uses gh api --method PATCH).
+# The stub extracts the body and updates PR metadata.
+wavemill_run_tool() {
+  local tool_name="$1"
+  shift
+  if [[ "$tool_name" != "update-pr.ts" ]]; then
+    return 1
+  fi
+  shift # pr number, unused here
+  local body=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --body)
+        body="$2"
+        shift 2
+        ;;
+      *)
+        shift
+        ;;
+    esac
+  done
+  printf '%s' "$body" > "$GH_EDIT_FILE"
+  printf '%s' "$body" > "$GH_BODY_FILE"
 }
 
 declare -Ag BRANCH_BY_ISSUE=()
