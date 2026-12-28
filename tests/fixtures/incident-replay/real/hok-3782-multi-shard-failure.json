@@ -43,7 +43,7 @@
           "source": "HOK-3782 issue evidence (round 1: CI preflight failure, CLAUDE.md size)",
           "timestamp": "2026-12-27T22:23:00Z",
           "redactedData": "head published without local CI check; CI preflight shard reported: CLAUDE.md exceeds the 50_000-byte limit — pre-publish check would have refused push with failures=[preflight]",
-          "key": "ci-round:HOK-FIXTURE-3782:1:preflight"
+          "key": "ci-failure:HOK-FIXTURE-3782:multi-round-remediation"
         }
       ]
     },
@@ -55,7 +55,7 @@
           "source": "HOK-3782 issue evidence (round 2: unit shard 2 failure after CLAUDE.md fix)",
           "timestamp": "2026-12-27T22:51:00Z",
           "redactedData": "head published without local CI check; CI unit shard 2 failed on tests the fix did not exercise — pre-publish check would have refused push with failures=[unit-shard-2]",
-          "key": "ci-round:HOK-FIXTURE-3782:2:unit-shard-2"
+          "key": "ci-failure:HOK-FIXTURE-3782:multi-round-remediation"
         }
       ]
     },
@@ -67,7 +67,7 @@
           "source": "HOK-3782 issue evidence (round 3: unit shard 4 failure after shard 2 fix)",
           "timestamp": "2026-12-27T23:19:00Z",
           "redactedData": "head published without local CI check; CI unit shard 4 failed — pre-publish check would have refused push with failures=[unit-shard-4]",
-          "key": "ci-round:HOK-FIXTURE-3782:3:unit-shard-4"
+          "key": "ci-failure:HOK-FIXTURE-3782:multi-round-remediation"
         }
       ]
     },
@@ -79,7 +79,7 @@
           "source": "HOK-3782 issue evidence (round 4: unit shard 6 failure after shard 4 fix)",
           "timestamp": "2026-12-27T23:47:00Z",
           "redactedData": "head published without local CI check; CI unit shard 6 failed — pre-publish check would have refused push with failures=[unit-shard-6]",
-          "key": "ci-round:HOK-FIXTURE-3782:4:unit-shard-6"
+          "key": "ci-failure:HOK-FIXTURE-3782:multi-round-remediation"
         }
       ]
     },
@@ -91,7 +91,7 @@
           "source": "HOK-3782 issue evidence (round 5: all green; merge at 2h elapsed)",
           "timestamp": "2026-12-28T00:22:00Z",
           "redactedData": "head published; CI all green; PR merged. Elapsed coding-done to merge: 2h with five serial remediation rounds",
-          "key": "ci-round:HOK-FIXTURE-3782:5:merged"
+          "key": "ci-failure:HOK-FIXTURE-3782:multi-round-remediation"
         }
       ]
     }
@@ -99,7 +99,7 @@
   "trailingAbsentCycles": 6,
   "failure": {
     "stage": "ready",
-    "failureKind": null,
+    "failureKind": "checks-failed",
     "detail": "Five serial remediation rounds each catching only one failing suite. The pre-publish CI check would have refused four pushes (rounds 1-4) because local full-suite runs would have reported the other red shards.",
     "survivesRelaunches": 4
   },
