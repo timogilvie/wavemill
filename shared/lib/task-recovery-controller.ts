@@ -10,7 +10,6 @@ import {
   classifyFailure,
   nextActionFor,
   retryBucketFor,
-  settledWithoutResultDetail,
   type FailureDecision,
   type FailureStage,
 } from './failure-policy.ts';
@@ -241,9 +240,11 @@ export function decideTaskRecovery(snapshot: RecoverySnapshot): RecoveryDecision
       return decision(stage, 'no-action',
         `reassessment due: no agent progress since ${since}; the model/provider holds the loop — the model-time budget owns it`);
     }
+    // HOK-3746: use typed exitEvidence with harnessHold directly instead of prose round trip
     const failureKind = classifyFailure({
       stage,
-      detail: settledWithoutResultDetail(stage, 'harness-hung'),
+      failureKind: 'coding-exited-without-result',
+      exitEvidence: { harnessHold: hold },
     }).failureKind;
     const bucket = retryBucketFor(stage);
     return decision(stage, 'retry-stage',

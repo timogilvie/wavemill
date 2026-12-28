@@ -28,7 +28,7 @@
  * `wavemill-common.sh`). Fault-class *attribution* for reliability metrics
  * stays in `arm-failure-taxonomy.ts` — attribution is not a terminal decision.
  */
-import type { ArmFaultClass } from './arm-failure-taxonomy.ts';
+import type { ArmFailureKind, ArmFaultClass, ArmFaultExitEvidence } from './arm-failure-taxonomy.ts';
 import { classifyArmFault, isModelQualitySignal } from './arm-failure-taxonomy.ts';
 import type { CiFailureCategory } from './ci-failure-classifier.ts';
 import { classifyProviderError } from './native-agent/provider-error-classifier.ts';
@@ -114,6 +114,13 @@ export interface FailureEvidence {
    * bucket. Empty / unknown pairs are retryable by default (HOK-3176).
    */
   launchRefusal?: { reason?: string | null; certification?: string | null } | null;
+  /**
+   * HOK-3746: typed exit facts (sessionStarted, ownTurnEnded) from the stage
+   * disposition. Used for kind detection when the detail text alone cannot
+   * distinguish between different stop reasons (e.g., never-started session
+   * vs. voluntary stop vs. process exit).
+   */
+  exitEvidence?: ArmFaultExitEvidence | null;
 }
 
 export interface FailureDecision {
@@ -374,28 +381,6 @@ const KIND_ALIASES: Readonly<Record<string, string>> = {
   'native-completion-protocol': 'completion-protocol',
 };
 
-/**
- * The exact detail string a settled-without-result stage carries. The monitor
- * writes it (`_stage_stamp_settled_without_result`) and the recovery
- * controller classifies the same future stamp (HOK-3382), so both go through
- * this one builder rather than restating the wording — the wording is what
- * {@link detectFailureKind} matches.
- */
-export function settledWithoutResultDetail(stage: string, reason: string): string {
-  return `Interrupted: ${stage} agent settled without a result (${reason})`;
-}
-
-/**
- * Detail wording for a coding agent that ended its own turn alive, with no
- * terminal result and no blocked-completion note (HOK-3531). Sibling of
- * {@link settledWithoutResultDetail}: the stamp screens voluntary stops in
- * the shell, and this wording makes {@link detectFailureKind} return
- * `coding-stopped-incomplete` so the model becomes the attributed author.
- */
-export function stoppedIncompleteDetail(stage: string, reason: string): string {
-  return `Interrupted: ${stage} agent stopped incomplete (${reason})`;
-}
-
 export function canonicalFailureKind(kind: string | null | undefined): string {
   const trimmed = (kind ?? '').trim();
   if (!trimmed) return '';
@@ -452,24 +437,18 @@ const NATIVE_PRE_PROVIDER_SIGNATURES: ReadonlyArray<readonly [RegExp, string]> =
  * Payment Required)" still classifies as the provider fault.
  */
 const NATIVE_POST_PROVIDER_SIGNATURES: ReadonlyArray<readonly [RegExp, string]> = [
-  [/interrupted: .*agent settled without a result \(codex-model-retirement\)/, 'codex-model-retirement'],
-  // HOK-3531: the voluntary-stop wording wins over the generic settled-
-  // without-result signature below — the stamp emits this detail only when
-  // the agent ended its own turn alive with no terminal result and no
-  // blocked-completion note, so the two cases must classify differently
-  // (`coding-stopped-incomplete` is model-fault; harness-hung and process
-  // exits keep the generic kind and their existing attribution).
-  [/interrupted: coding agent stopped incomplete/, 'coding-stopped-incomplete'],
-  // HOK-3386: the generalised stage-agent disposition's settled-without-
-  // result write ("agent settled without a result") must classify the same
-  // as the pre-HOK-3386 coding_stage_mark_interrupted wording ("agent
-  // exited without recording a result") it replaces in the monitor's coding
-  // branch — same model-fault attribution either way.
-  [/interrupted: coding agent (?:exited without recording|settled without) a result/, 'coding-exited-without-result'],
   [/native review flow failed after.*findings/, 'review-no-output'],
 ];
 
 const PLANNING_ARTIFACT_REJECTED = /native planning final artifact rejected:\s*([A-Za-z0-9_:-]+)?/i;
+
+/**
+ * HOK-3746: map stage to the kind when the agent's own turn ended (voluntary stop).
+ */
+const OWN_TURN_ENDED_KIND: Partial<Record<FailureStage, ArmFailureKind>> = {
+  coding: 'coding-stopped-incomplete',
+  review: 'review-no-output',
+};
 
 /**
  * Turn raw failure text into a stable kind. Precedence:
@@ -659,10 +638,49 @@ function attributionFor(
   failureKind: string,
   detail: string | null | undefined,
   executionEvidence: ExecutionEvidence | null | undefined,
+  exitEvidence: ArmFaultExitEvidence | null | undefined,
   fleetCause?: FailureEvidence['fleetCause'],
 ): FailureAttribution {
   if (!executionEvidence?.model.trim()) return 'unattributed';
-  return isModelQualitySignal(classifyArmFault({ failureKind, detail, ...(fleetCause ? { fleetCause } : {}) })) ? 'model' : 'unattributed';
+  return isModelQualitySignal(classifyArmFault({
+    failureKind,
+    detail,
+    exitEvidence,
+    ...(fleetCause ? { fleetCause } : {})
+  })) ? 'model' : 'unattributed';
+}
+
+/**
+ * HOK-3746: the one place that turns (typed kind, job reason, exit evidence,
+ * handoff reason, detail text) into a failure kind. `classifyFailure` and any
+ * other reader of a stage result's raw fields (e.g.
+ * `fleet-incident-correlation.ts`) must derive the kind through this
+ * function rather than re-parsing stamp wording themselves.
+ */
+export function resolveFailureKind(
+  stage: FailureStage,
+  typedFailureKind: string | null | undefined,
+  jobReason: string | null | undefined,
+  exitEvidence: ArmFaultExitEvidence | null | undefined,
+  handoffReason: string | null | undefined,
+  detail: string | null | undefined,
+): string {
+  let failureKind = typedFailureKind?.trim() ? typedFailureKind.trim() : jobReason?.trim() || undefined;
+
+  const handoffReasonDecides = handoffReason === BUDGET_EXHAUSTED_HANDOFF_REASON
+    || (!!handoffReason && COMPLETION_PROTOCOL_HANDOFF_REASONS.has(handoffReason));
+  if (!failureKind && !handoffReasonDecides && exitEvidence) {
+    // HOK-3517: the one settle reason the monitor already distinguishes by
+    // name (a Codex retirement chooser), carried on the same typed fact —
+    // never re-derived from the generic display text.
+    failureKind = exitEvidence.reason === 'codex-model-retirement'
+      ? 'codex-model-retirement'
+      : exitEvidence.ownTurnEnded
+        ? (OWN_TURN_ENDED_KIND[stage] ?? 'coding-exited-without-result')
+        : 'coding-exited-without-result';
+  }
+
+  return failureKind || detectFailureKind(detail, handoffReason);
 }
 
 /**
@@ -685,9 +703,16 @@ export function classifyFailure(evidence: FailureEvidence): FailureDecision {
   const job = evidence.job ?? null;
   const jobExcerpt = job?.excerpt?.trim() ? `\n${job.excerpt}` : '';
   const detail = `${evidence.detail ?? ''}${jobExcerpt}`;
-  const failureKind = evidence.failureKind?.trim()
-    ? evidence.failureKind.trim()
-    : job?.reason?.trim() || detectFailureKind(detail, evidence.handoffReason);
+
+  // HOK-3746: derive kind from typed exit evidence when available, before regex parsing
+  const failureKind = resolveFailureKind(
+    evidence.stage,
+    evidence.failureKind,
+    job?.reason,
+    evidence.exitEvidence,
+    evidence.handoffReason,
+    detail,
+  );
   const challengeArm = evidence.challengeArm === true;
 
   // HOK-3654: launch refusals are classified by their (reason, certification)
@@ -744,7 +769,7 @@ export function classifyFailure(evidence: FailureEvidence): FailureDecision {
         ? `recorded task spend budget exhausted (cost budget fact): ${taskBudgetCause.reason}`
         : `allowlisted terminal cause ${cause.code}: ${cause.reason}`,
       nextAction: taskBudgetCause ? nextActionFor('task-budget-exhausted') : nextActionFor(failureKind),
-      attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.fleetCause),
+      attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.exitEvidence, evidence.fleetCause),
     };
   }
 
@@ -766,7 +791,7 @@ export function classifyFailure(evidence: FailureEvidence): FailureDecision {
             ? 'CI classified the failure as locally replayable'
             : `${failureKind} is a recognised code failure`,
         nextAction: 'remediate the failing change from the recorded excerpt, then push a new head',
-        attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.fleetCause),
+        attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.exitEvidence, evidence.fleetCause),
       };
     }
   }
@@ -781,7 +806,7 @@ export function classifyFailure(evidence: FailureEvidence): FailureDecision {
         ? 'unrecognised failure: retry by default (HOK-3176)'
         : `${failureKind} is not on the terminal allowlist: retry by default (HOK-3176)`,
     nextAction: nextActionFor(failureKind),
-    attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.fleetCause),
+    attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.exitEvidence, evidence.fleetCause),
   };
 }
 

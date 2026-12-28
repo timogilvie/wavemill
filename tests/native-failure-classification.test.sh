@@ -322,11 +322,15 @@ else
   fail "review no-output misclassified as $(native_terminal_failure_kind "$review_no_output_detail")"
 fi
 
-coding_interrupted_detail="Interrupted: coding agent exited without recording a result - durable commits preserved at /tmp/foo"
-if [[ "$(native_terminal_failure_kind "$coding_interrupted_detail")" == "coding-exited-without-result" ]]; then
-  pass "coding interruption classified as coding-exited-without-result"
+# HOK-3746: the kind is derived from the typed exit fact, not by re-parsing
+# the detail's prose (the old "exited without recording a result" wording
+# carries no classification weight on its own anymore).
+coding_interrupted_detail="Interrupted: coding agent exited - durable commits preserved at /tmp/foo"
+coding_interrupted_exit_evidence='{"ownTurnEnded":false}'
+if [[ "$(native_terminal_failure_kind "$coding_interrupted_detail" "" "$coding_interrupted_exit_evidence")" == "coding-exited-without-result" ]]; then
+  pass "coding interruption classified as coding-exited-without-result from typed exit evidence"
 else
-  fail "coding interruption misclassified as $(native_terminal_failure_kind "$coding_interrupted_detail")"
+  fail "coding interruption misclassified as $(native_terminal_failure_kind "$coding_interrupted_detail" "" "$coding_interrupted_exit_evidence")"
 fi
 
 # Provider arms outrank the model-fault arms so a stacked message like

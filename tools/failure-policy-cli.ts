@@ -12,6 +12,7 @@
  */
 import { runTool } from '../shared/lib/tool-runner.ts';
 import type { CiFailureCategory } from '../shared/lib/ci-failure-classifier.ts';
+import type { ArmFaultExitEvidence } from '../shared/lib/arm-failure-taxonomy.ts';
 import { classifyFailure, isOperatorDecisionCode, nextActionFor, type FailureStage } from '../shared/lib/failure-policy.ts';
 // HOK-3654: classifyLaunchRefusal is called via classifyFailure with launchRefusal evidence.
 
@@ -39,6 +40,7 @@ runTool({
     'operator-decision': { type: 'string', description: 'Exit 0 when <code> is a known OPERATOR_DECISIONS code, 1 otherwise (HOK-3360 escalation basis check)' },
     'launch-refusal-reason': { type: 'string', description: 'HOK-3654: typed reason from a launch-refusal diagnostic (may be empty)' },
     'launch-refusal-certification': { type: 'string', description: 'HOK-3654: certification value from a launch-refusal diagnostic (e.g. resolver-failed, missing-tsx)' },
+    'exit-evidence-json': { type: 'string', description: 'HOK-3746: typed exit facts JSON (sessionStarted, ownTurnEnded)' },
   },
   examples: [
     'npx tsx tools/failure-policy-cli.ts --stage coding --detail="Native coding failed: 402 Payment Required"',
@@ -68,6 +70,17 @@ runTool({
     const evidenceModel = args['execution-evidence-model'];
     const launchRefusalReason = args['launch-refusal-reason'];
     const launchRefusalCert = args['launch-refusal-certification'];
+
+    // HOK-3746: parse exit evidence JSON if provided
+    let exitEvidence: ArmFaultExitEvidence | undefined;
+    if (args['exit-evidence-json']) {
+      try {
+        exitEvidence = JSON.parse(args['exit-evidence-json']) as ArmFaultExitEvidence;
+      } catch {
+        throw new Error(`--exit-evidence-json must be valid JSON (got "${args['exit-evidence-json']}")`);
+      }
+    }
+
     const decision = classifyFailure({
       stage: stage as FailureStage,
       failureKind: args['failure-kind'],
@@ -91,6 +104,7 @@ runTool({
       launchRefusal: launchRefusalReason != null || launchRefusalCert != null
         ? { reason: launchRefusalReason ?? null, certification: launchRefusalCert ?? null }
         : undefined,
+      exitEvidence,
     });
     console.log(JSON.stringify({
       class: decision.class,

@@ -185,7 +185,14 @@ test('formerly terminal kinds now retry (HOK-3176 removals)', () => {
 });
 
 test('detectFailureKind keeps the monitor ladder precedence', () => {
-  assert.equal(detectFailureKind('Interrupted: review agent settled without a result (codex-model-retirement)'), 'codex-model-retirement');
+  // HOK-3746: codex-model-retirement is no longer detected by parsing the
+  // settle stamp's display text — the monitor's one settle reason rides on
+  // the typed exitEvidence fact, read by classifyFailure before detectFailureKind
+  // ever sees the (now generic, stage-agnostic) detail sentence.
+  assert.equal(
+    classifyFailure({ stage: 'review', detail: 'Interrupted: review agent codex-model-retirement', exitEvidence: { reason: 'codex-model-retirement' } }).failureKind,
+    'codex-model-retirement',
+  );
   assert.equal(detectFailureKind('Provider finish_reason: error', 'no_completion_artifact'), 'completion-protocol');
   assert.equal(detectFailureKind('anything', 'invalid_completion_artifact'), 'completion-protocol');
   assert.equal(detectFailureKind('who knows', 'provider_error'), 'native-provider-error');

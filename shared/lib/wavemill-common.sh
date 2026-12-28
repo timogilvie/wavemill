@@ -85,7 +85,7 @@ source "$COMMON_LIB_DIR/mill-owned-paths.sh"
 
 # The single failure policy (HOK-3176), via shared/lib/failure-policy.ts.
 #
-# Usage: failure_policy_decide <stage> <failure_kind> <detail> [handoff_reason] [challenge_arm] [budget_kind] [execution_evidence_status] [execution_evidence_model] [launch_refusal_reason] [launch_refusal_certification]
+# Usage: failure_policy_decide <stage> <failure_kind> <detail> [handoff_reason] [challenge_arm] [budget_kind] [execution_evidence_status] [execution_evidence_model] [launch_refusal_reason] [launch_refusal_certification] [exit_evidence_json]
 # Prints one JSON line: {class, failureKind, terminalCode, retryBucket,
 # nextAction, rationale}. class is terminal | code-failure | retryable. Always
 # returns 0: when the bridge cannot run, the decision is the policy default
@@ -108,10 +108,14 @@ source "$COMMON_LIB_DIR/mill-owned-paths.sh"
 # either is set, the policy classifies the refusal instead of the stage failure,
 # routing transient infra faults to `coding-launch-resolver` and deterministic
 # model refusals to `coding-launch-refused`.
+#
+# HOK-3746: `exit_evidence_json` carries typed exit facts (sessionStarted,
+# ownTurnEnded) used for kind detection when no explicit kind was set.
 failure_policy_decide() {
   local stage="$1" failure_kind="${2:-}" detail="${3:-}" handoff_reason="${4:-}" challenge_arm="${5:-false}" budget_kind="${6:-}"
   local evidence_status="${7:-}" evidence_model="${8:-}"
   local launch_refusal_reason="${9:-}" launch_refusal_cert="${10:-}"
+  local exit_evidence_json="${11:-}"
   local -a args=(--stage "$stage" "--detail=$detail")
   [[ -z "$failure_kind" ]] || args+=("--failure-kind=$failure_kind")
   [[ -z "$handoff_reason" ]] || args+=("--handoff-reason=$handoff_reason")
@@ -123,6 +127,7 @@ failure_policy_decide() {
     args+=("--launch-refusal-reason=$launch_refusal_reason")
     args+=("--launch-refusal-certification=$launch_refusal_cert")
   }
+  [[ -z "$exit_evidence_json" ]] || args+=("--exit-evidence-json=$exit_evidence_json")
   local out=""
   out="$(_failure_policy_cli "${args[@]}")" || out=""
   if [[ -n "$out" ]] && jq -e '.class' <<<"$out" >/dev/null 2>&1; then

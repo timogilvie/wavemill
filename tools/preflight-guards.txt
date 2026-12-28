@@ -94,3 +94,4 @@ tools/check-claude-credentials.ts
 tools/check-pr-write-path.ts
 tools/check-monitor-stop-contract.ts
 tools/check-agent-start-precondition.ts
+tools/check-stage-exit-cause.ts
