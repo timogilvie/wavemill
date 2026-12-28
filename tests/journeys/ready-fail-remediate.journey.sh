@@ -14,6 +14,15 @@
 # re-check after the fix push never running (wm:blocked latched on a green
 # PR), or Ready passing the old red head.
 #
+# Also protects (HOK-3771): the real route-stamp call that runs during this
+# Ready pass writes the `wavemill-meta` block into the live PR body through
+# `updatePullRequest`'s REST PATCH path (`gh api --method PATCH
+# repos/{repo}/pulls/{n}`), not the deprecated `gh pr edit` GraphQL path that
+# broke on gh < 2.49 (HOK-3716 / PR #1995). The fake `gh` applies PATCH writes
+# to `pulls/{n}` the same way it applies `pr edit`, so a regression in either
+# the production write path or the fake's PATCH handling shows up as a merged
+# PR body missing its route-stamp block.
+#
 # CI is modelled as a function of the PR head's content, not the mill's view
 # of it: any head whose journey-output.txt lacks the fix line reports a
 # failing `unit-tests` check; a head carrying it reports green.
@@ -139,6 +148,8 @@ journey_assert "the red head never merged (merge commit carries the fix)" \
     _ "$FAKE_GH_ORIGIN" "$JOURNEY_INTEGRATION_BRANCH" "$FIX_LINE"
 journey_assert "the PR merged at a head other than the red one" \
   bash -c '[[ -n "$1" && "$(jq -r ".prs[\"1\"].headRefOid // empty" "$2")" != "$1" ]]' _ "$RED_HEAD" "$FAKE_GH_STATE"
+journey_assert "route-stamp wrote the wavemill-meta block into the PR body via the REST PATCH path (HOK-3771)" \
+  bash -c 'jq -r ".prs[\"1\"].body // empty" "$1" | grep -qF "<!-- wavemill-meta"' _ "$FAKE_GH_STATE"
 journey_assert_landed "$ISSUE"
 # HOK-3679: one review per head. The first reviews the coded head, the second
 # the remediation's head; a finished review is never launched again.

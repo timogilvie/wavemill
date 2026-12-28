@@ -101,6 +101,19 @@ if mill_check_gh_version; then
 fi
 echo "PASS: rejects gh 2.45.0"
 
+# Test: Rejection message names the floor and points to docs/cloud-host.md
+mock_gh "2.45.0"
+reject_output="$(mill_check_gh_version 2>&1 || true)"
+if [[ "$reject_output" != *"2.49.0"* ]]; then
+  echo "FAIL: rejection message should name the required version 2.49.0"
+  exit 1
+fi
+if [[ "$reject_output" != *"docs/cloud-host.md"* ]]; then
+  echo "FAIL: rejection message should point to docs/cloud-host.md"
+  exit 1
+fi
+echo "PASS: rejection message names 2.49.0 and docs/cloud-host.md"
+
 # Test: Reject gh 1.0.0 (way too old)
 mock_gh "1.0.0"
 if mill_check_gh_version; then

@@ -642,6 +642,16 @@ function api(state, now) {
     const pr = state.prs[pull[1]];
     if (!pr) fail('gh: Not Found (HTTP 404)');
     if (pull[3]) return () => emit([], flags, { projectFields: false });
+    if (method === 'PATCH') {
+      // HOK-3771: updatePullRequest writes title/body via
+      // `gh api --method PATCH repos/{repo}/pulls/{n} --input -` instead of
+      // `gh pr edit`. Mirror the write `case 'pr edit':` applies above.
+      let payload = {};
+      try { payload = JSON.parse(stdinText || '{}'); } catch { fail('gh: invalid JSON payload (HTTP 422)'); }
+      if (typeof payload.title === 'string') pr.title = payload.title;
+      if (typeof payload.body === 'string') pr.body = payload.body;
+      pr.updatedAt = now;
+    }
     const v = view(state, pr, { observe: false });
     return () => emit({
       number: v.number,

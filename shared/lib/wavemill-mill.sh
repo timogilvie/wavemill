@@ -334,6 +334,7 @@ mill_check_gh_version() {
   if ! printf '%s\n%s' "$min_version" "$gh_version" | sort -V | head -n1 | grep -q "^$min_version$"; then
     echo "Error: gh version $min_version or later required (current: $gh_version)"
     echo "       Upgrade: brew upgrade gh"
+    echo "       See docs/cloud-host.md for the gh version requirement."
     return 1
   fi
 
