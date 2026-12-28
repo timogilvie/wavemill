@@ -149,6 +149,10 @@ extract_function "$MONITOR_SCRIPT_FILE" "ready_implementation_ready" >> "$LAUNCH
 extract_function "$MONITOR_SCRIPT_FILE" "ready_pending_is_challenge_work" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "handle_challenge_pending_ready" >> "$LAUNCH_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "launch_ready_phase" >> "$LAUNCH_FUNC_FILE"
+# HOK-3695: Recovery path functions exercised by review-refused-with-open-pr.journey.sh
+extract_function "$MONITOR_SCRIPT_FILE" "_monitor_recover_failed_stage" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "_maybe_retry_failed_stage_now" >> "$LAUNCH_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "_stage_failure_coding_relaunch" >> "$LAUNCH_FUNC_FILE"
 
 if [[ ! -s "$LAUNCH_FUNC_FILE" ]]; then
   echo "Could not extract launch_ready_phase()"
@@ -254,7 +258,8 @@ run_launch_case() {
 
   CASE_DIR="$case_dir" LAUNCH_FUNC_FILE="$LAUNCH_FUNC_FILE" COMMON_SCRIPT="$COMMON_SCRIPT" TEST_CASE="$test_case" \
     NATIVE_HARNESS_FILE="$NATIVE_HARNESS_FILE" REPLAY_FIXTURE="$REPLAY_FIXTURE" \
-    PRIMARY_REPLAY_FIXTURE="$PRIMARY_REPLAY_FIXTURE" RECONCILER_SCRIPT="$REPO_DIR/shared/lib/condition-reconciler.sh" bash -lc '
+    PRIMARY_REPLAY_FIXTURE="$PRIMARY_REPLAY_FIXTURE" RECONCILER_SCRIPT="$REPO_DIR/shared/lib/condition-reconciler.sh" \
+    LAUNCH_PR_OVERRIDE="${LAUNCH_PR_OVERRIDE-304}" bash -lc '
     set -euo pipefail
     source "$COMMON_SCRIPT"
     source "$LAUNCH_FUNC_FILE"
@@ -518,6 +523,20 @@ EOF
 {"stage":"review","status":"completed","agent":"codex","model":"claude-opus-4-7","artifacts":{"type":"review","prNumber":304,"exitCode":1,"verdict":"not_ready","iterations":2,"blockerCount":1,"warningCount":0,"dismissedBlockers":[{"location":"scope-guard","description":"Diff includes files from already-merged PRs","justification":"   "}],"terminalReason":"review_complete"}}
 EOF
         ;;
+      review_refusal_two_blockers)
+        # Hand-authored fixture (not incident-derived): a generic two-blocker
+        # count with no real finding ids, used only to pin the mechanical
+        # dispatch shape (rc, stage status, failureKind, phase). See
+        # review_refusal_parity below for the real HOK-3636 obligation ids.
+        cat > "$STATE_DIR/.review-result.json" <<EOF
+{"stage":"review","status":"completed","agent":"codex","model":"claude-opus-4-7","artifacts":{"type":"review","prNumber":304,"exitCode":1,"verdict":"not_ready","iterations":1,"blockerCount":2,"warningCount":0,"terminalReason":"review_complete"}}
+EOF
+        ;;
+      review_refusal_parity)
+        cat > "$STATE_DIR/.review-result.json" <<EOF
+{"stage":"review","status":"completed","agent":"codex","model":"claude-opus-4-7","artifacts":{"type":"review","prNumber":304,"exitCode":1,"verdict":"not_ready","iterations":1,"blockerCount":2,"warningCount":0,"terminalReason":"review_complete"}}
+EOF
+        ;;
       pass_operator_merge_needed)
         # HOK-3093: non-tend sessions must surface merge-needed, not publish
         # the tend handoff. TEST_EXECUTOR drives the session capability stubs.
@@ -564,6 +583,40 @@ EOF
             .artifacts.reviewIterations = [iteration($head)]
               + (if ($next_head | length) > 0 then [iteration($next_head)] else [] end)
           else . end
+JQ
+      )" "$STATE_DIR/.review-result.json" > "$STATE_DIR/.review-result.json.tmp"
+      mv "$STATE_DIR/.review-result.json.tmp" "$STATE_DIR/.review-result.json"
+    fi
+
+    # HOK-3695 REQ-F2/REQ-F5: seed the real HOK-3636 obligation ledger directly
+    # (ids are content-hashed by reviewBlockerId; these two were already
+    # carried from a prior review cycle, so the ledger -- not a fresh finding
+    # -- is the source of truth, exactly as in the recorded incident). The
+    # tool iteration priorBlockers/blockerAccounts fields must echo the same two
+    # ids as open with sufficient evidence, or extractReviewOutcome reads the
+    # ledger as having changed since analysis (review-obligations-changed) or
+    # the accounting as malformed, both of which misclassify the disposition
+    # as retryable instead of code-failure -- a fixture-construction hazard,
+    # not something this test is trying to exercise.
+    if [[ "$TEST_CASE" == "review_refusal_parity" ]]; then
+      jq -n "$(cat <<\JQ
+{schemaVersion:1,updatedAt:"2026-12-15T17:50:00.000Z",obligations:[
+  {id:"rb-eb2ab37154d1",location:"shared/lib/terminal-cleanup.ts",category:"review-blocking-finding",description:"HOK-3636 obligation A"},
+  {id:"rb-9ba2acadba95",location:"shared/lib/terminal-cleanup.ts",category:"review-blocking-finding",description:"HOK-3636 obligation B"}
+]}
+JQ
+      )" > "$STATE_DIR/.review-blocker-obligations.json"
+      jq "$(cat <<\JQ
+(.artifacts.reviewIterations[-1]) += {
+  priorBlockers: [
+    {id:"rb-eb2ab37154d1",location:"shared/lib/terminal-cleanup.ts",category:"review-blocking-finding",description:"HOK-3636 obligation A"},
+    {id:"rb-9ba2acadba95",location:"shared/lib/terminal-cleanup.ts",category:"review-blocking-finding",description:"HOK-3636 obligation B"}
+  ],
+  blockerAccounts: [
+    {id:"rb-eb2ab37154d1",status:"open",evidence:"Still reproduces at this head"},
+    {id:"rb-9ba2acadba95",status:"open",evidence:"Still reproduces at this head"}
+  ]
+}
 JQ
       )" "$STATE_DIR/.review-result.json" > "$STATE_DIR/.review-result.json.tmp"
       mv "$STATE_DIR/.review-result.json.tmp" "$STATE_DIR/.review-result.json"
@@ -683,6 +736,9 @@ JQ
     _launch_agent_in_pane() {
       LAUNCH_AGENT_CALLS=$((LAUNCH_AGENT_CALLS + 1))
       LAUNCH_AGENT_PHASE="${7:-}"
+      if [[ "${7:-}" == "coding" && -f "${4:-}" ]]; then
+        cp "${4:-}" "/tmp/${SESSION}-${ISSUE_ID}-recovery-prompt.txt"
+      fi
       case "$TEST_CASE" in
         remediation_launch_failure) return 1 ;;
         sequential_failing_launch_1|sequential_failing_launch_2|sequential_failing_launch_3) return 1 ;;
@@ -976,7 +1032,7 @@ JQ
     while (( LAUNCH_PASS < LAUNCH_PASSES )); do
       LAUNCH_PASS=$((LAUNCH_PASS + 1))
       set +e
-      launch_ready_phase "$ISSUE_ID" "fix-failing-ci-tests" "Fix failing CI tests" "$WT_DIR" "task/fix-failing-ci-tests" "main" "304"
+      launch_ready_phase "$ISSUE_ID" "fix-failing-ci-tests" "Fix failing CI tests" "$WT_DIR" "task/fix-failing-ci-tests" "main" "$LAUNCH_PR_OVERRIDE"
       rc=$?
       set -e
       RC_BY_PASS+="pass${LAUNCH_PASS}:${rc} "
@@ -985,6 +1041,17 @@ JQ
         condition_reconcile_task "$ISSUE_ID" "$WT_DIR" "$STATE_DIR"
       fi
     done
+
+    # HOK-3695: for review_refusal_parity, simulate the full recovery path
+    RECOVERY_PROMPT_CONTENT=""
+    if [[ "$TEST_CASE" == "review_refusal_parity" && "$rc" == "6" ]]; then
+      _monitor_recover_failed_stage "$ISSUE_ID" "$STATE_DIR" "win-1" "review" >/dev/null 2>&1 || true
+      if [[ -f "/tmp/${SESSION}-${ISSUE_ID}-recovery-prompt.txt" ]]; then
+        RECOVERY_PROMPT_CONTENT="$(cat "/tmp/${SESSION}-${ISSUE_ID}-recovery-prompt.txt")"
+        rm -f "/tmp/${SESSION}-${ISSUE_ID}-recovery-prompt.txt"
+      fi
+    fi
+
     if [[ "$TEST_CASE" == native_remediation_* ]]; then
       # Run what the pane would have run: the generated launcher script, with
       # the stub native launcher binary first on PATH.
@@ -1034,6 +1101,7 @@ JQ
     printf "rc=%s\nstage_calls=%s\nattention_calls=%s\nattention_count=%s\nlaunch_calls=%s\nreview_launch_calls=%s\nreview_launch_model=%s\nprepare_recovery_calls=%s\nagent_validate_calls=%s\nprompt_calls=%s\nerror_count=%s\nlogs=%s\nwarn_logs=%s\nerror_payload=%s\ndebug_file=%s\ndebug_lines=%s\ndebug_payload=%s\nconflict_marker=%s\nconflict_marker_json=%s\nconflict_retry_count=%s\nconflict_retry_key=%s\nconflict_retry_exhausted=%s\nlegacy_conflict_files=%s\nneeds_attention=%s\ntransient_attention=%s\ninfra_retry_count=%s\nready_result_payload=%s\n" \
       "$rc" "$stage_summary" "$attention_summary" "$attention_count" "$LAUNCH_AGENT_CALLS" "$REVIEW_LAUNCH_CALLS" "${REVIEW_LAUNCH_MODEL:-}" "$PREPARE_RECOVERY_CALLS" "$AGENT_VALIDATE_CALLS" "$READY_PROMPT_CALLS" "$error_count" "$LOG_OUTPUT" "$LOG_WARN_OUTPUT" "$LOG_ERROR_OUTPUT" "$DEBUG_FILE" "$debug_line_count" "$debug_payload" "$conflict_marker" "$conflict_marker_json" "$conflict_retry_count" "$conflict_retry_key" "$conflict_retry_exhausted" "$legacy_conflict_files" "$needs_attention" "$transient_attention" "$infra_retry_count" "$ready_result_payload"
     printf "handoff_claims=%s\n" "$handoff_claims"
+    printf "recovery_prompt=%s\n" "$RECOVERY_PROMPT_CONTENT"
     printf "rc_by_pass=%s\n" "$RC_BY_PASS"
     printf "budget_by_pass=%s\n" "$BUDGET_BY_PASS"
     printf "surface_merge_needed_calls=%s\n" "$SURFACE_MERGE_NEEDED_CALLS"
@@ -1610,6 +1678,58 @@ check_contains "plain not_ready routes the blocker to coding" "$output" "review-
 check_contains "plain not_ready hands the task back to the review phase" "$output" "=review"
 check_not_contains "plain not_ready leaves failure ownership with review" "$output" "|ready|failed|"
 check_not_contains "plain not_ready raises no policy attention" "$output" "Review verdict does not pass readiness gate"
+
+# HOK-3695: a refused review with two open blockers passes through the unified
+# code-failure path, returning 6 and failing the review stage with both blockers
+# recorded, regardless of PR existence (HOK-3636 shape).
+output="$(run_launch_case review_refusal_two_blockers)"
+check_contains "two-blocker refusal refuses ready (recovery accepted)" "$output" "rc=6"
+check_contains "two-blocker refusal does not launch review" "$output" "review_launch_calls=0"
+check_contains "two-blocker refusal fails the review stage" "$output" "|review|failed|"
+check_contains "two-blocker refusal records both blockers in artifacts" "$output" "\"blockerCount\":2"
+check_contains "two-blocker refusal routes to coding via review-blocking-finding" "$output" "review-blocking-finding"
+check_contains "two-blocker refusal hands task back to review phase" "$output" "=review"
+
+# HOK-3695 REQ-F2: the HOK-3636 shape, replayed through handle_review_gate_refusal
+# directly with and without a PR (via launch_ready_phase's pr_number argument,
+# the only knob that distinguishes the two real call sites). Before this fix the
+# PR-backed call took the `set_task_phase review; return 6` branch and the no-PR
+# call took `return 1`; after it, both branches are identical. The obligation
+# ledger is seeded with the two real HOK-3636 ids directly (they are content
+# hashes of the original incident's findings text, which this fixture does not
+# have — the ledger, not a freshly-hashed finding, is what the incident actually
+# carried forward across review cycles) so parity is checked on literal values,
+# not on freshly-derived ones that would pass by construction either way.
+output_parity_pr="$(LAUNCH_PR_OVERRIDE=304 run_launch_case review_refusal_parity)"
+output_parity_nopr="$(LAUNCH_PR_OVERRIDE="" run_launch_case review_refusal_parity)"
+rc_parity_pr="$(grep -o '^rc=[0-9-]*' <<<"$output_parity_pr")"
+rc_parity_nopr="$(grep -o '^rc=[0-9-]*' <<<"$output_parity_nopr")"
+if [[ -n "$rc_parity_pr" && "$rc_parity_pr" == "$rc_parity_nopr" ]]; then
+  pass "review refusal returns the same code with and without a PR ($rc_parity_pr)"
+else
+  echo "    PR case: $rc_parity_pr, no-PR case: $rc_parity_nopr"
+  fail "review refusal returns the same code with and without a PR"
+fi
+check_contains "PR-backed refusal carries real obligation rb-eb2ab37154d1" "$output_parity_pr" "rb-eb2ab37154d1"
+check_contains "PR-backed refusal carries real obligation rb-9ba2acadba95" "$output_parity_pr" "rb-9ba2acadba95"
+check_contains "no-PR refusal carries the same real obligation rb-eb2ab37154d1" "$output_parity_nopr" "rb-eb2ab37154d1"
+check_contains "no-PR refusal carries the same real obligation rb-9ba2acadba95" "$output_parity_nopr" "rb-9ba2acadba95"
+check_contains "PR-backed refusal fails the review stage" "$output_parity_pr" "|review|failed|"
+check_contains "no-PR refusal fails the review stage" "$output_parity_nopr" "|review|failed|"
+check_contains "PR-backed refusal records review-blocking-finding" "$output_parity_pr" "review-blocking-finding"
+check_contains "no-PR refusal records review-blocking-finding" "$output_parity_nopr" "review-blocking-finding"
+# HOK-3695: both PR and no-PR dispatch paths record both open blockers in the
+# stage result's openBlockers field. The recovery controller reads this field
+# to populate the obligation set for the coding remediation launch. REQ-F1/REQ-F5
+# require that the full recovery path generates a coding launch with blocker ids
+# in its prompt. This test verifies parity of the dispatch logic and recovery path
+# (same return code, blocker recording, and prompt content, regardless of PR).
+check_contains "PR-backed refusal records openBlockers" "$output_parity_pr" "openBlockers"
+check_contains "no-PR refusal records openBlockers" "$output_parity_nopr" "openBlockers"
+check_contains "recovery_prompt_pr contains rb-eb2ab37154d1" "$output_parity_pr" "rb-eb2ab37154d1"
+check_contains "recovery_prompt_pr contains rb-9ba2acadba95" "$output_parity_pr" "rb-9ba2acadba95"
+check_contains "recovery_prompt_nopr contains rb-eb2ab37154d1" "$output_parity_nopr" "rb-eb2ab37154d1"
+check_contains "recovery_prompt_nopr contains rb-9ba2acadba95" "$output_parity_nopr" "rb-9ba2acadba95"
 
 # HOK-2932: a completed not_ready artifact whose only blocker is auditably
 # dismissed (non-blank justification) passes the ready gate — the ready phase

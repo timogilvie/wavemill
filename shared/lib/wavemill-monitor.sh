@@ -13143,13 +13143,15 @@ handle_review_gate_refusal() {
           | jq -c --arg kind "$failure_kind" --argjson open "$open_blockers" '(if type == "object" then . else {type:"review"} end) + {failureKind:$kind, openBlockers:$open}' 2>/dev/null \
           || jq -cn --arg kind "$failure_kind" '{type:"review",failureKind:$kind}')"
       log_warn "  $issue: review refused on fixable findings (${failure_kind}${pr_context}); review stage failed for coding remediation"
-      if [[ -n "$pr_number" ]]; then
-        # The review-phase branch owns the failed review; 6 tells the Ready
-        # caller recovery was accepted rather than a Ready failure.
-        set_task_phase "$issue" review
-        return 6
-      fi
-      return 1
+      # A failed review stage has one dispatch, with or without a PR:
+      # _monitor_recover_failed_stage picks it up from the review-status branch
+      # on the next pass and relaunches coding with the recorded blockers
+      # (HOK-3695). set_task_phase is required here because this function is
+      # also reached from launch_ready_phase after the phase has already
+      # advanced to "ready"; it is a harmless no-op when called from the
+      # no-PR branch, where the phase is already "review".
+      set_task_phase "$issue" review
+      return 6
       ;;
     retryable)
       # Preserve the recovery launch result: 6 means the recovery was accepted

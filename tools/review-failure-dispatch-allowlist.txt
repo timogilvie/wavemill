@@ -1,0 +1,2 @@
+# review-failure-dispatch: allowlist for review-failure-dispatch guard
+# (HOK-3695) Document any allow-review-failure-dispatch suppressions below, with reason.
