@@ -774,7 +774,7 @@ test('gather: controller-termination is agentExited only for its own phase and a
       agentExitPhase: 'review', boundAttemptRef: reviewRef,
     });
     assert.deepEqual(review.agentExited, {
-      at: new Date(reviewTs * 1000).toISOString(), source: 'controller-termination',
+      at: new Date(reviewTs * 1000).toISOString(), source: 'controller-termination', reason: 'review-reroute',
     });
 
     // The coding quarantine alone is not evidence about review: a gather that
@@ -802,7 +802,7 @@ test('gather: controller-termination is agentExited only for its own phase and a
       agentExitPhase: 'coding', boundAttemptRef: codingRef,
     });
     assert.deepEqual(coding.agentExited, {
-      at: new Date(codingTs * 1000).toISOString(), source: 'controller-termination',
+      at: new Date(codingTs * 1000).toISOString(), source: 'controller-termination', reason: 'completed-coding-pane-quarantine',
     });
 
     // No launch recorded → no agent was launched → no termination is an exit.

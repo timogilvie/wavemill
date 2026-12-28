@@ -207,16 +207,11 @@ wavemill_teardown_active_stages_for_quit() {
   local state_file="${1:-.}"
   [[ -f "$state_file" ]] || return 0
 
-  # Enumerate active tasks with phases, extract issue, slug, worktree, phase
-  local line issue slug wt_dir phase
-  while IFS=$'\t' read -r issue slug wt_dir phase; do
-    [[ -n "$issue" && -n "$slug" ]] || continue
-    [[ -n "$wt_dir" ]] || wt_dir="${WORKTREE_ROOT}/${slug}"
-    local feature_dir="${wt_dir}/features/${slug}"
-    log "debug" "Tearing down $phase stage for $issue (feature_dir=$feature_dir)"
-    stage_agent_teardown "$issue" "$feature_dir" "$WAVEMILL_SESSION_TEARDOWN_REASON" \
-      --phase "$phase" --worktree "$wt_dir" --no-settle || true
-  done < <(jq -r '.tasks | to_entries[] |
+  # Enumerate active tasks with phases, extract issue, slug, worktree, phase.
+  # wm_workflow_outcome is a jq def owned by wavemill-common.sh
+  # (task_lifecycle_jq_defs); without task_lifecycle_jq_filter prepending it,
+  # the filter fails to compile and this loop would silently no-op.
+  local jq_filter='.tasks | to_entries[] |
       select(
         .value.phase != null and
         (.value.phase | IN("planning", "coding", "review"))
@@ -225,7 +220,19 @@ wavemill_teardown_active_stages_for_quit() {
         ((.value | wm_workflow_outcome) // "active") == "active"
       ) |
       [.key, (.value.slug // ""), (.value.worktree // ""), .value.phase] |
-      @tsv' "$state_file" 2>/dev/null || true)
+      @tsv'
+  if declare -F task_lifecycle_jq_filter >/dev/null 2>&1; then
+    jq_filter="$(task_lifecycle_jq_filter "$jq_filter")"
+  fi
+  local line issue slug wt_dir phase
+  while IFS=$'\t' read -r issue slug wt_dir phase; do
+    [[ -n "$issue" && -n "$slug" ]] || continue
+    [[ -n "$wt_dir" ]] || wt_dir="${WORKTREE_ROOT}/${slug}"
+    local feature_dir="${wt_dir}/features/${slug}"
+    log "debug" "Tearing down $phase stage for $issue (feature_dir=$feature_dir)"
+    stage_agent_teardown "$issue" "$feature_dir" "$WAVEMILL_SESSION_TEARDOWN_REASON" \
+      --phase "$phase" --worktree "$wt_dir" --no-settle || true
+  done < <(jq -r "$jq_filter" "$state_file" 2>/dev/null || true)
 
   return 0
 }

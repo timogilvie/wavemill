@@ -9641,8 +9641,9 @@ _request_launch_recovery() {
     # HOK-3747: build exitEvidence from stage disposition to avoid hard-coded
     # failure_kind. This lets resolveFailureKind derive the correct kind from
     # recorded facts (exitCode, harnessHold, sessionStarted, reason).
-    local disposition wt_dir
+    local disposition wt_dir current_head
     wt_dir="$(dirname "$(dirname "$feature_dir")")"
+    current_head="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || true)"
     if declare -F stage_agent_disposition >/dev/null 2>&1; then
       disposition="$(stage_agent_disposition "$issue" "$feature_dir" "$wt_dir" "$current_head" "$phase" 2>/dev/null || true)"
       if [[ -n "$disposition" ]]; then
@@ -9855,7 +9856,8 @@ _restore_inflight_task_window_if_missing() {
   # the disposition; read it from the TS disposition CLI.
   local exit_reason=""
   if declare -F stage_agent_disposition >/dev/null 2>&1; then
-    local disposition
+    local disposition current_head
+    current_head="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || true)"
     disposition="$(stage_agent_disposition "$issue" "$feature_dir" "$wt_dir" "$current_head" "$phase" 2>/dev/null || true)"
     exit_reason="$(printf '%s' "$disposition" | jq -r '.exitedReason // empty' 2>/dev/null || true)"
   fi
