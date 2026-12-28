@@ -207,6 +207,9 @@ export interface StageAgentDisposition {
   /** HOK-3746: source from recorded agent exit (the launcher's `agent-exit` record, etc.). Set only when
    *  reason is `agent-exited`; null otherwise. */
   exitedSource?: AgentExitedSource | null;
+  /** HOK-3747: reason from a controller-termination record (e.g. "operator-quit"). Set only when
+   *  exitedSource is `controller-termination`; undefined otherwise. */
+  exitedReason?: string;
   /** HOK-3746: true exactly when the agent's own transcript/hook recorded it stopping (idle or error) before
    *  a terminal result existed (reasons `agent-idle-after-launch` or `agent-<idle|error>-after-launch`). */
   ownTurnEnded?: boolean;
@@ -468,10 +471,14 @@ export function decideStageAgentDisposition(input: StageAgentDispositionInput): 
   // quarantined/recreated window or the right pane before its agent forked —
   // and must never settle a stage; with no exit fact we fall through.
   if (input.progress.agentExited) {
-    return result('settled', 'agent-exited', {
+    const exitData: Record<string, unknown> = {
       evidenceConfidence: 'high',
       exitedSource: input.progress.agentExited.source ?? undefined,
-    });
+    };
+    if (input.progress.agentExited.reason) {
+      exitData.exitedReason = input.progress.agentExited.reason;
+    }
+    return result('settled', 'agent-exited', exitData);
   }
 
   if (input.progress.stalled) {

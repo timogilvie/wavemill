@@ -510,11 +510,15 @@ create_tmux_session() {
       echo "  Requested repo: $REPO_DIR" >&2
       echo "  Active repo:    $existing_dir" >&2
       echo "  Attach:         tmux attach -t =$SESSION" >&2
-      echo "  Kill:           tmux kill-session -t =$SESSION" >&2
+      echo "  Kill:           tmux kill-session -t =$SESSION" >&2 # allow-kill-session: error message string, not an invocation
       echo "  Override:       SESSION=${SESSION}-alt wavemill mill" >&2
       return 1
     fi
-    tmux kill-session -t "$session_target" 2>/dev/null || true
+    # Teardown active stage agents with quit reason before killing the session
+    if [[ -n "${STATE_FILE:-}" && -f "${STATE_FILE:-}" ]]; then
+      wavemill_teardown_active_stages_for_quit "$STATE_FILE"
+    fi
+    term_kill_session "$session_target" 2>/dev/null || true
   fi
 
   tmux -f "$tmux_conf" new-session -d -s "$SESSION" -c "$REPO_DIR" -n "$WAVEMILL_WINDOW_MILL"
