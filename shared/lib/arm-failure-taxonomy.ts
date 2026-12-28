@@ -103,13 +103,21 @@ export type ArmFaultClass =
   | 'unknown-fault';
 
 /**
- * The `artifacts.exitEvidence` shape attribution reads (HOK-3382). Structural,
- * so a stage-result reader can pass its evidence without this module
+ * The `artifacts.exitEvidence` shape attribution reads (HOK-3382, HOK-3746).
+ * Structural, so a stage-result reader can pass its evidence without this module
  * depending on the heavy stage-result module.
  */
 export interface ArmFaultExitEvidence {
   reason?: string | null;
   harnessHold?: unknown;
+  /** HOK-3746: null = no launch row (nothing recorded); false = a launch row
+   *  exists but its sessionRef never resolved past `pending:` (the agent
+   *  process never started). */
+  sessionStarted?: boolean | null;
+  /** HOK-3746: the agent's own transcript/hook recorded it stopping (idle or
+   *  error) before a terminal result existed — a voluntary stop, not a
+   *  process exit. */
+  ownTurnEnded?: boolean;
 }
 
 /** True only for a fully-formed harness hold (`toolName`/`toolCallId`/`startedAt`). */
@@ -364,13 +372,17 @@ export function classifyArmFault(input: {
     // failed to produce usable content).
     case 'review-no-output':
       return 'model-fault';
-    // HOK-3382: a settled-without-result coding attempt is model-fault *unless*
-    // its typed exit evidence proves a harness hold (an open tool call the
-    // recovery controller settled). The class is derived from evidence, the
-    // same move HOK-3362 made for `native-stage-timeout` — never a detail
-    // substring, so the mill stops charging a wedged harness to the model.
+    // HOK-3382, HOK-3746: a settled-without-result coding attempt is model-fault
+    // *unless* its typed exit evidence proves a harness hold (an open tool call
+    // the recovery controller settled) or a never-started session (session never
+    // resolved past pending:). The class is derived from evidence, the same move
+    // HOK-3362 made for `native-stage-timeout` — never a detail substring, so the
+    // mill stops charging a wedged harness to the model.
     case 'coding-exited-without-result':
-      return isHarnessHoldEvidence(input.exitEvidence?.harnessHold) ? 'harness-fault' : 'model-fault';
+      return (isHarnessHoldEvidence(input.exitEvidence?.harnessHold)
+        || input.exitEvidence?.sessionStarted === false)
+        ? 'harness-fault'
+        : 'model-fault';
     // HOK-3531: the coding model ended its own turn alive with no terminal
     // result — a voluntary stop. Unlike `coding-exited-without-result`, the
     // stamp has already screened the harness-hung path out of this kind, so

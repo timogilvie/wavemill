@@ -51,6 +51,7 @@ import type { TaskAttemptRef } from './sdk-task-cost/contract.ts';
 import { resolveTaskArtifact } from './task-artifact-lookup.ts';
 import {
   getTaskProgress,
+  type AgentExitedSource,
   type BlockingPrompt,
   type HookState,
   type StageAgentStage,
@@ -60,6 +61,7 @@ import {
 import { getResultFilePath, readStageResultSync, type StageName, type StageResult } from './stage-result.ts';
 import type { TaskRecord } from './workflow-state.ts';
 import { readMarker } from './transient-marker.ts';
+import { isPendingSessionRef } from './session-ownership.ts';
 
 export type { StageAgentStage };
 
@@ -199,6 +201,15 @@ export interface StageAgentDisposition {
     harness: 'claude-code' | 'codex' | 'native' | null;
   };
   currentHead: string | null;
+  /** HOK-3746: session resolved from pending: true when launch.sessionRef is present and not a `pending:` ref,
+   *  false when a launch row exists but its session never resolved, null when there is no launch row. */
+  sessionStarted?: boolean | null;
+  /** HOK-3746: source from recorded agent exit (the launcher's `agent-exit` record, etc.). Set only when
+   *  reason is `agent-exited`; null otherwise. */
+  exitedSource?: AgentExitedSource | null;
+  /** HOK-3746: true exactly when the agent's own transcript/hook recorded it stopping (idle or error) before
+   *  a terminal result existed (reasons `agent-idle-after-launch` or `agent-<idle|error>-after-launch`). */
+  ownTurnEnded?: boolean;
 }
 
 export type StageAgentProgress = Pick<
@@ -339,6 +350,12 @@ function waitingFromAgentState(state: HookState | null): StageAgentWaitingOn | n
 export function decideStageAgentDisposition(input: StageAgentDispositionInput): StageAgentDisposition {
   const blockingPrompt = input.progress?.blockingPrompt?.id === 'codex_model_retirement'
     && input.launch?.harness !== 'codex' ? null : input.progress?.blockingPrompt ?? null;
+
+  // HOK-3746: derive exit facts for use in kind detection
+  const sessionStarted = input.launch
+    ? !isPendingSessionRef(input.launch.sessionRef)
+    : null;
+
   const base = {
     stage: input.stage,
     stageStatus: input.stageStatus,
@@ -352,6 +369,7 @@ export function decideStageAgentDisposition(input: StageAgentDispositionInput): 
       harness: input.launch?.harness ?? null,
     },
     currentHead: input.currentHead,
+    sessionStarted,
   };
   const result = (
     kind: StageAgentDispositionKind,
@@ -363,6 +381,8 @@ export function decideStageAgentDisposition(input: StageAgentDispositionInput): 
     reason,
     waitingOn: null,
     evidenceConfidence: 'unknown',
+    exitedSource: undefined,
+    ownTurnEnded: false,
     ...extra,
   });
 
@@ -423,7 +443,10 @@ export function decideStageAgentDisposition(input: StageAgentDispositionInput): 
       }
     }
     if (SETTLED_AGENT_STATES.has(record.state)) {
-      return result('settled', `agent-${record.state}-after-launch`, { evidenceConfidence: 'high' });
+      return result('settled', `agent-${record.state}-after-launch`, {
+        evidenceConfidence: 'high',
+        ownTurnEnded: true,
+      });
     }
   }
 
@@ -434,7 +457,10 @@ export function decideStageAgentDisposition(input: StageAgentDispositionInput): 
   const ownedIdleMs = isoToMs(input.progress.ownedSessionIdleAt ?? null);
   const launchMs = isoToMs(input.launch.launchedAt);
   if (ownedIdleMs !== null && (launchMs === null || ownedIdleMs >= launchMs)) {
-    return result('settled', 'agent-idle-after-launch', { evidenceConfidence: 'high' });
+    return result('settled', 'agent-idle-after-launch', {
+      evidenceConfidence: 'high',
+      ownTurnEnded: true,
+    });
   }
 
   // HOK-3426: settle on the ONE exit fact only. The pane descendant count
@@ -442,7 +468,10 @@ export function decideStageAgentDisposition(input: StageAgentDispositionInput): 
   // quarantined/recreated window or the right pane before its agent forked —
   // and must never settle a stage; with no exit fact we fall through.
   if (input.progress.agentExited) {
-    return result('settled', 'agent-exited', { evidenceConfidence: 'high' });
+    return result('settled', 'agent-exited', {
+      evidenceConfidence: 'high',
+      exitedSource: input.progress.agentExited.source ?? undefined,
+    });
   }
 
   if (input.progress.stalled) {
