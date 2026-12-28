@@ -154,7 +154,7 @@ export const MONITOR_STOP_GUARD: GuardSpec = {
   patterns: [],
   invariantPaths: [
     'shared/lib/monitor-stop-guard.ts',
-    'tools/check-monitor-stop-contract.ts',
+    'tools/check-monitor-stop-contract.ts', // install-paths: allow invariantPaths list, not an argv target
   ],
   structuralChecks: [
     {
