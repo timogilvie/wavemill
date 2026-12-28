@@ -4251,6 +4251,11 @@ _stage_stamp_settled_without_result() {
         evidence_json="$(jq -c --argjson ss "$session_started" '. + {sessionStarted: $ss}' <<<"$evidence_json" 2>/dev/null || printf '%s' "$evidence_json")"
       fi
 
+      # Add exitedSource to evidence if present (diagnostics only; not read by classifyArmFault)
+      if [[ "$exited_source" != "null" ]]; then
+        evidence_json="$(jq -c --arg es "$exited_source" '. + {exitedSource: $es}' <<<"$evidence_json" 2>/dev/null || printf '%s' "$evidence_json")"
+      fi
+
       # Add ownTurnEnded to evidence if true
       if [[ "$own_turn_ended" == "true" ]]; then
         evidence_json="$(jq -c '.ownTurnEnded = true' <<<"$evidence_json" 2>/dev/null || printf '%s' "$evidence_json")"

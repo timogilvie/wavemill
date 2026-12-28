@@ -324,6 +324,8 @@ export interface FaultModel {
   lastProgressAt?: string | null;
   /** HOK-3512: the saved route's launch validation, when the fixture records one. */
   contract?: RecoveryContractValidation;
+  /** HOK-3746: typed exit facts for kind detection (sessionStarted / ownTurnEnded). */
+  exitEvidence?: { sessionStarted?: boolean | null; ownTurnEnded?: boolean };
 }
 
 /**
@@ -346,6 +348,7 @@ export function faultModelFromFixture(fixture: IncidentReplayFixture): FaultMode
     ...(f.harnessHold ? { harnessHold: f.harnessHold } : {}),
     ...(f.lastProgressAt !== undefined ? { lastProgressAt: f.lastProgressAt } : {}),
     ...(f.contract ? { contract: f.contract } : {}),
+    ...(f.exitEvidence ? { exitEvidence: f.exitEvidence } : {}),
   };
 }
 
@@ -395,6 +398,7 @@ function replayRecoveryTick(
     stage,
     failureKind: model.failureKind ?? null,
     detail: model.detail ?? '',
+    exitEvidence: model.exitEvidence ?? undefined,
   });
   // The bounded-retry verdict is a pure read; only the chosen action mutates
   // the bucket below. The controller ranks terminal / code-failure / retryable

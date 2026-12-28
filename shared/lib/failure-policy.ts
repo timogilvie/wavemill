@@ -28,7 +28,7 @@
  * `wavemill-common.sh`). Fault-class *attribution* for reliability metrics
  * stays in `arm-failure-taxonomy.ts` — attribution is not a terminal decision.
  */
-import type { ArmFaultClass, ArmFaultExitEvidence } from './arm-failure-taxonomy.ts';
+import type { ArmFailureKind, ArmFaultClass, ArmFaultExitEvidence } from './arm-failure-taxonomy.ts';
 import { classifyArmFault, isModelQualitySignal } from './arm-failure-taxonomy.ts';
 import type { CiFailureCategory } from './ci-failure-classifier.ts';
 import { classifyProviderError } from './native-agent/provider-error-classifier.ts';
@@ -445,7 +445,7 @@ const PLANNING_ARTIFACT_REJECTED = /native planning final artifact rejected:\s*(
 /**
  * HOK-3746: map stage to the kind when the agent's own turn ended (voluntary stop).
  */
-const OWN_TURN_ENDED_KIND: Partial<Record<FailureStage, string>> = {
+const OWN_TURN_ENDED_KIND: Partial<Record<FailureStage, ArmFailureKind>> = {
   coding: 'coding-stopped-incomplete',
   review: 'review-no-output',
 };
@@ -638,8 +638,8 @@ function attributionFor(
   failureKind: string,
   detail: string | null | undefined,
   executionEvidence: ExecutionEvidence | null | undefined,
+  exitEvidence: ArmFaultExitEvidence | null | undefined,
   fleetCause?: FailureEvidence['fleetCause'],
-  exitEvidence?: ArmFaultExitEvidence | null,
 ): FailureAttribution {
   if (!executionEvidence?.model.trim()) return 'unattributed';
   return isModelQualitySignal(classifyArmFault({
@@ -676,10 +676,17 @@ export function classifyFailure(evidence: FailureEvidence): FailureDecision {
     ? evidence.failureKind.trim()
     : job?.reason?.trim() || undefined;
 
-  if (!failureKind && evidence.exitEvidence) {
-    failureKind = evidence.exitEvidence.ownTurnEnded
-      ? (OWN_TURN_ENDED_KIND[evidence.stage] ?? 'coding-exited-without-result')
-      : 'coding-exited-without-result';
+  const handoffReasonDecides = evidence.handoffReason === BUDGET_EXHAUSTED_HANDOFF_REASON
+    || (!!evidence.handoffReason && COMPLETION_PROTOCOL_HANDOFF_REASONS.has(evidence.handoffReason));
+  if (!failureKind && !handoffReasonDecides && evidence.exitEvidence) {
+    // HOK-3517: the one settle reason the monitor already distinguishes by
+    // name (a Codex retirement chooser), carried on the same typed fact —
+    // never re-derived from the generic display text.
+    failureKind = evidence.exitEvidence.reason === 'codex-model-retirement'
+      ? 'codex-model-retirement'
+      : evidence.exitEvidence.ownTurnEnded
+        ? (OWN_TURN_ENDED_KIND[evidence.stage] ?? 'coding-exited-without-result')
+        : 'coding-exited-without-result';
   }
 
   failureKind = failureKind || detectFailureKind(detail, evidence.handoffReason);
@@ -739,7 +746,7 @@ export function classifyFailure(evidence: FailureEvidence): FailureDecision {
         ? `recorded task spend budget exhausted (cost budget fact): ${taskBudgetCause.reason}`
         : `allowlisted terminal cause ${cause.code}: ${cause.reason}`,
       nextAction: taskBudgetCause ? nextActionFor('task-budget-exhausted') : nextActionFor(failureKind),
-      attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.fleetCause, evidence.exitEvidence),
+      attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.exitEvidence, evidence.fleetCause),
     };
   }
 
@@ -761,7 +768,7 @@ export function classifyFailure(evidence: FailureEvidence): FailureDecision {
             ? 'CI classified the failure as locally replayable'
             : `${failureKind} is a recognised code failure`,
         nextAction: 'remediate the failing change from the recorded excerpt, then push a new head',
-        attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.fleetCause, evidence.exitEvidence),
+        attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.exitEvidence, evidence.fleetCause),
       };
     }
   }
@@ -776,7 +783,7 @@ export function classifyFailure(evidence: FailureEvidence): FailureDecision {
         ? 'unrecognised failure: retry by default (HOK-3176)'
         : `${failureKind} is not on the terminal allowlist: retry by default (HOK-3176)`,
     nextAction: nextActionFor(failureKind),
-    attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.fleetCause, evidence.exitEvidence),
+    attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.exitEvidence, evidence.fleetCause),
   };
 }
 

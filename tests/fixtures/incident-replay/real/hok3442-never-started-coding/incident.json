@@ -1,0 +1,35 @@
+{
+  "chain": "coding-exited-without-result",
+  "provenance": "HOK-3442 2026-12-18 attempts 1-2: session never started (pending: sessionRef never resolved). The stamp read this as `coding-exited-without-result` with no executed model, falling through to `model-fault` before the fix. HOK-3746 uses typed `exitEvidence.sessionStarted: false` to reclassify never-started attempts as `harness-fault` / `unattributed`.",
+  "incidents": [],
+  "initialState": {
+    "task": {
+      "issue": "HOK-REPLAY-3442",
+      "slug": "replay-never-started-coding",
+      "phase": "coding",
+      "status": "working"
+    },
+    "hook": {
+      "state": "working",
+      "event": "PreToolUse",
+      "writer": "agent",
+      "timestamp": 1766158380
+    }
+  },
+  "fault": "coding_exited_without_result",
+  "failure": {
+    "stage": "coding",
+    "failureKind": "coding-exited-without-result",
+    "detail": "Interrupted: coding agent settled without a result (agent-stalled)",
+    "exitEvidence": {
+      "sessionStarted": false,
+      "ownTurnEnded": false
+    },
+    "survivesRelaunches": 0
+  },
+  "convergence": {
+    "mustMerge": true,
+    "maxTickCount": 15,
+    "tickIntervalSeconds": 30
+  }
+}

@@ -1,0 +1,13 @@
+# Fixture provenance: HOK-3746 — a reviewer that ends its own turn without a
+# usable verdict (the HOK-3688 14:32 stop shape). Mirrors
+# tests/journeys/fixtures/coding-stop/fake-agent/coding, but for the review
+# stage, so the settle is classified `review-no-output` from the typed exit
+# fact (`exitEvidence.ownTurnEnded`) instead of falling through to
+# `native-unclassified`.
+if [[ ! -f "$FAKE_ROOT/first-reviewer" ]]; then
+  echo "$FAKE_LAUNCH_MODEL" > "$FAKE_ROOT/first-reviewer"
+  jq -cn --arg sid "$FAKE_SESSION_ID" '{hook_event_name:"Stop",session_id:$sid}' \
+    | WAVEMILL_DASHBOARD_PID="" bash "$FAKE_AGENT_TOOLS_DIR/../shared/hooks/claude-status-hook.sh"
+  exit 0
+fi
+default_review
