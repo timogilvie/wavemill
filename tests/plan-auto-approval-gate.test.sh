@@ -84,9 +84,9 @@ TOOL_CALLS="$TMP/tool-calls.log"
 : > "$TOOL_CALLS"
 TOOL_REPLY=""
 TOOL_RC=0
-REAL_TSX_RUNNER="$(declare -f wavemill_run_tsx_tool)"
+REAL_TSX_RUNNER="$(declare -f wavemill_run_tool)"
 stub_tool() {
-  wavemill_run_tsx_tool() {
+  wavemill_run_tool() {
     printf '%s\n' "$*" >> "$TOOL_CALLS"
     [[ "$TOOL_REPLY" == "hang" ]] && { sleep 5; return 0; }
     printf '%s\n' "$TOOL_REPLY"
@@ -220,7 +220,7 @@ fd="$(new_bound_feature race)"
 : > "$TOOL_CALLS"; TOOL_REPLY="$APPROVE_REPLY"
 # The packet changes between the decision and acceptance: the record's own
 # re-check refuses it and nothing is approved.
-wavemill_run_tsx_tool() { printf 'raced\n' >> "$fd/task-packet.md"; printf '%s\n' "$APPROVE_REPLY"; }
+wavemill_run_tool() { printf 'raced\n' >> "$fd/task-packet.md"; printf '%s\n' "$APPROVE_REPLY"; }
 rc=0; maybe_auto_approve_plan JRN-1 "$fd" "$TMP/worktrees/race" claude || rc=$?
 check_eq "a packet changed at acceptance is not approved" "$rc:$(planning_status "$fd"):$(plan_packet_recorded_approver "$fd")" "1:awaiting_user:"
 stub_tool

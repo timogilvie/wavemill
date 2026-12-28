@@ -24,6 +24,7 @@ import {
   predictTouchSetDeterministic,
   type RepoProbe,
 } from './touch-set-predictor.ts';
+import { extractPredictedFiles } from './task-packet-utils.ts';
 
 /** Fully-resolved limits. */
 export type TaskSizeLimits = Required<TaskSizeConfig>;
@@ -137,7 +138,8 @@ function parseInteger(raw: string | undefined): number | null {
  */
 export function extractPacketFileSection(packet: string): string {
   const keyFiles = extractHeadingBody(packet, /^#{2,3}\s+Key Files\s*$/im);
-  if (extractPathCandidates(keyFiles).paths.length > 0 || extractPathCandidates(keyFiles).basenames.length > 0) {
+  // Use extractPredictedFiles to detect any declared file (including extensionless) in the Key Files section (HOK-3782).
+  if (extractPredictedFiles(`## Key Files\n${keyFiles}`).length > 0) {
     return keyFiles;
   }
   return extractFilesToModifyBody(packet) || keyFiles;
@@ -222,6 +224,25 @@ export function estimateTaskSize(
     for (const basename of candidates.basenames) {
       const path = normalizeSizePath(basename);
       if (path && !path.includes('/')) files.add(path);
+    }
+  }
+
+  // Include extensionless declared files that PATH_TOKEN drops (HOK-3782).
+  for (const declared of extractPredictedFiles(withoutSize)) {
+    if (declared.includes('*')) continue;
+    const path = normalizeSizePath(declared);
+    if (!path) continue;
+    if (!probe) {
+      files.add(path);
+      continue;
+    }
+    if (probe.fileExists(path)) {
+      files.add(path);
+    } else if (probe.findBySuffix(path).length === 1) {
+      files.add(probe.findBySuffix(path)[0]!);
+    } else {
+      // New file declared — count it.
+      files.add(path);
     }
   }
 

@@ -113,9 +113,7 @@ describe('review-engine scoped mode', () => {
     });
 
     try {
-      const result = await import('./review-engine.ts').then((module) => module.runReview(context, repoDir, {
-        skipClaudePreflight: true,
-      }));
+      const result = await import('./review-engine.ts').then((module) => module.runReview(context, repoDir, {}));
       assert.equal(loaderCalls, 1);
       assert.equal(result.verdict, 'ready');
     } finally {
@@ -155,9 +153,7 @@ describe('review-engine scoped mode', () => {
     });
 
     try {
-      const result = await import('./review-engine.ts').then((module) => module.runReview(context, repoDir, {
-        skipClaudePreflight: true,
-      }));
+      const result = await import('./review-engine.ts').then((module) => module.runReview(context, repoDir, {}));
       assert.equal(loaderCalls, 0);
       assert.equal(personaCalls, 1);
       assert.equal(result.verdict, 'ready');
@@ -198,9 +194,7 @@ describe('review-engine scoped mode', () => {
     });
 
     try {
-      const result = await import('./review-engine.ts').then((module) => module.runReview(context, repoDir, {
-        skipClaudePreflight: true,
-      }));
+      const result = await import('./review-engine.ts').then((module) => module.runReview(context, repoDir, {}));
       assert.equal(loaderCalls, 0);
       assert.equal(personaCalls, 1);
       assert.equal(result.verdict, 'ready');
@@ -374,7 +368,6 @@ describe('review-engine per-model dispatch (HOK-3247)', () => {
     try {
       const { runReview } = await import('./review-engine.ts');
       return await runReview(makeReviewContext(), repoDir, {
-        skipClaudePreflight: true,
         ...(managed ? { priorBlockers: [] } : {}),
         ...(model ? { model } : {}),
       });
@@ -419,7 +412,7 @@ describe('review-engine per-model dispatch (HOK-3247)', () => {
       writeFileSync(join(milledRoot, '.wavemill-config.local.json'), JSON.stringify({ review: { cliTimeoutMs: 1_200_000 } }));
       process.env.WAVEMILL_MILLED_REPO_DIR = milledRoot;
       const { runReview } = await import('./review-engine.ts');
-      await runReview(makeReviewContext(), worktree, { skipClaudePreflight: true, model: 'claude-opus-5-5' });
+      await runReview(makeReviewContext(), worktree, { model: 'claude-opus-5-5' });
       assert.equal(calls[0]?.timeout, 1_200_000);
     } finally {
       if (previous === undefined) delete process.env.WAVEMILL_MILLED_REPO_DIR;
@@ -531,7 +524,7 @@ describe('review-engine per-model dispatch (HOK-3247)', () => {
     const { calls } = setup({ agents: { 'gpt-5.5': 'codex' } });
     try {
       const { runReview } = await import('./review-engine.ts');
-      await runReview(makeReviewContext(), repoDir, { skipClaudePreflight: true });
+      await runReview(makeReviewContext(), repoDir, {});
       assert.equal(calls[0]?.provider, 'codex');
       assert.equal(calls[0]?.model, 'gpt-5.5');
     } finally {
@@ -571,7 +564,6 @@ describe('review-engine per-model dispatch (HOK-3247)', () => {
     const { runReview } = await import('./review-engine.ts');
     const result = await runReview({ ...makeReviewContext(), diff }, process.cwd(), {
       model: 'claude-opus-5-5',
-      skipClaudePreflight: true,
     });
     assert.equal(result.verdict, 'ready');
     assert.ok(invokedPrompt.includes('+export const a = 1;'), 'source stays verbatim');
@@ -748,7 +740,6 @@ describe('review-engine tool-report contract (HOK-3448)', () => {
       const { runReview } = await import('./review-engine.ts');
       const result = await runReview(makeReviewContext(), repoDir, {
         model: 'claude-sonnet-5',
-        skipClaudePreflight: true,
       });
       return { result, calls: calls() };
     } finally {
@@ -817,7 +808,6 @@ exit 0
       const { runReview } = await import('./review-engine.ts');
       const result = await runReview(makeReviewContext(), repoDir, {
         model: 'claude-sonnet-5',
-        skipClaudePreflight: true,
       });
 
       assert.equal(result.verdict, 'ready');
@@ -834,6 +824,52 @@ exit 0
     } finally {
       process.env.PATH = originalPath;
       delete process.env.FAKE_CLAUDE_FIXTURE;
+      delete process.env.FAKE_CLAUDE_LOG;
+      reviewEngineTestUtils.resetDeps();
+      rmSync(repoDir, { recursive: true, force: true });
+    }
+  });
+
+  // protects: HOK-3769 replay — the review tool's env has no
+  // CLAUDE_CODE_OAUTH_TOKEN and the host no stored login. There is no
+  // preflight round trip: the one real call fails, its own text is kept, and
+  // the typed category is terminal for the failure policy.
+  it('types a not-logged-in Claude CLI as review-cli-auth-failure from one call', async () => {
+    const repoDir = mkdtempSync(join(tmpdir(), 'review-engine-not-logged-in-'));
+    const fakeBin = join(repoDir, 'bin');
+    const fakeLog = join(repoDir, 'fake-claude.log');
+    mkdirSync(fakeBin, { recursive: true });
+    writeFileSync(join(fakeBin, 'claude'), `#!/usr/bin/env bash
+cat >/dev/null
+printf '%s\\n' "token=\${CLAUDE_CODE_OAUTH_TOKEN:-absent} $*" >> "\${FAKE_CLAUDE_LOG}"
+printf '%s\\n' '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}'
+exit 1
+`, { mode: 0o755 });
+
+    const originalPath = process.env.PATH;
+    const originalToken = process.env.CLAUDE_CODE_OAUTH_TOKEN;
+    reviewEngineTestUtils.resetDeps();
+    reviewEngineTestUtils.setResolveReviewAgent(() => ({ ok: true, agent: 'claude' }));
+    try {
+      process.env.PATH = `${fakeBin}:${originalPath}`;
+      process.env.FAKE_CLAUDE_LOG = fakeLog;
+      delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
+
+      const { runReview } = await import('./review-engine.ts');
+      const result = await runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5' });
+
+      assert.equal(result.verdict, 'error');
+      assert.equal(result.failureCategory, 'review-cli-auth-failure');
+      assert.match(result.reviewToolError ?? '', /Not logged in · Please run \/login/);
+      const decision = classifyFailure({ stage: 'review', failureKind: result.failureCategory, detail: result.reviewToolError });
+      assert.equal(decision.class, 'terminal');
+      const calls = readFileSync(fakeLog, 'utf8').trim().split('\n');
+      assert.equal(calls.length, 1, 'expected the real call only, no preflight round trip');
+      assert.match(calls[0], /^token=absent /);
+    } finally {
+      process.env.PATH = originalPath;
+      if (originalToken === undefined) delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
+      else process.env.CLAUDE_CODE_OAUTH_TOKEN = originalToken;
       delete process.env.FAKE_CLAUDE_LOG;
       reviewEngineTestUtils.resetDeps();
       rmSync(repoDir, { recursive: true, force: true });
@@ -860,7 +896,7 @@ exit 0
     try {
       const { runReview } = await import('./review-engine.ts');
       await assert.rejects(
-        runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5', skipClaudePreflight: true }),
+        runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5' }),
         /Failed to parse JSON/,
       );
       assert.equal(calls(), 2);
@@ -883,7 +919,7 @@ exit 0
     try {
       const { runReview } = await import('./review-engine.ts');
       await assert.rejects(
-        runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5', skipClaudePreflight: true }),
+        runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5' }),
         /Failed to parse JSON/,
       );
       assert.equal(calls(), 2);
@@ -904,7 +940,7 @@ exit 0
     const repoDir = mkdtempSync(join(tmpdir(), 'review-engine-tool-report-'));
     try {
       const { runReview } = await import('./review-engine.ts');
-      const result = await runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5', skipClaudePreflight: true });
+      const result = await runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5' });
       assert.equal(calls(), 1);
       assert.equal(result.verdict, 'ready');
       assert.equal(result.codeReviewFindings[0]?.evidence, 'verification: CONFIRMED');
@@ -920,7 +956,7 @@ exit 0
     const repoDir = mkdtempSync(join(tmpdir(), 'review-engine-tool-report-'));
     try {
       const { runReview } = await import('./review-engine.ts');
-      const result = await runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5', skipClaudePreflight: true });
+      const result = await runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5' });
       assert.equal(calls(), 1);
       assert.equal(result.verdict, 'ready');
       assert.equal(result.metadata?.reportSource, undefined);
@@ -939,7 +975,7 @@ exit 0
     try {
       const { runReview } = await import('./review-engine.ts');
       await assert.rejects(
-        runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5', skipClaudePreflight: true }),
+        runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5' }),
       );
       assert.equal(calls(), 2);
     } finally {

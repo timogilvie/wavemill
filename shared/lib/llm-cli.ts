@@ -628,6 +628,21 @@ export function resolveCliPreflightTimeoutMs(env: NodeJS.ProcessEnv = process.en
 }
 
 /**
+ * The probe's failure in the CLI's own words (HOK-3769): the transport's
+ * parser reads the exited call's stdout envelope and stderr, so a
+ * not-logged-in run reports "Not logged in · Please run /login" rather than
+ * "Command failed". A timeout or signal keeps the exec error text.
+ */
+function cliProbeFailureMessage(provider: LLMProvider, error: unknown): string {
+  const failure = error as { status?: number | null; stdout?: unknown; stderr?: unknown; message?: string };
+  const fallback = failure?.message ?? String(error);
+  if (typeof failure?.status !== 'number') return fallback;
+  const parsed = adapterForProvider(provider, { model: '' })
+    .parseResult(String(failure.stdout ?? ''), String(failure.stderr ?? ''), failure.status);
+  return parsed.error?.message ?? fallback;
+}
+
+/**
  * Generic CLI availability probe: PATH → version → trivial round-trip.
  * Provider-agnostic; see {@link checkClaudeAvailability} / {@link checkCodexAvailability}.
  */
@@ -728,32 +743,18 @@ async function checkCliAvailability(
       }
     }
   } catch (error) {
-    const errorMsg = (error as Error).message;
+    const errorMsg = cliProbeFailureMessage(provider, error);
     if (verbose) {
       console.error(`  ✗ Test call failed: ${errorMsg}`);
     }
-
-    // Check if it's an auth error
-    if (errorMsg.includes('401') || errorMsg.includes('authentication') || errorMsg.includes('unauthorized')) {
-      return {
-        available: false,
-        command: cliCmd,
-        version,
-        error: `${label} CLI authentication failed. Run '${cliCmd} login' to authenticate.`,
-        diagnostics: {
-          inPath,
-          executable,
-          authWorking: false,
-        },
-      };
-    }
-
-    // Other error
+    const authFailed = classifyCliMessage(errorMsg).kind === 'auth';
     return {
       available: false,
       command: cliCmd,
       version,
-      error: `${label} CLI test call failed: ${errorMsg}`,
+      error: authFailed
+        ? `${label} CLI authentication failed (${errorMsg}). Run '${cliCmd} login' to authenticate.`
+        : `${label} CLI test call failed: ${errorMsg}`,
       diagnostics: {
         inPath,
         executable,
@@ -789,100 +790,6 @@ export async function checkCodexAvailability(
   options: { verbose?: boolean } = {}
 ): Promise<CliHealthCheck> {
   return checkCliAvailability('codex', options);
-}
-
-interface PreflightReporter {
-  emit(event: { event: string; message: string; level?: 'info' | 'warn' | 'error'; details?: Record<string, unknown> }): Promise<void>;
-}
-
-const PREFLIGHT_TROUBLESHOOTING: Record<LLMProvider, string[]> = {
-  claude: [
-    '  1. Install Claude CLI: npm install -g @anthropic-ai/claude-cli',
-    '  2. Authenticate: claude login',
-    '  3. Test: echo "hello" | claude -p --model claude-haiku-4-5-20251001',
-    '  4. Check PATH: which claude',
-  ],
-  codex: [
-    '  1. Install Codex CLI: brew install codex (or npm install -g @openai/codex)',
-    '  2. Authenticate: codex login',
-    '  3. Test: echo "hello" | codex exec --json --sandbox read-only',
-    '  4. Check PATH: which codex',
-  ],
-};
-
-/**
- * Provider-agnostic preflight: throws with actionable diagnostics if the CLI is
- * not available/working. See {@link ensureClaudeAvailable} / {@link ensureCodexAvailable}.
- */
-async function ensureCliAvailable(
-  provider: LLMProvider,
-  options: { verbose?: boolean; reporter?: PreflightReporter } = {}
-): Promise<void> {
-  const reporter = options.reporter;
-  const { label } = CLI_AVAILABILITY_SPECS[provider];
-
-  await reporter?.emit({
-    event: 'preflight_start',
-    message: `Checking ${label} CLI availability`,
-  });
-
-  const healthCheck = await checkCliAvailability(provider, { verbose: options.verbose });
-
-  if (!healthCheck.available) {
-    const errorLines = [
-      `${label} CLI is not available or not working properly.`,
-      '',
-      `Error: ${healthCheck.error}`,
-      '',
-      'Diagnostics:',
-      `  - Command: ${healthCheck.command}`,
-      `  - In PATH: ${healthCheck.diagnostics?.inPath ? 'Yes' : 'No'}`,
-      `  - Executable: ${healthCheck.diagnostics?.executable ? 'Yes' : 'No'}`,
-      `  - Auth working: ${healthCheck.diagnostics?.authWorking ? 'Yes' : 'No'}`,
-    ];
-
-    if (healthCheck.version) {
-      errorLines.push(`  - Version: ${healthCheck.version}`);
-    }
-
-    errorLines.push(
-      '',
-      'Troubleshooting:',
-      ...PREFLIGHT_TROUBLESHOOTING[provider],
-      '',
-      'To skip this check (not recommended): SKIP_PREFLIGHT_CHECK=1'
-    );
-
-    await reporter?.emit({
-      event: 'error',
-      level: 'error',
-      message: `${label} CLI preflight failed`,
-      details: { command: healthCheck.command },
-    });
-
-    throw new Error(errorLines.join('\n'));
-  }
-
-  await reporter?.emit({
-    event: 'preflight_ok',
-    message: `${label} CLI is available`,
-    details: {
-      command: healthCheck.command,
-      version: healthCheck.version,
-    },
-  });
-}
-
-export async function ensureClaudeAvailable(
-  options: { verbose?: boolean; reporter?: PreflightReporter } = {}
-): Promise<void> {
-  return ensureCliAvailable('claude', options);
-}
-
-export async function ensureCodexAvailable(
-  options: { verbose?: boolean; reporter?: PreflightReporter } = {}
-): Promise<void> {
-  return ensureCliAvailable('codex', options);
 }
 
 // ────────────────────────────────────────────────────────────────

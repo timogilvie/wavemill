@@ -58,7 +58,7 @@ fetch_prs() {
     args+=("--branch" "$branch")
   fi
 
-  npx tsx "${args[@]}" 2>/dev/null || echo "[]"
+  wavemill_run_tool "${args[@]}" 2>/dev/null || echo "[]"
 }
 
 # ============================================================================
@@ -70,7 +70,8 @@ main() {
   if [[ "$1" == "--stats" ]]; then
     shift
     local stats_tool="$TOOLS_DIR/review-stats.ts"
-    exec npx tsx "$stats_tool" "$@"
+    wavemill_run_tool "$stats_tool" "$@"
+    return $?
   fi
 
   # Default filter values
@@ -121,7 +122,8 @@ main() {
     fi
 
     log "Reviewing PR #$pr_number..."
-    exec npx tsx "$review_tool" "$pr_number"
+    wavemill_run_tool "$review_tool" "$pr_number"
+    return $?
   fi
 
   # Interactive selection
@@ -199,7 +201,7 @@ main() {
   # Review the selected PR
   echo ""
   log "Reviewing PR #$SELECTED_PR..."
-  exec npx tsx "$review_tool" "$SELECTED_PR"
+  wavemill_run_tool "$review_tool" "$SELECTED_PR"
 }
 
 main "$@"

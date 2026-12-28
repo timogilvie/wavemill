@@ -1,0 +1,4 @@
+# ts-launcher allowlist (HOK-3692)
+# Format: <repo-relative path> [<max-findings>]  # <reason>
+# Ratcheting is on — entries that over-allow are themselves findings.
+# Leave this file empty: all exceptions use per-line # allow-ts-launcher: suppression.

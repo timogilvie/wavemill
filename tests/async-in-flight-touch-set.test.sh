@@ -218,7 +218,7 @@ git -C "$REPO_DIR" worktree add -q -b task "$WT" "$HEAD_SHA"
 STATE="$WT/features/task"
 mkdir -p "$STATE"
 printf '## Files to Modify\n- `shared/lib/foo.ts`\n' > "$STATE/plan.md"
-wavemill_run_tsx_tool() { (cd "$HARNESS_REPO_DIR" && node --import tsx "$@"); }
+wavemill_run_tool() { (cd "$HARNESS_REPO_DIR" && node --experimental-strip-types --no-warnings "$@"); }
 gate_files >/dev/null
 harness_wait_job "$JOB_ID"
 assert_eq "declared file is in flight before the first commit" '["shared/lib/foo.ts"]' "$(gate_files | jq -c '.')"

@@ -29,6 +29,7 @@ import {
 } from '../shared/lib/review-analysis-identity.ts';
 import { appendToolReviewIterationToFeatureDir, nextReviewIterationNumber, readStageResult } from '../shared/lib/stage-result.ts';
 import { projectTaskAttemptRef } from '../shared/lib/attempt-identity.ts';
+import { toolFailureDetailLine, writeToolFailureLog } from '../shared/lib/tool-failure-detail.ts';
 
 const VALID_OPERATING_MODES: readonly OperatingMode[] = ['normal', 'constrained', 'survival'];
 
@@ -354,6 +355,8 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
             })
             : null;
           const errorMessage = (error as Error).message ?? String(error);
+          // HOK-3769: the error line is the detail; the tail stays on disk.
+          writeToolFailureLog(featureDir, 'review-changes', errorMessage);
           await appendToolReviewIterationToFeatureDir(featureDir, {
             iteration: runningReview?.artifacts && Array.isArray((runningReview.artifacts as { reviewIterations?: unknown[] }).reviewIterations)
               ? nextReviewIterationNumber(runningReview.artifacts as never) : 1,
@@ -362,7 +365,7 @@ Use the relative path: npx tsx tools/review-changes.ts ${targetBranch} --json
             verdict: 'error',
             findings: [],
             failureCategory: 'review-infra',
-            reviewToolError: errorMessage.split('\n')[0].slice(0, 400),
+            reviewToolError: toolFailureDetailLine(errorMessage),
             // allow-attempt-lineage: attemptRef was projected from the bound stage result above.
           }, catchAttemptRef);
         } catch {

@@ -45,22 +45,29 @@ check_not_contains() {
 TEST_TMP="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMP"' EXIT
 
-make_fake_npx() {
+make_fake_node() {
   local bin_dir="$1"
-  cat > "$bin_dir/npx" <<'EOF'
+  # HOK-3692: wavemill_run_tool uses plain node with --experimental-strip-types.
+  # This fake node intercepts those calls and logs the tool+args to npx.log.
+  cat > "$bin_dir/node" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 
-log_file="${FAKE_NPX_LOG:?}"
-echo "$*" >> "$log_file"
-
-if [[ "${1:-}" != "tsx" ]]; then
-  echo "unexpected npx invocation: $*" >&2
-  exit 1
+# Forward non-type-stripping invocations (e.g. `node --version`) to real node.
+real_node="$(command -v node 2>/dev/null || true)"
+if [[ "${1:-}" != "--experimental-strip-types" ]]; then
+  [[ -n "$real_node" ]] && exec "$real_node" "$@"
+  exit 0
 fi
+# Strip --experimental-strip-types --no-warnings from args to get tool + args.
+shift  # --experimental-strip-types
+[[ "${1:-}" == "--no-warnings" ]] && shift
 
-tool="${2:-}"
-shift 2
+log_file="${FAKE_NPX_LOG:?}"
+tool="${1:-}"
+shift
+
+echo "$(basename "$tool") $*" >> "$log_file"
 
 case "$(basename "$tool")" in
   list-backlog-json.ts)
@@ -84,7 +91,7 @@ case "$(basename "$tool")" in
     ;;
 esac
 EOF
-  chmod +x "$bin_dir/npx"
+  chmod +x "$bin_dir/node"
 }
 
 setup_case() {
@@ -92,7 +99,7 @@ setup_case() {
   mkdir -p "$case_dir/repo/.git" "$case_dir/tools" "$case_dir/bin"
   : > "$case_dir/npx.log"
   touch "$case_dir/tools/expand-issue.ts" "$case_dir/tools/list-backlog-json.ts"
-  make_fake_npx "$case_dir/bin"
+  make_fake_node "$case_dir/bin"
 }
 
 run_expand() {
@@ -140,7 +147,7 @@ test_direct_single_issue_skips_backlog() {
   check_eq "single issue exits 0" "0" "$(cat "$case_dir/status")"
   check_contains "single issue logs direct mode" "$(cat "$case_dir/stdout")" "Direct issue expansion: HOK-1494"
   check_not_contains "single issue skips backlog output" "$(cat "$case_dir/stdout")" "Fetching backlog from Linear..."
-  check_eq "single issue expands once" "tsx $case_dir/tools/expand-issue.ts HOK-1494 --output /tmp/issue-expander-HOK-1494.md" "$(cat "$case_dir/npx.log")"
+  check_eq "single issue expands once" "expand-issue.ts HOK-1494 --output /tmp/issue-expander-HOK-1494.md" "$(cat "$case_dir/npx.log")"
 }
 
 test_direct_lowercase_and_url_inputs_canonicalize() {
@@ -150,9 +157,9 @@ test_direct_lowercase_and_url_inputs_canonicalize() {
   run_expand "$case_dir" -- hok-1494 "https://linear.app/hokusai/issue/HOK-1531/fix" ab2-1
 
   check_eq "canonicalized inputs exit 0" "0" "$(cat "$case_dir/status")"
-  check_contains "canonicalized direct calls include first issue" "$(cat "$case_dir/npx.log")" "tsx $case_dir/tools/expand-issue.ts HOK-1494 --output /tmp/issue-expander-HOK-1494.md"
-  check_contains "canonicalized direct calls include second issue" "$(cat "$case_dir/npx.log")" "tsx $case_dir/tools/expand-issue.ts HOK-1531 --output /tmp/issue-expander-HOK-1531.md"
-  check_contains "canonicalized direct calls include digit-bearing team key" "$(cat "$case_dir/npx.log")" "tsx $case_dir/tools/expand-issue.ts AB2-1 --output /tmp/issue-expander-AB2-1.md"
+  check_contains "canonicalized direct calls include first issue" "$(cat "$case_dir/npx.log")" "expand-issue.ts HOK-1494 --output /tmp/issue-expander-HOK-1494.md"
+  check_contains "canonicalized direct calls include second issue" "$(cat "$case_dir/npx.log")" "expand-issue.ts HOK-1531 --output /tmp/issue-expander-HOK-1531.md"
+  check_contains "canonicalized direct calls include digit-bearing team key" "$(cat "$case_dir/npx.log")" "expand-issue.ts AB2-1 --output /tmp/issue-expander-AB2-1.md"
 }
 
 test_direct_invalid_input_fails_before_expansion() {
@@ -174,8 +181,8 @@ test_direct_failure_returns_nonzero_after_processing_batch() {
   run_expand "$case_dir" FAKE_EXPAND_FAIL_ISSUE=HOK-1531 -- HOK-1494 HOK-1531
 
   check_eq "batch failure exits non-zero" "1" "$(cat "$case_dir/status")"
-  check_contains "batch failure still processes first issue" "$(cat "$case_dir/npx.log")" "tsx $case_dir/tools/expand-issue.ts HOK-1494 --output /tmp/issue-expander-HOK-1494.md"
-  check_contains "batch failure still processes second issue" "$(cat "$case_dir/npx.log")" "tsx $case_dir/tools/expand-issue.ts HOK-1531 --output /tmp/issue-expander-HOK-1531.md"
+  check_contains "batch failure still processes first issue" "$(cat "$case_dir/npx.log")" "expand-issue.ts HOK-1494 --output /tmp/issue-expander-HOK-1494.md"
+  check_contains "batch failure still processes second issue" "$(cat "$case_dir/npx.log")" "expand-issue.ts HOK-1531 --output /tmp/issue-expander-HOK-1531.md"
   check_contains "batch failure mentions failed issue" "$(cat "$case_dir/stderr")" "HOK-1531"
   check_contains "batch failure reports summary" "$(cat "$case_dir/stdout")" "Failed: 1"
 }

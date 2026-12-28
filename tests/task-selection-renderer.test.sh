@@ -96,11 +96,7 @@ extract_monitor_heredoc > "$MONITOR_BODY"
 
 FUNCTIONS_FILE="$TEST_TMP/task-selection-renderer-funcs.sh"
 {
-  extract_function "$COMMON_SCRIPT" "_wavemill_tsx_invoker"
-  echo
-  extract_function "$COMMON_SCRIPT" "wavemill_tool_path"
-  echo
-  extract_function "$COMMON_SCRIPT" "wavemill_run_tool"
+  cat "$(dirname "$COMMON_SCRIPT")/wavemill-run-tool.sh"
   echo
   extract_function "$MONITOR_BODY" "refresh_backlog_cache"
   echo
@@ -828,12 +824,11 @@ EOF
   FUNCTIONS_FILE="$FUNCTIONS_FILE" RENDER_PROMPT_FILE="$RENDER_PROMPT_FILE" CANDIDATES="$CANDIDATES" BACKLOG_FOR_CASE="$backlog_json" STUB_BIN_DIR="$bin_dir" TMPDIR="$case_tmp/tmp" DASHBOARD_VERBOSITY="$verbosity" bash -c '
     set -euo pipefail
     export PATH="$STUB_BIN_DIR:$PATH"
-    # HOK-3190: _wavemill_tsx_invoker now prefers node --experimental-strip-types,
-    # which would bypass the PATH npx stub this harness uses to drive the planner
-    # failure cases. Pin the npx tsx shape so the stub keeps intercepting.
-    export WAVEMILL_SKIP_FAST_STRIP=1
     # shellcheck source=/dev/null
     source "$FUNCTIONS_FILE"
+    # Route wavemill_run_tool through the PATH npx stub so the harness keeps
+    # intercepting planner failure cases.
+    wavemill_run_tool() { npx tsx "$@"; }
     # shellcheck source=/dev/null
     source "$RENDER_PROMPT_FILE"
     BACKLOG_CACHE_TTL=60

@@ -15,12 +15,6 @@
 
 set -euo pipefail
 
-# HOK-3190: wavemill_run_tool now prefers `node --experimental-strip-types` and
-# only routes through `npx tsx` when it detects a shell-function `npx` or when
-# WAVEMILL_SKIP_FAST_STRIP=1. This test stubs `npx` via PATH (handle_review_capacity_stop
-# calls reroute-refused-reviewer.ts through wavemill_run_tool), so pin the npx
-# tsx shape so the PATH stub keeps intercepting the launch.
-export WAVEMILL_SKIP_FAST_STRIP=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -80,6 +74,8 @@ done
 source "$COMMON_SCRIPT"
 source "$BOUNDED_RETRY"
 source "$FUNCS_FILE"
+# Route wavemill_run_tool through the PATH npx stub (case-c sets STUB_DIR on PATH).
+wavemill_run_tool() { npx tsx "$@"; }
 
 PASS=0
 FAIL=0

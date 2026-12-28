@@ -490,6 +490,7 @@ mkdir -p "$TEST_REPO/shared/lib" "$TEST_REPO/tools/prompts" "$TEST_REPO/worktree
 mkdir -p "$TMP_ROOT/home/.claude" "$TMP_ROOT/home/.codex"
 cp "$REPO_DIR/shared/lib/wavemill-startup-runner.sh" "$TEST_REPO/shared/lib/"
 cp "$REPO_DIR/shared/lib/wavemill-common.sh" "$TEST_REPO/shared/lib/"
+cp "$REPO_DIR/shared/lib/wavemill-run-tool.sh" "$TEST_REPO/shared/lib/"
 cp "$REPO_DIR/shared/lib/mill-owned-paths.sh" "$TEST_REPO/shared/lib/"
 cp "$REPO_DIR/shared/lib/state-lock.sh" "$TEST_REPO/shared/lib/"
 cp "$REPO_DIR/shared/lib/process-identity.sh" "$TEST_REPO/shared/lib/"
@@ -531,11 +532,11 @@ make_mock_bin "$MOCK_BIN"
 
 export HOME="$TMP_ROOT/home"
 export PATH="$MOCK_BIN:$PATH"
-# HOK-3190: force wavemill_run_tool through `npx tsx <tool>` so the fake
-# npx above actually intercepts Linear state writes. Without this, the
-# fast-strip path shells out to `node --experimental-strip-types` and
-# never reaches the mock linear log.
-export WAVEMILL_SKIP_FAST_STRIP=1
+# Route wavemill_run_tool through the mock npx so the fake npx above
+# intercepts Linear state writes. The declare -F guard in wavemill-common.sh
+# ensures sourcing the runner does not overwrite this exported stub.
+wavemill_run_tool() { npx tsx "$@"; }
+export -f wavemill_run_tool
 export MOCK_TMUX_LOG="$TMP_ROOT/tmux.log"
 export MOCK_GIT_LOG="$TMP_ROOT/git.log"
 export MOCK_GH_LOG="$TMP_ROOT/gh.log"
