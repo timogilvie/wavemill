@@ -7542,7 +7542,7 @@ stage_failure_decision() {
   local issue="$1" feature_dir="$2" stage="$3"
   local detail envelope_json="" failure_kind="" envelope_cause="" envelope_model="" handoff_reason=""
   local budget_exhausted="" budget_kind="" remaining_usd=""
-  local evidence_status="" evidence_model=""
+  local evidence_status="" evidence_model="" exit_evidence_json=""
   local is_challenge cache fingerprint cached decision
 
   if [[ "$stage" == "ready" ]]; then
@@ -7562,16 +7562,18 @@ stage_failure_decision() {
     IFS=$'\t' read -r evidence_status evidence_model < <(
       jq -r '[.executionEvidence.status // "missing", .executedModel // ""] | @tsv' "$stage_result_file" 2>/dev/null
     ) || true
+    # HOK-3746: read exit evidence for kind detection
+    exit_evidence_json="$(jq -c '.artifacts.exitEvidence // null' "$stage_result_file" 2>/dev/null || echo null)"
   fi
 
   cache="$feature_dir/.${stage}-failure-decision.json"
   # Include evidence in the fingerprint so a late resolution (identity learned
-  # on tick N+1) regenerates the cached decision.
-  fingerprint="$(printf '%s|%s|%s|%s|%s|%s|%s' "$detail" "$is_challenge" \
+  # on tick N+1) regenerates the cached decision. HOK-3746: include exit evidence.
+  fingerprint="$(printf '%s|%s|%s|%s|%s|%s|%s|%s' "$detail" "$is_challenge" \
     "$(cat "$feature_dir/.${stage}-failure-envelope.json" 2>/dev/null || true)" \
     "$(cat "$feature_dir/.coding-failure-handoff.json" 2>/dev/null || true)" \
     "$(jq -r '.artifacts.failureKind // empty' "$stage_result_file" 2>/dev/null || true)" \
-    "$evidence_status" "$evidence_model" | cksum | awk '{print $1}')"
+    "$evidence_status" "$evidence_model" "$exit_evidence_json" | cksum | awk '{print $1}')"
 
   # Review-specific early branch for scope stop classification
   local scope_evidence
@@ -7636,7 +7638,7 @@ stage_failure_decision() {
   fi
 
   decision="$(failure_policy_decide "$stage" "$failure_kind" "$detail" "$handoff_reason" "$is_challenge" "$budget_kind" \
-    "$evidence_status" "$evidence_model" \
+    "$evidence_status" "$evidence_model" "" "" "$exit_evidence_json" \
     | jq -c --arg detail "$detail" --arg handoffReason "$handoff_reason" --arg envelopeCause "$envelope_cause" \
         --arg envelopeModel "$envelope_model" --arg fingerprint "$fingerprint" \
         --arg budgetExhausted "$budget_exhausted" \
