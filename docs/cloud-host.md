@@ -86,10 +86,21 @@ sudo install -d -o mill -g mill /data/wavemill
 ```
 
 In the SSM session, `mill-shell` opens a shell as the `mill` user with the
-secret's variables set:
+secret's variables set. First, check the `gh` version — the mill requires
+`gh` 2.49.0 or later:
 
 ```bash
 mill-shell
+gh --version
+```
+
+The output should show at least `gh version 2.49.0`. If your server has an
+older version, upgrade with `sudo apt update && sudo apt upgrade gh` (or the
+appropriate package manager for your Linux distribution).
+
+Once that's verified, set up the repo:
+
+```bash
 gh auth setup-git
 git config --global user.name "<name>"
 git config --global user.email "<github noreply address>"

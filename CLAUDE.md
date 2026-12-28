@@ -118,6 +118,7 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Launchable-issue predicate (HOK-3717)** — `isLaunchableIssue` (`workflow-classifier.ts`) alone decides if a Linear issue is launchable. Guard: `tools/check-launchable-issue.ts`. → [details](docs/invariants/launchable-issue.md)
 - **Related-test budget (HOK-3687)** — `select-core.ts` alone bounds the local plan by `maxLocalCiSeconds`; runners never filter by reason. Guard: `tools/check-related-test-selector.ts`. → [details](docs/invariants/related-test-selector.md)
 - **Ts-launcher (HOK-3692)** — One TS launcher. Guard: `tools/check-ts-launcher.ts`. → [details](docs/invariants/ts-launcher.md)
+- **PR write path (HOK-3771)** — PR title/body writes use `updatePullRequest`/`tools/update-pr.ts`, never `gh pr edit`. Guard: `tools/check-pr-write-path.ts`. → [details](docs/invariants/pr-write-path.md)
 - **Monitor stop contract (HOK-3774)** — INT/TERM traps must exit; the supervisor bounds the wait. Guard: `tools/check-monitor-stop-contract.ts`. → [details](docs/invariants/monitor-stop-contract.md)
 - **Agent start precondition (HOK-3745)** — `sessionOpenedAt`/`agent-not-started` (never a new `INTERACTIVE_PROMPT_SIGNATURES` entry) decides whether a launch started; `agent-adapters.sh`'s two seam functions are the only Claude trust/onboarding or Codex `trust_level` writers. Guard: `tools/check-agent-start-precondition.ts`. → [details](docs/invariants/agent-start-precondition.md)
 - Supporting utilities include prompt, CLI, string, shell, Linear, config, registry, and resource modules.
@@ -161,7 +162,7 @@ A test runs because it exists. There is no list to edit (HOK-3466); `shared/lib/
 | `tests/**/*.test.sh` | `shell` (`tests/run-shell-suite.sh`) |
 | Any `.sh` file, or an extensionless script whose first line is a bash shebang or `# shellcheck shell=bash` | syntax-checked by `tests/check-shell.sh` |
 
-A file overrides the default with a marker comment: `// wavemill-test-suite: custom` (custom-harness `process.exit(1)` style, `tests/run-custom-tests.sh`), or `# wavemill-test-suite: lifecycle | standalone | none` to skip the sharded runners. An unknown suite name fails discovery; `node tools/discover-tests.ts --suite <shell|unit|custom>` prints a suite.
+A file overrides the default with a marker: `// wavemill-test-suite: custom` (`tests/run-custom-tests.sh`), or `# wavemill-test-suite: lifecycle | standalone | none` to skip sharded runners. An unknown suite name fails discovery; `node tools/discover-tests.ts --suite <shell|unit|custom>` prints one.
 
 All three suites delegate to sharding runners:
 
@@ -174,9 +175,9 @@ bash tests/run-unit-tests.sh --list        # print selection without running
 bash tests/run-custom-tests.sh --shard 2/3 # custom harness CI shard 2 of 3
 ```
 
-Shards use **deterministic weighted partitioning** (`tools/partition-tests.ts`, LPT over `shared/lib/test-partitioner.ts`) by per-test medians in `tests/ci-test-weights.json`; new tests get `defaultMs`. `tools/check-shard-balance.ts` enforces exactly-once assignment and the 130%-of-median rule; refresh via `npx tsx tools/ci-test-timings.ts collect` (`docs/ci-test-timings.md`).
+Shards use **deterministic weighted partitioning**: `tools/partition-tests.ts` (LPT over `shared/lib/test-partitioner.ts`) balances per-test medians from `tests/ci-test-weights.json`; new tests get the `defaultMs` weight. `tools/check-shard-balance.ts` enforces exactly-once assignment and the 130%-of-median rule; refresh via `npx tsx tools/ci-test-timings.ts collect` from CI artifacts (`docs/ci-test-timings.md`).
 
-**CI job layout** (`.github/workflows/ci.yml`): `preflight`, `shell` (×3 shards), `unit` (×7 shards), `custom` (×3 shards), `smoke`, `certification` run in parallel; `shell-and-unit` aggregates them into the required check **"Shell and Unit Tests"** — renaming it needs a branch-protection update. Shell/unit/custom jobs upload `timing-*` artifacts for the weights manifest.
+**CI job layout** (`.github/workflows/ci.yml`): `preflight`, `shell`/`unit`/`custom` (weighted shards), `smoke`, `certification` run in parallel; `shell-and-unit` aggregates into required check **"Shell and Unit Tests"** — don't rename without updating branch protection. Shard jobs upload `timing-*` artifacts for weights.
 
 - **Golden journeys and shared fakes (HOK-3226/3770)** — Only `tests/fakes/lib.sh` starts a test tmux server, `set -m` launch, or `tests/fakes/bin/*`; only `fakes_teardown_world` kills a world. Guard: `tools/check-test-world-lifetime.ts`. → [details](docs/invariants/golden-journeys.md)
 
