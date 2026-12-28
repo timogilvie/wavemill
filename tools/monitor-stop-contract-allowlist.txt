@@ -1,0 +1,7 @@
+# Allowlist for check-monitor-stop-contract.ts (HOK-3774).
+#
+# Format: <repo-relative path> [<max findings>]  # <reason>
+#
+# A missing count exempts the file entirely. A count caps the file at that
+# many findings; the ratchet only shrinks. One-line suppressions use
+# `# allow-monitor-stop-contract: <reason>`.

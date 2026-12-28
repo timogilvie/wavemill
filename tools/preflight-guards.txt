@@ -91,3 +91,4 @@ tools/check-ts-launcher.ts
 tools/check-allowlist-row-grammar.ts
 tools/check-file-list-parser.ts
 tools/check-claude-credentials.ts
+tools/check-monitor-stop-contract.ts
