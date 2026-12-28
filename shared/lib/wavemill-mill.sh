@@ -341,26 +341,6 @@ log_warn() {
   append_status_log "$formatted" || echo "$formatted" >&2
 }
 
-mill_check_gh_version() {
-  local min_version="2.49.0"
-  local gh_version
-  gh_version=$(gh --version 2>/dev/null | awk '{print $3}' | sed 's/^v//')
-
-  if [[ -z "$gh_version" ]]; then
-    echo "Error: gh --version failed; gh may not be properly installed"
-    return 1
-  fi
-
-  if ! printf '%s\n%s' "$min_version" "$gh_version" | sort -V | head -n1 | grep -q "^$min_version$"; then
-    echo "Error: gh version $min_version or later required (current: $gh_version)"
-    echo "       Upgrade: brew upgrade gh"
-    echo "       See docs/cloud-host.md for the gh version requirement."
-    return 1
-  fi
-
-  return 0
-}
-
 replay_route_transparency_logs() {
   local stderr_file="$1"
   [[ -s "$stderr_file" ]] || return 0
