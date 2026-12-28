@@ -78,16 +78,36 @@ runTool({
     if (kind === 'remediation') {
       const { maxLocalCiSeconds } = getRelatedTestsConfig(worktree);
       const script = path.join(worktree, 'tests', 'run-ci-required.sh');
+      // `detached: true` makes bash a new process-group leader so the script's
+      // internal `kill -TERM -$$` timeout can reach the whole suite (HOK-3787).
       const checkResult = spawnSync('bash', [script, '--timeout-seconds', String(maxLocalCiSeconds)], {
         cwd: worktree,
         encoding: 'utf-8',
         stdio: ['ignore', 'pipe', 'pipe'],
+        detached: true,
       });
+      const emitPrePublishFailure = (message: string, failures: string[]): never => {
+        const failureResult = {
+          ok: false,
+          reason: 'pre-publish-ci-check-failed',
+          message,
+          failures,
+          remote: (args.remote as string | undefined) || 'origin',
+          branch,
+          recoveryCommand: `git -C ${worktree} push -u ${(args.remote as string | undefined) || 'origin'} ${branch}`,
+        };
+        process.stdout.write(`${JSON.stringify(failureResult)}\n`);
+        process.stderr.write(`publish-stage-head: pre-publish-ci-check-failed — ${message}\n`);
+        process.exit(14);
+      };
       if (checkResult.error) {
-        process.stderr.write(`publish-stage-head: pre-publish CI check could not run: ${checkResult.error.message}\n`);
-        // Non-fatal: proceed with publication if the script cannot be executed.
+        // Fail-closed: a check that could not run is not a check. Refuse
+        // publication so the monitor relaunches remediation with the signal.
+        emitPrePublishFailure(
+          `pre-publish CI check could not run: ${checkResult.error.message}`,
+          [],
+        );
       } else if (checkResult.status === 1) {
-        // CI check failed: parse the JSON result line and refuse publication.
         let failures: string[] = [];
         try {
           const lastLine = (checkResult.stdout ?? '').trim().split('\n').pop() ?? '';
@@ -96,20 +116,19 @@ runTool({
         } catch {
           failures = [];
         }
-        const failureResult = {
-          ok: false,
-          reason: 'pre-publish-ci-check-failed',
-          message: `pre-publish CI check failed with ${failures.length > 0 ? `failing suite(s): ${failures.join(', ')}` : 'unknown failures'}; head was not pushed`,
+        emitPrePublishFailure(
+          `pre-publish CI check failed with ${failures.length > 0 ? `failing suite(s): ${failures.join(', ')}` : 'unknown failures'}; head was not pushed`,
           failures,
-          remote: (args.remote as string | undefined) || 'origin',
-          branch,
-          recoveryCommand: `git -C ${worktree} push -u ${(args.remote as string | undefined) || 'origin'} ${branch}`,
-        };
-        process.stdout.write(`${JSON.stringify(failureResult)}\n`);
-        process.stderr.write(`publish-stage-head: pre-publish-ci-check-failed — ${failureResult.message}\n`);
-        process.exit(14);
+        );
       } else if (checkResult.status === 2) {
         process.stderr.write(`publish-stage-head: pre-publish CI check timed out after ${maxLocalCiSeconds}s; proceeding with publication (CI deferred)\n`);
+      } else if (checkResult.status !== 0) {
+        // Any other exit code (127 not-found, 130 SIGINT, 139 SIGSEGV, …) is
+        // an unexpected failure of the check. Fail-closed as above.
+        emitPrePublishFailure(
+          `pre-publish CI check exited unexpectedly with status ${checkResult.status ?? 'null'}`,
+          [],
+        );
       }
       // status === 0 (pass) or timeout: proceed with publication.
     }

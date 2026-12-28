@@ -22928,6 +22928,7 @@ monitor_issue_state() {
         # the ready result so the next remediation launch sees the full list
         # and fixes all failing suites before pushing.
         local pre_publish_failures="${PUBLISH_STAGE_HEAD_FAILURES:-[]}"
+        # allow-stage-artifact-lookup: in-stage live writer; merging new ready failures must target the live file (not an archived copy)
         state_mutate "$ready_state_dir_path/.ready-result.json" \
           '.artifacts.remediationFailures = ((.artifacts.remediationFailures // []) + $pf | unique) | .artifacts.prePublishCiCheckFailed = true' \
           --argjson pf "$pre_publish_failures" || true
