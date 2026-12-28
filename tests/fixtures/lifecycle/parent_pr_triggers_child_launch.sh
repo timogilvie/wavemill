@@ -138,6 +138,31 @@ launch_task() {
   printf 'LAUNCHED:%s:%s\n' "$1" "${5:-}" >> "$LOG_FILE"
 }
 
+# HOK-3771: inject_depends_on_pr_block writes via wavemill_run_tool
+# "update-pr.ts" (the REST API path), not `gh pr edit`.
+wavemill_run_tool() {
+  local tool_name="$1"
+  shift
+  if [[ "$tool_name" != "update-pr.ts" ]]; then
+    return 1
+  fi
+  shift # pr number, unused here
+  local body=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --body)
+        body="$2"
+        shift 2
+        ;;
+      *)
+        shift
+        ;;
+    esac
+  done
+  printf '%s' "$body" > "$GH_EDIT_FILE"
+  printf '%s' "$body" > "$GH_BODY_FILE"
+}
+
 declare -Ag BRANCH_BY_ISSUE=()
 declare -Ag SLUG_BY_ISSUE=()
 
