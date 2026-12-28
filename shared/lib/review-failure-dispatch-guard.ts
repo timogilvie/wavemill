@@ -108,7 +108,7 @@ export const REVIEW_FAILURE_DISPATCH_GUARD: GuardSpec = {
   allowlistFile: 'tools/review-failure-dispatch-allowlist.txt',
   invariantPaths: [
     'shared/lib/review-failure-dispatch-guard.ts',
-    'tools/check-review-failure-dispatch.ts',
+    'tools/check-review-failure-dispatch.ts', // install-paths: allow invariantPaths list, not an argv target
   ],
   invariantDocs: ['docs/invariants/review-failure-dispatch.md'],
   patterns: [],
