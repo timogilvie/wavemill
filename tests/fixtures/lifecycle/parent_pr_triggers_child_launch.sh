@@ -36,20 +36,24 @@ FUNCTION_FILE="$TMP_DIR/dependent-launch-functions.sh"
 BIN_DIR="$TMP_DIR/bin"
 mkdir -p "$BIN_DIR"
 
+# HOK-3771: the PR write path uses `gh api --method PATCH
+# repos/{repo}/pulls/{n} --input -` (via updatePullRequest / update-pr.ts),
+# never the deprecated `gh pr edit`. Stub both subcommands the real code path
+# exercises: `pr view` to read the current body, and `api` to apply the patch.
 cat > "$BIN_DIR/gh" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
-
-if [[ "${1:-}" != "pr" ]]; then
-  exit 1
-fi
-shift
 
 subcommand="${1:-}"
 shift || true
 
 case "$subcommand" in
-  view)
+  pr)
+    pr_subcommand="${1:-}"
+    shift || true
+    if [[ "$pr_subcommand" != "view" ]]; then
+      exit 1
+    fi
     pr_number="${1:-}"
     shift || true
     if [[ "$pr_number" == "9001" ]]; then
@@ -66,14 +70,30 @@ case "$subcommand" in
     fi
     exit 1
     ;;
-  edit)
-    pr_number="${1:-}"
-    shift || true
-    if [[ "$pr_number" != "9010" || "${1:-}" != "--body" ]]; then
+  api)
+    method=""
+    api_path=""
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --method)
+          method="$2"
+          shift 2
+          ;;
+        --input)
+          shift 2
+          ;;
+        *)
+          api_path="$1"
+          shift
+          ;;
+      esac
+    done
+    if [[ "$method" != "PATCH" || "$api_path" != repos/*/pulls/9010 ]]; then
       exit 1
     fi
-    printf '%s' "${2:-}" > "$GH_EDIT_FILE"
-    printf '%s' "${2:-}" > "$GH_BODY_FILE"
+    body="$(jq -r '.body // ""')"
+    printf '%s' "$body" > "$GH_EDIT_FILE"
+    printf '%s' "$body" > "$GH_BODY_FILE"
     ;;
   *)
     exit 1
