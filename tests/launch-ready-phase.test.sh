@@ -736,6 +736,9 @@ JQ
     _launch_agent_in_pane() {
       LAUNCH_AGENT_CALLS=$((LAUNCH_AGENT_CALLS + 1))
       LAUNCH_AGENT_PHASE="${7:-}"
+      if [[ "${7:-}" == "coding" && -f "${4:-}" ]]; then
+        cp "${4:-}" "/tmp/${SESSION}-${ISSUE_ID}-recovery-prompt.txt"
+      fi
       case "$TEST_CASE" in
         remediation_launch_failure) return 1 ;;
         sequential_failing_launch_1|sequential_failing_launch_2|sequential_failing_launch_3) return 1 ;;
@@ -1038,6 +1041,17 @@ JQ
         condition_reconcile_task "$ISSUE_ID" "$WT_DIR" "$STATE_DIR"
       fi
     done
+
+    # HOK-3695: for review_refusal_parity, simulate the full recovery path
+    RECOVERY_PROMPT_CONTENT=""
+    if [[ "$TEST_CASE" == "review_refusal_parity" && "$rc" == "6" ]]; then
+      _monitor_recover_failed_stage "$ISSUE_ID" "$STATE_DIR" "win-1" "review" >/dev/null 2>&1 || true
+      if [[ -f "/tmp/${SESSION}-${ISSUE_ID}-recovery-prompt.txt" ]]; then
+        RECOVERY_PROMPT_CONTENT="$(cat "/tmp/${SESSION}-${ISSUE_ID}-recovery-prompt.txt")"
+        rm -f "/tmp/${SESSION}-${ISSUE_ID}-recovery-prompt.txt"
+      fi
+    fi
+
     if [[ "$TEST_CASE" == native_remediation_* ]]; then
       # Run what the pane would have run: the generated launcher script, with
       # the stub native launcher binary first on PATH.
@@ -1087,6 +1101,7 @@ JQ
     printf "rc=%s\nstage_calls=%s\nattention_calls=%s\nattention_count=%s\nlaunch_calls=%s\nreview_launch_calls=%s\nreview_launch_model=%s\nprepare_recovery_calls=%s\nagent_validate_calls=%s\nprompt_calls=%s\nerror_count=%s\nlogs=%s\nwarn_logs=%s\nerror_payload=%s\ndebug_file=%s\ndebug_lines=%s\ndebug_payload=%s\nconflict_marker=%s\nconflict_marker_json=%s\nconflict_retry_count=%s\nconflict_retry_key=%s\nconflict_retry_exhausted=%s\nlegacy_conflict_files=%s\nneeds_attention=%s\ntransient_attention=%s\ninfra_retry_count=%s\nready_result_payload=%s\n" \
       "$rc" "$stage_summary" "$attention_summary" "$attention_count" "$LAUNCH_AGENT_CALLS" "$REVIEW_LAUNCH_CALLS" "${REVIEW_LAUNCH_MODEL:-}" "$PREPARE_RECOVERY_CALLS" "$AGENT_VALIDATE_CALLS" "$READY_PROMPT_CALLS" "$error_count" "$LOG_OUTPUT" "$LOG_WARN_OUTPUT" "$LOG_ERROR_OUTPUT" "$DEBUG_FILE" "$debug_line_count" "$debug_payload" "$conflict_marker" "$conflict_marker_json" "$conflict_retry_count" "$conflict_retry_key" "$conflict_retry_exhausted" "$legacy_conflict_files" "$needs_attention" "$transient_attention" "$infra_retry_count" "$ready_result_payload"
     printf "handoff_claims=%s\n" "$handoff_claims"
+    printf "recovery_prompt=%s\n" "$RECOVERY_PROMPT_CONTENT"
     printf "rc_by_pass=%s\n" "$RC_BY_PASS"
     printf "budget_by_pass=%s\n" "$BUDGET_BY_PASS"
     printf "surface_merge_needed_calls=%s\n" "$SURFACE_MERGE_NEEDED_CALLS"
@@ -1705,13 +1720,16 @@ check_contains "PR-backed refusal records review-blocking-finding" "$output_pari
 check_contains "no-PR refusal records review-blocking-finding" "$output_parity_nopr" "review-blocking-finding"
 # HOK-3695: both PR and no-PR dispatch paths record both open blockers in the
 # stage result's openBlockers field. The recovery controller reads this field
-# to populate the obligation set for the coding remediation launch; that full
-# path is exercised by the journeys (e.g., review-refused-with-open-pr.journey.sh),
-# which verify blockers reach the prompt (REQ-F1, REQ-F5). This test only verifies
-# parity of the dispatch logic itself (same return code and blocker recording,
-# regardless of PR existence).
+# to populate the obligation set for the coding remediation launch. REQ-F1/REQ-F5
+# require that the full recovery path generates a coding launch with blocker ids
+# in its prompt. This test verifies parity of the dispatch logic and recovery path
+# (same return code, blocker recording, and prompt content, regardless of PR).
 check_contains "PR-backed refusal records openBlockers" "$output_parity_pr" "openBlockers"
 check_contains "no-PR refusal records openBlockers" "$output_parity_nopr" "openBlockers"
+check_contains "recovery_prompt_pr contains rb-eb2ab37154d1" "$output_parity_pr" "rb-eb2ab37154d1"
+check_contains "recovery_prompt_pr contains rb-9ba2acadba95" "$output_parity_pr" "rb-9ba2acadba95"
+check_contains "recovery_prompt_nopr contains rb-eb2ab37154d1" "$output_parity_nopr" "rb-eb2ab37154d1"
+check_contains "recovery_prompt_nopr contains rb-9ba2acadba95" "$output_parity_nopr" "rb-9ba2acadba95"
 
 # HOK-2932: a completed not_ready artifact whose only blocker is auditably
 # dismissed (non-blank justification) passes the ready gate — the ready phase
