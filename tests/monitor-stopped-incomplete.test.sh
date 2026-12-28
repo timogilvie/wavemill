@@ -92,7 +92,7 @@ status="$(jq -r '.status' "$fd/.coding-result.json")"
 exec_model="$(jq -r '.executedModel // empty' "$fd/.coding-result.json")"
 evidence_source="$(jq -r '.executionEvidence.source // empty' "$fd/.coding-result.json")"
 if [[ "$status" == "failed" \
-   && "$notes" == *"agent stopped incomplete (agent-idle-after-launch)"* \
+   && "$notes" == "Interrupted: coding agent agent-idle-after-launch" \
    && "$exec_model" == "gpt-6-luna" \
    && "$evidence_source" == "codex-session" ]] && jq -e '.executionEvidence.status == "direct"' "$fd/.coding-result.json" >/dev/null \
    && stage_failure_decision HOK-3604 "$fd" coding | jq -e '.attribution == "model"' >/dev/null; then
@@ -107,7 +107,7 @@ _stage_stamp_settled_without_result "HOK-3531" "$fd" coding "agent-idle-after-la
 notes="$(jq -r '.notes' "$fd/.coding-result.json")"
 exec_model="$(jq -r '.executedModel // empty' "$fd/.coding-result.json")"
 evidence_source="$(jq -r '.executionEvidence.source // empty' "$fd/.coding-result.json")"
-if [[ "$notes" == *"agent stopped incomplete (agent-idle-after-launch)"* \
+if [[ "$notes" == "Interrupted: coding agent agent-idle-after-launch" \
    && -z "$exec_model" \
    && "$evidence_source" == "unknown" ]]; then
   pass "voluntary stop without resolved model keeps the kind but no evidence"
@@ -137,7 +137,7 @@ notes="$(jq -r '.notes' "$fd/.coding-result.json")"
 exec_model="$(jq -r '.executedModel // empty' "$fd/.coding-result.json")"
 evidence_source="$(jq -r '.executionEvidence.source // empty' "$fd/.coding-result.json")"
 hold_tool="$(jq -r '.artifacts.exitEvidence.harnessHold.toolName // empty' "$fd/.coding-result.json")"
-if [[ "$notes" == *"agent settled without a result (harness-hung)"* \
+if [[ "$notes" == "Interrupted: coding agent harness-hung" \
    && "$hold_tool" == "run_tests" \
    && -z "$exec_model" \
    && "$evidence_source" == "unknown" ]]; then
@@ -168,7 +168,7 @@ for reason in agent-idle-after-launch agent-stalled agent-exited; do
   _stage_stamp_settled_without_result HOK-3688 "$fd" coding "$reason" "$HEAD_SHA"
   saved="$(jq -r '.artifacts.exitEvidence.completionValidation.preservedPath' "$fd/.coding-result.json")"
   if [[ -f "$saved" && ! -s "$saved" && ! -f "$fd/.coding-complete" ]] &&
-      jq -e '.status == "failed" and (.notes | contains("stopped incomplete")) and
+      jq -e --arg reason "$reason" '.status == "failed" and (.notes == ("Interrupted: coding agent " + $reason)) and
         (.artifacts.exitEvidence.completionValidation | .errors[0].code == "MALFORMED_JSON" and
          (.retryGuidance | contains("Rewrite .coding-complete")))' "$fd/.coding-result.json" >/dev/null; then
     pass "$reason preserved the invalid marker and recorded its evidence"
@@ -183,7 +183,7 @@ fd="$(seed_feature case-blocked-completion)"
 _stage_stamp_settled_without_result "HOK-3531" "$fd" coding "agent-idle-after-launch" "$HEAD_SHA" "" ""
 notes="$(jq -r '.notes' "$fd/.coding-result.json")"
 exec_model="$(jq -r '.executedModel // empty' "$fd/.coding-result.json")"
-if [[ "$notes" == *"agent settled without a result (agent-idle-after-launch)"* \
+if [[ "$notes" == "Interrupted: coding agent agent-idle-after-launch" \
    && -z "$exec_model" ]]; then
   pass "blocked-completion present keeps the generic wording"
 else
@@ -194,7 +194,7 @@ fi
 fd="$(seed_feature case-agent-exited)"
 _stage_stamp_settled_without_result "HOK-3531" "$fd" coding "agent-exited" "$HEAD_SHA" "" ""
 notes="$(jq -r '.notes' "$fd/.coding-result.json")"
-if [[ "$notes" == *"agent settled without a result (agent-exited)"* ]]; then
+if [[ "$notes" == "Interrupted: coding agent agent-exited" ]]; then
   pass "agent-exited reason keeps the generic wording"
 else
   fail "agent-exited wording wrong (notes='$notes')"
@@ -208,7 +208,7 @@ _stage_stamp_settled_without_result "HOK-3517" "$fd" coding "codex-model-retirem
 notes="$(jq -r '.notes' "$fd/.coding-result.json")"
 exec_model="$(jq -r '.executedModel // empty' "$fd/.coding-result.json")"
 evidence_source="$(jq -r '.executionEvidence.source // empty' "$fd/.coding-result.json")"
-if [[ "$notes" == *"agent settled without a result (codex-model-retirement)"* \
+if [[ "$notes" == "Interrupted: coding agent codex-model-retirement" \
    && "$exec_model" == "openai/gpt-6.1-terra" \
    && "$evidence_source" == "provider-response" ]]; then
   pass "Codex retirement keeps provider-reported execution evidence"

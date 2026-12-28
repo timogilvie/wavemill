@@ -486,7 +486,7 @@ if [[ "$(stage_result_field "$fd" coding status)" == "failed" ]] \
   && [[ "$(jq -r '.artifacts.terminationClass' "$fd/.coding-result.json")" == "interrupted" ]] \
   && [[ "$(jq -r '.artifacts.exitEvidence.reason' "$fd/.coding-result.json")" == "agent-exited" ]] \
   && [[ "$(jq -r '.artifacts.exitEvidence.observedHead' "$fd/.coding-result.json")" == "$head" ]] \
-  && [[ "$notes" == *"agent settled without a result (agent-exited)"* ]]; then
+  && [[ "$notes" == "Interrupted: coding agent agent-exited" ]]; then
   pass "a settled stamp records interrupted with the observed reason and head as exitEvidence"
 else
   fail "settled stamp evidence wrong ($(cat "$fd/.coding-result.json"))"

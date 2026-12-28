@@ -7473,8 +7473,9 @@ native_stage_failure_envelope_json() {
 # handoff first, then native/provider signatures, then the HOK-3129 model
 # output shapes, defaulting to native-unclassified — which now retries.
 native_terminal_failure_kind() {
-  local detail="${1:-}" handoff_reason="${2:-}"
-  failure_policy_decide "coding" "" "$detail" "$handoff_reason" | jq -r '.failureKind // "native-unclassified"'
+  local detail="${1:-}" handoff_reason="${2:-}" exit_evidence_json="${3:-}"
+  failure_policy_decide "coding" "" "$detail" "$handoff_reason" "" "" "" "" "" "" "$exit_evidence_json" \
+    | jq -r '.failureKind // "native-unclassified"'
 }
 
 native_terminal_failure_next_action() {
