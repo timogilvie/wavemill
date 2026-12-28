@@ -381,28 +381,6 @@ const KIND_ALIASES: Readonly<Record<string, string>> = {
   'native-completion-protocol': 'completion-protocol',
 };
 
-/**
- * The exact detail string a settled-without-result stage carries. The monitor
- * writes it (`_stage_stamp_settled_without_result`) and the recovery
- * controller classifies the same future stamp (HOK-3382), so both go through
- * this one builder rather than restating the wording — the wording is what
- * {@link detectFailureKind} matches.
- */
-export function settledWithoutResultDetail(stage: string, reason: string): string {
-  return `Interrupted: ${stage} agent settled without a result (${reason})`;
-}
-
-/**
- * Detail wording for a coding agent that ended its own turn alive, with no
- * terminal result and no blocked-completion note (HOK-3531). Sibling of
- * {@link settledWithoutResultDetail}: the stamp screens voluntary stops in
- * the shell, and this wording makes {@link detectFailureKind} return
- * `coding-stopped-incomplete` so the model becomes the attributed author.
- */
-export function stoppedIncompleteDetail(stage: string, reason: string): string {
-  return `Interrupted: ${stage} agent stopped incomplete (${reason})`;
-}
-
 export function canonicalFailureKind(kind: string | null | undefined): string {
   const trimmed = (kind ?? '').trim();
   if (!trimmed) return '';

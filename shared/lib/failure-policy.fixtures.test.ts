@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseAbortFailureKind } from './arm-failure-taxonomy.ts';
-import { classifyFailure, settledWithoutResultDetail, stoppedIncompleteDetail, type FailureClass, type FailureEvidence } from './failure-policy.ts';
+import { classifyFailure, type FailureClass, type FailureEvidence } from './failure-policy.ts';
 
 interface Fixture {
   name: string;
@@ -183,7 +183,8 @@ const HISTORICAL_FIXTURES: Fixture[] = [
     name: 'HOK-3531: voluntary stop with executed-model evidence is model-attributed',
     evidence: {
       stage: 'coding',
-      detail: stoppedIncompleteDetail('coding', 'agent-idle-after-launch'),
+      detail: 'Interrupted: coding agent agent-idle-after-launch',
+      exitEvidence: { ownTurnEnded: true },
       executionEvidence: { source: 'provider-response', model: 'openai/gpt-6-luna' },
     },
     expectedClass: 'retryable',
@@ -193,7 +194,8 @@ const HISTORICAL_FIXTURES: Fixture[] = [
     name: 'HOK-3531: voluntary stop without executed-model evidence stays unattributed',
     evidence: {
       stage: 'coding',
-      detail: stoppedIncompleteDetail('coding', 'agent-idle-after-launch'),
+      detail: 'Interrupted: coding agent agent-idle-after-launch',
+      exitEvidence: { ownTurnEnded: true },
     },
     expectedClass: 'retryable',
     expectedKind: 'coding-stopped-incomplete',
@@ -528,7 +530,8 @@ const REPLAY_FAULT_DETAILS: Record<string, { evidence: FailureEvidence; expected
   coding_stopped_incomplete: {
     evidence: {
       stage: 'coding',
-      detail: stoppedIncompleteDetail('coding', 'agent-idle-after-launch'),
+      detail: 'Interrupted: coding agent agent-idle-after-launch',
+      exitEvidence: { ownTurnEnded: true },
       executionEvidence: { source: 'provider-response', model: 'openai/gpt-6-luna' },
     },
     expectedClass: 'retryable',
@@ -570,7 +573,11 @@ test('incident-replay fixtures: every fault has a classified failure string', ()
 });
 
 test('HOK-3382: a hung harness retries under stage-failure-coding and is never model-attributed', () => {
-  const decided = classifyFailure({ stage: 'coding', detail: settledWithoutResultDetail('coding', 'harness-hung') });
+  const decided = classifyFailure({
+    stage: 'coding',
+    failureKind: 'coding-exited-without-result',
+    exitEvidence: { harnessHold: { toolName: 'unknown', toolCallId: 'unknown', startedAt: '2026-01-01T00:00:00Z' } }
+  });
   assert.equal(decided.class, 'retryable');
   assert.equal(decided.failureKind, 'coding-exited-without-result');
   assert.equal(decided.retryBucket, 'stage-failure-coding');
@@ -584,7 +591,7 @@ test('HOK-3382: a hung harness retries under stage-failure-coding and is never m
 test('HOK-3531: voluntary stop with executed-model evidence is model-attributed', () => {
   const decision = classifyFailure({
     stage: 'coding',
-    detail: stoppedIncompleteDetail('coding', 'agent-idle-after-launch'),
+    exitEvidence: { ownTurnEnded: true },
     executionEvidence: { source: 'provider-response', model: 'openai/gpt-6-luna' },
   });
   assert.equal(decision.class, 'retryable');
@@ -596,7 +603,7 @@ test('HOK-3531: voluntary stop with executed-model evidence is model-attributed'
 test('HOK-3531: voluntary stop without executed-model evidence stays unattributed', () => {
   const decision = classifyFailure({
     stage: 'coding',
-    detail: stoppedIncompleteDetail('coding', 'agent-idle-after-launch'),
+    exitEvidence: { ownTurnEnded: true },
   });
   assert.equal(decision.class, 'retryable');
   assert.equal(decision.failureKind, 'coding-stopped-incomplete');
@@ -606,11 +613,11 @@ test('HOK-3531: voluntary stop without executed-model evidence stays unattribute
 test('HOK-3531: the harness-hung settled-without-result path keeps its wording', () => {
   // A harness-hung settle is `coding-exited-without-result`, never the new
   // voluntary-stop kind, even if `executionEvidence` is somehow present —
-  // the stamp emits distinct wording for this case, and the taxonomy still
-  // rewrites to harness-fault via `exitEvidence.harnessHold`.
+  // the taxonomy still rewrites to harness-fault via `exitEvidence.harnessHold`.
   const decision = classifyFailure({
     stage: 'coding',
-    detail: settledWithoutResultDetail('coding', 'harness-hung'),
+    failureKind: 'coding-exited-without-result',
+    exitEvidence: { harnessHold: { toolName: 'unknown', toolCallId: 'unknown', startedAt: '2026-01-01T00:00:00Z' } },
     executionEvidence: { source: 'provider-response', model: 'openai/gpt-6-luna' },
   });
   assert.equal(decision.failureKind, 'coding-exited-without-result');
