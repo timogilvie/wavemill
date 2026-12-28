@@ -651,6 +651,39 @@ function attributionFor(
 }
 
 /**
+ * HOK-3746: the one place that turns (typed kind, job reason, exit evidence,
+ * handoff reason, detail text) into a failure kind. `classifyFailure` and any
+ * other reader of a stage result's raw fields (e.g.
+ * `fleet-incident-correlation.ts`) must derive the kind through this
+ * function rather than re-parsing stamp wording themselves.
+ */
+export function resolveFailureKind(
+  stage: FailureStage,
+  typedFailureKind: string | null | undefined,
+  jobReason: string | null | undefined,
+  exitEvidence: ArmFaultExitEvidence | null | undefined,
+  handoffReason: string | null | undefined,
+  detail: string | null | undefined,
+): string {
+  let failureKind = typedFailureKind?.trim() ? typedFailureKind.trim() : jobReason?.trim() || undefined;
+
+  const handoffReasonDecides = handoffReason === BUDGET_EXHAUSTED_HANDOFF_REASON
+    || (!!handoffReason && COMPLETION_PROTOCOL_HANDOFF_REASONS.has(handoffReason));
+  if (!failureKind && !handoffReasonDecides && exitEvidence) {
+    // HOK-3517: the one settle reason the monitor already distinguishes by
+    // name (a Codex retirement chooser), carried on the same typed fact —
+    // never re-derived from the generic display text.
+    failureKind = exitEvidence.reason === 'codex-model-retirement'
+      ? 'codex-model-retirement'
+      : exitEvidence.ownTurnEnded
+        ? (OWN_TURN_ENDED_KIND[stage] ?? 'coding-exited-without-result')
+        : 'coding-exited-without-result';
+  }
+
+  return failureKind || detectFailureKind(detail, handoffReason);
+}
+
+/**
  * HOK-3654: classify a launch refusal's (reason, certification) pair.
  * Shorthand for `classifyFailure({ stage, launchRefusal: { reason, certification } })`.
  */
@@ -672,24 +705,14 @@ export function classifyFailure(evidence: FailureEvidence): FailureDecision {
   const detail = `${evidence.detail ?? ''}${jobExcerpt}`;
 
   // HOK-3746: derive kind from typed exit evidence when available, before regex parsing
-  let failureKind = evidence.failureKind?.trim()
-    ? evidence.failureKind.trim()
-    : job?.reason?.trim() || undefined;
-
-  const handoffReasonDecides = evidence.handoffReason === BUDGET_EXHAUSTED_HANDOFF_REASON
-    || (!!evidence.handoffReason && COMPLETION_PROTOCOL_HANDOFF_REASONS.has(evidence.handoffReason));
-  if (!failureKind && !handoffReasonDecides && evidence.exitEvidence) {
-    // HOK-3517: the one settle reason the monitor already distinguishes by
-    // name (a Codex retirement chooser), carried on the same typed fact —
-    // never re-derived from the generic display text.
-    failureKind = evidence.exitEvidence.reason === 'codex-model-retirement'
-      ? 'codex-model-retirement'
-      : evidence.exitEvidence.ownTurnEnded
-        ? (OWN_TURN_ENDED_KIND[evidence.stage] ?? 'coding-exited-without-result')
-        : 'coding-exited-without-result';
-  }
-
-  failureKind = failureKind || detectFailureKind(detail, evidence.handoffReason);
+  const failureKind = resolveFailureKind(
+    evidence.stage,
+    evidence.failureKind,
+    job?.reason,
+    evidence.exitEvidence,
+    evidence.handoffReason,
+    detail,
+  );
   const challengeArm = evidence.challengeArm === true;
 
   // HOK-3654: launch refusals are classified by their (reason, certification)

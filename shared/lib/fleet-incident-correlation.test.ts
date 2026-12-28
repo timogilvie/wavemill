@@ -247,6 +247,7 @@ test('readTaskFailureFacts reads current + history and respects the window', () 
       model: 'deepseek-v4-flash',
       intendedModel: 'deepseek-v4-flash',
       notes: 'Interrupted: coding agent settled without a result (agent-stalled)',
+      artifacts: { exitEvidence: { reason: 'agent-stalled' } },
       runId: 'r-1',
       history: [{
         stage: 'coding',
