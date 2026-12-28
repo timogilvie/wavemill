@@ -17,12 +17,15 @@
 # `sessionOpenedAt` fact itself are harness-agnostic (see
 # shared/lib/task-progress.test.ts's `(a2)`/`(a3)` cases, which do not
 # reference a harness at all, and tests/deepseek-first-run-seed.test.sh,
-# which drives the real seam function). A live Claude replica of this
-# journey is not practical here: the shared fake `claude` CLI
+# which drives the real seam function). The Claude case — plus the "no
+# false gate" seeded-launch control the plan's acceptance also requires —
+# lives in its own file, agent-not-started-claude-prompt.journey.sh: unlike
+# Codex (whose shared fake only writes a rollout when FAKE_CODEX_ROLLOUT=1,
+# which this journey never sets), the shared fake `claude` CLI
 # (tests/fakes/bin/claude) always records its own session transcript on
-# invocation (it must, to model `--session-id`-tagged real launches) — before
-# any phase script can simulate "no session has opened yet" — and changing
-# that shared fake would affect every other journey.
+# invocation, so replaying "no session has opened yet" for Claude needed a
+# small, default-off suppression knob on that shared fake
+# (FAKE_AGENT_SUPPRESS_SESSION) rather than a copy of it.
 set -euo pipefail
 source "$(dirname "$0")/harness.sh"
 
