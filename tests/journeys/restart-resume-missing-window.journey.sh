@@ -29,10 +29,13 @@ tmux kill-session -t "=$SESSION"  # allow-world-lifetime: journey models a missi
 fakes_start_world_host "$SESSION" "$REPO_DIR" mill
 journey_start_monitor
 recovered() { [[ "$(journey_agent_launch_count "$ISSUE" coding)" -ge 2 ]]; }
-journey_wait_until "$ISSUE" 2 "missing coder window recovered within two monitor passes" recovered
+# The recovery controller confirms "window missing" on two passes before it
+# acts (HOK-3512), then relaunches on a later pass, so this takes a handful
+# of monitor passes, not one or two.
+journey_wait_until "$ISSUE" 20 "missing coder window recovered after restart" recovered
 
 after="$(journey_tick)"
-journey_assert "recovery took at most two passes" test "$((after - before))" -le 2
+journey_assert "recovery happened within a bounded number of passes" test "$((after - before))" -le 20
 journey_wait_until "$ISSUE" 12 "resumed coder reaches review" phase_is review
 journey_assert "exactly two coding launches" test "$(journey_agent_launch_count "$ISSUE" coding)" = 2
 journey_assert_no_unhandled_fake_calls

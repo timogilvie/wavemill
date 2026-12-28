@@ -733,6 +733,11 @@ journey_stop_monitor() {
     done
   fi
   JOURNEY_MONITOR_PID=""
+  # The monitor never acknowledges a "quit" line's offset (it relies on the
+  # process exiting instead). A journey that restarts the monitor in the same
+  # $SESSION would otherwise have the new process replay this same stale
+  # "quit" from the recreated command file and exit immediately.
+  rm -f "/tmp/wavemill-${SESSION}-commands" 2>/dev/null || true
 }
 
 journey_cleanup() {

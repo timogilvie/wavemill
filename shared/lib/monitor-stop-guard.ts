@@ -17,7 +17,7 @@ import type { GuardSpec, StructuralMatch } from '../../tools/lib/source-guard.ts
 
 const GUARDED_FILES = ['shared/lib/wavemill-monitor.sh', 'shared/lib/wavemill-monitor-supervisor.sh'];
 
-function findTrapViolations(sourceText: string): StructuralMatch[] {
+export function findTrapViolations(sourceText: string): StructuralMatch[] {
   const matches: StructuralMatch[] = [];
   const lines = sourceText.split(/\r?\n/);
 
