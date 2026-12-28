@@ -24,12 +24,12 @@ afterEach(() => {
 });
 
 describe('updatePr', () => {
-  it('fetches, updates, and re-fetches the PR with the given title/body/repo', async () => {
+  it('fetches, updates, and re-fetches the PR with the given title/body/repo', () => {
     const getMock = mock.method(updatePrDeps, 'getPullRequest', () => fakePr());
-    const updateMock = mock.method(updatePrDeps, 'updatePullRequest', async () => undefined);
+    const updateMock = mock.method(updatePrDeps, 'updatePullRequest', () => undefined);
     const logMock = mock.method(updatePrDeps, 'log', () => undefined);
 
-    await updatePr('229', 'New title', 'New body', 'acme/widgets');
+    updatePr('229', 'New title', 'New body', 'acme/widgets');
 
     assert.equal(getMock.mock.callCount(), 2);
     assert.equal(updateMock.mock.callCount(), 1);
@@ -40,12 +40,12 @@ describe('updatePr', () => {
     assert.ok(logMock.mock.callCount() >= 2);
   });
 
-  it('passes only the provided field (title-only update)', async () => {
+  it('passes only the provided field (title-only update)', () => {
     mock.method(updatePrDeps, 'getPullRequest', () => fakePr());
-    const updateMock = mock.method(updatePrDeps, 'updatePullRequest', async () => undefined);
+    const updateMock = mock.method(updatePrDeps, 'updatePullRequest', () => undefined);
     mock.method(updatePrDeps, 'log', () => undefined);
 
-    await updatePr('229', 'New title only', undefined, undefined);
+    updatePr('229', 'New title only', undefined, undefined);
 
     assert.deepEqual(updateMock.mock.calls[0].arguments, [
       '229',
@@ -53,16 +53,16 @@ describe('updatePr', () => {
     ]);
   });
 
-  it('requires a PR number', async () => {
-    await assert.rejects(
-      async () => updatePr('', 'title', undefined, undefined),
+  it('requires a PR number', () => {
+    assert.throws(
+      () => updatePr('', 'title', undefined, undefined),
       /PR number is required/
     );
   });
 
-  it('requires at least one of title or body', async () => {
-    await assert.rejects(
-      async () => updatePr('229', undefined, undefined, undefined),
+  it('requires at least one of title or body', () => {
+    assert.throws(
+      () => updatePr('229', undefined, undefined, undefined),
       /At least one of --title or --body must be provided/
     );
   });

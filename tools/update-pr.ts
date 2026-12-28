@@ -21,12 +21,12 @@ export const updatePrDeps = {
  * @param body - Optional new body
  * @param repo - Optional owner/repo override
  */
-export async function updatePr(
+export function updatePr(
   prNumber: string,
   title?: string,
   body?: string,
   repo?: string,
-): Promise<void> {
+): void {
   if (!prNumber) {
     throw new Error('PR number is required');
   }
@@ -37,7 +37,7 @@ export async function updatePr(
   const pr = updatePrDeps.getPullRequest(prNumber, { repo });
   updatePrDeps.log(`Found: PR #${pr.number} - ${pr.title}`);
 
-  await updatePrDeps.updatePullRequest(prNumber, { repo, title, body });
+  updatePrDeps.updatePullRequest(prNumber, { repo, title, body });
 
   const updated = updatePrDeps.getPullRequest(prNumber, { repo });
   updatePrDeps.log(`Updated PR #${updated.number}`);
@@ -83,9 +83,9 @@ const config = {
     '  - Uses `gh api --method PATCH` against the REST pulls endpoint',
     '    to avoid the deprecated GraphQL path behind `gh pr edit`.',
   ].join('\n'),
-  async run({ args, positional }) {
+  run({ args, positional }) {
     const prNumber = positional[0];
-    await updatePr(prNumber, args.title, args.body, args.repo);
+    updatePr(prNumber, args.title, args.body, args.repo);
   },
 };
 
