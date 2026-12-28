@@ -30,8 +30,8 @@ export const PR_WRITE_PATH_GUARD: GuardSpec = {
   invariantPaths: [
     'shared/lib/github.ts',
     'shared/lib/pr-write-path-guard.ts',
-    'tools/update-pr.ts',
-    'tools/add-pr-label.ts',
+    'tools/update-pr.ts', // install-paths: allow guard-table file name, not a resolved path
+    'tools/add-pr-label.ts', // install-paths: allow guard-table file name, not a resolved path
   ],
   patterns: [
     {

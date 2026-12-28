@@ -40,40 +40,71 @@ cat > "$BIN_DIR/gh" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ "${1:-}" != "pr" ]]; then
-  exit 1
-fi
-shift
-
-subcommand="${1:-}"
+command="${1:-}"
 shift || true
 
-case "$subcommand" in
-  view)
-    pr_number="${1:-}"
+case "$command" in
+  pr)
+    subcommand="${1:-}"
     shift || true
-    if [[ "$pr_number" == "9001" ]]; then
-      printf '{"headRefName":"task/hok-1534-parent","url":"https://github.com/x/y/pull/9001","number":9001}\n'
-      exit 0
-    fi
-    if [[ "$pr_number" == "9010" ]]; then
-      if [[ "${*: -1}" == ".body // \"\"" ]]; then
-        cat "$GH_BODY_FILE"
-      else
-        jq -n --arg body "$(cat "$GH_BODY_FILE")" '{body: $body}'
+    case "$subcommand" in
+      view)
+        pr_number="${1:-}"
+        shift || true
+        if [[ "$pr_number" == "9001" ]]; then
+          printf '{"headRefName":"task/hok-1534-parent","url":"https://github.com/x/y/pull/9001","number":9001}\n'
+          exit 0
+        fi
+        if [[ "$pr_number" == "9010" ]]; then
+          if [[ "${*: -1}" == ".body // \"\"" ]]; then
+            cat "$GH_BODY_FILE"
+          else
+            jq -n --arg body "$(cat "$GH_BODY_FILE")" '{number: 9010, title: "Child PR", body: $body, state: "OPEN", headRefName: "task/hok-1535-child", baseRefName: "main", url: "https://github.com/x/y/pull/9010"}'
+          fi
+          exit 0
+        fi
+        exit 1
+        ;;
+      *)
+        exit 1
+        ;;
+    esac
+    ;;
+  api)
+    # HOK-3771: PR body/title writes go through `gh api --method PATCH
+    # repos/{repo}/pulls/{n} --input -` (updatePullRequest), not `gh pr edit`.
+    method="GET"
+    endpoint=""
+    expect=""
+    for arg in "$@"; do
+      case "$expect" in
+        method) method="$arg"; expect=""; continue ;;
+        input) expect=""; continue ;;
+      esac
+      case "$arg" in
+        --method) expect="method" ;;
+        --input) expect="input" ;;
+        -|--*) ;;
+        *)
+          if [[ -z "$endpoint" ]]; then
+            endpoint="$arg"
+          fi
+          ;;
+      esac
+    done
+    if [[ "$method" == "PATCH" && "$endpoint" =~ /pulls/([0-9]+)$ ]]; then
+      pr_number="${BASH_REMATCH[1]}"
+      if [[ "$pr_number" != "9010" ]]; then
+        exit 1
       fi
+      payload="$(cat)"
+      body="$(jq -r '.body // empty' <<<"$payload")"
+      printf '%s' "$body" > "$GH_EDIT_FILE"
+      printf '%s' "$body" > "$GH_BODY_FILE"
+      jq -n --arg body "$body" '{number: 9010, title: "Child PR", body: $body, state: "OPEN", headRefName: "task/hok-1535-child", baseRefName: "main", url: "https://github.com/x/y/pull/9010"}'
       exit 0
     fi
     exit 1
-    ;;
-  edit)
-    pr_number="${1:-}"
-    shift || true
-    if [[ "$pr_number" != "9010" || "${1:-}" != "--body" ]]; then
-      exit 1
-    fi
-    printf '%s' "${2:-}" > "$GH_EDIT_FILE"
-    printf '%s' "${2:-}" > "$GH_BODY_FILE"
     ;;
   *)
     exit 1
