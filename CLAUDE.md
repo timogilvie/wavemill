@@ -117,6 +117,7 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Launchable-issue predicate (HOK-3717)** — `isLaunchableIssue` (`workflow-classifier.ts`) alone decides if a Linear issue is launchable. Guard: `tools/check-launchable-issue.ts`. → [details](docs/invariants/launchable-issue.md)
 - **Related-test budget (HOK-3687)** — `select-core.ts` alone bounds the local plan by `maxLocalCiSeconds`; runners never filter by reason. Guard: `tools/check-related-test-selector.ts`. → [details](docs/invariants/related-test-selector.md)
 - **Ts-launcher (HOK-3692)** — One TS launcher. Guard: `tools/check-ts-launcher.ts`. → [details](docs/invariants/ts-launcher.md)
+- **PR write path (HOK-3771)** — All PR title/body writes use the REST API (`gh api --method PATCH repos/{repo}/pulls/{n}`) via `updatePullRequest` or `tools/update-pr.ts`, never `gh pr edit` (which fails on gh < 2.49). Guard: `tools/check-pr-write-path.ts`. → [details](docs/invariants/pr-write-path.md)
 - Supporting utilities include prompt, CLI, string, shell, Linear, config, registry, and resource modules.
 
 ### Refactoring Pattern

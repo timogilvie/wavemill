@@ -212,6 +212,7 @@ if [[ "${WAVEMILL_READY_WATCHDOG_SOURCE_ONLY:-}" != "1" ]]; then
   command -v git >/dev/null || { echo "Error: git required"; exit 1; }
   if [[ "$DRY_RUN" != "true" ]]; then
     command -v gh >/dev/null || { echo "Error: gh required (install: brew install gh && gh auth login)"; exit 1; }
+    mill_check_gh_version || exit 1
     command -v tmux >/dev/null || { echo "Error: tmux required (install: brew install tmux)"; exit 1; }
     agent_validate "$AGENT_CMD" || { echo "Error: agent '$AGENT_CMD' not found"; exit 1; }
   fi
@@ -318,6 +319,25 @@ log_warn() {
   formatted="$(date '+%H:%M:%S')  WARN: $m"
   _mirror_to_mill_log "warn" "$m"
   append_status_log "$formatted" || echo "$formatted" >&2
+}
+
+mill_check_gh_version() {
+  local min_version="2.49.0"
+  local gh_version
+  gh_version=$(gh --version 2>/dev/null | awk '{print $3}' | sed 's/^v//')
+
+  if [[ -z "$gh_version" ]]; then
+    echo "Error: gh --version failed; gh may not be properly installed"
+    return 1
+  fi
+
+  if ! printf '%s\n%s' "$min_version" "$gh_version" | sort -V | head -n1 | grep -q "^$min_version$"; then
+    echo "Error: gh version $min_version or later required (current: $gh_version)"
+    echo "       Upgrade: brew upgrade gh"
+    return 1
+  fi
+
+  return 0
 }
 
 replay_route_transparency_logs() {

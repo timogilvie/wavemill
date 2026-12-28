@@ -17215,7 +17215,7 @@ inject_depends_on_pr_block() {
     new_body+=$'\n\n'"$current_body"
   fi
 
-  if ! _with_timeout "$API_TIMEOUT" gh pr edit "$pr_number" --body "$new_body" >/dev/null 2>&1; then
+  if ! _with_timeout "$API_TIMEOUT" wavemill_run_tool "update-pr.ts" "$pr_number" --body "$new_body" >/dev/null 2>&1; then
     log_warn "$issue: could not update PR #$pr_number with depends_on metadata"
   fi
 }

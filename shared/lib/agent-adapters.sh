@@ -2169,8 +2169,8 @@ The reviewer is operating in degraded scoped-review mode.
 - Pass \`--operating-mode constrained\` to \`review-changes.ts\`.
 - The review covers only syntax, contract violations, obvious regressions, and test-coverage gaps.
 - After the final review run, read \`needs_stronger_reviewer\` and \`stronger_reviewer_reason\` from the JSON output.
-- If the flag is true, prefix the PR title with \`[needs-stronger-reviewer]\`, add a \`## ⚠️ Needs Stronger Reviewer\` section near the top of the PR body, and attempt \`gh pr edit \"\$PR_URL\" --add-label needs-stronger-reviewer\`.
-- If the label edit fails because the label is missing, do not fail the phase; mention that in the PR body."
+- If the flag is true, prefix the PR title (from step 4) with \`[needs-stronger-reviewer]\`, add a \`## ⚠️ Needs Stronger Reviewer\` section near the top of the PR body, and use \`wavemill_run_tool \"add-pr-label.ts\" \$PR_NUMBER needs-stronger-reviewer\` to add the label.
+- If the label add fails because the label is missing, do not fail the phase; mention that in the PR body."
       ;;
     survival)
       operating_mode_guidance="## Scoped review (survival quota)
@@ -2179,8 +2179,8 @@ The reviewer is operating in degraded scoped-review mode.
 - Pass \`--operating-mode survival\` to \`review-changes.ts\`.
 - The review covers only syntax, contract violations, obvious regressions, and test-coverage gaps.
 - After the final review run, read \`needs_stronger_reviewer\` and \`stronger_reviewer_reason\` from the JSON output.
-- If the flag is true, prefix the PR title with \`[needs-stronger-reviewer]\`, add a \`## ⚠️ Needs Stronger Reviewer\` section near the top of the PR body, and attempt \`gh pr edit \"\$PR_URL\" --add-label needs-stronger-reviewer\`.
-- If the label edit fails because the label is missing, do not fail the phase; mention that in the PR body."
+- If the flag is true, prefix the PR title (from step 4) with \`[needs-stronger-reviewer]\`, add a \`## ⚠️ Needs Stronger Reviewer\` section near the top of the PR body, and use \`wavemill_run_tool \"add-pr-label.ts\" \$PR_NUMBER needs-stronger-reviewer\` to add the label.
+- If the label add fails because the label is missing, do not fail the phase; mention that in the PR body."
       ;;
   esac
 
