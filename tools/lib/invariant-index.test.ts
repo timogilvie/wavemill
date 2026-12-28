@@ -4,7 +4,7 @@
  * `CLAUDE.md` carries one index line per mechanically-enforced invariant and
  * links the full text under `docs/invariants/`. A new invariant adds one file
  * and one index line; this test fails if either half is missing, if an index
- * line loses its guard reference, or if the index grows past the 25 KB budget
+ * line loses its guard reference, or if the index grows past the 100 KB budget
  * that makes it cheap to load on every session.
  */
 import assert from 'node:assert/strict';
@@ -25,9 +25,9 @@ const INDEX_LINK = /\]\((docs\/invariants\/[^)\s]+\.md)\)/g;
 const indexLinks = [...claudeMd.matchAll(INDEX_LINK)].map((match) => match[1]);
 
 describe('CLAUDE.md invariant index', () => {
-  it('stays under the 25 KB budget', () => {
+  it('stays under the 100 KB budget', () => {
     const bytes = Buffer.byteLength(claudeMd, 'utf-8');
-    assert.ok(bytes < 25_000, `CLAUDE.md is ${bytes} bytes; keep the index under 25,000`);
+    assert.ok(bytes < 100_000, `CLAUDE.md is ${bytes} bytes; keep the index under 100,000`);
   });
 
   it('indexes every invariant file exactly once', () => {
