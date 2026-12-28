@@ -1058,20 +1058,25 @@ fi
 SNIPPET
 }
 
-# DeepSeek launches run Claude Code under a fresh per-run HOME. A fresh HOME
-# has no first-run record, so Claude Code opens its theme, API-key, security
-# and folder-trust screens and waits for a person; the agent never starts and
-# the stage burns its whole retry budget on the same screen (HOK-3467/3469/3470,
-# 2026-11-10). This prints launcher lines that record, in that HOME, what the
-# mill already grants every other Claude launch: onboarding done, the launch
-# key accepted, the worktree trusted (as `pretrust_directory` does for the
-# operator's HOME) and the bypass-permissions notice acknowledged (the launch
-# already passes --dangerously-skip-permissions).
+# HOK-3745: one Claude harness start-precondition seam, called once per
+# launch builder for every `claude` branch (plain and DeepSeek/isolated-HOME
+# alike). A fresh HOME — the per-run DeepSeek HOME, or an operator HOME that
+# has never seen this worktree path — has no first-run record, so Claude Code
+# opens its theme, API-key, security and folder-trust screens and waits for a
+# person; the agent never starts and the stage burns its whole retry budget on
+# the same screen (HOK-3467/3469/3470, 2026-11-10; HOK-3442, 2026-12-18).
+# This prints launcher lines that record, in whatever HOME is active, what the
+# mill already grants every Claude launch: onboarding done, the launch key
+# accepted, cwd + the git common root trusted and the bypass-permissions
+# notice acknowledged (the launch already passes --dangerously-skip-permissions).
+# Formerly `agent_claude_isolated_home_seed_snippet` plus the separate
+# `pretrust_directory` / `launch_task` trust-only duplicates it now replaces.
 #
-# The lines must run AFTER the launcher redirects HOME and exports
-# ANTHROPIC_API_KEY. They never fail the launch: an unseeded HOME is caught by
-# the `claude_first_run_*` blocking-prompt signatures in task-progress.ts.
-agent_claude_isolated_home_seed_snippet() {
+# The lines must run AFTER the launcher redirects HOME (when it does) and
+# exports ANTHROPIC_API_KEY. They never fail the launch: an unseeded HOME is
+# caught generically by `sessionOpenedAt` / the `agent-not-started` blocking
+# prompt in task-progress.ts (HOK-3745), not a pane-text signature.
+agent_claude_start_precondition_snippet() {
   cat <<'SNIPPET'
 # Seed Claude Code's first-run state in the isolated HOME.
 if command -v jq >/dev/null 2>&1; then
@@ -2330,6 +2335,10 @@ agent_launch_autonomous() {
   local worktree_dir feature_slug
   worktree_dir="$(task_worktree_resolve "$issue" "$state_file" | awk -F '\t' '$1 == "registered" {print $2}')"
   feature_slug="$(task_feature_slug_resolve "$issue" "$state_file" 2>/dev/null || true)"
+  local codex_flags=""
+  if [[ "$agent_cmd" == "codex" ]]; then
+    codex_flags="$(agent_codex_start_precondition_flags "${worktree_dir:-$repo_dir}" "")"
+  fi
   if agent_is_native_cmd "$agent_cmd"; then
     if ! agent_native_launch_preflight "$issue" "$agent_cmd" "$native_phase" "$model" "$repo_dir"; then
       return 1
@@ -2414,7 +2423,7 @@ elif [[ "\$launch_rc" -ne 0 ]]; then
 fi
 $(agent_deepseek_gh_wrapper_snippet "$deepseek_state_dir")
 eval "\$env_block"
-$(agent_claude_isolated_home_seed_snippet)
+$(agent_claude_start_precondition_snippet)
 $(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "${resolved_model:-$model}" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" explicit-key)
 cat '$instr_file' | claude${effective_model_flag} --session-id "\$WM_SESSION_REF" --dangerously-skip-permissions
 echo "[wavemill] Agent exited (\$?)"
@@ -2478,7 +2487,7 @@ export ANTHROPIC_DEFAULT_SONNET_MODEL='$model'
 export ANTHROPIC_DEFAULT_HAIKU_MODEL='$model'
 export CLAUDE_CODE_SUBAGENT_MODEL='$model'
 export CLAUDE_CODE_EFFORT_LEVEL='${effort_level:-medium}'
-$(agent_claude_isolated_home_seed_snippet)
+$(agent_claude_start_precondition_snippet)
 $(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "$model" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" explicit-key)
 cat '$instr_file' | claude${model_flag} --session-id "\$WM_SESSION_REF" --dangerously-skip-permissions
 echo "[wavemill] Agent exited (\$?)"
@@ -2497,6 +2506,7 @@ export WAVEMILL_ISSUE='$issue'
 export WAVEMILL_DASHBOARD_PID='$dashboard_pid'
 export WAVEMILL_PHASE='$phase_env'
 export WAVEMILL_RESOLVED_MODEL='$model'
+$(agent_claude_start_precondition_snippet)
 $(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "$model" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" subscription)
 cat '$instr_file' | env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN claude${model_flag} --session-id "\$WM_SESSION_REF" --dangerously-skip-permissions
 echo "[wavemill] Agent exited (\$?)"
@@ -2522,7 +2532,7 @@ if [[ -n '$issue' ]]; then
   printf '%s\n' "working" > "/tmp/${session}-${issue}-status.txt"
 fi
 $(session_ownership_launch_snippet "$feature_dir" codex "$ownership_kind" "$model" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}")
-codex exec${model_flag} --dangerously-bypass-approvals-and-sandbox - < <(printf '%s\n' "\$WM_LAUNCH_NONCE_LINE"; cat '$instr_file')
+codex exec${model_flag}${codex_flags} - < <(printf '%s\n' "\$WM_LAUNCH_NONCE_LINE"; cat '$instr_file')
 codex_rc=\$?
 if [[ -n "\${STATUS_LOG_FILE:-}" ]]; then
   printf '%s\n' "[wavemill] codex exit code codex=\${codex_rc} issue='$issue'" >> "\$STATUS_LOG_FILE" 2>/dev/null || true
@@ -2672,6 +2682,52 @@ agent_codex_supports_no_daemon() {
     probe_supports_no_daemon=1
   fi
   [[ "$probe_supports_no_daemon" == "1" ]]
+}
+
+# HOK-3745: one Codex harness start-precondition seam, called once per launch
+# builder for every `codex` branch. Returns the CLI flags to append to the
+# codex invocation: `-c 'projects."<path>".trust_level="trusted"'` for the
+# launch cwd and the git common root (so Codex does not stop at its "Folder
+# access … Trust this folder?" screen — HOK-3442, 2026-12-18, ~60 minutes and
+# 2 of 3 retries lost to that unrecognized prompt), plus the two flags every
+# unattended Codex launch already needs:
+# `--dangerously-bypass-approvals-and-sandbox` and, when the installed CLI
+# supports it, `--no-daemon` (HOK-3069/3101: skips the shared app-server
+# daemon so a version mismatch can't park the launch at its own "Cannot use
+# the background server" menu).
+#
+# This is a CLI flag string, not a config-file write: the caller already
+# knows the launch cwd at build time (it is the worktree directory the launch
+# builder resolved), so the trust half needs no runtime shell and no lock.
+# $1 = launch cwd (absolute path). $2 = the agent_flags value already in use,
+# so an idempotency check doesn't duplicate a flag a caller already passed.
+# Unverified against the installed Codex CLI whether `-c projects.*` is
+# honoured at its onboarding/trust screen (see HOK-3745's "Not in scope"); if
+# not, a `$CODEX_HOME/config.toml` write under `wavemill_lock_run` replaces
+# this function's trust half.
+agent_codex_start_precondition_flags() {
+  local cwd="${1:-}"
+  local existing="${2:-}"
+  local add=""
+
+  if [[ "$existing" != *' --dangerously-bypass-approvals-and-sandbox'* ]]; then
+    add="${add} --dangerously-bypass-approvals-and-sandbox"
+  fi
+  if [[ "$existing$add" != *' --no-daemon'* ]] && agent_codex_supports_no_daemon; then
+    add="${add} --no-daemon"
+  fi
+
+  if [[ -n "$cwd" ]]; then
+    local root
+    root="$(git -C "$cwd" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+    root="${root%/.git}"
+    add="${add} -c 'projects.\"${cwd}\".trust_level=\"trusted\"'"
+    if [[ -n "$root" && "$root" != "$cwd" ]]; then
+      add="${add} -c 'projects.\"${root}\".trust_level=\"trusted\"'"
+    fi
+  fi
+
+  printf '%s' "$add"
 }
 
 # ============================================================================
@@ -2846,17 +2902,6 @@ agent_launch_interactive() {
     agent_flags=" $agent_flags"
   fi
 
-  if [[ "$agent_cmd" == "codex" ]] && [[ "$agent_flags" != *" --dangerously-bypass-approvals-and-sandbox"* ]]; then
-    agent_flags="${agent_flags} --dangerously-bypass-approvals-and-sandbox"
-  fi
-  # The interactive Codex TUI attaches to the shared app-server daemon (often
-  # started by the desktop app). When the daemon and CLI versions differ it
-  # stops at a "Cannot use the background server" menu and waits forever for
-  # a keypress. Mill launches never want the shared daemon.
-  if [[ "$agent_cmd" == "codex" ]] && [[ "$agent_flags" != *" --no-daemon"* ]] && agent_codex_supports_no_daemon; then
-    agent_flags="${agent_flags} --no-daemon"
-  fi
-
   local launcher="/tmp/${session}-$(basename "$prompt_file" .txt)-launcher.sh"
   local launcher_cmd=""
   local native_phase="$launch_phase"
@@ -2867,6 +2912,12 @@ agent_launch_interactive() {
   local worktree_dir feature_slug
   worktree_dir="$(task_worktree_resolve "$issue" "$state_file" | awk -F '\t' '$1 == "registered" {print $2}')"
   feature_slug="$(task_feature_slug_resolve "$issue" "$state_file" 2>/dev/null || true)"
+
+  # HOK-3745: Codex trust (cwd + git common root) and the two unattended-launch
+  # CLI flags, folded into one seam call — see agent_codex_start_precondition_flags.
+  if [[ "$agent_cmd" == "codex" ]]; then
+    agent_flags="${agent_flags}$(agent_codex_start_precondition_flags "${worktree_dir:-$repo_dir}" "$agent_flags")"
+  fi
 
   if agent_is_native_cmd "$agent_cmd"; then
     if ! agent_native_launch_preflight "$issue" "$agent_cmd" "$native_phase" "$model" "$repo_dir"; then
@@ -2962,7 +3013,7 @@ elif [[ "\$launch_rc" -ne 0 ]]; then
 fi
 $(agent_deepseek_gh_wrapper_snippet "$deepseek_state_dir")
 eval "\$env_block"
-$(agent_claude_isolated_home_seed_snippet)
+$(agent_claude_start_precondition_snippet)
 $(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "${resolved_model:-$model}" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" explicit-key)
 claude${effective_model_flag}${agent_flags} --session-id "\$WM_SESSION_REF" --dangerously-skip-permissions "\$(cat '$prompt_file')"
       echo "[wavemill] Agent exited (\$?)"
@@ -3017,7 +3068,7 @@ export ANTHROPIC_DEFAULT_SONNET_MODEL='$model'
 export ANTHROPIC_DEFAULT_HAIKU_MODEL='$model'
 export CLAUDE_CODE_SUBAGENT_MODEL='$model'
 export CLAUDE_CODE_EFFORT_LEVEL='${effort_level:-medium}'
-$(agent_claude_isolated_home_seed_snippet)
+$(agent_claude_start_precondition_snippet)
 $(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "$model" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" explicit-key)
 claude${model_flag}${agent_flags} --session-id "\$WM_SESSION_REF" --dangerously-skip-permissions "\$(cat '$prompt_file')"
 echo "[wavemill] Agent exited (\$?)"
@@ -3033,6 +3084,7 @@ export WAVEMILL_RESOLVED_MODEL='$model'
 if [[ -n '$issue' ]]; then
   printf '%s\n' "working" > "/tmp/${session}-${issue}-status.txt"
 fi
+$(agent_claude_start_precondition_snippet)
 $(session_ownership_launch_snippet "$feature_dir" claude-code "$ownership_kind" "$model" "$issue" "${STATE_FILE:-$repo_dir/.wavemill/workflow-state.json}" subscription)
 env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN claude${model_flag}${agent_flags} --session-id "\$WM_SESSION_REF" --dangerously-skip-permissions "\$(cat '$prompt_file')"
 echo "[wavemill] Agent exited (\$?)"

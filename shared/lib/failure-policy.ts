@@ -352,7 +352,6 @@ export function isOperatorDecisionCode(code: string | null | undefined): boolean
 
 /** Legacy spellings that resolve to one canonical kind before policy lookup. */
 const KIND_ALIASES: Readonly<Record<string, string>> = {
-  claude_first_run_api_key: 'claude-auth-environment-error',
   // HOK-3769: the review tool's Claude CLI call had no credentials.
   'review-cli-auth-failure': 'claude-auth-environment-error',
   'invalid-model-id': 'provider-config-error',

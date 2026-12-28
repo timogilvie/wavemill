@@ -216,7 +216,17 @@ test('Claude key prompt and exhausted balance require one terminal auth decision
     assert.equal(result.retryBucket, undefined);
     assert.equal(classifyArmFault({ failureKind: result.failureKind }), 'harness-fault');
   }
-  assert.equal(classifyFailure({stage: 'coding', failureKind: 'claude_first_run_api_key'}).class, 'terminal');
+});
+
+// protects: HOK-3745 — a never-started launch (`agent-not-started`
+// blockingPrompt) is not a known terminal cause; it falls to the default
+// retryable classification, so `task-recovery-controller.ts`'s generic
+// `settled + blockingPrompt → escalate` branch handles it, with no failed
+// stage result and no relaunch.
+test('agent-not-started is retryable with no terminal cause', () => {
+  const result = classifyFailure({ stage: 'coding', failureKind: 'agent-not-started' });
+  assert.equal(result.class, 'retryable');
+  assert.equal(terminalCauseFor('agent-not-started'), undefined);
 });
 
 // protects: HOK-3769 — a review CLI with no credentials escalates once with
