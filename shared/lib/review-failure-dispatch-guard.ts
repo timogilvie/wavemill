@@ -21,8 +21,10 @@ export function reviewStatusFailedWithoutDispatch(sourceText: string): Structura
       const line = lines[i];
       if (/^\s*#/.test(line)) continue;
       
-      // Count nested if/fi
-      const ifCount = (line.match(/\bif\s+\[\[/g) || []).length;
+      // Count nested if/fi. Match both single- and double-bracket `if`
+      // (`if [` and `if [[`) so a nested single-bracket block's own `fi`
+      // doesn't look like the outer block's close.
+      const ifCount = (line.match(/\bif\s+\[/g) || []).length;
       const fiCount = (line.match(/\bfi\b/g) || []).length;
       depth += ifCount - fiCount;
       

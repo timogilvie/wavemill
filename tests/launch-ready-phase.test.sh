@@ -1700,9 +1700,12 @@ check_contains "no-PR refusal fails the review stage" "$output_parity_nopr" "|re
 check_contains "PR-backed refusal records review-blocking-finding" "$output_parity_pr" "review-blocking-finding"
 check_contains "no-PR refusal records review-blocking-finding" "$output_parity_nopr" "review-blocking-finding"
 # HOK-3695: both PR and no-PR dispatch paths record both open blockers in the
-# stage result's openBlockers field, which the recovery controller uses as the
-# obligation set for the coding remediation launch (REQ-F5: both blockers in
-# the prompt; REQ-F1: coding launch contains every open blocker id).
+# stage result's openBlockers field. The recovery controller reads this field
+# to populate the obligation set for the coding remediation launch; that full
+# path is exercised by the journeys (e.g., review-refused-with-open-pr.journey.sh),
+# which verify blockers reach the prompt (REQ-F1, REQ-F5). This test only verifies
+# parity of the dispatch logic itself (same return code and blocker recording,
+# regardless of PR existence).
 check_contains "PR-backed refusal records openBlockers" "$output_parity_pr" "openBlockers"
 check_contains "no-PR refusal records openBlockers" "$output_parity_nopr" "openBlockers"
 
