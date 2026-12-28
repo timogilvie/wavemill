@@ -38,6 +38,18 @@
           "key": "agent-not-started:HOK-3442"
         }
       ]
+    },
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "workflow_state",
+          "source": "HOK-3745 issue description",
+          "timestamp": "2026-12-18T09:15:00Z",
+          "redactedData": "After the operator trusted the worktree, the pending session-ownership row resolved; the agent opened its session and task-progress returned the coding stage to in-flight without writing a failed result or relaunching.",
+          "key": "agent-started:HOK-3442"
+        }
+      ]
     }
   ],
   "trailingAbsentCycles": 6,
