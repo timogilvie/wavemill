@@ -95,10 +95,10 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Task evidence (HOK-3475)** — Archive transcripts and Ready results via the inventory. Guard: `tools/check-task-evidence.ts`. → [details](docs/invariants/task-evidence.md)
 - **Mill-owned paths (HOK-3503)** — Declare worktree outputs once; unknown paths stay dirty. Guard: `tools/check-mill-owned-paths.ts`. → [details](docs/invariants/mill-owned-paths.md)
 - **Terminal release (HOK-3636, HOK-3680)** — `decideTerminalTask` releases; physical step classifies once and hands back on evidence drift. Guard: `tools/check-terminal-release-decision.ts`. → [rule](docs/invariants/terminal-release-decision.md)
-- **Session ownership and cost (HOK-3077, HOK-3635)** — Record launch costs only via `recordLaunch` / `session_ownership_append`; files/windows via `session-adapters.ts`; no private cost engine. Guard: `tools/check-cost-ownership.ts`, `tools/check-session-ownership.ts`. → [details](docs/invariants/session-ownership-cost.md)
+- **Session ownership and cost (HOK-3077, HOK-3635)** — `recordLaunch` / `session_ownership_append` record costs; `session-adapters.ts` writes files/windows. Guard: `tools/check-cost-ownership.ts`, `tools/check-session-ownership.ts`. → [details](docs/invariants/session-ownership-cost.md)
 - **Inputs before approval (HOK-3253)** — Never write planning `awaiting_user` without passing this gate. Guard: journey only. → [details](docs/invariants/inputs-before-approval.md)
 - **One task-packet producer (HOK-3655)** — The controller prepares the packet and post-expansion route; planner prompts only read them. Guard: `tools/check-one-task-packet-producer.ts`. → [details](docs/invariants/one-task-packet-producer.md)
-- **Native loop budget** — Native coding uses the shared loop budget; whole tool batches, invalid calls included, are admitted before dispatch. Production launches supply the task spend limit (`resolveTaskSpendRemainder`, HOK-3492). Guard: `tools/check-stage-exit-identity.ts`. → [details](docs/invariants/native-loop-budget.md)
+- **Native loop budget** — Native coding uses the shared loop budget; whole tool batches admit before dispatch; task spend via `resolveTaskSpendRemainder` (HOK-3492). Guard: `tools/check-stage-exit-identity.ts`. → [details](docs/invariants/native-loop-budget.md)
 - **Native harness deadlines (HOK-3382)** — No private harness-time deadline on a native stage. Guard: `tools/check-native-harness-deadlines.ts`. → [details](docs/invariants/native-harness-deadlines.md)
 - **Output reservation (HOK-3448)** — `AdapterLimits.reservedOutputTokens` is preflight context space, not the invocation cap `AdapterInvokeOptions.maxOutputTokens`. Guard: `tools/check-output-reservation.ts`. → [details](docs/invariants/output-reservation.md)
 - **Model input (HOK-3493)** — Fetch diffs via `fetchPrDiff`; use `buildBudgetedChangeInput` for prompts. Guard: `tools/check-model-input.ts`. → [details](docs/invariants/model-input.md)
@@ -113,7 +113,8 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Model transport (HOK-3460)** — Model CLI transport stays in `shared/lib/model-adapters/`. Guard: `tools/check-model-transport.ts`. → [details](docs/invariants/model-transport.md)
 - **Mill-code currency (HOK-3749)** — `wavemill_record_mill_code_sha` writes `millCodeSha` once per run; only I11 in `state-invariants.ts` compares the install against its base. Guard: `tools/check-mill-code-currency.ts`. → [details](docs/invariants/mill-code-currency.md)
 - **Allowlist row grammar (HOK-3691)** — `parseGuardAllowlist`/`classifyAllowlistEdit` own rows. Guard: `tools/check-allowlist-row-grammar.ts`. → [details](docs/invariants/allowlist-row-grammar.md)
-- **Launchable-issue predicate (HOK-3717)** — `isLaunchableIssue` (`workflow-classifier.ts`) alone decides if a Linear issue is launchable; containers are filtered once at backlog emission. Guard: `tools/check-launchable-issue.ts`. → [details](docs/invariants/launchable-issue.md)
+- **File-list parser (HOK-3782)** — `extractPredictedFiles` (`task-packet-utils.ts`) alone reads declared file lists. Guard: `tools/check-file-list-parser.ts`. → [details](docs/invariants/file-list-parser.md)
+- **Launchable-issue predicate (HOK-3717)** — `isLaunchableIssue` (`workflow-classifier.ts`) alone decides if a Linear issue is launchable. Guard: `tools/check-launchable-issue.ts`. → [details](docs/invariants/launchable-issue.md)
 - **Related-test budget (HOK-3687)** — `select-core.ts` alone bounds the local plan by `maxLocalCiSeconds`; runners never filter by reason. Guard: `tools/check-related-test-selector.ts`. → [details](docs/invariants/related-test-selector.md)
 - **Ts-launcher (HOK-3692)** — One TS launcher. Guard: `tools/check-ts-launcher.ts`. → [details](docs/invariants/ts-launcher.md)
 - Supporting utilities include prompt, CLI, string, shell, Linear, config, registry, and resource modules.
@@ -174,7 +175,7 @@ Shards use **deterministic weighted partitioning**: `tools/partition-tests.ts` (
 
 **CI job layout** (`.github/workflows/ci.yml`): `preflight`, `shell` (×3 weighted shards), `unit` (×7 weighted shards), `custom` (×3 weighted shards), `smoke`, and `certification` run in parallel. The `shell-and-unit` job aggregates them into the single required `main` status check **"Shell and Unit Tests"** — do not rename it without updating branch protection. Shell/unit/custom jobs upload `timing-*` artifacts, feeding the weights manifest.
 
-- **Golden journeys and shared fakes (HOK-3226, HOK-3770)** — Never start a test tmux server, `set -m` launch, or `tests/fakes/bin/*` outside `tests/fakes/lib.sh`; never kill a world process outside `fakes_teardown_world`. Guard: `tools/check-test-world-lifetime.ts`. → [details](docs/invariants/golden-journeys.md)
+- **Golden journeys and shared fakes (HOK-3226, HOK-3770)** — Never start a test tmux server, `set -m` launch, or `tests/fakes/bin/*` outside `tests/fakes/lib.sh`; never kill a world outside `fakes_teardown_world`. Guard: `tools/check-test-world-lifetime.ts`. → [details](docs/invariants/golden-journeys.md)
 
 - **Tracked-repo-path writes in tests (HOK-3157)** — Tests write only to injected `mkdtemp` directories; a killed run leaves no tracked file modified. Guard: `tools/check-test-tracked-writes.ts`, `tests/lib/tracked-tree-guard.sh`. → [details](docs/invariants/test-tracked-writes.md)
 
@@ -216,4 +217,4 @@ The `permissions` section in `.wavemill-config.json` configures auto-approval fo
 
 ### Current incident disposition
 
-- **Current incident disposition** — `incident-filing-reconciler.ts` gates filing (`reconcileIncidentForFiling`); `fleet-incident-correlation.ts` (HOK-3509) groups by `(endpoint, faultClass)`. Guard: `tools/check-incident-currentness.ts`. → [details](docs/invariants/incident-currentness.md)
+- **Current incident disposition** — `reconcileIncidentForFiling` gates filing; `fleet-incident-correlation.ts` (HOK-3509) groups by `(endpoint, faultClass)`. Guard: `tools/check-incident-currentness.ts`. → [details](docs/invariants/incident-currentness.md)

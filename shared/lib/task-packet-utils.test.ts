@@ -531,3 +531,70 @@ describe('extractPredictedFiles (HOK-3471)', () => {
     expect(extractPredictedFiles('# Task\n')).toEqual([]);
   });
 });
+
+describe('extractPredictedFiles — extensionless entries (HOK-3782)', () => {
+  const BASE = [
+    '## Files to Modify',
+    '- `wavemill`',
+    '- LICENSE',
+    '- CLAUDE.md',
+    '- .gitignore',
+    '- shared/agent-bin/tmux',
+    '- `shared/lib/a.ts`',
+    '- shared/validators/*',
+    '  - calls `decidePlanAutoApproval(input)` and `ensure_task_inputs_ready`',
+    '- run tests --watch',
+  ].join('\n');
+
+  test('backtick-quoted extensionless entry is returned', () => {
+    expect(extractPredictedFiles(BASE)).toContain('wavemill');
+  });
+
+  test('bare extensionless entry is returned', () => {
+    expect(extractPredictedFiles(BASE)).toContain('LICENSE');
+  });
+
+  test('entry with dot extension is returned', () => {
+    expect(extractPredictedFiles(BASE)).toContain('CLAUDE.md');
+  });
+
+  test('dotfile entry is returned', () => {
+    expect(extractPredictedFiles(BASE)).toContain('.gitignore');
+  });
+
+  test('path with slash and no extension is returned', () => {
+    expect(extractPredictedFiles(BASE)).toContain('shared/agent-bin/tmux');
+  });
+
+  test('standard .ts path is returned', () => {
+    expect(extractPredictedFiles(BASE)).toContain('shared/lib/a.ts');
+  });
+
+  test('glob entry is returned as-is', () => {
+    expect(extractPredictedFiles(BASE)).toContain('shared/validators/*');
+  });
+
+  test('indented sub-item with function call is NOT returned', () => {
+    // `  - calls \`decidePlanAutoApproval(input)\`` is a sub-item (indented)
+    expect(extractPredictedFiles(BASE)).not.toContain('decidePlanAutoApproval(input)');
+    expect(extractPredictedFiles(BASE)).not.toContain('decidePlanAutoApproval');
+  });
+
+  test('command line with spaces is NOT returned as a path', () => {
+    // `- run tests --watch` has whitespace in the content after the bullet
+    expect(extractPredictedFiles(BASE)).not.toContain('run tests --watch');
+    expect(extractPredictedFiles(BASE)).not.toContain('run');
+  });
+
+  test('complete result matches expected set', () => {
+    expect(extractPredictedFiles(BASE)).toEqual([
+      'wavemill',
+      'LICENSE',
+      'CLAUDE.md',
+      '.gitignore',
+      'shared/agent-bin/tmux',
+      'shared/lib/a.ts',
+      'shared/validators/*',
+    ]);
+  });
+});

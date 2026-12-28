@@ -297,3 +297,41 @@ describe('parseSliceProposal', () => {
     assert.deepEqual(parsed?.map((item) => item.title), ['a', 'b']);
   });
 });
+
+describe('estimateTaskSize — extensionless declared files (HOK-3782)', () => {
+  // protects: an extensionless tracked file (e.g. `wavemill`) declared in Key Files
+  // was silently dropped by PATH_TOKEN (which requires an extension); the size
+  // estimate was low and the task was never held on file count.
+  it('counts extensionless declared files (HOK-3782)', () => {
+    const probe = fakeProbe(['wavemill', 'shared/lib/a.ts']);
+    const packetText = [
+      '## 2. Technical Context',
+      '',
+      '### Key Files',
+      '- `wavemill`',
+      '- `shared/lib/a.ts`',
+      '',
+      '## 3. Implementation Approach',
+      '',
+      '1. Make the change',
+    ].join('\n');
+
+    const result = estimate(packetText, probe);
+    assert.ok(result.files.includes('wavemill'), `wavemill should be counted; got: ${JSON.stringify(result.files)}`);
+    assert.ok(result.files.includes('shared/lib/a.ts'), 'shared/lib/a.ts should be counted');
+    assert.equal(result.files.length, 2, 'both files should be counted exactly once');
+  });
+
+  it('counts an extensionless file without a probe (no-probe path)', () => {
+    const packetText = [
+      '## 2. Technical Context',
+      '',
+      '### Key Files',
+      '- `wavemill`',
+      '- `shared/lib/a.ts`',
+    ].join('\n');
+
+    const result = estimate(packetText, null);
+    assert.ok(result.files.includes('wavemill'), `wavemill should be counted without probe; got: ${JSON.stringify(result.files)}`);
+  });
+});

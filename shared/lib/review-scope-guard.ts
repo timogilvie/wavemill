@@ -1362,32 +1362,9 @@ function normalizeScopeEntries(field: TaskContractField<string[]>): string[] {
     return [];
   }
 
-  const entries: string[] = [];
-  for (const item of field.value) {
-    const candidates = extractPathCandidates(item);
-    entries.push(...(candidates.length > 0 ? candidates : [item.trim()]));
-  }
-
-  return [...new Set(entries.map(normalizeRepoPath).filter(Boolean))].sort();
-}
-
-function extractPathCandidates(text: string): string[] {
-  const candidates: string[] = [];
-  for (const match of text.matchAll(/`([^`]+)`/g)) {
-    candidates.push(...splitPathList(match[1]));
-  }
-  if (candidates.length > 0) {
-    return candidates;
-  }
-  return splitPathList(text).filter((part) => /[/.]|[*]/.test(part));
-}
-
-function splitPathList(text: string): string[] {
-  return text
-    .split(/(?:,|\s+and\s+|\s+or\s+)/i)
-    .map((part) => part.trim())
-    .map((part) => part.replace(/\s+\(.+\)$/u, '').replace(/[:.;]$/u, ''))
-    .filter(Boolean);
+  // Values already came from extractPredictedFiles (via task-contract.ts, HOK-3660);
+  // just normalize each path directly (HOK-3782).
+  return [...new Set(field.value.map(normalizeRepoPath).filter(Boolean))].sort();
 }
 
 function loadOrCreateBaseline(input: {

@@ -402,7 +402,6 @@ const FILE_LIST_HEADING = /^(#{2,4})\s+(?:\d+\.\s+)?(?:Key\s+Files(?:\s+to\s+Mod
 const FILES_TO_MODIFY_LABEL = /\*\*Files to Modify\*\*/gi;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+\.)\s+(.*)$/;
 const BACKTICK_SPAN = /`([^`\n]+)`/g;
-const PATH_LIKE = /^[^\s`]*(?:\/|\.[A-Za-z0-9]+$)[^\s`]*$/;
 
 /** Body of each file-list heading, running to the next heading of the same or a higher level. */
 function fileListHeadingBodies(markdown: string): string[] {
@@ -433,14 +432,27 @@ function filesToModifyBodies(markdown: string): string[] {
   return bodies;
 }
 
-/** Path entries of one list item: its backticked path-like spans, else a leading bare path token. */
+/** True when `span` cannot be a file path: contains whitespace or call/bracket syntax. */
+function isNonPathSpan(span: string): boolean {
+  return /[\s(){}[\]]/.test(span);
+}
+
+/** Path entries of one list item: its backticked no-whitespace spans, else a leading bare single-token. */
 function listItemPaths(item: string): string[] {
   const spans = [...item.matchAll(BACKTICK_SPAN)]
     .map((match) => match[1].trim())
-    .filter((span) => PATH_LIKE.test(span));
+    .filter((span) => !isNonPathSpan(span));
   if (spans.length > 0) return spans;
-  const lead = item.trim().split(/\s+/, 1)[0]?.replace(/[:,;]+$/, '') ?? '';
-  return lead && PATH_LIKE.test(lead) && !lead.startsWith('**') ? [lead] : [];
+  // Single-token bare entry (no whitespace in content after stripping the bullet).
+  const trimmed = item.trim();
+  if (!/\s/.test(trimmed.replace(/[:,;]+$/, ''))) {
+    // The whole content (minus trailing punctuation) is one token.
+    const lead = trimmed.replace(/[:,;]+$/, '');
+    return lead && !lead.startsWith('**') ? [lead] : [];
+  }
+  // Multi-token: take the leading token only if it looks path-like (has / or extension).
+  const lead = trimmed.split(/\s+/, 1)[0]?.replace(/[:,;]+$/, '') ?? '';
+  return lead && /(?:\/|\.[A-Za-z0-9]+$)/.test(lead) && !lead.startsWith('**') ? [lead] : [];
 }
 
 /**
@@ -461,6 +473,8 @@ export function extractPredictedFiles(markdown: string): string[] {
   const files: string[] = [];
   for (const body of [...fileListHeadingBodies(markdown), ...filesToModifyBodies(markdown)]) {
     for (const line of body.split('\n')) {
+      // Skip indented sub-items (they may contain inline code like function calls).
+      if (/^\s/.test(line)) continue;
       const item = LIST_ITEM.exec(line);
       if (!item) continue;
       for (const path of listItemPaths(item[1])) {

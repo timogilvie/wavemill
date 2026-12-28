@@ -8,13 +8,11 @@
 
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { sep } from "node:path";
+import { dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { dirname } from "node:path";
 import { callClaude, callLLM, parseJsonFromLLM } from './llm-cli.ts';
 import { fillPromptSlots } from './prompt-utils.ts';
-import { extractReleaseReadiness, type ReleaseReadinessField } from './task-packet-utils.ts';
+import { extractPredictedFiles, extractReleaseReadiness, type ReleaseReadinessField } from './task-packet-utils.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -112,42 +110,18 @@ const TIMEOUT_MS = 30_000; // 30 seconds for Layer 2 LLM call
 // LAYER 1: DETERMINISTIC VALIDATION
 // ============================================================================
 
-/**
- * Extract file paths from markdown sections
- * Looks for code blocks, bullet lists with paths, and inline code paths
- */
-function extractFilePaths(markdown: string): string[] {
-  const paths = new Set<string>();
-
-  // Match paths in bullet lists: - `path/to/file.ts`
-  const bulletRegex = /^[-*]\s+`([^`]+\.[a-z]{1,4})`/gm;
-  let match;
-  while ((match = bulletRegex.exec(markdown)) !== null) {
-    paths.add(match[1]);
-  }
-
-  // Match paths in sentences: path/to/file.ts or `path/to/file.ts`
-  const pathRegex = /(?:^|\s|`)([a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_.-]+)+\.[a-z]{1,4})(?:`|\s|$)/gm;
-  while ((match = pathRegex.exec(markdown)) !== null) {
-    const path = match[1];
-    // Filter out URLs and overly generic patterns
-    if (!path.startsWith('http') && !path.startsWith('//') && path.includes('/')) {
-      paths.add(path);
-    }
-  }
-
-  return Array.from(paths);
-}
-
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function isPathWithinRepo(repoPath: string, fullPath: string): boolean {
+  return fullPath === repoPath || fullPath.startsWith(`${repoPath}${sep}`);
 }
 
 /**
  * Extract a markdown section by heading
  */
 function extractSection(markdown: string, heading: string): string | null {
-  // Match ## Heading or ### Heading with optional numeric prefix (e.g. "## 6. Heading")
   const escapedHeading = escapeRegex(heading);
   const headingRegex = new RegExp(`^#{2,3}\\s*(?:\\d+\\.\\s*)?${escapedHeading}\\s*$`, 'im');
   const match = markdown.match(headingRegex);
@@ -160,11 +134,7 @@ function extractSection(markdown: string, heading: string): string | null {
   const headingLevelMatch = match[0].match(/^#{2,3}/);
   const headingLevel = headingLevelMatch ? headingLevelMatch[0].length : 2;
 
-  // Find the next heading of same or higher level, but not inside code blocks.
-  // Lower-level headings (e.g. ### under ##) remain part of this section.
   const restOfDoc = markdown.substring(startIndex);
-
-  // Remove code blocks before searching for next heading
   const withoutCodeBlocks = restOfDoc.replace(/```[\s\S]*?```/g, match => ' '.repeat(match.length));
   const nextHeadingRegex = new RegExp(`^#{1,${headingLevel}}\\s+\\S`, 'm');
   const nextHeadingMatch = withoutCodeBlocks.match(nextHeadingRegex);
@@ -174,66 +144,6 @@ function extractSection(markdown: string, heading: string): string | null {
     : markdown.length;
 
   return markdown.substring(startIndex, endIndex).trim();
-}
-
-interface KeyFileEntry {
-  path: string;
-  planned: boolean;
-}
-
-function extractPathFromLine(line: string): { path: string; endIndex: number } | null {
-  const backtickedPath = line.match(/`([^`\n]+\.[a-zA-Z0-9]{1,8})`/);
-  if (backtickedPath && backtickedPath.index !== undefined) {
-    return {
-      path: backtickedPath[1],
-      endIndex: backtickedPath.index + backtickedPath[0].length,
-    };
-  }
-
-  const plainPath = line.match(/(?:^|\s)([a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)+\.[a-zA-Z0-9]{1,8})(?=\s|$|[),.;:])/);
-  if (plainPath && plainPath.index !== undefined) {
-    return {
-      path: plainPath[1],
-      endIndex: plainPath.index + plainPath[0].length,
-    };
-  }
-
-  return null;
-}
-
-function parseKeyFileEntries(markdown: string): KeyFileEntry[] {
-  const entriesByPath = new Map<string, KeyFileEntry>();
-  const lines = markdown.split('\n');
-
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!/^[-*]\s+/.test(line)) {
-      continue;
-    }
-
-    const pathInfo = extractPathFromLine(line);
-    if (!pathInfo) {
-      continue;
-    }
-
-    const path = pathInfo.path.trim();
-    const suffix = line.slice(pathInfo.endIndex);
-    const planned = /\((?:new|planned)\)/i.test(suffix);
-    const existing = entriesByPath.get(path);
-
-    if (!existing) {
-      entriesByPath.set(path, { path, planned });
-      continue;
-    }
-
-    existing.planned = existing.planned || planned;
-  }
-
-  return Array.from(entriesByPath.values());
-}
-
-function isPathWithinRepo(repoPath: string, fullPath: string): boolean {
-  return fullPath === repoPath || fullPath.startsWith(`${repoPath}${sep}`);
 }
 
 /**
@@ -256,25 +166,22 @@ function countCheckboxes(markdown: string): number {
  * Check if validation steps are just boilerplate
  */
 function isBoilerplateValidation(validationSteps: string): boolean {
-  // Extract commands from code blocks
   const codeBlockMatch = validationSteps.match(/```(?:bash|sh)?\s*\n([\s\S]*?)```/);
   if (!codeBlockMatch) {
-    return true; // No code block at all
+    return true;
   }
 
   const commands = codeBlockMatch[1]
     .split('\n')
-    .filter(line => !line.trim().startsWith('#')) // Ignore comments
-    .filter(line => !line.trim().startsWith('//')) // Ignore JS comments
+    .filter(line => !line.trim().startsWith('#'))
+    .filter(line => !line.trim().startsWith('//'))
     .filter(line => line.trim().length > 0)
     .map(line => line.trim());
 
-  // If there are no executable commands after filtering, it's boilerplate
   if (commands.length === 0) {
     return true;
   }
 
-  // Check if ALL commands are boilerplate (not just some)
   const boilerplateCommands = ['pnpm lint', 'pnpm test', 'pnpm build', 'npm run lint', 'npm test', 'npm run build'];
   const allBoilerplate = commands.every(cmd => {
     return boilerplateCommands.some(bp => cmd === bp || cmd.startsWith(bp));
@@ -283,52 +190,36 @@ function isBoilerplateValidation(validationSteps: string): boolean {
   return allBoilerplate;
 }
 
+/** True when the path appears with a `(new)` or `(planned)` annotation in the markdown. */
+function isMarkedAsPlanned(markdown: string, filePath: string): boolean {
+  const escaped = escapeRegex(filePath);
+  return new RegExp(`(?<![\\w./-])${escaped}(?![\\w./-])[^\\n]*\\((?:new|planned)\\)`, 'i').test(markdown);
+}
+
 /**
- * Layer 1: File existence validation
+ * Layer 1: File existence validation.
+ *
+ * Uses `extractPredictedFiles` (HOK-3660) as the single declared-file reader
+ * so scope, picker, size, and validator all agree on which text names a file.
  */
 export function validateFileExistence(taskPacket: string, repoPath: string): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const repoRoot = resolve(repoPath);
 
-  // Check "Key Files" section
-  const keyFilesSection = extractSection(taskPacket, 'Key Files');
-  if (keyFilesSection) {
-    const keyFileEntries = parseKeyFileEntries(keyFilesSection);
-
-    for (const entry of keyFileEntries) {
-      if (entry.planned) {
-        continue;
-      }
-
-      const fullPath = resolve(repoRoot, entry.path);
-      if (!isPathWithinRepo(repoRoot, fullPath) || !existsSync(fullPath)) {
-        issues.push({
-          type: 'file-not-found',
-          severity: 'error',
-          section: 'Key Files',
-          description: `File does not exist: ${entry.path}`,
-          suggestedFix: `Verify the file path or remove from Key Files if not needed`,
-        });
-      }
-    }
-  }
-
-  // Check "Files to Modify" section (alternative naming)
-  const filesToModifySection = extractSection(taskPacket, 'Files to Modify');
-  if (filesToModifySection) {
-    const filePaths = extractFilePaths(filesToModifySection);
-
-    for (const filePath of filePaths) {
-      const fullPath = resolve(repoRoot, filePath);
-      if (!isPathWithinRepo(repoRoot, fullPath) || !existsSync(fullPath)) {
-        issues.push({
-          type: 'file-not-found',
-          severity: 'warning', // Warning because these files might be created
-          section: 'Files to Modify',
-          description: `File does not exist: ${filePath}`,
-          suggestedFix: `If this is a new file, move to "Files to Create" section`,
-        });
-      }
+  for (const declared of extractPredictedFiles(taskPacket)) {
+    // Globs are not concrete file paths.
+    if (declared.includes('*')) continue;
+    // Files marked (new) or (planned) need not exist yet.
+    if (isMarkedAsPlanned(taskPacket, declared)) continue;
+    const fullPath = resolve(repoRoot, declared);
+    if (!isPathWithinRepo(repoRoot, fullPath) || !existsSync(fullPath)) {
+      issues.push({
+        type: 'file-not-found',
+        severity: 'error',
+        section: 'Files',
+        description: `File does not exist: ${declared}`,
+        suggestedFix: `Verify the file path, mark it (new) if planned, or remove it from the file list`,
+      });
     }
   }
 
