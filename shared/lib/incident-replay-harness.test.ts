@@ -439,6 +439,41 @@ async function main(): Promise<void> {
     }
   }
 
+  // HOK-3442/HOK-3746: a never-started coding session (same incident
+  // HOK-3745's fixture above detects) replayed with a `coding-exited-without-
+  // result` failure block carrying `exitEvidence.sessionStarted: false` — the
+  // backstop path for a never-started attempt that still reaches a failed
+  // stage result. Convergence here proves the retry/relaunch behaviour; the
+  // no-model-fault guarantee itself is asserted directly against
+  // `classifyFailure` in failure-policy.fixtures.test.ts, which reads this
+  // same fixture file.
+  {
+    const fixturePath = join(REAL_FIXTURES_DIR, 'hok3442-never-started-coding', 'incident.json');
+    if (existsSync(fixturePath)) {
+      runs += 1;
+      try {
+        const fixture = loadIncidentFixture(fixturePath);
+        if (fixture.journey !== 'agent-not-started-prompt') {
+          throw new Error(`expected the HOK-3442 fixture to bind its live monitor journey, got ${fixture.journey ?? 'none'}`);
+        }
+        if (!registered.has(fixture.journey)) {
+          throw new Error(`journey ${fixture.journey} is not registered in discovery`);
+        }
+        const result = await runRealFixture(fixturePath);
+        if (!result.ok || !result.recovery || result.recovery.outcome !== 'merged') {
+          const reason = !result.ok ? result.reason ?? 'assertion failed' : `expected recovery merge, got ${result.recovery?.outcome ?? 'no recovery result'}`;
+          throw new Error(reason);
+        }
+        passed += 1;
+        console.log(`  PASS  hok3442-never-started-coding/incident.json — final=${result.cycle.finalLifecycle} recovery=${result.recovery.outcome}`);
+      } catch (err: unknown) {
+        const detail = err instanceof Error ? err.message : String(err);
+        failures.push({ fixture: 'hok3442-never-started-coding/incident.json', reason: detail });
+        console.error(`  FAIL  hok3442-never-started-coding/incident.json — ${detail}`);
+      }
+    }
+  }
+
   // HOK-3591: preserve the no-PR review recovery failure timeline and couple
   // it to the live monitor journey. The generic lifecycle replay alone cannot
   // catch regressions in review_recovery_write_audit or marker reconciliation.
