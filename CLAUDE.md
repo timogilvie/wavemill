@@ -24,7 +24,7 @@ Shared tooling for Claude and Codex workflows:
 
 ### Shared Business Logic Modules
 
-**Guards cap invariants (HOK-3236).** Document rules in `docs/invariants/<name>.md`, index the guard, and register `tools/check-<name>.ts` in `tools/preflight-guards.txt` with `source-guard.ts`. Guards scan tracked files, skip comments, and support `// allow-<name>: <reason>` or ratcheting allowlists.
+**Guards cap invariants (HOK-3236).** Document in `docs/invariants/<name>.md`, index it, and register `tools/check-<name>.ts` in `tools/preflight-guards.txt` via `source-guard.ts`. Guards scan tracked files, skip comments, and support `// allow-<name>: <reason>` or ratcheting allowlists.
 
 All business logic lives in `shared/lib/`, reusable across CLI tools, commands and workflows:
 
@@ -117,6 +117,7 @@ All business logic lives in `shared/lib/`, reusable across CLI tools, commands a
 - **Launchable-issue predicate (HOK-3717)** — `isLaunchableIssue` (`workflow-classifier.ts`) alone decides if a Linear issue is launchable. Guard: `tools/check-launchable-issue.ts`. → [details](docs/invariants/launchable-issue.md)
 - **Related-test budget (HOK-3687)** — `select-core.ts` alone bounds the local plan by `maxLocalCiSeconds`; runners never filter by reason. Guard: `tools/check-related-test-selector.ts`. → [details](docs/invariants/related-test-selector.md)
 - **Ts-launcher (HOK-3692)** — One TS launcher. Guard: `tools/check-ts-launcher.ts`. → [details](docs/invariants/ts-launcher.md)
+- **Monitor stop contract (HOK-3774)** — INT/TERM traps must exit; the supervisor bounds the wait. Guard: `tools/check-monitor-stop-contract.ts`. → [details](docs/invariants/monitor-stop-contract.md)
 - Supporting utilities include prompt, CLI, string, shell, Linear, config, registry, and resource modules.
 
 ### Refactoring Pattern
@@ -132,7 +133,7 @@ npx tsx tools/get-backlog.ts "Project Name"
 ```
 
 ### Operator Tools
-Hand-run and recovery tools are listed in `docs/operator-tools.md` (what each does, whether it writes); check it before writing a one-off recovery script. `tools/check-operator-tools.ts` (preflight) fails when an unreferenced tool is unlisted or a listed tool fails `--help`; self-parsing tools call `exitOnHelp` from `shared/lib/tool-runner.ts` first.
+Hand-run and recovery tools: see `docs/operator-tools.md` (what each does, whether it writes) before writing a one-off script. `tools/check-operator-tools.ts` (preflight) fails on an unreferenced or `--help`-failing tool; self-parsing tools call `exitOnHelp` (`shared/lib/tool-runner.ts`) first.
 
 ### Workflow Commands
 Available in `~/.claude/commands/`:
@@ -158,7 +159,7 @@ A test runs because it exists. There is no list to edit (HOK-3466); `shared/lib/
 | `tests/**/*.test.sh` | `shell` (`tests/run-shell-suite.sh`) |
 | Any `.sh` file, or an extensionless script whose first line is a bash shebang or `# shellcheck shell=bash` | syntax-checked by `tests/check-shell.sh` |
 
-A file overrides the default with a marker comment in its first lines: `// wavemill-test-suite: custom` (custom-harness `process.exit(1)` style, `tests/run-custom-tests.sh`), or `# wavemill-test-suite: lifecycle | standalone | none` to stay out of the sharded runners. An unknown suite name fails discovery; `node tools/discover-tests.ts --suite <shell|unit|custom>` prints a suite.
+A file overrides the default with a marker comment: `// wavemill-test-suite: custom` (custom-harness `process.exit(1)` style, `tests/run-custom-tests.sh`), or `# wavemill-test-suite: lifecycle | standalone | none` to skip the sharded runners. An unknown suite name fails discovery; `node tools/discover-tests.ts --suite <shell|unit|custom>` prints a suite.
 
 All three suites delegate to sharding runners:
 
@@ -171,9 +172,9 @@ bash tests/run-unit-tests.sh --list        # print selection without running
 bash tests/run-custom-tests.sh --shard 2/3 # custom harness CI shard 2 of 3
 ```
 
-Shards use **deterministic weighted partitioning**: `tools/partition-tests.ts` (LPT over `shared/lib/test-partitioner.ts`) balances by per-test medians from `tests/ci-test-weights.json`; a new test gets the `defaultMs` weight. `tools/check-shard-balance.ts` (preflight) enforces exactly-once assignment and the 130%-of-median rule; refresh via `npx tsx tools/ci-test-timings.ts collect` from ≥3 CI timing artifacts (`docs/ci-test-timings.md`).
+Shards use **deterministic weighted partitioning** (`tools/partition-tests.ts`, LPT over `shared/lib/test-partitioner.ts`) by per-test medians in `tests/ci-test-weights.json`; new tests get `defaultMs`. `tools/check-shard-balance.ts` enforces exactly-once assignment and the 130%-of-median rule; refresh via `npx tsx tools/ci-test-timings.ts collect` (`docs/ci-test-timings.md`).
 
-**CI job layout** (`.github/workflows/ci.yml`): `preflight`, `shell` (×3 weighted shards), `unit` (×7 weighted shards), `custom` (×3 weighted shards), `smoke`, and `certification` run in parallel. The `shell-and-unit` job aggregates them into the single required `main` status check **"Shell and Unit Tests"** — do not rename it without updating branch protection. Shell/unit/custom jobs upload `timing-*` artifacts, feeding the weights manifest.
+**CI job layout** (`.github/workflows/ci.yml`): `preflight`, `shell` (×3 shards), `unit` (×7 shards), `custom` (×3 shards), `smoke`, `certification` run in parallel; `shell-and-unit` aggregates them into the required check **"Shell and Unit Tests"** — renaming it needs a branch-protection update. Shell/unit/custom jobs upload `timing-*` artifacts for the weights manifest.
 
 - **Golden journeys and shared fakes (HOK-3226, HOK-3770)** — Never start a test tmux server, `set -m` launch, or `tests/fakes/bin/*` outside `tests/fakes/lib.sh`; never kill a world outside `fakes_teardown_world`. Guard: `tools/check-test-world-lifetime.ts`. → [details](docs/invariants/golden-journeys.md)
 
