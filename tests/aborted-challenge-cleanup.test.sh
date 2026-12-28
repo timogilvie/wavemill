@@ -72,8 +72,6 @@ cleanup_file="$tmp/aborted-cleanup.sh"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "cleanup_outcome_is_failed"
   printf '\n'
-  extract_function "$COMMON_SCRIPT" "terminal_inbox_cleanup_active"
-  printf '\n'
   extract_function "$COMMON_SCRIPT" "_wavemill_cleanup_operator_guidance"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "wavemill_load_config"
