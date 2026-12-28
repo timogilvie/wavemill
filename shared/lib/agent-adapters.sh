@@ -1922,7 +1922,7 @@ When you receive user feedback:
 
 Before creating .coding-complete, verify ALL of these are true:
 - All phases from plan.md are implemented
-- \`bash tests/run-related.sh\` passes (focused subset, under 60 s; refuses \`npm test\` and unsharded \`tests/run-*.sh\`)
+- \`bash tests/run-related.sh\` passes
 - No compilation errors
 - Changes are committed to git
 If ANY item is false, continue working. Do NOT create the marker.
@@ -2050,7 +2050,7 @@ Failing checks: $failed_checks_summary
 Ready result JSON: $ready_result_path
 
 Scope:
-- Fix only the ready-check failure.
+- Fix every test-suite failure, not just the one CI showed first; the publish seam verifies the full suite before pushing.
 - Keep changes narrow and directly tied to the failing CI signal.
 - Do not do broad refactors or unrelated cleanup.
 

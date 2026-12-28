@@ -334,16 +334,19 @@ _failure_policy_cli() {
 # Usage: publish_stage_head <wt_dir> <branch> <state_dir> <issue> <stage> <kind> [expected_sha]
 #   stage: planning|coding|review|ready|tend
 #   kind:  coding|review-fix|remediation|conflict|base-merge|rebase
-# Sets:  PUBLISH_STAGE_HEAD_OUTCOME (pushed|reused|remote-ahead; "" on failure)
-#        PUBLISH_STAGE_HEAD_REASON  (typed failure reason; "" on success)
-#        PUBLISH_STAGE_HEAD_DETAIL  (human-readable failure message)
+# Sets:  PUBLISH_STAGE_HEAD_OUTCOME  (pushed|reused|remote-ahead; "" on failure)
+#        PUBLISH_STAGE_HEAD_REASON   (typed failure reason; "" on success)
+#        PUBLISH_STAGE_HEAD_DETAIL   (human-readable failure message)
+#        PUBLISH_STAGE_HEAD_FAILURES (JSON array of failing suite names on
+#                                     pre-publish-ci-check-failed; "[]" otherwise)
 # Returns the CLI's exit code: 0 success; 10 remote-divergence (conflict-
 # shaped, flows to remediation via the failure policy); 11 local ref
-# missing/moved; 13 transport failure (retryable); 1 other.
+# missing/moved; 13 transport failure (retryable); 14 pre-publish CI check
+# failed (head not pushed; failures in PUBLISH_STAGE_HEAD_FAILURES); 1 other.
 publish_stage_head() {
   local wt_dir="$1" branch="$2" state_dir="$3" issue="$4" stage="$5" kind="$6" expected_sha="${7:-}"
   local out rc=0 extra_args=()
-  PUBLISH_STAGE_HEAD_OUTCOME="" PUBLISH_STAGE_HEAD_REASON="" PUBLISH_STAGE_HEAD_DETAIL=""
+  PUBLISH_STAGE_HEAD_OUTCOME="" PUBLISH_STAGE_HEAD_REASON="" PUBLISH_STAGE_HEAD_DETAIL="" PUBLISH_STAGE_HEAD_FAILURES="[]"
   [[ -n "$expected_sha" ]] && extra_args+=(--expected-sha "$expected_sha")
   out=$(wavemill_run_tool "publish-stage-head.ts" --worktree="$wt_dir" --branch="$branch" \
     --state-dir "$state_dir" --issue "$issue" --stage "$stage" --kind "$kind" \
@@ -353,6 +356,7 @@ publish_stage_head() {
     PUBLISH_STAGE_HEAD_OUTCOME=$(printf '%s' "$out" | jq -r 'if .ok == true then .outcome // empty else empty end' 2>/dev/null || true)
     PUBLISH_STAGE_HEAD_REASON=$(printf '%s' "$out" | jq -r '.reason // empty' 2>/dev/null || true)
     PUBLISH_STAGE_HEAD_DETAIL=$(printf '%s' "$out" | jq -r '.message // empty' 2>/dev/null || true)
+    PUBLISH_STAGE_HEAD_FAILURES=$(printf '%s' "$out" | jq -r '.failures // [] | tojson' 2>/dev/null || echo "[]")
   fi
   if (( rc != 0 )) && [[ -z "$PUBLISH_STAGE_HEAD_DETAIL" ]]; then
     PUBLISH_STAGE_HEAD_DETAIL="publish-stage-head failed (rc=$rc) with no JSON output"

@@ -1,0 +1,43 @@
+# shellcheck shell=bash
+# Fake coder for the ready-remediation-pre-publish-check journey (sourced
+# by tests/fakes/bin/claude).
+#
+# Run 1 (initial coding): default coding, no fix line. CI will fail this head.
+# Run 2 (first remediation): partial fix without the FIX_LINE; commit, no push.
+#   The monitor calls publish_stage_head; the pre-publish check rejects it
+#   (via WAVEMILL_PRE_PUBLISH_CI_CHECK_RESULT_FILE one-shot override).
+# Run 3 (second remediation): full fix with FIX_LINE; commit, no push.
+#   The monitor calls publish_stage_head; the pre-publish check passes
+#   (file already consumed; WAVEMILL_RUN_RELATED_FAKE_RUNNER fakes a pass).
+# Ready remediation never writes .coding-complete; the monitor re-runs Ready.
+coding_runs_file="$FAKE_ROOT/coding-runs-$WAVEMILL_ISSUE"
+coding_run=$(( $(cat "$coding_runs_file" 2>/dev/null || echo 0) + 1 ))
+printf '%s\n' "$coding_run" > "$coding_runs_file"
+
+FIX_LINE="fixed: all-suites green"
+
+if (( coding_run == 1 )); then
+  default_coding
+elif (( coding_run == 2 )); then
+  printf '%s phase=coding issue=%s role=ready-remediation\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+  printf '%s\n' "$*" > "$FAKE_ROOT/remediation-prompt-$coding_run.txt"
+  # Partial fix: change something but keep CI red (no FIX_LINE).
+  printf 'partial-fix: attempt 1\n' >> journey-output.txt
+  git add journey-output.txt
+  git -c user.name=fake-agent -c user.email=fake-agent@example.invalid \
+    commit -q -m "$WAVEMILL_ISSUE: partial fix (attempt 1)"
+  # Deliberately do NOT push: the monitor's publish_stage_head runs the
+  # pre-publish CI check (which fails via the WAVEMILL_PRE_PUBLISH_CI_CHECK_RESULT_FILE
+  # one-shot override) and refuses to push.
+else
+  printf '%s phase=coding issue=%s role=ready-remediation\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+  printf '%s\n' "$*" > "$FAKE_ROOT/remediation-prompt-$coding_run.txt"
+  # Full fix: add the FIX_LINE so fake CI reports SUCCESS.
+  printf '%s\n' "$FIX_LINE" >> journey-output.txt
+  git add journey-output.txt
+  git -c user.name=fake-agent -c user.email=fake-agent@example.invalid \
+    commit -q -m "$WAVEMILL_ISSUE: full fix (attempt 2)"
+  # Again do NOT push: the monitor's publish_stage_head runs the pre-publish
+  # check (which passes via the fake runner after the file is consumed), then
+  # pushes the head.
+fi

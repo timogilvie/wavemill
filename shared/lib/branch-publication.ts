@@ -64,7 +64,9 @@ export type BranchPublicationFailureReason =
   | 'remote-lookup-failed'
   | 'remote-divergence'
   | 'push-failed'
-  | 'post-push-verification-failed';
+  | 'post-push-verification-failed'
+  /** Pre-publish CI check found failing suites; head was not pushed. */
+  | 'pre-publish-ci-check-failed';
 
 export interface BranchPublicationSuccess {
   ok: true;

@@ -22920,8 +22920,21 @@ monitor_issue_state() {
         "$ISSUE" "$SLUG" "$BRANCH" "$BASE_BRANCH" "ready" "$remediation_publish_kind" "success" \
         "$(_resolve_agent_adapter "${current_agent:-}" "${AGENT_CMD:-}")" \
         || log_warn "$ISSUE → remediation settle deferred (rc=$?): ${SETTLE_REASON:-no detail}"
+      local remediation_publish_rc=0
       publish_stage_head "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$ready_state_dir_path" "$ISSUE" "ready" "$remediation_publish_kind" \
-        || log_warn "$ISSUE → remediation head publication deferred to Ready: ${PUBLISH_STAGE_HEAD_DETAIL:-no detail}"
+        || remediation_publish_rc=$?
+      if (( remediation_publish_rc == 14 )); then
+        # HOK-3787: pre-publish CI check found new failures. Merge them into
+        # the ready result so the next remediation launch sees the full list
+        # and fixes all failing suites before pushing.
+        local pre_publish_failures="${PUBLISH_STAGE_HEAD_FAILURES:-[]}"
+        state_mutate "$ready_state_dir_path/.ready-result.json" \
+          '.artifacts.remediationFailures = ((.artifacts.remediationFailures // []) + $pf | unique) | .artifacts.prePublishCiCheckFailed = true' \
+          --argjson pf "$pre_publish_failures" || true
+        log "info" "$ISSUE → pre-publish CI check failed for ${current_head:0:7}; merged $(printf '%s' "$pre_publish_failures" | jq 'length' 2>/dev/null || echo "?") failure(s) into ready result for relaunch"
+      elif (( remediation_publish_rc != 0 )); then
+        log_warn "$ISSUE → remediation head publication deferred to Ready: ${PUBLISH_STAGE_HEAD_DETAIL:-no detail}"
+      fi
     fi
 
     ready_verdict=$(ready_stage_pending_verdict "$ready_state_dir_path")

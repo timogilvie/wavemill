@@ -14,8 +14,11 @@
  *   13 — push or verification failed (retryable transport)
  *   1  — any other failure
  */
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 import { runTool } from '../shared/lib/tool-runner.ts';
 import { publishStageHead } from '../shared/lib/branch-publication.ts';
+import { getRelatedTestsConfig } from '../shared/lib/config.ts';
 import type { HeadMoveActor, HeadMoveKind, HeadMoveStage } from '../shared/lib/head-move-record.ts';
 
 const EXIT_CODE_BY_REASON: Record<string, number> = {
@@ -25,6 +28,9 @@ const EXIT_CODE_BY_REASON: Record<string, number> = {
   'remote-lookup-failed': 13,
   'push-failed': 13,
   'post-push-verification-failed': 13,
+  // Pre-publish CI check found failing suites; head was not pushed.
+  // The monitor merges the failures into the ready result for relaunch.
+  'pre-publish-ci-check-failed': 14,
 };
 
 const STAGES = new Set(['planning', 'coding', 'review', 'ready', 'tend']);
@@ -64,6 +70,48 @@ runTool({
     if (!STAGES.has(stage) || !KINDS.has(kind) || !ACTORS.has(actor)) {
       console.error(`Error: invalid --stage/--kind/--actor (${stage}/${kind}/${actor})`);
       process.exit(1);
+    }
+
+    // HOK-3787: pre-publish CI check for remediation heads. Run the full CI-
+    // required suite locally before pushing; refuse with exit 14 on failure so
+    // the monitor merges the failures into the ready result for relaunch.
+    if (kind === 'remediation') {
+      const { maxLocalCiSeconds } = getRelatedTestsConfig(worktree);
+      const script = path.join(worktree, 'tests', 'run-ci-required.sh');
+      const checkResult = spawnSync('bash', [script, '--timeout-seconds', String(maxLocalCiSeconds)], {
+        cwd: worktree,
+        encoding: 'utf-8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      if (checkResult.error) {
+        process.stderr.write(`publish-stage-head: pre-publish CI check could not run: ${checkResult.error.message}\n`);
+        // Non-fatal: proceed with publication if the script cannot be executed.
+      } else if (checkResult.status === 1) {
+        // CI check failed: parse the JSON result line and refuse publication.
+        let failures: string[] = [];
+        try {
+          const lastLine = (checkResult.stdout ?? '').trim().split('\n').pop() ?? '';
+          const parsed = JSON.parse(lastLine) as { ok: boolean; failures?: string[] };
+          failures = parsed.failures ?? [];
+        } catch {
+          failures = [];
+        }
+        const failureResult = {
+          ok: false,
+          reason: 'pre-publish-ci-check-failed',
+          message: `pre-publish CI check failed with ${failures.length > 0 ? `failing suite(s): ${failures.join(', ')}` : 'unknown failures'}; head was not pushed`,
+          failures,
+          remote: (args.remote as string | undefined) || 'origin',
+          branch,
+          recoveryCommand: `git -C ${worktree} push -u ${(args.remote as string | undefined) || 'origin'} ${branch}`,
+        };
+        process.stdout.write(`${JSON.stringify(failureResult)}\n`);
+        process.stderr.write(`publish-stage-head: pre-publish-ci-check-failed — ${failureResult.message}\n`);
+        process.exit(14);
+      } else if (checkResult.status === 2) {
+        process.stderr.write(`publish-stage-head: pre-publish CI check timed out after ${maxLocalCiSeconds}s; proceeding with publication (CI deferred)\n`);
+      }
+      // status === 0 (pass) or timeout: proceed with publication.
     }
 
     const result = publishStageHead({

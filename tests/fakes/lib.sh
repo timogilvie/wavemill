@@ -157,6 +157,9 @@ EOF
   # new render subshell starts from zero and would double-background a
   # `report-reliability.ts --since 14d` process that outlives the test.
   export WAVEMILL_SKIP_RELIABILITY_METRIC=1
+  # HOK-3787: journeys use fake agents; test runners (run-related.sh,
+  # run-ci-required.sh) must fake-pass rather than running the real suite.
+  export WAVEMILL_RUN_RELATED_FAKE_RUNNER=1
   unset TMUX TMUX_PANE GH_TOKEN GITHUB_TOKEN 2>/dev/null || true
 }
 
