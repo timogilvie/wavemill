@@ -1,0 +1,43 @@
+{
+  "issue": "HOK-3747",
+  "priorFix": "HOK-3359",
+  "quitAt": "2026-12-18T19:37:00Z",
+  "quitMethod": "raw tmux kill-session (pre-HOK-3747 quit_and_kill_session)",
+  "stages": [
+    {
+      "task": "HOK-3442",
+      "phase": "coding",
+      "launcherAgentExit": { "at": "2026-12-18T19:37:20Z", "exitCode": 0 },
+      "recoveryAction": {
+        "source": ".recovery-actions.jsonl",
+        "at": "2026-12-18T19:38:34Z",
+        "failureKind": "native-unclassified",
+        "retrySpent": "3/3"
+      },
+      "escalatedToNeedsUserMinutesLater": 7
+    },
+    {
+      "task": "HOK-3688",
+      "phase": "review",
+      "launcherAgentExit": { "at": "2026-12-18T19:37:25Z", "exitCode": 0 },
+      "resumeOutcome": "direct relaunch held (reviewer-settled)",
+      "recoveryAction": {
+        "failureKind": "native-unclassified",
+        "retrySpent": "2/3"
+      }
+    }
+  ],
+  "journey": "force-quit-resume",
+  "expected": {
+    "withControllerTerminationFact": {
+      "agentExitedSource": "controller-termination",
+      "agentExitedReason": "operator-quit",
+      "retryCharged": false,
+      "failureKind": "never native-unclassified"
+    },
+    "withoutControllerTerminationFact": {
+      "agentExitedSource": "launcher",
+      "agentExitedReason": null
+    }
+  }
+}

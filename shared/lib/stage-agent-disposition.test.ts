@@ -423,6 +423,47 @@ test('decision: agentExited (controller-termination) → settled agent-exited', 
   assert.equal(d.evidenceConfidence, 'high');
 });
 
+// protects: HOK-3747 — a controller-termination exit fact's reason (e.g.
+// "operator-quit", from stage_agent_teardown's quit path) surfaces on the
+// disposition as exitedReason, so _restore_inflight_task_window_if_missing
+// can read it without re-deriving the reason itself.
+test('decision: agentExited (controller-termination, with reason) surfaces exitedReason', () => {
+  const d = decideStageAgentDisposition(baseInput({
+    progress: {
+      agentRecord: null,
+      agentState: null,
+      agentIdle: false,
+      agentExited: { at: '2026-11-02T09:30:00.000Z', source: 'controller-termination', reason: 'operator-quit' },
+      agentBackgroundLive: null,
+      blockingPrompt: null,
+      stalled: false,
+      ownedSessionIdleAt: null,
+    },
+  }));
+  assert.equal(d.kind, 'settled');
+  assert.equal(d.reason, 'agent-exited');
+  assert.equal(d.exitedSource, 'controller-termination');
+  assert.equal(d.exitedReason, 'operator-quit');
+});
+
+// protects: an exit fact with no reason (the pre-HOK-3747 shape, or any
+// controller termination that never records one) must never fabricate one.
+test('decision: agentExited with no reason leaves exitedReason unset', () => {
+  const d = decideStageAgentDisposition(baseInput({
+    progress: {
+      agentRecord: null,
+      agentState: null,
+      agentIdle: false,
+      agentExited: { at: '2026-11-02T09:30:00.000Z', source: 'controller-termination' },
+      agentBackgroundLive: null,
+      blockingPrompt: null,
+      stalled: false,
+      ownedSessionIdleAt: null,
+    },
+  }));
+  assert.equal(d.exitedReason, undefined);
+});
+
 // protects: the reported 2026-11-05 stall — a live reviewer whose pane
 // descendant count read false must never be settled as exited and relaunched
 // through stage-failure-review. No exit fact means no high-confidence settle.

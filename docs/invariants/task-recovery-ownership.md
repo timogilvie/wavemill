@@ -85,6 +85,26 @@ no hold the model/provider is working and the action is `no-action` — the
 model-time budget owns that case. Per HOK-3277 a due deadline means
 "reassess", never automatic termination.
 
+## Controller-ended exit is not a failure (HOK-3747)
+
+A deliberate operator quit (or the resume kill path) tears every active stage
+down through `stage_agent_teardown` with reason `"operator-quit"`
+([stage-teardown](stage-teardown.md)) before the session is killed, so the
+exit is recorded as a `controller-termination` fact with that reason, not an
+ambiguous launcher `agent-exit`. On resume, `_restore_inflight_task_window_if_missing`
+reads `exitedReason` off `stage_agent_disposition` and, when it is
+`operator-quit`, replays the saved recovery contract directly through the
+HOK-3326 recovery-contract path — it never passes through `failure-policy` or
+a `stage-failure-<stage>` bucket, because there is no failure to classify:
+the operator ended the attempt on purpose, and the session that would have
+raced the restore was already torn down synchronously. This is consistent
+with the single recovery decider above, not an exception to it: `decideTaskRecovery`
+is never asked to rank a controller-ended attempt as a failure, so it never
+spends bounded retry or reaches `classifyFailure`. Where a classification
+does happen (the ordinary missing-window path), `classifyArmFault` resolves
+`exitEvidence.reason === 'operator-quit'` to `harness-fault`, never a model
+forfeit (HOK-3746).
+
 ## Live hosting
 
 The controller is hosted through Monitor's existing control loop and tracked

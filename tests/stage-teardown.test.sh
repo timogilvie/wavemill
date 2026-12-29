@@ -17,6 +17,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+source "$REPO_DIR/tests/lib/state-fixtures.sh"
 
 PASS=0
 FAIL=0
@@ -209,6 +210,64 @@ else
   fail "expected rc=0 with no kill call (rc=$rc kill=$KILL_CALLS)"
 fi
 if [[ -n "$RECORD_CALLS" ]]; then pass "the exit fact is still recorded with no window"; else fail "record must still run with no window"; fi
+
+# ── wavemill_teardown_active_stages_for_quit (HOK-3747) ────────────────────
+# Regression coverage for a real bug caught in review: the enumeration jq
+# filter calls wm_workflow_outcome, a def owned by wavemill-common.sh's
+# task_lifecycle_jq_defs. Without routing the filter through
+# task_lifecycle_jq_filter, jq fails to compile, the error is swallowed by
+# `2>/dev/null || true`, and the loop silently enumerates nothing — every
+# active stage agent survives a quit with no teardown and no exit record.
+task_lifecycle_jq_filter() {
+  cat <<'JQ'
+def wm_workflow_outcome:
+  (.status // "") as $status
+  | (.phase // "") as $phase
+  | if $status == "merged" or $phase == "done" then "merged"
+    elif ($status | IN("closed","complete","completed","completed-external","done","superseded")) or ($phase | IN("closed","superseded")) then "closed"
+    elif $status == "aborted" or $phase == "aborted" then "aborted"
+    elif $status == "error" or $phase == "error" then "error"
+    else "active"
+    end;
+JQ
+  printf '%s\n' "$1"
+}
+
+log() { :; }
+TEARDOWN_CALLS=""
+stage_agent_teardown() { TEARDOWN_CALLS+="$1|phase=$5"$'\n'; return 0; }
+
+STATE_FILE_QUIT="$TMP_ROOT/workflow-state.json"
+fixture_workflow_state "$STATE_FILE_QUIT" --bare \
+  HOK-A1 phase=coding slug=slug-a1 worktree="$TMP_ROOT/wt-a1" -- \
+  HOK-A2 phase=review slug=slug-a2 worktree="$TMP_ROOT/wt-a2" -- \
+  HOK-DONE phase=done status=merged slug=slug-done worktree="$TMP_ROOT/wt-done" -- \
+  HOK-NOPHASE slug=slug-nophase worktree="$TMP_ROOT/wt-nophase"
+
+TEARDOWN_CALLS=""
+rc=0
+wavemill_teardown_active_stages_for_quit "$STATE_FILE_QUIT" || rc=$?
+if [[ "$rc" -eq 0 ]]; then pass "wavemill_teardown_active_stages_for_quit returns 0"; else fail "expected rc=0, got $rc"; fi
+if [[ "$TEARDOWN_CALLS" == *"HOK-A1|phase=coding"* ]]; then
+  pass "active coding stage is torn down with the quit reason"
+else
+  fail "expected a teardown call for HOK-A1 coding, got: '$TEARDOWN_CALLS'"
+fi
+if [[ "$TEARDOWN_CALLS" == *"HOK-A2|phase=review"* ]]; then
+  pass "active review stage is torn down with the quit reason"
+else
+  fail "expected a teardown call for HOK-A2 review, got: '$TEARDOWN_CALLS'"
+fi
+if [[ "$TEARDOWN_CALLS" != *"HOK-DONE"* && "$TEARDOWN_CALLS" != *"HOK-NOPHASE"* ]]; then
+  pass "a merged task and a phaseless task are not torn down"
+else
+  fail "expected HOK-DONE/HOK-NOPHASE to be skipped, got: '$TEARDOWN_CALLS'"
+fi
+
+# A missing state file is a no-op, not a failure.
+rc=0
+wavemill_teardown_active_stages_for_quit "$TMP_ROOT/no-such-state.json" || rc=$?
+if [[ "$rc" -eq 0 ]]; then pass "a missing state file returns 0"; else fail "expected rc=0 for missing state file, got $rc"; fi
 
 echo ""
 echo "stage-teardown.test.sh: $PASS passed, $FAIL failed"

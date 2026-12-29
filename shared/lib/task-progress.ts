@@ -232,6 +232,8 @@ export interface AgentExitedFact {
   /** ISO timestamp of the recorded exit (gather time for `terminal-backend`). */
   at: string;
   source: AgentExitedSource;
+  /** Optional reason from a controller-termination record (e.g. "operator-quit"). */
+  reason?: string;
 }
 
 /**
@@ -1450,6 +1452,67 @@ function readExitRecordAt(
 }
 
 /**
+ * Read the `reason` field from a controller-termination record in terminal
+ * history (e.g. "operator-quit"). Used by resume to distinguish deliberate
+ * quit from a crash: an operator-quit exit replays the stage contract without
+ * calling failure-policy (HOK-3747).
+ */
+function readExitRecordReason(
+  historyPath: string,
+  match: { writer: string; kind: string },
+  phase: string | null | undefined,
+  attemptRef: TaskAttemptRef | null,
+): string | null {
+  if (!attemptRef) return null;
+  if (!existsSync(historyPath)) return null;
+  let content: string;
+  try {
+    content = readFileSync(historyPath, 'utf-8');
+  } catch {
+    return null;
+  }
+  const lines = content.split('\n').filter((l) => l.length > 0);
+  let bestMs: number | null = null;
+  let bestReason: string | null = null;
+  for (const line of lines) {
+    let entry: Record<string, unknown>;
+    try {
+      entry = JSON.parse(line) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    const payload = objectField(entry.payload);
+    if (!payload) continue;
+    if (stringField(payload.writer) !== match.writer) continue;
+    if (stringField(payload.kind) !== match.kind) continue;
+    const ref = objectField(payload.attemptRef);
+    if (!ref) continue;
+    let recordAttemptRef: TaskAttemptRef | null;
+    try {
+      recordAttemptRef = projectTaskAttemptRef({
+        taskId: stringField(ref.task_id) ?? '',
+        sdkRunId: stringField(ref.run_id) ?? '',
+        stageAttemptId: stringField(ref.stage_attempt_id) ?? '',
+      });
+    } catch {
+      continue;
+    }
+    if (!recordAttemptRef || recordAttemptRef.task_id !== attemptRef.task_id || recordAttemptRef.run_id !== attemptRef.run_id
+      || recordAttemptRef.stage_attempt_id !== attemptRef.stage_attempt_id) continue;
+    const entryPhase = stringField(payload.phase) ?? null;
+    if (phase !== undefined && entryPhase !== null && entryPhase !== phase) continue;
+    const ts = numberField(payload.timestamp);
+    if (ts === undefined) continue;
+    const ms = ts * 1000;
+    if (bestMs === null || ms > bestMs) {
+      bestMs = ms;
+      bestReason = stringField(payload.reason) ?? null;
+    }
+  }
+  return bestReason;
+}
+
+/**
  * Resolve the native session-stream path for a task, matching the native
  * launchers' transcript layout (`makeTranscriptPath` in launch-coding.ts):
  * `WAVEMILL_RUN_DIR/native-sessions/<phase>-<issue>.jsonl` when set, else
@@ -1846,8 +1909,12 @@ export function gatherTaskProgressInputs(opts: TaskProgressGatherOptions): TaskP
   const slotMissing = typeof opts.agentExitSince === 'string' && opts.agentExitSince.length > 0
     && !controllerTerminationAt && !launcherExitAt && !slotDead && !!windowId
     && termWindowPresent(opts.session, windowId, { timeoutMs: 3000 }) === false;
+  // Extract reason from controller-termination record (e.g. "operator-quit")
+  const controllerExitReason = controllerTerminationAt
+    ? readExitRecordReason(historyPath, { writer: 'controller', kind: 'controller-termination' }, exitPhase, exitAttemptRef)
+    : null;
   const agentExited: AgentExitedFact | null = controllerTerminationAt
-    ? { at: controllerTerminationAt, source: 'controller-termination' }
+    ? { at: controllerTerminationAt, source: 'controller-termination', reason: controllerExitReason ?? undefined }
     : launcherExitAt
       ? { at: launcherExitAt, source: 'launcher' }
       : slotDead || slotMissing

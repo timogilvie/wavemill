@@ -516,11 +516,15 @@ quit_and_kill_session() {
   local message="${1:-Quitting.}"
   log "status" "$message"
 
-  # If running inside tmux, kill the entire session for single-step quit
+  # If running inside tmux, teardown all active stage agents and kill the session
   if [[ -n "${TMUX:-}" ]]; then
-    # Use exec to replace current process with tmux kill-session
-    # This prevents "session destroyed" message and provides clean exit
-    exec tmux kill-session -t "=$SESSION"
+    # Teardown active stage agents with quit reason before killing the session
+    if [[ -n "${STATE_FILE:-}" && -f "${STATE_FILE:-}" ]]; then
+      wavemill_teardown_active_stages_for_quit "$STATE_FILE"
+    fi
+    # Kill the session via the terminal seam (replaces raw `tmux kill-session`)
+    term_kill_session "=$SESSION"
+    exit 0
   else
     # Not in tmux (e.g., testing or direct execution) - exit normally
     exit 0
@@ -9632,8 +9636,30 @@ _append_recovery_contract_trace() {
 # are ordinary bounded retries, not proof that the saved route is invalid.
 _request_launch_recovery() {
   local issue="$1" phase="$2" feature_dir="$3" reason="$4" detail="$5" contract="${6:-null}"
-  local failure="${7:-}" context
-  [[ -n "$failure" ]] || failure="$(failure_policy_decide "$phase" native-unclassified "$reason: $detail")"
+  local failure="${7:-}" context exit_evidence_json=""
+  if [[ -z "$failure" ]]; then
+    # HOK-3747: build exitEvidence from stage disposition to avoid hard-coded
+    # failure_kind. This lets resolveFailureKind derive the correct kind from
+    # recorded facts (exitCode, harnessHold, sessionStarted, reason).
+    local disposition wt_dir current_head=""
+    wt_dir="$(dirname "$(dirname "$feature_dir")")"
+    if task_worktree_path_status "$wt_dir" "${REPO_DIR:-}" >/dev/null 2>&1; then
+      current_head="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || true)" # allow-settled-attempt: worktree validated by task_worktree_path_status above
+    fi
+    if declare -F stage_agent_disposition >/dev/null 2>&1; then
+      disposition="$(stage_agent_disposition "$issue" "$feature_dir" "$wt_dir" "$current_head" "$phase" 2>/dev/null || true)"
+      if [[ -n "$disposition" ]]; then
+        exit_evidence_json="$(printf '%s' "$disposition" | jq -c '{
+          sessionStarted: .sessionStarted,
+          exitedSource: .exitedSource,
+          ownTurnEnded: .ownTurnEnded,
+          reason: .exitedReason
+        } | del(.[] | select(. == null))' 2>/dev/null || true)"
+      fi
+    fi
+    # Pass empty failure_kind (no typed failure) so resolveFailureKind uses exitEvidence
+    failure="$(failure_policy_decide "$phase" "" "$reason: $detail" "" "" "" "" "" "" "" "$exit_evidence_json")"
+  fi
   context="$(jq -cn --argjson failure "$failure" --arg detail "$reason: $detail" --argjson contract "$contract" \
     '{failure:($failure + {detail:$detail}),executionContract:$contract,launchRecovery:true}')"
   maybe_retry_failed_stage "$issue" "$feature_dir" "$phase" "${WIN:-}" "$context" || true
@@ -9708,16 +9734,6 @@ _prepare_recovery_phase_launch() {
   return 0
 }
 
-# The admitted half of a lost review window's relaunch. 7 = launch surfaces
-# could not be prepared; otherwise the launch status.
-_relaunch_review_in_restored_window() {
-  local issue="$1" slug="$2" title="$3" wt_dir="$4" branch="$5" base_branch="$6"
-  local model="$7" agent="$8" review_mode="$9" feature_dir="${10}" contract_payload="${11}"
-  _prepare_recovery_phase_launch "$issue" "$slug" "review" "$feature_dir" "$wt_dir" "$agent" "$model" "$contract_payload" "review" || return 7
-  # allow-review-launch-decision: run by launch_review_at_head
-  launch_review_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$model" "$agent" "$review_mode"
-}
-
 # Relaunch an in-flight task's phase agent when its tmux window has been lost
 # (typically after a `r`/`a` session resume, which kills the prior tmux session
 # before restarting the monitor).
@@ -9731,6 +9747,14 @@ _relaunch_review_in_restored_window() {
 #   pending    — the supervised recovery controller owns the next action
 #   failed     — restoration failed, caller should flag needs-user and return
 _RESTORE_STATE=""
+# allow-task-recovery-ownership: the direct launch_coding_phase call below runs
+# only inside the operator-quit branch, which already confirmed through
+# stage_agent_disposition that stage_agent_teardown settled and fully tore
+# down the prior session before this resume — no supervised retry can be
+# racing it (HOK-3512's race is an *ambiguous* missing window, which this is
+# not). The ordinary missing-window path later in this function is unchanged
+# and still requests recovery through _request_launch_recovery.
+# allow-task-recovery-ownership: see the comment above
 _restore_inflight_task_window_if_missing() {
   local issue="$1" slug="$2" branch="$3" phase="$4"
   local wt_dir
@@ -9792,23 +9816,6 @@ _restore_inflight_task_window_if_missing() {
     return 0
   fi
 
-  # Coding replay has one owner even while its old pane is absent. A direct
-  # restore can race the supervised retry between its running-result write
-  # and window creation, launching a second agent (HOK-3512).
-  if [[ "$phase" == coding ]]; then
-    local coding_contract prior_failure=""
-    coding_contract="$(recovery_contract_json "$issue" "$feature_dir" coding)"
-    if [[ "$(read_stage_status "$feature_dir" coding 2>/dev/null || true)" == failed ]]; then
-      prior_failure="$(stage_failure_decision "$issue" "$feature_dir" coding)"
-    fi
-    log "status" "⚡ $issue → tmux window missing after resume, requesting coding recovery"
-    _request_launch_recovery "$issue" coding "$feature_dir" window_missing \
-      "coding window absent, reassess through the shared recovery controller" "$coding_contract" "$prior_failure"
-    return 0
-  fi
-
-  log "status" "⚡ $issue → tmux window missing after resume, relaunching $phase phase"
-
   local title issue_json
   title=$(pass_task_field "$issue" title)
   if [[ -z "$title" ]]; then
@@ -9816,9 +9823,120 @@ _restore_inflight_task_window_if_missing() {
     title=$(echo "$issue_json" | jq -r '.title // "Task"' 2>/dev/null || echo "Task")
   fi
 
-  local contract_json contract_ok contract_payload reason detail
+  local contract_json contract_ok
   contract_json="$(recovery_contract_json "$issue" "$feature_dir" "$phase")"
   contract_ok="$(printf '%s' "$contract_json" | jq -r '.ok // false' 2>/dev/null || echo "false")"
+
+  # HOK-3747: If the controller-termination exit reason is "operator-quit" (from
+  # stage_agent_teardown), bypass failure-policy and the supervised recovery
+  # controller for every phase — including coding — and replay the saved
+  # contract directly: there is no failure to classify, and no competing
+  # supervised retry can be in flight, because the session that would have
+  # owned one was fully torn down before this resume (HOK-3512's race is
+  # about an *ambiguous* missing window, not a confirmed clean quit). Exit
+  # reason is not persisted in the disposition; read it from the TS
+  # disposition CLI.
+  local exit_reason=""
+  if [[ "$contract_ok" == "true" ]] && declare -F stage_agent_disposition >/dev/null 2>&1; then
+    local disposition current_head=""
+    if task_worktree_path_status "$wt_dir" "${REPO_DIR:-}" >/dev/null 2>&1; then
+      current_head="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || true)" # allow-settled-attempt: worktree validated by task_worktree_path_status above
+    fi
+    disposition="$(stage_agent_disposition "$issue" "$feature_dir" "$wt_dir" "$current_head" "$phase" 2>/dev/null || true)"
+    exit_reason="$(printf '%s' "$disposition" | jq -r '.exitedReason // empty' 2>/dev/null || true)"
+  fi
+
+  if [[ "$exit_reason" == "${WAVEMILL_SESSION_TEARDOWN_REASON:-operator-quit}" ]]; then
+    local contract_payload model agent_cmd provider depth review_mode rc=0
+    contract_payload="$(printf '%s' "$contract_json" | jq -c '.contract' 2>/dev/null || echo '{}')"
+    model="$(printf '%s' "$contract_payload" | jq -r '.model // empty')"
+    agent_cmd="$(printf '%s' "$contract_payload" | jq -r '.agent // empty')"
+    provider="$(printf '%s' "$contract_payload" | jq -r '.provider // empty')"
+    if _append_recovery_contract_trace "$feature_dir" "$issue" "$slug" "$phase" "$model" "$agent_cmd" "$contract_payload" \
+      && _prepare_recovery_phase_launch "$issue" "$slug" "$phase" "$feature_dir" "$wt_dir" "$agent_cmd" "$model" "$contract_payload"; then
+      log "status" "$issue → replaying $phase after operator quit (no failure classification)"
+      case "$phase" in
+        planning)
+          depth=$(read_phase_config "$feature_dir" "planning" "depth")
+          [[ -z "$depth" ]] && depth=$(get_task_meta "$issue" "planDepth")
+          [[ -z "$depth" ]] && depth="light"
+          launch_planning_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$BASE_BRANCH" \
+            "$model" "$agent_cmd" "$depth" || rc=$?
+          ;;
+        coding)
+          depth=$(read_phase_config "$feature_dir" "coding" "depth")
+          [[ -z "$depth" ]] && depth=$(get_task_meta "$issue" "codeDepth")
+          [[ -z "$depth" ]] && depth="medium"
+          launch_coding_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$BASE_BRANCH" \
+            "$model" "$agent_cmd" "$depth" "" || rc=$?
+          ;;
+        review)
+          review_mode=$(read_phase_config "$feature_dir" "review" "mode")
+          [[ -z "$review_mode" ]] && review_mode=$(get_task_meta "$issue" "reviewMode")
+          [[ -z "$review_mode" ]] && review_mode="static"
+          launch_review_at_head "$issue" "$feature_dir" "$wt_dir" \
+            launch_review_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$BASE_BRANCH" \
+            "$model" "$agent_cmd" "$review_mode" || rc=$?
+          if [[ "$rc" -eq 6 ]]; then
+            log "debug" "$issue → review launch held at resume after operator quit; will retry next tick"
+            return 0
+          fi
+          ;;
+        *)
+          log_warn "$issue → Cannot replay unsupported phase after operator quit: $phase"
+          _RESTORE_STATE="failed"
+          return 0
+          ;;
+      esac
+      if [[ "$rc" -ne 0 ]]; then
+        log_warn "$issue → Failed to relaunch $phase phase after operator quit (rc=$rc)"
+        _request_launch_recovery "$issue" "$phase" "$feature_dir" "launch_failed" "recovery launch command exited with status $rc"
+        return 0
+      fi
+      log "status" "$issue → $phase phase replayed after operator quit"
+      _RESTORE_STATE="restored"
+      return 0
+    fi
+    # Trace or prepare failed; fall through to _request_launch_recovery with the error
+    _request_launch_recovery "$issue" "$phase" "$feature_dir" "contract_replay_failed" "failed to prepare recovery replay after operator quit" "$contract_json"
+    return 0
+  fi
+
+  # A tracked task-recovery job for this task owns the next launch. The failed
+  # stage's retry (which may re-route to a replacement model) is mid-flight, so
+  # a direct replay of the saved contract here would relaunch the old model
+  # next to it. Wait for the job; the next tick re-evaluates.
+  local recovery_job_dir recovery_job_id
+  for recovery_job_dir in "${STATE_DIR:-/tmp/${SESSION:-wavemill}}/async-jobs/task-recovery-$(sanitize_job_token "$issue")-"*; do
+    [[ -d "$recovery_job_dir" ]] || continue
+    recovery_job_id="$(basename "$recovery_job_dir")"
+    if monitor_async_job_running "$recovery_job_id"; then
+      log "debug" "$issue → window missing but a task-recovery job is running; deferring restore"
+      _RESTORE_STATE="pending"
+      return 0
+    fi
+  done
+
+  # Window missing after resume: dispatch both coding and review through the
+  # shared recovery controller. Coding has its own early exit; review matches
+  # it. Planning falls through to direct launch (older pattern, pre-dating the
+  # recovery-controller unification HOK-3277). HOK-3512: a direct restore can
+  # race coding's supervised retry, so coding always goes through the controller
+  # even for ordinary crashes (not operator-quit).
+  if [[ "$phase" == coding ]] || [[ "$phase" == review ]]; then
+    local prior_failure=""
+    if [[ "$(read_stage_status "$feature_dir" "$phase" 2>/dev/null || true)" == failed ]]; then
+      prior_failure="$(stage_failure_decision "$issue" "$feature_dir" "$phase")"
+    fi
+    log "status" "⚡ $issue → tmux window missing after resume, requesting $phase recovery"
+    _request_launch_recovery "$issue" "$phase" "$feature_dir" window_missing \
+      "$phase window absent, reassess through the shared recovery controller" "$contract_json" "$prior_failure"
+    return 0
+  fi
+
+  log "status" "⚡ $issue → tmux window missing after resume, relaunching $phase phase"
+
+  local contract_payload reason detail
   if [[ "$contract_ok" != "true" ]]; then
     reason="$(printf '%s' "$contract_json" | jq -r '.reason // "contract_malformed"' 2>/dev/null || echo "contract_malformed")"
     detail="$(printf '%s' "$contract_json" | jq -r '.detail // "Persisted recovery contract is unavailable."' 2>/dev/null || echo "Persisted recovery contract is unavailable.")"
@@ -9866,6 +9984,7 @@ _restore_inflight_task_window_if_missing() {
 
   case "$phase" in
     planning)
+      local depth rc=0
       depth=$(read_phase_config "$feature_dir" "planning" "depth")
       [[ -z "$depth" ]] && depth=$(get_task_meta "$issue" "planDepth")
       [[ -z "$depth" ]] && depth="light"
@@ -9875,22 +9994,6 @@ _restore_inflight_task_window_if_missing() {
       fi
       launch_planning_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$BASE_BRANCH" \
         "$model" "$agent_cmd" "$depth" || rc=$?
-      ;;
-    review)
-      local review_mode
-      review_mode=$(read_phase_config "$feature_dir" "review" "mode")
-      [[ -z "$review_mode" ]] && review_mode=$(get_task_meta "$issue" "reviewMode")
-      [[ -z "$review_mode" ]] && review_mode="static"
-      launch_review_at_head "$issue" "$feature_dir" "$wt_dir" \
-        _relaunch_review_in_restored_window "$issue" "$slug" "$title" "$wt_dir" "$branch" "$BASE_BRANCH" \
-        "$model" "$agent_cmd" "$review_mode" "$feature_dir" "$contract_payload" || rc=$?
-      case "$rc" in
-        # Held: the caller's normal review processing consumes the reviewer's
-        # result or exit.
-        6) return 0 ;;
-        7) _request_launch_recovery "$issue" "$phase" "$feature_dir" "state_transition_failed" "failed to prepare recovery launch surfaces"
-           return 0 ;;
-      esac
       ;;
     *)
       log_warn "$issue → Cannot restore window for unsupported phase: $phase"
