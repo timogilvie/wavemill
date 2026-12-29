@@ -177,6 +177,31 @@ for reason in agent-idle-after-launch agent-stalled agent-exited; do
   fi
 done
 
+# The recovery worker can settle before the monitor visits the task and
+# relocates its marker. It must check the same marker before stamping a stop.
+fd="$(seed_feature case-worker-first)"
+: > "$TMP_ROOT/.coding-complete"
+_stage_stamp_settled_without_result "HOK-3688" "$fd" coding "agent-idle-after-launch" "$HEAD_SHA" "" "" "" "$TMP_ROOT"
+if [[ ! -e "$TMP_ROOT/.coding-complete" ]] && jq -e '
+  .status == "failed" and .artifacts.exitEvidence.completionValidation.errors[0].code == "MALFORMED_JSON"
+' "$fd/.coding-result.json" >/dev/null; then
+  pass "settled worker relocates the root marker and captures its validation error"
+else
+  fail "settled worker lost the root marker validation error"
+fi
+rm -f "$TMP_ROOT/.coding-complete"
+
+fd="$(seed_feature case-worker-first-valid)"
+printf '%s\n' '{"stage":"coding","confidence":"high"}' > "$TMP_ROOT/.coding-complete"
+_stage_stamp_settled_without_result "HOK-3688" "$fd" coding "agent-idle-after-launch" "$HEAD_SHA" "" "" "" "$TMP_ROOT"
+if [[ ! -e "$TMP_ROOT/.coding-complete" && -f "$fd/.coding-complete" ]] &&
+  jq -e '.status == "running"' "$fd/.coding-result.json" >/dev/null; then
+  pass "settled worker lets a valid relocated completion win"
+else
+  fail "settled worker stamped over a valid root marker"
+fi
+rm -f "$TMP_ROOT/.coding-complete"
+
 # ── Case 5: .coding-blocked-completion.json present ⇒ generic wording ───────
 fd="$(seed_feature case-blocked-completion)"
 : > "$fd/.coding-blocked-completion.json"
