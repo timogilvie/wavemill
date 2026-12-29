@@ -294,4 +294,51 @@ assert_eq "three re-review commands launch in one pass despite free_slots=0" \
 assert_eq "three re-review commands are acknowledged when slots full" "3" "$(jq -r '.monitorCommandOffset' "$STATE_FILE")"
 
 rm -f "$COMMAND_FILE"
+
+# HOK-3768: defer→retry path. process_new_monitor_commands always runs
+# before the picker has rendered this pass's queue context ("" "" "" ""), so
+# a command that needs that context to launch must be deferred rather than
+# dropped, and the Phase C retry (process_deferred_monitor_commands, called
+# after rendering) must pick it back up and launch it once real context is
+# available.
+#
+# `enter` (taskSelection.enterAction=wave) is the representative case: unlike
+# `select`, which is tied to a specific rendered frame and is correctly
+# invalidated rather than replayed against a possibly-different frame later
+# (see execute_or_defer_monitor_command's `source == deferred` guard on
+# `select *`), `enter` carries no frame and genuinely retries once the wave
+# helper has real queue data.
+cat > "$STATE_FILE" <<'EOF'
+{
+  "monitorCommandOffset": 0,
+  "monitorDeferredCommands": [],
+  "tasks": {}
+}
+EOF
+dispatch_task_and_persist() { LAST_LAUNCHED_SLOTS=1; }
+ENTER_ACTION=wave
+
+printf 'enter\n' >> "$COMMAND_FILE"
+COMMAND_QUEUE=()
+COMMAND_QUEUE_OFFSETS=()
+COMMAND_QUEUE_FRAMES=()
+drain_command_events
+process_new_monitor_commands 1 "" "" "" ""
+
+assert_eq "an enter with no queue context is deferred, not dropped" "1" \
+  "$(jq -r '(.monitorDeferredCommands // []) | length' "$STATE_FILE")"
+assert_eq "the deferred enter is acknowledged out of the raw queue" "1" \
+  "$(jq -r '.monitorCommandOffset' "$STATE_FILE")"
+
+avail_unblocked="HOK-9|slug-9|Deferred retry task|core|90|0"
+invoke_first_wave_helper() { printf '{"wave":["HOK-9"],"deferred":[]}\n'; }
+process_deferred_monitor_commands 1 '{"availableNow":["HOK-9"]}' "$avail_unblocked" "" ""
+
+assert_eq "the deferred enter launches once real queue context is available" "1" "$LAST_COMMAND_LAUNCHED_SLOTS"
+assert_eq "the deferred enter is removed from monitorDeferredCommands once retried" "0" \
+  "$(jq -r '(.monitorDeferredCommands // []) | length' "$STATE_FILE")"
+unset ENTER_ACTION
+invoke_first_wave_helper() { return 1; }
+
+rm -f "$COMMAND_FILE"
 echo "PASS: monitor drains and persists commands independently of long-running lifecycle work"
