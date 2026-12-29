@@ -659,7 +659,7 @@ JSON
     monitor_task_reap_reason() { return 1; }
     codex_capacity_idle_confirmed() { return 1; }
     review_gate_refusal_is_terminal() { return 1; }
-    review_gate_decide_disposition() { printf '%s\n' "${REVIEW_DISPOSITION:-terminal}"; }
+    review_gate_decide_disposition() { printf "%s\n" "${REVIEW_DISPOSITION:-terminal}"; }
     review_gate_record_obligations() { printf '[]\n'; }
     strip_ready_label_if_review_not_passed() { :; }
     relaunch_review_after_infra_recovery() { REVIEW_LAUNCH_COUNT=$((REVIEW_LAUNCH_COUNT + 1)); return 0; }
@@ -721,7 +721,10 @@ JSON
         printf "no-pr\n"
       fi
     }
-    find_pr_for_branch() { printf '%s\n' "${FOUND_PR:-$PR}"; }
+    find_pr_for_branch() {
+      printf "lookup\n" >> "$CASE_DIR/pr-discovery.log"
+      printf "%s\n" "${FOUND_PR:-$PR}"
+    }
     get_task_phase() { printf "%s\n" "$CURRENT_PHASE"; }
     pr_state() { printf "%s\n" "$PR_STATUS"; }
     resolve_phase() { printf "%s\n" "$RESOLVED_PHASE"; }
