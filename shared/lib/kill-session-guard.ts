@@ -25,7 +25,7 @@ export const KILL_SESSION_GUARD: GuardSpec = {
   invariantPaths: [
     'shared/lib/terminal-backend.sh',
     'shared/lib/kill-session-guard.ts',
-    'tools/check-kill-session.ts',
+    'tools/check-kill-session.ts', // install-paths: allow invariantPaths list, not an argv target
   ],
   patterns: [
     {

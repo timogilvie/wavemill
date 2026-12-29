@@ -44,11 +44,11 @@ journey_command "select 1"
 # wait for the first message between them so they land on separate ticks.
 journey_force_quit() {
   local before after i
-  before="$(grep -c "Press q again to force quit" "$JOURNEY_TMP/logs/status.log" 2>/dev/null || true)"
+  before="$(journey_mill_log_count "Press q again to force quit")"
   before="${before:-0}"
   journey_command "quit"
   for i in $(seq 1 40); do
-    after="$(grep -c "Press q again to force quit" "$JOURNEY_TMP/logs/status.log" 2>/dev/null || true)"
+    after="$(journey_mill_log_count "Press q again to force quit")"
     after="${after:-0}"
     [[ "$after" -gt "$before" ]] && break
     sleep 0.25
@@ -69,7 +69,7 @@ retry_count_zero() {
   [[ ! -f "$file" ]] || [[ "$(cat "$file" 2>/dev/null || echo 0)" == "0" ]]
 }
 no_native_unclassified() {
-  ! grep -q "native-unclassified" "$JOURNEY_TMP/logs/status.log" 2>/dev/null
+  journey_mill_not_logged "native-unclassified"
 }
 
 journey_wait_until "$ISSUE" 8  "task launched into planning" phase_is planning
