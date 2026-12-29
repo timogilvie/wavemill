@@ -1,0 +1,11 @@
+# shellcheck shell=bash
+# First reviewer stays in flight (sleeping, no verdict written) until the
+# journey force-quits the mill and tears it down a second time. The replayed
+# launch after resume uses the shared fake's normal completion contract.
+if [[ ! -f "$FEATURE_DIR/.journey-first-review" ]]; then
+  touch "$FEATURE_DIR/.journey-first-review"
+  echo 'reviewer in flight, waiting for quit'
+  sleep 300
+  return
+fi
+default_review

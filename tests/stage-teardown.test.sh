@@ -17,6 +17,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+source "$REPO_DIR/tests/lib/state-fixtures.sh"
 
 PASS=0
 FAIL=0
@@ -237,16 +238,11 @@ TEARDOWN_CALLS=""
 stage_agent_teardown() { TEARDOWN_CALLS+="$1|phase=$5"$'\n'; return 0; }
 
 STATE_FILE_QUIT="$TMP_ROOT/workflow-state.json"
-cat > "$STATE_FILE_QUIT" <<JSON
-{
-  "tasks": {
-    "HOK-A1": {"phase": "coding", "slug": "slug-a1", "worktree": "$TMP_ROOT/wt-a1"},
-    "HOK-A2": {"phase": "review", "slug": "slug-a2", "worktree": "$TMP_ROOT/wt-a2"},
-    "HOK-DONE": {"phase": "done", "status": "merged", "slug": "slug-done", "worktree": "$TMP_ROOT/wt-done"},
-    "HOK-NOPHASE": {"slug": "slug-nophase", "worktree": "$TMP_ROOT/wt-nophase"}
-  }
-}
-JSON
+fixture_workflow_state "$STATE_FILE_QUIT" --bare \
+  HOK-A1 phase=coding slug=slug-a1 worktree="$TMP_ROOT/wt-a1" -- \
+  HOK-A2 phase=review slug=slug-a2 worktree="$TMP_ROOT/wt-a2" -- \
+  HOK-DONE phase=done status=merged slug=slug-done worktree="$TMP_ROOT/wt-done" -- \
+  HOK-NOPHASE slug=slug-nophase worktree="$TMP_ROOT/wt-nophase"
 
 TEARDOWN_CALLS=""
 rc=0

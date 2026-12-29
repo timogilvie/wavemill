@@ -9641,9 +9641,11 @@ _request_launch_recovery() {
     # HOK-3747: build exitEvidence from stage disposition to avoid hard-coded
     # failure_kind. This lets resolveFailureKind derive the correct kind from
     # recorded facts (exitCode, harnessHold, sessionStarted, reason).
-    local disposition wt_dir current_head
+    local disposition wt_dir current_head=""
     wt_dir="$(dirname "$(dirname "$feature_dir")")"
-    current_head="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || true)"
+    if task_worktree_path_status "$wt_dir" "${REPO_DIR:-}" >/dev/null 2>&1; then
+      current_head="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || true)" # allow-settled-attempt: worktree validated by task_worktree_path_status above
+    fi
     if declare -F stage_agent_disposition >/dev/null 2>&1; then
       disposition="$(stage_agent_disposition "$issue" "$feature_dir" "$wt_dir" "$current_head" "$phase" 2>/dev/null || true)"
       if [[ -n "$disposition" ]]; then
@@ -9755,6 +9757,14 @@ _relaunch_review_in_restored_window() {
 #   pending    — the supervised recovery controller owns the next action
 #   failed     — restoration failed, caller should flag needs-user and return
 _RESTORE_STATE=""
+# allow-task-recovery-ownership: the direct launch_coding_phase call below runs
+# only inside the operator-quit branch, which already confirmed through
+# stage_agent_disposition that stage_agent_teardown settled and fully tore
+# down the prior session before this resume — no supervised retry can be
+# racing it (HOK-3512's race is an *ambiguous* missing window, which this is
+# not). The ordinary missing-window path later in this function is unchanged
+# and still requests recovery through _request_launch_recovery.
+# allow-task-recovery-ownership: see the comment above
 _restore_inflight_task_window_if_missing() {
   local issue="$1" slug="$2" branch="$3" phase="$4"
   local wt_dir
@@ -9838,8 +9848,10 @@ _restore_inflight_task_window_if_missing() {
   # disposition CLI.
   local exit_reason=""
   if [[ "$contract_ok" == "true" ]] && declare -F stage_agent_disposition >/dev/null 2>&1; then
-    local disposition current_head
-    current_head="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || true)"
+    local disposition current_head=""
+    if task_worktree_path_status "$wt_dir" "${REPO_DIR:-}" >/dev/null 2>&1; then
+      current_head="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || true)" # allow-settled-attempt: worktree validated by task_worktree_path_status above
+    fi
     disposition="$(stage_agent_disposition "$issue" "$feature_dir" "$wt_dir" "$current_head" "$phase" 2>/dev/null || true)"
     exit_reason="$(printf '%s' "$disposition" | jq -r '.exitedReason // empty' 2>/dev/null || true)"
   fi
@@ -9872,8 +9884,13 @@ _restore_inflight_task_window_if_missing() {
           review_mode=$(read_phase_config "$feature_dir" "review" "mode")
           [[ -z "$review_mode" ]] && review_mode=$(get_task_meta "$issue" "reviewMode")
           [[ -z "$review_mode" ]] && review_mode="static"
-          launch_review_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$BASE_BRANCH" \
+          launch_review_at_head "$issue" "$feature_dir" "$wt_dir" \
+            launch_review_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$BASE_BRANCH" \
             "$model" "$agent_cmd" "$review_mode" || rc=$?
+          if [[ "$rc" -eq 6 ]]; then
+            log "debug" "$issue → review launch held at resume after operator quit; will retry next tick"
+            return 0
+          fi
           ;;
         *)
           log_warn "$issue → Cannot replay unsupported phase after operator quit: $phase"
@@ -9979,8 +9996,13 @@ _restore_inflight_task_window_if_missing() {
         _request_launch_recovery "$issue" "$phase" "$feature_dir" "state_transition_failed" "failed to prepare recovery launch surfaces"
         return 0
       fi
-      launch_review_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$BASE_BRANCH" \
+      launch_review_at_head "$issue" "$feature_dir" "$wt_dir" \
+        launch_review_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$BASE_BRANCH" \
         "$model" "$agent_cmd" "$review_mode" || rc=$?
+      if [[ "$rc" -eq 6 ]]; then
+        log "debug" "$issue → review launch held in restored window; will retry next tick"
+        return 0
+      fi
       ;;
     *)
       log_warn "$issue → Cannot restore window for unsupported phase: $phase"
