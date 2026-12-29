@@ -378,9 +378,12 @@ export function classifyArmFault(input: {
     // resolved past pending:). The class is derived from evidence, the same move
     // HOK-3362 made for `native-stage-timeout` — never a detail substring, so the
     // mill stops charging a wedged harness to the model.
+    // HOK-3747: also harness-fault when the exit reason is "operator-quit"
+    // (from stage_agent_teardown), as the controller caused the exit intentionally.
     case 'coding-exited-without-result':
       return (isHarnessHoldEvidence(input.exitEvidence?.harnessHold)
-        || input.exitEvidence?.sessionStarted === false)
+        || input.exitEvidence?.sessionStarted === false
+        || input.exitEvidence?.reason === 'operator-quit')
         ? 'harness-fault'
         : 'model-fault';
     // HOK-3531: the coding model ended its own turn alive with no terminal

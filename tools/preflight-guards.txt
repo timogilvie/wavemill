@@ -62,6 +62,7 @@ tools/check-review-launch-decision.ts
 tools/check-review-failure-dispatch.ts
 tools/check-base-merge.ts
 tools/check-stage-teardown.ts
+tools/check-kill-session.ts
 tools/check-journey-wall-clock-budget.ts
 tools/check-output-reservation.ts
 tools/check-model-input.ts

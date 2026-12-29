@@ -4176,7 +4176,11 @@ wavemill_cleanup_launch_attempt() {
     local existing_dir
     existing_dir="$(tmux show-environment -t "=$session" REPO_DIR 2>/dev/null | sed 's/^REPO_DIR=//' || true)"
     if [[ -n "$repo_dir" && "$existing_dir" == "$repo_dir" ]]; then
-      tmux kill-session -t "=$session" 2>/dev/null || cleanup_status="partial"
+      # Teardown active stage agents with quit reason before killing the session
+      if [[ -n "${STATE_FILE:-}" && -f "${STATE_FILE:-}" ]]; then
+        wavemill_teardown_active_stages_for_quit "$STATE_FILE"
+      fi
+      term_kill_session "=$session" 2>/dev/null || cleanup_status="partial"
     fi
   fi
 

@@ -255,6 +255,7 @@ WAVEMILL_STATE_INV_MARKER_GRACE_TICKS  # plumbing: internal mill variable (HOK-3
 WAVEMILL_STATE_INV_READY_STUCK_MINUTES  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_STATE_INV_REJECTION_WINDOW_MINUTES  # plumbing: I9 rejection-log window, tuning knob (HOK-3373)
 WAVEMILL_STATE_INV_SETTLED_GRACE_TICKS  # plumbing: I10 grace ticks, tuning knob (HOK-3373)
+WAVEMILL_SESSION_TEARDOWN_REASON  # plumbing: named constant for operator-quit exit reason (HOK-3747)
 WAVEMILL_STATUS_DIR  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_SUCCESS_RATE_UNDER_BUDGET_SCORER_ID  # plumbing: internal mill variable (HOK-3235 baseline seed)
 WAVEMILL_TASK_IDENTITY_SH_LOADED  # plumbing: internal mill variable (HOK-3235 baseline seed)
