@@ -26,9 +26,11 @@ function calleeTimes(start, end, steps) {
 
 export function deriveJourneyTiming(events) {
   const pending = new Map();
+  const lastFinish = new Map();
   const ticks = [];
   const harnessMs = { setup: 0, tend: 0, teardown: 0 };
   let incompletePasses = 0;
+  let betweenTickMs = 0;
   for (const row of events.split('\n')) {
     const [producer, kind, first, second, third] = row.split('\t');
     if (producer === 'harness' && Object.hasOwn(harnessMs, kind)) {
@@ -38,7 +40,11 @@ export function deriveJourneyTiming(events) {
     const pass = pending.get(producer);
     if (kind === 'start') {
       if (pass) incompletePasses++;
-      pending.set(producer, { start: Number(first), steps: [], spawns: null });
+      const start = Number(first);
+      const previousFinish = lastFinish.get(producer);
+      if (interval(previousFinish, start)) betweenTickMs += start - previousFinish;
+      lastFinish.delete(producer);
+      pending.set(producer, { start, steps: [], spawns: null });
     } else if (pass && kind === 'step' && interval(Number(second), Number(third))) {
       pass.steps.push([first, Number(second), Number(third)]);
     } else if (pass && kind === 'spawns') {
@@ -57,6 +63,7 @@ export function deriveJourneyTiming(events) {
         spawns: pass.spawns,
       });
       pending.delete(producer);
+      lastFinish.set(producer, end);
     }
   }
 
@@ -75,7 +82,7 @@ export function deriveJourneyTiming(events) {
 
   // Harness spans can run concurrently with the monitor. Report their own
   // elapsed times separately from the monitor's per-tick wall-time shares.
-  return { ticks, incompletePasses: incompletePasses + pending.size, totalMs, topCallees, harnessMs };
+  return { ticks, incompletePasses: incompletePasses + pending.size, totalMs, betweenTickMs, topCallees, harnessMs };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

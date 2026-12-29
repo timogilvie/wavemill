@@ -25,6 +25,7 @@ test('reports completed ticks with exclusive callee time across a monitor restar
   assert.equal(report.ticks[1].tick, 2);
   assert.equal(report.incompletePasses, 1);
   assert.equal(report.totalMs, 115);
+  assert.equal(report.betweenTickMs, 5);
   assert.equal(report.harnessMs.tend, 40);
   assert.deepEqual(report.topCallees[0], { name: 'parent', elapsedMs: 40, share: 40 / 115 });
 });
@@ -34,6 +35,7 @@ test('reports missing data without fabricating a completed monitor pass', () => 
     ticks: [],
     incompletePasses: 0,
     totalMs: 0,
+    betweenTickMs: 0,
     topCallees: [],
     harnessMs: { setup: 0, tend: 0, teardown: 0 },
   });
