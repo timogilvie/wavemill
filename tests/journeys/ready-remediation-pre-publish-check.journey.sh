@@ -28,6 +28,51 @@ journey_init ready-remediation-pre-publish-check
 # Ready remediation relaunches the task's recorded coder (task_launch_model).
 export WAVEMILL_CODER_MODEL="claude-opus-4-7"
 
+# ── Seed tests/run-ci-required.sh in the fake repo ───────────────────────────
+# The task worktree is a checkout of FAKE_GH_ORIGIN; it has only the files
+# committed there. tools/publish-stage-head.ts looks for
+# `<worktree>/tests/run-ci-required.sh` — without this seed the script is
+# missing and the check fails closed with zero failure names (ENOENT path),
+# leaving the one-shot override file unconsumed.
+(
+  # Seed tests/run-ci-required.sh on auto/integration so the task worktree
+  # (cloned from origin/auto/integration) has the script. tools/publish-stage-head.ts
+  # looks for <worktree>/tests/run-ci-required.sh; without it the check fails
+  # closed with status 127 and zero failure names, leaving the one-shot
+  # override file unconsumed.
+  cd "$FAKE_REPO_DIR"
+  git checkout -q "$JOURNEY_INTEGRATION_BRANCH"
+  mkdir -p tests
+  cat > tests/run-ci-required.sh << 'CI_SCRIPT'
+#!/usr/bin/env bash
+# Journey-only stub: respects WAVEMILL_PRE_PUBLISH_CI_CHECK_RESULT_FILE
+# (one-shot fail override) and WAVEMILL_RUN_RELATED_FAKE_RUNNER (fake pass).
+while [[ $# -gt 0 ]]; do
+  case "$1" in --timeout-seconds=*) shift ;; --timeout-seconds) shift 2 ;; *) shift ;; esac
+done
+if [[ -n "${WAVEMILL_PRE_PUBLISH_CI_CHECK_RESULT_FILE:-}" && \
+      -f "$WAVEMILL_PRE_PUBLISH_CI_CHECK_RESULT_FILE" ]]; then
+  WAVEMILL_PRE_PUBLISH_CI_CHECK_RESULT="$(cat "$WAVEMILL_PRE_PUBLISH_CI_CHECK_RESULT_FILE")"
+  rm -f "$WAVEMILL_PRE_PUBLISH_CI_CHECK_RESULT_FILE"
+fi
+if [[ -n "${WAVEMILL_PRE_PUBLISH_CI_CHECK_RESULT:-}" && \
+      "${WAVEMILL_PRE_PUBLISH_CI_CHECK_RESULT}" != "pass" && \
+      "${WAVEMILL_PRE_PUBLISH_CI_CHECK_RESULT}" == fail:* ]]; then
+  names="${WAVEMILL_PRE_PUBLISH_CI_CHECK_RESULT#fail:}"
+  json="$(printf '%s' "$names" | python3 -c \
+    'import json,sys; print(json.dumps([n.strip() for n in sys.stdin.read().split(",") if n.strip()]))')"
+  printf '{"ok":false,"failures":%s}\n' "$json"; exit 1
+fi
+printf '{"ok":true,"failures":[]}\n'; exit 0
+CI_SCRIPT
+  chmod +x tests/run-ci-required.sh
+  git add tests/run-ci-required.sh
+  git -c user.name=journey -c user.email=journey@example.invalid \
+    commit -q -m "journey: seed tests/run-ci-required.sh stub"
+  git push -q origin "$JOURNEY_INTEGRATION_BRANCH"
+  git checkout -q main
+)
+
 # ── Pre-publish CI check: one-shot fail override ──────────────────────────────
 # The first call to run-ci-required.sh reads this file (exits 1, reporting
 # "unit-shard-2" and "shell-shard-1" as failing), then deletes it. Subsequent

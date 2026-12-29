@@ -22933,6 +22933,10 @@ monitor_issue_state() {
           '.artifacts.remediationFailures = ((.artifacts.remediationFailures // []) + $pf | unique) | .artifacts.prePublishCiCheckFailed = true' \
           --argjson pf "$pre_publish_failures" || true
         log "info" "$ISSUE → pre-publish CI check failed for ${current_head:0:7}; merged $(printf '%s' "$pre_publish_failures" | jq 'length' 2>/dev/null || echo "?") failure(s) into ready result for relaunch"
+        # HOK-3787: skip the rest of this tick — the infra-recovery path would
+        # re-launch a reviewer for the same head, creating a spurious review
+        # ownership record before the second remediation runs.
+        return 0
       elif (( remediation_publish_rc != 0 )); then
         log_warn "$ISSUE → remediation head publication deferred to Ready: ${PUBLISH_STAGE_HEAD_DETAIL:-no detail}"
       fi
