@@ -5124,10 +5124,9 @@ wavemill_persist_attempt_reconciliation() {
       | .tasks[$issue].lifecycle.attempt = (if $attempt == null then (.tasks[$issue].lifecycle.attempt // null) else $attempt end)
       | .tasks[$issue].lifecycle.prReconciliation = (if $reconciliation == null then (.tasks[$issue].lifecycle.prReconciliation // null) else $reconciliation end)
       | .tasks[$issue].lifecycle.lastAttemptReconciledBy = $actor
-      # Progress clocks stay separate (HOK-2972): a PR-discovery check (for
-      # example a no_pr_candidates result) is a reconciliation heartbeat, not
-      # task progress, so it must not refresh .tasks[].updated and thereby
-      # postpone stale-phase detection.
+      # Progress clocks stay separate (HOK-2972). This timestamp records
+      # when reconciliation evidence was persisted. It is independent of
+      # task progress and monitor liveness.
       | .tasks[$issue].lifecycle.lastAttemptReconciledAt = (now | todateiso8601)
       | .updated = (now | todateiso8601)
     end' \
