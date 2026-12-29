@@ -4189,7 +4189,7 @@ stage_agent_disposition_kind() {
     | jq -r '.kind // "in-flight"' 2>/dev/null || printf 'in-flight\n'
 }
 
-# _stage_stamp_settled_without_result <issue> <feature_dir> <result_stage> <reason> <current_head> [fallback_agent] [harness_hold_json]
+# _stage_stamp_settled_without_result <issue> <feature_dir> <result_stage> <reason> <current_head> [fallback_agent] [harness_hold_json] [disposition_json] [worktree]
 # Stamps a stage `failed` because its agent settled without a result, so the
 # next tick routes it through classifyFailure → maybe_retry_failed_stage
 # (`stage-failure-<stage>`). The one writer of this record: the HOK-3386
@@ -4224,6 +4224,7 @@ _stage_stamp_merge_review_artifacts() {
 # attempt attribute to the harness rather than the model.
 _stage_stamp_settled_without_result() {
   local issue="$1" feature_dir="$2" result_stage="$3" reason="$4" current_head="${5:-}" fallback_agent="${6:-}" harness_hold_json="${7:-}" disposition_json="${8:-}"
+  local worktree="${9:-}"
   local agent model evidence_json detail artifacts_json
   local own_turn_ended=false executed_model session_started exited_source
   agent="$(stage_result_field "$feature_dir" "$result_stage" "agent")"
@@ -4268,6 +4269,11 @@ _stage_stamp_settled_without_result() {
   if [[ "$result_stage" == coding && -z "$harness_hold_json" && ! -f "$feature_dir/.coding-blocked-completion.json" ]] &&
       [[ "$reason" == agent-idle-after-launch || "$reason" == agent-exited || "$reason" == agent-stalled ]]; then
     local acceptance_rc=0
+    # The recovery worker can reach this recheck before the monitor visits
+    # the coding task. Use the same relocation before deciding what arrived.
+    if [[ -n "$worktree" ]]; then
+      recover_misplaced_coding_complete_marker "$issue" "$worktree" "$feature_dir" "${feature_dir##*/}" || true
+    fi
     coding_completion_accepted "$feature_dir" --preserve-invalid || acceptance_rc=$?
     if (( acceptance_rc != 1 )); then
       (( acceptance_rc == 0 )) || log_warn "$issue → cannot inspect coding completion, deferring stamp"
@@ -4514,7 +4520,8 @@ _stage_disposition_act_now() {
     return 2
   fi
 
-  _stage_stamp_settled_without_result "$issue" "$feature_dir" "$result_stage" "$reason" "$current_head" "" "" "$disposition"
+  _stage_stamp_settled_without_result "$issue" "$feature_dir" "$result_stage" "$reason" \
+    "$current_head" "" "" "$disposition" "$wt_dir"
   return 1
 }
 
