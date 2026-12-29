@@ -18,6 +18,7 @@ INSTALL_DIR="$(cd "$DIR/../.." && pwd)"
 # owner or watcher died without completing cleanup. Every world this run
 # creates is logged to FAKES_WORLD_LOG for the hygiene check at the end.
 source "$INSTALL_DIR/tests/fakes/lib.sh"
+source "$DIR/timing.sh"
 fakes_reap_stale_worlds
 RUN_TMP="$(mktemp -d "${TMPDIR:-/tmp}/run-journeys.XXXXXX")"
 
@@ -164,21 +165,12 @@ if (( ${#SELECTED[@]} == 0 )); then
   exit 2
 fi
 
-now_ms() {
-  if command -v perl >/dev/null 2>&1; then
-    perl -MTime::HiRes=time -e 'printf("%d", time()*1000)'
-  elif command -v node >/dev/null 2>&1; then
-    node -e 'process.stdout.write(String(Date.now()))'
-  else
-    # Second-granularity fallback keeps timing arithmetic safe under set -e
-    # when neither perl nor node is on PATH; CI runners always have node.
-    printf '%d' "$(( $(date +%s) * 1000 ))"
-  fi
-}
-
 record_timing() {
   local id="$1" elapsed="$2" result="$3"
-  TIMING_ENTRIES+=("{\"id\":\"${id}\",\"elapsedMs\":${elapsed},\"result\":\"${result}\"}")
+  [[ -n "$TIMING_OUT" ]] || return 0
+  local entry
+  entry="$(node "$DIR/timing.mjs" "$JOURNEY_TIMING_EVENTS" "$id" "$elapsed" "$result")"
+  TIMING_ENTRIES+=("$entry")
 }
 
 if (( SHARD_TOTAL > 1 )); then
@@ -199,12 +191,16 @@ for id in "${SELECTED[@]}"; do
   fi
   echo ""
   echo ">>> journey: $name"
-  start="$(now_ms)"
+  if [[ -n "$TIMING_OUT" ]]; then
+    export JOURNEY_TIMING_EVENTS="$RUN_TMP/timing-events"
+    : > "$JOURNEY_TIMING_EVENTS"
+  fi
+  start="$(journey_timing_now_ms)"
   set +e
   bash "$file"
   rc=$?
   set -e
-  end="$(now_ms)"
+  end="$(journey_timing_now_ms)"
   elapsed=$((end - start))
   if (( rc == 0 )); then
     record_timing "$id" "$elapsed" "pass"
