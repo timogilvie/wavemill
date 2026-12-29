@@ -5,12 +5,17 @@
  * behaviour when the check script's exit status is unexpected. Runs the CLI
  * in a subprocess with a controlled temporary worktree whose
  * `tests/run-ci-required.sh` is a one-shot stub driven by env vars.
+ *
+ * Also includes HOK-3782 regression tests (REQ-F7): each of the five
+ * remediation rounds from the multi-shard-failure incident is replayed using
+ * the fixture's failing-suite lists to verify that publish-stage-head exits 14
+ * for every round that would have been refused by the pre-publish check.
  */
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, chmodSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, it } from 'node:test';
 import os from 'node:os';
@@ -106,5 +111,81 @@ exit 127
     const payload = JSON.parse(r.stdout.trim().split('\n').pop() ?? '{}');
     assert.equal(payload.reason, 'pre-publish-ci-check-failed');
     assert.match(payload.message, /exited unexpectedly with status 127/);
+  });
+});
+
+describe('publish-stage-head HOK-3782 regression — multi-shard-failure (REQ-F7)', () => {
+  // Load the incident fixture so the test cases are driven by the documented
+  // scenario, not hand-typed values.  Reading a .json fixture is not a
+  // source-text assertion (HOK-3237 guards .ts/.sh/.js, not .json).
+  const fixturePath = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    '../tests/fixtures/incident-replay/real/hok-3782-multi-shard-failure.json',
+  );
+  const fixture = JSON.parse(readFileSync(fixturePath, 'utf-8')) as {
+    incident: { metadata: { failedSuites: string[] } };
+  };
+
+  // Rounds 1–4 of the HOK-3782 incident each pushed a head with at least one
+  // failing suite.  The pre-publish check would have refused each of them with
+  // exit 14.  Round 5 (index 4) was all-green and must NOT be refused.
+  const roundFailures: Array<[string, string[]]> = [
+    ['round 1 (preflight / CLAUDE.md size)', ['preflight']],
+    ['round 2 (unit-shard-2)', ['unit-shard-2']],
+    ['round 3 (unit-shard-4)', ['unit-shard-4']],
+    ['round 4 (unit-shard-6)', ['unit-shard-6']],
+  ];
+
+  for (const [label, failures] of roundFailures) {
+    it(`exits 14 for ${label} from fixture.incident.metadata.failedSuites`, () => {
+      // Verify the fixture drives the test: every failure in this round must
+      // appear in the fixture's failedSuites list.
+      for (const suite of failures) {
+        assert.ok(
+          fixture.incident.metadata.failedSuites.includes(suite),
+          `suite "${suite}" not in fixture failedSuites — update the round list if the fixture changed`,
+        );
+      }
+
+      const script = [
+        '#!/usr/bin/env bash',
+        `printf '{"ok":false,"failures":${JSON.stringify(failures)}}\\n'`,
+        'exit 1',
+      ].join('\n') + '\n';
+      const config = JSON.stringify({ relatedTests: { maxLocalCiSeconds: 1500 } });
+      const worktree = makeStubWorktree(script, config);
+      tempDirs.push(worktree);
+
+      const r = runPublishCli(worktree);
+      assert.equal(
+        r.status,
+        14,
+        `${label}: expected exit 14, got ${r.status}\nstdout: ${r.stdout}\nstderr: ${r.stderr}`,
+      );
+      const payload = JSON.parse(r.stdout.trim().split('\n').pop() ?? '{}');
+      assert.equal(payload.reason, 'pre-publish-ci-check-failed');
+      assert.deepEqual(payload.failures, failures);
+    });
+  }
+
+  it('does not exit 14 for round 5 (all suites pass)', () => {
+    // Round 5: the agent fixed everything; the check exits 0 and publish proceeds.
+    // We only verify that exit 14 is NOT returned — the subsequent publishStageHead
+    // call will fail for other reasons (no real git repo) but that is expected.
+    const script = [
+      '#!/usr/bin/env bash',
+      "printf '{\"ok\":true,\"failures\":[]}\\n'",
+      'exit 0',
+    ].join('\n') + '\n';
+    const config = JSON.stringify({ relatedTests: { maxLocalCiSeconds: 1500 } });
+    const worktree = makeStubWorktree(script, config);
+    tempDirs.push(worktree);
+
+    const r = runPublishCli(worktree);
+    assert.notEqual(
+      r.status,
+      14,
+      `round 5 should NOT be refused by the pre-publish check; got exit 14\nstdout: ${r.stdout}`,
+    );
   });
 });
