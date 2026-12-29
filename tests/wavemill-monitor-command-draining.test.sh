@@ -95,6 +95,7 @@ for fn in \
   launch_selected_task_lines \
   handle_enter_command \
   handle_select_command \
+  handle_re_review_command \
   execute_or_defer_monitor_command \
   process_new_monitor_commands \
   process_deferred_monitor_commands \
@@ -117,6 +118,7 @@ launch_task() { LAST_LAUNCHED_SLOTS=0; }
 invoke_first_wave_helper() { return 1; }
 pass_task_field() { echo ""; }
 monitor_task_registered() { return 1; }
+resolve_phase() { echo "review"; }
 read_stage_status() { echo "idle"; }
 task_lifecycle_jq_filter() { echo "true"; }
 review_recovery_coordinator() { return 0; }
@@ -234,32 +236,62 @@ handle_enter_command "enter" 0 '{"availableNow":["HOK-1"]}' "HOK-1|slug|title" "
 assert_eq "enter with action=wave still defers while slots are full" "deferred" "$MONITOR_COMMAND_STATUS"
 unset ENTER_ACTION
 
-# HOK-3768: Replay fixture — three "more" commands with all slots full (free_slots=0)
-# should be executed in one pass through process_new_monitor_commands 0
+# HOK-3768: Replay fixture — the incident this invariant fixes. Three
+# `re-review <issue>` lines typed at the mill> prompt with every admission
+# slot held (free_slots=0) must still launch in the same pass, through
+# process_new_monitor_commands, rather than being parked unread like the
+# 2026-12-22 incident (monitorCommandOffset stuck at 0 for 2+ hours).
 rm -f "$COMMAND_FILE"
 cat > "$STATE_FILE" <<'EOF'
 {
   "monitorCommandOffset": 0,
   "monitorDeferredCommands": [],
-  "tasks": {}
+  "tasks": {
+    "HOK-101": { "pr": 101 },
+    "HOK-102": { "pr": 102 },
+    "HOK-103": { "pr": 103 }
+  }
 }
 EOF
 
-printf 'more\n' >> "$COMMAND_FILE"
-printf 'more\n' >> "$COMMAND_FILE"
-printf 'more\n' >> "$COMMAND_FILE"
+for n in 101 102 103; do
+  mkdir -p "$TMP_DIR/wt-$n/features/slug-$n"
+done
+
+# Scoped to this fixture: a real per-issue tracked task (slug/worktree/branch)
+# with an open PR, so handle_re_review_command runs the full "launch" path
+# instead of bailing out on "not tracked".
+pass_task_field() {
+  local issue="$1" field="$2"
+  case "$field" in
+    slug) echo "slug-${issue#HOK-}" ;;
+    worktree) echo "$TMP_DIR/wt-${issue#HOK-}" ;;
+    branch) echo "task/${issue#HOK-}" ;;
+    title) echo "Task $issue" ;;
+    *) echo "" ;;
+  esac
+}
+pr_state() { echo "OPEN"; }
+REREVIEW_LAUNCHED_ISSUES=()
+review_recovery_coordinator() { REREVIEW_LAUNCHED_ISSUES+=("$1"); return 0; }
+
+printf 're-review HOK-101\n' >> "$COMMAND_FILE"
+printf 're-review HOK-102\n' >> "$COMMAND_FILE"
+printf 're-review HOK-103\n' >> "$COMMAND_FILE"
 
 COMMAND_QUEUE=()
 COMMAND_QUEUE_OFFSETS=()
 COMMAND_QUEUE_FRAMES=()
 drain_command_events
-assert_eq "three more commands are drained" "3" "${#COMMAND_QUEUE[@]}"
+assert_eq "three re-review commands are drained" "3" "${#COMMAND_QUEUE[@]}"
 
-# Execute all three with free_slots=0
+# Execute all three with free_slots=0 — re-review does not need a free slot
+# because it replaces the reviewer of an already-allocated task.
 process_new_monitor_commands 0 "" "" "" ""
 
-# All three should be acknowledged
-assert_eq "three more commands are acknowledged when slots full" "3" "$(jq -r '.monitorCommandOffset' "$STATE_FILE")"
+assert_eq "three re-review commands launch in one pass despite free_slots=0" \
+  "HOK-101 HOK-102 HOK-103" "${REREVIEW_LAUNCHED_ISSUES[*]}"
+assert_eq "three re-review commands are acknowledged when slots full" "3" "$(jq -r '.monitorCommandOffset' "$STATE_FILE")"
 
 rm -f "$COMMAND_FILE"
 echo "PASS: monitor drains and persists commands independently of long-running lifecycle work"
