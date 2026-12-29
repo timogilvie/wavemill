@@ -146,7 +146,6 @@ journey_wait_until "$ISSUE" 8  "task reaped after merge"            journey_task
 echo ""
 echo "assertions:"
 
-FEATURE_DIR="$(journey_feature_dir "$ISSUE" 2>/dev/null || true)"
 
 journey_assert "one-shot override file was consumed on the first pre-publish check" \
   bash -c '[[ ! -f "$1" ]]' _ "$WAVEMILL_PRE_PUBLISH_CI_CHECK_RESULT_FILE"
@@ -155,7 +154,7 @@ journey_assert "exactly two remediations were launched" \
   test "$(remediation_launches)" = "2"
 
 journey_assert "ready result records prePublishCiCheckFailed" \
-  bash -c 'jq -e .artifacts.prePublishCiCheckFailed "$1/.ready-result.json" >/dev/null 2>&1' _ "$FEATURE_DIR"
+  bash -c 'jq -e .artifacts.prePublishCiCheckFailed "$1/.wavemill/evals/artifacts/$2/.ready-result.json" >/dev/null 2>&1' _ "$REPO_DIR" "$ISSUE"
 
 journey_assert "the mill logged the pre-publish failure count" \
   journey_mill_logged "failure(s) into ready result for relaunch"
@@ -165,6 +164,6 @@ journey_assert "the fix line is in the merged head" \
     _ "$FAKE_GH_ORIGIN" "$JOURNEY_INTEGRATION_BRANCH" "$FIX_LINE"
 
 journey_assert_landed "$ISSUE"
-journey_assert_session_ownership "$ISSUE" planning coding review ready-remediation ready-remediation review
+journey_assert_session_ownership "$ISSUE" planning coding review ready-remediation review ready-remediation review
 
 journey_finish

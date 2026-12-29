@@ -139,6 +139,17 @@ EOF
     printf '# journey fixture repo\n' > README.md
     printf 'features/*/\n.wavemill/\n.claude/\n.wavemill-config.local.json\n' > .gitignore
     mkdir -p features && : > features/.gitkeep
+    # HOK-3787: the pre-publish CI check runs <worktree>/tests/run-ci-required.sh
+    # before a remediation head is pushed and fails closed when it is missing.
+    # Seed a passing stub so every journey that publishes a remediation head
+    # through the real seam gets a deterministic pass (journeys that exercise
+    # the refusal path overwrite it).
+    mkdir -p tests
+    cat > tests/run-ci-required.sh <<'STUB'
+#!/usr/bin/env bash
+printf '{"ok":true,"failures":[]}\n'
+STUB
+    chmod +x tests/run-ci-required.sh
     git add -A
     git commit -q -m "initial commit"
     git push -q origin "$base_branch"
