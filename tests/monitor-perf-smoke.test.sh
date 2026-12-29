@@ -12,7 +12,7 @@ trap 'rm -rf "$HARNESS_DIR"' EXIT
 source "$SCRIPT_DIR/fixtures/monitor-perf/async-harness.sh"
 for fn in wavemill_monitor_now_ms ready_watchdog_config_json run_ready_watchdog_tick monitor_step_begin monitor_step_end \
   monitor_reset_steps monitor_journey_timing_event wavemill_record_monitor_iteration_timing _monitor_counter_take monitor_github_pass_counters_json \
-  wavemill_monitor_spawn_pass_counts wavemill_monitor_spawn_pass_reset; do
+  wavemill_monitor_spawn_pass_counts wavemill_monitor_spawn_pass_reset poll_tracked_jobs; do
   eval "$(harness_extract_function "$fn")"
 done
 declare -A MONITOR_STEP_MS=()
@@ -88,5 +88,25 @@ assert_eq "counter reset after the pass" "0" "$(wc -c < "$MONITOR_PR_CACHE.gh-ca
 assert_eq "jobs stats recorded" "3" "$(jq -r '.jobs."cross-pr-guard".consumed' "$timing")"
 for i in 0 1 2; do harness_wait_job "cross-pr-guard-HOK-80$i"; harness_wait_job "pr-ci-status-HOK-80$i"; done
 harness_wait_job ready-watchdog
+
+echo "=== job polling preserves terminal rows and run attribution ==="
+excerpt=$'first line\nsecond line\twith a tab'
+harness_tool_set job-tracker.ts 0 "$(jq -cn --arg excerpt "$excerpt" '{
+  unsettled: [
+    {id: "ready-check", kind: "ready-watchdog", status: "failed", issueId: "HOK-801",
+     runId: "attempt-one", excerpt: $excerpt},
+    {id: "eval-pass", kind: "eval", status: "succeeded", issueId: "HOK-802"}
+  ]
+}')"
+handle_check_job_failure() {
+  assert_eq "empty reason" "" "$4"
+  assert_eq "empty result path" "" "$5"
+  assert_eq "log excerpt preserved" "$excerpt" "$6"
+  assert_eq "check job attributed to its run" "HOK-801=attempt-one" "$WAVEMILL_EXPECTED_RUN_ID"
+}
+poll_tracked_jobs
+assert_eq "failed check job settled once" "1" "$(harness_count 'settle_tracked_job ready-check')"
+assert_eq "next job also settled once" "1" "$(harness_count 'settle_tracked_job eval-pass')"
+assert_eq "job run context cleared" "" "${WAVEMILL_EXPECTED_RUN_ID:-}"
 
 harness_finish

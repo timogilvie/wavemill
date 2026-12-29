@@ -211,7 +211,8 @@ wavemill_persist_attempt_reconciliation "HOK-2595" \
 check_eq "reopened launched state does not attach old PR" "" "$(jq -r '.tasks["HOK-2595"].pr // empty' "$STATE_FILE")"
 
 find_fn="$TMP_DIR/find-pr.sh"
-extract_function "$SOURCE_REPO_DIR/shared/lib/wavemill-monitor.sh" "find_pr_for_branch" > "$find_fn"
+extract_function "$SOURCE_REPO_DIR/shared/lib/wavemill-monitor.sh" "resolve_monitor_branch_pr" > "$find_fn"
+extract_function "$SOURCE_REPO_DIR/shared/lib/wavemill-monitor.sh" "find_pr_for_branch" >> "$find_fn"
 # shellcheck source=/tmp/find-pr.sh
 source "$find_fn"
 read_state_value() {

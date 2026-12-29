@@ -41,7 +41,8 @@ journey_assert 'relocated empty marker' journey_mill_logged 'Recovered misplaced
 journey_assert 'invalid completion attributed to the executing model' journey_mill_logged "routing to stage-failure-coding with executed-model=$(cat "$FAKE_ROOT/first-coder")"
 journey_assert 'exactly two retries' test "$(journey_agent_launch_count "$ISSUE" coding)" = 3
 journey_assert 'rewrite delivered' grep -qF 'Rewrite .coding-complete' "$FAKE_ROOT/prompt-2"
-journey_assert 'first error delivered' grep -qF 'MALFORMED_JSON' "$FAKE_ROOT/prompt-2"
+journey_assert 'relocated marker validation details delivered' \
+  grep -qF 'MALFORMED_JSON at $: .coding-complete must contain valid JSON.' "$FAKE_ROOT/prompt-2"
 journey_assert 'second error delivered' grep -qF 'INVALID_FIELD_TYPE at $.notes' "$FAKE_ROOT/prompt-3"
 journey_assert 'only the plan approval' test "$(journey_approval_count)" = 1
 journey_assert_no_unhandled_fake_calls

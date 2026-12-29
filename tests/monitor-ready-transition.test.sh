@@ -120,6 +120,7 @@ extract_function "$MONITOR_SCRIPT_FILE" "publish_review_running_bound" >> "$MONI
 extract_function "$MONITOR_SCRIPT_FILE" "launch_review_for_missing_evidence" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "resolve_pair_on_primary_merge" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "cleanup_merged_primary_challenge_task" >> "$MONITOR_FUNC_FILE"
+extract_function "$MONITOR_SCRIPT_FILE" "resolve_stage_result_model" >> "$MONITOR_FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "monitor_issue_state" >> "$MONITOR_FUNC_FILE"
 
 if [[ ! -s "$MONITOR_FUNC_FILE" ]]; then
@@ -658,7 +659,7 @@ JSON
     monitor_task_reap_reason() { return 1; }
     codex_capacity_idle_confirmed() { return 1; }
     review_gate_refusal_is_terminal() { return 1; }
-    review_gate_decide_disposition() { printf '%s\n' "${REVIEW_DISPOSITION:-terminal}"; }
+    review_gate_decide_disposition() { printf "%s\n" "${REVIEW_DISPOSITION:-terminal}"; }
     review_gate_record_obligations() { printf '[]\n'; }
     strip_ready_label_if_review_not_passed() { :; }
     relaunch_review_after_infra_recovery() { REVIEW_LAUNCH_COUNT=$((REVIEW_LAUNCH_COUNT + 1)); return 0; }
@@ -710,17 +711,19 @@ JSON
     maybe_run_challenge_eval() { :; }
     maybe_run_challenge_comparison() { :; }
     dispatch_queued_children_for_parent() { :; }
-    # HOK-3110: the monitor now calls find_pr_for_branch with an accepted
-    # classification list. Only the "current-merged" lookup should hit the
-    # merged-PR path — otherwise the existing open-PR discovery tests would
-    # falsely bind their FOUND_PR as merged.
-    find_pr_for_branch() {
-      local wanted="${2:-current-open}"
-      if [[ "$wanted" == "current-merged" ]]; then
-        printf "%s\n" "${FOUND_MERGED_PR:-}"
+    resolve_monitor_branch_pr() {
+      printf "resolve\n" >> "$CASE_DIR/pr-discovery.log"
+      if [[ -n "${FOUND_MERGED_PR:-}" ]]; then
+        printf "current-merged\037%s\n" "$FOUND_MERGED_PR"
+      elif [[ -n "${FOUND_PR:-$PR}" ]]; then
+        printf "current-open\037%s\n" "${FOUND_PR:-$PR}"
       else
-        printf "%s\n" "${FOUND_PR:-$PR}"
+        printf "no-pr\n"
       fi
+    }
+    find_pr_for_branch() {
+      printf "lookup\n" >> "$CASE_DIR/pr-discovery.log"
+      printf "%s\n" "${FOUND_PR:-$PR}"
     }
     get_task_phase() { printf "%s\n" "$CURRENT_PHASE"; }
     pr_state() { printf "%s\n" "$PR_STATUS"; }
@@ -814,6 +817,11 @@ JSON
       monitor_issue_state "$ISSUE"
     done
 
+    discovery_calls=0
+    if [[ -f "$CASE_DIR/pr-discovery.log" ]]; then
+      discovery_calls=$(grep -c . "$CASE_DIR/pr-discovery.log")
+    fi
+    printf "pr_discovery_calls=%s\n" "$discovery_calls"
     stage_summary=$(printf "%s" "$WRITE_STAGE_CALLS" | tr "\n" ";")
     bypass_warn_count=$(printf "%s" "$LOG_OUTPUT" | grep -c "was merged before ready checks passed" || true)
     save_task_state_status=""
@@ -1036,6 +1044,7 @@ check_contains "merged PR after ready pass clears transient marker" "$merged_aft
 discovered_pr_from_coding_output="$(run_monitor_case discovered_pr_from_coding)"
 check_contains "newly discovered PR moves stale coding phase to ready" "$discovered_pr_from_coding_output" "phase=ready"
 check_contains "newly discovered PR launches ready immediately" "$discovered_pr_from_coding_output" "ready_launches=1"
+check_contains "newly discovered PR uses one lineage decision" "$discovered_pr_from_coding_output" "pr_discovery_calls=1"
 check_contains "newly discovered PR does not restore review window first" "$discovered_pr_from_coding_output" "restore_calls=0"
 
 discovered_pr_missing_review_output="$(run_monitor_case discovered_pr_missing_review_evidence)"
