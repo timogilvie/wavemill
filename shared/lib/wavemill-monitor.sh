@@ -522,8 +522,13 @@ quit_and_kill_session() {
     if [[ -n "${STATE_FILE:-}" && -f "${STATE_FILE:-}" ]]; then
       wavemill_teardown_active_stages_for_quit "$STATE_FILE"
     fi
-    # Kill the session via the terminal seam (replaces raw `tmux kill-session`)
-    term_kill_session "=$SESSION"
+    # Kill the session via the terminal seam (replaces raw `tmux kill-session`).
+    # A refused kill must not turn the operator's quit into a nonzero exit: the
+    # monitor supervisor reads only a clean exit as "the operator quit" and
+    # restarts the monitor on any other status, which put a second monitor
+    # beside the one the operator's next launch starts (the force-quit-resume
+    # journey's duplicate review launch under CI load).
+    term_kill_session "=$SESSION" || true
     exit 0
   else
     # Not in tmux (e.g., testing or direct execution) - exit normally
