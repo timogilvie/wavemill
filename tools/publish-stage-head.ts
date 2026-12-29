@@ -15,6 +15,8 @@
  *   1  — any other failure
  */
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { runTool } from '../shared/lib/tool-runner.ts';
 import { publishStageHead } from '../shared/lib/branch-publication.ts';
@@ -80,12 +82,30 @@ runTool({
       const script = path.join(worktree, 'tests', 'run-ci-required.sh');
       // `detached: true` makes bash a new process-group leader so the script's
       // internal `kill -TERM -$$` timeout can reach the whole suite (HOK-3787).
+      // Output goes to a file, not a pipe: the suite's output has no bound, and
+      // a buffered pipe fails the check with ENOBUFS once it overflows.
+      const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pre-publish-ci-'));
+      const outPath = path.join(outDir, 'output.log');
+      const outFd = fs.openSync(outPath, 'w');
       const checkResult = spawnSync('bash', [script, '--timeout-seconds', String(maxLocalCiSeconds)], {
         cwd: worktree,
         encoding: 'utf-8',
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: ['ignore', outFd, outFd],
         detached: true,
       });
+      fs.closeSync(outFd);
+      const checkOutputTail = (): string => {
+        const size = fs.statSync(outPath).size;
+        const length = Math.min(size, 64 * 1024);
+        const fdRead = fs.openSync(outPath, 'r');
+        try {
+          const buf = Buffer.alloc(length);
+          fs.readSync(fdRead, buf, 0, length, size - length);
+          return buf.toString('utf-8');
+        } finally {
+          fs.closeSync(fdRead);
+        }
+      };
       const emitPrePublishFailure = (message: string, failures: string[]): never => {
         const failureResult = {
           ok: false,
@@ -98,6 +118,7 @@ runTool({
         };
         process.stdout.write(`${JSON.stringify(failureResult)}\n`);
         process.stderr.write(`publish-stage-head: pre-publish-ci-check-failed — ${message}\n`);
+        fs.rmSync(outDir, { recursive: true, force: true });
         process.exit(14);
       };
       if (checkResult.error) {
@@ -110,7 +131,7 @@ runTool({
       } else if (checkResult.status === 1) {
         let failures: string[] = [];
         try {
-          const lastLine = (checkResult.stdout ?? '').trim().split('\n').pop() ?? '';
+          const lastLine = checkOutputTail().trim().split('\n').pop() ?? '';
           const parsed = JSON.parse(lastLine) as { ok: boolean; failures?: string[] };
           failures = parsed.failures ?? [];
         } catch {
@@ -131,6 +152,7 @@ runTool({
         );
       }
       // status === 0 (pass) or timeout: proceed with publication.
+      fs.rmSync(outDir, { recursive: true, force: true });
     }
 
     const result = publishStageHead({

@@ -80,6 +80,24 @@ exit 1
     assert.match(payload.message, /failing suite\(s\): unit-shard-2, shell-shard-1/);
   });
 
+  it('reads the failing suites from a check whose output exceeds the pipe buffer (no ENOBUFS)', () => {
+    const script = `#!/usr/bin/env bash
+head -c 3145728 /dev/zero | tr '\\0' 'x'
+printf '\\n{"ok":false,"failures":["unit-shard-4"]}\\n'
+exit 1
+`;
+    const config = JSON.stringify({ relatedTests: { maxLocalCiSeconds: 120 } });
+    const worktree = makeStubWorktree(script, config);
+    tempDirs.push(worktree);
+
+    const r = runPublishCli(worktree);
+    assert.equal(r.status, 14, `expected exit 14, got ${r.status}\nstderr: ${r.stderr}`);
+    const payload = JSON.parse(r.stdout.trim().split('\n').pop() ?? '{}');
+    assert.equal(payload.reason, 'pre-publish-ci-check-failed');
+    assert.deepEqual(payload.failures, ['unit-shard-4']);
+    assert.doesNotMatch(payload.message, /ENOBUFS|could not run/);
+  });
+
   it('exits 14 with empty failures when the check exits 1 but emits no parseable JSON', () => {
     const script = `#!/usr/bin/env bash
 echo 'not-json output'
