@@ -20,7 +20,7 @@ export const PRE_PUBLISH_CI_CHECK_GUARD: GuardSpec = {
   suppressionMarker: 'allow-pre-publish-ci-check',
   allowlistFile: 'tools/pre-publish-ci-check-allowlist.txt',
   invariantPaths: [
-    'tools/publish-stage-head.ts',
+    'tools/publish-stage-head.ts', // install-paths: allow invariantPaths list, not an argv target
     'shared/lib/pre-publish-ci-check-guard.ts',
   ],
   excludedPrefixes: [
