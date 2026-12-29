@@ -227,23 +227,54 @@ check_eq "monitor does not bind branch-only open PR" "" "$(find_pr_for_branch "t
 write_prs "task/reopened-r2" '[{"number":78,"state":"OPEN","mergedAt":null,"headRefName":"task/reopened-r2","headRefOid":"c1","baseRefName":"auto/integration","title":"HOK-2595 current attempt","body":"","updatedAt":"2026-09-08T00:00:00Z"}]'
 check_eq "monitor binds evidence-backed current open PR" "78" "$(find_pr_for_branch "task/reopened-r2")"
 
-# HOK-3799: review can read again during one visit. An unchanged empty
-# response leaves the first reconciliation in place, while a mid-visit PR
-# still binds and persists through the same lineage resolver.
+# HOK-3799: a decision survives the pass boundary only while its run, head
+# and PR evidence still match. Seed a real checkout for the head observations.
+retry_worktree="$(jq -r '.worktreeDir' <<<"$retry_task")"
+mkdir -p "$retry_worktree"
+git -C "$retry_worktree" init -q
+git -C "$retry_worktree" -c user.name=Fixture -c user.email=fixture@example.test commit -qm initial --allow-empty
+state_mutate "$STATE_FILE" '.tasks["HOK-2595"].runId = "HOK-2595:epoch-fresh:100"'
 eval "$(declare -f wavemill_persist_attempt_reconciliation | sed '1s/^wavemill_persist_attempt_reconciliation/persist_attempt_reconciliation_real/')"
 wavemill_persist_attempt_reconciliation() {
   printf 'write\n' >> "$TMP_DIR/reconciliation-writes"
   persist_attempt_reconciliation_real "$@"
 }
+reconciliation_writes() { grep -c '^write$' "$TMP_DIR/reconciliation-writes"; }
 : > "$TMP_DIR/reconciliation-writes"
 write_prs "task/reopened-r2" '[]'
-IFS=$'\x1f' read -r classification _ _ empty_check <<<"$(resolve_monitor_branch_pr "task/reopened-r2")"
-check_eq "empty early discovery records the no-PR decision" "none" "$classification"
-check_eq "unchanged review lookup still finds no PR" "" "$(find_pr_for_branch "task/reopened-r2" "current-open" "$empty_check")"
-check_eq "two empty reads persist only once" "1" "$(grep -c '^write$' "$TMP_DIR/reconciliation-writes")"
+find_pr_for_branch "task/reopened-r2" >/dev/null
+state_mutate "$STATE_FILE" '
+  .tasks["HOK-2595"] |= (
+    .prReconciliation.checkedAt = "2000-01-01T00:00:00Z"
+    | .lifecycle.prReconciliation.checkedAt = .prReconciliation.checkedAt
+    | .lifecycle.lastAttemptReconciledAt = .prReconciliation.checkedAt
+  )
+'
+check_eq "a later pass still finds no PR" "" "$(find_pr_for_branch "task/reopened-r2")"
+check_eq "an unchanged decision keeps the original stored timestamp" "2000-01-01T00:00:00Z" \
+  "$(jq -r '.tasks["HOK-2595"].lifecycle.lastAttemptReconciledAt' "$STATE_FILE")"
+check_eq "unchanged empty reads across passes persist once" "1" "$(reconciliation_writes)"
+
+git -C "$retry_worktree" -c user.name=Fixture -c user.email=fixture@example.test commit -qm new-head --allow-empty
+find_pr_for_branch "task/reopened-r2" >/dev/null
+check_eq "a moved worktree head persists a new empty decision" "2" "$(reconciliation_writes)"
+check_eq "the new head is recorded even with no candidates" "$(git -C "$retry_worktree" rev-parse HEAD)" \
+  "$(jq -r '.tasks["HOK-2595"].prReconciliation.worktreeHeadSha' "$STATE_FILE")"
+
+state_mutate "$STATE_FILE" '.tasks["HOK-2595"].runId = "HOK-2595:epoch-fresh:101"'
+find_pr_for_branch "task/reopened-r2" >/dev/null
+check_eq "a replacement run persists a new decision at the same head" "3" "$(reconciliation_writes)"
+
+state_mutate "$STATE_FILE" '.tasks["HOK-2595"] |= (
+  .attempt.attemptId = "HOK-2595-a3" | .lifecycle.attempt = .attempt
+)'
+find_pr_for_branch "task/reopened-r2" >/dev/null
+check_eq "a new lineage attempt persists a new decision in the same run" "4" "$(reconciliation_writes)"
+
 write_prs "task/reopened-r2" '[{"number":78,"state":"OPEN","mergedAt":null,"headRefName":"task/reopened-r2","headRefOid":"c1","baseRefName":"auto/integration","title":"HOK-2595 current attempt","body":"","updatedAt":"2026-09-08T00:00:00Z"}]'
-check_eq "review still binds a PR published after the empty discovery" "78" "$(find_pr_for_branch "task/reopened-r2" "current-open" "$empty_check")"
-check_eq "the newly discovered PR is persisted" "2" "$(grep -c '^write$' "$TMP_DIR/reconciliation-writes")"
+check_eq "a fresh read binds a PR published after an empty discovery" "78" "$(find_pr_for_branch "task/reopened-r2")"
+check_eq "a later pass still returns the same open PR" "78" "$(find_pr_for_branch "task/reopened-r2")"
+check_eq "the open PR decision is persisted only once" "5" "$(reconciliation_writes)"
 check_eq "the persisted lineage decision names the new PR" "78" \
   "$(jq -r '.tasks["HOK-2595"].prReconciliation.selectedCandidate.number' "$STATE_FILE")"
 
@@ -259,6 +290,8 @@ write_prs "task/reopened-r2" '[{"number":92,"state":"MERGED","mergedAt":"2026-09
 check_eq "monitor binds lineage-verified current-merged PR when opting in" "92" "$(find_pr_for_branch "task/reopened-r2" "current-merged")"
 check_eq "monitor default (current-open only) still ignores lineage-verified merged PR" "" "$(find_pr_for_branch "task/reopened-r2")"
 check_eq "monitor binds lineage-verified merged PR when caller opts in to open+merged" "92" "$(find_pr_for_branch "task/reopened-r2" "current-open current-merged")"
+check_eq "a changed decision persists even without a change to the worktree head" "current-merged" \
+  "$(jq -r '.tasks["HOK-2595"].prReconciliation.classification' "$STATE_FILE")"
 
 echo ""
 echo "--- Results: $PASS passed, $FAIL failed ---"
