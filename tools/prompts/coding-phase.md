@@ -28,8 +28,7 @@ This is a one-shot statement, not a running commentary.
 3. **Verify changes with:** `bash tests/run-related.sh` — selects transitive
    dependents of your diff and prints only failing tests. Each test runs
    under the shared per-test wall-clock limit; the runner fails a test that
-   exceeds the limit and reports its path (HOK-3770). Agents MUST NOT run
-   `npm test` or any unsharded `tests/run-*.sh`; CI runs the full suite.
+   exceeds the limit and reports its path (HOK-3770).
    - Invoke it once. A duplicate invocation attaches to the existing worktree
      run; do not start another copy while one is active. Never use `pkill -f`
      or another pattern-based process kill for tests. A queued follower or a

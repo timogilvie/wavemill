@@ -540,6 +540,8 @@ export interface ReadyArtifacts {
   remediationAttempts?: number;
   remediationLaunchHead?: string;
   remediationFailures?: string[];
+  /** HOK-3787: set when a pre-publish CI check blocked the head from being pushed. Preserved across subsequent ready writes. */
+  prePublishCiCheckFailed?: boolean;
   /** Main branch HEAD SHA at the time readiness passed; used to detect staleness. */
   readyBaseSha?: string;
   readyHeadSha?: string;
@@ -1528,6 +1530,19 @@ export async function writeStageResult(
           reviewIterations: mergeReviewIterationHistory(currentArtifacts, nextArtifacts),
         } as StageArtifacts,
       };
+    }
+    // HOK-3787: preserve the pre-publish CI failure flag across subsequent ready writes.
+    if (result.stage === 'ready' && current !== result && current.stage === 'ready' && current.artifacts) {
+      const currentReadyArtifacts = current.artifacts as ReadyArtifacts;
+      if (currentReadyArtifacts.prePublishCiCheckFailed) {
+        next = {
+          ...next,
+          artifacts: {
+            ...(next.artifacts as ReadyArtifacts),
+            prePublishCiCheckFailed: true,
+          } as StageArtifacts,
+        };
+      }
     }
     // A missing file seeds `current` with this very result; nothing is stored yet.
     const stored = current === result ? undefined : current;

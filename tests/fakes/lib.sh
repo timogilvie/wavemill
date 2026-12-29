@@ -139,6 +139,17 @@ EOF
     printf '# journey fixture repo\n' > README.md
     printf 'features/*/\n.wavemill/\n.claude/\n.wavemill-config.local.json\n' > .gitignore
     mkdir -p features && : > features/.gitkeep
+    # HOK-3787: the pre-publish CI check runs <worktree>/tests/run-ci-required.sh
+    # before a remediation head is pushed and fails closed when it is missing.
+    # Seed a passing stub so every journey that publishes a remediation head
+    # through the real seam gets a deterministic pass (journeys that exercise
+    # the refusal path overwrite it).
+    mkdir -p tests
+    cat > tests/run-ci-required.sh <<'STUB'
+#!/usr/bin/env bash
+printf '{"ok":true,"failures":[]}\n'
+STUB
+    chmod +x tests/run-ci-required.sh
     git add -A
     git commit -q -m "initial commit"
     git push -q origin "$base_branch"
@@ -157,6 +168,9 @@ EOF
   # new render subshell starts from zero and would double-background a
   # `report-reliability.ts --since 14d` process that outlives the test.
   export WAVEMILL_SKIP_RELIABILITY_METRIC=1
+  # HOK-3787: journeys use fake agents; test runners (run-related.sh,
+  # run-ci-required.sh) must fake-pass rather than running the real suite.
+  export WAVEMILL_RUN_RELATED_FAKE_RUNNER=1
   unset TMUX TMUX_PANE GH_TOKEN GITHUB_TOKEN 2>/dev/null || true
 }
 

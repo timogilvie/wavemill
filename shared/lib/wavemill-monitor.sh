@@ -522,8 +522,13 @@ quit_and_kill_session() {
     if [[ -n "${STATE_FILE:-}" && -f "${STATE_FILE:-}" ]]; then
       wavemill_teardown_active_stages_for_quit "$STATE_FILE"
     fi
-    # Kill the session via the terminal seam (replaces raw `tmux kill-session`)
-    term_kill_session "=$SESSION"
+    # Kill the session via the terminal seam (replaces raw `tmux kill-session`).
+    # A refused kill must not turn the operator's quit into a nonzero exit: the
+    # monitor supervisor reads only a clean exit as "the operator quit" and
+    # restarts the monitor on any other status, which put a second monitor
+    # beside the one the operator's next launch starts (the force-quit-resume
+    # journey's duplicate review launch under CI load).
+    term_kill_session "=$SESSION" || true
     exit 0
   else
     # Not in tmux (e.g., testing or direct execution) - exit normally
@@ -23023,8 +23028,26 @@ monitor_issue_state() {
         "$ISSUE" "$SLUG" "$BRANCH" "$BASE_BRANCH" "ready" "$remediation_publish_kind" "success" \
         "$(_resolve_agent_adapter "${current_agent:-}" "${AGENT_CMD:-}")" \
         || log_warn "$ISSUE → remediation settle deferred (rc=$?): ${SETTLE_REASON:-no detail}"
+      local remediation_publish_rc=0
       publish_stage_head "${WORKTREE_ROOT}/${SLUG}" "$BRANCH" "$ready_state_dir_path" "$ISSUE" "ready" "$remediation_publish_kind" \
-        || log_warn "$ISSUE → remediation head publication deferred to Ready: ${PUBLISH_STAGE_HEAD_DETAIL:-no detail}"
+        || remediation_publish_rc=$?
+      if (( remediation_publish_rc == 14 )); then
+        # HOK-3787: pre-publish CI check found new failures. Merge them into
+        # the ready result so the next remediation launch sees the full list
+        # and fixes all failing suites before pushing.
+        local pre_publish_failures="${PUBLISH_STAGE_HEAD_FAILURES:-[]}"
+        # allow-stage-artifact-lookup: in-stage live writer; merging new ready failures must target the live file (not an archived copy)
+        state_mutate "$ready_state_dir_path/.ready-result.json" \
+          '.artifacts.remediationFailures = ((.artifacts.remediationFailures // []) + $pf | unique) | .artifacts.prePublishCiCheckFailed = true' \
+          --argjson pf "$pre_publish_failures" || true
+        log "info" "$ISSUE → pre-publish CI check failed for ${current_head:0:7}; merged $(printf '%s' "$pre_publish_failures" | jq 'length' 2>/dev/null || echo "?") failure(s) into ready result for relaunch"
+        # HOK-3787: skip the rest of this tick — the infra-recovery path would
+        # re-launch a reviewer for the same head, creating a spurious review
+        # ownership record before the second remediation runs.
+        return 0
+      elif (( remediation_publish_rc != 0 )); then
+        log_warn "$ISSUE → remediation head publication deferred to Ready: ${PUBLISH_STAGE_HEAD_DETAIL:-no detail}"
+      fi
     fi
 
     ready_verdict=$(ready_stage_pending_verdict "$ready_state_dir_path")

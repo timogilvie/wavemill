@@ -1,0 +1,136 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "hok_3782_multi_shard_failure",
+  "incidents": [],
+  "initialState": {
+    "task": {
+      "issue": "HOK-FIXTURE-3782",
+      "slug": "incident-multi-shard-ready-remediation",
+      "phase": "ready",
+      "status": "working"
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "product_defect",
+    "rootCauseClass": "unclassified_local_failure",
+    "severity": "high",
+    "confidence": "high",
+    "summary": "HOK-FIXTURE-3782 took ~2h to merge because five serial remediation rounds each fixed one failing suite while others stayed red. Each round published its head, triggered a full CI run (11-24 min), and discovered the next failing shard. The pre-publish CI check (HOK-3787) would have run the full CI-required suite locally before each push and refused to publish on the CLAUDE.md size failure (preflight) and the three unit shard failures, forcing the agent to fix all suites in one remediation launch instead of five.",
+    "operatorAction": "Not operator-actioned. Reproduced in-tree so the pre-publish CI check continues to refuse remediation heads that would fail a non-selected shard. The acceptance for HOK-3787 is that this fixture's publish refusal is reachable through tests/run-ci-required.sh and tools/publish-stage-head.ts, exit 14.",
+    "metadata": {
+      "originatingIssue": "HOK-3782",
+      "handAuthored": true,
+      "provenance": "Hand-authored case reproducing HOK-3782: five remediation rounds, each fixing one shard while others remain red. The pre-publish check would have caught the CLAUDE.md size failure (preflight) and unit shard failures before each push.",
+      "stage": "ready",
+      "roundsObserved": 5,
+      "failedSuites": [
+        "preflight",
+        "unit-shard-2",
+        "unit-shard-4",
+        "unit-shard-6"
+      ],
+      "firstFailureKind": "claude_md_size_limit",
+      "notes": "preflight carries the CLAUDE.md size check (HOK-3770). Each subsequent round discovered a different failing unit shard. The acceptance predicate: tests/run-ci-required.sh --timeout-seconds 1500 would return ok=false, failures=[preflight], before the first push, and ok=false, failures=[unit-shard-2|unit-shard-4|unit-shard-6], before any of the four subsequent pushes."
+    }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "log_excerpt",
+          "source": "HOK-3782 issue evidence (round 1: CI preflight failure, CLAUDE.md size)",
+          "timestamp": "2026-12-27T22:23:00Z",
+          "redactedData": "head published without local CI check; CI preflight shard reported: CLAUDE.md exceeds the 50_000-byte limit — pre-publish check would have refused push with failures=[preflight]",
+          "key": "ci-failure:HOK-FIXTURE-3782:multi-round-remediation"
+        }
+      ]
+    },
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "log_excerpt",
+          "source": "HOK-3782 issue evidence (round 2: unit shard 2 failure after CLAUDE.md fix)",
+          "timestamp": "2026-12-27T22:51:00Z",
+          "redactedData": "head published without local CI check; CI unit shard 2 failed on tests the fix did not exercise — pre-publish check would have refused push with failures=[unit-shard-2]",
+          "key": "ci-failure:HOK-FIXTURE-3782:multi-round-remediation"
+        }
+      ]
+    },
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "log_excerpt",
+          "source": "HOK-3782 issue evidence (round 3: unit shard 4 failure after shard 2 fix)",
+          "timestamp": "2026-12-27T23:19:00Z",
+          "redactedData": "head published without local CI check; CI unit shard 4 failed — pre-publish check would have refused push with failures=[unit-shard-4]",
+          "key": "ci-failure:HOK-FIXTURE-3782:multi-round-remediation"
+        }
+      ]
+    },
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "log_excerpt",
+          "source": "HOK-3782 issue evidence (round 4: unit shard 6 failure after shard 4 fix)",
+          "timestamp": "2026-12-27T23:47:00Z",
+          "redactedData": "head published without local CI check; CI unit shard 6 failed — pre-publish check would have refused push with failures=[unit-shard-6]",
+          "key": "ci-failure:HOK-FIXTURE-3782:multi-round-remediation"
+        }
+      ]
+    },
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "log_excerpt",
+          "source": "HOK-3782 issue evidence (round 5: all green; merge at 2h elapsed)",
+          "timestamp": "2026-12-28T00:22:00Z",
+          "redactedData": "head published; CI all green; PR merged. Elapsed coding-done to merge: 2h with five serial remediation rounds",
+          "key": "ci-failure:HOK-FIXTURE-3782:multi-round-remediation"
+        }
+      ]
+    }
+  ],
+  "trailingAbsentCycles": 6,
+  "failure": {
+    "stage": "ready",
+    "failureKind": "checks-failed",
+    "detail": "Five serial remediation rounds each catching only one failing suite. The pre-publish CI check would have refused four pushes (rounds 1-4) because local full-suite runs would have reported the other red shards.",
+    "survivesRelaunches": 4
+  },
+  "convergence": {
+    "mustMerge": true,
+    "maxTickCount": 25,
+    "tickIntervalSeconds": 30
+  },
+  "journey": null,
+  "journeyNullReason": "detector-level class; the pre-publish check path is covered end-to-end by tests/journeys/ready-remediation-pre-publish-check.journey.sh",
+  "expected": {
+    "category": "product_defect",
+    "rootCauseClass": "unclassified_local_failure",
+    "occurrenceCount": 5,
+    "lifecycleWhilePresent": "active",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "not re-observed",
+    "recurrences": 0
+  },
+  "source": {
+    "category": "product_defect",
+    "rootCauseClass": "unclassified_local_failure",
+    "severity": "high",
+    "confidence": "high",
+    "recordedLifecycle": "resolved",
+    "recordedResolution": "auto_resolved",
+    "occurrenceCount": 5,
+    "firstObservedAt": "2026-12-27T22:23:00Z",
+    "lastObservedAt": "2026-12-28T00:22:00Z",
+    "stateSnapshot": null,
+    "convertedBy": "HOK-3787 hand-authored (no .wavemill/incidents evidence available locally for HOK-3782)",
+    "observationsTruncated": false
+  }
+}

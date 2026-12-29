@@ -625,5 +625,8 @@
   },
   "taskSelection": {
     "enterAction": "wave"
+  },
+  "relatedTests": {
+    "maxLocalCiSeconds": 1500
   }
 }

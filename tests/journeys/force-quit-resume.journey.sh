@@ -58,8 +58,15 @@ journey_force_quit() {
     kill -0 "$JOURNEY_MONITOR_PID" 2>/dev/null || break
     sleep 0.25
   done
+  # An operator quit ends the supervisor too. A supervisor that outlives it
+  # restarts the monitor beside the one the resume below starts, and the two
+  # race each other's launches.
+  if kill -0 "$JOURNEY_MONITOR_PID" 2>/dev/null; then
+    SUPERVISOR_SURVIVED_QUIT=1
+  fi
   JOURNEY_MONITOR_PID=""
 }
+SUPERVISOR_SURVIVED_QUIT=0
 
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 coding_launch_count() { journey_agent_launch_count "$ISSUE" coding; }
@@ -119,6 +126,7 @@ echo ""
 echo "After the second quit/resume (review) and landing:"
 journey_assert "review's retry-stage-failure counter was never charged" retry_count_zero review
 journey_assert "no decision was recorded native-unclassified" no_native_unclassified
+journey_assert "a force quit ended the supervisor, so no second monitor raced the resume" test "$SUPERVISOR_SURVIVED_QUIT" = 0
 journey_assert "exactly two coding launches (original + replay, no extra retry)" test "$(coding_launch_count)" = 2
 journey_assert "exactly two review launches (original + replay, no extra retry)" test "$(review_launch_count)" = 2
 journey_assert_landed "$ISSUE"
