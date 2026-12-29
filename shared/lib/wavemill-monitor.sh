@@ -17281,9 +17281,9 @@ monitor_github_pass_counters_json() {
 # Return the single lineage decision and its selected PR number for this
 # branch. Persist the reconciliation once regardless of which state uses it.
 resolve_monitor_branch_pr() {
-  local branch="$1"
+  local branch="$1" previous_empty_check="${2:-}"
   local issue worktree base_branch head_sha="" attempt_json attempt_id linear_state challenge_pair challenge_role
-  local resolution
+  local resolution prior_empty_result result
   [[ -n "$branch" ]] || return 0
 
   [[ -n "${STATE_FILE:-}" && -f "$STATE_FILE" ]] || return 0
@@ -17291,15 +17291,21 @@ resolve_monitor_branch_pr() {
   # Keep the legacy base and attempt fallbacks while reading one consistent row.
   # The compact attempt JSON escapes delimiters inside its string values.
   # allow-task-field: legacy baseBranch fallback for pre-lifecycle.launchContract state files
-  lineage="$(jq -r --arg branch "$branch" '
+  lineage="$(jq -r --arg branch "$branch" --arg previous "$previous_empty_check" '
     first((.tasks // {}) | to_entries[] | select((.value.branch // "") == $branch))
     | .value as $task
     | ($task.attempt // $task.lifecycle.attempt // null) as $attempt
     | [.key, $task.lifecycle.launchContract.baseBranch // $task.baseBranch // "",
-       ($attempt | tojson), $attempt.attemptId // "", $task.linearState // ""]
+       ($attempt | tojson), $attempt.attemptId // "", $task.linearState // "",
+       (if $previous != "" and ($task.prReconciliation | type) == "object"
+          and $task.prReconciliation.checkedAt == $previous
+          and $task.prReconciliation == $task.lifecycle.prReconciliation
+          and $task.attempt == $task.lifecycle.attempt
+          and $task.lifecycle.lastAttemptReconciledBy == "monitor-pr-discovery"
+        then $task.prReconciliation else null end | tojson)]
     | join("\u001f")
   ' "$STATE_FILE" 2>/dev/null)" || return 0
-  IFS=$'\x1f' read -r issue base_branch attempt_json attempt_id linear_state <<<"$lineage"
+  IFS=$'\x1f' read -r issue base_branch attempt_json attempt_id linear_state prior_empty_result <<<"$lineage"
   [[ -n "$issue" ]] || return 0
 
   worktree="$(pass_task_field "$issue" worktree 2>/dev/null || true)"
@@ -17309,18 +17315,29 @@ resolve_monitor_branch_pr() {
   challenge_role="$(pass_task_field "$issue" challengeRole 2>/dev/null || true)"
 
   resolution="$(wavemill_resolve_pr_attempt "$issue" "$branch" "$base_branch" "$head_sha" "$attempt_id" "$linear_state" "$challenge_pair" "$challenge_role")"
-  wavemill_persist_attempt_reconciliation "$issue" "$attempt_json" "$resolution" "monitor-pr-discovery" >/dev/null 2>&1 || true
-  jq -r '[.classification // "unverifiable", .selectedCandidate.number // "", .reason // ""] | join("\u001f")' \
-    <<<"$resolution" 2>/dev/null || true
+  # The review path reads again so a PR that appeared during this visit can
+  # still be found. If the same empty result is already on disk from this
+  # visit, another reconciliation would only refresh its timestamps.
+  result="$(jq -r --argjson prior "$prior_empty_result" '
+    (.classification == "none" and .reason == "no_pr_candidates") as $empty
+    | [($empty and $prior != null and (del(.checkedAt) == ($prior | del(.checkedAt)))),
+       .classification // "unverifiable", .selectedCandidate.number // "", .reason // "",
+       (if $empty then .checkedAt // "" else "" end)]
+    | join("\u001f")
+  ' <<<"$resolution" 2>/dev/null)" || return 0
+  if [[ "${result%%$'\x1f'*}" != "true" ]]; then
+    wavemill_persist_attempt_reconciliation "$issue" "$attempt_json" "$resolution" "monitor-pr-discovery" >/dev/null 2>&1 || true
+  fi
+  printf '%s\n' "${result#*$'\x1f'}"
 }
 
 find_pr_for_branch() {
-  local branch="$1" accept_arg="${2:-current-open}"
+  local branch="$1" accept_arg="${2:-current-open}" previous_empty_check="${3:-}"
   local classification number reason candidate
   local -a accept_classifications
   read -r -a accept_classifications <<<"$accept_arg"
   [[ ${#accept_classifications[@]} -gt 0 ]] || accept_classifications=(current-open)
-  IFS=$'\x1f' read -r classification number reason <<<"$(resolve_monitor_branch_pr "$branch")"
+  IFS=$'\x1f' read -r classification number reason _ <<<"$(resolve_monitor_branch_pr "$branch" "$previous_empty_check")"
   for candidate in "${accept_classifications[@]}"; do
     if [[ "$classification" == "$candidate" ]]; then
       [[ -n "$number" ]] && printf '%s\n' "$number"
@@ -20646,7 +20663,7 @@ monitor_issue_state() {
   local ISSUE="$1"
   local BRANCH SLUG PR
   local task_status WIN WT_DIR task_branch current_phase eval_agent debug_flag current_agent needs_attention
-  local discovered_status="" discovered_pr="" discovery_reason=""
+  local discovered_status="" discovered_pr="" discovery_reason="" previous_empty_pr_check=""
 
   : "${queue_owned_count:=0}"
   # HOK-3373: a task deregistered earlier in this pass (terminal pane release,
@@ -20700,7 +20717,7 @@ monitor_issue_state() {
 	  # misclassified as its aborted challenger's PR-less arm and cleaned up.
 	  if [[ -z "$PR" && "$task_status" != "merged" && "$task_status" != "completed-external" ]]; then
 	    local linear_issue challenge_flag challenge_pair challenge_role challenge_model
-    IFS=$'\x1f' read -r discovered_status discovered_pr discovery_reason <<<"$(resolve_monitor_branch_pr "$BRANCH")"
+    IFS=$'\x1f' read -r discovered_status discovered_pr discovery_reason previous_empty_pr_check <<<"$(resolve_monitor_branch_pr "$BRANCH")"
     if [[ -n "$discovery_reason" && "$discovered_status" != "current-open" && "$discovered_status" != "current-merged" ]]; then
       log "debug" "$ISSUE: PR discovery ignored $discovered_status candidate for $BRANCH ($discovery_reason)"
     fi
@@ -21898,7 +21915,7 @@ monitor_issue_state() {
           local review_status
           local pr_number
           review_status=$(read_stage_status "$FEATURE_DIR" "review")
-          pr_number=$(find_pr_for_branch "$BRANCH")
+          pr_number=$(find_pr_for_branch "$BRANCH" current-open "$previous_empty_pr_check")
 
           if [[ "$review_status" == "running" && -z "$pr_number" ]]; then
             _restore_inflight_task_window_if_missing "$ISSUE" "$SLUG" "$BRANCH" "review"
