@@ -227,6 +227,26 @@ check_eq "monitor does not bind branch-only open PR" "" "$(find_pr_for_branch "t
 write_prs "task/reopened-r2" '[{"number":78,"state":"OPEN","mergedAt":null,"headRefName":"task/reopened-r2","headRefOid":"c1","baseRefName":"auto/integration","title":"HOK-2595 current attempt","body":"","updatedAt":"2026-09-08T00:00:00Z"}]'
 check_eq "monitor binds evidence-backed current open PR" "78" "$(find_pr_for_branch "task/reopened-r2")"
 
+# HOK-3799: review can read again during one visit. An unchanged empty
+# response leaves the first reconciliation in place, while a mid-visit PR
+# still binds and persists through the same lineage resolver.
+eval "$(declare -f wavemill_persist_attempt_reconciliation | sed '1s/^wavemill_persist_attempt_reconciliation/persist_attempt_reconciliation_real/')"
+wavemill_persist_attempt_reconciliation() {
+  printf 'write\n' >> "$TMP_DIR/reconciliation-writes"
+  persist_attempt_reconciliation_real "$@"
+}
+: > "$TMP_DIR/reconciliation-writes"
+write_prs "task/reopened-r2" '[]'
+IFS=$'\x1f' read -r classification _ _ empty_check <<<"$(resolve_monitor_branch_pr "task/reopened-r2")"
+check_eq "empty early discovery records the no-PR decision" "none" "$classification"
+check_eq "unchanged review lookup still finds no PR" "" "$(find_pr_for_branch "task/reopened-r2" "current-open" "$empty_check")"
+check_eq "two empty reads persist only once" "1" "$(grep -c '^write$' "$TMP_DIR/reconciliation-writes")"
+write_prs "task/reopened-r2" '[{"number":78,"state":"OPEN","mergedAt":null,"headRefName":"task/reopened-r2","headRefOid":"c1","baseRefName":"auto/integration","title":"HOK-2595 current attempt","body":"","updatedAt":"2026-09-08T00:00:00Z"}]'
+check_eq "review still binds a PR published after the empty discovery" "78" "$(find_pr_for_branch "task/reopened-r2" "current-open" "$empty_check")"
+check_eq "the newly discovered PR is persisted" "2" "$(grep -c '^write$' "$TMP_DIR/reconciliation-writes")"
+check_eq "the persisted lineage decision names the new PR" "78" \
+  "$(jq -r '.tasks["HOK-2595"].prReconciliation.selectedCandidate.number' "$STATE_FILE")"
+
 # HOK-3110: a lineage-verified merged PR is discoverable when the caller opts
 # in to current-merged classification (e.g. so the primary can bind a PR that
 # tend merged before monitor first observed it). A branch-only historical
