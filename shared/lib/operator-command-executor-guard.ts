@@ -94,7 +94,7 @@ export const OPERATOR_COMMAND_EXECUTOR_GUARD: GuardSpec = {
   allowlistFile: 'tools/operator-command-executor-allowlist.txt',
   invariantPaths: [
     'shared/lib/operator-command-executor-guard.ts',
-    'tools/check-operator-command-executor.ts',
+    'tools/check-operator-command-executor.ts', // install-paths: allow invariantPaths list, not an argv target
     'shared/lib/wavemill-monitor.sh', // the monitored file itself
   ],
   invariantDocs: ['docs/invariants/operator-command-executor.md'],

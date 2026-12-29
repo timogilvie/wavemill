@@ -7,6 +7,8 @@ MILL_SCRIPT="$REPO_DIR/shared/lib/wavemill-mill.sh"
 MONITOR_SCRIPT_FILE="$REPO_DIR/shared/lib/wavemill-monitor.sh"
 COMMON_SCRIPT="$REPO_DIR/shared/lib/wavemill-common.sh"
 
+source "$REPO_DIR/tests/lib/state-fixtures.sh"
+
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -245,14 +247,10 @@ rm -f "$COMMAND_FILE"
 cat > "$STATE_FILE" <<'EOF'
 {
   "monitorCommandOffset": 0,
-  "monitorDeferredCommands": [],
-  "tasks": {
-    "HOK-101": { "pr": 101 },
-    "HOK-102": { "pr": 102 },
-    "HOK-103": { "pr": 103 }
-  }
+  "monitorDeferredCommands": []
 }
 EOF
+fixture_workflow_state "$STATE_FILE" HOK-101 pr=101 -- HOK-102 pr=102 -- HOK-103 pr=103
 
 for n in 101 102 103; do
   mkdir -p "$TMP_DIR/wt-$n/features/slug-$n"
