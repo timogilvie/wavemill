@@ -24474,11 +24474,14 @@ while :; do
   # Challengers are free overhead — don't count them against MAX_PARALLEL
   free_slots=$((EFFECTIVE_MAX_PARALLEL - (active_count - active_challenger_count) - deferred_launches))
   update_free_slots_state "$free_slots"
+  # HOK-3768: One executor per pass, before free-slots branch; re-review/advance/more/workflow
+  # execute immediately regardless of slot count. select/enter defer for context.
+  process_new_monitor_commands "$free_slots" "" "" "" ""
+  free_slots="$REMAINING_FREE_SLOTS"
 
   if (( free_slots <= 0 )); then
     # Commands for allocated tasks, including a disputed review, still run
     # when every admission slot is occupied.
-    process_new_monitor_commands 0 "" "" "" ""
     refresh_backlog_cache
     candidates=$(print_cached_candidates)
     available=""
@@ -24763,6 +24766,10 @@ while :; do
         fi
 
         select_from="${RENDERED_SELECT_FROM:-}"
+        # HOK-3768: Retry deferred commands now that we have real queue context (select/enter
+        # deferred from earlier in this pass or previous passes get a chance to launch).
+        process_deferred_monitor_commands "$free_slots" "$queue_plan_json" "$avail_unblocked" "$avail_blocked" "$select_from"
+        free_slots="$REMAINING_FREE_SLOTS"
 
         REPLY=""
         MONITOR_PHASE_C_REPLY_OFFSET=""
@@ -24814,97 +24821,6 @@ while :; do
           MONITOR_PHASE_C_REPLY_OFFSET=""
         elif [[ "$REPLY" =~ ^unknown\  ]]; then
           log_warn "Unknown input: $(render_unknown_input_for_log "${REPLY#unknown }")"
-        elif [[ "$REPLY" == "enter" ]]; then
-          if [[ "${ENTER_ACTION:-none}" == "wave" ]]; then
-            wave_plan_json="${queue_plan_json:-$QUEUE_PLAN_CACHE}"
-            if [[ -n "$wave_plan_json" ]]; then
-              wave_result=$(invoke_first_wave_helper "$wave_plan_json" "$avail_unblocked" "$free_slots" 2>/dev/null) || wave_result=""
-            else
-              wave_result=""
-            fi
-            if [[ -n "$wave_result" ]]; then
-              wave_ids=$(jq -r '.wave[]?' <<<"$wave_result" 2>/dev/null) || wave_ids=""
-              deferred_ids=$(jq -r '.deferred[]?' <<<"$wave_result" 2>/dev/null) || deferred_ids=""
-              if [[ -z "$wave_ids" ]]; then
-                log "status" "No tasks currently available, waiting on dependencies."
-              else
-                [[ -n "$deferred_ids" ]] && log "debug" "[wave-launch] deferred=$(tr '\n' ',' <<<"$deferred_ids" | sed 's/,$//')"
-                wave_selected_lines=""
-                while IFS= read -r wid; do
-                  [[ -z "$wid" ]] && continue
-                  wline=$(grep -m1 "^${wid}|" <<<"$avail_unblocked" 2>/dev/null || echo "")
-                  [[ -n "$wline" ]] && wave_selected_lines+="${wline}"$'\n'
-                done <<<"$wave_ids"
-                if [[ -n "$wave_selected_lines" ]]; then
-                  launched=0
-                  while IFS= read -r local_line; do
-                    [[ -z "$local_line" ]] && continue
-                    (( launched >= free_slots )) && break
-                    IFS='|' read -r sel_issue sel_slug sel_title _rest <<<"$local_line"
-                    dispatch_task_and_persist "$sel_issue" "$sel_slug" "$sel_title" "$((free_slots - launched))"
-                    launched=$((launched + LAST_LAUNCHED_SLOTS))
-                  done <<<"$wave_selected_lines"
-                  LAST_BACKLOG_FETCH=0; LAST_DISPLAY=""; SELECT_SHOW_ALL=false
-                  USING_GROUPED_VIEW=false
-                  clear_task_list_display
-                fi
-              fi
-            fi
-          fi
-        elif [[ -n "$REPLY" ]]; then
-          select_from="${RENDERED_SELECT_FROM:-}"
-          # Parse user selection and launch tasks (up to free_slots)
-          launched=0
-          selected_lines=""
-          for n in $REPLY; do
-            # Validate n is a positive integer to prevent sed injection
-            if ! [[ "$n" =~ ^[0-9]+$ ]] || (( n == 0 )); then
-              log_warn "Invalid selection: $n (must be a number)"
-              continue
-            fi
-            if (( launched >= free_slots )); then
-              log_warn "No more free slots — skipping remaining selections"
-              break
-            fi
-            local_line=$(echo "$select_from" | sed -n "${n}p")
-            if [[ -z "$local_line" ]]; then
-              log_warn "Invalid selection: $n"
-              continue
-            fi
-            IFS='|' read -r _sel_id _sel_slug _sel_title _sel_area _sel_score _sel_blocked <<<"$local_line"
-            if [[ "${_sel_blocked:-0}" =~ ^[0-9]+$ ]] && (( _sel_blocked > 0 )); then
-              log_warn "Selection $n is blocked"
-              continue
-            fi
-            selected_lines+="${local_line}"$'\n'
-            launched=$((launched + 1))
-          done
-
-          if (( launched > 1 )); then
-            if batch_route_selected_tasks "$selected_lines"; then
-              log "info" "Prepared batch routing for $launched selected tasks"
-            else
-              log_warn "Batch routing failed for selected tasks; falling back to per-task routing"
-            fi
-          fi
-
-          launched=0
-          while IFS= read -r local_line; do
-            [[ -z "$local_line" ]] && continue
-            IFS='|' read -r sel_issue sel_slug sel_title _sel_area _sel_score _sel_blocked <<<"$local_line"
-            dispatch_task_and_persist "$sel_issue" "$sel_slug" "$sel_title" "$((free_slots - launched))"
-            launched=$((launched + LAST_LAUNCHED_SLOTS))
-            if (( launched >= free_slots )); then
-              break
-            fi
-          done <<<"$selected_lines"
-          # Invalidate caches after launching so next cycle re-renders
-          LAST_BACKLOG_FETCH=0
-          LAST_DISPLAY=""
-          LAST_WAITING_MSG=""  # Clear waiting state
-          SELECT_SHOW_ALL=false
-          USING_GROUPED_VIEW=false
-          clear_task_list_display
         fi
         if [[ -n "$MONITOR_PHASE_C_REPLY_OFFSET" ]]; then
           acknowledge_command_offset "$MONITOR_PHASE_C_REPLY_OFFSET"
@@ -24924,7 +24840,6 @@ while :; do
           fi
           poll_sleep "$POLL_SECONDS"
         else
-          process_new_monitor_commands "$free_slots" "" "" "" ""
           poll_sleep "$POLL_SECONDS"
         fi
       fi
@@ -24944,7 +24859,6 @@ while :; do
         fi
         poll_sleep "$POLL_SECONDS"
       else
-        process_new_monitor_commands "$free_slots" "" "" "" ""
         poll_sleep "$POLL_SECONDS"
       fi
     fi

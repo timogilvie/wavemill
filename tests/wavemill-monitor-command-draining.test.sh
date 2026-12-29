@@ -115,6 +115,22 @@ clear_task_list_display() { :; }
 batch_route_selected_tasks() { return 0; }
 launch_task() { LAST_LAUNCHED_SLOTS=0; }
 invoke_first_wave_helper() { return 1; }
+pass_task_field() { echo ""; }
+monitor_task_registered() { return 1; }
+read_stage_status() { echo "idle"; }
+task_lifecycle_jq_filter() { echo "true"; }
+review_recovery_coordinator() { return 0; }
+set_task_phase() { :; }
+write_stage_result() { :; }
+_run_phase_launch() { return 0; }
+operator_event_record() { :; }
+escalate_operator_attention() { :; }
+clear_stage_result() { :; }
+coding_completion_accepted() { return 1; }
+read_phase_config() { echo ""; }
+check_stage_aborted() { return 1; }
+pr_state() { echo ""; }
+dispatch_task_and_persist() { LAST_LAUNCHED_SLOTS=1; }
 
 POLL_SECONDS=10
 COMMAND_QUEUE=()
@@ -217,6 +233,33 @@ ENTER_ACTION=wave
 handle_enter_command "enter" 0 '{"availableNow":["HOK-1"]}' "HOK-1|slug|title" ""
 assert_eq "enter with action=wave still defers while slots are full" "deferred" "$MONITOR_COMMAND_STATUS"
 unset ENTER_ACTION
+
+# HOK-3768: Replay fixture — three "more" commands with all slots full (free_slots=0)
+# should be executed in one pass through process_new_monitor_commands 0
+rm -f "$COMMAND_FILE"
+cat > "$STATE_FILE" <<'EOF'
+{
+  "monitorCommandOffset": 0,
+  "monitorDeferredCommands": [],
+  "tasks": {}
+}
+EOF
+
+printf 'more\n' >> "$COMMAND_FILE"
+printf 'more\n' >> "$COMMAND_FILE"
+printf 'more\n' >> "$COMMAND_FILE"
+
+COMMAND_QUEUE=()
+COMMAND_QUEUE_OFFSETS=()
+COMMAND_QUEUE_FRAMES=()
+drain_command_events
+assert_eq "three more commands are drained" "3" "${#COMMAND_QUEUE[@]}"
+
+# Execute all three with free_slots=0
+process_new_monitor_commands 0 "" "" "" ""
+
+# All three should be acknowledged
+assert_eq "three more commands are acknowledged when slots full" "3" "$(jq -r '.monitorCommandOffset' "$STATE_FILE")"
 
 rm -f "$COMMAND_FILE"
 echo "PASS: monitor drains and persists commands independently of long-running lifecycle work"
