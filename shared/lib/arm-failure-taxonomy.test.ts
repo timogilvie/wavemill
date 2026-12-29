@@ -202,6 +202,36 @@ test('HOK-3382: a settled-without-result attempt with harness-hold evidence is t
   );
 });
 
+test('HOK-3747: an operator-quit exit is the harness fault, never model, regardless of other exitEvidence fields', () => {
+  const faultClass = classifyArmFault({
+    failureKind: 'coding-exited-without-result',
+    exitEvidence: { reason: 'operator-quit', sessionStarted: true, ownTurnEnded: false },
+  });
+  assert.equal(faultClass, 'harness-fault');
+  assert.equal(isModelQualitySignal(faultClass), false);
+
+  // sessionStarted/ownTurnEnded/harnessHold being present or absent must not
+  // change the verdict: the quit sentinel alone decides it.
+  assert.equal(
+    classifyArmFault({ failureKind: 'coding-exited-without-result', exitEvidence: { reason: 'operator-quit' } }),
+    'harness-fault',
+  );
+  assert.equal(
+    classifyArmFault({
+      failureKind: 'coding-exited-without-result',
+      exitEvidence: { reason: 'operator-quit', sessionStarted: false, ownTurnEnded: true },
+    }),
+    'harness-fault',
+  );
+
+  // Regression pin: a different reason still keeps the historical model-fault
+  // attribution when no other evidence excuses it.
+  assert.equal(
+    classifyArmFault({ failureKind: 'coding-exited-without-result', exitEvidence: { reason: 'agent-stalled' } }),
+    'model-fault',
+  );
+});
+
 test('HOK-3531: coding-stopped-incomplete is unconditionally a model fault', () => {
   // The stamp has screened harness-hung out of this kind, so the taxonomy
   // does not need `exitEvidence.harnessHold` to answer.
