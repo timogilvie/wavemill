@@ -37,6 +37,7 @@ JOURNEY_HARNESS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 JOURNEY_INSTALL_DIR="$(cd "$JOURNEY_HARNESS_DIR/../.." && pwd)"
 # shellcheck source=../fakes/lib.sh
 source "$JOURNEY_INSTALL_DIR/tests/fakes/lib.sh"
+source "$JOURNEY_HARNESS_DIR/timing.sh"
 
 JOURNEY_MAX_PARALLEL=1
 JOURNEY_NAME=""
@@ -101,6 +102,9 @@ journey_skip_reason() {
 journey_init() {
   JOURNEY_NAME="$1"
   JOURNEY_STARTED_AT="$(journey_now)"
+  if [[ -n "${JOURNEY_TIMING_EVENTS:-}" ]]; then
+    JOURNEY_SETUP_START_MS="$(journey_timing_now_ms)"
+  fi
   JOURNEY_TMP="$(mktemp -d "${TMPDIR:-/tmp}/journey-${JOURNEY_NAME}.XXXXXX")"
   JOURNEY_TMP="$(cd "$JOURNEY_TMP" && pwd -P)"
   trap 'journey_cleanup' EXIT
@@ -258,6 +262,10 @@ journey_start_monitor() {
   fakes_spawn bash "$JOURNEY_INSTALL_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
     "$SESSION" "$MONITOR_SCRIPT" "$MONITOR_ENV" </dev/null > "$JOURNEY_TMP/logs/monitor.out" 2>&1
   JOURNEY_MONITOR_PID="$FAKES_LAST_SPAWN_PID"
+  if [[ -n "${JOURNEY_SETUP_START_MS:-}" ]]; then
+    journey_timing_span setup "$JOURNEY_SETUP_START_MS"
+    unset JOURNEY_SETUP_START_MS
+  fi
   journey_log "monitor started (pid $JOURNEY_MONITOR_PID)"
 }
 
@@ -496,8 +504,13 @@ journey_tend_tick() {
     "$JOURNEY_BEFORE_FIRST_TEND"
   fi
   JOURNEY_TEND_TICKS=$((JOURNEY_TEND_TICKS + 1))
+  local tend_start=""
+  if [[ -n "${JOURNEY_TIMING_EVENTS:-}" ]]; then
+    tend_start="$(journey_timing_now_ms)"
+  fi
   (cd "$JOURNEY_INSTALL_DIR" && node --import tsx tools/tend.ts --once --repo-dir "$REPO_DIR") \
     >> "$JOURNEY_TMP/logs/tend.log" 2>&1 || true
+  journey_timing_span tend "$tend_start"
   journey_log "tend tick #$JOURNEY_TEND_TICKS: $(grep -o 'action=[^ ]*' "$JOURNEY_TMP/logs/tend.log" | tail -1)"
   [[ -z "$JOURNEY_AFTER_TEND" ]] || "$JOURNEY_AFTER_TEND"
 }
@@ -735,11 +748,26 @@ journey_stop_monitor() {
   JOURNEY_MONITOR_PID=""
 }
 
+journey_timing_span() {
+  local name="$1" start="$2"
+  [[ -n "$start" ]] || return 0
+  printf 'harness\t%s\t%s\t%s\n' "$name" "$start" "$(journey_timing_now_ms)" \
+    2>/dev/null >> "$JOURNEY_TIMING_EVENTS" || true
+}
+
 journey_cleanup() {
+  local teardown_start=""
+  if [[ -n "${JOURNEY_TIMING_EVENTS:-}" ]]; then
+    teardown_start="$(journey_timing_now_ms)"
+    if [[ -n "${JOURNEY_SETUP_START_MS:-}" ]]; then
+      journey_timing_span setup "$JOURNEY_SETUP_START_MS"
+    fi
+  fi
   journey_stop_monitor || true
   # Removes $JOURNEY_TMP too: it is this world's recorded dir.
   fakes_teardown || true
   if [[ -n "${SESSION:-}" ]]; then
     rm -f /tmp/wavemill-"$SESSION"-* /tmp/"$SESSION"-* 2>/dev/null || true
   fi
+  journey_timing_span teardown "$teardown_start"
 }

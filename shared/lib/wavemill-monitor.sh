@@ -17001,6 +17001,14 @@ wavemill_monitor_spawn_pass_reset() {
   : > "$tally" 2>/dev/null || true
 }
 
+# The journey runner supplies a scratch path for raw timing events. Nothing
+# here affects the tick clock or writes another monitor state field.
+monitor_journey_timing_event() {
+  [[ -n "${WAVEMILL_TICK_CLOCK_FILE:-}" && -n "${JOURNEY_TIMING_EVENTS:-}" ]] || return 0
+  local IFS=$'\t'
+  printf '%s\t%s\n' "$$" "$*" 2>/dev/null >> "$JOURNEY_TIMING_EVENTS" || true
+}
+
 monitor_step_begin() {
   local name="${1:-}"
   [[ -n "$name" ]] || return 0
@@ -17016,6 +17024,7 @@ monitor_step_end() {
   (( start_ms > 0 )) || return 0
   end_ms="$(wavemill_monitor_now_ms 2>/dev/null || printf '0')"
   [[ "$end_ms" =~ ^[0-9]+$ ]] || end_ms=0
+  monitor_journey_timing_event step "$name" "$start_ms" "$end_ms"
   duration=$((end_ms - start_ms))
   (( duration < 0 )) && duration=0
   prior="${MONITOR_STEP_MS[$name]:-0}"
@@ -17053,6 +17062,8 @@ wavemill_record_monitor_iteration_timing() {
   [[ "$spawn_node" =~ ^[0-9]+$ ]] || spawn_node=0
   [[ "$spawn_gh"   =~ ^[0-9]+$ ]] || spawn_gh=0
   [[ "$spawn_jq"   =~ ^[0-9]+$ ]] || spawn_jq=0
+
+  monitor_journey_timing_event spawns "$spawn_node" "$spawn_gh" "$spawn_jq"
 
   # Build the per-step JSON object and the top-3 slowest step summary.
   local steps_json="{}" top_json="[]" step_name step_ms sorted_pairs
@@ -24284,6 +24295,7 @@ while :; do
       monitor healthy "monitor poll is active" 0 "" "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" 1 || true
   fi
   monitor_iteration_start_ms="$(wavemill_monitor_now_ms 2>/dev/null || printf '0')"
+  monitor_journey_timing_event start "$monitor_iteration_start_ms"
   monitor_wake_episode="$(monitor_detect_host_wake)"
   cleanup_skipped_count=0
   remote_call_avoided_count=0
@@ -24435,6 +24447,12 @@ while :; do
   wavemill_record_monitor_iteration_timing "$monitor_iteration_start_ms" "$monitor_iteration_end_ms" "$POLL_SECONDS" 2>/dev/null || true
   monitor_record_tick_epoch
   mill_clock_advance_tick
+  if [[ -n "${WAVEMILL_TICK_CLOCK_FILE:-}" && -n "${JOURNEY_TIMING_EVENTS:-}" ]]; then
+    if read -r journey_completed_tick _ < "$WAVEMILL_TICK_CLOCK_FILE"; then
+      monitor_journey_timing_event finish "$journey_completed_tick" "$monitor_iteration_end_ms" \
+        "$(wavemill_monitor_now_ms 2>/dev/null || printf '0')"
+    fi
+  fi
 
   # ── Phase B: Check for stop signal ──────────────────────────────────
   if [[ -f "$STATE_DIR/.stop-loop" ]]; then

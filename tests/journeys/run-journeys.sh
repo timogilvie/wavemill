@@ -18,6 +18,7 @@ INSTALL_DIR="$(cd "$DIR/../.." && pwd)"
 # owner or watcher died without completing cleanup. Every world this run
 # creates is logged to FAKES_WORLD_LOG for the hygiene check at the end.
 source "$INSTALL_DIR/tests/fakes/lib.sh"
+source "$DIR/timing.sh"
 fakes_reap_stale_worlds
 RUN_TMP="$(mktemp -d "${TMPDIR:-/tmp}/run-journeys.XXXXXX")"
 
@@ -114,6 +115,30 @@ if (( LIST_ONLY == 1 )); then
   exit 0
 fi
 
+run_journey() {
+  local id="$1" name="$2" file="$3"
+  echo ""
+  echo ">>> journey: $name"
+  if [[ -z "$TIMING_OUT" ]]; then
+    bash "$file"
+    return $?
+  fi
+
+  local start elapsed rc=0 result=pass
+  export JOURNEY_TIMING_EVENTS="$RUN_TMP/timing-events"
+  : > "$JOURNEY_TIMING_EVENTS"
+  start="$(journey_timing_now_ms)"
+  bash "$file" || rc=$?
+  elapsed=$(( $(journey_timing_now_ms) - start ))
+  if (( rc != 0 )); then
+    result=fail
+  fi
+  local entry
+  entry="$(node "$DIR/timing.mjs" "$JOURNEY_TIMING_EVENTS" "$id" "$elapsed" "$result")" || return 1
+  TIMING_ENTRIES+=("$entry")
+  return "$rc"
+}
+
 # Named-journey invocation (backward compat): run-journeys.sh <name> [<name>...]
 if (( ${#NAMED_JOURNEYS[@]} > 0 )); then
   for name in "${NAMED_JOURNEYS[@]}"; do
@@ -130,9 +155,7 @@ if (( ${#NAMED_JOURNEYS[@]} > 0 )); then
       echo "run-journeys.sh: skipping '$name' (opted out of journeys suite via wavemill-test-suite marker)" >&2
       continue
     fi
-    echo ""
-    echo ">>> journey: $name"
-    bash "$file"
+    run_journey "$id" "$name" "$file"
   done
   exit 0
 fi
@@ -164,22 +187,6 @@ if (( ${#SELECTED[@]} == 0 )); then
   exit 2
 fi
 
-now_ms() {
-  if command -v perl >/dev/null 2>&1; then
-    perl -MTime::HiRes=time -e 'printf("%d", time()*1000)'
-  elif command -v node >/dev/null 2>&1; then
-    node -e 'process.stdout.write(String(Date.now()))'
-  else
-    # Second-granularity fallback keeps timing arithmetic safe under set -e
-    # when neither perl nor node is on PATH; CI runners always have node.
-    printf '%d' "$(( $(date +%s) * 1000 ))"
-  fi
-}
-
-record_timing() {
-  local id="$1" elapsed="$2" result="$3"
-  TIMING_ENTRIES+=("{\"id\":\"${id}\",\"elapsedMs\":${elapsed},\"result\":\"${result}\"}")
-}
 
 if (( SHARD_TOTAL > 1 )); then
   echo "=== Journey suite shard ${SHARD_INDEX}/${SHARD_TOTAL} (${#SELECTED[@]} of ${#ALL_IDS[@]} journeys) ==="
@@ -197,19 +204,7 @@ for id in "${SELECTED[@]}"; do
     echo "run-journeys.sh: missing journey file $file" >&2
     exit 1
   fi
-  echo ""
-  echo ">>> journey: $name"
-  start="$(now_ms)"
-  set +e
-  bash "$file"
-  rc=$?
-  set -e
-  end="$(now_ms)"
-  elapsed=$((end - start))
-  if (( rc == 0 )); then
-    record_timing "$id" "$elapsed" "pass"
-  else
-    record_timing "$id" "$elapsed" "fail"
+  if ! run_journey "$id" "$name" "$file"; then
     failed+=("$name")
   fi
 done
