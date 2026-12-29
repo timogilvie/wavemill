@@ -9912,6 +9912,21 @@ _restore_inflight_task_window_if_missing() {
     return 0
   fi
 
+  # A tracked task-recovery job for this task owns the next launch. The failed
+  # stage's retry (which may re-route to a replacement model) is mid-flight, so
+  # a direct replay of the saved contract here would relaunch the old model
+  # next to it. Wait for the job; the next tick re-evaluates.
+  local recovery_job_dir recovery_job_id
+  for recovery_job_dir in "${STATE_DIR:-/tmp/${SESSION:-wavemill}}/async-jobs/task-recovery-$(sanitize_job_token "$issue")-"*; do
+    [[ -d "$recovery_job_dir" ]] || continue
+    recovery_job_id="$(basename "$recovery_job_dir")"
+    if monitor_async_job_running "$recovery_job_id"; then
+      log "debug" "$issue → window missing but a task-recovery job is running; deferring restore"
+      _RESTORE_STATE="pending"
+      return 0
+    fi
+  done
+
   # Coding replay has one owner even while its old pane is absent. A direct
   # restore can race the supervised retry between its running-result write
   # and window creation, launching a second agent (HOK-3512). The confirmed
