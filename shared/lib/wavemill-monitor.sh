@@ -9734,16 +9734,6 @@ _prepare_recovery_phase_launch() {
   return 0
 }
 
-# The admitted half of a lost review window's relaunch. 7 = launch surfaces
-# could not be prepared; otherwise the launch status.
-_relaunch_review_in_restored_window() {
-  local issue="$1" slug="$2" title="$3" wt_dir="$4" branch="$5" base_branch="$6"
-  local model="$7" agent="$8" review_mode="$9" feature_dir="${10}" contract_payload="${11}"
-  _prepare_recovery_phase_launch "$issue" "$slug" "review" "$feature_dir" "$wt_dir" "$agent" "$model" "$contract_payload" "review" || return 7
-  # allow-review-launch-decision: run by launch_review_at_head
-  launch_review_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$base_branch" "$model" "$agent" "$review_mode"
-}
-
 # Relaunch an in-flight task's phase agent when its tmux window has been lost
 # (typically after a `r`/`a` session resume, which kills the prior tmux session
 # before restarting the monitor).
@@ -9927,18 +9917,20 @@ _restore_inflight_task_window_if_missing() {
     fi
   done
 
-  # Coding replay has one owner even while its old pane is absent. A direct
-  # restore can race the supervised retry between its running-result write
-  # and window creation, launching a second agent (HOK-3512). The confirmed
-  # operator-quit replay above is exempt from this race and already returned.
-  if [[ "$phase" == coding ]]; then
+  # Window missing after resume: dispatch both coding and review through the
+  # shared recovery controller. Coding has its own early exit; review matches
+  # it. Planning falls through to direct launch (older pattern, pre-dating the
+  # recovery-controller unification HOK-3277). HOK-3512: a direct restore can
+  # race coding's supervised retry, so coding always goes through the controller
+  # even for ordinary crashes (not operator-quit).
+  if [[ "$phase" == coding ]] || [[ "$phase" == review ]]; then
     local prior_failure=""
-    if [[ "$(read_stage_status "$feature_dir" coding 2>/dev/null || true)" == failed ]]; then
-      prior_failure="$(stage_failure_decision "$issue" "$feature_dir" coding)"
+    if [[ "$(read_stage_status "$feature_dir" "$phase" 2>/dev/null || true)" == failed ]]; then
+      prior_failure="$(stage_failure_decision "$issue" "$feature_dir" "$phase")"
     fi
-    log "status" "⚡ $issue → tmux window missing after resume, requesting coding recovery"
-    _request_launch_recovery "$issue" coding "$feature_dir" window_missing \
-      "coding window absent, reassess through the shared recovery controller" "$contract_json" "$prior_failure"
+    log "status" "⚡ $issue → tmux window missing after resume, requesting $phase recovery"
+    _request_launch_recovery "$issue" "$phase" "$feature_dir" window_missing \
+      "$phase window absent, reassess through the shared recovery controller" "$contract_json" "$prior_failure"
     return 0
   fi
 
@@ -9992,6 +9984,7 @@ _restore_inflight_task_window_if_missing() {
 
   case "$phase" in
     planning)
+      local depth rc=0
       depth=$(read_phase_config "$feature_dir" "planning" "depth")
       [[ -z "$depth" ]] && depth=$(get_task_meta "$issue" "planDepth")
       [[ -z "$depth" ]] && depth="light"
@@ -10001,23 +9994,6 @@ _restore_inflight_task_window_if_missing() {
       fi
       launch_planning_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$BASE_BRANCH" \
         "$model" "$agent_cmd" "$depth" || rc=$?
-      ;;
-    review)
-      local review_mode
-      review_mode=$(read_phase_config "$feature_dir" "review" "mode")
-      [[ -z "$review_mode" ]] && review_mode=$(get_task_meta "$issue" "reviewMode")
-      [[ -z "$review_mode" ]] && review_mode="static"
-      if ! _prepare_recovery_phase_launch "$issue" "$slug" "review" "$feature_dir" "$wt_dir" "$agent_cmd" "$model" "$contract_payload"; then
-        _request_launch_recovery "$issue" "$phase" "$feature_dir" "state_transition_failed" "failed to prepare recovery launch surfaces"
-        return 0
-      fi
-      launch_review_at_head "$issue" "$feature_dir" "$wt_dir" \
-        launch_review_phase "$issue" "$slug" "$title" "$wt_dir" "$branch" "$BASE_BRANCH" \
-        "$model" "$agent_cmd" "$review_mode" || rc=$?
-      if [[ "$rc" -eq 6 ]]; then
-        log "debug" "$issue → review launch held in restored window; will retry next tick"
-        return 0
-      fi
       ;;
     *)
       log_warn "$issue → Cannot restore window for unsupported phase: $phase"
