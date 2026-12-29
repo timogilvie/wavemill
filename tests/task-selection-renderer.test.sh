@@ -270,6 +270,49 @@ test_fetch_queue_plan_transforms_linear_backlog() {
   check_contains "fetch_queue_plan keeps externally blocked task queued" "$output" '"taskId": "HOK-14"'
 }
 
+test_empty_backlog_refresh_with_full_slots() {
+  local output
+  output=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" SCRATCH_DIR="$TEST_TMP" bash -c '
+    set -euo pipefail
+    source "$FUNCTIONS_FILE"
+    BACKLOG_CACHE_TTL=60
+    BACKLOG_CACHE=""
+    BACKLOG_JSON_CACHE=""
+    QUEUE_PLAN_CACHE=""
+    LAST_BACKLOG_FETCH=0
+    LAST_QUEUE_PLAN_FETCH=0
+    PROJECT_NAME="task-selection-renderer-fixture"
+    calls="$SCRATCH_DIR/empty-backlog-requests"
+    : > "$calls"
+    fake_now=1000
+    fake_result=success
+    date() { printf "%s\n" "$fake_now"; }
+    _with_timeout() {
+      printf "%s\n" "$fake_now" >> "$calls"
+      printf "[]\n"
+      [[ "$fake_result" == success ]]
+    }
+
+    refresh_backlog_cache slots-full
+    fake_now=1001
+    refresh_backlog_cache slots-full
+    printf "full-slots=%s\n" "$(wc -l < "$calls" | tr -d " ")"
+
+    refresh_backlog_cache
+    printf "available-slot=%s\n" "$(wc -l < "$calls" | tr -d " ")"
+
+    fake_now=1061
+    fake_result=failure
+    refresh_backlog_cache slots-full
+    refresh_backlog_cache slots-full
+    printf "expired-then-retry=%s\n" "$(wc -l < "$calls" | tr -d " ")"
+  ')
+
+  check_contains "full slots reuse a successful empty backlog" "$output" "full-slots=1"
+  check_contains "a free slot refreshes an empty backlog immediately" "$output" "available-slot=2"
+  check_contains "expiry and subsequent fetch failure are retried" "$output" "expired-then-retry=4"
+}
+
 test_backlog_refresh_persists_cache_in_parent_shell() {
   local output
   # Select the seeded TEST_TMP cache so the planner never calls a real LLM or
@@ -1099,6 +1142,7 @@ test_foreign_parent_paths_cannot_redirect_helpers() {
 
 echo "=== Task Selection Renderer ==="
 test_fetch_queue_plan_transforms_linear_backlog
+test_empty_backlog_refresh_with_full_slots
 test_backlog_refresh_persists_cache_in_parent_shell
 test_invoke_first_wave_helper_packs_priority_without_violating_dependencies
 test_grouped_render_with_fixture_output

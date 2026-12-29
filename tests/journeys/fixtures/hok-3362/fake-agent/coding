@@ -24,7 +24,9 @@ touch "$FEATURE_DIR/budget-exhaustion-injected"
 # Build a synthetic transcript: 145 turns of 20s model generation each, with
 # 230 fast (50ms) tool calls spread across them (85 turns get 2 tools, 60
 # turns get 1) — harness tool time stays a sliver of total wall clock.
-session_dir="$FEATURE_DIR/native-sessions"
+# Use the native launcher's repo-owned layout so post-merge evaluation can
+# still resolve the recorded stream after cleanup removes the worktree.
+session_dir="$FAKE_REPO_DIR/.wavemill/runs/$WAVEMILL_SESSION/native-sessions"
 mkdir -p "$session_dir"
 transcript_path="$session_dir/coding-${WAVEMILL_ISSUE}.jsonl"
 session_id="wavemill-coding-${WAVEMILL_ISSUE}"
