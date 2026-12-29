@@ -249,6 +249,18 @@ describe('lookupLocalCommand', () => {
     );
   });
 
+  it('uses the shard fraction from the CI job name in reusable recipes', () => {
+    const recipes = { 'Golden Journey': 'bash tests/journeys/run-journeys.sh --shard {shard}' };
+    for (const fraction of ['1/29', '40/40']) {
+      assert.equal(
+        lookupLocalCommand(`Golden Journey (shard ${fraction})`, recipes),
+        `bash tests/journeys/run-journeys.sh --shard ${fraction}`,
+      );
+    }
+    assert.equal(lookupLocalCommand('Golden Journey', recipes), undefined);
+    assert.equal(lookupLocalCommand('Golden Journey (shard 1)', recipes), undefined);
+  });
+
   it('keeps exact-match recipes ahead of stripped shard fallback', () => {
     assert.equal(
       lookupLocalCommand('Shell Tests (shard 2/4)', {

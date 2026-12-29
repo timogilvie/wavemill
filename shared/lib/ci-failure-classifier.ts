@@ -183,21 +183,20 @@ function firstMatch(text: string, patterns: RegExp[]): string | null {
 
 export function lookupLocalCommand(jobName: string, localCommandMap: Record<string, string>): string | undefined {
   const exact = localCommandMap[jobName];
-  if (typeof exact === 'string' && exact.trim()) {
+  if (typeof exact === 'string' && exact.trim() && !exact.includes('{shard}')) {
     return exact.trim();
   }
+  const shard = /\s*\(shard\s+(\d+)\s*\/\s*(\d+)\)\s*$/i.exec(jobName);
   const normalizedJob = normalizeKey(jobName);
-  const normalizedUnshardedJob = normalizeKey(stripShardSuffix(jobName));
+  const normalizedUnshardedJob = normalizeKey(jobName.slice(0, shard?.index ?? jobName.length));
   for (const [key, command] of Object.entries(localCommandMap)) {
-    if ((normalizeKey(key) === normalizedJob || normalizeKey(key) === normalizedUnshardedJob) && command.trim()) {
-      return command.trim();
-    }
+    const normalizedKey = normalizeKey(key);
+    const recipe = command.trim();
+    if (!recipe || (normalizedKey !== normalizedJob && normalizedKey !== normalizedUnshardedJob)) continue;
+    if (!recipe.includes('{shard}')) return recipe;
+    if (shard) return recipe.replaceAll('{shard}', `${shard[1]}/${shard[2]}`);
   }
   return undefined;
-}
-
-function stripShardSuffix(value: string): string {
-  return value.replace(/\s*\(shard\s+\d+\s*\/\s*\d+\)\s*$/i, '');
 }
 
 function normalizeKey(value: string): string {
