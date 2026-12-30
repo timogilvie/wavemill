@@ -31,13 +31,13 @@ export const PLAN_AMENDMENT_GUARD: GuardSpec = {
     {
       name: 'proposal-json-write',
       description: 'Only tools/propose-plan-amendment.ts writes .plan-amendment-proposal.json via writePlanAmendmentProposal',
-      lang: 'ts',
+      lang: 'both',
       re: /\.plan-amendment-proposal\.json/,
     },
     {
       name: 'scope-refusal-add-path-advice',
       description: 'Deleted advice (HOK-3781): never tell the coder to add a path to the plan\'s Files to Modify list — voids the plan approval. Propose an amendment instead.',
-      lang: 'sh',
+      lang: 'both',
       re: /add\s+(?:the\s+path|a\s+path)\s+to\s+the\s+plan(?:'s)?\s+Files\s+to\s+Modify\s+list/i,
     },
   ],

@@ -1,8 +1,11 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert';
-import { readFile, writeFile, unlink, mkdir, rm } from 'node:fs/promises';
+import { readFile, writeFile, unlink, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 
 import {
   validatePlanAmendmentProposal,
@@ -11,6 +14,7 @@ import {
   applyPlanAmendment,
 } from './plan-amendment.ts';
 import type { PlanAmendmentProposal } from './plan-amendment.ts';
+import { buildTaskContract } from './task-contract.ts';
 
 describe('plan-amendment', () => {
   describe('validatePlanAmendmentProposal', () => {
@@ -210,6 +214,96 @@ No file list section here.
       } finally {
         await rm(tempDir, { recursive: true, force: true });
       }
+    });
+  });
+
+  // [REQ-F1] HOK-3692 replay: the scope refusal for the five paths, applied
+  // against the approved plan.md / conflicting task-packet.md from the
+  // incident, reaches a plan-first contract that governs the amended scope.
+  describe('HOK-3692 replay (REQ-F1)', () => {
+    const fixtureDir = fileURLToPath(
+      new URL('../../tests/fixtures/incident-replay/real/hok3692-scope-amendment/', import.meta.url)
+    );
+    const originalPlan = readFileSync(join(fixtureDir, 'plan.md'), 'utf-8');
+    const packet = readFileSync(join(fixtureDir, 'task-packet.md'));
+    const proposal: PlanAmendmentProposal = JSON.parse(
+      readFileSync(join(fixtureDir, 'proposal.json'), 'utf-8')
+    );
+    const digest = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
+
+    let dir: string;
+    before(async () => {
+      dir = await mkdtemp(join(tmpdir(), 'hok3692-replay-'));
+      await writeFile(join(dir, 'plan.md'), originalPlan, 'utf-8');
+      await writeFile(join(dir, 'task-packet.md'), packet);
+      await writeFile(join(dir, '.plan-amendment-proposal.json'), JSON.stringify(proposal));
+      // The plan was approved before the amendment: a binding over the
+      // original (pre-amendment) bytes, matching the incident.
+      await writeFile(
+        join(dir, '.plan-packet-hash'),
+        JSON.stringify({
+          packetHash: digest(packet),
+          planHash: digest(originalPlan),
+          source: 'approval',
+          approvedAt: '2026-12-27T12:00:00Z',
+          approver: 'human',
+        })
+      );
+    });
+    after(async () => {
+      await rm(dir, { recursive: true, force: true });
+    });
+
+    it('applies the five refused paths to the approved plan, including the extensionless one', async () => {
+      const result = await applyPlanAmendment(dir);
+      assert.ok(result.applied, 'applyPlanAmendment should succeed');
+      if (!result.applied) return;
+      assert.deepEqual(result.paths, proposal.paths);
+
+      const amendedPlan = await readFile(join(dir, 'plan.md'), 'utf-8');
+      for (const path of proposal.paths) {
+        assert.ok(amendedPlan.includes(path), `amended plan.md should include ${path}`);
+      }
+      assert.ok(amendedPlan.includes('tools/check-ts-launcher.ts'), 'original file-list entry is preserved');
+      await assert.rejects(readFile(join(dir, '.plan-amendment-proposal.json'), 'utf-8'), 'proposal is archived, not left pending');
+    });
+
+    it('reaches an approved, plan-first contract that excludes the conflicting packet path', async () => {
+      const amendedPlan = await readFile(join(dir, 'plan.md'), 'utf-8');
+      // The mill re-binds "preparation" over the amended plan, and the
+      // approval rule accepts it (plan_amendment_process Steps 2-3).
+      const binding = {
+        packetHash: digest(packet),
+        planHash: digest(amendedPlan),
+        source: 'preparation',
+        approvedAt: '2026-12-27T19:06:00Z',
+        approver: 'automatic',
+      };
+      const sources = new Map<string, Buffer>([
+        ['.plan-packet-hash', Buffer.from(JSON.stringify(binding))],
+        ['plan.md', Buffer.from(amendedPlan)],
+        ['task-packet.md', packet],
+      ]);
+      const { contract, reviewContext } = buildTaskContract({
+        featureDir: dir,
+        readSource: (name) => sources.get(name) ?? null,
+      });
+
+      assert.equal(contract.fields.objectiveSummary.source, 'plan.md');
+      const allowed = contract.fields.allowedPaths.value ?? [];
+      assert.ok(allowed.includes('tools/check-ts-launcher.ts'), 'original plan path stays in scope');
+      for (const path of proposal.paths) {
+        assert.ok(allowed.includes(path), `amended scope should include ${path}`);
+      }
+      assert.ok(
+        !allowed.includes('tools/check-shell-tool-launcher.ts'),
+        'the conflicting packet-only path is not in scope once the plan governs'
+      );
+      assert.ok(
+        !contract.warnings.some((w) => w.includes('approval voided')),
+        'approval is not reported voided: the binding matches the amended bytes'
+      );
+      assert.match(reviewContext.taskRequirements, /Authoritative approved plan/);
     });
   });
 });

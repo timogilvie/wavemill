@@ -5624,6 +5624,7 @@ plan_amendment_process() {
   local issue="$1" feature_dir="$2" win="$3"
   local proposal_file approved_marker binding_status binding_source binding_approver
 
+  # allow-plan-amendment: reads only, to check existence; written solely by tools/propose-plan-amendment.ts
   proposal_file="$feature_dir/.plan-amendment-proposal.json"
   approved_marker="$feature_dir/.plan-amendment-approved"
   PLAN_AMENDMENT_LAST_HOLD_REASON=""
