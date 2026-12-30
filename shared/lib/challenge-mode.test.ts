@@ -1404,22 +1404,22 @@ test('pickChallengeWorkflows falls back to coder variation when the route lacks 
 
 test('pickChallengeModels selects the least-used zero-record implementation challenger', () => {
   const selection = pickChallengeModelsWithReason(
-    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6.1-terra'],
+    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6-sol'],
     {
       pairId: 'HOK-997A',
       issueId: 'HOK-997A',
       slug: 'least-used-implementation',
       primaryModel: 'claude-opus-4-6',
-      suggestedChallengerModel: 'gpt-6.1-terra',
-      recommendedChallengerModel: 'gpt-6.1-terra',
+      suggestedChallengerModel: 'gpt-6-sol',
+      recommendedChallengerModel: 'gpt-6-sol',
       agentMap: {
         'claude-sonnet-4-5-20250929': 'claude',
-        'gpt-6.1-terra': 'codex',
+        'gpt-6-sol': 'codex',
       },
       coverage: makeCoverage({
         implementation: {
           'claude-sonnet-4-5-20250929': 0,
-          'gpt-6.1-terra': 2,
+          'gpt-6-sol': 2,
         },
       }),
       rotationSeed: 'HOK-997A|implementation',
@@ -1472,7 +1472,7 @@ test('pickChallengeModels filters offered challengers through the implementation
 
 test('pickChallengeWorkflows varies only the planner and selects the least-used zero-record planner challenger', () => {
   const selection = pickChallengeWorkflowsWithReason(
-    ['claude-opus-4-6', 'claude-sonnet-4-6', 'gpt-6.1-terra'],
+    ['claude-opus-4-6', 'claude-sonnet-4-6', 'gpt-6-sol'],
     {
       pairId: 'HOK-997B',
       issueId: 'HOK-997B',
@@ -1482,12 +1482,12 @@ test('pickChallengeWorkflows varies only the planner and selects the least-used 
       challengeStage: 'plan',
       agentMap: {
         'claude-sonnet-4-6': 'claude',
-        'gpt-6.1-terra': 'codex',
+        'gpt-6-sol': 'codex',
       },
       coverage: makeCoverage({
         plan: {
           'claude-sonnet-4-6': 0,
-          'gpt-6.1-terra': 4,
+          'gpt-6-sol': 4,
         },
       }),
       rotationSeed: 'HOK-997B|plan',
@@ -1509,7 +1509,7 @@ test('pickChallengeWorkflows varies only the planner and selects the least-used 
 
 test('pickChallengeWorkflows varies only the reviewer and selects the least-used zero-record reviewer challenger', () => {
   const selection = pickChallengeWorkflowsWithReason(
-    ['claude-opus-4-6', 'claude-sonnet-4-6', 'gpt-6.1-terra'],
+    ['claude-opus-4-6', 'claude-sonnet-4-6', 'gpt-6-sol'],
     {
       pairId: 'HOK-997C',
       issueId: 'HOK-997C',
@@ -1519,12 +1519,12 @@ test('pickChallengeWorkflows varies only the reviewer and selects the least-used
       challengeStage: 'review',
       agentMap: {
         'claude-sonnet-4-6': 'claude',
-        'gpt-6.1-terra': 'codex',
+        'gpt-6-sol': 'codex',
       },
       coverage: makeCoverage({
         review: {
           'claude-sonnet-4-6': 0,
-          'gpt-6.1-terra': 5,
+          'gpt-6-sol': 5,
         },
       }),
       rotationSeed: 'HOK-997C|review',
@@ -1555,7 +1555,7 @@ test('pickChallengeWorkflowsWithContext uses the bootstrap route and least-used 
   };
 
   const selection = pickChallengeWorkflowsWithContextAndReason(
-    ['claude-sonnet-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6.1-terra'],
+    ['claude-sonnet-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6-sol'],
     {
       pairId: 'HOK-997D',
       issueId: 'HOK-997D',
@@ -1564,12 +1564,12 @@ test('pickChallengeWorkflowsWithContext uses the bootstrap route and least-used 
       primaryModel: 'claude-sonnet-4-6',
       agentMap: {
         'claude-sonnet-4-5-20250929': 'claude',
-        'gpt-6.1-terra': 'codex',
+        'gpt-6-sol': 'codex',
       },
       coverage: makeCoverage({
         implementation: {
           'claude-sonnet-4-5-20250929': 0,
-          'gpt-6.1-terra': 2,
+          'gpt-6-sol': 2,
         },
       }),
       rotationSeed: 'HOK-997D|implementation',
@@ -1596,7 +1596,7 @@ test('pickChallengeWorkflowsWithContext uses the expanded route and least-used i
   };
 
   const selection = pickChallengeWorkflowsWithContextAndReason(
-    ['claude-sonnet-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6.1-terra'],
+    ['claude-sonnet-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6-sol'],
     {
       pairId: 'HOK-997E',
       issueId: 'HOK-997E',
@@ -1604,12 +1604,12 @@ test('pickChallengeWorkflowsWithContext uses the expanded route and least-used i
       prompt: 'irrelevant',
       agentMap: {
         'claude-sonnet-4-5-20250929': 'claude',
-        'gpt-6.1-terra': 'codex',
+        'gpt-6-sol': 'codex',
       },
       coverage: makeCoverage({
         implementation: {
           'claude-sonnet-4-5-20250929': 0,
-          'gpt-6.1-terra': 3,
+          'gpt-6-sol': 3,
         },
       }),
       rotationSeed: 'HOK-997E|implementation',
@@ -1630,22 +1630,22 @@ test('pickChallengeWorkflowsWithContext uses the expanded route and least-used i
 
 test('coverage-aware selection falls forward when the recommended challenger is not least-used', () => {
   const selection = pickChallengeModelsWithReason(
-    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6.1-terra'],
+    ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'gpt-6-sol'],
     {
       pairId: 'HOK-997F',
       issueId: 'HOK-997F',
       slug: 'fallforward',
       primaryModel: 'claude-opus-4-6',
-      suggestedChallengerModel: 'gpt-6.1-terra',
-      recommendedChallengerModel: 'gpt-6.1-terra',
+      suggestedChallengerModel: 'gpt-6-sol',
+      recommendedChallengerModel: 'gpt-6-sol',
       agentMap: {
         'claude-sonnet-4-5-20250929': 'claude',
-        'gpt-6.1-terra': 'codex',
+        'gpt-6-sol': 'codex',
       },
       coverage: makeCoverage({
         implementation: {
           'claude-sonnet-4-5-20250929': 2,
-          'gpt-6.1-terra': 5,
+          'gpt-6-sol': 5,
         },
       }),
       rotationSeed: 'HOK-997F|implementation',
