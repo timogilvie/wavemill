@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runTool } from '../shared/lib/tool-runner.ts';
-import { localBranchSha, publishStageHead, remoteHeadStatus } from '../shared/lib/branch-publication.ts';
+import { publishStageHead, remoteHeadStatus } from '../shared/lib/branch-publication.ts';
 import { recordRemediationHandoff } from '../shared/lib/stage-agent-disposition.ts';
 import { getRelatedTestsConfig } from '../shared/lib/config.ts';
 import type { HeadMoveActor, HeadMoveKind, HeadMoveStage } from '../shared/lib/head-move-record.ts';
@@ -77,31 +77,22 @@ runTool({
 
     const remote = (args.remote as string | undefined) || 'origin';
 
-    // HOK-3801: Check if the head is already on the remote first. If so, avoid
-    // the expensive pre-publish CI check and return success immediately.
-    const headStatus = remoteHeadStatus(worktree, remote, branch);
-    if (headStatus === 'published') {
-      // Head already published as a no-op. Read the real local SHA (not a
-      // placeholder) so the recorded handoff and the printed result name the
-      // actual published head (HOK-3801).
-      const publishedHead = localBranchSha(worktree, branch) ?? '';
-      const result = { ok: true, outcome: 'reused' as const, remote, branch, localSha: publishedHead, remoteSha: publishedHead, headMove: null };
-      process.stdout.write(`${JSON.stringify(result)}\n`);
-      // Record the handoff so the disposition won't re-publish on the next
-      // pass. Awaited: `process.exit` does not wait for pending I/O, so an
-      // un-awaited write here would be raced and dropped (HOK-3801).
-      if (kind === 'remediation' || kind === 'conflict') {
-        await recordRemediationHandoff(stateDir, publishedHead).catch(() => {
-          // Failure is not fatal; the next pass's remote check will still make it a no-op.
-        });
-      }
-      process.exit(0);
-    }
+    // HOK-3801: ask the remote first. A remediation head already on the
+    // remote skips the ~29-minute pre-publish check entirely; `publishStageHead`
+    // below still runs its own cheap (no-push) "already published" path,
+    // which keeps expected-SHA validation and head-move recording identical
+    // to any other outcome — this flag only decides whether the check runs.
+    const alreadyPublished = remoteHeadStatus(worktree, remote, branch) === 'published';
 
     // HOK-3787: pre-publish CI check for remediation heads. Run the full CI-
     // required suite locally before pushing; refuse with exit 14 on failure so
     // the monitor merges the failures into the ready result for relaunch.
-    if (kind === 'remediation') {
+    // Skipped when the head is already on the remote (HOK-3801): a head
+    // already published was already checked when it was first pushed, and
+    // re-running the check on every subsequent poll was the HOK-3786/HOK-3768
+    // incident (a clean, green PR stalled for hours because every monitor
+    // pass was spent re-checking and re-publishing the same head).
+    if (kind === 'remediation' && !alreadyPublished) {
       const { maxLocalCiSeconds } = getRelatedTestsConfig(worktree);
       const script = path.join(worktree, 'tests', 'run-ci-required.sh');
       // `detached: true` makes bash a new process-group leader so the script's

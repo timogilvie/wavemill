@@ -104,17 +104,6 @@ function git(worktreeDir: string, args: string[]): string {
   }).trim();
 }
 
-/** The local branch's head SHA, or null if the ref is missing/unreachable.
- *  HOK-3801: lets a caller that already knows a head is published (via
- *  `remoteHeadStatus`) record the real SHA instead of a placeholder. */
-export function localBranchSha(worktreeDir: string, branch: string): string | null {
-  try {
-    return git(worktreeDir, ['rev-parse', '--verify', `refs/heads/${branch}`]);
-  } catch {
-    return null;
-  }
-}
-
 /** Cheap remote-vs-local peek, reusing the seam's own ls-remote comparison.
  *  HOK-3801: used by publish-stage-head to avoid expensive pre-publish CI checks
  *  for heads already on the remote. */

@@ -274,6 +274,33 @@ describe('publish-stage-head already-published fast path (HOK-3801)', () => {
     );
   });
 
+  it('still refuses a stale --expected-sha even when the head is already on the remote', () => {
+    // protects: the already-published fast path must not bypass
+    // publishStageHead's expected-SHA check by building its own result
+    // object — it only decides whether the CI check runs; the actual
+    // publish, including this validation, always goes through the one seam.
+    const branch = 'task/hok3801-stale-expected-sha';
+    const fixture = makeGitFixture(branch);
+    tempDirs.push(fixture.dir);
+    git(fixture.repoDir, ['push', '-u', 'origin', branch]);
+
+    const result = spawnSync('npx', [
+      'tsx', PUBLISH_CLI,
+      '--worktree', fixture.repoDir,
+      '--branch', branch,
+      '--state-dir', fixture.repoDir,
+      '--issue', 'HOK-FIXTURE-3801',
+      '--stage', 'ready',
+      '--kind', 'remediation',
+      '--expected-sha', 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef',
+    ], { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+    assert.equal(result.status, 11, `expected exit 11 (stale-reviewed-sha), got ${result.status}\nstderr: ${result.stderr}`);
+    const payload = JSON.parse(result.stdout.trim().split('\n').pop() ?? '{}');
+    assert.equal(payload.ok, false);
+    assert.equal(payload.reason, 'stale-reviewed-sha');
+  });
+
   it('still runs the pre-publish CI check for a genuinely new (unpushed) remediation head', () => {
     const branch = 'task/hok3801-not-yet-published';
     const fixture = makeGitFixture(branch);

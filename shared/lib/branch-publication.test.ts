@@ -14,7 +14,6 @@ import { afterEach, describe, it } from 'node:test';
 import os from 'node:os';
 
 import {
-  localBranchSha,
   openTaskPullRequest,
   publishReviewedBranch,
   publishStageHead,
@@ -450,18 +449,6 @@ describe('remoteHeadStatus (HOK-3801)', () => {
     git(fixture.repoDir, ['remote', 'set-url', 'origin', join(fixture.tmpDir, 'no-such-remote.git')]);
 
     assert.equal(remoteHeadStatus(fixture.repoDir, 'origin', 'task/test'), 'unknown');
-  });
-});
-
-describe('localBranchSha (HOK-3801)', () => {
-  it('returns the local branch head SHA', () => {
-    const fixture = createFixture();
-    assert.equal(localBranchSha(fixture.repoDir, 'task/test'), fixture.headSha);
-  });
-
-  it('returns null for a missing branch', () => {
-    const fixture = createFixture();
-    assert.equal(localBranchSha(fixture.repoDir, 'task/does-not-exist'), null);
   });
 });
 
