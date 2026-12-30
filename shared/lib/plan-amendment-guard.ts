@@ -40,6 +40,13 @@ export const PLAN_AMENDMENT_GUARD: GuardSpec = {
       lang: 'both',
       re: /add\s+(?:the\s+path|a\s+path)\s+to\s+the\s+plan(?:'s)?\s+Files\s+to\s+Modify\s+list/i,
     },
+    {
+      name: 'packet-first-fallback',
+      description: 'Deleted fallback (HOK-3781): the plan-governs decision must not drop to packet-first (undefined) on a binding check failure alone — a voided approval is reported, never silently replaced. See buildTaskContract\'s wasApproved/bindingCheck/voided split in shared/lib/task-contract.ts.',
+      lang: 'ts',
+      scopedPaths: ['shared/lib/task-contract.ts'],
+      re: /\.ok\s*\?\s*\w*[Pp]lan\w*\s*:\s*undefined\b/,
+    },
   ],
   remediation: [
     'All plan amendments go through one path: tools/propose-plan-amendment.ts (coder proposes), tools/apply-plan-amendment.ts (mill applies).',

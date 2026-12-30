@@ -44,3 +44,4 @@ Related: [[inputs-before-approval]], [[scope-stop-record]]
 | -- | -- | -- | -- |
 | `.plan-amendment-proposal.json` | `tools/propose-plan-amendment.ts` | Anywhere else | `check-plan-amendment` |
 | `## Files to Modify` section append | `shared/lib/plan-amendment.ts::appendFilesToModify` | Direct edits | `check-plan-amendment` |
+| Plan-governs decision in `shared/lib/task-contract.ts` | `wasApproved && (bindingCheck?.ok \|\| voided)` | A ternary that drops to packet-first (`undefined`) on `.ok` alone, without the `voided` branch | `check-plan-amendment` |
