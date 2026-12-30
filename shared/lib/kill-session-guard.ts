@@ -26,6 +26,7 @@ export const KILL_SESSION_GUARD: GuardSpec = {
     'shared/lib/terminal-backend.sh',
     'shared/lib/kill-session-guard.ts',
     'tools/check-kill-session.ts', // install-paths: allow invariantPaths list, not an argv target
+    'tests/terminal-backend.test.sh', // test assertions for the kill-session normaliser
   ],
   patterns: [
     {
@@ -33,6 +34,12 @@ export const KILL_SESSION_GUARD: GuardSpec = {
       description: 'tmux kill-session outside terminal-backend.sh — use term_kill_session (shared/lib/terminal-backend.sh) or wavemill_teardown_active_stages_for_quit (shared/lib/stage-teardown.sh) instead',
       lang: 'sh',
       re: /\btmux\s+kill-session\b/,
+    },
+    {
+      name: 'prefixed-term-kill-session',
+      description: 'term_kill_session called with an =-prefixed argument — the seam normalises the prefix; pass the bare session name instead',
+      lang: 'sh',
+      re: /\bterm_kill_session\s+["']?=/,
     },
   ],
   remediation: [

@@ -17,6 +17,7 @@ import {
   extractReleaseReadiness,
   extractRiskLevel,
   extractPredictedFiles,
+  appendFilesToModify,
 } from './task-packet-utils.ts';
 
 describe('splitTaskPacket', () => {
@@ -596,5 +597,64 @@ describe('extractPredictedFiles — extensionless entries (HOK-3782)', () => {
       'shared/lib/a.ts',
       'shared/validators/*',
     ]);
+  });
+});
+
+describe('appendFilesToModify', () => {
+  test('returns input unchanged when paths is empty', () => {
+    const md = '## Files to Modify\n- file.ts\n';
+    expect(appendFilesToModify(md, [])).toBe(md);
+  });
+
+  test('returns input unchanged when no file-list heading exists', () => {
+    const md = '# Plan\n\nNo file list here.\n';
+    expect(appendFilesToModify(md, ['file.ts'])).toBe(md);
+  });
+
+  test('appends to existing file list', () => {
+    const md = '## Files to Modify\n- shared/lib/foo.ts\n';
+    const result = appendFilesToModify(md, ['tools/bar.ts']);
+    expect(result).toContain('- shared/lib/foo.ts');
+    expect(result).toContain('- tools/bar.ts');
+  });
+
+  test('skips duplicate paths', () => {
+    const md = '## Files to Modify\n- shared/lib/foo.ts\n';
+    const result = appendFilesToModify(md, ['shared/lib/foo.ts', 'tools/bar.ts']);
+    expect(result).toContain('- tools/bar.ts');
+    // Count items to ensure no duplicate
+    const matches = result.match(/^-\s+/gm);
+    expect(matches!.length).toBe(2); // one original, one new
+  });
+
+  test('returns unchanged when no file-list section exists', () => {
+    const md = '# Plan\n\nSome content.\n';
+    const result = appendFilesToModify(md, ['tools/bar.ts']);
+    expect(result).toBe(md);
+  });
+
+  test('trims paths before appending', () => {
+    const md = '## Files to Modify\n- foo.ts\n';
+    const result = appendFilesToModify(md, ['  bar.ts  ']);
+    expect(result).toContain('- bar.ts');
+  });
+
+  test('skips empty path strings', () => {
+    const md = '## Files to Modify\n- foo.ts\n';
+    const result = appendFilesToModify(md, ['  ', 'bar.ts', '']);
+    expect(result).toContain('- bar.ts');
+    // Should not have extra empty lines for empty paths
+    const matches = result.match(/^-\s+/gm);
+    expect(matches!.length).toBe(2); // one original, one new (not 4)
+  });
+
+  test('deduplicates paths across input list', () => {
+    const md = '## Files to Modify\n- foo.ts\n';
+    const result = appendFilesToModify(md, ['bar.ts', 'bar.ts', 'baz.ts']);
+    expect(result).toContain('- bar.ts');
+    expect(result).toContain('- baz.ts');
+    // Count: foo.ts, bar.ts, baz.ts (not four items due to dedup)
+    const matches = result.match(/^-\s+/gm);
+    expect(matches!.length).toBe(3);
   });
 });
