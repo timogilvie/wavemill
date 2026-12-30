@@ -5575,7 +5575,10 @@ maybe_auto_approve_plan() {
 # Calls the same plan-auto-approval.ts decision tool as maybe_auto_approve_plan,
 # but on decline or decision-tool failure returns 1 (no stage-result writes).
 # On approval, records via plan_packet_record_approval and clears reapproval reason.
-# Returns 0 on approval, 1 on decline/unavailable/error.
+# Returns 0 on approval, 1 on decline/unavailable/error; on 1, the reason is
+# left in PLAN_AMENDMENT_LAST_DECLINE_REASON for the caller to surface.
+PLAN_AMENDMENT_LAST_DECLINE_REASON=""
+PLAN_AMENDMENT_LAST_HOLD_REASON=""
 maybe_auto_approve_plan_amendment() {
   local issue="$1" feature_dir="$2"
   local tool out="" rc=0 decision_approve reason rule_json
@@ -5589,11 +5592,13 @@ maybe_auto_approve_plan_amendment() {
   decision_approve="$(jq -r 'if .approve == true then "true" elif .approve == false then "false" else "" end' <<<"$out" 2>/dev/null || echo "")"
   if (( rc != 0 )) || [[ -z "$decision_approve" ]]; then
     log_warn "$issue → plan amendment auto-approval unavailable (decision tool rc=$rc)"
+    PLAN_AMENDMENT_LAST_DECLINE_REASON="decision_tool_unavailable rc=$rc"
     return 1
   fi
   if [[ "$decision_approve" != "true" ]]; then
     reason="$(jq -r '.reason // "unknown"' <<<"$out" 2>/dev/null || echo unknown)"
     log "status" "$issue → plan amendment waits for a person: automatic approval declined (reason=$reason)"
+    PLAN_AMENDMENT_LAST_DECLINE_REASON="$reason"
     return 1
   fi
 
@@ -5612,13 +5617,16 @@ maybe_auto_approve_plan_amendment() {
 # 3. If binding is "preparation" and unapproved: auto-approve or escalate
 # 4. Else defensively re-check binding for voids
 # Returns 0 on success (no pending amendments), 1 on pending/error, 6 would hold launch.
-# (Caller decides to return 6; this returns 0/1 like other holds.)
+# (Caller decides to return 6; this returns 0/1 like other holds.) On a 1
+# return, PLAN_AMENDMENT_LAST_HOLD_REASON is set to "plan-amendment-pending"
+# or "plan-approval-voided" for the caller's [review-hold] log line.
 plan_amendment_process() {
   local issue="$1" feature_dir="$2" win="$3"
   local proposal_file approved_marker binding_status binding_source binding_approver
 
   proposal_file="$feature_dir/.plan-amendment-proposal.json"
   approved_marker="$feature_dir/.plan-amendment-approved"
+  PLAN_AMENDMENT_LAST_HOLD_REASON=""
 
   # Step 1: If operator touched .plan-amendment-approved, record human approval
   if [[ -f "$approved_marker" ]]; then
@@ -5636,12 +5644,18 @@ plan_amendment_process() {
     local apply_result
     apply_result="$(cd "$REPO_DIR" 2>/dev/null && wavemill_run_tool apply-plan-amendment.ts \
       --feature-dir="$feature_dir" 2>/dev/null | tail -n 1)" || {
-      log_warn "$issue → plan amendment apply failed"
+      log_warn "$issue → plan amendment apply failed to run"
+      set_window_attention_state "$win" "needs-user" || true
+      PLAN_AMENDMENT_LAST_HOLD_REASON="plan-amendment-pending"
       return 1
     }
 
     if ! jq -e '.applied == true' <<<"$apply_result" >/dev/null 2>&1; then
-      log_warn "$issue → plan amendment apply error: $(jq -r '.reason // "unknown"' <<<"$apply_result" 2>/dev/null)"
+      local apply_error_reason
+      apply_error_reason="$(jq -r '.reason // "unknown"' <<<"$apply_result" 2>/dev/null)"
+      log_warn "$issue → plan amendment apply error: $apply_error_reason"
+      set_window_attention_state "$win" "needs-user" || true
+      PLAN_AMENDMENT_LAST_HOLD_REASON="plan-amendment-pending"
       return 1
     fi
 
@@ -5652,6 +5666,8 @@ plan_amendment_process() {
     # Set reapproval reason with paths and reason from proposal
     declare -F plan_packet_set_reapproval_reason >/dev/null 2>&1 || {
       log_warn "$issue → plan packet set_reapproval_reason unavailable"
+      set_window_attention_state "$win" "needs-user" || true
+      PLAN_AMENDMENT_LAST_HOLD_REASON="plan-amendment-pending"
       return 1
     }
     plan_packet_set_reapproval_reason "$feature_dir" \
@@ -5667,16 +5683,22 @@ plan_amendment_process() {
     binding_approver="$(plan_packet_recorded_approver "$feature_dir" 2>/dev/null || echo "")"
 
     if [[ "$binding_source" == "preparation" && -z "$binding_approver" ]]; then
+      PLAN_AMENDMENT_LAST_DECLINE_REASON=""
       if maybe_auto_approve_plan_amendment "$issue" "$feature_dir"; then
         log "status" "$issue → Amendment approved, review may now proceed"
         return 0
       fi
 
-      # Auto-approval declined; escalate to operator
-      local reapproval_reason
-      reapproval_reason="$(plan_packet_recorded_reapproval_reason "$feature_dir" 2>/dev/null || echo "")"
-      set_window_attention_state "$win" "needs-user" "$reapproval_reason" || true
-      log "status" "$issue → Plan amendment awaiting operator approval"
+      # Auto-approval declined; escalate to operator with the proposed
+      # paths/reason (reapproval reason) and the decline reason. log "status"
+      # is the durable detail an operator reads (set_window_attention_state
+      # only toggles tmux styling; no call site threads a detail through it).
+      local reapproval_reason decline_reason
+      reapproval_reason="$(plan_packet_reapproval_reason "$feature_dir" 2>/dev/null || echo "")"
+      decline_reason="${PLAN_AMENDMENT_LAST_DECLINE_REASON:-unknown}"
+      set_window_attention_state "$win" "needs-user" || true
+      log "status" "$issue → Plan amendment awaiting operator approval: ${reapproval_reason:-no proposed paths recorded} — decline reason: $decline_reason — touch .plan-amendment-approved to accept"
+      PLAN_AMENDMENT_LAST_HOLD_REASON="plan-amendment-pending"
       return 1
     fi
   fi
@@ -5686,8 +5708,9 @@ plan_amendment_process() {
     binding_status="$(plan_packet_check_binding "$feature_dir" 2>/dev/null || echo "")"
     if [[ "$binding_status" == "mismatch" ]]; then
       # Binding was voided outside the amendment path (e.g., hand-edit)
-      set_window_attention_state "$win" "needs-user" "approved plan changed outside the amendment path" || true
-      log_warn "$issue → Approved plan binding voided; review hold"
+      set_window_attention_state "$win" "needs-user" || true
+      log_warn "$issue → Approved plan binding voided outside the amendment path; review hold"
+      PLAN_AMENDMENT_LAST_HOLD_REASON="plan-approval-voided"
       return 1
     fi
   fi
@@ -12755,7 +12778,7 @@ launch_review_at_head() {
   if declare -F plan_amendment_process >/dev/null 2>&1; then
     plan_amendment_process "$issue" "$feature_dir" "${WIN:-}" || {
       if [[ $? -eq 1 ]]; then
-        log_warn "$issue → review launch held: pending plan amendment"
+        log_warn "[review-hold] issue=$issue reason=${PLAN_AMENDMENT_LAST_HOLD_REASON:-plan-amendment-pending}"
         return 6
       fi
     }

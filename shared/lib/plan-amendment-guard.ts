@@ -35,10 +35,10 @@ export const PLAN_AMENDMENT_GUARD: GuardSpec = {
       re: /\.plan-amendment-proposal\.json/,
     },
     {
-      name: 'files-to-modify-append',
-      description: 'Only plan-amendment.ts::appendFilesToModify writes to "## Files to Modify" sections',
-      lang: 'ts',
-      re: /Files\s+to\s+Modify/i,
+      name: 'scope-refusal-add-path-advice',
+      description: 'Deleted advice (HOK-3781): never tell the coder to add a path to the plan\'s Files to Modify list — voids the plan approval. Propose an amendment instead.',
+      lang: 'sh',
+      re: /add\s+(?:the\s+path|a\s+path)\s+to\s+the\s+plan(?:'s)?\s+Files\s+to\s+Modify\s+list/i,
     },
   ],
   remediation: [
