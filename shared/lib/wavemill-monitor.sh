@@ -17872,23 +17872,26 @@ QUEUE_INFERENCE_REFRESH_TTL=180  # seconds between background refresh launches
 QUEUE_PICKER_TIMEOUT_SECS=${QUEUE_PICKER_TIMEOUT_SECS:-20}
 
 refresh_backlog_cache() {
-  local now
+  local admission="${1:-}" now
   now=$(date +%s)
 
-  # Use cache if fresh enough
-  if (( now - LAST_BACKLOG_FETCH < BACKLOG_CACHE_TTL )) && [[ -n "$BACKLOG_CACHE" ]]; then
+  # A successful empty list can wait out the normal TTL while no slot can
+  # admit work. Once a slot opens, an empty cache is fetched immediately.
+  if (( LAST_BACKLOG_FETCH > 0 && now - LAST_BACKLOG_FETCH < BACKLOG_CACHE_TTL )) \
+    && [[ -n "$BACKLOG_CACHE" || "$admission" == "slots-full" ]]; then
     return 0
   fi
 
   local backlog_json
-  backlog_json=$(_with_timeout 60 wavemill_run_tool "list-backlog-json.ts" "$PROJECT_NAME" 2>/dev/null) || true
+  backlog_json=$(_with_timeout 60 wavemill_run_tool "list-backlog-json.ts" "$PROJECT_NAME" 2>/dev/null) || backlog_json=""
 
   if [[ -z "$backlog_json" ]] || [[ "$backlog_json" == "[]" ]]; then
     BACKLOG_CACHE=""
     BACKLOG_JSON_CACHE=""
     QUEUE_PLAN_CACHE=""
     LAST_QUEUE_PLAN_FETCH=0
-    LAST_BACKLOG_FETCH=$now
+    LAST_BACKLOG_FETCH=0
+    [[ "$backlog_json" == "[]" ]] && LAST_BACKLOG_FETCH=$now
     return 0
   fi
 
@@ -24529,7 +24532,7 @@ while :; do
     # Commands for allocated tasks, including a disputed review, still run
     # when every admission slot is occupied.
     process_new_monitor_commands 0 "" "" "" ""
-    refresh_backlog_cache
+    refresh_backlog_cache slots-full
     candidates=$(print_cached_candidates)
     available=""
     [[ -n "$candidates" ]] && available=$(filter_active_issues "$candidates")
