@@ -58,9 +58,9 @@ import {
   type TaskProgress,
   type TransitionInput,
 } from './task-progress.ts';
-import { getResultFilePath, readStageResultSync, type StageName, type StageResult } from './stage-result.ts';
+import { getResultFilePath, readStageResultSync, updateStageResult, readStageResult, type StageName, type StageResult } from './stage-result.ts';
 import type { TaskRecord } from './workflow-state.ts';
-import { readMarker } from './transient-marker.ts';
+import { readMarker, writeMarker } from './transient-marker.ts';
 import { isPendingSessionRef } from './session-ownership.ts';
 
 export type { StageAgentStage };
@@ -119,6 +119,48 @@ export function readReadyRemediationLaunch(stateDir: string, result: Pick<StageR
     attemptRef = projectedAttemptRef((result?.artifacts as { remediationAttemptRef?: unknown } | undefined)?.remediationAttemptRef);
   }
   return launchHead ? { remediation, stage: REMEDIATION_STAGE[remediation], launchHead, attemptRef } : null; // allow-attempt-lineage: preserve the projected launch identity
+}
+
+/** HOK-3801: record that a remediation head has been handed off, through the
+ *  stage-result writer, so the next disposition read treats this head as consumed. */
+export async function recordRemediationHandoff(stateDir: string, publishedHead: string): Promise<void> {
+  try {
+    const readyResult = await readStageResult({ featureDir: stateDir, stage: 'ready' });
+    const launch = readReadyRemediationLaunch(stateDir, readyResult);
+    if (!launch) return; // No active remediation to record.
+
+    if (launch.launchHead === publishedHead) return; // Already recorded for this head.
+
+    if (launch.remediation === 'ci') {
+      // Update via the stage-result writer, preserving other artifacts.
+      const existing = readyResult?.artifacts as Record<string, unknown> | undefined;
+      await updateStageResult(stateDir, 'ready', {
+        artifacts: {
+          ...existing,
+          type: 'ready' as const,
+          remediationLaunchHead: publishedHead, // mark this head as handed off
+        },
+      });
+    } else if (launch.remediation === 'conflict') {
+      // Update via the conflict-remediation marker writer.
+      const marker = readMarker({ path: join(stateDir, '.conflict-remediation.json'), kind: 'conflict-remediation' });
+      if (marker.status === 'present') {
+        const payload = marker.payload;
+        const updated = {
+          ...payload,
+          detail: {
+            ...payload.detail,
+            launchHead: publishedHead, // mark this head as handed off
+          },
+        };
+        writeMarker({ path: join(stateDir, '.conflict-remediation.json'), kind: 'conflict-remediation', payload: updated });
+      }
+    }
+  } catch (error) {
+    // Log and leave state unchanged on failure. The next pass's seam pre-check (branch-publication.ts)
+    // will still make the retry a cheap no-op even without a recorded handoff.
+    console.error('HOK-3801: recordRemediationHandoff failed:', error);
+  }
 }
 
 export function evaluateReadyRemediationDisposition(opts: {

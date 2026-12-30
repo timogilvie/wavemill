@@ -104,6 +104,32 @@ function git(worktreeDir: string, args: string[]): string {
   }).trim();
 }
 
+/** Cheap remote-vs-local peek, reusing the seam's own ls-remote comparison.
+ *  HOK-3801: used by publish-stage-head to avoid expensive pre-publish CI checks
+ *  for heads already on the remote. */
+export function remoteHeadStatus(worktreeDir: string, remote: string, branch: string): 'published' | 'not-published' | 'unknown' {
+  // Get the local head first.
+  let localSha: string | null = null;
+  try {
+    localSha = git(worktreeDir, ['rev-parse', '--verify', `refs/heads/${branch}`]);
+  } catch {
+    return 'unknown'; // local ref missing or unreachable
+  }
+
+  // Check the remote head.
+  let remoteSha: string | null;
+  try {
+    remoteSha = lookupRemoteSha(worktreeDir, remote, branch);
+  } catch {
+    return 'unknown'; // remote lookup failed or unreachable
+  }
+
+  if (remoteSha === localSha) {
+    return 'published'; // remote head equals local head
+  }
+  return 'not-published'; // remote absent or different from local
+}
+
 function lookupRemoteSha(worktreeDir: string, remote: string, branch: string): string | null {
   const output = git(worktreeDir, ['ls-remote', remote, `refs/heads/${branch}`]);
   if (!output) {

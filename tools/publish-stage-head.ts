@@ -19,7 +19,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runTool } from '../shared/lib/tool-runner.ts';
-import { publishStageHead } from '../shared/lib/branch-publication.ts';
+import { publishStageHead, remoteHeadStatus } from '../shared/lib/branch-publication.ts';
+import { recordRemediationHandoff } from '../shared/lib/stage-agent-disposition.ts';
 import { getRelatedTestsConfig } from '../shared/lib/config.ts';
 import type { HeadMoveActor, HeadMoveKind, HeadMoveStage } from '../shared/lib/head-move-record.ts';
 
@@ -74,6 +75,22 @@ runTool({
       process.exit(1);
     }
 
+    const remote = (args.remote as string | undefined) || 'origin';
+
+    // HOK-3801: Check if the head is already on the remote first. If so, avoid
+    // the expensive pre-publish CI check and return success immediately.
+    const headStatus = remoteHeadStatus(worktree, remote, branch);
+    if (headStatus === 'published') {
+      // Head already published as a no-op.
+      const result = { ok: true, outcome: 'reused' as const, remote, branch, localSha: '', remoteSha: '', headMove: null };
+      process.stdout.write(`${JSON.stringify(result)}\n`);
+      // Record the handoff so the disposition won't re-publish on the next pass.
+      recordRemediationHandoff(stateDir, '').catch(() => {
+        // Failure is not fatal; the next pass's remote check will still make it a no-op.
+      });
+      process.exit(0);
+    }
+
     // HOK-3787: pre-publish CI check for remediation heads. Run the full CI-
     // required suite locally before pushing; refuse with exit 14 on failure so
     // the monitor merges the failures into the ready result for relaunch.
@@ -112,9 +129,9 @@ runTool({
           reason: 'pre-publish-ci-check-failed',
           message,
           failures,
-          remote: (args.remote as string | undefined) || 'origin',
+          remote,
           branch,
-          recoveryCommand: `git -C ${worktree} push -u ${(args.remote as string | undefined) || 'origin'} ${branch}`,
+          recoveryCommand: `git -C ${worktree} push -u ${remote} ${branch}`,
         };
         process.stdout.write(`${JSON.stringify(failureResult)}\n`);
         process.stderr.write(`publish-stage-head: pre-publish-ci-check-failed — ${message}\n`);
@@ -157,7 +174,7 @@ runTool({
 
     const result = publishStageHead({
       worktreeDir: worktree,
-      remote: (args.remote as string | undefined) || 'origin',
+      remote,
       branch,
       expectedSha: (args['expected-sha'] as string | undefined) || undefined,
       stateDir,
@@ -171,6 +188,15 @@ runTool({
     // shell wrapper without a schema tweak here.
     process.stdout.write(`${JSON.stringify(result)}\n`);
     if (result.ok) {
+      // Record the handoff after successful publish so the disposition
+      // won't re-publish on the next pass (HOK-3801).
+      if (kind === 'remediation' || kind === 'conflict') {
+        // Extract the published head SHA from the result.
+        const publishedHead = result.localSha;
+        recordRemediationHandoff(stateDir, publishedHead).catch(() => {
+          // Failure is not fatal; next pass's remote check will still make it a no-op.
+        });
+      }
       process.exit(0);
     }
     console.error(`publish-stage-head: ${result.reason} — ${result.message}`);

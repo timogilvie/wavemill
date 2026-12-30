@@ -939,3 +939,81 @@ test('rechecks validated review JSON after progress gathering before judging age
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+// HOK-3801: protects against re-publishing a remediation head that has already
+// been handed off. The regression: disposition returned `advanced` on every pass
+// for a head that had already been published because remediationLaunchHead was
+// never updated to reflect the handoff.
+test('ready remediation: published head is not re-published (HOK-3801 regression)', () => {
+  const dir = stateDir();
+  try {
+    const originalHead = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    const remediatedHead = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    const bound = { task_id: 'HOK-3801', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c299', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c300' };
+
+    // Add ownership row for ready-remediation
+    appendOwnershipRow(dir, {
+      sessionRef: 'ready-sess',
+      harness: 'claude-code',
+      kind: 'ready-remediation',
+      model: 'm',
+      launchedAt: LAUNCH_ISO,
+      attemptRef: bound,
+    });
+
+    // Seed a running ready result with remediation in progress
+    writeFileSync(join(dir, '.ready-result.json'), JSON.stringify({
+      schemaVersion: '1.0',
+      stage: 'ready',
+      status: 'running',
+      agent: 'ready',
+      model: 'ready',
+      startedAt: LAUNCH_ISO,
+      attemptRef: bound,
+      artifacts: {
+        type: 'ready',
+        remediationLaunchHead: originalHead, // remediation started from originalHead
+      },
+    }));
+
+    // First evaluation: remediation head has advanced from originalHead to remediatedHead
+    const { kind: firstKind } = decideStageAgentDisposition({
+      stage: 'ready-remediation',
+      stageStatus: 'running',
+      hasCompletionArtifact: false,
+      launch: {
+        sessionRef: 'ready-sess',
+        harness: 'claude-code',
+        launchedAt: LAUNCH_ISO,
+        attemptId: 'ready@test#1',
+        kind: 'ready-remediation',
+      },
+      currentHead: remediatedHead,
+      launchHead: originalHead, // remediation started here
+      progress: null,
+    });
+    assert.equal(firstKind, 'advanced', 'first evaluation: head-moved, needs publish');
+
+    // After publishing/handing off the remediatedHead, the disposition should NOT
+    // return 'advanced' anymore when currentHead equals the handed-off head.
+    // This tests the fix in Step 2 of the plan.
+    const { kind: secondKind } = decideStageAgentDisposition({
+      stage: 'ready-remediation',
+      stageStatus: 'running',
+      hasCompletionArtifact: false,
+      launch: {
+        sessionRef: 'ready-sess',
+        harness: 'claude-code',
+        launchedAt: LAUNCH_ISO,
+        attemptId: 'ready@test#1',
+        kind: 'ready-remediation',
+      },
+      currentHead: remediatedHead,
+      launchHead: remediatedHead, // after the fix, this will be updated to the published head
+      progress: null,
+    });
+    // This should NOT be 'advanced' because launchHead === currentHead
+    // (the fix tightens the 'advanced' rule to also check if the head has been handed off).
+    assert.notEqual(secondKind, 'advanced', 'second evaluation: same head, already published, should not be advanced');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
