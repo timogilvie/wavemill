@@ -123,7 +123,7 @@ export function readReadyRemediationLaunch(stateDir: string, result: Pick<StageR
 
 export function evaluateReadyRemediationDisposition(opts: {
   stateDir: string; readyResult: Pick<StageResult, 'status' | 'startedAt' | 'artifacts'> | null;
-  currentHead: string | null; getProgress: () => ReadyRemediationProgress | null;
+  currentHead: string | null; getProgress: EvaluateStageAgentDispositionOptions['getProgress'];
 }): ReadyRemediationDisposition {
   const launch = readReadyRemediationLaunch(opts.stateDir, opts.readyResult);
   if (!launch) return { kind: 'inactive', reason: opts.readyResult?.status === 'running' ? 'no-launch' : 'not-running', remediation: null, launchHead: null, currentHead: opts.currentHead, launchedAt: null };
@@ -498,8 +498,8 @@ export interface EvaluateStageAgentDispositionOptions {
   /** Launch head from the caller's launch reader (Ready wraps this). */
   launchHead?: string | null;
   boundAttemptRef: TaskAttemptRef | null;
-  /** Called only when liveness decides the outcome. */
-  getProgress: () => StageAgentProgress | null;
+  /** Called only when liveness decides the outcome, with the same launch observation. */
+  getProgress: (observation: Pick<GatherStageTaskProgressOptions, 'stage' | 'boundAttemptRef' | 'stageLaunch'>) => StageAgentProgress | null;
   /** The feature dir completion marker; defaults to `<stateDir>/.<stage>-complete`. */
   completionMarkerPath?: string;
 }
@@ -586,7 +586,7 @@ export function evaluateStageAgentDisposition(
   if (stageStatus === 'running' && !opts.boundAttemptRef && !launch
       && opts.stage !== 'ready-remediation' && opts.stage !== 'conflict-resolution') {
     try {
-      const progress = opts.getProgress();
+      const progress = opts.getProgress({ stage: opts.stage, boundAttemptRef: opts.boundAttemptRef, stageLaunch: launch });
       if (progress?.agentExited) {
         return { ...withoutProgress, kind: 'settled', reason: 'agent-exited', evidenceConfidence: 'high' };
       }
@@ -598,7 +598,7 @@ export function evaluateStageAgentDisposition(
   }
   if (withoutProgress.reason !== 'progress-unavailable') return withoutProgress;
   try {
-    const progress = opts.getProgress();
+    const progress = opts.getProgress({ stage: opts.stage, boundAttemptRef: opts.boundAttemptRef, stageLaunch: launch });
     // Read the completion artifact again AFTER the progress gather. An agent
     // writes its completion marker before it exits, and the gather is slow
     // (ps, hooks, transcripts, a terminal probe). Reading the marker first
@@ -630,6 +630,8 @@ export interface GatherStageTaskProgressOptions {
   task?: Pick<TaskRecord, 'updated' | 'branch' | 'slug' | 'worktree' | 'status' | 'phase' | 'lifecycle' | 'windowId'>;
   stageResult: Pick<StageResult, 'startedAt' | 'finishedAt'> | null;
   boundAttemptRef: TaskAttemptRef | null;
+  /** A launch already read for this stage and attempt in the same observation. */
+  stageLaunch?: StageAgentLaunch | null;
   paneText?: string;
   panePid?: number | null;
   now?: Date;
@@ -698,7 +700,9 @@ export function gatherStageTaskProgress(opts: GatherStageTaskProgressOptions): T
   // agent's — and would silently trip the stall clock on a healthy CI wait.
   // So those two sub-stages pass `launchAtOverride: null` when no ownership
   // row exists, leaving the stall clock with no anchor and `stalled: false`.
-  const stageLaunch = readStageAgentLaunch(opts.stateDir, opts.stage, opts.boundAttemptRef);
+  const stageLaunch = opts.stageLaunch === undefined
+    ? readStageAgentLaunch(opts.stateDir, opts.stage, opts.boundAttemptRef)
+    : opts.stageLaunch;
   const isReadySubStage = opts.stage === 'ready-remediation' || opts.stage === 'conflict-resolution';
   let launchAtOverride: string | null | undefined;
   if (stageLaunch?.launchedAt) {

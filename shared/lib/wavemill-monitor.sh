@@ -4339,20 +4339,23 @@ _stage_stamp_settled_without_result() {
 # occupy the replacement run's supervisor slot.
 _task_recovery_job_id() {
   local issue="$1" feature_dir="$2" stage="$3" run_id="$4" head="${5:-}" launch="${6:-}"
+  local result_times
   [[ -n "$head" ]] || head="$(phase_launch_head "$feature_dir")"
-  printf 'task-recovery-%s\n' "$(sanitize_job_token "$issue-$stage-$run_id-$head-$launch-$(stage_result_field "$feature_dir" "$stage" startedAt)-$(stage_result_field "$feature_dir" "$stage" finishedAt)")"
+  result_times="$(jq -r '[(.startedAt // ""), (.finishedAt // "")] | join("-")' "$feature_dir/.${stage}-result.json" 2>/dev/null)" || result_times="-"
+  printf 'task-recovery-%s\n' "$(sanitize_job_token "$issue-$stage-$run_id-$head-$launch-${result_times:--}")"
 }
 
 _stage_disposition_act() {
   local issue="$1" feature_dir="$2" wt_dir="$3" win_target="$4" win="$5" stage="$6"
-  local control_run_id="${7:-}" current_head disposition recovery_meta
+  local control_run_id="${7:-}" current_head disposition reason launch_attempt recovery_meta
   [[ -n "$control_run_id" ]] || control_run_id="$(task_run_id "$issue" 2>/dev/null || true)"
   current_head="$(phase_launch_head "$feature_dir")"
   disposition="$(stage_agent_disposition "$issue" "$feature_dir" "$wt_dir" "$current_head" "$stage" 2>/dev/null || true)"
+  IFS=$'\x1f' read -r reason launch_attempt <<<"$(jq -r '[(.reason // ""), (.launch.attemptId // "")] | join("\u001f")' <<<"$disposition" 2>/dev/null)"
   # No launch record leaves the existing legacy-owner backstop responsible.
-  [[ "$(jq -r '.reason // empty' <<<"$disposition")" != "no-launch" ]] || return 3
+  [[ "$reason" != "no-launch" ]] || return 3
   recovery_meta="$(jq -cn --arg runId "$control_run_id" '{runId:$runId}')"
-  monitor_async_job_launch task-recovery "$(_task_recovery_job_id "$issue" "$feature_dir" "$stage" "$control_run_id" "$current_head" "$(jq -r ' .launch.attemptId // empty' <<<"$disposition")")" "$issue" "" "${ASYNC_JOB_MAX_RUNTIME_SECONDS:-3600}" "$recovery_meta" \
+  monitor_async_job_launch task-recovery "$(_task_recovery_job_id "$issue" "$feature_dir" "$stage" "$control_run_id" "$current_head" "$launch_attempt")" "$issue" "" "${ASYNC_JOB_MAX_RUNTIME_SECONDS:-3600}" "$recovery_meta" \
     _task_recovery_job_run "$control_run_id" _stage_disposition_act_now "$@"
   return 0
 }
