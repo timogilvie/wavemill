@@ -430,10 +430,10 @@
           "classify": 92
         },
         "pricing": {
-          "inputCostPerMTok": 0.8,
-          "outputCostPerMTok": 4,
-          "cacheWriteCostPerMTok": 1,
-          "cacheReadCostPerMTok": 0.08
+          "inputCostPerMTok": 1,
+          "outputCostPerMTok": 5,
+          "cacheWriteCostPerMTok": 1.25,
+          "cacheReadCostPerMTok": 0.1
         },
         "contextWindowTokens": 200000,
         "toolSupport": "full",
@@ -443,8 +443,8 @@
         },
         "latencyTier": "fast",
         "reasoningTier": "basic",
-        "costPerMillionInputTokensUsd": 0.8,
-        "costPerMillionOutputTokensUsd": 4
+        "costPerMillionInputTokensUsd": 1,
+        "costPerMillionOutputTokensUsd": 5
       }
     },
     {
@@ -462,10 +462,10 @@
           "classify": 92
         },
         "pricing": {
-          "inputCostPerMTok": 0.8,
-          "outputCostPerMTok": 4,
-          "cacheWriteCostPerMTok": 1,
-          "cacheReadCostPerMTok": 0.08
+          "inputCostPerMTok": 1,
+          "outputCostPerMTok": 5,
+          "cacheWriteCostPerMTok": 1.25,
+          "cacheReadCostPerMTok": 0.1
         },
         "defaultLadderEligible": false,
         "contextWindowTokens": 200000,
@@ -476,8 +476,8 @@
         },
         "latencyTier": "fast",
         "reasoningTier": "basic",
-        "costPerMillionInputTokensUsd": 0.8,
-        "costPerMillionOutputTokensUsd": 4,
+        "costPerMillionInputTokensUsd": 1,
+        "costPerMillionOutputTokensUsd": 5,
         "agent": "claude",
         "supportedModel": {
           "wavemillAlias": "claude-haiku-4-5",

@@ -108,10 +108,10 @@ export const CANONICAL_CONFIG_TEMPLATE: WavemillConfig = {
         cacheReadCostPerMTok: 0.01,
       },
       'claude-haiku-4-5-20251001': {
-        inputCostPerMTok: 0.8,
-        outputCostPerMTok: 4,
-        cacheWriteCostPerMTok: 1,
-        cacheReadCostPerMTok: 0.08,
+        inputCostPerMTok: 1,
+        outputCostPerMTok: 5,
+        cacheWriteCostPerMTok: 1.25,
+        cacheReadCostPerMTok: 0.1,
       },
       'gpt-5.3-codex': {
         inputCostPerMTok: 1.75,

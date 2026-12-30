@@ -1066,8 +1066,8 @@ describe('model-registry', () => {
 
     assert.equal(economy.latencyTier, 'fast');
     assert.equal(economy.reasoningTier, 'basic');
-    assert.equal(economy.costPerMillionInputTokensUsd, 0.8);
-    assert.equal(economy.costPerMillionOutputTokensUsd, 4);
+    assert.equal(economy.costPerMillionInputTokensUsd, 1);
+    assert.equal(economy.costPerMillionOutputTokensUsd, 5);
   });
 
   it('treats empty capability constraints as satisfied', () => {
