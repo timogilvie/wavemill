@@ -269,6 +269,13 @@ journey_start_monitor() {
   journey_log "monitor started (pid $JOURNEY_MONITOR_PID)"
 }
 
+journey_session_exists() {
+  "$FAKE_TMUX_REAL" -S "$FAKE_TMUX_SOCK" has-session -t "=$SESSION" 2>/dev/null
+}
+journey_session_gone() {
+  ! journey_session_exists
+}
+
 # ── mill-log reader (HOK-3715) ──────────────────────────────────────────────
 # The mill's own log is status.log; monitor.out carries the raw dashboard
 # frames. Falling back to monitor.out keeps journeys working before the mill's

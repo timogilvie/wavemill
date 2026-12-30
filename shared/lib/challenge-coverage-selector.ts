@@ -1,5 +1,12 @@
 import type { ChallengeStage } from './challenge-scheduler.ts';
+import { DEFAULT_MODEL_REGISTRY } from './model-registry.ts';
 import { loadLaunchPriorityList, type ModelFamily } from './openrouter-catalog.ts';
+import { isWithinRecencyWindow } from './router-exploration.ts';
+
+/** How long after release a Claude or GPT model may compete for challenger slots. */
+export const NEW_FRONTIER_WINDOW_DAYS = 90;
+/** Records per stage at which a new Claude or GPT model is an incumbent again. */
+export const NEW_FRONTIER_RECORDS_PER_STAGE = 25;
 
 export type ChallengeSelectionReason =
   | 'least-used-zero-record'
@@ -42,6 +49,8 @@ export interface ChallengeCoverageSelectionInput {
   recommendedChallenger?: string;
   rotationSeed: string;
   launchPriorityByAlias?: Map<string, ChallengeLaunchPriorityMetadata>;
+  /** Clock for the new-frontier window; defaults to now. */
+  nowMs?: number;
 }
 
 export interface ChallengeCoverageSelectionResult {
@@ -64,6 +73,7 @@ interface RankedCandidate {
   cooldownActive: boolean;
   family: string;
   priorityTier: number;
+  isPreferred: boolean;
   isIncumbent: boolean;
 }
 
@@ -91,6 +101,31 @@ export function getLaunchPriorityByAlias(): Map<string, ChallengeLaunchPriorityM
     );
   }
   return launchPriorityByAliasCache;
+}
+
+/**
+ * Launch-priority metadata for a Claude or GPT model that competes with the
+ * non-incumbent families while it is new: released within
+ * NEW_FRONTIER_WINDOW_DAYS and still under NEW_FRONTIER_RECORDS_PER_STAGE
+ * records. Incumbents otherwise win a challenger slot only when nothing else is
+ * eligible, which left new frontier models with no evidence. Returns undefined
+ * for every other model.
+ */
+export function newFrontierPriority(
+  model: string,
+  recordCount: number,
+  nowMs: number = Date.now(),
+): ChallengeLaunchPriorityMetadata | undefined {
+  const entry = DEFAULT_MODEL_REGISTRY.models[model];
+  const family = entry?.vendor === 'anthropic' ? 'claude' : entry?.vendor === 'openai' ? 'gpt' : undefined;
+  if (
+    !family
+    || recordCount >= NEW_FRONTIER_RECORDS_PER_STAGE
+    || !isWithinRecencyWindow(entry.releasedAt, NEW_FRONTIER_WINDOW_DAYS, nowMs)
+  ) {
+    return undefined;
+  }
+  return { family, priorityTier: 1, isIncumbent: false };
 }
 
 function normalizeEligibleCandidates(primaryModel: string, candidates: string[]): string[] {
@@ -124,12 +159,13 @@ function rankCandidate(
   input: ChallengeCoverageSelectionInput,
   launchPriorityByAlias: Map<string, ChallengeLaunchPriorityMetadata>,
 ): RankedCandidate {
-  const metadata = launchPriorityByAlias.get(model);
+  const count = input.coverage(model, input.stage);
+  const metadata = newFrontierPriority(model, count, input.nowMs) ?? launchPriorityByAlias.get(model);
   const attempts = input.attemptEvidence?.(model);
   const lastAttemptAtMs = attempts?.lastAttemptAt ? Date.parse(attempts.lastAttemptAt) : Number.NaN;
   return {
     model,
-    count: input.coverage(model, input.stage),
+    count,
     attemptCount: attempts?.attemptCount ?? 0,
     // A never-attempted candidate sorts as the oldest possible attempt so it
     // wins the "oldest last attempt" comparison over any attempted peer.
@@ -138,6 +174,7 @@ function rankCandidate(
     cooldownActive: attempts?.cooldownActive === true,
     family: metadata?.family ?? model,
     priorityTier: metadata?.priorityTier ?? Number.POSITIVE_INFINITY,
+    isPreferred: metadata?.isIncumbent === false,
     isIncumbent: metadata?.isIncumbent ?? false,
   };
 }
@@ -168,7 +205,7 @@ export function selectLeastUsedChallenger(
 
   const launchPriorityByAlias = input.launchPriorityByAlias ?? getLaunchPriorityByAlias();
   const ranked = eligibleCandidates.map((model) => rankCandidate(model, input, launchPriorityByAlias));
-  const preferred = ranked.filter((candidate) => !candidate.isIncumbent && launchPriorityByAlias.has(candidate.model));
+  const preferred = ranked.filter((candidate) => candidate.isPreferred);
   const familyPool = preferred.length > 0 ? preferred : ranked;
 
   const nonCooled = familyPool.filter((candidate) => !candidate.cooldownActive);

@@ -53,6 +53,12 @@ export const CANONICAL_CONFIG_TEMPLATE: WavemillConfig = {
         cacheWriteCostPerMTok: 12.5,
         cacheReadCostPerMTok: 1,
       },
+      'claude-opus-5-6': {
+        inputCostPerMTok: 4,
+        outputCostPerMTok: 20,
+        cacheWriteCostPerMTok: 5,
+        cacheReadCostPerMTok: 0.2,
+      },
       'claude-opus-5-5': {
         inputCostPerMTok: 4,
         outputCostPerMTok: 20,
@@ -76,6 +82,12 @@ export const CANONICAL_CONFIG_TEMPLATE: WavemillConfig = {
         outputCostPerMTok: 25,
         cacheWriteCostPerMTok: 6.25,
         cacheReadCostPerMTok: 0.5,
+      },
+      'claude-sonnet-5-6': {
+        inputCostPerMTok: 2,
+        outputCostPerMTok: 10,
+        cacheWriteCostPerMTok: 2.5,
+        cacheReadCostPerMTok: 0.1,
       },
       'claude-sonnet-5-5': {
         inputCostPerMTok: 2,

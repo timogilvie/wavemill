@@ -92,6 +92,7 @@ tools/check-mill-log-reader.ts
 tools/check-ts-launcher.ts
 tools/check-allowlist-row-grammar.ts
 tools/check-file-list-parser.ts
+tools/check-plan-amendment.ts
 tools/check-claude-credentials.ts
 tools/check-pr-write-path.ts
 tools/check-monitor-stop-contract.ts

@@ -32,7 +32,7 @@ import { getEffectiveRegistry, resetWarningState } from './model-registry.ts';
 let tempRoot: string;
 let repoDir: string;
 // Frontier models added after these fixtures were first written (HOK-3777).
-const NEWER_ANTHROPIC_FRONTIER = ['claude-fable-5-2'];
+const NEWER_ANTHROPIC_FRONTIER = ['claude-fable-5-2', 'claude-opus-5-6'];
 const NEWER_OPENAI_FRONTIER = ['gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-6.2-astra', 'gpt-6.3-astra'];
 
 function newerFrontier(
@@ -305,7 +305,7 @@ describe('operating-mode', () => {
       assert.equal(getCurrentOperatingMode(repoDir), 'normal');
       assert.equal(hasAnyHealthyModel(repoDir), true);
       assert.deepEqual(getOperatingModeResult(repoDir).vendorBreakdown, {
-        anthropic: { healthy: 0, degraded: 0, exhausted: 6, total: 6 },
+        anthropic: { healthy: 0, degraded: 0, exhausted: 7, total: 7 },
         openai: { healthy: 7, degraded: 0, exhausted: 0, total: 7 },
       });
     });
@@ -325,7 +325,7 @@ describe('operating-mode', () => {
 
       assert.equal(getCurrentOperatingMode(repoDir), 'constrained');
       assert.deepEqual(getOperatingModeResult(repoDir).vendorBreakdown, {
-        anthropic: { healthy: 0, degraded: 6, exhausted: 0, total: 6 },
+        anthropic: { healthy: 0, degraded: 7, exhausted: 0, total: 7 },
         openai: { healthy: 0, degraded: 7, exhausted: 0, total: 7 },
       });
     });
@@ -386,7 +386,7 @@ describe('operating-mode', () => {
 
     assert.equal(
       runOperatingModeTool(['global', '--verbose', '--repo-dir', repoDir]).stdout,
-      ['normal', 'Vendor breakdown:', '  anthropic: 5/6 healthy (1 degraded)', '  openai   : 6/7 healthy (1 exhausted)'].join('\n'),
+      ['normal', 'Vendor breakdown:', '  anthropic: 6/7 healthy (1 degraded)', '  openai   : 6/7 healthy (1 exhausted)'].join('\n'),
     );
   });
 
@@ -446,7 +446,7 @@ describe('operating-mode', () => {
 
       assert.equal(result.mode, 'normal');
       assert.deepEqual(result.vendorBreakdown, {
-        anthropic: { healthy: 6, degraded: 0, exhausted: 0, total: 6 },
+        anthropic: { healthy: 7, degraded: 0, exhausted: 0, total: 7 },
         openai: { healthy: 7, degraded: 0, exhausted: 0, total: 7 },
       });
     });
@@ -464,7 +464,7 @@ describe('operating-mode', () => {
 
       assert.equal(result.mode, 'normal');
       assert.deepEqual(result.vendorBreakdown, {
-        anthropic: { healthy: 4, degraded: 1, exhausted: 1, total: 6 },
+        anthropic: { healthy: 5, degraded: 1, exhausted: 1, total: 7 },
         openai: { healthy: 6, degraded: 1, exhausted: 0, total: 7 },
       });
     });
@@ -486,7 +486,7 @@ describe('operating-mode', () => {
 
       assert.equal(result.mode, 'survival');
       assert.deepEqual(result.vendorBreakdown, {
-        anthropic: { healthy: 0, degraded: 0, exhausted: 6, total: 6 },
+        anthropic: { healthy: 0, degraded: 0, exhausted: 7, total: 7 },
         openai: { healthy: 0, degraded: 0, exhausted: 7, total: 7 },
       });
     });
@@ -504,7 +504,7 @@ describe('operating-mode', () => {
 
       assert.equal(result.mode, 'normal');
       assert.deepEqual(result.vendorBreakdown, {
-        anthropic: { healthy: 5, degraded: 1, exhausted: 0, total: 6 },
+        anthropic: { healthy: 6, degraded: 1, exhausted: 0, total: 7 },
         openai: { healthy: 6, degraded: 0, exhausted: 1, total: 7 },
       });
     });

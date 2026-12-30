@@ -15,7 +15,7 @@ import { getRouterConfig } from './config.ts';
 import { getEffectiveRegistry } from './model-registry.ts';
 import { listEffectiveModelsForStage } from './effective-models.ts';
 import { isWithinRecencyWindow, resolveExplorationConfig } from './router-exploration.ts';
-import { getLaunchPriorityByAlias } from './challenge-coverage-selector.ts';
+import { getLaunchPriorityByAlias, newFrontierPriority } from './challenge-coverage-selector.ts';
 import { loadConfiguredPricingTable } from './pricing/model-pricing.ts';
 import type { StageAwareDecision } from './stage-aware-router.ts';
 import type { WorkflowRouteDecision } from './workflow-router.ts';
@@ -162,10 +162,13 @@ function getAvailableModels(
  * the corpus, so a `claude`/`gpt` candidate should only win when nothing else
  * is eligible. Without this the count and name tiebreaks below hand every
  * zero-coverage cell to a `claude-*` model on alphabetical order alone.
+ * The exception is a newly released one that still lacks records
+ * (`newFrontierPriority`).
  */
-function preferNonIncumbents(models: string[]): string[] {
+function preferNonIncumbents(models: string[], recordCount: (model: string) => number): string[] {
   const launchPriority = getLaunchPriorityByAlias();
-  const preferred = models.filter((model) => launchPriority.get(model)?.isIncumbent === false);
+  const preferred = models.filter((model) =>
+    (newFrontierPriority(model, recordCount(model)) ?? launchPriority.get(model))?.isIncumbent === false);
   return preferred.length > 0 ? preferred : models;
 }
 
@@ -194,7 +197,10 @@ function chooseLeastTestedModel(
   excludedModels: string[],
 ): string | undefined {
   const excluded = new Set(excludedModels.filter(Boolean));
-  const candidates = preferNonIncumbents([...new Set(models.filter((model) => !excluded.has(model)))]);
+  const candidates = preferNonIncumbents(
+    [...new Set(models.filter((model) => !excluded.has(model)))],
+    (model) => recordsByModel[model] ?? 0,
+  );
   return candidates
     .sort((left, right) => {
       const leftCount = recordsByModel[left] ?? 0;
@@ -213,7 +219,10 @@ function chooseLeastTestedModelForStage(
   excludedModels: string[],
 ): string | undefined {
   const excluded = new Set(excludedModels.filter(Boolean));
-  const candidates = preferNonIncumbents([...new Set(models.filter((model) => !excluded.has(model)))]);
+  const candidates = preferNonIncumbents(
+    [...new Set(models.filter((model) => !excluded.has(model)))],
+    (model) => modelStageCount(summary, model, stage),
+  );
   return candidates
     .sort((left, right) => {
       const leftCount = modelStageCount(summary, left, stage);
@@ -259,6 +268,7 @@ function leastCoveredModelStage(
   const excluded = new Set(excludedModels.filter(Boolean));
   const candidates = preferNonIncumbents(
     [...new Set(models)].filter((model) => !excluded.has(model)),
+    (model) => Math.min(...STAGES.map((stage) => modelStageCount(summary, model, stage))),
   ).sort(compareByPriority);
   let best: { model: string; stage: ChallengeStage; count: number; recent: boolean } | null = null;
 

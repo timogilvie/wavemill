@@ -19,4 +19,23 @@ The policy reads the `hokusai.rework-risk.ci/v1` payload from the official Appâ€
 3. Review those comparisons and the `timing-journeys` artifacts. When ready, set the variable to `focused` to reduce coverage on eligible low-risk PRs.
 4. Set the variable to `off` to restore the previous path-based selection. Running the workflow manually still runs the full matrix.
 
+## Pause journeys to clear a backlog
+
+Set `REWORK_RISK_JOURNEYS_MODE` to `paused` to skip Golden Journeys on every pull request that does not target `main`, including changes to critical paths. All other tests still run.
+
+```bash
+gh variable set REWORK_RISK_JOURNEYS_MODE -R timogilvie/wavemill --body paused   # pause
+gh variable delete REWORK_RISK_JOURNEYS_MODE -R timogilvie/wavemill              # resume
+gh workflow run ci.yml -R timogilvie/wavemill --ref auto/integration             # full run now
+```
+
+A merge to `auto/integration` still runs the full matrix as a checkpoint when any of these is true:
+
+- It is the tenth merge since the last full run.
+- The last full run started over 24 hours ago.
+- The last full run failed. Each later merge repeats the full matrix until one passes.
+- The history of full runs cannot be read.
+
+The checks happen when something merges, so a quiet day has no checkpoint. A checkpoint does not block pull requests. While journeys are paused, a green **Golden Journeys** check on a merge can mean they were skipped, and the job summary gives the reason. Promotion, pushes to `main`, nightly runs and manual runs always use the full matrix.
+
 The [Rework Risk CI guide](https://hokus.ai/rework-risk/ci#live-pr-ci) has a reusable lookup job for other repositories.

@@ -602,6 +602,38 @@ test('new-model recommendation uses the global registry release metadata', () =>
   }
 });
 
+test('a newly released frontier model is recommended until it has 25 records per stage', () => {
+  // gpt-6.3-astra was released 2026-12-11; fix the clock inside its window.
+  const { repoDir, cleanup } = makeRepo();
+  const realNow = Date.now;
+  Date.now = () => Date.parse('2026-12-30T00:00:00Z');
+  const recommend = (records: number) => {
+    const stages = { plan: records, implementation: records, review: records };
+    return evaluateChallenge({
+      routingDecision: makeDecision({ confidence: 0.95 }),
+      challengeModels: ['gpt-6.3-astra', 'glm-5.3'],
+      evalSummary: {
+        totalRecords: 40,
+        recordsByModel: { 'gpt-6.3-astra': records, 'glm-5.3': 10 },
+        recordsByStage: { plan: 40, implementation: 40, review: 40 },
+        recordsByModelStage: {
+          'gpt-6.3-astra': stages,
+          'glm-5.3': { plan: 10, implementation: 10, review: 10 },
+        },
+      },
+      config: { enabled: true, confidenceThreshold: 0.5, newModelChallengeCount: 30, minEvalRecordsPerStage: 1 },
+      repoDir,
+    }).challengerModel;
+  };
+  try {
+    assert.equal(recommend(0), 'gpt-6.3-astra');
+    assert.equal(recommend(25), 'glm-5.3');
+  } finally {
+    Date.now = realNow;
+    cleanup();
+  }
+});
+
 test('exploration recommendations prefer non-incumbent families over recency', () => {
   // Pin the window for the same reason as the test above, but note the failure
   // mode here is the inverse: this one kept passing after claude-sonnet-5 aged

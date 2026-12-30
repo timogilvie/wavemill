@@ -258,10 +258,12 @@ describe('model-registry', () => {
       'claude-fable-5',
       'claude-haiku-4-5',
       'claude-opus-5-5',
+      'claude-opus-5-6',
       'claude-opus-4-8',
       'claude-opus-4-7',
       'claude-opus-4-6',
       'claude-sonnet-5-5',
+      'claude-sonnet-5-6',
       'claude-sonnet-5',
       'claude-sonnet-4-6',
       'claude-sonnet-4-5-20250929',
@@ -518,8 +520,10 @@ describe('model-registry', () => {
     }
   });
 
-  it('registers Claude Sonnet 5.5, Fable 5.2 and Haiku 5.5 as Claude CLI models without retiring predecessors', () => {
+  it('registers the newer Claude models as Claude CLI models without retiring predecessors', () => {
     const expectedPredecessors: Record<string, string> = {
+      'claude-opus-5-6': 'claude-opus-5-5',
+      'claude-sonnet-5-6': 'claude-sonnet-5-5',
       'claude-sonnet-5-5': 'claude-sonnet-5',
       'claude-fable-5-2': 'claude-fable-5',
       'claude-haiku-5-5': 'claude-haiku-4-5-20251001',
@@ -674,6 +678,7 @@ describe('model-registry', () => {
       'deepseek-v4-flash',
       'claude-sonnet-5',
       'claude-sonnet-5-5',
+      'claude-sonnet-5-6',
       'gpt-5.6-terra',
       'gpt-6.1-terra',
       'claude-fable-5',
@@ -684,6 +689,7 @@ describe('model-registry', () => {
   it('admits newly-added Claude Opus 5.5 and GPT-6 models for planning, coding, and review', () => {
     for (const modelId of [
       'claude-opus-5-5',
+      'claude-opus-5-6',
       'gpt-6-sol',
       'gpt-6-luna',
       'gpt-6.1-terra',
@@ -693,6 +699,7 @@ describe('model-registry', () => {
       'gpt-6.2-astra',
       'gpt-6.3-astra',
       'claude-sonnet-5-5',
+      'claude-sonnet-5-6',
       'claude-fable-5-2',
       'claude-haiku-5-5',
     ]) {
@@ -716,14 +723,16 @@ describe('model-registry', () => {
   it('places the new Claude and GPT-6 models near the top of the planning, coding, and review ladders while retaining prior fallbacks', () => {
     const planning = getLadder(DEFAULT_MODEL_REGISTRY, 'planning');
     assert.equal(planning[0], 'claude-opus-5-5');
-    assert.equal(planning[1], 'gpt-6-sol');
+    assert.equal(planning[1], 'claude-opus-5-6');
+    assert.equal(planning[2], 'gpt-6-sol');
     assert.ok(planning.includes('claude-fable-5'));
     assert.ok(planning.includes('claude-opus-4-8'));
     assert.ok(planning.includes('gpt-5.6-terra'));
 
     const coding = getLadder(DEFAULT_MODEL_REGISTRY, 'coding');
     assert.equal(coding[0], 'claude-opus-5-5');
-    assert.equal(coding[1], 'gpt-6-sol');
+    assert.equal(coding[1], 'claude-opus-5-6');
+    assert.equal(coding[2], 'gpt-6-sol');
     assert.ok(coding.includes('gpt-6-luna'));
     assert.ok(coding.includes('claude-fable-5'));
     assert.ok(coding.includes('claude-sonnet-5'));
@@ -732,7 +741,8 @@ describe('model-registry', () => {
     assert.equal(review[0], 'claude-fable-5');
     assert.equal(review[1], 'claude-fable-5-2');
     assert.equal(review[2], 'claude-opus-5-5');
-    assert.equal(review[3], 'gpt-6-sol');
+    assert.equal(review[3], 'claude-opus-5-6');
+    assert.equal(review[4], 'gpt-6-sol');
     assert.ok(review.includes('claude-opus-4-8'));
     assert.ok(review.includes('gpt-5.6-terra'));
   });
@@ -828,6 +838,7 @@ describe('model-registry', () => {
       'claude-fable-5',
       'claude-fable-5-2',
       'claude-opus-5-5',
+      'claude-opus-5-6',
       'gpt-6-sol',
       'gpt-6.1-sol',
       'gpt-6.2-sol',
@@ -840,6 +851,7 @@ describe('model-registry', () => {
       'gpt-6.1-terra',
       'deepseek-v4-pro',
       'claude-sonnet-5-5',
+      'claude-sonnet-5-6',
       'deepseek-reasoner',
       'claude-haiku-4-5-20251001',
       'claude-haiku-5-5',
@@ -864,6 +876,7 @@ describe('model-registry', () => {
           'deepseek-v4-flash',
           'claude-sonnet-5',
           'claude-sonnet-5-5',
+          'claude-sonnet-5-6',
           'gpt-5.5',
           'gpt-5.6-terra',
           'gpt-6.1-terra',
@@ -878,6 +891,7 @@ describe('model-registry', () => {
   it('rankCandidates returns the full ladder when no exclusions are provided', () => {
     assert.deepEqual(rankCandidates(DEFAULT_MODEL_REGISTRY, 'coding'), [
       'claude-opus-5-5',
+      'claude-opus-5-6',
       'gpt-6-sol',
       'gpt-6.1-sol',
       'gpt-6.2-sol',
@@ -891,6 +905,7 @@ describe('model-registry', () => {
       'deepseek-v4-pro',
       'claude-sonnet-5',
       'claude-sonnet-5-5',
+      'claude-sonnet-5-6',
       'claude-opus-4-8',
       'claude-opus-4-7',
       'gpt-6-luna',

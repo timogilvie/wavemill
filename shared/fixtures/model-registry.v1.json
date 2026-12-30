@@ -83,6 +83,64 @@
       }
     },
     {
+      "id": "claude-opus-5-6",
+      "capabilities": {
+        "vendor": "anthropic",
+        "class": "frontier",
+        "strengths": [
+          "long-horizon reasoning",
+          "code review",
+          "architecture",
+          "agentic coding"
+        ],
+        "weaknesses": [
+          "higher cost",
+          "slower",
+          "new routing candidate; evaluation evidence is still accumulating"
+        ],
+        "releasedAt": "2026-12-21",
+        "qualityScores": {
+          "routing": 62,
+          "planning": 97,
+          "coding": 88,
+          "review": 96,
+          "classify": 62
+        },
+        "pricing": {
+          "inputCostPerMTok": 4,
+          "outputCostPerMTok": 20,
+          "cacheWriteCostPerMTok": 5,
+          "cacheReadCostPerMTok": 0.2
+        },
+        "contextWindowTokens": 1000000,
+        "toolSupport": "full",
+        "multimodal": {
+          "text": true,
+          "image": true
+        },
+        "latencyTier": "slow",
+        "reasoningTier": "advanced",
+        "costPerMillionInputTokensUsd": 4,
+        "costPerMillionOutputTokensUsd": 20,
+        "agent": "claude",
+        "identity": {
+          "status": "verified",
+          "revision": 1,
+          "fingerprint": "ff11eab1ac5df4c293ae0b9f17ada020032d7de69b17b86f2f8e5b802ee903e7",
+          "displayName": "claude-opus-5-6",
+          "family": "claude",
+          "evidencePolicy": "eligible",
+          "lineage": {
+            "predecessors": [
+              "claude-opus-5-5"
+            ],
+            "disclosedAt": "2026-12-21",
+            "disclosureSource": "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6"
+          }
+        }
+      }
+    },
+    {
       "id": "claude-opus-5-5",
       "capabilities": {
         "vendor": "anthropic",
@@ -222,6 +280,62 @@
         "reasoningTier": "advanced",
         "costPerMillionInputTokensUsd": 5,
         "costPerMillionOutputTokensUsd": 25
+      }
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "capabilities": {
+        "vendor": "anthropic",
+        "class": "strong_generalist",
+        "strengths": [
+          "code generation",
+          "balanced quality/cost",
+          "instruction following"
+        ],
+        "weaknesses": [
+          "less deep reasoning",
+          "new routing candidate; evaluation evidence is still accumulating"
+        ],
+        "releasedAt": "2026-12-21",
+        "qualityScores": {
+          "routing": 77,
+          "planning": 84,
+          "coding": 92,
+          "review": 84,
+          "classify": 80
+        },
+        "pricing": {
+          "inputCostPerMTok": 2,
+          "outputCostPerMTok": 10,
+          "cacheWriteCostPerMTok": 2.5,
+          "cacheReadCostPerMTok": 0.1
+        },
+        "contextWindowTokens": 1000000,
+        "toolSupport": "full",
+        "multimodal": {
+          "text": true,
+          "image": true
+        },
+        "latencyTier": "standard",
+        "reasoningTier": "standard",
+        "costPerMillionInputTokensUsd": 2,
+        "costPerMillionOutputTokensUsd": 10,
+        "agent": "claude",
+        "identity": {
+          "status": "verified",
+          "revision": 1,
+          "fingerprint": "47a05b5ac81be5c6777b00a11424e0ffe85e75160e103a1bbc210155ec85abaa",
+          "displayName": "claude-sonnet-5-6",
+          "family": "claude",
+          "evidencePolicy": "eligible",
+          "lineage": {
+            "predecessors": [
+              "claude-sonnet-5-5"
+            ],
+            "disclosedAt": "2026-12-21",
+            "disclosureSource": "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6"
+          }
+        }
       }
     },
     {
@@ -3488,6 +3602,7 @@
       "deepseek-v4-flash",
       "claude-sonnet-5",
       "claude-sonnet-5-5",
+      "claude-sonnet-5-6",
       "gpt-5.6-terra",
       "gpt-6.1-terra",
       "deepseek-v4-pro",
@@ -3498,6 +3613,7 @@
     ],
     "planning": [
       "claude-opus-5-5",
+      "claude-opus-5-6",
       "gpt-6-sol",
       "gpt-6.1-sol",
       "gpt-6.2-sol",
@@ -3514,11 +3630,13 @@
       "deepseek-v4-pro",
       "claude-sonnet-5",
       "claude-sonnet-5-5",
+      "claude-sonnet-5-6",
       "claude-haiku-4-5-20251001",
       "claude-haiku-5-5"
     ],
     "coding": [
       "claude-opus-5-5",
+      "claude-opus-5-6",
       "gpt-6-sol",
       "gpt-6.1-sol",
       "gpt-6.2-sol",
@@ -3532,6 +3650,7 @@
       "deepseek-v4-pro",
       "claude-sonnet-5",
       "claude-sonnet-5-5",
+      "claude-sonnet-5-6",
       "claude-opus-4-8",
       "claude-opus-4-7",
       "gpt-6-luna",
@@ -3544,6 +3663,7 @@
       "claude-fable-5",
       "claude-fable-5-2",
       "claude-opus-5-5",
+      "claude-opus-5-6",
       "gpt-6-sol",
       "gpt-6.1-sol",
       "gpt-6.2-sol",
@@ -3557,11 +3677,12 @@
       "deepseek-v4-pro",
       "claude-sonnet-5",
       "claude-sonnet-5-5",
+      "claude-sonnet-5-6",
       "deepseek-reasoner",
       "claude-haiku-4-5-20251001",
       "claude-haiku-5-5"
     ],
-    "classify": ["claude-haiku-4-5-20251001", "claude-haiku-5-5", "deepseek-v4-flash", "claude-sonnet-5", "claude-sonnet-5-5", "gpt-5.6-terra", "gpt-6.1-terra", "claude-fable-5", "claude-fable-5-2"]
+    "classify": ["claude-haiku-4-5-20251001", "claude-haiku-5-5", "deepseek-v4-flash", "claude-sonnet-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "gpt-5.6-terra", "gpt-6.1-terra", "claude-fable-5", "claude-fable-5-2"]
   },
   "openrouterMappings": [
     {
