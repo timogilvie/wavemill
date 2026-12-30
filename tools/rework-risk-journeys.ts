@@ -1,4 +1,5 @@
 /** Reads Rework Risk's versioned GitHub Check and selects the journey coverage for CI. */
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -6,16 +7,21 @@ const HOKUSAI_APP_ID = 6256934;
 const SCHEMA = 'hokusai.rework-risk.ci/v1';
 const WAIT_MS = 90_000;
 const POLL_MS = 10_000;
+// While journeys are paused, auto/integration still gets a full run at least this often.
+const CHECKPOINT_MERGES = 10;
+const CHECKPOINT_MS = 24 * 60 * 60 * 1000;
 
 type Risk = 'high' | 'low' | 'unavailable';
 type Coverage = 'full' | 'focused' | 'none';
 type Subject = { repo: string; repoId: string; pr: number; headSha: string };
 type CheckRun = {
+  id?: number;
+  started_at?: string | null;
   name?: string;
   app?: { id?: number } | null;
   head_sha?: string;
   status?: string;
-  conclusion?: string;
+  conclusion?: string | null;
   output?: { text?: string | null };
 };
 
@@ -42,8 +48,47 @@ export function readRisk(checks: CheckRun[], subject: Subject): Risk | null {
   return signal.risk_band === 'below_top_decile' ? 'low' : 'unavailable';
 }
 
+type FullRun = { result: 'passed' | 'failed' | 'pending'; startedAt: number };
+
+/** The latest full journey run on a commit, or null when its journeys were skipped. */
+export function readFullRun(checks: CheckRun[]): FullRun | null {
+  const latest = new Map<string, CheckRun>();
+  for (const check of checks) {
+    if (!/^Golden Journey \(shard \d+\/\d+\)$/.test(check.name ?? '') || check.conclusion === 'skipped') continue;
+    const seen = latest.get(check.name!);
+    if (!seen || (check.id ?? 0) > (seen.id ?? 0)) latest.set(check.name!, check);
+  }
+  const shards = [...latest.values()];
+  if (shards.length === 0) return null;
+  const startedAt = Math.min(...shards.map((shard) => Date.parse(shard.started_at ?? '')));
+  if (shards.some((shard) => shard.status === 'completed' && shard.conclusion !== 'success')) return { result: 'failed', startedAt };
+  return { result: shards.every((shard) => shard.status === 'completed') ? 'passed' : 'pending', startedAt };
+}
+
+/**
+ * Why this push to auto/integration needs a full run while journeys are paused, or null.
+ * A skipped run reports success, so a failed checkpoint repeats on each merge until one passes.
+ * `earlier` lists commits from the newest to the oldest. An unreadable history runs the suite.
+ */
+export async function checkpointReason(
+  earlier: string[], checksFor: (sha: string) => Promise<CheckRun[]>, now: number,
+): Promise<string | null> {
+  try {
+    for (const sha of earlier.slice(0, CHECKPOINT_MERGES - 1)) {
+      const run = readFullRun(await checksFor(sha));
+      if (!run) continue;
+      if (run.result === 'failed') return `the last full run failed, at ${sha.slice(0, 8)}`;
+      // A missing start time is NaN, which must count as due.
+      return now - run.startedAt < CHECKPOINT_MS ? null : 'the last full run started over 24 hours ago';
+    }
+  } catch {
+    return 'could not read the last full run';
+  }
+  return `no full run in the last ${CHECKPOINT_MERGES - 1} merges`;
+}
+
 export function chooseCoverage({
-  fullByEvent, legacyFull, eligible, critical, docsOnly, complete, mode, risk,
+  fullByEvent, legacyFull, eligible, critical, docsOnly, complete, mode, risk, pausable = false, checkpoint = null,
 }: {
   fullByEvent: boolean;
   legacyFull: boolean;
@@ -53,10 +98,16 @@ export function chooseCoverage({
   complete: boolean;
   mode: string;
   risk: Risk;
+  pausable?: boolean;
+  checkpoint?: string | null;
 }): { coverage: Coverage; candidate: Coverage; reason: string } {
   const unchanged = (coverage: Coverage, reason: string) => ({ coverage, candidate: coverage, reason });
   const legacy = legacyFull ? 'full' : 'none';
   if (fullByEvent) return unchanged('full', 'full suite for this event');
+  if (mode === 'paused' && pausable) {
+    return checkpoint ? unchanged('full', `checkpoint while journeys are paused: ${checkpoint}`)
+      : unchanged('none', 'journeys are paused and no checkpoint is due');
+  }
   if (!eligible || !['shadow', 'focused'].includes(mode)) return unchanged(legacy, 'existing path policy');
   if (critical) return unchanged('full', 'critical paths changed');
   if (docsOnly) return unchanged(legacy, 'documentation-only PR');
@@ -104,6 +155,21 @@ async function waitForRisk(subject: Subject, token: string | undefined): Promise
   return 'unavailable';
 }
 
+async function checkRuns(repo: string, sha: string, token: string | undefined): Promise<CheckRun[]> {
+  const api = process.env.GITHUB_API_URL || 'https://api.github.com';
+  const checks: CheckRun[] = [];
+  for (let page = 1; ; page += 1) {
+    const response = await fetch(`${api}/repos/${repo}/commits/${sha}/check-runs?filter=latest&per_page=100&page=${page}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(POLL_MS),
+    });
+    if (!response.ok) throw new Error(`check runs for ${sha}: HTTP ${response.status}`);
+    const result = await response.json();
+    checks.push(...result.check_runs);
+    if (result.check_runs.length === 0 || checks.length >= result.total_count) return checks;
+  }
+}
+
 async function main(env: NodeJS.ProcessEnv) {
   const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH!, 'utf8'));
   const pull = event.pull_request;
@@ -112,6 +178,9 @@ async function main(env: NodeJS.ProcessEnv) {
     || (env.GITHUB_EVENT_NAME === 'push' && env.GITHUB_REF === 'refs/heads/main')
     || (pull?.head.ref === 'auto/integration' && pull?.base.ref === 'main');
   const eligible = env.GITHUB_EVENT_NAME === 'pull_request' && pull?.base.ref === 'auto/integration' && !pull.draft;
+  const integrationPush = env.GITHUB_EVENT_NAME === 'push' && env.GITHUB_REF === 'refs/heads/auto/integration';
+  // PRs into main keep their journeys. Every other PR reaches main through auto/integration.
+  const pausable = integrationPush || (env.GITHUB_EVENT_NAME === 'pull_request' && pull?.base.ref !== 'main');
   const critical = env.CRITICAL_PATHS === 'true';
   const fileCount = Number(env.CHANGED_FILE_COUNT);
   const complete = Number.isInteger(fileCount) && fileCount > 0 && fileCount < 3000
@@ -120,7 +189,13 @@ async function main(env: NodeJS.ProcessEnv) {
   const subject = { repo: env.GITHUB_REPOSITORY!, repoId: String(event.repository?.id), pr: pull?.number, headSha: pull?.head.sha };
   const needsRisk = eligible && ['shadow', 'focused'].includes(mode) && !critical && complete && !docsOnly;
   const risk = needsRisk ? await waitForRisk(subject, env.GH_TOKEN) : 'unavailable';
-  const decision = chooseCoverage({ fullByEvent, legacyFull: env.JOURNEY_PATHS === 'true', eligible, critical, docsOnly, complete, mode, risk });
+  let checkpoint: string | null = null;
+  if (mode === 'paused' && integrationPush) {
+    const earlier = execFileSync('git', ['rev-list', '--first-parent', `--max-count=${CHECKPOINT_MERGES}`, 'HEAD'], { encoding: 'utf8' })
+      .trim().split('\n').slice(1);
+    checkpoint = await checkpointReason(earlier, (sha) => checkRuns(subject.repo, sha, env.GH_TOKEN), Date.now());
+  }
+  const decision = chooseCoverage({ pausable, checkpoint, fullByEvent, legacyFull: env.JOURNEY_PATHS === 'true', eligible, critical, docsOnly, complete, mode, risk });
   const paths = JSON.parse(env.CHANGED_JOURNEYS || '[]') as string[];
   const journeys = focusedJourneys(paths);
   appendFileSync(env.GITHUB_OUTPUT!, `coverage=${decision.coverage}\ncandidate=${decision.candidate}\njourneys=${JSON.stringify(journeys)}\n`);

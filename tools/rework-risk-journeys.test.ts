@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { chooseCoverage, focusedJourneys, readRisk } from './rework-risk-journeys.ts';
+import { checkpointReason, chooseCoverage, focusedJourneys, readFullRun, readRisk } from './rework-risk-journeys.ts';
 
 const headSha = 'a'.repeat(40);
 const subject = { repo: 'timogilvie/wavemill', repoId: '42', pr: 7, headSha };
@@ -68,4 +68,46 @@ test('focused coverage includes the canonical happy path and safe, changed journ
   assert.deepEqual(focusedJourneys(['tests/journeys/happy-path.journey.sh', 'tests/journeys/ready-after-review.journey.sh',
     'tests/journeys/harness.sh', 'tests/journeys/--flag.journey.sh', 'unrelated/happy.journey.sh']),
   ['happy-path', 'ready-after-review']);
+});
+
+const NOW = Date.parse('2026-12-30T12:00:00Z');
+const hoursAgo = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString();
+const shard = (n: number, conclusion: string | null = 'success', overrides: Record<string, unknown> = {}) => ({
+  id: n, name: `Golden Journey (shard ${n}/29)`, status: conclusion ? 'completed' : 'in_progress', conclusion,
+  started_at: hoursAgo(1), ...overrides,
+});
+const skipped = { id: 1, name: 'Golden Journey (shard {{ matrix.shard }}/29)', status: 'completed', conclusion: 'skipped' };
+const required = { id: 2, name: 'Golden Journeys', status: 'completed', conclusion: 'success' };
+
+test('paused mode skips journeys for PRs, even on critical paths, and keeps full-suite events', () => {
+  const paused = { ...input, mode: 'paused', pausable: true };
+  assert.equal(chooseCoverage(paused).coverage, 'none');
+  assert.equal(chooseCoverage({ ...paused, critical: true, risk: 'high' }).coverage, 'none');
+  assert.equal(chooseCoverage({ ...paused, checkpoint: 'due' }).coverage, 'full');
+  assert.equal(chooseCoverage({ ...paused, fullByEvent: true }).coverage, 'full');
+  assert.equal(chooseCoverage({ ...paused, pausable: false }).coverage, 'full');
+  assert.equal(chooseCoverage({ ...input, critical: true, pausable: true }).coverage, 'full');
+});
+
+test('a full run is read from its shards, not from the required check that also passes when skipped', () => {
+  assert.equal(readFullRun([skipped, required]), null);
+  assert.equal(readFullRun([shard(1), shard(2), required])?.result, 'passed');
+  assert.equal(readFullRun([shard(1), shard(2, null)])?.result, 'pending');
+  assert.equal(readFullRun([shard(1, 'failure'), shard(2, null)])?.result, 'failed');
+  assert.equal(readFullRun([shard(1, 'cancelled')])?.result, 'failed');
+  assert.equal(readFullRun([shard(1, 'success', { id: 9 }), shard(1, 'failure')])?.result, 'passed');
+});
+
+test('a checkpoint is due after ten merges, after a day, or after a failure', async () => {
+  const shas = Array.from({ length: 12 }, (_, i) => String(i).padStart(40, '0'));
+  const reason = (fullAt: number, checks: ReturnType<typeof shard>[]) => checkpointReason(
+    shas, async (sha) => sha === shas[fullAt] ? checks : [skipped, required], NOW);
+  assert.equal(await reason(0, [shard(1)]), null);
+  assert.equal(await reason(8, [shard(1)]), null, 'this is the ninth merge since the full run');
+  assert.match(await reason(9, [shard(1)]) ?? '', /no full run/, 'this is the tenth');
+  assert.match(await reason(3, [shard(1, 'success', { started_at: hoursAgo(25) })]) ?? '', /24 hours/);
+  assert.match(await reason(3, [shard(1, 'success', { started_at: null })]) ?? '', /24 hours/);
+  assert.match(await reason(3, [shard(1, 'failure')]) ?? '', /failed/);
+  assert.equal(await reason(3, [shard(1, null)]), null, 'a run in progress is not repeated');
+  assert.match(await checkpointReason(shas, async () => { throw new Error('HTTP 500'); }, NOW) ?? '', /could not read/);
 });
