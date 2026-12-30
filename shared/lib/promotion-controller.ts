@@ -9,6 +9,7 @@ import { escapeShellArg, execShellCommand } from './shell-utils.ts';
 import { publishStageHead } from './branch-publication.ts';
 import type { HeadMoveKind, HeadMoveStage } from './head-move-record.ts';
 import { isWavemillOwnedDirtyPath, readWorktreeStatusEntries } from './worktree-dirty-status.ts';
+import { evaluateStageAgentDisposition } from './stage-agent-disposition.ts';
 import {
   defaultHealthChecker,
   waitForChecks,
@@ -202,6 +203,203 @@ export function measureBranchBaseDistance(
   };
 
   return tryRef(`origin/${baseBranch}`) ?? tryRef(baseBranch) ?? {};
+}
+
+export type BehindBaseVerdict = 'contains-base' | 'behind' | 'unknown';
+
+export interface BehindBaseDecision {
+  verdict: BehindBaseVerdict;
+  headSha: string;
+  baseRef: string;
+  baseSha: string | null;
+  reason: string;
+  distance?: BranchBaseDistance;
+}
+
+/**
+ * Decide whether a PR head contains its base using `git merge-base --is-ancestor`.
+ * Returns `contains-base` if the base is an ancestor, `behind` if it is not,
+ * or `unknown` if the check fails.
+ */
+export async function decideBehindBase(input: {
+  repoDir: string;
+  headSha: string;
+  baseRef: string;
+  remote?: string;
+  git?: ShellRunner;
+}): Promise<BehindBaseDecision> {
+  const shellRunner = input.git ?? ((cmd, opts) => String(execShellCommand(cmd, opts)));
+  const remote = input.remote ?? 'origin';
+  const remoteBaseRef = `${remote}/${input.baseRef}`;
+
+  let baseSha: string | null = null;
+  try {
+    baseSha = String(shellRunner(
+      `git fetch --quiet ${escapeShellArg(remote)} ${escapeShellArg(input.baseRef)}`,
+      { encoding: 'utf-8', cwd: input.repoDir },
+    ));
+    baseSha = String(shellRunner(
+      `git rev-parse --verify --quiet ${escapeShellArg(remoteBaseRef)}^{commit}`,
+      { encoding: 'utf-8', cwd: input.repoDir },
+    )).trim();
+  } catch (error) {
+    return {
+      verdict: 'unknown',
+      headSha: input.headSha,
+      baseRef: input.baseRef,
+      baseSha: null,
+      reason: `fetch-failed: ${errorMessage(error)}`,
+    };
+  }
+
+  if (!baseSha) {
+    return {
+      verdict: 'unknown',
+      headSha: input.headSha,
+      baseRef: input.baseRef,
+      baseSha: null,
+      reason: `base-ref-not-found: ${remoteBaseRef}`,
+    };
+  }
+
+  try {
+    shellRunner(
+      `git merge-base --is-ancestor ${escapeShellArg(baseSha)} ${escapeShellArg(input.headSha)}`,
+      { encoding: 'utf-8', cwd: input.repoDir },
+    );
+    return {
+      verdict: 'contains-base',
+      headSha: input.headSha,
+      baseRef: input.baseRef,
+      baseSha,
+      reason: 'head contains base',
+    };
+  } catch (ancestorError: any) {
+    if (ancestorError?.status === 1) {
+      return {
+        verdict: 'behind',
+        headSha: input.headSha,
+        baseRef: input.baseRef,
+        baseSha,
+        reason: 'head does not contain base',
+        distance: measureBranchBaseDistance(input.headSha, input.baseRef, input.repoDir, shellRunner),
+      };
+    }
+    return {
+      verdict: 'unknown',
+      headSha: input.headSha,
+      baseRef: input.baseRef,
+      baseSha: null,
+      reason: `git-error: ${errorMessage(ancestorError)}`,
+    };
+  }
+}
+
+/**
+ * Check if a decision indicates the PR is merge-ready at the current head.
+ * Returns true only when the verdict is 'contains-base' and the head SHAs match.
+ */
+export function isMergeReadyHead(decision: BehindBaseDecision, currentHeadSha: string): boolean {
+  return decision.verdict === 'contains-base' && decision.headSha === currentHeadSha;
+}
+
+export interface RefreshIfBehindResult {
+  outcome: 'noop' | 'refreshed' | 'conflict-handed-off' | 'deferred';
+  reason: string;
+  newHeadSha?: string;
+  conflictingFiles?: string[];
+}
+
+/**
+ * If a PR is behind its base and safe to touch, refresh it through updateBranchWithBase.
+ * Defers if an in-flight stage agent exists, the worktree is missing/dirty, or conflicts occur.
+ */
+export async function refreshIfBehind(input: {
+  repoDir: string;
+  headSha: string;
+  baseRef: string;
+  branch: string;
+  stateDir: string;
+  issue?: string;
+  remote?: string;
+  retainConflict?: boolean;
+  git?: ShellRunner;
+}): Promise<RefreshIfBehindResult> {
+  const decision = await decideBehindBase({
+    repoDir: input.repoDir,
+    headSha: input.headSha,
+    baseRef: input.baseRef,
+    remote: input.remote,
+    git: input.git,
+  });
+
+  if (decision.verdict !== 'behind') {
+    return {
+      outcome: 'noop',
+      reason: decision.verdict === 'contains-base' ? 'already-contains-base' : 'unknown-verdict',
+    };
+  }
+
+  if (input.issue) {
+    const disposition = evaluateStageAgentDisposition(input.issue, input.stateDir);
+    if (disposition && disposition.inFlightStageKind) {
+      return {
+        outcome: 'deferred',
+        reason: 'agent-in-flight',
+      };
+    }
+  }
+
+  const shellRunner = input.git ?? ((cmd, opts) => String(execShellCommand(cmd, opts)));
+
+  const headMoveContext = input.stateDir ? { stateDir: input.stateDir } : undefined;
+  const result = updateBranchWithBase(
+    input.branch,
+    input.baseRef,
+    input.repoDir,
+    shellRunner,
+    headMoveContext,
+    { retainConflict: input.retainConflict },
+  );
+
+  if (result.status === 'success') {
+    const newHeadSha = String(shellRunner(
+      `git rev-parse --verify --quiet HEAD^{commit}`,
+      { encoding: 'utf-8', cwd: input.repoDir },
+    )).trim();
+    return {
+      outcome: 'refreshed',
+      reason: 'base-merged-successfully',
+      newHeadSha,
+    };
+  }
+
+  if (result.status === 'conflict') {
+    if (input.retainConflict && result.mergeInProgress) {
+      return {
+        outcome: 'conflict-handed-off',
+        reason: 'conflict-retained-for-resolver',
+        conflictingFiles: result.conflictingFiles,
+      };
+    }
+    return {
+      outcome: 'deferred',
+      reason: `conflict: ${result.detail}`,
+      conflictingFiles: result.conflictingFiles,
+    };
+  }
+
+  if (result.status === 'dirty-worktree') {
+    return {
+      outcome: 'deferred',
+      reason: 'dirty-worktree',
+    };
+  }
+
+  return {
+    outcome: 'deferred',
+    reason: `update-failed: ${result.status}`,
+  };
 }
 
 const PROMOTION_SECTION_BEGIN = '<!-- wavemill-promote:begin -->';

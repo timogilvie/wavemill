@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { measureBranchBaseDistance, runPromotion, updateBranchWithBase } from './promotion-controller.ts';
+import { decideBehindBase, isMergeReadyHead, measureBranchBaseDistance, refreshIfBehind, runPromotion, updateBranchWithBase, type BehindBaseDecision } from './promotion-controller.ts';
 
 /** The dirty-status read updateBranchWithBase issues through its shell runner. */
 function statusRead(repoDir: string): string {
@@ -1534,5 +1534,131 @@ describe('measureBranchBaseDistance', () => {
     assert(start >= 0 && end > start, 'could not locate measureBranchBaseDistance body');
     const fnSource = source.slice(start, end);
     assert(!fnSource.includes('git fetch'));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// HOK-3796: decideBehindBase (single centralized behind-base decision)
+// ---------------------------------------------------------------------------
+
+describe('decideBehindBase', () => {
+  it('returns contains-base when merge-base --is-ancestor succeeds', async () => {
+    const shellRunner = (cmd: string) => {
+      if (cmd.includes('git fetch')) return '';
+      if (cmd.includes('merge-base --is-ancestor')) return '';
+      if (cmd.includes('rev-parse --verify')) return 'base123\n';
+      throw new Error(`Unhandled: ${cmd}`);
+    };
+    const decision = await decideBehindBase({
+      repoDir: '/repo',
+      headSha: 'head123',
+      baseRef: 'auto/integration',
+      git: shellRunner,
+    });
+    assert.equal(decision.verdict, 'contains-base');
+    assert.equal(decision.headSha, 'head123');
+    assert.equal(decision.reason, 'head contains base');
+  });
+
+  it('returns behind when merge-base --is-ancestor exits with 1', async () => {
+    const shellRunner = (cmd: string) => {
+      if (cmd.includes('git fetch')) return '';
+      if (cmd.includes('merge-base --is-ancestor')) {
+        const error = new Error('exit 1') as any;
+        error.status = 1;
+        throw error;
+      }
+      if (cmd.includes('rev-parse --verify')) return 'base123\n';
+      if (cmd.includes('rev-list --count')) return '1\n';
+      throw new Error(`Unhandled: ${cmd}`);
+    };
+    const decision = await decideBehindBase({
+      repoDir: '/repo',
+      headSha: 'head123',
+      baseRef: 'auto/integration',
+      git: shellRunner,
+    });
+    assert.equal(decision.verdict, 'behind');
+    assert.equal(decision.reason, 'head does not contain base');
+    assert(decision.distance);
+  });
+
+  it('returns unknown on fetch failure', async () => {
+    const shellRunner = (cmd: string) => {
+      if (cmd.includes('git fetch')) throw new Error('fetch failed');
+      throw new Error(`Unhandled: ${cmd}`);
+    };
+    const decision = await decideBehindBase({
+      repoDir: '/repo',
+      headSha: 'head123',
+      baseRef: 'auto/integration',
+      git: shellRunner,
+    });
+    assert.equal(decision.verdict, 'unknown');
+    assert(decision.reason.includes('fetch-failed'));
+  });
+
+  it('returns unknown when base ref is not found', async () => {
+    const shellRunner = (cmd: string) => {
+      if (cmd.includes('git fetch')) return '';
+      if (cmd.includes('rev-parse --verify')) return '';
+      throw new Error(`Unhandled: ${cmd}`);
+    };
+    const decision = await decideBehindBase({
+      repoDir: '/repo',
+      headSha: 'head123',
+      baseRef: 'auto/integration',
+      git: shellRunner,
+    });
+    assert.equal(decision.verdict, 'unknown');
+    assert(decision.reason.includes('base-ref-not-found'));
+  });
+});
+
+describe('isMergeReadyHead', () => {
+  const baseDecision: BehindBaseDecision = {
+    verdict: 'contains-base',
+    headSha: 'head123',
+    baseRef: 'auto/integration',
+    baseSha: 'base456',
+    reason: 'test',
+  };
+
+  it('returns true when verdict is contains-base and head SHA matches', () => {
+    assert.equal(isMergeReadyHead(baseDecision, 'head123'), true);
+  });
+
+  it('returns false when head SHA does not match', () => {
+    assert.equal(isMergeReadyHead(baseDecision, 'head999'), false);
+  });
+
+  it('returns false when verdict is behind', () => {
+    const decision = { ...baseDecision, verdict: 'behind' as const };
+    assert.equal(isMergeReadyHead(decision, 'head123'), false);
+  });
+
+  it('returns false when verdict is unknown', () => {
+    const decision = { ...baseDecision, verdict: 'unknown' as const };
+    assert.equal(isMergeReadyHead(decision, 'head123'), false);
+  });
+});
+
+describe('refreshIfBehind', () => {
+  it('returns noop when decision verdict is contains-base', async () => {
+    const shellRunner = (cmd: string) => {
+      if (cmd.includes('git fetch')) return '';
+      if (cmd.includes('merge-base --is-ancestor')) return '';
+      if (cmd.includes('rev-parse --verify')) return 'base123\n';
+      throw new Error(`Unhandled: ${cmd}`);
+    };
+    const result = await refreshIfBehind({
+      repoDir: '/repo',
+      headSha: 'head123',
+      baseRef: 'auto/integration',
+      branch: 'task/test',
+      stateDir: '/tmp/state',
+      git: shellRunner,
+    });
+    assert.equal(result.outcome, 'noop');
   });
 });
