@@ -7,7 +7,8 @@
  *
  * Amendment lifecycle:
  * 1. Coder calls tools/propose-plan-amendment.ts → writes .plan-amendment-proposal.json
- * 2. Monitor detects proposal, applies it → plan.md updated, binding recorded as "preparation"
+ * 2. Monitor detects proposal, calls tools/apply-plan-amendment.ts → plan.md updated,
+ *    binding recorded as "preparation"
  * 3. Auto-approval rule re-evaluates → approval recorded or escalated to operator
  * 4. Review launch held until amendment is approved
  *
@@ -16,7 +17,7 @@
 
 import { readFile, writeFile, unlink, copyFile, rename, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { appendFilesToModify } from './task-packet-utils.ts';
+import { appendFilesToModify, hasFileListHeading } from './task-packet-utils.ts';
 
 // ────────────────────────────────────────────────────────────────
 // Types
@@ -171,8 +172,7 @@ export async function applyPlanAmendment(
     const currentPlan = await readFile(planPath, 'utf-8');
 
     // Check that the plan has a file-list heading
-    const fileListHeadingRe = /^(#{2,4})\s+(?:\d+\.\s+)?(?:Key\s+Files(?:\s+to\s+Modify)?|Files\s+to\s+Modify)\s*$/im;
-    if (!fileListHeadingRe.test(currentPlan)) {
+    if (!hasFileListHeading(currentPlan)) {
       return {
         applied: false,
         error: 'Plan has no "Files to Modify" section to amend',

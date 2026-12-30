@@ -403,6 +403,27 @@ const FILES_TO_MODIFY_LABEL = /\*\*Files to Modify\*\*/gi;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+\.)\s+(.*)$/;
 const BACKTICK_SPAN = /`([^`\n]+)`/g;
 
+/**
+ * Locate the first `FILE_LIST_HEADING` match, stateless (unlike matching
+ * against the shared global regex object directly, whose `lastIndex` would
+ * otherwise leak across calls). The only site that finds *where* the file-list
+ * heading is, for a writer to insert under; `extractPredictedFiles` remains
+ * the only site that reads the list itself.
+ */
+function findFileListHeading(markdown: string): RegExpExecArray | null {
+  return new RegExp(FILE_LIST_HEADING.source, 'im').exec(markdown);
+}
+
+/**
+ * True when `markdown` has a `FILE_LIST_HEADING` a writer could append under.
+ * Does not consider the `**Files to Modify**` label convention — nothing
+ * writes under that form today, so a plan using only that convention is
+ * correctly reported as unwritable by `appendFilesToModify`.
+ */
+export function hasFileListHeading(markdown: string): boolean {
+  return findFileListHeading(markdown) !== null;
+}
+
 /** Body of each file-list heading, running to the next heading of the same or a higher level. */
 function fileListHeadingBodies(markdown: string): string[] {
   const bodies: string[] = [];
@@ -524,9 +545,7 @@ export function appendFilesToModify(markdown: string, paths: string[]): string {
 
   if (toAdd.length === 0) return markdown;
 
-  // Try to find an existing file-list heading (use non-global regex to avoid state issues)
-  const headingPattern = /^(#{2,4})\s+(?:\d+\.\s+)?(?:Key\s+Files(?:\s+to\s+Modify)?|Files\s+to\s+Modify)\s*$/im;
-  const headingMatch = headingPattern.exec(markdown);
+  const headingMatch = findFileListHeading(markdown);
   if (!headingMatch || headingMatch.index === undefined) {
     // No heading exists; return unchanged
     return markdown;

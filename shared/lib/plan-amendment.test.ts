@@ -9,8 +9,8 @@ import {
   writePlanAmendmentProposal,
   readPlanAmendmentProposal,
   applyPlanAmendment,
-  PlanAmendmentProposal,
 } from './plan-amendment.ts';
+import type { PlanAmendmentProposal } from './plan-amendment.ts';
 
 describe('plan-amendment', () => {
   describe('validatePlanAmendmentProposal', () => {
