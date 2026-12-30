@@ -136,6 +136,7 @@ export function restoredFrontierQuotaState(status: QuotaStatus): Record<string, 
   return {
     'claude-fable-5': status,
     'claude-fable-5-2': status,
+    'claude-opus-5-6': status,
     'claude-opus-5-5': status,
     'gpt-6-sol': status,
     'gpt-6.1-sol': status,
