@@ -277,7 +277,9 @@ _term_tmux_list_panes() {
 }
 
 _term_tmux_kill_session() {
-  tmux kill-session -t "=${1:?session required}"
+  local target="${1:?session required}"
+  [[ "$target" == =* ]] || target="=$target"
+  tmux kill-session -t "$target"
 }
 
 _term_tmux_kill_window() {

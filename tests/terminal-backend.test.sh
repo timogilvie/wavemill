@@ -87,6 +87,7 @@ assert_argv "list_windows" "[list-windows][-t][=wm][-F][#{window_id}|#{window_na
 assert_argv "list_panes all" "[list-panes][-a][-F][#{pane_id}]" -- term_list_panes --all
 assert_argv "list_panes target" "[list-panes][-t][@3][-F][#{pane_id}]" -- term_list_panes @3
 assert_argv "kill_session" "[kill-session][-t][=wm]" -- term_kill_session wm
+assert_argv "kill_session with = prefix" "[kill-session][-t][=wm]" -- term_kill_session =wm
 assert_argv "kill_window" "[kill-window][-t][@3]" -- term_kill_window @3
 assert_argv "kill_pane" "[kill-pane][-t][%7]" -- term_kill_pane %7
 assert_argv "respawn" "[respawn-pane][-k][-t][@3][-c][/wt][claude]" -- term_respawn @3 --kill --cwd /wt -- claude

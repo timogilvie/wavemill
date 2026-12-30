@@ -90,11 +90,15 @@ journey_wait_until "$ISSUE" 10 "coder is in flight (no .coding-complete yet)" co
 # ── Force quit #1: coding in flight ─────────────────────────────────────────
 journey_log "force-quitting the mill with coding in flight"
 journey_force_quit
+journey_assert "session is gone after force quit #1" journey_session_gone
 # The monitor never acknowledges a "quit" line's offset (it relies on the
 # process exiting instead), so the restarted monitor below would otherwise
 # replay this same stale "quit" from the recreated command file and exit
 # immediately (HOK-3774 gotcha).
 rm -f "/tmp/wavemill-${SESSION}-commands" 2>/dev/null || true
+# Resume mirrors a fresh `wavemill mill` start: recreate the session so the
+# monitor's stage recovery can replay agents into windows.
+fakes_start_world_host "$SESSION" "$REPO_DIR" mill
 journey_start_monitor
 
 coding_replayed() { [[ "$(coding_launch_count)" -eq 2 ]]; }
@@ -113,7 +117,10 @@ journey_assert "no decision was recorded native-unclassified" no_native_unclassi
 # ── Force quit #2: review in flight ─────────────────────────────────────────
 journey_log "force-quitting the mill a second time with review in flight"
 journey_force_quit
+journey_assert "session is gone after force quit #2" journey_session_gone
 rm -f "/tmp/wavemill-${SESSION}-commands" 2>/dev/null || true
+# Recreate the session before resume (mirrors a fresh `wavemill mill` start).
+fakes_start_world_host "$SESSION" "$REPO_DIR" mill
 journey_start_monitor
 
 review_replayed() { [[ "$(review_launch_count)" -eq 2 ]]; }
