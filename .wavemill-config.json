@@ -402,6 +402,7 @@
       "Native Launch Certification": "npm run test:native-launch-certification",
       "Lifecycle Integration Tests": "npm run test:lifecycle",
       "Golden Journey": "bash tests/journeys/run-journeys.sh --shard {shard}",
+      "Focused Golden Journeys": "bash tests/run-related.sh",
       "Golden Journeys": "bash tests/run-related.sh"
     },
     "postPrReconciliation": {
