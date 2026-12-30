@@ -4180,7 +4180,7 @@ wavemill_cleanup_launch_attempt() {
       if [[ -n "${STATE_FILE:-}" && -f "${STATE_FILE:-}" ]]; then
         wavemill_teardown_active_stages_for_quit "$STATE_FILE"
       fi
-      term_kill_session "=$session" 2>/dev/null || cleanup_status="partial"
+      term_kill_session "$session" || cleanup_status="partial"
     fi
   fi
 

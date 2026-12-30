@@ -82,8 +82,8 @@ Helper-call env vars for `bin/claude`:
 
 | Var | Effect |
 |-----|--------|
-| `FAKE_JUDGE_VERDICT_FILE` | When `claude -p` is invoked, emit the file contents as the CLI's `result` (object envelope by default; array envelope when `--verbose` is present). |
-| `FAKE_JUDGE_TOOL_REPORT_FILE` | When `claude -p --verbose` is invoked, emit a verbose JSON array containing a `ReportFindings` tool_use (input from the file), its matching tool_result, and a prose result element. Used by the review-tool-report golden journey (HOK-3448). |
+| `FAKE_JUDGE_VERDICT_FILE` | When `claude -p` is invoked, emit the file contents as the CLI's `result` (object envelope by default; array envelope when `--verbose` is present). The call is offered the built-in tools recorded from the real CLI (`tests/fixtures/claude-cli/cli-built-in-tools.json`) minus every `--disallowedTools` entry; each call logs `reportToolOffered` to `$FAKE_ROOT/logs/judge-calls.jsonl`. An owned call (`--session-id`) writes its prompt to `FAKE_JUDGE_PROMPT_FILE` when set. |
+| `FAKE_JUDGE_REVIEWER_TRIES_REPORT_TOOL` | With `1`, the simulated reviewer first calls `ReportFindings` with the verdict file's findings and then answers with the verdict JSON. The CLI rejects the call as the real one does: `denied` when the tool was disallowed, `rejected` when a severity is outside the CLI's own enum (`important`/`pre_existing`/`nit`). The outcome is logged as `reportTool`. Used by the review-tool-report golden journey (HOK-3800). |
 
 Rename faults (`fault-bin/perl`, opt-in): `fakes_enable_rename_faults` before
 spawning the process under test puts a perl on PATH that is the real perl

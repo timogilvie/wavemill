@@ -83,72 +83,78 @@ if [[ -z "${WAVEMILL_PHASE:-}" ]]; then
   # network. Without a seeded verdict it stays an unmodelled call so new
   # production LLM calls are noticed, not silently answered.
   if [[ "${1:-}" == "-p" && -n "${FAKE_JUDGE_VERDICT_FILE:-}" && -f "${FAKE_JUDGE_VERDICT_FILE}" ]]; then
-    cat >/dev/null
     record_fake_session "$@"
+    # The built-in tools this call is offered: the recorded copy of the real
+    # CLI's list minus every `--disallowedTools` entry, exactly as the real
+    # CLI honours the flag (HOK-3800).
+    verbose=0
+    denied=()
+    for ((i = 1; i <= $#; i++)); do
+      case "${!i}" in
+        --verbose) verbose=1 ;;
+        --disallowedTools|--disallowed-tools)
+          for ((j = i + 1; j <= $#; j++)); do
+            [[ "${!j}" == -* ]] && break
+            read -r -a split <<< "${!j//,/ }"
+            denied+=("${split[@]}")
+          done ;;
+      esac
+    done
+    cli_tools_file="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../fixtures/claude-cli" && pwd)/cli-built-in-tools.json"
+    tools_json="$(jq -c --args '.withoutDenyFlag - $ARGS.positional' ${denied[@]+"${denied[@]}"} < "$cli_tools_file")"
+    # An owned call (the review's json-code-review helper) may capture its
+    # prompt; unowned helper calls never overwrite it.
+    if [[ -n "$FAKE_SESSION_ID" && -n "${FAKE_JUDGE_PROMPT_FILE:-}" ]]; then
+      cat > "$FAKE_JUDGE_PROMPT_FILE"
+    else
+      cat >/dev/null
+    fi
     sleep "${FAKE_JUDGE_DELAY_SECONDS:-0}"
+    # A reviewer that, like CLI 2.1.358 sessions, first tries the built-in
+    # ReportFindings tool with the contract's findings and then answers with
+    # the contract JSON. The CLI rejects the call: the tool is absent when
+    # denied, and otherwise its schema refuses every contract severity.
+    report_tool=""
+    if [[ "${FAKE_JUDGE_REVIEWER_TRIES_REPORT_TOOL:-0}" == "1" ]]; then
+      report_tool="$(jq -r --argjson tools "$tools_json" --slurpfile cli "$cli_tools_file" '
+        if ($tools | index("ReportFindings")) == null then "denied"
+        elif ([.codeReviewFindings[]?.severity] - $cli[0].reportToolSeverities | length) > 0 then "rejected"
+        else "accepted" end' "$FAKE_JUDGE_VERDICT_FILE")"
+    fi
     # Replay a model whose reasoning needs more than an imposed answer cap.
     # With no explicit cap, the real CLI uses its model-aware output budget.
     jq -cn --arg model "$FAKE_LAUNCH_MODEL" --arg cap "${CLAUDE_CODE_MAX_OUTPUT_TOKENS:-}" \
-      '{model:$model, maxOutputTokens:$cap}' >> "${FAKE_ROOT}/logs/judge-calls.jsonl"
+      --arg sid "$FAKE_SESSION_ID" --argjson tools "$tools_json" --arg reportTool "$report_tool" \
+      '{model:$model, maxOutputTokens:$cap, sessionOwned:($sid != ""),
+        reportToolOffered:(($tools | index("ReportFindings")) != null)}
+        + (if $reportTool == "" then {} else {reportTool:$reportTool} end)' >> "${FAKE_ROOT}/logs/judge-calls.jsonl"
     if [[ -n "${FAKE_JUDGE_REQUIRED_OUTPUT_TOKENS:-}" && -n "${CLAUDE_CODE_MAX_OUTPUT_TOKENS:-}" ]] \
       && (( CLAUDE_CODE_MAX_OUTPUT_TOKENS < FAKE_JUDGE_REQUIRED_OUTPUT_TOKENS )); then
       printf '%s\n' '{"is_error":true,"error":"response exhausted max_tokens before producing review JSON"}'
       exit 1
     fi
-    # Detect --verbose so the adapter's single stdout parser receives the
-    # array form it asked for (HOK-3448).
-    verbose=0
-    for arg in "$@"; do
-      if [[ "$arg" == "--verbose" ]]; then verbose=1; break; fi
-    done
     if (( verbose )); then
+      # The verbose array in the real CLI message shape: init, the attempted
+      # tool call and its rejected result (when the reviewer tried), result.
       jq -cn --rawfile result "$FAKE_JUDGE_VERDICT_FILE" --arg sid "$FAKE_SESSION_ID" --arg model "$FAKE_LAUNCH_MODEL" \
-        '[{type:"result",session_id:$sid,result:$result,usage:{input_tokens:10,cache_creation_input_tokens:0,cache_read_input_tokens:0,output_tokens:5},total_cost_usd:0.01,modelUsage:{($model):{}}}]'
+        --argjson tools "$tools_json" --arg reportTool "$report_tool" '
+        ($sid + "-report") as $tid
+        | [{type:"system",subtype:"init",session_id:$sid,tools:$tools,model:$model}]
+        + (if $reportTool == "" then [] else [
+            {type:"assistant",session_id:$sid,parent_tool_use_id:null,message:{role:"assistant",model:$model,
+              content:[{type:"tool_use",name:"ReportFindings",id:$tid,input:{findings:($result | fromjson | .codeReviewFindings)}}]}},
+            {type:"user",session_id:$sid,parent_tool_use_id:null,message:{role:"user",
+              content:[{type:"tool_result",tool_use_id:$tid,is_error:($reportTool != "accepted"),
+                content:(if $reportTool == "denied" then "<tool_use_error>Error: No such tool available: ReportFindings</tool_use_error>"
+                  elif $reportTool == "rejected" then "<tool_use_error>InputValidationError: severity must be one of important, pre_existing, nit</tool_use_error>"
+                  else "Findings reported." end)}]}}] end)
+        + [{type:"result",session_id:$sid,result:$result,usage:{input_tokens:10,cache_creation_input_tokens:0,cache_read_input_tokens:0,output_tokens:5},total_cost_usd:0.01,modelUsage:{($model):{}}}]'
     else
-      jq -cn --rawfile result "$FAKE_JUDGE_VERDICT_FILE" --arg model "$FAKE_LAUNCH_MODEL" \
-        '{result:$result, usage:{input_tokens:10, cache_creation_input_tokens:0, cache_read_input_tokens:0, output_tokens:5}, total_cost_usd:0.01, modelUsage:{($model):{}}}'
+      jq -cn --rawfile result "$FAKE_JUDGE_VERDICT_FILE" --arg sid "$FAKE_SESSION_ID" --arg model "$FAKE_LAUNCH_MODEL" \
+        '{type:"result", result:$result, usage:{input_tokens:10, cache_creation_input_tokens:0, cache_read_input_tokens:0, output_tokens:5}, total_cost_usd:0.01, modelUsage:{($model):{}}}
+          + (if $sid == "" then {} else {session_id:$sid} end)'
     fi
     printf '%s judge verdict served\n' "$(date -u +%FT%TZ)" >> "${FAKE_AGENT_LOG:-/dev/null}"
-    exit 0
-  fi
-  # `claude -p` helper call carrying a tool-report verdict (HOK-3448). The
-  # file contains the `ReportFindings` `input`; the shim emits the verbose
-  # array form with the tool_use, matching tool_result, and final result, in
-  # the real CLI message shape (blocks under `message.content`).
-  if [[ "${1:-}" == "-p" && -n "${FAKE_JUDGE_TOOL_REPORT_FILE:-}" && -f "${FAKE_JUDGE_TOOL_REPORT_FILE}" ]]; then
-    # Only the review adapter asks for the verbose array. A non-verbose
-    # `claude -p` here is the review path's CLI availability preflight
-    # (ensureClaudeAvailable): answer it like a healthy CLI, with no session
-    # and no tool report, so it is neither a review call nor a session.
-    tool_report_verbose=0
-    for arg in "$@"; do
-      if [[ "$arg" == "--verbose" ]]; then tool_report_verbose=1; break; fi
-    done
-    if (( tool_report_verbose )) && [[ -n "${FAKE_JUDGE_PROMPT_FILE:-}" ]]; then
-      cat > "$FAKE_JUDGE_PROMPT_FILE"
-    else
-      cat >/dev/null
-    fi
-    if (( ! tool_report_verbose )); then
-      printf '%s\n' '{"type":"result","result":"ok","usage":{"input_tokens":1,"output_tokens":1},"total_cost_usd":0}'
-      printf '%s judge preflight served\n' "$(date -u +%FT%TZ)" >> "${FAKE_AGENT_LOG:-/dev/null}"
-      exit 0
-    fi
-    record_fake_session "$@"
-    sleep "${FAKE_JUDGE_DELAY_SECONDS:-0}"
-    jq -cn --arg model "$FAKE_LAUNCH_MODEL" --arg cap "${CLAUDE_CODE_MAX_OUTPUT_TOKENS:-}" \
-      '{model:$model, maxOutputTokens:$cap}' >> "${FAKE_ROOT}/logs/judge-calls.jsonl"
-    tool_report_input="$(cat "$FAKE_JUDGE_TOOL_REPORT_FILE")"
-    tool_use_id="${FAKE_SESSION_ID}-report"
-    final_text="verdict is ready"
-    jq -cn \
-      --arg sid "$FAKE_SESSION_ID" \
-      --arg model "$FAKE_LAUNCH_MODEL" \
-      --argjson input "$tool_report_input" \
-      --arg tid "$tool_use_id" \
-      --arg result "$final_text" \
-      '[{type:"assistant",session_id:$sid,parent_tool_use_id:null,message:{role:"assistant",model:$model,content:[{type:"tool_use",name:"ReportFindings",id:$tid,input:$input}]}},{type:"user",session_id:$sid,parent_tool_use_id:null,message:{role:"user",content:[{type:"tool_result",tool_use_id:$tid,content:"3 findings reported."}]}},{type:"result",session_id:$sid,result:$result,usage:{input_tokens:10,cache_creation_input_tokens:0,cache_read_input_tokens:0,output_tokens:5},total_cost_usd:0.01,modelUsage:{($model):{}}}]'
-    printf '%s judge tool-report served\n' "$(date -u +%FT%TZ)" >> "${FAKE_AGENT_LOG:-/dev/null}"
     exit 0
   fi
   # Not a phase launch (e.g. a `claude -p` helper call). Record it as an

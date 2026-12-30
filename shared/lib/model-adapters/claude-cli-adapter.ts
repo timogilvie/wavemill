@@ -345,8 +345,6 @@ export class ClaudeCliAdapter implements CliTransportAdapter {
     // The envelope can report cost without a token block; `LLMCallResult`
     // carried that cost before HOK-3460 too.
     if (parsed.costUsd !== undefined) out.costUsd = parsed.costUsd;
-    if (parsed.toolReport) out.structuredReport = parsed.toolReport;
-    if (parsed.toolReportError) out.structuredReportError = parsed.toolReportError;
     if (parsed.sessionId) out.sessionId = parsed.sessionId;
     return out;
   }

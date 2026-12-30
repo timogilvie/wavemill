@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Golden journey (HOK-3448): a review delivered through the Claude CLI's
-# ReportFindings tool is accepted as one completed review, with the same
-# findings and direct execution identity, from exactly one CLI invocation.
+# Golden journey (HOK-3448, HOK-3800): a Claude reviewer that tries the CLI's
+# built-in ReportFindings tool and then answers with the contract JSON
+# completes as one review, with the JSON's findings and direct execution
+# identity, from exactly one CLI invocation. The review call denies the tool,
+# so the JSON contract is the only report channel.
 set -euo pipefail
 source "$(dirname "$0")/harness.sh"
 
@@ -53,9 +55,12 @@ journey_wait_until "$ISSUE" 8  "task reaped after merge"     journey_task_reaped
 journey_assert_landed "$ISSUE"
 journey_assert_session_ownership "$ISSUE" planning coding review helper:json-code-review
 
-# The fake's judge-call log should contain exactly one tool-report served line
-# (the review path's non-verbose CLI preflight is logged separately).
-call_count="$(grep -c "judge tool-report served" "$FAKE_ROOT/logs/agent.log" 2>/dev/null || true)"
-journey_assert "exactly one review CLI invocation used the tool report" test "$call_count" = "1"
+# Only the review call carries the reviewer that tries the tool; the fake logs
+# what the CLI did with that attempt.
+review_calls="$(jq -s '[.[] | select(.reportTool)]' "$FAKE_ROOT/logs/judge-calls.jsonl" 2>/dev/null || echo '[]')"
+journey_assert "exactly one review CLI invocation" \
+  test "$(jq 'length' <<<"$review_calls")" = "1"
+journey_assert "the review call denied the ReportFindings tool" \
+  test "$(jq -r '.[0] | "\(.reportToolOffered) \(.reportTool)"' <<<"$review_calls")" = "false denied"
 
 journey_finish
