@@ -7,6 +7,8 @@ MILL_SCRIPT="$REPO_DIR/shared/lib/wavemill-mill.sh"
 MONITOR_SCRIPT_FILE="$REPO_DIR/shared/lib/wavemill-monitor.sh"
 COMMON_SCRIPT="$REPO_DIR/shared/lib/wavemill-common.sh"
 
+source "$REPO_DIR/tests/lib/state-fixtures.sh"
+
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -95,6 +97,7 @@ for fn in \
   launch_selected_task_lines \
   handle_enter_command \
   handle_select_command \
+  handle_re_review_command \
   execute_or_defer_monitor_command \
   process_new_monitor_commands \
   process_deferred_monitor_commands \
@@ -115,6 +118,23 @@ clear_task_list_display() { :; }
 batch_route_selected_tasks() { return 0; }
 launch_task() { LAST_LAUNCHED_SLOTS=0; }
 invoke_first_wave_helper() { return 1; }
+pass_task_field() { echo ""; }
+monitor_task_registered() { return 1; }
+resolve_phase() { echo "review"; }
+read_stage_status() { echo "idle"; }
+task_lifecycle_jq_filter() { echo "true"; }
+review_recovery_coordinator() { return 0; }
+set_task_phase() { :; }
+write_stage_result() { :; }
+_run_phase_launch() { return 0; }
+operator_event_record() { :; }
+escalate_operator_attention() { :; }
+clear_stage_result() { :; }
+coding_completion_accepted() { return 1; }
+read_phase_config() { echo ""; }
+check_stage_aborted() { return 1; }
+pr_state() { echo ""; }
+dispatch_task_and_persist() { LAST_LAUNCHED_SLOTS=1; }
 
 POLL_SECONDS=10
 COMMAND_QUEUE=()
@@ -217,6 +237,106 @@ ENTER_ACTION=wave
 handle_enter_command "enter" 0 '{"availableNow":["HOK-1"]}' "HOK-1|slug|title" ""
 assert_eq "enter with action=wave still defers while slots are full" "deferred" "$MONITOR_COMMAND_STATUS"
 unset ENTER_ACTION
+
+# HOK-3768: Replay fixture — the incident this invariant fixes. Three
+# `re-review <issue>` lines typed at the mill> prompt with every admission
+# slot held (free_slots=0) must still launch in the same pass, through
+# process_new_monitor_commands, rather than being parked unread like the
+# 2026-12-22 incident (monitorCommandOffset stuck at 0 for 2+ hours).
+rm -f "$COMMAND_FILE"
+cat > "$STATE_FILE" <<'EOF'
+{
+  "monitorCommandOffset": 0,
+  "monitorDeferredCommands": []
+}
+EOF
+fixture_workflow_state "$STATE_FILE" HOK-101 pr=101 -- HOK-102 pr=102 -- HOK-103 pr=103
+
+for n in 101 102 103; do
+  mkdir -p "$TMP_DIR/wt-$n/features/slug-$n"
+done
+
+# Scoped to this fixture: a real per-issue tracked task (slug/worktree/branch)
+# with an open PR, so handle_re_review_command runs the full "launch" path
+# instead of bailing out on "not tracked".
+pass_task_field() {
+  local issue="$1" field="$2"
+  case "$field" in
+    slug) echo "slug-${issue#HOK-}" ;;
+    worktree) echo "$TMP_DIR/wt-${issue#HOK-}" ;;
+    branch) echo "task/${issue#HOK-}" ;;
+    title) echo "Task $issue" ;;
+    *) echo "" ;;
+  esac
+}
+pr_state() { echo "OPEN"; }
+REREVIEW_LAUNCHED_ISSUES=()
+review_recovery_coordinator() { REREVIEW_LAUNCHED_ISSUES+=("$1"); return 0; }
+
+printf 're-review HOK-101\n' >> "$COMMAND_FILE"
+printf 're-review HOK-102\n' >> "$COMMAND_FILE"
+printf 're-review HOK-103\n' >> "$COMMAND_FILE"
+
+COMMAND_QUEUE=()
+COMMAND_QUEUE_OFFSETS=()
+COMMAND_QUEUE_FRAMES=()
+drain_command_events
+assert_eq "three re-review commands are drained" "3" "${#COMMAND_QUEUE[@]}"
+
+# Execute all three with free_slots=0 — re-review does not need a free slot
+# because it replaces the reviewer of an already-allocated task.
+process_new_monitor_commands 0 "" "" "" ""
+
+assert_eq "three re-review commands launch in one pass despite free_slots=0" \
+  "HOK-101 HOK-102 HOK-103" "${REREVIEW_LAUNCHED_ISSUES[*]}"
+assert_eq "three re-review commands are acknowledged when slots full" "3" "$(jq -r '.monitorCommandOffset' "$STATE_FILE")"
+
+rm -f "$COMMAND_FILE"
+
+# HOK-3768: defer→retry path. process_new_monitor_commands always runs
+# before the picker has rendered this pass's queue context ("" "" "" ""), so
+# a command that needs that context to launch must be deferred rather than
+# dropped, and the Phase C retry (process_deferred_monitor_commands, called
+# after rendering) must pick it back up and launch it once real context is
+# available.
+#
+# `enter` (taskSelection.enterAction=wave) is the representative case: unlike
+# `select`, which is tied to a specific rendered frame and is correctly
+# invalidated rather than replayed against a possibly-different frame later
+# (see execute_or_defer_monitor_command's `source == deferred` guard on
+# `select *`), `enter` carries no frame and genuinely retries once the wave
+# helper has real queue data.
+cat > "$STATE_FILE" <<'EOF'
+{
+  "monitorCommandOffset": 0,
+  "monitorDeferredCommands": [],
+  "tasks": {}
+}
+EOF
+dispatch_task_and_persist() { LAST_LAUNCHED_SLOTS=1; }
+ENTER_ACTION=wave
+
+printf 'enter\n' >> "$COMMAND_FILE"
+COMMAND_QUEUE=()
+COMMAND_QUEUE_OFFSETS=()
+COMMAND_QUEUE_FRAMES=()
+drain_command_events
+process_new_monitor_commands 1 "" "" "" ""
+
+assert_eq "an enter with no queue context is deferred, not dropped" "1" \
+  "$(jq -r '(.monitorDeferredCommands // []) | length' "$STATE_FILE")"
+assert_eq "the deferred enter is acknowledged out of the raw queue" "1" \
+  "$(jq -r '.monitorCommandOffset' "$STATE_FILE")"
+
+avail_unblocked="HOK-9|slug-9|Deferred retry task|core|90|0"
+invoke_first_wave_helper() { printf '{"wave":["HOK-9"],"deferred":[]}\n'; }
+process_deferred_monitor_commands 1 '{"availableNow":["HOK-9"]}' "$avail_unblocked" "" ""
+
+assert_eq "the deferred enter launches once real queue context is available" "1" "$LAST_COMMAND_LAUNCHED_SLOTS"
+assert_eq "the deferred enter is removed from monitorDeferredCommands once retried" "0" \
+  "$(jq -r '(.monitorDeferredCommands // []) | length' "$STATE_FILE")"
+unset ENTER_ACTION
+invoke_first_wave_helper() { return 1; }
 
 rm -f "$COMMAND_FILE"
 echo "PASS: monitor drains and persists commands independently of long-running lifecycle work"
