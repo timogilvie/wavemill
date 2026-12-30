@@ -33,7 +33,7 @@ import {
 } from './stage-result.ts';
 import { ClaudeCliAdapter, claudeCliReportedModelMatches } from './model-adapters/claude-cli-adapter.ts';
 import { CodexCliAdapter } from './model-adapters/codex-cli-adapter.ts';
-import { parseClaudeCliOutput } from './model-adapters/claude-cli-output.ts';
+import { CLAUDE_REVIEW_CLI_FLAGS, parseClaudeCliOutput } from './model-adapters/claude-cli-output.ts';
 import { classifyCliMessage } from './model-adapters/cli-error-classifier.ts';
 import type {
   AdapterError,
@@ -42,7 +42,6 @@ import type {
   AdapterKind,
   AdapterLimits,
   AdapterUsage,
-  ReviewToolReport,
   TransportAdapter,
 } from './model-adapters/transport-adapter.ts';
 import {
@@ -112,41 +111,6 @@ export function isBlockingFinding(finding: ReviewFinding): boolean {
   return finding.severity === 'blocker' && !isDismissedFinding(finding);
 }
 
-/**
- * Map a validated `ReportFindings` tool report onto the native review contract
- * `{ verdict, codeReviewFindings }` (HOK-3448). The verdict is derived only
- * from `isBlockingFinding`; no text shape is ever interpreted as completion.
- */
-export function reviewContractFromToolReport(report: ReviewToolReport): {
-  verdict: 'ready' | 'not_ready';
-  codeReviewFindings: ReviewFinding[];
-  blockerAccounts?: unknown;
-} {
-  const codeReviewFindings = report.findings.map((finding) => {
-    const parts = [finding.short_summary, finding.summary, finding.failure_scenario].filter(
-      (s): s is string => typeof s === 'string' && s.trim() !== '',
-    );
-    const description = parts.join('\n\n');
-    const mapped: ReviewFinding = {
-      severity: finding.severity,
-      category: finding.category,
-      location: finding.line !== undefined ? `${finding.file}:${finding.line}` : finding.file,
-      description,
-      requirementAnchor: finding.requirementAnchor,
-      observedBehavior: finding.observedBehavior,
-    };
-    if (finding.verdict !== undefined) {
-      mapped.evidence = `verification: ${finding.verdict}`;
-    }
-    if (finding.dismissed !== undefined) mapped.dismissed = finding.dismissed;
-    if (finding.dismissalJustification !== undefined) mapped.dismissalJustification = finding.dismissalJustification;
-    if (finding.dismissalEvidence !== undefined) mapped.dismissalEvidence = finding.dismissalEvidence;
-    return mapped;
-  });
-  const verdict = codeReviewFindings.some(isBlockingFinding) ? 'not_ready' : 'ready';
-  return { verdict, codeReviewFindings, blockerAccounts: report.blockerAccounts };
-}
-
 export interface ReviewResult {
   verdict: 'ready' | 'not_ready' | 'error';
   codeReviewFindings: ReviewFinding[];
@@ -191,8 +155,6 @@ export interface ReviewResult {
     reviewProvider?: string;
     /** Canonical `native-<provider>` agent identity for the native review (HOK-3064). */
     reviewAgent?: string;
-    /** Source evidence when the review contract came from a tool report (HOK-3448). */
-    reportSource?: { source: string; sessionId?: string; toolUseId?: string };
     /**
      * The base the review diff was computed against (HOK-3166). Set by
      * `reviewChanges` for three-dot reviews; absent for `sinceCommit` reviews.
@@ -560,10 +522,6 @@ interface ReviewLLMResponse {
   /** Model id the CLI's own output reported, when it reports one. */
   reportedModel?: string;
   fallbackChain?: LLMCallResult['fallbackChain'];
-  /** Validated `ReportFindings` report, when the transport delivered one. */
-  structuredReport?: ReviewToolReport;
-  /** A report was delivered but is unusable; the parse must fail closed. */
-  structuredReportError?: string;
 }
 
 /**
@@ -601,8 +559,6 @@ async function invokeLLMWithRetry(
     provider: cli.provider,
     invokedModel: model,
     ...(adapterResult.reportedModel !== 'unverified' ? { reportedModel: adapterResult.reportedModel } : {}),
-    ...(adapterResult.structuredReport ? { structuredReport: adapterResult.structuredReport } : {}),
-    ...(adapterResult.structuredReportError ? { structuredReportError: adapterResult.structuredReportError } : {}),
   };
 }
 
@@ -687,8 +643,9 @@ function combineAnalysisIdentities(identities: ExecutedIdentity[]): ExecutedIden
  * HOK-3460: the transport itself lives in `model-adapters/`, and the one
  * review policy fact — whether a pinned reviewer may fall back across the
  * review ladder — stays here, on top of `callLLM` (which owns ladders). The
- * wrapper re-reads the raw stdout through the single Claude interpreter so
- * the `ReportFindings` report still reaches the review (HOK-3448).
+ * wrapper re-reads the raw stdout through the single Claude interpreter for
+ * session binding, usage and cost (HOK-3448). The review report is only the
+ * contract JSON in the final message (HOK-3800).
  */
 class ReviewCliAdapter implements TransportAdapter {
   readonly kind: AdapterKind;
@@ -738,10 +695,9 @@ class ReviewCliAdapter implements TransportAdapter {
         retry: (opts.maxRetries ?? 0) > 0,
         maxRetries: opts.maxRetries,
         signal: opts.signal,
-        // HOK-3448: ask the CLI for the verbose array so the single stdout
-        // interpreter can recover the ReportFindings tool report. Only the
-        // claude transport has that flag.
-        ...(this.provider === 'claude' ? { cliFlags: ['--verbose'] } : {}),
+        // HOK-3800: the contract JSON is the only review report, so the
+        // claude reviewer is denied the CLI's built-in reporting tool.
+        ...(this.provider === 'claude' ? { cliFlags: [...CLAUDE_REVIEW_CLI_FLAGS] } : {}),
         ...(opts.ownership
           ? { featureDir: opts.ownership.featureDir, helperPurpose: opts.ownership.helperPurpose }
           : {}),
@@ -782,8 +738,6 @@ class ReviewCliAdapter implements TransportAdapter {
               }
             : {}),
           ...(parsed.costUsd !== undefined ? { costUsd: parsed.costUsd } : {}),
-          ...(parsed.toolReport ? { structuredReport: parsed.toolReport } : {}),
-          ...(parsed.toolReportError ? { structuredReportError: parsed.toolReportError } : {}),
           ...(parsed.sessionId ? { sessionId: parsed.sessionId } : {}),
         };
       }
@@ -1055,8 +1009,8 @@ async function runReviewWithRetry(
     );
   };
 
-  // Parse response. A delivered but unusable tool report is fail-closed and
-  // takes the same single retry path as an unparseable JSON contract.
+  // Parse response. The contract JSON in the final message is the only review
+  // report (HOK-3800); unparseable output takes the single strict retry.
   try {
     await options.reporter?.emit({
       event: 'response_parsing',
@@ -1066,47 +1020,7 @@ async function runReviewWithRetry(
       maxAttempts,
     });
 
-    if (response.structuredReportError) {
-      throw new Error(`review report rejected: ${response.structuredReportError}`);
-    }
-
-    let result: ReviewResult;
-    if (response.structuredReport) {
-      const contract = reviewContractFromToolReport(response.structuredReport);
-
-      // The two representations must agree on new blockers. A prior open
-      // obligation can independently make the managed verdict not_ready.
-      let textContract: ReviewResult | undefined;
-      try {
-        textContract = parseNativeReviewResponse(responseText, context, options.operatingMode ?? 'normal');
-      } catch {
-        // Prose or unparseable text is ignored when a valid tool report exists.
-      }
-      if (textContract && (options.priorBlockers
-        ? [...textContract.codeReviewFindings, ...(textContract.uiFindings ?? [])].some(isBlockingFinding) !== (contract.verdict === 'not_ready')
-        : textContract.verdict !== contract.verdict)) {
-        throw new Error('review report mismatch');
-      }
-
-      if (textContract) {
-        result = {
-          ...textContract,
-          blockerAccounts: (contract.blockerAccounts ?? textContract.blockerAccounts) as ReviewBlockerAccount[] | undefined,
-        };
-      } else {
-        result = parseNativeReviewResponse(JSON.stringify(contract), context, options.operatingMode ?? 'normal');
-      }
-
-      if (result.metadata && response.structuredReport) {
-        result.metadata.reportSource = {
-          source: response.structuredReport.source,
-          sessionId: response.structuredReport.sessionId,
-          toolUseId: response.structuredReport.toolUseId,
-        };
-      }
-    } else {
-      result = parseNativeReviewResponse(responseText, context, options.operatingMode ?? 'normal');
-    }
+    const result = parseNativeReviewResponse(responseText, context, options.operatingMode ?? 'normal');
 
     return validateReviewContract({
       ...result,
@@ -1643,9 +1557,6 @@ export async function runReview(
     },
   });
 
-  // Preserve source evidence from any persona that used a tool report.
-  const reportSource = results.find((result) => result.metadata?.reportSource)?.metadata?.reportSource;
-
   const accounts = new Map<string, ReviewBlockerAccount>();
   for (const entry of results.flatMap((result) => result.blockerAccounts ?? [])) {
     if (!accounts.has(entry.id) || entry.status === 'open') accounts.set(entry.id, entry);
@@ -1675,7 +1586,6 @@ export async function runReview(
       hasUiChanges: context.metadata.hasUiChanges,
       designContextAvailable: context.designContext !== null,
       uiVerificationRun: deduplicatedUiFindings.length > 0,
-      ...(reportSource ? { reportSource } : {}),
     },
   };
 

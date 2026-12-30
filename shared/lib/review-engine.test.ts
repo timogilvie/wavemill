@@ -5,12 +5,12 @@ import { join } from 'node:path';
 import { loadPromptResourceSync } from './resource-retrieval.ts';
 import { classifyFailure } from './failure-policy.ts';
 import { tmpdir } from 'node:os';
-import { HIGH_BLAST_RADIUS_GUIDANCE, isBlockingFinding, isDismissedFinding, parseNativeReviewResponse, reviewContractFromToolReport, reviewEngineTestUtils, validateReviewContract, type ReviewResult } from './review-engine.ts';
+import { HIGH_BLAST_RADIUS_GUIDANCE, isBlockingFinding, isDismissedFinding, parseNativeReviewResponse, reviewEngineTestUtils, validateReviewContract, type ReviewResult } from './review-engine.ts';
 import type { ReviewContext } from './review-context-gatherer.ts';
 import type { callLLM } from './llm-cli.ts';
-import type { ReviewToolReport } from './model-adapters/transport-adapter.ts';
 
 const HOK3325_FIXTURE = join(process.cwd(), 'tests/fixtures/claude-cli/hok3325-report-findings.verbose.json');
+const HOK3800_FIXTURE = join(process.cwd(), 'tests/fixtures/claude-cli/hok3800-rejected-tool-not-ready.verbose.json');
 
 // Review tests pass explicit repository paths; the mill exports REPO_DIR, so
 // keep that ambient overlay owner from leaking into unrelated fixtures.
@@ -685,33 +685,12 @@ describe('review-engine blast-radius guidance (HOK-3238)', () => {
 
 // HOK-3448: the review engine accepts a validated ReportFindings tool report
 // and rejects text-only completion decisions.
-describe('review-engine tool-report contract (HOK-3448)', () => {
+describe('review-engine report channel (HOK-3448, HOK-3800)', () => {
   afterEach(() => {
     reviewEngineTestUtils.resetDeps();
   });
 
-  function makeReport(overrides: Partial<ReviewToolReport> = {}): ReviewToolReport {
-    return {
-      source: 'claude-cli:ReportFindings',
-      sessionId: 's1',
-      toolUseId: 't1',
-      findings: [
-        {
-          file: 'src/app.ts',
-          line: 10,
-          severity: 'warning',
-          category: 'logic',
-          short_summary: 'short',
-          summary: 'summary',
-          failure_scenario: 'fs',
-          verdict: 'CONFIRMED',
-        },
-      ],
-      ...overrides,
-    };
-  }
-
-  function runWithReports(reports: Array<{ text: string; report?: ReviewToolReport; error?: string }>) {
+  function runWithResponses(texts: string[]) {
     let index = 0;
     reviewEngineTestUtils.setBuildCliReviewAdapter((provider, model) => ({
       kind: provider === 'codex' ? 'codex-cli' : 'claude-cli',
@@ -719,65 +698,40 @@ describe('review-engine tool-report contract (HOK-3448)', () => {
       limits: {},
       countTokens: () => 0,
       preflight: () => undefined,
-      invoke: async () => {
-        const r = reports[index++] ?? { text: '{"verdict":"ready","codeReviewFindings":[]}' };
-        return {
-          text: r.text,
-          reportedModel: 'claude-sonnet-5',
-          ...(r.report ? { structuredReport: r.report } : {}),
-          ...(r.error ? { structuredReportError: r.error } : {}),
-        };
-      },
+      invoke: async () => ({
+        text: texts[index++] ?? '{"verdict":"ready","codeReviewFindings":[]}',
+        reportedModel: 'claude-sonnet-5',
+      }),
       parseResult: () => ({ text: '', reportedModel: 'unverified' }),
     }));
     return { calls: () => index };
   }
 
-  async function runReviewWithToolReport(report: ReviewToolReport, text = 'verdict is ready') {
-    const { calls } = runWithReports([{ text, report }]);
-    const repoDir = mkdtempSync(join(tmpdir(), 'review-engine-tool-report-'));
+  async function reviewInTempRepo() {
+    const repoDir = mkdtempSync(join(tmpdir(), 'review-engine-report-channel-'));
     try {
       const { runReview } = await import('./review-engine.ts');
-      const result = await runReview(makeReviewContext(), repoDir, {
-        model: 'claude-sonnet-5',
-      });
-      return { result, calls: calls() };
+      return await runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5' });
     } finally {
       rmSync(repoDir, { recursive: true, force: true });
     }
   }
 
-  // protects: REQ-F1 — a ready tool report yields one invocation, the same
-  // finding, and source evidence in metadata.
-  it('accepts a ready tool report as the review contract', async () => {
-    const { result, calls } = await runReviewWithToolReport(makeReport());
-    assert.equal(calls, 1);
-    assert.equal(result.verdict, 'ready');
-    assert.equal(result.codeReviewFindings.length, 1);
-    const f = result.codeReviewFindings[0];
-    assert.equal(f.severity, 'warning');
-    assert.equal(f.location, 'src/app.ts:10');
-    assert.equal(f.category, 'logic');
-    assert.equal(f.description, 'short\n\nsummary\n\nfs');
-    assert.equal(f.evidence, 'verification: CONFIRMED');
-    assert.equal(result.substantiveAnalysisIdentity?.pinned, true);
-    assert.equal(result.substantiveAnalysisIdentity?.resolvedModel, 'claude-sonnet-5');
-    assert.equal(result.metadata?.reportSource?.source, 'claude-cli:ReportFindings');
-    assert.equal(result.metadata?.reportSource?.toolUseId, 't1');
-  });
-
-  // protects: REQ-F1 — the real ClaudeCliAdapter accepts the HOK-3325 verbose
-  // fixture from a fake claude on PATH, with exactly one CLI invocation.
-  it('replays the HOK-3325 fixture through the real adapter and fake claude', async () => {
+  /**
+   * Run a review through the real ClaudeCliAdapter against a fake claude on
+   * PATH that serves a recorded verbose session, rebound to the owned
+   * session id. Returns the result (or rejection) and each call's argv.
+   */
+  async function replayThroughRealAdapter(fixture: string) {
     const repoDir = mkdtempSync(join(tmpdir(), 'review-engine-real-adapter-'));
     const fakeBin = join(repoDir, 'bin');
     const fakeLog = join(repoDir, 'fake-claude.log');
     mkdirSync(fakeBin, { recursive: true });
-
-    const fakeScript = `#!/usr/bin/env bash
+    const sessionPattern = (JSON.parse(readFileSync(fixture, 'utf8')) as Array<{ session_id?: string }>)
+      .find((element) => element.session_id)?.session_id ?? '';
+    writeFileSync(join(fakeBin, 'claude'), `#!/usr/bin/env bash
 set -euo pipefail
-printf '%s\\n' "$(date -u +%FT%TZ) $*" >> "\${FAKE_CLAUDE_LOG}"
-# Read and discard the prompt that callLLM sends on stdin.
+printf '%s\\n' "$*" >> "\${FAKE_CLAUDE_LOG}"
 cat >/dev/null
 sid=""
 while (( $# > 0 )); do
@@ -786,41 +740,21 @@ while (( $# > 0 )); do
     *) shift ;;
   esac
 done
-fixture="\${FAKE_CLAUDE_FIXTURE}"
-if [[ -n "$sid" ]]; then
-  sed "s/01367a57-7b0a-439d-83a9-bc35579a7a33/$sid/g" "$fixture"
-else
-  cat "$fixture"
-fi
-exit 0
-`;
-    writeFileSync(join(fakeBin, 'claude'), fakeScript, { mode: 0o755 });
+sed "s/${sessionPattern}/$sid/g" "\${FAKE_CLAUDE_FIXTURE}"
+`, { mode: 0o755 });
 
     const originalPath = process.env.PATH;
     reviewEngineTestUtils.resetDeps();
     reviewEngineTestUtils.setResolveReviewAgent(() => ({ ok: true, agent: 'claude' }));
-
     try {
       process.env.PATH = `${fakeBin}:${originalPath}`;
-      process.env.FAKE_CLAUDE_FIXTURE = HOK3325_FIXTURE;
+      process.env.FAKE_CLAUDE_FIXTURE = fixture;
       process.env.FAKE_CLAUDE_LOG = fakeLog;
-
       const { runReview } = await import('./review-engine.ts');
-      const result = await runReview(makeReviewContext(), repoDir, {
-        model: 'claude-sonnet-5',
-      });
-
-      assert.equal(result.verdict, 'ready');
-      assert.equal(result.codeReviewFindings.length, 3);
-      assert.equal(result.codeReviewFindings.filter((f) => f.severity === 'warning').length, 3);
-      assert.equal(result.codeReviewFindings.filter((f) => f.severity === 'blocker').length, 0);
-      assert.equal(result.substantiveAnalysisIdentity?.pinned, true);
-      assert.equal(result.substantiveAnalysisIdentity?.resolvedModel, 'claude-sonnet-5');
-      assert.equal(result.metadata?.reportSource?.source, 'claude-cli:ReportFindings');
-      assert.equal(result.metadata?.reportSource?.toolUseId, 'toolu_01HOK3325');
-
-      const logLines = readFileSync(fakeLog, 'utf8').trim().split('\n');
-      assert.equal(logLines.length, 1, 'expected exactly one claude CLI invocation');
+      const outcome = await runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5' })
+        .then((result) => ({ result }), (error: Error) => ({ error }));
+      const argv = readFileSync(fakeLog, 'utf8').trim().split('\n');
+      return { ...outcome, argv };
     } finally {
       process.env.PATH = originalPath;
       delete process.env.FAKE_CLAUDE_FIXTURE;
@@ -828,6 +762,34 @@ exit 0
       reviewEngineTestUtils.resetDeps();
       rmSync(repoDir, { recursive: true, force: true });
     }
+  }
+
+  // protects: HOK-3800 replay — the HOK-3747 / HOK-3768 session shape (the
+  // CLI rejected the ReportFindings call; the final message is valid
+  // not_ready JSON) yields the JSON verdict with its blocker intact, from one
+  // call that denied the tool.
+  it('takes the contract JSON from a session whose tool call the CLI rejected', async () => {
+    const { result, error, argv } = await replayThroughRealAdapter(HOK3800_FIXTURE);
+    assert.equal(error, undefined);
+    assert.equal(result?.verdict, 'not_ready');
+    const blockers = (result?.codeReviewFindings ?? []).filter(isBlockingFinding);
+    assert.equal(blockers.length, 1);
+    assert.equal(blockers[0].location, 'shared/lib/operator-command-executor.ts:118');
+    assert.equal(blockers[0].requirementAnchor, 'Typed commands run on every pass, even with all slots full');
+    assert.equal(result?.codeReviewFindings.filter((f) => f.severity === 'warning').length, 1);
+    assert.equal(result?.substantiveAnalysisIdentity?.resolvedModel, 'claude-sonnet-5');
+    assert.equal(argv.length, 1, 'expected exactly one claude CLI invocation');
+    assert.match(argv[0], /(^| )--disallowedTools ReportFindings( |$)/);
+    assert.doesNotMatch(argv[0], /--verbose/);
+  });
+
+  // protects: HOK-3448 replay — a reviewer that reported through the tool and
+  // ended in prose gets the bounded strict retry, never a silent pass.
+  it('retries a tool-then-prose session once and never passes it', async () => {
+    const { result, error, argv } = await replayThroughRealAdapter(HOK3325_FIXTURE);
+    assert.equal(result, undefined);
+    assert.match(error?.message ?? '', /Failed to parse JSON/);
+    assert.equal(argv.length, 2, 'expected the call plus one strict retry');
   });
 
   // protects: HOK-3769 replay — the review tool's env has no
@@ -876,136 +838,29 @@ exit 1
     }
   });
 
-  // protects: a blocker in the tool report stays a blocker.
+  // protects: a blocker in the contract JSON stays a blocker.
   it('derives not_ready from a blocker finding', async () => {
-    const report = makeReport({
-      findings: [{ file: 'x.ts', line: 1, severity: 'blocker', category: 'crash', summary: 'crash', failure_scenario: 'fs' }],
-    });
-    const { result } = await runReviewWithToolReport(report);
+    runWithResponses(['{"verdict":"not_ready","codeReviewFindings":[{"severity":"blocker","location":"x.ts:1","category":"crash","description":"d"}]}']);
+    const result = await reviewInTempRepo();
     assert.equal(result.verdict, 'not_ready');
     assert.equal(result.codeReviewFindings[0]?.severity, 'blocker');
   });
 
-  // protects: a structuredReportError is fail-closed and takes one retry.
-  it('retries once on a structured report error and then fails', async () => {
-    const { calls } = runWithReports([
-      { text: 'verdict is ready', error: 'missing severity' },
-      { text: 'still no json' },
-    ]);
-    const repoDir = mkdtempSync(join(tmpdir(), 'review-engine-tool-report-'));
-    try {
-      const { runReview } = await import('./review-engine.ts');
-      await assert.rejects(
-        runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5' }),
-        /Failed to parse JSON/,
-      );
-      assert.equal(calls(), 2);
-    } finally {
-      rmSync(repoDir, { recursive: true, force: true });
-    }
-  });
-
-  // protects: a verdict mismatch between tool report and text contract is
-  // fail-closed and retried.
-  it('retries when the text contract disagrees with the tool report', async () => {
-    const { calls } = runWithReports([
-      {
-        text: '{"verdict":"not_ready","codeReviewFindings":[{"severity":"blocker","location":"x.ts:1","category":"crash","description":"d"}]}',
-        report: makeReport(),
-      },
-      { text: 'still no json' },
-    ]);
-    const repoDir = mkdtempSync(join(tmpdir(), 'review-engine-tool-report-'));
-    try {
-      const { runReview } = await import('./review-engine.ts');
-      await assert.rejects(
-        runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5' }),
-        /Failed to parse JSON/,
-      );
-      assert.equal(calls(), 2);
-    } finally {
-      rmSync(repoDir, { recursive: true, force: true });
-    }
-  });
-
-  // protects: when tool report and text contract agree, the richer text
-  // contract is used.
-  it('uses the text contract when it matches the tool report verdict', async () => {
-    const { calls } = runWithReports([
-      {
-        text: '{"verdict":"ready","codeReviewFindings":[{"severity":"warning","location":"src/app.ts:10","category":"logic","description":"short\\n\\nsummary\\n\\nfs","evidence":"verification: CONFIRMED"}]}',
-        report: makeReport(),
-      },
-    ]);
-    const repoDir = mkdtempSync(join(tmpdir(), 'review-engine-tool-report-'));
-    try {
-      const { runReview } = await import('./review-engine.ts');
-      const result = await runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5' });
-      assert.equal(calls(), 1);
-      assert.equal(result.verdict, 'ready');
-      assert.equal(result.codeReviewFindings[0]?.evidence, 'verification: CONFIRMED');
-      assert.equal(result.metadata?.reportSource?.source, 'claude-cli:ReportFindings');
-    } finally {
-      rmSync(repoDir, { recursive: true, force: true });
-    }
-  });
-
-  // protects: ordinary JSON-text reviews keep working without a tool report.
-  it('parses ordinary JSON text when no tool report is present', async () => {
-    const { calls } = runWithReports([{ text: '{"verdict":"ready","codeReviewFindings":[]}' }]);
-    const repoDir = mkdtempSync(join(tmpdir(), 'review-engine-tool-report-'));
-    try {
-      const { runReview } = await import('./review-engine.ts');
-      const result = await runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5' });
-      assert.equal(calls(), 1);
-      assert.equal(result.verdict, 'ready');
-      assert.equal(result.metadata?.reportSource, undefined);
-    } finally {
-      rmSync(repoDir, { recursive: true, force: true });
-    }
+  // protects: ordinary JSON-text reviews complete from one call.
+  it('parses ordinary JSON text from one call', async () => {
+    const { calls } = runWithResponses(['{"verdict":"ready","codeReviewFindings":[]}']);
+    const result = await reviewInTempRepo();
+    assert.equal(calls(), 1);
+    assert.equal(result.verdict, 'ready');
   });
 
   // protects: prose-only output gets the existing single retry and then fails.
   it('retries once on prose-only output and then fails', async () => {
-    const { calls } = runWithReports([
-      { text: 'Here is my review verdict: ready' },
-      { text: 'Here is my review verdict: ready' },
-    ]);
-    const repoDir = mkdtempSync(join(tmpdir(), 'review-engine-tool-report-'));
-    try {
-      const { runReview } = await import('./review-engine.ts');
-      await assert.rejects(
-        runReview(makeReviewContext(), repoDir, { model: 'claude-sonnet-5' }),
-      );
-      assert.equal(calls(), 2);
-    } finally {
-      rmSync(repoDir, { recursive: true, force: true });
-    }
+    const { calls } = runWithResponses(['Here is my review verdict: ready', 'Here is my review verdict: ready']);
+    await assert.rejects(reviewInTempRepo(), /Failed to parse JSON/);
+    assert.equal(calls(), 2);
   });
 });
-
-describe('reviewContractFromToolReport dismissals', () => {
-  const blocker = {
-    file: 'a.ts', line: 3, severity: 'blocker' as const, category: 'logic',
-    summary: 'possible regression', failure_scenario: 'x breaks y',
-  };
-
-  it('a justified dismissal stops a blocker counting toward the verdict', () => {
-    const contract = reviewContractFromToolReport({
-      findings: [{ ...blocker, dismissed: true, dismissalJustification: 'disproved by the test run' }],
-    } as Parameters<typeof reviewContractFromToolReport>[0]);
-    assert.equal(contract.verdict, 'ready');
-    assert.equal(contract.codeReviewFindings[0].dismissed, true);
-  });
-
-  it('a dismissal without a justification still blocks', () => {
-    const contract = reviewContractFromToolReport({
-      findings: [{ ...blocker, dismissed: true }],
-    } as Parameters<typeof reviewContractFromToolReport>[0]);
-    assert.equal(contract.verdict, 'not_ready');
-  });
-});
-
 
 describe('worked review prompt examples', () => {
   for (const persona of ['general', 'general-scoped', 'correctness', 'security', 'performance', 'design']) {
