@@ -1,5 +1,8 @@
 ---
 title: Inputs before approval
+rule: "Never write planning `awaiting_user` without passing this gate."
+guard: none
+group: launch
 ---
 
 # Inputs before approval

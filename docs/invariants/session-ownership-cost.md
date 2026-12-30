@@ -1,5 +1,8 @@
 ---
 title: Session ownership and cost
+rule: "`recordLaunch`/`session_ownership_append` record costs; session-adapters writes files/windows."
+guard: tools/check-cost-ownership.ts, tools/check-session-ownership.ts
+group: launch
 ---
 
 # Session ownership and cost

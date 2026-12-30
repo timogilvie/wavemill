@@ -1,5 +1,8 @@
 ---
 title: Failure policy
+rule: "Classifier branches never park; only `invalidate_ready_verdict` invalidates passed Ready; conflicts never park."
+guard: tools/check-failure-policy.ts, tools/check-ready-failure-policy.ts
+group: queue
 ---
 
 # Failure policy

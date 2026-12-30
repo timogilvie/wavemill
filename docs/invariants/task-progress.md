@@ -1,5 +1,8 @@
 ---
 title: Task progress / liveness
+rule: Decision sites use the shared primitive, never private TTL checks.
+guard: tools/check-hook-ttl.ts, tools/check-agent-background-work.ts
+group: task
 ---
 
 # Task progress / liveness

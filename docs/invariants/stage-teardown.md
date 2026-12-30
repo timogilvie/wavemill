@@ -1,5 +1,8 @@
 ---
 title: Stage-agent teardown
+rule: "Never kill a task window or send teardown keystrokes outside `stage_agent_teardown`."
+guard: tools/check-stage-teardown.ts
+group: launch
 ---
 
 # Stage-agent teardown

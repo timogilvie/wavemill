@@ -1,5 +1,8 @@
 ---
 title: Review result
+rule: "`claude-cli-output.ts` is the only interpreter of Claude CLI stdout; `review-engine.ts` never decides review completion from text shape."
+guard: tools/check-review-report-boundary.ts
+group: review
 ---
 
 # Review result

@@ -1,3 +1,9 @@
+---
+title: Review verdict source
+rule: The newest tool iteration at the review head owns verdict, blockers and completion.
+guard: tools/check-review-verdict-source.ts
+group: review
+---
 # Review verdict source (HOK-3604, HOK-3690)
 
 The review tool appends its verdict and findings to `reviewIterations` in the

@@ -1,5 +1,8 @@
 ---
 title: Head publication
+rule: Never instruct an agent to push or open a PR, publish a task-branch head outside the seam, or compare evidence head SHAs raw.
+guard: tools/check-head-publication.ts
+group: queue
 ---
 
 # Head publication

@@ -1,5 +1,8 @@
 ---
 title: Native loop budget
+rule: "Native coding uses the shared loop budget; whole tool batches admit before dispatch; task spend via `resolveTaskSpendRemainder`."
+guard: tools/check-stage-exit-identity.ts
+group: coding
 ---
 
 # Native loop budget

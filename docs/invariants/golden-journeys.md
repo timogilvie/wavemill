@@ -1,5 +1,8 @@
 ---
 title: Golden journeys and shared fakes
+rule: "Only `tests/fakes/lib.sh` starts a test tmux server, `set -m` launch, or `tests/fakes/bin/*`; only `fakes_teardown_world` kills a world."
+guard: tools/check-test-world-lifetime.ts
+group: testing
 ---
 
 # Golden journeys and shared fakes

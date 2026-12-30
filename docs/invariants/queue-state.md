@@ -1,5 +1,8 @@
 ---
 title: Queue-state vocabulary
+rule: "Never write a `queueState` literal outside `MERGE_QUEUE_STATES`; decide lane membership through `mergeLanePosition`."
+guard: tools/check-queue-state.ts
+group: queue
 ---
 
 # Queue-state vocabulary

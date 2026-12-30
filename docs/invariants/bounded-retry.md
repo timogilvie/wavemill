@@ -1,5 +1,8 @@
 ---
 title: Bounded retry
+rule: New relaunch paths must use this helper — never implement a private retry counter.
+guard: tools/check-retry-sentinel.ts
+group: coding
 ---
 
 # Bounded retry

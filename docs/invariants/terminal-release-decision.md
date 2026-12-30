@@ -1,3 +1,9 @@
+---
+title: Terminal release
+rule: "`decideTerminalTask` releases; physical step classifies once and hands back on evidence drift."
+guard: tools/check-terminal-release-decision.ts
+group: queue
+---
 # Terminal release decision
 
 `decideTerminalTask` is the single authority for releasing a terminal task.

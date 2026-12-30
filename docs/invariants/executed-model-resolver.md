@@ -1,5 +1,8 @@
 ---
 title: Executed-model record
+rule: "No second derivation site or hand-written fallback markers outside `stage-result.ts` / the resolver."
+guard: tools/check-executed-model-resolver.ts
+group: model
 ---
 
 # Executed-model record

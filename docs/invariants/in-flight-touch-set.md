@@ -1,5 +1,8 @@
 ---
 title: One in-flight touch set
+rule: "`computeInFlightTouchSet` alone decides which files a running task owns, in every phase."
+guard: tools/check-in-flight-touch-set.ts
+group: task
 ---
 
 # One in-flight touch set

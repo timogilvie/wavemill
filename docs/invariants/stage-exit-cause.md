@@ -1,5 +1,8 @@
 ---
 title: Stage-exit cause
+rule: "The exit kind and fault class derive once from the typed `exitEvidence` fact; never re-parse stamp wording or call `classifyArmFault` without `exitEvidence`."
+guard: tools/check-stage-exit-cause.ts
+group: coding
 ---
 
 # Stage-exit cause

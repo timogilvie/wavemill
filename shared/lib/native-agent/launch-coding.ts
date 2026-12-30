@@ -8,6 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { writeInvariantIndexForWorktree } from '../invariant-index-renderer.ts';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AgentContext, LoopBudget, LoopResult, WavemillLoopConfig } from './loop.ts';
@@ -994,6 +995,8 @@ export async function launchNativeCoding(options: LaunchNativeCodingOptions): Pr
   const remediationPrompt = options.promptFile ? readRemediationPrompt(options.promptFile) : undefined;
 
   mkdirSync(featureDir, { recursive: true });
+  // Generate the invariant index into the worktree before starting the agent.
+  writeInvariantIndexForWorktree(options.wtDir);
   const archivedStaleArtifacts = archiveStaleCodingArtifacts(featureDir);
   writeHookStatus(hookPath, 'working', 'launch_native_coding', options.loopModelOverride?.name ?? 'native', 'native');
   writeTextStatus(options.session, options.issue, 'native coding starting');

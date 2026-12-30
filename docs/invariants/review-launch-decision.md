@@ -1,3 +1,9 @@
+---
+title: Review launch decision
+rule: "All review launches go through `launch_review_at_head`; a head with a tool verdict or a live reviewer never gets another."
+guard: tools/check-review-launch-decision.ts
+group: review
+---
 # Review launch decision (HOK-3679)
 
 `review_launch_needed` is the only answer to "does this head need a review

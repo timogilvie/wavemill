@@ -1,5 +1,8 @@
 ---
 title: Session capabilities
+rule: Producer sites use the shared capability predicate, not raw integration flags.
+guard: tools/check-session-capabilities.ts
+group: launch
 ---
 
 # Session capabilities
