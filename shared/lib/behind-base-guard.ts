@@ -7,7 +7,8 @@
  * - `mergeStateStatus === 'BEHIND'` conditionals
  * - `mergeable` used in conditionals
  */
-import { GuardSpec, runSourceGuard } from './lib/source-guard.ts';
+import type { GuardSpec } from '../../tools/lib/source-guard.ts';
+import { runSourceGuard } from '../../tools/lib/source-guard.ts';
 
 export const behindBaseGuardSpec: GuardSpec = {
   name: 'behind-base',
