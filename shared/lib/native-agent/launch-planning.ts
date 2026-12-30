@@ -622,10 +622,10 @@ export async function launchNativePlanning(options: LaunchNativePlanningOptions)
   const operatingMode = options.operatingMode ?? 'normal';
   const runTsxCommand = options.runTsxCommand ?? ((args: string[]) => execTsx(options.repoDir, args));
 
-  writeHookStatus(hookPath, 'working', 'launch_native_planning', options.loopModelOverride?.name ?? 'native', 'native');
-
   // Generate the invariant index into the worktree before starting the agent.
   writeInvariantIndexForWorktree(options.wtDir);
+
+  writeHookStatus(hookPath, 'working', 'launch_native_planning', options.loopModelOverride?.name ?? 'native', 'native');
 
   try {
     mkdirSync(featureDir, { recursive: true });
