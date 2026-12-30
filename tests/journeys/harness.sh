@@ -500,6 +500,9 @@ journey_operator_tick() {
 }
 
 journey_tend_tick() {
+  if declare -F journey_tend_tick_allowed >/dev/null 2>&1 && ! journey_tend_tick_allowed; then
+    return 0
+  fi
   if (( JOURNEY_TEND_TICKS == 0 )) && [[ -n "$JOURNEY_BEFORE_FIRST_TEND" ]]; then
     "$JOURNEY_BEFORE_FIRST_TEND"
   fi

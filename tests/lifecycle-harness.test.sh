@@ -615,6 +615,7 @@ harness_run_tick() {
     execute() { "$@" 2>/dev/null || true; }
     _with_timeout() { shift; "$@"; }
     gh() { return 1; }
+    resolve_monitor_branch_pr() { return 0; }
     find_pr_for_branch() { return 0; }
     check_pr_exists() { return 1; }
     pr_state() { printf "%s\n" "OPEN"; }

@@ -59,7 +59,9 @@ echo "=== backlog prompt routes task commands ==="
 routes() { monitor_reply_is_task_command "$(normalize_prompt_command_reply "$1")" && echo yes || echo no; }
 assert_eq "re-review routes to the command handler" "yes" "$(routes "re-review HOK-3138")"
 assert_eq "advance routes to the command handler" "yes" "$(routes "advance HOK-3138")"
-assert_eq "numeric selection stays a selection" "no" "$(routes "select 1 3")"
+assert_eq "numeric selection routes to the command handler" "yes" "$(routes "select 1 3")"
+assert_eq "Enter routes to the command handler" "yes" "$(routes "enter")"
+assert_eq "numeric selection preserves its full event" "select 1 3" "$(normalize_prompt_command_reply "select 1 3")"
 assert_eq "bare re-review is not a task command" "no" "$(routes "re-review")"
 
 # The backlog prompt must dispatch through the helper, not a hard-coded

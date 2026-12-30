@@ -4665,7 +4665,7 @@ _wavemill_pr_cache_count() {
 # (GitHub search ORs repeated head: qualifiers). Without branches, or when the
 # search fails: the unfiltered open-PR dump. Writes cache + meta atomically.
 wavemill_pr_cache_refresh() {
-  local cache_file meta_file tmp_file search="" branch covered_json="[]" complete="true"
+  local cache_file meta_file tmp_file search="" branch meta_json
   local -a branches=()
   cache_file="$(wavemill_pr_cache_file)"
   meta_file="${cache_file}.meta.json"
@@ -4679,14 +4679,19 @@ wavemill_pr_cache_refresh() {
 
   if (( ${#branches[@]} > 0 )) && ! _wavemill_pr_cache_bypass_active; then
     search="$(printf 'head:%s\n' "${branches[@]}" | sort -u | tr '\n' ' ')"
-    if _with_timeout "${API_TIMEOUT:-30}" gh pr list --state all --limit "$WAVEMILL_PR_CACHE_BATCH_LIMIT" \
+    if ! _with_timeout "${API_TIMEOUT:-30}" gh pr list --state all --limit "$WAVEMILL_PR_CACHE_BATCH_LIMIT" \
          --search "${search% }" --json "$WAVEMILL_PR_CACHE_FIELDS" \
          < /dev/null 2>/dev/null > "$tmp_file" \
-       && jq -e 'type == "array"' "$tmp_file" >/dev/null 2>&1; then
-      covered_json="$(printf '%s\n' "${branches[@]}" | jq -R -s -c 'split("\n") | map(select(length > 0)) | unique')"
-      # A full page may have truncated some branch's rows; never claim coverage.
-      [[ "$(jq 'length' "$tmp_file" 2>/dev/null || echo 0)" -lt "$WAVEMILL_PR_CACHE_BATCH_LIMIT" ]] || complete="false"
-    else
+       || ! meta_json="$(jq -ce --arg branchList "$(printf '%s\n' "${branches[@]}")" \
+         --argjson limit "$WAVEMILL_PR_CACHE_BATCH_LIMIT" '
+         select(type == "array")
+         | {
+             schemaVersion: 1,
+             branches: ($branchList | split("\n") | map(select(length > 0)) | unique),
+             complete: (length < $limit),
+             writtenAt: (now | floor)
+           } # A full page may have truncated branches.
+         ' "$tmp_file" 2>/dev/null)"; then
       search=""
     fi
   fi
@@ -4697,17 +4702,14 @@ wavemill_pr_cache_refresh() {
       rm -f "$tmp_file"
       return 0
     fi
-    covered_json="[]"
+    meta_json="$(jq -cn '{schemaVersion: 1, branches: [], complete: true, writtenAt: (now | floor)}')" || meta_json=""
   fi
 
   if [[ -s "$tmp_file" ]] && mv "$tmp_file" "$cache_file" 2>/dev/null; then
     # Per-writer meta tmp too: concurrent refreshes in subshells share $$.
     local meta_tmp
     if meta_tmp="$(mktemp "${meta_file}.tmp.XXXXXX" 2>/dev/null)"; then
-      if jq -cn --argjson branches "$covered_json" --argjson complete "$complete" \
-           --argjson writtenAt "$(date +%s)" \
-           '{schemaVersion: 1, branches: $branches, complete: $complete, writtenAt: $writtenAt}' \
-           > "$meta_tmp" 2>/dev/null; then
+      if [[ -n "$meta_json" ]] && printf '%s\n' "$meta_json" > "$meta_tmp" 2>/dev/null; then
         mv "$meta_tmp" "$meta_file" 2>/dev/null || true
       fi
       rm -f "$meta_tmp" 2>/dev/null || true
@@ -5122,10 +5124,9 @@ wavemill_persist_attempt_reconciliation() {
       | .tasks[$issue].lifecycle.attempt = (if $attempt == null then (.tasks[$issue].lifecycle.attempt // null) else $attempt end)
       | .tasks[$issue].lifecycle.prReconciliation = (if $reconciliation == null then (.tasks[$issue].lifecycle.prReconciliation // null) else $reconciliation end)
       | .tasks[$issue].lifecycle.lastAttemptReconciledBy = $actor
-      # Progress clocks stay separate (HOK-2972): a PR-discovery check (for
-      # example a no_pr_candidates result) is a reconciliation heartbeat, not
-      # task progress, so it must not refresh .tasks[].updated and thereby
-      # postpone stale-phase detection.
+      # Progress clocks stay separate (HOK-2972). This timestamp records
+      # when reconciliation evidence was persisted. It is independent of
+      # task progress and monitor liveness.
       | .tasks[$issue].lifecycle.lastAttemptReconciledAt = (now | todateiso8601)
       | .updated = (now | todateiso8601)
     end' \

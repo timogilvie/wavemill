@@ -3321,7 +3321,7 @@ _pass_snapshot_load() {
         IFS=$'\t' read -r -a parts <<<"$values"
         for (( i = 0; i < ${#MONITOR_PASS_SNAPSHOT_FIELDS[@]} && i < ${#parts[@]}; i++ )); do
           field="${MONITOR_PASS_SNAPSHOT_FIELDS[$i]}"
-          if unquoted=$(_pass_snapshot_unwrap "${parts[$i]}"); then
+          if _pass_snapshot_unwrap "${parts[$i]}" unquoted; then
             TASK_FIELD["$issue:$field"]="$unquoted"
           fi
         done
@@ -3330,7 +3330,7 @@ _pass_snapshot_load() {
         IFS=$'\t' read -r -a parts <<<"${line#R$'\t'__root__$'\t'}"
         for (( i = 0; i < ${#root_fields[@]}; i++ )); do
           root_field="${root_fields[$i]}"
-          if unquoted=$(_pass_snapshot_unwrap "${parts[$i]:-null}"); then
+          if _pass_snapshot_unwrap "${parts[$i]:-null}" unquoted; then
             STATE_ROOT[$root_field]="$unquoted"
           fi
         done
@@ -3340,35 +3340,23 @@ _pass_snapshot_load() {
   return 0
 }
 
-# Decode a tojson-encoded cell back to its bash-visible form.
-#
-# Returns status 1 when the input is `null` or empty (so pass_task_field can
-# tell "field was absent" from "field is the string 'false'"). Non-string JSON
-# values (booleans, numbers) are returned as their literal text ("true", "0",
-# etc.); object/array fields are returned as their compact JSON. Only the
-# fields in MONITOR_PASS_SNAPSHOT_FIELDS are expected to be scalar; callers
-# that need non-scalar fields fall through to `read_state_value`.
+# Decode a tojson-encoded cell directly into the caller's variable.
+# Null is absent. Other JSON values retain their textual representation.
 _pass_snapshot_unwrap() {
-  local v="${1:-}"
-  case "$v" in
+  local cell="$1" destination="$2"
+  case "$cell" in
     ''|null) return 1 ;;
-    '"'*'"') printf '%s' "${v:1:${#v}-2}" | _unescape_json_string ;;
-    *) printf '%s' "$v" ;;
+    '"'*'"')
+      cell="${cell:1:${#cell}-2}"
+      # Keep the snapshot's existing escape and trailing-newline semantics.
+      cell="${cell//\\n/$'\n'}"
+      cell="${cell//\\t/$'\t'}"
+      cell="${cell//\\\"/\"}"
+      cell="${cell//\\\\/\\}"
+      while [[ "$cell" == *$'\n' ]]; do cell="${cell%$'\n'}"; done
+      ;;
   esac
-}
-
-# A deliberately minimal JSON string unescaper. Covers the escape sequences
-# jq emits for scalar strings pulled through tojson. Readers of task fields
-# that may contain nested objects / arrays fall through `read_state_value`.
-_unescape_json_string() {
-  local in; in="$(cat)"
-  # Order matters: unescape backslashes last.
-  in="${in//\\n/
-}"
-  in="${in//\\t/	}"
-  in="${in//\\\"/\"}"
-  in="${in//\\\\/\\}"
-  printf '%s' "$in"
+  printf -v "$destination" '%s' "$cell"
 }
 
 # Lookup <issue>'s <field> from the pass snapshot. Returns the empty string
@@ -4201,7 +4189,7 @@ stage_agent_disposition_kind() {
     | jq -r '.kind // "in-flight"' 2>/dev/null || printf 'in-flight\n'
 }
 
-# _stage_stamp_settled_without_result <issue> <feature_dir> <result_stage> <reason> <current_head> [fallback_agent] [harness_hold_json]
+# _stage_stamp_settled_without_result <issue> <feature_dir> <result_stage> <reason> <current_head> [fallback_agent] [harness_hold_json] [disposition_json] [worktree]
 # Stamps a stage `failed` because its agent settled without a result, so the
 # next tick routes it through classifyFailure → maybe_retry_failed_stage
 # (`stage-failure-<stage>`). The one writer of this record: the HOK-3386
@@ -4236,6 +4224,7 @@ _stage_stamp_merge_review_artifacts() {
 # attempt attribute to the harness rather than the model.
 _stage_stamp_settled_without_result() {
   local issue="$1" feature_dir="$2" result_stage="$3" reason="$4" current_head="${5:-}" fallback_agent="${6:-}" harness_hold_json="${7:-}" disposition_json="${8:-}"
+  local worktree="${9:-}"
   local agent model evidence_json detail artifacts_json
   local own_turn_ended=false executed_model session_started exited_source
   agent="$(stage_result_field "$feature_dir" "$result_stage" "agent")"
@@ -4280,6 +4269,11 @@ _stage_stamp_settled_without_result() {
   if [[ "$result_stage" == coding && -z "$harness_hold_json" && ! -f "$feature_dir/.coding-blocked-completion.json" ]] &&
       [[ "$reason" == agent-idle-after-launch || "$reason" == agent-exited || "$reason" == agent-stalled ]]; then
     local acceptance_rc=0
+    # The recovery worker can reach this recheck before the monitor visits
+    # the coding task. Use the same relocation before deciding what arrived.
+    if [[ -n "$worktree" ]]; then
+      recover_misplaced_coding_complete_marker "$issue" "$worktree" "$feature_dir" "${feature_dir##*/}" || true
+    fi
     coding_completion_accepted "$feature_dir" --preserve-invalid || acceptance_rc=$?
     if (( acceptance_rc != 1 )); then
       (( acceptance_rc == 0 )) || log_warn "$issue → cannot inspect coding completion, deferring stamp"
@@ -4526,7 +4520,8 @@ _stage_disposition_act_now() {
     return 2
   fi
 
-  _stage_stamp_settled_without_result "$issue" "$feature_dir" "$result_stage" "$reason" "$current_head" "" "" "$disposition"
+  _stage_stamp_settled_without_result "$issue" "$feature_dir" "$result_stage" "$reason" \
+    "$current_head" "" "" "$disposition" "$wt_dir"
   return 1
 }
 
@@ -15188,26 +15183,26 @@ poll_tracked_jobs() {
     return 0
   fi
 
-  while IFS= read -r job_json; do
-    [[ -z "$job_json" ]] && continue
-    local job_id kind status issue_id pair_id excerpt reason log_path result_path side
-    local primary_pr challenger_pr primary_key challenger_key
-    job_id=$(echo "$job_json" | jq -r '.id')
-    kind=$(echo "$job_json" | jq -r '.kind')
-    status=$(echo "$job_json" | jq -r '.status')
-    issue_id=$(echo "$job_json" | jq -r '.issueId // empty')
-    pair_id=$(echo "$job_json" | jq -r '.pairId // empty')
-    excerpt=$(echo "$job_json" | jq -r '.excerpt // empty')
-    reason=$(echo "$job_json" | jq -r '.reason // empty')
-    log_path=$(echo "$job_json" | jq -r '.logPath // empty')
-    result_path=$(echo "$job_json" | jq -r '.resultPath // empty')
-    side=$(echo "$job_json" | jq -r '.side // empty')
-    # HOK-3373: settle the job for the run it was launched for. Control
-    # writes its handlers make against a row that has since relaunched (a new
-    # runId) are refused at state_mutate; its evidence (eval / comparison
-    # results, cost) still lands. Unset for jobs from before HOK-3373.
-    local job_run_id
-    job_run_id=$(echo "$job_json" | jq -r '.runId // empty')
+  local job_id kind status issue_id pair_id excerpt reason log_path result_path side
+  local primary_pr challenger_pr job_run_id job_exit_code primary_key challenger_key
+  # Decode all unsettled jobs in one jq process. NUL framing preserves empty
+  # fields and whitespace in log excerpts and paths.
+  while IFS= read -r -d '' job_id &&
+        IFS= read -r -d '' kind &&
+        IFS= read -r -d '' status &&
+        IFS= read -r -d '' issue_id &&
+        IFS= read -r -d '' pair_id &&
+        IFS= read -r -d '' excerpt &&
+        IFS= read -r -d '' reason &&
+        IFS= read -r -d '' log_path &&
+        IFS= read -r -d '' result_path &&
+        IFS= read -r -d '' side &&
+        IFS= read -r -d '' job_run_id &&
+        IFS= read -r -d '' primary_pr &&
+        IFS= read -r -d '' challenger_pr &&
+        IFS= read -r -d '' job_exit_code; do
+    # Control writes from these handlers are bound to the job's runId.
+    # A job from before run attribution has no runId to bind.
     if [[ -n "$issue_id" && -n "$job_run_id" ]]; then
       export WAVEMILL_EXPECTED_RUN_ID="$issue_id=$job_run_id"
     else
@@ -15229,8 +15224,6 @@ poll_tracked_jobs() {
     fi
 
     if [[ "$kind" == "comparison" && "$status" == "succeeded" ]]; then
-      primary_pr=$(echo "$job_json" | jq -r '.prNumbers[0] // empty')
-      challenger_pr=$(echo "$job_json" | jq -r '.prNumbers[1] // empty')
       primary_key="$pair_id"
       challenger_key="$(task_identity_challenger_key "$pair_id")"
       handle_comparison_job_success "$pair_id" "$primary_key" "$challenger_key" "$primary_pr" "$challenger_pr" "$result_path"
@@ -15244,15 +15237,12 @@ poll_tracked_jobs() {
     # relaunch budget and any escalation are owned by the challenge-eval-hard
     # bucket inside maybe_run_challenge_eval.
     if [[ "$kind" == "eval" && "$status" != "succeeded" && -n "$issue_id" ]]; then
-      local pr_num job_exit_code decision_json
-      local decision_class decision_kind decision_attribution decision_next_action
-      pr_num=$(echo "$job_json" | jq -r '.prNumbers[0] // empty')
-      job_exit_code=$(echo "$job_json" | jq -r '.exitCode // empty')
+      local decision_json decision_class decision_kind decision_attribution decision_next_action
       # HOK-3324 seam: the one authoritative pre-check — a persisted eval
       # record for this issue+PR means the outcome already landed. The old
       # result-file re-read duplicated classifyJobCompletion and is gone;
       # HOK-3324 will replace this lookup with its currentness contract.
-      if [[ -n "$pr_num" ]] && eval_record_exists_for_issue_pr "$issue_id" "$pr_num"; then
+      if [[ -n "$primary_pr" ]] && eval_record_exists_for_issue_pr "$issue_id" "$primary_pr"; then
         log_warn "challenge eval for $issue_id ${reason:-$status}: eval record was persisted, marking completed"
         mark_eval_completed "$issue_id"
         settle_tracked_job "$job_id"
@@ -15286,9 +15276,8 @@ poll_tracked_jobs() {
     # the pair in the visible manual-comparison state instead of failing
     # silently. The branch decides on .class, never on a reason string.
     if [[ "$kind" == "comparison" && "$status" != "succeeded" && -n "$pair_id" ]]; then
-      local cmp_exit cmp_decision cmp_class cmp_kind cmp_next cmp_artifact cmp_slug
-      cmp_exit=$(echo "$job_json" | jq -r '.exitCode // empty')
-      cmp_decision="$(eval_failure_disposition "$pair_id" "$reason" "$cmp_exit" "$excerpt" true)"
+      local cmp_decision cmp_class cmp_kind cmp_next cmp_artifact cmp_slug
+      cmp_decision="$(eval_failure_disposition "$pair_id" "$reason" "$job_exit_code" "$excerpt" true)"
       cmp_class=$(jq -r '.class // "retryable"' <<<"$cmp_decision")
       if [[ "$cmp_class" == "terminal" ]]; then
         cmp_kind=$(jq -r '.failureKind // "native-unclassified"' <<<"$cmp_decision")
@@ -15318,7 +15307,12 @@ poll_tracked_jobs() {
       done <<<"$excerpt"
     fi
     settle_tracked_job "$job_id"
-  done < <(echo "$poll_json" | jq -c '.unsettled[]?')
+  done < <(jq -j '
+    .unsettled[]?
+    | [.id, .kind, .status, .issueId, .pairId, .excerpt, .reason, .logPath,
+       .resultPath, .side, .runId, .prNumbers[0], .prNumbers[1], .exitCode][]
+    | ((. // "") | tostring | gsub("\u0000"; "")) + "\u0000"
+  ' <<<"$poll_json")
   unset WAVEMILL_EXPECTED_RUN_ID
 }
 
@@ -17284,51 +17278,79 @@ monitor_github_pass_counters_json() {
 # ============================================================================
 # Functions for PR detection and merge validation.
 
-find_pr_for_branch() {
+# Resolve current PR lineage on every call. The reconciliation timestamps
+# describe when new evidence was persisted; monitor liveness is separate.
+resolve_monitor_branch_pr() {
   local branch="$1"
-  # HOK-3110: callers may opt in to additional lineage-verified classifications
-  # (currently "current-merged") so the primary can bind a PR that tend merged
-  # before monitor first observed it. Default remains "current-open" so open-PR
-  # callers keep their existing behavior.
-  local accept_arg="${2:-current-open}"
-  local issue="" worktree="" base_branch="${BASE_BRANCH:-}" head_sha="" attempt_json="" attempt_id="" linear_state="" challenge_pair="" challenge_role=""
-  local resolution classification pr_number reason
-  local -a accept_classifications
-  read -r -a accept_classifications <<<"$accept_arg"
-  [[ ${#accept_classifications[@]} -gt 0 ]] || accept_classifications=(current-open)
+  local issue worktree base_branch head_sha="" attempt_json attempt_id linear_state challenge_pair challenge_role
+  local run_id prior_result resolution result unchanged evidence classification number reason
   [[ -n "$branch" ]] || return 0
 
-  if [[ -n "${STATE_FILE:-}" && -f "$STATE_FILE" ]]; then
-    issue="$(jq -r --arg branch "$branch" '(.tasks // {}) | to_entries[] | select((.value.branch // "") == $branch) | .key' "$STATE_FILE" 2>/dev/null | head -n 1)"
-  fi
+  [[ -n "${STATE_FILE:-}" && -f "$STATE_FILE" ]] || return 0
+  local lineage
+  # Keep the legacy base and attempt fallbacks while reading one consistent row.
+  # The compact JSON cells escape delimiters inside their string values.
+  # allow-task-field: legacy baseBranch fallback for pre-lifecycle.launchContract state files
+  lineage="$(jq -r --arg branch "$branch" '
+    first((.tasks // {}) | to_entries[] | select((.value.branch // "") == $branch))
+    | .value as $task
+    | ($task.attempt // $task.lifecycle.attempt // null) as $attempt
+    | [.key, $task.lifecycle.launchContract.baseBranch // $task.baseBranch // "",
+       ($attempt | tojson), $attempt.attemptId // "", $task.linearState // "",
+       $task.runId // "",
+       (if ($task.prReconciliation | type) == "object"
+          and $task.prReconciliation == $task.lifecycle.prReconciliation
+          and $task.attempt == $task.lifecycle.attempt
+          and $task.lifecycle.lastAttemptReconciledBy == "monitor-pr-discovery"
+        then $task.prReconciliation else null end | tojson)]
+    | join("\u001f")
+  ' "$STATE_FILE" 2>/dev/null)" || return 0
+  IFS=$'\x1f' read -r issue base_branch attempt_json attempt_id linear_state run_id prior_result <<<"$lineage"
   [[ -n "$issue" ]] || return 0
 
   worktree="$(pass_task_field "$issue" worktree 2>/dev/null || true)"
   [[ -n "$worktree" && -d "$worktree" ]] && head_sha="$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)"
-  # allow-task-field: legacy baseBranch fallback for pre-lifecycle.launchContract state files
-  base_branch="$(read_state_value "${BASE_BRANCH:-}" --arg i "$issue" '.tasks[$i].lifecycle.launchContract.baseBranch // .tasks[$i].baseBranch // empty' 2>/dev/null || true)"
-  [[ -n "$base_branch" ]] || base_branch="${BASE_BRANCH:-}"
-  attempt_json="$(read_state_value "" --arg i "$issue" '.tasks[$i].attempt // .tasks[$i].lifecycle.attempt // empty' 2>/dev/null || true)"
-  attempt_id="$(jq -r '.attemptId // empty' <<<"${attempt_json:-{}}" 2>/dev/null || true)"
-  linear_state="$(read_state_value "" --arg i "$issue" '.tasks[$i].linearState // empty' 2>/dev/null || true)"
+  base_branch="${base_branch:-${BASE_BRANCH:-}}"
   challenge_pair="$(pass_task_field "$issue" challengePairId 2>/dev/null || true)"
   challenge_role="$(pass_task_field "$issue" challengeRole 2>/dev/null || true)"
 
   resolution="$(wavemill_resolve_pr_attempt "$issue" "$branch" "$base_branch" "$head_sha" "$attempt_id" "$linear_state" "$challenge_pair" "$challenge_role")"
-  classification="$(jq -r '.classification // "unverifiable"' <<<"$resolution" 2>/dev/null || echo "unverifiable")"
-  wavemill_persist_attempt_reconciliation "$issue" "$attempt_json" "$resolution" "monitor-pr-discovery" >/dev/null 2>&1 || true
-  local accepted="false" candidate
-  for candidate in "${accept_classifications[@]}"; do
-    [[ "$classification" == "$candidate" ]] && accepted="true" && break
-  done
-  if [[ "$accepted" == "true" ]]; then
-    pr_number="$(jq -r '.selectedCandidate.number // empty' <<<"$resolution" 2>/dev/null || true)"
-    [[ -n "$pr_number" ]] && printf '%s\n' "$pr_number"
-    return 0
+  # Keep head and run provenance even when GitHub returns no candidates.
+  # Older records, unverifiable reads and incomplete identity still write
+  # through the canonical state guard.
+  result="$(jq -r --arg head "$head_sha" --arg run "$run_id" --arg attemptId "$attempt_id" \
+    --argjson prior "$prior_result" '
+    select(type == "object")
+    | (. + {worktreeHeadSha: $head, observedRunId: $run}) as $decision
+    | [($head != "" and ($run != "" or $attemptId != "") and $prior != null
+       and ($decision.classification | IN("none", "current-open", "current-merged", "historical-closed", "historical-merged"))
+       and (($decision | del(.checkedAt)) == ($prior | del(.checkedAt)))),
+       ($decision | tojson), .classification // "unverifiable",
+       .selectedCandidate.number // "", .reason // ""]
+    | join("\u001f")
+  ' <<<"$resolution" 2>/dev/null)" || return 0
+  [[ -n "$result" ]] || return 0
+  IFS=$'\x1f' read -r unchanged evidence classification number reason <<<"$result"
+  if [[ "$unchanged" != "true" ]]; then
+    wavemill_persist_attempt_reconciliation "$issue" "$attempt_json" "$evidence" "monitor-pr-discovery" >/dev/null 2>&1 || true
   fi
+  printf '%s\x1f%s\x1f%s\n' "$classification" "$number" "$reason"
+}
 
-  reason="$(jq -r '.reason // empty' <<<"$resolution" 2>/dev/null || true)"
-  [[ -n "$reason" ]] && log "debug" "$issue: PR discovery ignored $classification candidate for $branch ($reason)"
+find_pr_for_branch() {
+  local branch="$1" accept_arg="${2:-current-open}"
+  local classification number reason candidate
+  local -a accept_classifications
+  read -r -a accept_classifications <<<"$accept_arg"
+  [[ ${#accept_classifications[@]} -gt 0 ]] || accept_classifications=(current-open)
+  IFS=$'\x1f' read -r classification number reason <<<"$(resolve_monitor_branch_pr "$branch")"
+  for candidate in "${accept_classifications[@]}"; do
+    if [[ "$classification" == "$candidate" ]]; then
+      [[ -n "$number" ]] && printf '%s\n' "$number"
+      return 0
+    fi
+  done
+  [[ -n "$reason" ]] && log "debug" "PR discovery for $branch ignored $classification candidate ($reason)"
   return 0
 }
 
@@ -17850,23 +17872,26 @@ QUEUE_INFERENCE_REFRESH_TTL=180  # seconds between background refresh launches
 QUEUE_PICKER_TIMEOUT_SECS=${QUEUE_PICKER_TIMEOUT_SECS:-20}
 
 refresh_backlog_cache() {
-  local now
+  local admission="${1:-}" now
   now=$(date +%s)
 
-  # Use cache if fresh enough
-  if (( now - LAST_BACKLOG_FETCH < BACKLOG_CACHE_TTL )) && [[ -n "$BACKLOG_CACHE" ]]; then
+  # A successful empty list can wait out the normal TTL while no slot can
+  # admit work. Once a slot opens, an empty cache is fetched immediately.
+  if (( LAST_BACKLOG_FETCH > 0 && now - LAST_BACKLOG_FETCH < BACKLOG_CACHE_TTL )) \
+    && [[ -n "$BACKLOG_CACHE" || "$admission" == "slots-full" ]]; then
     return 0
   fi
 
   local backlog_json
-  backlog_json=$(_with_timeout 60 wavemill_run_tool "list-backlog-json.ts" "$PROJECT_NAME" 2>/dev/null) || true
+  backlog_json=$(_with_timeout 60 wavemill_run_tool "list-backlog-json.ts" "$PROJECT_NAME" 2>/dev/null) || backlog_json=""
 
   if [[ -z "$backlog_json" ]] || [[ "$backlog_json" == "[]" ]]; then
     BACKLOG_CACHE=""
     BACKLOG_JSON_CACHE=""
     QUEUE_PLAN_CACHE=""
     LAST_QUEUE_PLAN_FETCH=0
-    LAST_BACKLOG_FETCH=$now
+    LAST_BACKLOG_FETCH=0
+    [[ "$backlog_json" == "[]" ]] && LAST_BACKLOG_FETCH=$now
     return 0
   fi
 
@@ -20468,6 +20493,7 @@ handle_re_review_command() {
 execute_or_defer_monitor_command() {
   local source="$1" event="$2" event_offset="$3" free_slots="$4" queue_plan_json="$5" avail_unblocked="$6" avail_blocked="$7" select_from="$8"
 
+  LAST_COMMAND_LAUNCHED_SLOTS=0
   MONITOR_COMMAND_STATUS="noop"
   MONITOR_COMMAND_DEFER_EVENT=""
   MONITOR_COMMAND_DEFER_REASON=""
@@ -20495,8 +20521,10 @@ execute_or_defer_monitor_command() {
     w|W)
       # The monitor picker is line-oriented: a single `w` cycles the first
       # offered task, the same one shown as row 1 in the display.
-      local workflow_issue workflow_decisions_file workflow_current workflow_label
-      workflow_issue="$(head -1 <<<"$select_from" | cut -d'|' -f1)"
+      local workflow_issue="" workflow_decisions_file workflow_current workflow_label
+      if [[ -n "${REPLY_FRAME:-}" && "$REPLY_FRAME" == "${RENDERED_SELECT_FROM:-}" ]]; then
+        workflow_issue="${REPLY_FRAME%%|*}"
+      fi
       workflow_decisions_file="${WAVEMILL_WORKFLOW_DECISIONS_FILE:-${HOME:-}/.wavemill/workflow-decisions/decisions.jsonl}"
       workflow_current="$(jq -sr --arg id "${workflow_issue^^}" 'map(select((.issueId // "" | ascii_upcase) == $id)) | last | (.resolution.choice // .proposal.workflow // "standard")' "$workflow_decisions_file" 2>/dev/null || printf 'standard')"
       case "$workflow_current" in
@@ -20598,7 +20626,7 @@ process_deferred_monitor_commands() {
 # "Invalid selection: re-review" and never reached its handler.
 monitor_reply_is_task_command() {
   case "$1" in
-    w|W|advance\ *|re-review\ *|workflow\ *) return 0 ;;
+    enter|select\ *|w|W|advance\ *|re-review\ *|workflow\ *) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -20608,7 +20636,7 @@ normalize_prompt_command_reply() {
   case "$event" in
     enter) printf '%s\n' "enter" ;;
     w|W) printf '%s\n' "$event" ;;
-    select\ *) printf '%s\n' "${event#select }" ;;
+    select\ *) printf '%s\n' "$event" ;;
     more) printf '%s\n' "m" ;;
     quit) printf '%s\n' "q" ;;
     advance\ *) printf '%s\n' "$event" ;;
@@ -20647,6 +20675,7 @@ monitor_issue_state() {
   local ISSUE="$1"
   local BRANCH SLUG PR
   local task_status WIN WT_DIR task_branch current_phase eval_agent debug_flag current_agent needs_attention
+  local discovered_status="" discovered_pr="" discovery_reason=""
 
   : "${queue_owned_count:=0}"
   # HOK-3373: a task deregistered earlier in this pass (terminal pane release,
@@ -20699,11 +20728,14 @@ monitor_issue_state() {
 	  # aborted-challenge/no-PR guard so a primary with a merged PR is not
 	  # misclassified as its aborted challenger's PR-less arm and cleaned up.
 	  if [[ -z "$PR" && "$task_status" != "merged" && "$task_status" != "completed-external" ]]; then
-	    local _hok3110_discovered_merged_pr linear_issue challenge_flag challenge_pair challenge_role challenge_model
-	    _hok3110_discovered_merged_pr="$(find_pr_for_branch "$BRANCH" "current-merged" 2>/dev/null || true)"
-	    if [[ -n "$_hok3110_discovered_merged_pr" ]]; then
-	      PR="$_hok3110_discovered_merged_pr"
-	      PR_BY_ISSUE["$ISSUE"]="$PR"
+	    local linear_issue challenge_flag challenge_pair challenge_role challenge_model
+    IFS=$'\x1f' read -r discovered_status discovered_pr discovery_reason <<<"$(resolve_monitor_branch_pr "$BRANCH")"
+    if [[ -n "$discovery_reason" && "$discovered_status" != "current-open" && "$discovered_status" != "current-merged" ]]; then
+      log "debug" "$ISSUE: PR discovery ignored $discovered_status candidate for $BRANCH ($discovery_reason)"
+    fi
+    if [[ "$discovered_status" == "current-merged" && -n "$discovered_pr" ]]; then
+      PR="$discovered_pr"
+      PR_BY_ISSUE["$ISSUE"]="$PR"
 	      linear_issue=$(get_linear_issue_id "$ISSUE")
 	      challenge_flag=$(get_task_meta "$ISSUE" "challenge")
 	      challenge_pair=$(get_task_meta "$ISSUE" "challengePairId")
@@ -20818,7 +20850,13 @@ monitor_issue_state() {
     coding_with_pr=true
   fi
   if [[ -z "$PR" || "$coding_with_pr" == "true" ]]; then
-    [[ -n "$PR" ]] || PR="$(find_pr_for_branch "$BRANCH")"
+    if [[ -z "$PR" ]]; then
+      if [[ "$task_status" == "error" ]]; then
+        PR="$(find_pr_for_branch "$BRANCH")"
+      elif [[ "$discovered_status" == "current-open" ]]; then
+        PR="$discovered_pr"
+      fi
+    fi
     if [[ -n "$PR" && "$coding_with_pr" != "true" ]]; then
       PR_BY_ISSUE["$ISSUE"]="$PR"
       # Preserve agent when updating with PR number
@@ -24500,7 +24538,7 @@ while :; do
   if (( free_slots <= 0 )); then
     # Commands for allocated tasks, including a disputed review, still run
     # when every admission slot is occupied.
-    refresh_backlog_cache
+    refresh_backlog_cache slots-full
     candidates=$(print_cached_candidates)
     available=""
     [[ -n "$candidates" ]] && available=$(filter_active_issues "$candidates")
@@ -24794,10 +24832,6 @@ while :; do
         if consume_next_command; then
           MONITOR_PHASE_C_REPLY_OFFSET="${REPLY_OFFSET:-}"
           REPLY="$(normalize_prompt_command_reply "$REPLY")"
-          if [[ "$REPLY" =~ ^[0-9\ ]+$ && ( -z "${REPLY_FRAME:-}" || "$REPLY_FRAME" != "${RENDERED_SELECT_FROM:-}" ) ]]; then
-            log_warn "Selection is no longer visible. Choose again from the current list"
-            REPLY=""
-          fi
         fi
 
         if [[ "$REPLY" =~ ^[Qq]$ ]]; then

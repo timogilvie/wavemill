@@ -50,12 +50,7 @@ export function findDispatchTaskAndPersistViolations(
   // Find all dispatch_task_and_persist calls
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (!/dispatch_task_and_persist\s*\(/.test(line)) {
-      continue;
-    }
-
-    // Skip the function definition line itself
-    if (/^dispatch_task_and_persist\(\)/.test(line)) {
+    if (!/^\s*dispatch_task_and_persist(?:\s|$)/.test(line)) {
       continue;
     }
 
