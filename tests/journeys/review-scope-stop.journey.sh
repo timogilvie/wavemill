@@ -64,7 +64,7 @@ classify_scope_stop() {
     --arg excerpt "$code_failure_excerpt" \
     --arg detail "$marker_detail" \
     --arg fingerprint "$scope_fp" \
-    '{class:"code-failure",failureKind:"review-scope-stop",codeFailureExcerpt:$excerpt,rationale:"review scope guard refused staged/committed paths",nextAction:"coding stage must either narrow the diff to the declared scope or widen the plan'\''s Scope In",attribution:"unattributed",detail:$detail,handoffReason:"",envelopeCause:"",envelopeModel:"",fingerprint:$fingerprint}'
+    '{class:"code-failure",failureKind:"review-scope-stop",codeFailureExcerpt:$excerpt,rationale:"review scope guard refused staged/committed paths",nextAction:"call tools/propose-plan-amendment.ts with the offending paths and reason; the mill will apply the amendment and re-evaluate through the approval rule",attribution:"unattributed",detail:$detail,handoffReason:"",envelopeCause:"",envelopeModel:"",fingerprint:$fingerprint}'
 }
 
 # Case 1 — marker present, head matches → code-failure/review-scope-stop

@@ -5570,6 +5570,132 @@ maybe_auto_approve_plan() {
   return 0
 }
 
+# maybe_auto_approve_plan_amendment <issue> <feature_dir>
+# HOK-3781: Decide whether to auto-approve a pending plan amendment.
+# Calls the same plan-auto-approval.ts decision tool as maybe_auto_approve_plan,
+# but on decline or decision-tool failure returns 1 (no stage-result writes).
+# On approval, records via plan_packet_record_approval and clears reapproval reason.
+# Returns 0 on approval, 1 on decline/unavailable/error.
+maybe_auto_approve_plan_amendment() {
+  local issue="$1" feature_dir="$2"
+  local tool out="" rc=0 decision_approve reason rule_json
+
+  declare -F plan_packet_record_approval >/dev/null 2>&1 || return 1
+  command -v jq >/dev/null 2>&1 || return 1
+
+  tool="$(wavemill_tool_path plan-auto-approval.ts)" || return 1
+  out="$(_with_timeout "$PLAN_AUTO_APPROVAL_TIMEOUT_SECONDS" wavemill_run_tool "$tool" \
+    --feature-dir="$feature_dir" --repo-dir="${REPO_DIR}" 2>/dev/null | tail -n 1)" || rc=$?
+  decision_approve="$(jq -r 'if .approve == true then "true" elif .approve == false then "false" else "" end' <<<"$out" 2>/dev/null || echo "")"
+  if (( rc != 0 )) || [[ -z "$decision_approve" ]]; then
+    log_warn "$issue → plan amendment auto-approval unavailable (decision tool rc=$rc)"
+    return 1
+  fi
+  if [[ "$decision_approve" != "true" ]]; then
+    reason="$(jq -r '.reason // "unknown"' <<<"$out" 2>/dev/null || echo unknown)"
+    log "status" "$issue → plan amendment waits for a person: automatic approval declined (reason=$reason)"
+    return 1
+  fi
+
+  rule_json="$(jq -c '.rule' <<<"$out" 2>/dev/null || echo "")"
+  plan_packet_record_approval "$feature_dir" "automatic" "$rule_json" || return 1
+  plan_packet_clear_reapproval_reason "$feature_dir" || true
+  log "status" "$issue → Plan amendment approved automatically"
+  return 0
+}
+
+# plan_amendment_process <issue> <feature_dir> <win>
+# HOK-3781: Process pending plan amendments and check for voided approvals.
+# Coordinates the amendment workflow:
+# 1. If .plan-amendment-approved marker exists: record human approval
+# 2. If .plan-amendment-proposal.json exists: apply it and re-bind
+# 3. If binding is "preparation" and unapproved: auto-approve or escalate
+# 4. Else defensively re-check binding for voids
+# Returns 0 on success (no pending amendments), 1 on pending/error, 6 would hold launch.
+# (Caller decides to return 6; this returns 0/1 like other holds.)
+plan_amendment_process() {
+  local issue="$1" feature_dir="$2" win="$3"
+  local proposal_file approved_marker binding_status binding_source binding_approver
+
+  proposal_file="$feature_dir/.plan-amendment-proposal.json"
+  approved_marker="$feature_dir/.plan-amendment-approved"
+
+  # Step 1: If operator touched .plan-amendment-approved, record human approval
+  if [[ -f "$approved_marker" ]]; then
+    declare -F plan_packet_record_approval >/dev/null 2>&1 || return 1
+    plan_packet_record_approval "$feature_dir" "human" || return 1
+    plan_packet_clear_reapproval_reason "$feature_dir" || true
+    rm -f "$approved_marker"
+    set_window_attention_state "$win" "clear" || true
+    log "status" "$issue → Plan amendment approved by operator"
+    return 0
+  fi
+
+  # Step 2: If proposal is pending, apply it
+  if [[ -f "$proposal_file" ]]; then
+    local apply_result
+    apply_result="$(cd "$REPO_DIR" 2>/dev/null && wavemill_run_tool apply-plan-amendment.ts \
+      --feature-dir="$feature_dir" 2>/dev/null | tail -n 1)" || {
+      log_warn "$issue → plan amendment apply failed"
+      return 1
+    }
+
+    if ! jq -e '.applied == true' <<<"$apply_result" >/dev/null 2>&1; then
+      log_warn "$issue → plan amendment apply error: $(jq -r '.reason // "unknown"' <<<"$apply_result" 2>/dev/null)"
+      return 1
+    fi
+
+    # Record preparation binding over amended plan
+    declare -F plan_packet_record_binding >/dev/null 2>&1 || return 1
+    plan_packet_record_binding "$feature_dir" "preparation" || return 1
+
+    # Set reapproval reason with paths and reason from proposal
+    declare -F plan_packet_set_reapproval_reason >/dev/null 2>&1 || {
+      log_warn "$issue → plan packet set_reapproval_reason unavailable"
+      return 1
+    }
+    plan_packet_set_reapproval_reason "$feature_dir" \
+      "Amendment: $(jq -r '.paths | join(", ")' <<<"$apply_result" 2>/dev/null) — $(jq -r '.reason' <<<"$apply_result" 2>/dev/null)" || return 1
+
+    log "status" "$issue → Plan amendment applied: $(jq -r '.paths | length' <<<"$apply_result" 2>/dev/null) path(s)"
+    # Fall through to step 3 for auto-approval
+  fi
+
+  # Step 3: If binding is "preparation" and unapproved, seek approval
+  if declare -F plan_packet_recorded_source >/dev/null 2>&1; then
+    binding_source="$(plan_packet_recorded_source "$feature_dir" 2>/dev/null || echo "")"
+    binding_approver="$(plan_packet_recorded_approver "$feature_dir" 2>/dev/null || echo "")"
+
+    if [[ "$binding_source" == "preparation" && -z "$binding_approver" ]]; then
+      if maybe_auto_approve_plan_amendment "$issue" "$feature_dir"; then
+        log "status" "$issue → Amendment approved, review may now proceed"
+        return 0
+      fi
+
+      # Auto-approval declined; escalate to operator
+      local reapproval_reason
+      reapproval_reason="$(plan_packet_recorded_reapproval_reason "$feature_dir" 2>/dev/null || echo "")"
+      set_window_attention_state "$win" "needs-user" "$reapproval_reason" || true
+      log "status" "$issue → Plan amendment awaiting operator approval"
+      return 1
+    fi
+  fi
+
+  # Step 4: Defensively re-check binding for voided approvals
+  if declare -F plan_packet_check_binding >/dev/null 2>&1; then
+    binding_status="$(plan_packet_check_binding "$feature_dir" 2>/dev/null || echo "")"
+    if [[ "$binding_status" == "mismatch" ]]; then
+      # Binding was voided outside the amendment path (e.g., hand-edit)
+      set_window_attention_state "$win" "needs-user" "approved plan changed outside the amendment path" || true
+      log_warn "$issue → Approved plan binding voided; review hold"
+      return 1
+    fi
+  fi
+
+  # No pending amendments or void detected
+  return 0
+}
+
 # HOK-3099: gate the plan->code handoff on the plan<->packet binding.
 # Returns 0 when coding may proceed (match, safe legacy, or hashing
 # unavailable). Returns 1 when the plan is stale relative to the packet; the
@@ -7598,7 +7724,7 @@ stage_failure_decision() {
          failureKind:(if .source == "review-result" then "review-scope-finding" else "review-scope-stop" end),
          codeFailureExcerpt:(if $excerpt == "" then "review scope violation" else $excerpt end),
          rationale:"review scope guard refused staged/committed paths",
-         nextAction:"coding stage must either narrow the diff to the declared scope or add the path to the plan Files to Modify list",
+         nextAction:"call tools/propose-plan-amendment.ts with the offending paths and reason; the mill will apply the amendment and re-evaluate through the approval rule",
          attribution:"unattributed",detail:.reason,handoffReason:"",envelopeCause:"",envelopeModel:"",
          fingerprint:("\(.headSha)|\(.findings | tostring)|\(.offendingPaths | tostring)")}
     ' <<<"$scope_evidence"
@@ -7977,7 +8103,7 @@ _dispatch_failed_stage_recovery() {
     if [[ "$stage" == "review" ]] \
       && scope_evidence="$(review_scope_stop_evidence "$feature_dir" "$feature_dir/.${stage}-result.json")" \
       && [[ -n "$scope_evidence" ]]; then
-      remediation_message="The reviewer refused the current head on scope: $(jq -r '(.offendingPaths | join(", ")) as $p | if $p == "" then "unknown paths" else $p end' <<<"$scope_evidence"). Either narrow coding's diff to the declared scope, or add the path to the plan's Files to Modify list. Reason: $(jq -r '.reason' <<<"$scope_evidence"). Findings: $(jq -r '[.findings[]? | (.message // empty)] | join("; ")' <<<"$scope_evidence")"
+      remediation_message="The reviewer refused the current head on scope: $(jq -r '(.offendingPaths | join(", ")) as $p | if $p == "" then "unknown paths" else $p end' <<<"$scope_evidence"). Propose an amendment using tools/propose-plan-amendment.ts with the offending paths and reason; the mill will apply the amendment and re-evaluate through the approval rule. Do not edit plan.md directly. Reason: $(jq -r '.reason' <<<"$scope_evidence"). Findings: $(jq -r '[.findings[]? | (.message // empty)] | join("; ")' <<<"$scope_evidence")"
     elif [[ "$stage" == "review" && "$failure_kind" == "review-blocking-finding" ]]; then
       # HOK-3547: the open blockers, quoted as data. A count-only blocker has
       # no text to give; the review notes are the reviewer's own summary.
@@ -12623,6 +12749,18 @@ review_launch_needed() {
 launch_review_at_head() {
   local issue="$1" feature_dir="$2" wt_dir="$3" head reason needed_rc=0
   shift 3
+
+  # HOK-3781: Check for pending plan amendments before computing head.
+  # If amendments are pending or binding is voided, hold the launch.
+  if declare -F plan_amendment_process >/dev/null 2>&1; then
+    plan_amendment_process "$issue" "$feature_dir" "${WIN:-}" || {
+      if [[ $? -eq 1 ]]; then
+        log_warn "$issue → review launch held: pending plan amendment"
+        return 6
+      fi
+    }
+  fi
+
   # allow-settled-attempt: live head of the caller's resolved task worktree
   head="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || true)"
   reason="$(review_launch_needed "$issue" "$feature_dir" "$wt_dir" "$head")" || needed_rc=$?

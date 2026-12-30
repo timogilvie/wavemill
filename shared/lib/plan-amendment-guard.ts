@@ -1,0 +1,50 @@
+// allow-plan-amendment: this file *is* the plan amendment guard; its pattern
+// table names the avoided artifacts. It is auto-excluded from its own scan.
+/**
+ * Preflight guard for the plan amendment invariant (HOK-3781):
+ * Plan amendments are proposed via tools/propose-plan-amendment.ts and applied
+ * via tools/apply-plan-amendment.ts. The amendment is recorded in .plan-amendment-proposal.json,
+ * applied to plan.md's "## Files to Modify" section, and re-approved through the existing
+ * plan approval rule. This consolidates all amendment writes to one path.
+ *
+ * Forbidden:
+ * - Direct writes to .plan-amendment-proposal.json outside the amendment tools
+ * - Direct modifications to "## Files to Modify" section outside plan-amendment.ts
+ * - Any coder-owned edits to plan.md during amendments (the mill applies changes)
+ */
+import type { GuardSpec } from '../../tools/lib/source-guard.ts';
+
+export const PLAN_AMENDMENT_GUARD: GuardSpec = {
+  name: 'plan-amendment',
+  invariantDocs: ['docs/invariants/plan-amendment.md'],
+  findingNoun: 'plan amendment write(s) outside the designated path',
+  suppressionMarker: 'allow-plan-amendment',
+  allowlistFile: 'tools/plan-amendment-allowlist.txt',
+  invariantPaths: [
+    'shared/lib/plan-amendment.ts',
+    'shared/lib/plan-amendment-guard.ts',
+    'shared/lib/plan-amendment.test.ts',
+    'tools/propose-plan-amendment.ts',
+    'tools/apply-plan-amendment.ts',
+  ],
+  patterns: [
+    {
+      name: 'proposal-json-write',
+      description: 'Only tools/propose-plan-amendment.ts writes .plan-amendment-proposal.json via writePlanAmendmentProposal',
+      lang: 'ts',
+      re: /\.plan-amendment-proposal\.json/,
+    },
+    {
+      name: 'files-to-modify-append',
+      description: 'Only plan-amendment.ts::appendFilesToModify writes to "## Files to Modify" sections',
+      lang: 'ts',
+      re: /Files\s+to\s+Modify/i,
+    },
+  ],
+  remediation: [
+    'All plan amendments go through one path: tools/propose-plan-amendment.ts (coder proposes), tools/apply-plan-amendment.ts (mill applies).',
+    'The proposal is written by propose-plan-amendment.ts calling writePlanAmendmentProposal.',
+    'The amendment is applied by apply-plan-amendment.ts calling applyPlanAmendment, which calls appendFilesToModify.',
+    'No other site writes these artifacts (HOK-3781).',
+  ],
+};
