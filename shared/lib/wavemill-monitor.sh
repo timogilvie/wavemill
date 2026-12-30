@@ -13680,7 +13680,10 @@ launch_remediation_agent() {
   local session_kind="ready-remediation"
   [[ "$what" == *onflict* ]] && session_kind="conflict-resolution"
   # $state_dir is <wt_dir>/features/<slug>; the index is written at the wt_dir.
-  generate_invariant_index_for_worktree "${state_dir%/features/*}" || return 1
+  # declare -F guard: tests that extract only launch_remediation_agent do not
+  # have this helper in scope; in production wavemill-monitor.sh is sourced whole.
+  declare -F generate_invariant_index_for_worktree > /dev/null 2>&1 && \
+    { generate_invariant_index_for_worktree "${state_dir%/features/*}" || return 1; }
   WAVEMILL_SESSION_KIND="$session_kind" \
     _launch_agent_in_pane "$win" "$agent" "$model" "$prompt_file" "$slug" "$issue" "coding" "true" 2>"$launch_stderr" || rc=$?
   if [[ "$launch_stderr" != /dev/null ]]; then
