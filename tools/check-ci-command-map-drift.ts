@@ -11,6 +11,7 @@ const defaultRepoRoot = join(__dirname, '..');
 const NO_LOCAL_RECIPE = new Set([
   'Shell and Unit Tests',
   'Check Lifecycle Paths',
+  'Golden Journey Policy',
   'OpenRouter Alias Audit',
   'Harness Retention Shadow',
 ]);
