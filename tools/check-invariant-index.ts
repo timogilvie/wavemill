@@ -24,9 +24,9 @@ const INVARIANT_INDEX_GUARD: GuardSpec = {
   suppressionMarker: 'allow-invariant-index',
   allowlistFile: 'tools/check-invariant-index-allowlist.txt',
   invariantPaths: [
-    'tools/check-invariant-index.ts',
+    'tools/check-invariant-index.ts', // install-paths: allow self-reference in invariantPaths
     'shared/lib/invariant-index-renderer.ts',
-    'tools/generate-invariant-index.ts',
+    'tools/generate-invariant-index.ts', // install-paths: allow self-reference in invariantPaths
   ],
   invariantDocs: ['docs/invariants/mill-owned-paths.md'],
   // Include .md so CLAUDE.md and docs/invariants/*.md are scanned.

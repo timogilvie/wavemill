@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export interface InvariantEntry {
@@ -153,9 +153,13 @@ function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-export function writeInvariantIndexForWorktree(wtDir: string): { outputPath: string; count: number } {
+export function writeInvariantIndexForWorktree(wtDir: string): { outputPath: string; count: number } | null {
+  const invariantDir = join(wtDir, 'docs', 'invariants');
+  if (!existsSync(invariantDir)) {
+    return null;
+  }
   try {
-    const entries = parseInvariantDocs(join(wtDir, 'docs', 'invariants'));
+    const entries = parseInvariantDocs(invariantDir);
     const rendered = renderInvariantIndex(entries);
     const outputDir = join(wtDir, '.wavemill', 'context');
     const outputPath = join(outputDir, 'invariant-index.md');
