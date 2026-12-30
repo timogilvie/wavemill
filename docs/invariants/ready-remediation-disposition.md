@@ -20,3 +20,16 @@ completion markers and the schema-validated JSON stage result. Review can
 publish terminal JSON without a marker. A pre-probe running snapshot must
 never overwrite a completed result as interrupted. The synchronous recheck
 uses the same parser and schema validation as `readStageResult`.
+
+**Consumed handoff (HOK-3801).** A head already published through the one
+seam no longer returns `advanced` on the next read. `recordRemediationHandoff`
+(`shared/lib/stage-agent-disposition.ts`) is called by `tools/publish-stage-head.ts`
+after every successful remediation/conflict publish — including the
+already-published no-op — and rewrites the same launch-identity field
+(`.ready-result.json` `artifacts.remediationLaunchHead`, or the conflict
+marker's `detail.launchHead`) to the real published SHA, never a placeholder:
+a placeholder write there reproduces the HOK-3786/HOK-3768 repeat-publish
+incident one layer up. The write is `await`ed before the CLI's `process.exit`
+— an un-awaited write races the exit and is dropped. Covered by
+`shared/lib/stage-agent-disposition.test.ts` and
+`tools/publish-stage-head.test.ts` (the handoff-head regression).

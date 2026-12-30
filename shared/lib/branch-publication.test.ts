@@ -14,9 +14,11 @@ import { afterEach, describe, it } from 'node:test';
 import os from 'node:os';
 
 import {
+  localBranchSha,
   openTaskPullRequest,
   publishReviewedBranch,
   publishStageHead,
+  remoteHeadStatus,
   resolveTaskPullRequestContent,
   translateGitHubHeadError,
 } from './branch-publication.ts';
@@ -413,6 +415,53 @@ describe('publishStageHead', () => {
     assert.equal(!result.ok && result.reason, 'stale-reviewed-sha');
     assert.equal(!result.ok && result.localSha, movedSha);
     assert.equal(readHeadMoves(stateDir).length, 0);
+  });
+});
+
+describe('remoteHeadStatus (HOK-3801)', () => {
+  it('reports published when the remote head equals the local head', () => {
+    const fixture = createFixture();
+    git(fixture.repoDir, ['push', 'origin', 'task/test']);
+
+    assert.equal(remoteHeadStatus(fixture.repoDir, 'origin', 'task/test'), 'published');
+  });
+
+  it('reports not-published when the remote is absent', () => {
+    const fixture = createFixture();
+
+    assert.equal(remoteHeadStatus(fixture.repoDir, 'origin', 'task/test'), 'not-published');
+  });
+
+  it('reports not-published when the remote is an ancestor of the local head (diverged-ahead)', () => {
+    const fixture = createFixture();
+    git(fixture.repoDir, ['push', 'origin', `${fixture.baseSha}:refs/heads/task/test`]);
+
+    assert.equal(remoteHeadStatus(fixture.repoDir, 'origin', 'task/test'), 'not-published');
+  });
+
+  it('reports unknown when the local branch ref does not exist', () => {
+    const fixture = createFixture();
+
+    assert.equal(remoteHeadStatus(fixture.repoDir, 'origin', 'task/does-not-exist'), 'unknown');
+  });
+
+  it('reports unknown when the remote itself is unreachable', () => {
+    const fixture = createFixture();
+    git(fixture.repoDir, ['remote', 'set-url', 'origin', join(fixture.tmpDir, 'no-such-remote.git')]);
+
+    assert.equal(remoteHeadStatus(fixture.repoDir, 'origin', 'task/test'), 'unknown');
+  });
+});
+
+describe('localBranchSha (HOK-3801)', () => {
+  it('returns the local branch head SHA', () => {
+    const fixture = createFixture();
+    assert.equal(localBranchSha(fixture.repoDir, 'task/test'), fixture.headSha);
+  });
+
+  it('returns null for a missing branch', () => {
+    const fixture = createFixture();
+    assert.equal(localBranchSha(fixture.repoDir, 'task/does-not-exist'), null);
   });
 });
 

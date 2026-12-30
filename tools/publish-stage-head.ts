@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runTool } from '../shared/lib/tool-runner.ts';
-import { publishStageHead, remoteHeadStatus } from '../shared/lib/branch-publication.ts';
+import { localBranchSha, publishStageHead, remoteHeadStatus } from '../shared/lib/branch-publication.ts';
 import { recordRemediationHandoff } from '../shared/lib/stage-agent-disposition.ts';
 import { getRelatedTestsConfig } from '../shared/lib/config.ts';
 import type { HeadMoveActor, HeadMoveKind, HeadMoveStage } from '../shared/lib/head-move-record.ts';
@@ -81,13 +81,20 @@ runTool({
     // the expensive pre-publish CI check and return success immediately.
     const headStatus = remoteHeadStatus(worktree, remote, branch);
     if (headStatus === 'published') {
-      // Head already published as a no-op.
-      const result = { ok: true, outcome: 'reused' as const, remote, branch, localSha: '', remoteSha: '', headMove: null };
+      // Head already published as a no-op. Read the real local SHA (not a
+      // placeholder) so the recorded handoff and the printed result name the
+      // actual published head (HOK-3801).
+      const publishedHead = localBranchSha(worktree, branch) ?? '';
+      const result = { ok: true, outcome: 'reused' as const, remote, branch, localSha: publishedHead, remoteSha: publishedHead, headMove: null };
       process.stdout.write(`${JSON.stringify(result)}\n`);
-      // Record the handoff so the disposition won't re-publish on the next pass.
-      recordRemediationHandoff(stateDir, '').catch(() => {
-        // Failure is not fatal; the next pass's remote check will still make it a no-op.
-      });
+      // Record the handoff so the disposition won't re-publish on the next
+      // pass. Awaited: `process.exit` does not wait for pending I/O, so an
+      // un-awaited write here would be raced and dropped (HOK-3801).
+      if (kind === 'remediation' || kind === 'conflict') {
+        await recordRemediationHandoff(stateDir, publishedHead).catch(() => {
+          // Failure is not fatal; the next pass's remote check will still make it a no-op.
+        });
+      }
       process.exit(0);
     }
 
@@ -189,11 +196,13 @@ runTool({
     process.stdout.write(`${JSON.stringify(result)}\n`);
     if (result.ok) {
       // Record the handoff after successful publish so the disposition
-      // won't re-publish on the next pass (HOK-3801).
+      // won't re-publish on the next pass (HOK-3801). Awaited: `process.exit`
+      // does not wait for pending I/O, so an un-awaited write here would be
+      // raced and dropped.
       if (kind === 'remediation' || kind === 'conflict') {
         // Extract the published head SHA from the result.
         const publishedHead = result.localSha;
-        recordRemediationHandoff(stateDir, publishedHead).catch(() => {
+        await recordRemediationHandoff(stateDir, publishedHead).catch(() => {
           // Failure is not fatal; next pass's remote check will still make it a no-op.
         });
       }
