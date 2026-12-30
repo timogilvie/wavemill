@@ -897,12 +897,29 @@ describe('approved plan requirements (HOK-3758)', () => {
     assert.doesNotMatch(reviewContext.taskRequirements, /Only seven task-scoped kinds appear/);
   });
 
-  it('keeps pending plans and stale packet or plan bindings subordinate', () => {
-    for (const options of [{}, { approved: true, editedPacket: true, split: true }, { approved: true, editedPlan: true }]) {
+  it('keeps pending plans subordinate', () => {
+    // No approval at all — plan is not governing
+    const { contract, reviewContext } = fixture({});
+    assert.match(contract.fields.objectiveSummary.value ?? '', /only the seven/);
+    assert.match(contract.fields.successCriteria.source ?? '', /^task-packet/);
+    assert.ok(contract.fields.allowedPaths.value?.includes('shared/lib/attention.ts'));
+    assert.doesNotMatch(reviewContext.taskRequirements, /Authoritative approved plan/);
+  });
+
+  it('reports voided approvals (HOK-3781) instead of silently falling back', () => {
+    // HOK-3781: when approved but binding is stale (editedPacket or editedPlan),
+    // keep plan governing but warn about the void, don't silently flip to packet-first.
+    for (const options of [{ approved: true, editedPacket: true, split: true }, { approved: true, editedPlan: true }]) {
       const { contract, reviewContext } = fixture(options);
-      assert.match(contract.fields.objectiveSummary.value ?? '', /only the seven/);
-      assert.match(contract.fields.successCriteria.source ?? '', /^task-packet/);
-      assert.ok(contract.fields.allowedPaths.value?.includes('shared/lib/attention.ts'));
+      // Plan still governs, so its objective is used
+      assert.match(contract.fields.objectiveSummary.value ?? '', /every item/);
+      // Plan file list is used
+      assert.deepEqual(contract.fields.allowedPaths.value, ['shared/lib/wavemill-status.sh']);
+      // Warning is added about the void
+      const voidWarning = contract.warnings.find(w => w.includes('approval voided'));
+      assert.ok(voidWarning, 'warning about voided approval present');
+      // Header says "Previously approved" not "Authoritative"
+      assert.match(reviewContext.taskRequirements, /Previously approved plan \(approval voided/);
       assert.doesNotMatch(reviewContext.taskRequirements, /Authoritative approved plan/);
     }
   });

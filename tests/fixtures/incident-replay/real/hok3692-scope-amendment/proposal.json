@@ -1,0 +1,11 @@
+{
+  "paths": [
+    "CLAUDE.md",
+    "wavemill",
+    "shared/lib/wavemill-run-tool.sh",
+    "shared/lib/monitor-async-jobs.sh",
+    "tools/apply-consolidation-labels.sh"
+  ],
+  "reason": "launcher consolidation callers",
+  "proposedAt": "2026-12-27T19:05:00Z"
+}
