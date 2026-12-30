@@ -13677,7 +13677,8 @@ launch_remediation_agent() {
   # HOK-3328: the session-ownership row names the work this launch does.
   local session_kind="ready-remediation"
   [[ "$what" == *onflict* ]] && session_kind="conflict-resolution"
-  generate_invariant_index_for_worktree "$state_dir" || return 1
+  # $state_dir is <wt_dir>/features/<slug>; the index is written at the wt_dir.
+  generate_invariant_index_for_worktree "${state_dir%/features/*}" || return 1
   WAVEMILL_SESSION_KIND="$session_kind" \
     _launch_agent_in_pane "$win" "$agent" "$model" "$prompt_file" "$slug" "$issue" "coding" "true" 2>"$launch_stderr" || rc=$?
   if [[ "$launch_stderr" != /dev/null ]]; then

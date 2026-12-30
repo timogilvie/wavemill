@@ -8,7 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { parseInvariantDocs, renderInvariantIndex } from '../invariant-index-renderer.ts';
+import { writeInvariantIndexForWorktree } from '../invariant-index-renderer.ts';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AgentContext, LoopBudget, LoopResult, WavemillLoopConfig } from './loop.ts';
@@ -335,20 +335,6 @@ function formatReadyProviderList(providerEntries: readonly ReadyNativeProviderEn
   return providerEntries.length === 0
     ? 'none'
     : providerEntries.map((entry) => `${entry.providerName}:${entry.modelId}`).join(', ');
-}
-
-function generateInvariantIndexForWorktree(wtDir: string, repoDir: string): void {
-  try {
-    const invariantDir = join(repoDir, 'docs', 'invariants');
-    const entries = parseInvariantDocs(invariantDir);
-    const rendered = renderInvariantIndex(entries);
-    const outputDir = join(wtDir, '.wavemill', 'context');
-    mkdirSync(outputDir, { recursive: true });
-    writeFileSync(join(outputDir, 'invariant-index.md'), rendered, 'utf-8');
-  } catch (err) {
-    // Fail closed: propagate so the launch does not start without an index.
-    throw new Error(`invariant-index generation failed: ${err instanceof Error ? err.message : err}`);
-  }
 }
 
 function loadCodingPrompt(repoDir: string): { content: string; promptRef: ResourceRef | null } {
@@ -1010,7 +996,7 @@ export async function launchNativeCoding(options: LaunchNativeCodingOptions): Pr
 
   mkdirSync(featureDir, { recursive: true });
   // Generate the invariant index into the worktree before starting the agent.
-  generateInvariantIndexForWorktree(options.wtDir, options.repoDir);
+  writeInvariantIndexForWorktree(options.wtDir);
   const archivedStaleArtifacts = archiveStaleCodingArtifacts(featureDir);
   writeHookStatus(hookPath, 'working', 'launch_native_coding', options.loopModelOverride?.name ?? 'native', 'native');
   writeTextStatus(options.session, options.issue, 'native coding starting');

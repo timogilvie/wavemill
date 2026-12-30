@@ -4,14 +4,18 @@
  * Usage:
  *   npx tsx tools/generate-invariant-index.ts [--wt-dir <path>] [--check]
  *
- * --wt-dir <path>  Write the index to <path>/.wavemill/context/invariant-index.md
- *                  (default: $REPO_DIR or the repo root containing this script)
- * --check          Validate headers without writing; exits non-zero on error
+ * --wt-dir <path>  Read docs from <path>/docs/invariants/ and write the index
+ *                  to <path>/.wavemill/context/invariant-index.md
+ *                  (default: the repo root containing this script)
+ * --check          Validate headers of the repo-root docs without writing;
+ *                  exits non-zero on error
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseInvariantDocs, renderInvariantIndex } from '../shared/lib/invariant-index-renderer.js';
+import {
+  parseInvariantDocs,
+  writeInvariantIndexForWorktree,
+} from '../shared/lib/invariant-index-renderer.ts';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -20,7 +24,7 @@ function usage(): never {
   process.exit(1);
 }
 
-let wtDir = process.env['REPO_DIR'] ?? repoRoot;
+let wtDir = repoRoot;
 let checkOnly = false;
 
 const args = process.argv.slice(2);
@@ -37,27 +41,21 @@ for (let i = 0; i < args.length; i++) {
   }
 }
 
-const invariantDir = join(repoRoot, 'docs', 'invariants');
+if (checkOnly) {
+  try {
+    const entries = parseInvariantDocs(join(repoRoot, 'docs', 'invariants'));
+    console.log(`invariant-index: all ${entries.length} docs have valid headers`);
+    process.exit(0);
+  } catch (err) {
+    console.error(`invariant-index: ${err instanceof Error ? err.message : err}`);
+    process.exit(1);
+  }
+}
 
-let entries;
 try {
-  entries = parseInvariantDocs(invariantDir);
+  const { outputPath, count } = writeInvariantIndexForWorktree(wtDir);
+  console.log(`invariant-index: wrote ${count} entries to ${outputPath}`);
 } catch (err) {
   console.error(`invariant-index: ${err instanceof Error ? err.message : err}`);
   process.exit(1);
 }
-
-if (checkOnly) {
-  console.log(`invariant-index: all ${entries.length} docs have valid headers`);
-  process.exit(0);
-}
-
-const rendered = renderInvariantIndex(entries);
-
-const outputDir = join(wtDir, '.wavemill', 'context');
-const outputPath = join(outputDir, 'invariant-index.md');
-
-mkdirSync(outputDir, { recursive: true });
-writeFileSync(outputPath, rendered, 'utf-8');
-
-console.log(`invariant-index: wrote ${entries.filter((e) => !e.retired).length} entries to ${outputPath}`);

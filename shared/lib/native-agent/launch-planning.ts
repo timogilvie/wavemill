@@ -9,7 +9,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { parseInvariantDocs, renderInvariantIndex } from '../invariant-index-renderer.ts';
+import { writeInvariantIndexForWorktree } from '../invariant-index-renderer.ts';
 import { randomUUID } from 'node:crypto';
 import { dirname, join, relative, resolve } from 'node:path';
 import type { AgentMessage, AgentTurn, Message } from './messages.ts';
@@ -625,16 +625,7 @@ export async function launchNativePlanning(options: LaunchNativePlanningOptions)
   writeHookStatus(hookPath, 'working', 'launch_native_planning', options.loopModelOverride?.name ?? 'native', 'native');
 
   // Generate the invariant index into the worktree before starting the agent.
-  try {
-    const invariantDir = join(options.repoDir, 'docs', 'invariants');
-    const entries = parseInvariantDocs(invariantDir);
-    const rendered = renderInvariantIndex(entries);
-    const outputDir = join(options.wtDir, '.wavemill', 'context');
-    mkdirSync(outputDir, { recursive: true });
-    writeFileSync(join(outputDir, 'invariant-index.md'), rendered, 'utf-8');
-  } catch (err) {
-    throw new Error(`invariant-index generation failed: ${err instanceof Error ? err.message : err}`);
-  }
+  writeInvariantIndexForWorktree(options.wtDir);
 
   try {
     mkdirSync(featureDir, { recursive: true });
