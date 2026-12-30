@@ -418,6 +418,7 @@ jobs:
               - 'tools/prompts/**'
               - 'tests/journeys/**'
               - 'tests/fakes/**'
+              - 'tests/ci-test-weights.json'
               - '.github/workflows/ci.yml'
             openrouter_alias_audit:
               - 'shared/fixtures/model-registry.v1.json'
@@ -433,8 +434,8 @@ jobs:
   # from backlog to merged and reaped against the shared fakes (tests/fakes/).
   # Suite membership is auto-discovered from tests/journeys/*.journey.sh; adding a
   # journey file is enough — no other file must be edited (HOK-3689). Journeys run in
-  # weighted shards (N=20 initially; recalibrate with docs/ci-test-timings.md after
-  # first CI runs); each journey declares its own monitor-tick budget
+  # weighted shards (recalibrate with docs/ci-test-timings.md); each journey
+  # declares its own monitor-tick budget
   # (journey_set_tick_budget, enforced by the harness), and the job
   # `timeout-minutes` below is the wall-clock hang backstop. Runs on mill-core
   # changes, on promotion (auto/integration -> main), nightly, and on demand;
