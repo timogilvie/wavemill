@@ -1,5 +1,8 @@
 ---
 title: Live-state invariants
+rule: New structural invariants belong in this evaluator, never a private detector.
+guard: none
+group: state
 ---
 
 # Live-state invariants

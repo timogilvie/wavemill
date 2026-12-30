@@ -1,3 +1,9 @@
+---
+title: Task recovery
+rule: "Decisions and claims go through `task-recovery-controller.ts`."
+guard: tools/check-task-recovery-ownership.ts
+group: task
+---
 # Task-recovery ownership (HOK-3277)
 
 **Rule:** task recovery is one control path. The decision about what happens to

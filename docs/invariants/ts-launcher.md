@@ -1,3 +1,9 @@
+---
+title: Ts-launcher
+rule: One TS launcher.
+guard: tools/check-ts-launcher.ts
+group: ops
+---
 # ts-launcher invariant (HOK-3692)
 
 All TypeScript tools in shell code must be launched through `wavemill_run_tool`

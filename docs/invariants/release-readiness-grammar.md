@@ -1,5 +1,8 @@
 ---
 title: Release Readiness grammar
+rule: "`extractReleaseReadiness` in `task-packet-utils.ts` is the only parser; a missing field is reported, never defaulted."
+guard: tools/check-release-readiness-grammar.ts
+group: review
 ---
 
 # Release Readiness grammar

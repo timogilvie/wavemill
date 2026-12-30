@@ -1,5 +1,8 @@
 ---
 title: File-list parser
+rule: "`extractPredictedFiles` (`task-packet-utils.ts`) alone reads declared file lists."
+guard: tools/check-file-list-parser.ts
+group: ops
 ---
 
 # File-list parser

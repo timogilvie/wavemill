@@ -1,5 +1,8 @@
 ---
 title: Merge labels
+rule: "Only `setMergeLabel` changes `wm:ready`/`wm:blocked`; never write `wm:blocked` elsewhere."
+guard: tests/check-label-write-sites.test.sh, tools/check-merge-block-writers.ts
+group: queue
 ---
 
 # Merge labels

@@ -1,3 +1,9 @@
+---
+title: Claude credentials
+rule: "CLI call via `claudeCliEnv()` is the credential check; no preflight/private read; missing login is terminal."
+guard: tools/check-claude-credentials.ts
+group: ops
+---
 # One Claude credential fact for stage tools (HOK-3769)
 
 ## Rule

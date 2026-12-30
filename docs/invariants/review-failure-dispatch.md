@@ -1,3 +1,9 @@
+---
+title: Review-failure dispatch
+rule: Failed review dispatch goes through one unified path, with or without a PR.
+guard: tools/check-review-failure-dispatch.ts
+group: review
+---
 # Review-failure dispatch (HOK-3695)
 
 **Rule:** A failed review result has one unified dispatch path, regardless of whether a PR exists.

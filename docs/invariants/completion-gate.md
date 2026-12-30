@@ -1,3 +1,9 @@
+---
+title: Completion gate
+rule: "Write `.coding-complete` only via the gate; the intended-file tracker decides dirty paths."
+guard: tools/check-completion-gate.ts
+group: coding
+---
 # Coding completion gate (HOK-3514, HOK-3748)
 
 ## Rule

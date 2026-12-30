@@ -1,5 +1,8 @@
 ---
 title: Stage-agent disposition
+rule: "Use `stage_agent_disposition` for in-flight decisions; no private progress filters."
+guard: tools/check-ready-remediation-disposition.ts, tools/check-stage-agent-exit.ts
+group: queue
 ---
 
 # Stage-agent disposition

@@ -1,3 +1,9 @@
+---
+title: Scope stop record
+rule: "Refusals write `.review-scope-stop.json`; `isScopeGuardFinding` alone decides the category."
+guard: tools/check-scope-stop-record.ts, tools/check-scope-finding-category.ts
+group: review
+---
 # Scope Stop Record Invariant
 
 ## Rule

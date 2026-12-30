@@ -1,5 +1,8 @@
 ---
 title: Challenge route
+rule: Pair writers assert through this check, never diff routes privately; finalization reads the sealed choice.
+guard: tools/check-challenge-route.ts, tools/check-challenge-selection-site.ts
+group: review
 ---
 
 # Challenge route

@@ -1,5 +1,8 @@
 ---
 title: Kill-session via terminal seam
+rule: "Never call `tmux kill-session` outside terminal-backend.sh; use `wavemill_teardown_active_stages_for_quit` + `term_kill_session`."
+guard: tools/check-kill-session.ts
+group: launch
 ---
 
 # Kill-session via terminal seam

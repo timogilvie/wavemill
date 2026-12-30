@@ -1,5 +1,8 @@
 ---
 title: Attention
+rule: "Inbox, attention, retry exhaustion and `.needs-attention` decisions use the escalation module, reconciler and `attention.ts`, never raw hook state."
+guard: tools/check-attention.ts
+group: task
 ---
 
 # Attention

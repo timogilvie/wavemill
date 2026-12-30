@@ -1,5 +1,8 @@
 ---
 title: Stage launchability
+rule: "Every router-selected model passes this predicate; no routing path returns without `finalizeDecision`."
+guard: tools/check-stage-launchability.ts
+group: launch
 ---
 
 # Stage launchability

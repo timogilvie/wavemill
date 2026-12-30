@@ -1,5 +1,8 @@
 ---
 title: Tracked-repo-path writes in tests
+rule: "Tests write only to injected `mkdtemp` directories; a killed run leaves no tracked file modified."
+guard: tools/check-test-tracked-writes.ts
+group: testing
 ---
 
 # Tracked-repo-path writes in tests

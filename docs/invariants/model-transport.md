@@ -1,3 +1,9 @@
+---
+title: Model transport
+rule: "Model CLI transport stays in `shared/lib/model-adapters/`."
+guard: tools/check-model-transport.ts
+group: model
+---
 # Model transport (HOK-3460)
 
 **Rule:** never implement a model CLI transport — spawning `claude` or
