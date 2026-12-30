@@ -1,5 +1,8 @@
 ---
 title: Condition-keyed markers
+rule: "Declare `--expires-on`; clears live in the reconciler; read eval-failure decisions via `eval_failure_decision_current`."
+guard: tools/check-condition-markers.ts
+group: task
 ---
 
 # Condition-keyed markers

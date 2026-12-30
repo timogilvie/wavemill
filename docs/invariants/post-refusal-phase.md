@@ -1,5 +1,8 @@
 ---
 title: Post-refusal phase
+rule: Refusal persists through coding; a new coding head restores review.
+guard: tools/check-post-refusal-phase.ts
+group: review
 ---
 
 # Post-refusal phase

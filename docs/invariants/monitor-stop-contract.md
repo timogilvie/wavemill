@@ -1,3 +1,9 @@
+---
+title: Monitor stop contract
+rule: INT/TERM traps must exit; the supervisor bounds the wait.
+guard: tools/check-monitor-stop-contract.ts
+group: ops
+---
 # Monitor Stop Contract (HOK-3774)
 
 An INT or TERM signal to the monitor must cause it to exit, not return. The incident (2026-12-23): a combined trap `trap cleanup_dashboard_pane EXIT INT TERM` closed panes and returned; TERM was absorbed; the monitor kept running; the supervisor and all callers (journeys) waiting on it hung forever until the CI job timeout (20 minutes).

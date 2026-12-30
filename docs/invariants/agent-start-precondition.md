@@ -1,3 +1,9 @@
+---
+title: Agent start precondition
+rule: "`sessionOpenedAt`/`agent-not-started` decides whether a launch started; `agent-adapters.sh`'s two seam functions are the only Claude trust/onboarding or Codex `trust_level` writers."
+guard: tools/check-agent-start-precondition.ts
+group: launch
+---
 # Agent start precondition (HOK-3745)
 
 **Rule.** Two questions, each answered in exactly one place:

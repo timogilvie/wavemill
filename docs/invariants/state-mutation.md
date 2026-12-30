@@ -1,5 +1,8 @@
 ---
 title: State mutation
+rule: "JSON read-modify-write updates use `state_mutate` / `mutateJsonState`, never a raw write."
+guard: none
+group: state
 ---
 
 # State mutation

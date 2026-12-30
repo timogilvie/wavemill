@@ -1,3 +1,9 @@
+---
+title: Related-test budget
+rule: "`select-core.ts` alone bounds the local plan by `maxLocalCiSeconds`; runners never filter by reason."
+guard: tools/check-related-test-selector.ts
+group: testing
+---
 # One Related-Test Budget (HOK-3687)
 
 ## Rule

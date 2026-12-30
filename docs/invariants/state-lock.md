@@ -1,5 +1,8 @@
 ---
 title: State locks
+rule: "All state lock ownership and reclaim decisions go through `shared/lib/state-lock.{ts,sh}` and `process-identity.{ts,sh}`."
+guard: tools/check-state-lock.ts
+group: state
 ---
 
 # State locks

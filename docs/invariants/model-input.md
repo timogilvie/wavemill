@@ -1,3 +1,9 @@
+---
+title: Model input
+rule: "Fetch diffs via `fetchPrDiff`; use `buildBudgetedChangeInput` for prompts."
+guard: tools/check-model-input.ts
+group: model
+---
 # Model input: one builder, one diff reader
 
 **Rule.** A PR change enters a model prompt only through

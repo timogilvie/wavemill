@@ -1,5 +1,8 @@
 ---
 title: Model identity
+rule: "Never compare a model-named identifier with `===`/`!==` in challenge code."
+guard: tools/check-model-equivalence.ts
+group: model
 ---
 
 # Model identity

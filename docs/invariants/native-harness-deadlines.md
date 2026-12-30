@@ -1,3 +1,9 @@
+---
+title: Native harness deadlines
+rule: No private harness-time deadline on a native stage.
+guard: tools/check-native-harness-deadlines.ts
+group: coding
+---
 # Native harness deadlines (HOK-3382)
 
 **Rule.** No native stage has a private deadline for harness time. The

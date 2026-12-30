@@ -1,5 +1,8 @@
 ---
 title: Ready remediation disposition
+rule: Never infer "remediation in flight" from running + same head or pane activity; read the disposition.
+guard: tools/check-ready-remediation-disposition.ts
+group: queue
 ---
 
 # Ready remediation disposition

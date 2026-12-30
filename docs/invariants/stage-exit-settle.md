@@ -1,3 +1,9 @@
+---
+title: Stage-exit settle
+rule: "Settle every stage exit before publishing its head; only authorised readers run `git status --porcelain`."
+guard: tools/check-stage-exit-settle.ts
+group: coding
+---
 # Stage-Exit Settle Invariant (HOK-3602)
 
 ## Rule

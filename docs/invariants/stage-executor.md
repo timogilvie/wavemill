@@ -1,3 +1,9 @@
+---
+title: Stage executor
+rule: "`resolveStageExecutor` maps models to agents/providers; `writePersistedContract` / `phase_config_write_stages` write stage blocks; recovery re-derives the agent."
+guard: tools/check-stage-executor.ts
+group: launch
+---
 # Stage executor (HOK-3511)
 
 **Rule.** "Which agent and provider run this model?" is answered in exactly one

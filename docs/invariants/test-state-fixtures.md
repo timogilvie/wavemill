@@ -1,5 +1,8 @@
 ---
 title: Schema-validated test fixtures
+rule: "Tests seed state via schema builders (`buildTask`/`buildWorkflowState`, `fixture_*`), never hand-written `tasks: { ... }` literals."
+guard: tools/check-test-task-literals.ts
+group: testing
 ---
 
 # Schema-validated test fixtures

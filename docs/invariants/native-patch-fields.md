@@ -1,5 +1,8 @@
 ---
 title: NativePatch fields
+rule: Schema validates; never hand-parse.
+guard: tools/check-native-patch-fields.ts
+group: coding
 ---
 
 # NativePatch fields

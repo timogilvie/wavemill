@@ -1,5 +1,8 @@
 ---
 title: PR write path
+rule: "PR title/body writes use `updatePullRequest`/`tools/update-pr.ts`, never `gh pr edit`."
+guard: tools/check-pr-write-path.ts
+group: ops
 ---
 
 # PR write path

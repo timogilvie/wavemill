@@ -1,5 +1,8 @@
 ---
 title: Operator touch
+rule: "`classifyOperatorTouch` alone decides whether a person had to act."
+guard: tools/check-human-touch.ts
+group: ops
 ---
 
 # Operator touch

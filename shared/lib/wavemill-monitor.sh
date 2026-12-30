@@ -10117,6 +10117,14 @@ _launch_agent_in_pane() {
 }
 
 # Launch the planning phase in an existing tmux window
+generate_invariant_index_for_worktree() {
+  local wt_dir="$1"
+  npx tsx "$TOOLS_DIR/generate-invariant-index.ts" --wt-dir "$wt_dir" || {
+    log_task "error" "${WAVEMILL_ISSUE:-}" "invariant-index generation failed for $wt_dir"
+    return 1
+  }
+}
+
 launch_planning_phase() {
   local issue="$1" slug="$2" title="$3" wt_dir="$4" branch="$5" base_branch="$6"
   local planner_model="$7" planner_agent="$8" plan_depth="$9"
@@ -10126,6 +10134,7 @@ launch_planning_phase() {
   win="$(_ensure_task_window_exists "$SESSION" "$issue" "$slug" "$wt_dir")"
   persist_task_window_id "$issue" "$win"
   configure_agent_hooks "$planner_agent" "$wt_dir" "$REPO_DIR"
+  generate_invariant_index_for_worktree "$wt_dir" || return 1
   # Clear stale approval markers before capturing the baseline: removing them
   # afterwards would make the baseline diff attribute the deletions to the
   # planning phase and stash them.
@@ -10163,6 +10172,7 @@ launch_coding_phase() {
   win="$(_ensure_task_window_exists "$SESSION" "$issue" "$slug" "$wt_dir")"
   persist_task_window_id "$issue" "$win"
   configure_agent_hooks "$coder_agent" "$wt_dir" "$REPO_DIR"
+  generate_invariant_index_for_worktree "$wt_dir" || return 1
 
   # Read issue context
   local issue_json issue_desc issue_context
@@ -10236,6 +10246,7 @@ launch_review_phase() {
   win="$(_ensure_task_window_exists "$SESSION" "$issue" "$slug" "$wt_dir" "review")"
   persist_task_window_id "$issue" "$win"
   configure_agent_hooks "$reviewer_agent" "$wt_dir" "$REPO_DIR"
+  generate_invariant_index_for_worktree "$wt_dir" || return 1
 
   # Record the committed coding path set once, before the review agent starts
   # (HOK-2913): with the artifact present the scope guard reviews against the
@@ -13666,6 +13677,7 @@ launch_remediation_agent() {
   # HOK-3328: the session-ownership row names the work this launch does.
   local session_kind="ready-remediation"
   [[ "$what" == *onflict* ]] && session_kind="conflict-resolution"
+  generate_invariant_index_for_worktree "$state_dir" || return 1
   WAVEMILL_SESSION_KIND="$session_kind" \
     _launch_agent_in_pane "$win" "$agent" "$model" "$prompt_file" "$slug" "$issue" "coding" "true" 2>"$launch_stderr" || rc=$?
   if [[ "$launch_stderr" != /dev/null ]]; then

@@ -1,5 +1,8 @@
 ---
 title: Provider identity
+rule: "Never trust requested wire id as `executedModel`; stage results carry provider-reported id and source."
+guard: tools/check-provider-identity.ts
+group: model
 ---
 
 # Provider identity

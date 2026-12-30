@@ -1,5 +1,8 @@
 ---
 title: Challenge arm state
+rule: "Use the declared predicate; write via `challenge_arms_set_state`."
+guard: tools/check-challenge-arm-state.ts
+group: queue
 ---
 
 # Challenge arm state

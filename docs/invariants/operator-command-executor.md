@@ -1,3 +1,9 @@
+---
+title: Operator-command executor
+rule: "One executor per pass; `process_new_monitor_commands` before free-slots check; `process_deferred_monitor_commands` in Phase C."
+guard: tools/check-operator-command-executor.ts
+group: ops
+---
 # operator-command-executor invariant (HOK-3768)
 
 One operator-command executor, run once per pass. Task launches are consolidated

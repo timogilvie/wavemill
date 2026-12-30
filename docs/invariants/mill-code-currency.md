@@ -1,3 +1,9 @@
+---
+title: Mill-code currency
+rule: "`wavemill_record_mill_code_sha` writes `millCodeSha` once per run; only I11 in `state-invariants.ts` compares the install against its base."
+guard: tools/check-mill-code-currency.ts
+group: launch
+---
 # Mill-code currency (HOK-3749)
 
 ## Rule

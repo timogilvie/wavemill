@@ -1,5 +1,8 @@
 ---
 title: Output reservation
+rule: "`AdapterLimits.reservedOutputTokens` is preflight context space, not the invocation cap `AdapterInvokeOptions.maxOutputTokens`."
+guard: tools/check-output-reservation.ts
+group: coding
 ---
 
 # Output reservation
