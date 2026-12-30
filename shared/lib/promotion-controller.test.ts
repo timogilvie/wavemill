@@ -1530,9 +1530,9 @@ describe('measureBranchBaseDistance', () => {
   it('never fetches', () => {
     const source = readFileSync(new URL('./promotion-controller.ts', import.meta.url), 'utf-8');
     const start = source.indexOf('export function measureBranchBaseDistance');
-    const end = source.indexOf('\nconst PROMOTION_SECTION_BEGIN', start);
-    assert(start >= 0 && end > start, 'could not locate measureBranchBaseDistance body');
-    const fnSource = source.slice(start, end);
+    const nextExport = source.indexOf('\nexport ', start + 10);
+    assert(start >= 0 && nextExport > start, 'could not locate measureBranchBaseDistance body');
+    const fnSource = source.slice(start, nextExport);
     assert(!fnSource.includes('git fetch'));
   });
 });
