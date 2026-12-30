@@ -71,6 +71,7 @@ tools/check-release-readiness-grammar.ts
 tools/check-model-transport.ts
 tools/check-defect-escalation.ts
 tools/check-human-touch.ts
+tools/check-operator-command-executor.ts
 tools/check-operator-tools.ts
 tools/check-required-files-list.ts
 tools/check-condition-markers.ts
