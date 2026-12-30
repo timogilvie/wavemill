@@ -749,17 +749,26 @@ export function buildTaskContract(options: BuildTaskContractOptions): BuildTaskC
   const binding = parsePlanPacketBinding(raw.get('.plan-packet-hash') ?? null);
   const packetDigest = planInputDigest(planPacketBytes((name) => raw.get(name) ?? null));
   const planDigest = planInputDigest(raw.get('plan.md') ?? null);
-  const approvedPlan = plan && typeof binding?.approvedAt === 'string' && binding.approvedAt.trim()
-    && (binding.approver === undefined || binding.approver === 'human' || binding.approver === 'automatic')
-    && checkPlanPacketBinding(binding, packetDigest, planDigest).ok ? plan : undefined;
+
+  // Check if plan was approved
+  const wasApproved = plan && typeof binding?.approvedAt === 'string' && binding.approvedAt.trim()
+    && (binding.approver === undefined || binding.approver === 'human' || binding.approver === 'automatic');
+
+  // Check if the approval was voided (approved but binding no longer matches)
+  const bindingCheck = wasApproved ? checkPlanPacketBinding(binding!, packetDigest, planDigest) : null;
+  const voided = wasApproved && bindingCheck && !bindingCheck.ok;
+
+  // Plan governs if it was approved and binding is valid, OR if it was approved but voided
+  const governingPlan = wasApproved && bindingCheck?.ok ? plan : (voided ? plan : undefined);
+
   const hasSplit = raw.get('task-packet-header.md') && raw.get('task-packet-details.md');
   const boundPackets = packets.filter(({ path }) => path === 'task-packet.md' || hasSplit);
-  const requirements = approvedPlan ? [approvedPlan, ...boundPackets] : orderedMdSources;
+  const requirements = governingPlan ? [governingPlan, ...boundPackets] : orderedMdSources;
 
   const selectedTaskText = texts.get('selected-task.json');
 
   // Extract fields
-  const objectiveSummary = extractObjectiveSummary(requirements, approvedPlan);
+  const objectiveSummary = extractObjectiveSummary(requirements, governingPlan);
   const taskType = extractTaskType(
     [...orderedMdSources, ...buildRouteSourceTexts(texts)],
     selectedTaskText,
@@ -767,12 +776,12 @@ export function buildTaskContract(options: BuildTaskContractOptions): BuildTaskC
   const subsystems = extractSubsystems(orderedMdSources);
   const componentLabels = extractComponentLabels(selectedTaskText);
   const { level: riskLevel, reasons: riskReasons } = extractRiskLevelAndReasons(orderedMdSources);
-  const planPaths = approvedPlan ? extractAllowedPaths([approvedPlan]) : null;
+  const planPaths = governingPlan ? extractAllowedPaths([governingPlan]) : null;
   const allowedPaths = planPaths?.source?.endsWith(DECLARED_SCOPE_FILE_LIST)
     ? planPaths : extractAllowedPaths(requirements);
   const expectedPaths: TaskContractField<string[]> = absent('expected paths not separately tracked');
   const outOfScope = extractOutOfScope(requirements);
-  const successCriteria = extractSuccessCriteria(requirements, approvedPlan);
+  const successCriteria = extractSuccessCriteria(requirements, governingPlan);
   const { commands: verificationCommands, scenarios: verificationScenarios } =
     extractVerificationItems(requirements);
   const releaseReadiness = extractReleaseReadinessProjection(packets);
@@ -796,6 +805,11 @@ export function buildTaskContract(options: BuildTaskContractOptions): BuildTaskC
   const routingHints = buildRoutingHints(fields, texts);
   const warnings = collectWarnings(fields);
 
+  // Add warning if approved plan's approval was voided
+  if (voided && bindingCheck && !bindingCheck.ok) {
+    warnings.push(`plan approval voided: binding no longer matches (${bindingCheck.reason}); review context still uses plan.md — see plan_amendment_process`);
+  }
+
   const contract: TaskContract = {
     schemaVersion: TASK_CONTRACT_SCHEMA_VERSION,
     issueId,
@@ -806,16 +820,19 @@ export function buildTaskContract(options: BuildTaskContractOptions): BuildTaskC
     warnings,
   };
 
-  const primaryPacket = (approvedPlan ? boundPackets : packets)[0];
-  const packetBackground = approvedPlan && primaryPacket
+  const primaryPacket = (governingPlan ? boundPackets : packets)[0];
+  const packetBackground = governingPlan && primaryPacket
     ? extractSection(primaryPacket.text, /^###\s+Why\s*$/im)
     : null;
-  const fieldFallback = approvedPlan && successCriteria.source !== 'plan.md'
+  const fieldFallback = governingPlan && successCriteria.source !== 'plan.md'
     ? ' Apply packet criteria only where the approved plan leaves the requirement unspecified.'
     : '';
+  const planHeader = voided
+    ? 'Previously approved plan (approval voided — binding mismatch). Its decisions govern conflicts with packet-derived fields below.'
+    : 'Authoritative approved plan (plan.md). Its decisions govern conflicts with packet-derived fields below.';
   const requirementSections = [
-    approvedPlan
-      ? `Authoritative approved plan (plan.md). Its decisions govern conflicts with packet-derived fields below.\n\n${approvedPlan.text}`
+    governingPlan
+      ? `${planHeader}\n\n${governingPlan.text}`
       : primaryPacket ? `Primary requirements (${primaryPacket.path})\n\n${primaryPacket.text}` : plan?.text,
     objectiveSummary.value ? `Objective (${objectiveSummary.source}): ${objectiveSummary.value}` : null,
     successCriteria.value ? [
