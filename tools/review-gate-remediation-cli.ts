@@ -39,7 +39,7 @@ import {
   type ReviewGateEvidence,
   type ReviewGateFinding,
 } from '../shared/lib/review-gate-remediation.ts';
-import { readReviewBlockerObligations, recordReviewBlockerObligations } from '../shared/lib/review-blocker-obligations.ts';
+import { readReviewBlockerObligations, recordReviewBlockerObligations, formatReviewBlockerObligations } from '../shared/lib/review-blocker-obligations.ts';
 import { extractReviewOutcome, isInfrastructureReviewFailure, latestToolIterationAtHead, readStageResult, reviewOutcomePassesReadyGate, decideReviewFinished, type ReviewBlockerObligation, type StageResult } from '../shared/lib/stage-result.ts';
 import { taskWorktreePathStatus } from '../shared/lib/task-worktree-resolver.ts';
 
@@ -51,6 +51,8 @@ interface CliOptions {
   repoDir?: string;
   resultFile?: string;
   settled?: boolean;
+  artifacts?: string;
+  scopeStop?: string;
 }
 
 function parseArgs(): CliOptions {
@@ -80,6 +82,12 @@ function parseArgs(): CliOptions {
         break;
       case '--settled':
         options.settled = true;
+        break;
+      case '--artifacts':
+        options.artifacts = args[++i];
+        break;
+      case '--scope-stop':
+        options.scopeStop = args[++i];
         break;
       default:
         break;
@@ -204,12 +212,49 @@ function decideReady(stageResult: StageResult | null, headSha: string | undefine
 async function main() {
   const command = process.argv[2];
 
-  if (command !== 'decide' && command !== 'record-obligations' && command !== 'decide-ready' && command !== 'scope-findings' && command !== 'decide-finished') {
+  if (command !== 'decide' && command !== 'record-obligations' && command !== 'decide-ready' && command !== 'scope-findings' && command !== 'decide-finished' && command !== 'render-coder-assignment') {
     console.error(`Unknown command: ${command}`);
     process.exit(1);
   }
 
   const options = parseArgs();
+
+  if (command === 'render-coder-assignment') {
+    if (!options.artifacts) {
+      console.error('review-gate-remediation-cli: cannot read artifacts: --artifacts is required');
+      process.exit(2);
+    }
+
+    try {
+      const artifactContent = readFileSync(options.artifacts, 'utf-8');
+      const artifactData = JSON.parse(artifactContent) as { artifacts?: { openBlockers?: ReviewBlockerObligation[] } };
+      const obligations = artifactData.artifacts?.openBlockers ?? [];
+
+      let scopeSection: string | undefined;
+      if (options.scopeStop) {
+        try {
+          const scopeContent = readFileSync(options.scopeStop, 'utf-8');
+          const scopeData = JSON.parse(scopeContent) as { detail?: { offendingPaths?: string[]; reason?: string }; reason?: string };
+          const paths = scopeData.detail?.offendingPaths ?? [];
+          const reason = scopeData.detail?.reason ?? scopeData.reason;
+          if (paths.length > 0 || reason) {
+            const pathsText = paths.length > 0 ? 'The following paths are out of scope:\n' + paths.map((p) => `- ${p}`).join('\n') : '';
+            const reasonText = reason ? (pathsText ? '\nReason: ' + reason : 'Out of scope: ' + reason) : '';
+            scopeSection = pathsText + reasonText;
+          }
+        } catch {
+          // Scope stop may not exist or be unreadable; treat as none
+        }
+      }
+
+      const formatted = formatReviewBlockerObligations(obligations, 'coder', scopeSection);
+      if (formatted) console.log(formatted);
+      process.exit(0);
+    } catch (error) {
+      console.error(`review-gate-remediation-cli: cannot read artifacts: ${options.artifacts}`);
+      process.exit(2);
+    }
+  }
 
   if (command === 'scope-findings') {
     if (!options.resultFile) {

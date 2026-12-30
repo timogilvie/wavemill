@@ -1545,18 +1545,6 @@ export async function runReview(
     console.error('');
   }
 
-  await options.reporter?.emit({
-    event: 'review_complete',
-    message: hasBlockers ? 'Review completed with blocker findings' : 'Review completed successfully',
-    details: {
-      verdict: hasBlockers ? 'not_ready' : 'ready',
-      codeFindings: deduplicatedCodeFindings.length,
-      uiFindings: deduplicatedUiFindings.length,
-      blockers: rawBlockerCount,
-      dismissedBlockers: dismissedBlockerCount,
-    },
-  });
-
   const accounts = new Map<string, ReviewBlockerAccount>();
   for (const entry of results.flatMap((result) => result.blockerAccounts ?? [])) {
     if (!accounts.has(entry.id) || entry.status === 'open') accounts.set(entry.id, entry);
@@ -1595,6 +1583,18 @@ export async function runReview(
       finalResult.strongerReviewerReason = strongerReviewerReason;
     }
   }
+
+  await options.reporter?.emit({
+    event: 'review_complete',
+    message: finalResult.verdict === 'not_ready' ? 'Review completed with blocker findings' : 'Review completed successfully',
+    details: {
+      verdict: finalResult.verdict,
+      codeFindings: deduplicatedCodeFindings.length,
+      uiFindings: deduplicatedUiFindings.length,
+      blockers: rawBlockerCount,
+      dismissedBlockers: dismissedBlockerCount,
+    },
+  });
 
   return finalResult;
 }

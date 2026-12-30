@@ -350,6 +350,14 @@ export interface ReviewBlockerObligation {
   /** True for a placeholder standing in for a count-only blocker with no details. */
   detailsMissing?: boolean;
   dispute?: { actor: 'coder' | 'operator'; evidence: string };
+  /** Reviewer's requirement anchor for this blocker (HOK-3779). */
+  requirementAnchor?: string;
+  /** Reviewer's observed behavior for this blocker (HOK-3779). */
+  observedBehavior?: string;
+  /** Reviewer's verification evidence for this blocker (HOK-3779). */
+  evidence?: string;
+  /** Reviewer's proposed fix for this blocker (HOK-3779). */
+  proposedFix?: string;
 }
 
 /** Compare the actual review input, including changed evidence on the same ID. */

@@ -67,7 +67,15 @@ export function reviewBlockerId(input: { location?: string; category?: string; d
 }
 
 function obligation(
-  fields: { location?: string; category?: string; description: string },
+  fields: {
+    location?: string;
+    category?: string;
+    description: string;
+    requirementAnchor?: string;
+    observedBehavior?: string;
+    evidence?: string;
+    proposedFix?: string;
+  },
   reviewedHeadSha: string | undefined,
 ): ReviewBlockerObligation {
   return {
@@ -76,6 +84,10 @@ function obligation(
     ...(fields.category ? { category: fields.category } : {}),
     description: fields.description,
     ...(reviewedHeadSha ? { reviewedHeadSha } : {}),
+    ...(typeof fields.requirementAnchor === 'string' && fields.requirementAnchor.trim() ? { requirementAnchor: fields.requirementAnchor } : {}),
+    ...(typeof fields.observedBehavior === 'string' && fields.observedBehavior.trim() ? { observedBehavior: fields.observedBehavior } : {}),
+    ...(typeof fields.evidence === 'string' && fields.evidence.trim() ? { evidence: fields.evidence } : {}),
+    ...(typeof fields.proposedFix === 'string' && fields.proposedFix.trim() ? { proposedFix: fields.proposedFix } : {}),
   };
 }
 
@@ -333,14 +345,39 @@ export async function applyReviewBlockerObligations(
 }
 
 /**
- * One line per obligation for prompts and remediation messages. Reviewer text
- * is JSON-quoted so it reads as data, never as instructions.
+ * Format obligations for the reviewer or coder, with optional scope section
+ * for the coder. Reviewer text is JSON-quoted so it reads as data, never as
+ * instructions. The coder audience includes assignment framing and scope
+ * section at the top (HOK-3779).
  */
-export function formatReviewBlockerObligations(obligations: readonly ReviewBlockerObligation[]): string {
-  return obligations.map((entry) => {
+export function formatReviewBlockerObligations(
+  obligations: readonly ReviewBlockerObligation[],
+  audience: 'reviewer' | 'coder' = 'reviewer',
+  scopeSection?: string,
+): string {
+  const obligationLines = obligations.map((entry) => {
     const where = entry.location ? ` at ${JSON.stringify(entry.location)}` : '';
     const category = entry.category ? ` [${entry.category}]` : '';
     const dispute = entry.dispute ? ` (${entry.dispute.actor} dispute: ${JSON.stringify(entry.dispute.evidence)})` : '';
-    return `- ${entry.id}${category}${where}: ${JSON.stringify(entry.description)}${dispute}`;
+    const baseBlock = `- ${entry.id}${category}${where}: ${JSON.stringify(entry.description)}${dispute}`;
+
+    // Append evidence fields (JSON-quoted, only when present)
+    const evidenceLines: string[] = [];
+    if (entry.requirementAnchor) evidenceLines.push(`  Requirement: ${JSON.stringify(entry.requirementAnchor)}`);
+    if (entry.observedBehavior) evidenceLines.push(`  Observed: ${JSON.stringify(entry.observedBehavior)}`);
+    if (entry.evidence) evidenceLines.push(`  Evidence: ${JSON.stringify(entry.evidence)}`);
+    if (entry.proposedFix) evidenceLines.push(`  Proposed fix: ${JSON.stringify(entry.proposedFix)}`);
+
+    return baseBlock + (evidenceLines.length > 0 ? '\n' + evidenceLines.join('\n') : '');
   }).join('\n');
+
+  if (audience === 'reviewer') return obligationLines;
+
+  // Coder audience: include scope section and assignment framing
+  const parts: string[] = [];
+  if (scopeSection) parts.push(scopeSection, '');
+  if (obligations.length > 0) {
+    parts.push('Resolve each blocker below or record a dispute via `npx tsx tools/stage-result-cli.ts dispute <featureDir> review <blocker-id> "<evidence>"`:\n', obligationLines);
+  }
+  return parts.join('\n');
 }
