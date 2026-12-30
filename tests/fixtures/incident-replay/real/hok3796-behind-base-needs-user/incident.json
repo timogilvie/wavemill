@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "behind_base_unrefreshed",
+  "incidents": ["hok-3796-behind-base-needs-user-2026-12-29"],
+  "initialState": {
+    "task": {
+      "issue": "HOK-3787",
+      "slug": "task-pr-2021",
+      "phase": "ready",
+      "status": "needs-user",
+      "prs": [{"number": 2021}]
+    }
+  },
+  "incident": {
+    "category": "product_defect",
+    "rootCauseClass": "behind_base_unrefreshed",
+    "severity": "high",
+    "confidence": "definite",
+    "summary": "PR #2021 (HOK-3787) green and mergeable but behind base by 1 commit, parked in needs-user, was not refreshed by any path.",
+    "operatorAction": "Merge base, re-run CI, then attempt merge",
+    "metadata": {
+      "prNumber": 2021,
+      "headSha": "64c22ba2",
+      "baseSha": "a1b2c3d4",
+      "baseAdvancedBy": 1,
+      "baseRefName": "auto/integration",
+      "taskPhase": "ready",
+      "taskState": "needs-user",
+      "prLabels": [],
+      "githubMergeable": "MERGEABLE"
+    }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "pr_state",
+          "timestamp": "2026-12-29T05:54:00.000Z",
+          "redactedData": "pr=2021 state=OPEN mergeable=MERGEABLE headSha=64c22ba2 labels=[]"
+        },
+        {
+          "type": "monitor_decision",
+          "timestamp": "2026-12-29T05:54:30.000Z",
+          "redactedData": "pr=2021 verdict=behind reason=base-advanced-to-a1b2c3d4 distance=1"
+        }
+      ]
+    }
+  ],
+  "convergence": {
+    "expected": {
+      "phase": "ready",
+      "finalLifecycle": "resolved",
+      "headMoved": true,
+      "ciRequested": true,
+      "operatorTouches": 0
+    }
+  }
+}
