@@ -61,6 +61,7 @@ tools/check-journey-review-writer.ts
 tools/check-review-launch-decision.ts
 tools/check-review-failure-dispatch.ts
 tools/check-base-merge.ts
+tools/check-behind-base-decision.ts
 tools/check-stage-teardown.ts
 tools/check-kill-session.ts
 tools/check-journey-wall-clock-budget.ts

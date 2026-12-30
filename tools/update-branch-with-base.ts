@@ -7,7 +7,7 @@
  * and exits with a status code the shell caller (`try_update_branch_from_base`
  * in wavemill-monitor.sh) uses to pick a disposition:
  *
- *   0  — success (branch was updated from origin/<base> and pushed)
+ *   0  — success (branch was updated from origin/<base> and pushed, or not-behind)
  *   10 — conflict (JSON includes `conflictingFiles` when parseable)
  *   11 — dirty worktree (refused to touch a checkout with uncommitted work)
  *   12 — fetch failed
@@ -21,6 +21,7 @@ import { updateBranchWithBase } from '../shared/lib/promotion-controller.ts';
 
 const EXIT_CODE_BY_STATUS: Record<string, number> = {
   success: 0,
+  'not-behind': 0,
   conflict: 10,
   'dirty-worktree': 11,
   'fetch-failed': 12,

@@ -6513,12 +6513,6 @@ blocked_completion_worktree_clean_for_auto() {
   [[ -z "$(coding_output_dirty_paths "$worktree" "$slug")" ]]
 }
 
-coding_compare_commit_counts() {
-  local worktree="$1" base_branch="$2"
-  local base_ref
-  base_ref="$(wavemill_base_compare_ref "$base_branch")"
-  git -C "$worktree" rev-list --left-right --count "${base_ref}...HEAD" 2>/dev/null || printf '0\t0\n'
-}
 
 # One recovery identity read: all stages and both arms replay the canonical
 # persisted contract through execution-contract.ts, never re-route a model.
@@ -12292,7 +12286,6 @@ review_refused_challenge_terminalize() {
 # the resolver agent only resolves the conflicted files; the default aborts.
 try_update_branch_from_base() {
   local issue="$1" worktree="$2" branch="$3" base="$4" retain="${5:-}"
-  local compare_counts behind_count ahead_count fetch_rc=0
   local cli_output cli_status cli_files
 
   if [[ -z "$worktree" || -z "$branch" || -z "$base" ]]; then
@@ -12301,24 +12294,6 @@ try_update_branch_from_base() {
   fi
   if [[ ! -d "$worktree/.git" && ! -f "$worktree/.git" ]]; then
     echo "error:worktree-missing"
-    return 0
-  fi
-
-  # Defensive fetch — the TS CLI also fetches, but doing it here first keeps
-  # `coding_compare_commit_counts` honest against a stale ref cache.
-  git -C "$worktree" fetch --quiet origin "$base" 2>/dev/null || fetch_rc=$?
-  if (( fetch_rc != 0 )); then
-    echo "error:fetch-failed"
-    return 0
-  fi
-
-  compare_counts="$(coding_compare_commit_counts "$worktree" "$base")"
-  behind_count="${compare_counts%%[[:space:]]*}"
-  ahead_count="${compare_counts##*[[:space:]]}"
-  [[ "$behind_count" =~ ^[0-9]+$ ]] || behind_count=0
-  [[ "$ahead_count" =~ ^[0-9]+$ ]] || ahead_count=0
-  if (( behind_count == 0 )); then
-    echo "not-behind"
     return 0
   fi
 
@@ -12347,6 +12322,10 @@ try_update_branch_from_base() {
       # rev-parse HEAD` on the next tick will see the new SHA and drive the
       # bounded-retry reset via the composite key.
       echo "updated"
+      ;;
+    not-behind)
+      # Branch already contains the base; no merge needed.
+      echo "not-behind"
       ;;
     conflict)
       cli_files="$(printf '%s\n' "$cli_output" \
@@ -16938,6 +16917,89 @@ monitor_canary_cohort_refresh_tick() {
   meta_json="$(jq -cn --arg interval "$interval_seconds" '{intervalSeconds: ($interval | tonumber)}')"
   monitor_async_job_launch canary-cohort-refresh "$job_id" "" "" 1500 "$meta_json" \
     wavemill_run_tool monitor-canary-cohort-refresh.ts --repo-dir "$REPO_DIR"
+  return 0
+}
+
+monitor_open_pr_base_refresh_interval() {
+  local value="${OPEN_PR_BASE_REFRESH_INTERVAL_SECONDS:-300}"
+  [[ "$value" =~ ^[0-9]+$ && "$value" -gt 0 ]] || value=300
+  printf '%s\n' "$value"
+}
+
+monitor_open_pr_base_refresh_tick() {
+  [[ "${DRY_RUN:-false}" == "true" ]] && return 0
+  [[ "${WAVEMILL_OPEN_PR_BASE_REFRESH_DISABLED:-0}" == "1" ]] && return 0
+  local issue
+  for issue in "${!BRANCH_BY_ISSUE[@]}"; do
+    monitor_task_registered "$issue" || continue
+    _open_pr_base_refresh_one "$issue" || true
+  done
+  return 0
+}
+
+_open_pr_base_refresh_one() {
+  local issue="$1" pr slug wt_dir branch base_branch state_dir workflow_status
+  pr="${PR_BY_ISSUE[$issue]:-}"
+  [[ -n "$pr" ]] || return 0
+  workflow_status="$(pass_task_field "$issue" status 2>/dev/null || true)"
+  case "$workflow_status" in merged|completed-external|aborted) return 0 ;; esac
+  slug="${SLUG_BY_ISSUE[$issue]}"
+  wt_dir="${WORKTREE_ROOT}/${slug}"
+  [[ -d "$wt_dir/.git" || -f "$wt_dir/.git" ]] || return 0
+  branch="${BRANCH_BY_ISSUE[$issue]}"
+  base_branch="$(effective_task_base_branch "$issue")"
+  state_dir="$(ready_state_dir "$wt_dir" "$slug")"
+
+  # Interval-gated per task so this stays a cheap, bounded-frequency fetch
+  # (HOK-3206 hot-pass discipline), not a per-tick cost for every open PR.
+  local stamp_file="$state_dir/.open-pr-base-refresh-last-at" now last_at interval
+  now=$(date +%s); interval="$(monitor_open_pr_base_refresh_interval)"
+  if [[ -f "$stamp_file" ]]; then
+    last_at="$(cat "$stamp_file" 2>/dev/null || echo 0)"
+    [[ "$last_at" =~ ^[0-9]+$ ]] || last_at=0
+    (( now - last_at < interval )) && return 0
+  fi
+  mkdir -p "$state_dir" 2>/dev/null || return 0
+  printf '%s\n' "$now" > "$stamp_file" 2>/dev/null || true
+
+  # ready_status == "running" means Ready's own synchronous conflict/behind
+  # handling (HOK-3092/HOK-3385) already owns this head this tick; stay out
+  # of its way rather than race it.
+  [[ "$(read_stage_status "$state_dir" "ready" 2>/dev/null)" == "running" ]] && return 0
+
+  local result current_head
+  result="$(try_update_branch_from_base "$issue" "$wt_dir" "$branch" "$base_branch")"
+  case "$result" in
+    not-behind|updated)
+      return 0
+      ;;
+    dirty-worktree|error:dirty-worktree)
+      # Active coding leaves the worktree dirty routinely; never a finding.
+      return 0
+      ;;
+    conflict:*)
+      current_head="$(git -C "$wt_dir" rev-parse HEAD 2>/dev/null || true)"
+      local gate
+      gate="$(bounded_retry_gate "$state_dir" "open-pr-base-refresh" "$current_head" 1)"
+      case "$gate" in
+        proceed)
+          bounded_retry_increment "$state_dir" "open-pr-base-refresh" "$current_head" >/dev/null
+          ;;
+        exhausted)
+          if bounded_retry_mark_exhausted "$state_dir" "open-pr-base-refresh" \
+              "PR #$pr conflicts with $base_branch and needs a person to resolve it"; then
+            escalate_operator_attention "$state_dir" exhausted "open-pr-base-refresh" \
+              "PR #$pr conflicts with $base_branch and needs a person to resolve it" || true
+          fi
+          ;;
+      esac
+      ;;
+    error:*)
+      # fetch/push/unknown failure: transient by default; let the next
+      # interval retry. No escalation on the first occurrence.
+      log_warn "$issue → open-PR base refresh failed for PR #$pr: ${result#error:}"
+      ;;
+  esac
   return 0
 }
 
@@ -24409,6 +24471,10 @@ while :; do
   monitor_step_begin depsDrift
   monitor_deps_drift_tick || true
   monitor_step_end depsDrift
+  # HOK-3796: every open task PR contains its base before merge-ready.
+  monitor_step_begin openPrBaseRefresh
+  monitor_open_pr_base_refresh_tick || true
+  monitor_step_end openPrBaseRefresh
   # HOK-3373: Linear state is a render of the settled run; converge any
   # settled run whose rendered state has not landed (crash-safe).
   monitor_step_begin linearStateConverge

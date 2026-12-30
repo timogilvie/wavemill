@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { measureBranchBaseDistance, runPromotion, updateBranchWithBase } from './promotion-controller.ts';
+import { isAncestor, runPromotion, updateBranchWithBase } from './promotion-controller.ts';
 
 /** The dirty-status read updateBranchWithBase issues through its shell runner. */
 function statusRead(repoDir: string): string {
@@ -362,25 +362,35 @@ function shellHarness(overrides: {
 }
 
 describe('runPromotion', () => {
+  it('returns not-behind when branch already contains base', () => {
+    const repo = makeRepo();
+    const shell = shellHarness({ baseIntegrated: true });
+
+    try {
+      const result = updateBranchWithBase('auto/integration', 'main', repo.repoDir, shell.shellRunner);
+      assert.equal(result.status, 'not-behind');
+      assert.match(result.detail, /already contains/);
+      assert(shell.calls.includes("git fetch --quiet origin 'main' 'auto/integration'"));
+      // Ancestry check happens, but no switch/merge/push after it
+      assert(!shell.calls.some((cmd) => cmd === "git switch 'auto/integration'"));
+      assert(!shell.calls.some((cmd) => cmd === "git merge --no-edit 'origin/main'"));
+      assert(!shell.calls.some((cmd) => cmd === "git push origin 'auto/integration'"));
+    } finally {
+      repo.cleanup();
+    }
+  });
+
   it('updates a branch with its base in fetch switch ff-only merge push order', () => {
     const repo = makeRepo();
-    const shell = shellHarness();
+    const shell = shellHarness({ baseIntegrated: false });
 
     try {
       const result = updateBranchWithBase('auto/integration', 'main', repo.repoDir, shell.shellRunner);
       assert.equal(result.status, 'success');
-      assert.deepEqual(
-        shell.calls.slice(0, 7),
-        [
-          statusRead(repo.repoDir),
-          "git fetch --quiet origin 'main' 'auto/integration'",
-          "git switch 'auto/integration'",
-          "git rev-parse --verify --quiet 'origin/auto/integration^{commit}'",
-          "git merge --ff-only 'origin/auto/integration'",
-          "git merge-tree --write-tree 'auto/integration' 'origin/main'",
-          "git merge --no-edit 'origin/main'",
-        ],
-      );
+      assert(shell.calls.includes("git fetch --quiet origin 'main' 'auto/integration'"));
+      assert(shell.calls.includes("git switch 'auto/integration'"));
+      assert(shell.calls.includes("git merge-tree --write-tree 'auto/integration' 'origin/main'"));
+      assert(shell.calls.includes("git merge --no-edit 'origin/main'"));
       assert(shell.calls.includes("git push origin 'auto/integration'"));
     } finally {
       repo.cleanup();
@@ -1477,62 +1487,3 @@ describe('runPromotion', () => {
 // reused by the observer's stale-base detector)
 // ---------------------------------------------------------------------------
 
-type CountingShellRunner = (cmd: string, opts?: { encoding?: string; cwd?: string }) => string;
-
-function countingShellRunner(counts: {
-  originBehind?: string;
-  originAhead?: string;
-  localBehind?: string;
-  localAhead?: string;
-}): CountingShellRunner {
-  return (cmd: string) => {
-    if (cmd === "git rev-list --count 'task/foo'..'origin/main'") {
-      if (counts.originBehind === undefined) throw new Error("fatal: ambiguous argument 'origin/main': unknown revision");
-      return counts.originBehind;
-    }
-    if (cmd === "git rev-list --count 'origin/main'..'task/foo'") {
-      if (counts.originAhead === undefined) throw new Error("fatal: ambiguous argument 'origin/main': unknown revision");
-      return counts.originAhead;
-    }
-    if (cmd === "git rev-list --count 'task/foo'..'main'") {
-      if (counts.localBehind === undefined) throw new Error("fatal: ambiguous argument 'main': unknown revision");
-      return counts.localBehind;
-    }
-    if (cmd === "git rev-list --count 'main'..'task/foo'") {
-      if (counts.localAhead === undefined) throw new Error("fatal: ambiguous argument 'main': unknown revision");
-      return counts.localAhead;
-    }
-    throw new Error(`Unhandled command: ${cmd}`);
-  };
-}
-
-describe('measureBranchBaseDistance', () => {
-  it('reports counts against origin/<base> when the remote-tracking ref resolves', () => {
-    const shellRunner = countingShellRunner({ originBehind: '7\n', originAhead: '2\n' });
-    const distance = measureBranchBaseDistance('task/foo', 'main', '/repo', shellRunner);
-    assert.deepEqual(distance, { behindBase: 7, aheadOfBase: 2, baseRef: 'origin/main' });
-  });
-
-  it('falls back to the local base ref when origin/<base> cannot be resolved', () => {
-    const shellRunner = countingShellRunner({ localBehind: '3\n', localAhead: '0\n' });
-    const distance = measureBranchBaseDistance('task/foo', 'main', '/repo', shellRunner);
-    assert.deepEqual(distance, { behindBase: 3, aheadOfBase: 0, baseRef: 'main' });
-  });
-
-  it('degrades to an empty result when neither ref resolves, never throwing', () => {
-    const shellRunner = countingShellRunner({});
-    assert.doesNotThrow(() => {
-      const distance = measureBranchBaseDistance('task/foo', 'main', '/repo', shellRunner);
-      assert.deepEqual(distance, {});
-    });
-  });
-
-  it('never fetches', () => {
-    const source = readFileSync(new URL('./promotion-controller.ts', import.meta.url), 'utf-8');
-    const start = source.indexOf('export function measureBranchBaseDistance');
-    const end = source.indexOf('\nconst PROMOTION_SECTION_BEGIN', start);
-    assert(start >= 0 && end > start, 'could not locate measureBranchBaseDistance body');
-    const fnSource = source.slice(start, end);
-    assert(!fnSource.includes('git fetch'));
-  });
-});

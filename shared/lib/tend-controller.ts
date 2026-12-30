@@ -72,6 +72,7 @@ import {
   type ScratchPrepReconcileOutcome,
   type ScratchPrepRunner,
 } from './tend-scratch-prep.ts';
+import { isAncestor } from './promotion-controller.ts';
 
 export interface TendCandidate {
   number: number;
@@ -2160,7 +2161,7 @@ async function rebaseAndPush(
   })).trim();
 
   const integrationRemoteRef = `origin/${integrationBranch}`;
-  if (isRemoteIntegrationAncestorOfPrHead(integrationRemoteRef, prBranchSha, worktreePath, shellRunner)) {
+  if (isAncestor(integrationRemoteRef, prBranchSha, worktreePath, shellRunner)) {
     output.push(`tend: skipping pre-merge rebase because ${integrationRemoteRef} is already an ancestor of ${prBranchSha}`);
     // Ancestor early return: no push happened, so we deliberately skip the
     // push hooks. The scratch-prep marker stays at 'ready'.
@@ -2241,34 +2242,6 @@ async function rebaseAndPush(
   return { output: output.join('\n'), headSha: rebasedHeadSha, rebased: true };
 }
 
-function isRemoteIntegrationAncestorOfPrHead(
-  integrationRemoteRef: string,
-  prBranchSha: string,
-  worktreePath: string,
-  shellRunner: MergeExecutionDeps['shellRunner'],
-): boolean {
-  try {
-    shellRunner(
-      `git merge-base --is-ancestor ${escapeShellArg(integrationRemoteRef)} ${escapeShellArg(prBranchSha)}`,
-      { encoding: 'utf-8', cwd: worktreePath, timeout: GIT_COMMAND_TIMEOUT_MS },
-    );
-    return true;
-  } catch (error) {
-    if (shouldWarnOnAncestryCheckFailure(error)) {
-      console.warn(
-        `tend: pre-merge ancestry check failed for ${integrationRemoteRef} at ${prBranchSha}; falling back to rebase: ${errorMessage(error)}`,
-      );
-    }
-    return false;
-  }
-}
-
-function shouldWarnOnAncestryCheckFailure(error: unknown): boolean {
-  // git merge-base --is-ancestor exits with code 1 (no output) when not an ancestor.
-  // execSync throws with no "not ancestor" text — detect via exit status instead.
-  const status = (error as Record<string, unknown>)?.status;
-  return status !== 1;
-}
 
 export async function waitForChecks(
   prNumber: number,
