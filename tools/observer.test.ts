@@ -6,10 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  behindBaseSeverity,
   buildFindings,
   compactSnapshotForRender,
-  detectBranchBehindBase,
   // HOK-3314: detectQueueInferenceStuck retired — the queue-health finding
   // built from the projection fires the same high-severity alert at ≥5.
   detectStuckMergeCandidates,
@@ -4123,17 +4121,10 @@ test('HOK-3240 durable churn: a malformed transitions journal is ignored without
   });
 });
 
-// ---------------------------------------------------------------------------
-// Detector 3: branch behind base (REQ-F4, REQ-F5)
-// ---------------------------------------------------------------------------
-
 /**
  * Builds a local-only git repo (no bare origin / push) with a task branch
- * left `behindCommits` commits behind its base. `measureBranchBaseDistance`
- * tries `origin/<base>` first and falls back to the local `<base>` ref when
- * no remote-tracking ref exists (same fallback `inspectTaskBranchResidue`
- * uses), so skipping the origin plumbing here is representative of the real
- * fallback path and keeps this fixture fast — no bare repo, no pushes.
+ * left `behindCommits` commits behind its base. Used by the integration
+ * test below to confirm a healthy task produces no detector findings.
  */
 function createStaleBaseGitFixture({
   behindCommits = 10,
@@ -4170,121 +4161,8 @@ function createStaleBaseGitFixture({
   return { root, repoDir, slug, branch };
 }
 
-function behindBaseRepo(repoDir: string, branch: string, overrides: Record<string, unknown> = {}) {
-  return {
-    session: 'wavemill',
-    repoDir,
-    tasks: [{
-      issue: 'HOK-9300',
-      slug: 'stale-base-fixture',
-      phase: 'ready',
-      status: 'active',
-      worktree: repoDir,
-      branch,
-      ...overrides,
-    }],
-  };
-}
-
-test('HOK-3096 Detector 3 (REQ-F4): a branch more than 5 commits behind its base fires medium severity', () => {
-  const fixture = createStaleBaseGitFixture({ behindCommits: 10 });
-  try {
-    const repo = behindBaseRepo(fixture.repoDir, fixture.branch);
-    const findings = detectBranchBehindBase(repo as never, Date.now());
-    const finding = findings.find((f) => f.id === 'branch-behind-base-wavemill-HOK-9300');
-    assert.ok(finding, `expected a branch-behind-base finding, got: ${findings.map((f) => f.id).join(', ')}`);
-    assert.equal(finding?.severity, 'medium');
-    assert.ok(finding!.evidence.includes('behindBase=10'));
-    assert.match(finding!.recommendation, /update-branch-with-base\.ts/);
-  } finally {
-    rmSync(fixture.root, { recursive: true, force: true });
-  }
-});
-
-test('HOK-3096 Detector 3 (REQ-F4): a branch only 2 commits behind its base produces no finding', () => {
-  const fixture = createStaleBaseGitFixture({ behindCommits: 2 });
-  try {
-    const repo = behindBaseRepo(fixture.repoDir, fixture.branch);
-    const findings = detectBranchBehindBase(repo as never, Date.now());
-    assert.equal(findings.find((f) => f.id === 'branch-behind-base-wavemill-HOK-9300'), undefined);
-  } finally {
-    rmSync(fixture.root, { recursive: true, force: true });
-  }
-});
-
-test('HOK-3096 Detector 3 (REQ-F5): severity is elevated to high when the PR carries wm:ready', () => {
-  const fixture = createStaleBaseGitFixture({ behindCommits: 10 });
-  try {
-    const repo = behindBaseRepo(fixture.repoDir, fixture.branch, { pr: '4242' });
-    const findings = detectBranchBehindBase(repo as never, Date.now(), { readPrLabels: () => ['wm:ready'] });
-    const finding = findings.find((f) => f.id === 'branch-behind-base-wavemill-HOK-9300');
-    assert.ok(finding);
-    assert.equal(finding?.severity, 'high');
-  } finally {
-    rmSync(fixture.root, { recursive: true, force: true });
-  }
-});
-
-test('HOK-3096 Detector 3 (REQ-F5): severity falls back to queueState when PR labels are unknown', () => {
-  const fixture = createStaleBaseGitFixture({ behindCommits: 10 });
-  const featureDir = join(fixture.repoDir, 'features', fixture.slug);
-  mkdirSync(featureDir, { recursive: true });
-  materializeStuckCandidateReadyResult(featureDir, { headSha: 'any-head', candidatePromotedAt: agoIso(1) });
-
-  try {
-    const repo = behindBaseRepo(fixture.repoDir, fixture.branch);
-    const findings = detectBranchBehindBase(repo as never, Date.now());
-    const finding = findings.find((f) => f.id === 'branch-behind-base-wavemill-HOK-9300');
-    assert.ok(finding);
-    assert.equal(finding?.severity, 'high');
-    assert.ok(finding!.evidence.includes('queueState=merge-candidate'));
-  } finally {
-    rmSync(fixture.root, { recursive: true, force: true });
-  }
-});
-
-test('HOK-3096 Detector 3: terminal tasks never produce a branch-behind-base finding', () => {
-  const fixture = createStaleBaseGitFixture({ behindCommits: 10 });
-  try {
-    const repo = behindBaseRepo(fixture.repoDir, fixture.branch, { status: 'merged' });
-    const findings = detectBranchBehindBase(repo as never, Date.now());
-    assert.equal(findings.find((f) => f.id === 'branch-behind-base-wavemill-HOK-9300'), undefined);
-  } finally {
-    rmSync(fixture.root, { recursive: true, force: true });
-  }
-});
-
-test('HOK-3096 Detector 3: an unresolvable branch never produces a finding', () => {
-  const repoDir = mkdtempSync(join(tmpdir(), 'observer-behind-base-unknown-'));
-  try {
-    const repo = behindBaseRepo(repoDir, 'task/does-not-exist');
-    assert.doesNotThrow(() => {
-      const findings = detectBranchBehindBase(repo as never, Date.now());
-      assert.equal(findings.find((f) => f.id === 'branch-behind-base-wavemill-HOK-9300'), undefined);
-    });
-  } finally {
-    rmSync(repoDir, { recursive: true, force: true });
-  }
-});
-
-test('HOK-3096 behindBaseSeverity: pure severity rule', () => {
-  assert.equal(behindBaseSeverity({ hasReadyLabel: true }), 'high');
-  assert.equal(behindBaseSeverity({ hasReadyLabel: false }), 'medium');
-  assert.equal(behindBaseSeverity({ hasReadyLabel: undefined, queueState: 'ready', readyStatus: 'completed' }), 'high');
-  assert.equal(behindBaseSeverity({ hasReadyLabel: undefined, queueState: 'ready', readyStatus: 'running' }), 'medium');
-  assert.equal(behindBaseSeverity({ hasReadyLabel: undefined, queueState: 'ready-stale' }), 'high');
-  assert.equal(behindBaseSeverity({ hasReadyLabel: undefined, queueState: 'merge-candidate' }), 'high');
-  assert.equal(behindBaseSeverity({ hasReadyLabel: undefined, queueState: undefined }), 'medium');
-  assert.equal(behindBaseSeverity({ hasReadyLabel: undefined, queueState: 'bogus' }), 'medium');
-});
-
-test('HOK-3453 behindBaseSeverity: merge-needed is elevated when labels are unknown; a known label still wins', () => {
-  assert.equal(behindBaseSeverity({ hasReadyLabel: undefined, queueState: 'merge-needed', readyStatus: 'completed' }), 'high');
-  assert.equal(behindBaseSeverity({ hasReadyLabel: false, queueState: 'merge-needed', readyStatus: 'completed' }), 'medium');
-});
-
 // ---------------------------------------------------------------------------
-// Integration: all three detectors wired through buildFindings
+// Integration: detectors wired through buildFindings
 // ---------------------------------------------------------------------------
 
 test('HOK-3096 integration (REQ-F1): buildFindings reports a stuck candidate via resolveSessionCapabilities', () => {

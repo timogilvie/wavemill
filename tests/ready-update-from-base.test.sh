@@ -67,19 +67,12 @@ extract_function() {
 FUNC_FILE="$TEST_TMP/ready-update-from-base.sh"
 : > "$FUNC_FILE"
 cat "$REPO_DIR/shared/lib/bounded-retry.sh" >> "$FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "coding_compare_commit_counts" >> "$FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_failure_reason"          >> "$FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_failure_evidence_detail" >> "$FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_failure_base_drift"      >> "$FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "try_update_branch_from_base"   >> "$FUNC_FILE"
 
-# The monitor helper delegates the base-ref lookup to wavemill-common; the
-# ref is only used inside `coding_compare_commit_counts` for a git rev-list
-# call, so a minimal shim keeps this test hermetic.
 cat >> "$FUNC_FILE" <<'STUB'
-wavemill_base_compare_ref() {
-  printf 'origin/%s\n' "$1"
-}
 # HOK-3190: monitor rewrote `npx tsx <tool>` to `wavemill_run_tool <tool>`;
 # this test extracts try_update_branch_from_base standalone, so forward the
 # shim to the test's `npx` stub.
@@ -189,7 +182,9 @@ write_ready_fixture "$drift_dir/state" '{"artifacts":{"ciConclusion":"FAILURE"}}
 check_eq "red CI on an up-to-date branch does not warrant the update" \
   "$(ready_failure_base_drift "$drift_dir/state" "$drift_dir/worktree" main)" "no"
 
-# 2a) not-behind → returns 0, echoes not-behind, never invokes CLI.
+# 2a) not-behind — the shell wrapper no longer short-circuits before the
+# CLI: updateBranchWithBase now decides ancestry itself (HOK-3796), so the
+# CLI is always invoked and reports its own not-behind status.
 dir="$TEST_TMP/case-not-behind"
 setup_repo "$dir" no
 TOOLS_DIR="$dir/tools"
@@ -197,13 +192,23 @@ mkdir -p "$TOOLS_DIR"
 CLI_CALLS_FILE="$dir/cli-calls"
 : > "$CLI_CALLS_FILE"
 export CLI_CALLS_FILE
-npx() { printf 'call: %s\n' "$*" >> "$CLI_CALLS_FILE"; return 0; }
+npx() {
+  printf 'call: %s\n' "$*" >> "$CLI_CALLS_FILE"
+  if [[ "$*" == *"update-branch-with-base.ts"* ]]; then
+    printf '{"status":"not-behind","detail":"task/foo already contains origin/main"}\n'
+    return 0
+  fi
+  return 0
+}
 export -f npx
 result="$(try_update_branch_from_base HOK-XXXX "$dir/worktree" task/foo main)" && rc=0 || rc=$?
 check_eq "not-behind returns 0" "$rc" "0"
 check_eq "not-behind echoes marker" "$result" "not-behind"
-check_eq "not-behind does not invoke CLI" \
-  "$(wc -l < "$CLI_CALLS_FILE" | tr -d ' ')" "0"
+if grep -q "update-branch-with-base.ts" "$CLI_CALLS_FILE"; then
+  pass "not-behind invokes the update CLI"
+else
+  fail "not-behind invokes the update CLI"
+fi
 
 # 2b) updated — stub the CLI to return status: success.
 dir="$TEST_TMP/case-updated"

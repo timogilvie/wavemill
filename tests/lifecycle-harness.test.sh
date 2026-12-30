@@ -231,7 +231,6 @@ harness_extract_real_functions() {
     wavemill_owned_dirty_path \
     blocked_completion_auto_allowed_dirty_path \
     blocked_completion_worktree_clean_for_auto \
-    coding_compare_commit_counts \
     try_update_branch_from_base \
     _challenge_side_for_issue \
     blocked_completion_validate_for_advance \
