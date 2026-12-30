@@ -1,8 +1,7 @@
 # shellcheck shell=bash
 # Exercise the real review CLI and observe the prompt at its fake model edge.
-export FAKE_JUDGE_TOOL_REPORT_FILE="$FAKE_AGENT_SCRIPT_DIR/../tool-report.json"
+export FAKE_JUDGE_VERDICT_FILE="$FAKE_AGENT_SCRIPT_DIR/../verdict.json"
 export FAKE_JUDGE_PROMPT_FILE="$FAKE_ROOT/logs/approved-review-prompt.md"
-unset FAKE_JUDGE_VERDICT_FILE
 grep -Fxq "implemented $WAVEMILL_ISSUE" journey-output.txt
 grep -Fq 'packet-only-output' "$FEATURE_DIR/task-packet.md"
 (
