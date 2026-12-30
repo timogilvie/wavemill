@@ -1724,7 +1724,10 @@ export function readOwnedStageTranscript(
   stage: StageAgentStage,
   boundAttemptRef: TaskAttemptRef | null,
 ): { lastEventAtMs: number | null; agentIdleAtMs: number | null; harness: 'claude-code' | 'codex' } | null {
-  const launch = readOwnedStageLaunch(stateDir, stage, boundAttemptRef);
+  return readOwnedLaunchTranscript(readOwnedStageLaunch(stateDir, stage, boundAttemptRef));
+}
+
+function readOwnedLaunchTranscript(launch: OwnedStageLaunch | null) {
   if (!launch) return null;
   const path = resolveOwnedSessionTranscriptPath(launch);
   if (!path) return null;
@@ -1811,17 +1814,16 @@ export function gatherTaskProgressInputs(opts: TaskProgressGatherOptions): TaskP
     ownedSessionStage = opts.phase;
   }
   const ownershipDir = opts.ownershipStateDir ?? featureDir;
-  const ownedSession = ownedSessionStage && ownershipDir
-    ? readOwnedStageTranscript(ownershipDir, ownedSessionStage, opts.boundAttemptRef ?? null)
+  const ownedLaunch = ownedSessionStage && ownershipDir
+    ? readOwnedStageLaunch(ownershipDir, ownedSessionStage, opts.boundAttemptRef ?? null)
     : null;
+  const ownedSession = readOwnedLaunchTranscript(ownedLaunch);
 
   // HOK-3642: resolve the stage launch's sessionRef so deriveTaskProgress can
   // filter the hook agentRecord to the agent that was actually launched.
   // readOwnedStageLaunch returns null when no boundAttemptRef is known (pre-
   // anchor tasks), in which case the filter falls through to admit-unchanged.
-  const launchedSessionRef: string | null = ownedSessionStage && ownershipDir && opts.boundAttemptRef
-    ? (readOwnedStageLaunch(ownershipDir, ownedSessionStage, opts.boundAttemptRef)?.sessionRef ?? null)
-    : null;
+  const launchedSessionRef = ownedLaunch?.sessionRef ?? null;
 
   // HOK-3422: controller-authored transition timestamps feed only
   // `lastTransitionAt`. They never land in `sources[]` / `lastProgressAt`

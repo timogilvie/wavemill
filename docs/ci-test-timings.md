@@ -70,8 +70,8 @@ write one bounded JSON document per run:
  "suites":{"unit":{"shared/lib/foo.test.ts":1234},"custom":{"…":5678}}}
 ```
 
-Values are the **median of at least three samples** — never a single run's
-wall clock. To refresh it from CI artifacts:
+The regular refresh uses the **median of at least three samples**. To refresh
+it from CI artifacts:
 
 ```bash
 # Download timing artifacts from >=3 recent successful runs
@@ -83,6 +83,17 @@ npx tsx tools/ci-test-timings.ts collect artifacts/*/timing-*/*.json
 `collect` refuses to write when any test has fewer than three samples unless
 `--allow-fewer` is passed (bootstrap escape hatch, warned loudly). Weights are
 clamped to a minimum of 1ms; zero/negative values are rejected everywhere.
+
+New golden journeys start with the default weight. When a successful shard
+has a timing artifact, seed provisional weights for discovered journeys that
+still lack a weight. This preserves measurements for every other test. The
+next regular refresh replaces the provisional weights with multi-run medians.
+
+```bash
+gh run download <run-id> --name timing-journeys-shard-<N> --dir /tmp/journey-timing
+node tools/ci-test-timings.ts bootstrap-journeys /tmp/journey-timing/*.json
+node tools/check-shard-balance.ts
+```
 
 ## The balance preflight (`tools/check-shard-balance.ts`)
 

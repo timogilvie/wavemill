@@ -861,6 +861,7 @@ test('evaluateStageAgentDisposition judges the exit against a completion marker 
     };
 
     // The agent finishes during the gather: marker first, then its exit.
+    let observedSession: string | undefined;
     const finishedDuringGather = evaluateStageAgentDisposition({
       stateDir: dir,
       stage: 'coding',
@@ -869,11 +870,13 @@ test('evaluateStageAgentDisposition judges the exit against a completion marker 
       launchHead: CURRENT,
       boundAttemptRef: bound,
       completionMarkerPath: marker,
-      getProgress: () => {
+      getProgress: ({ stageLaunch }) => {
+        observedSession = stageLaunch?.sessionRef;
         writeFileSync(marker, '{"stage":"coding","confidence":"high"}');
         return exitedProgress;
       },
     });
+    assert.equal(observedSession, 'coding-sess');
     assert.equal(finishedDuringGather.kind, 'settled');
     assert.equal(finishedDuringGather.reason, 'agent-exited');
     assert.equal(finishedDuringGather.hasCompletionArtifact, true);

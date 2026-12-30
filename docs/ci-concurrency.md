@@ -88,3 +88,17 @@ gh run list --event push --limit 5
 gh run list --event workflow_dispatch --limit 5
 # expect: neither cancelled
 ```
+
+If an old PR run remains active after automatic cancellation, inspect it
+against the current head and its replacement:
+
+```bash
+node tools/cancel-superseded-ci.ts --repo OWNER/REPO --pr NUMBER --run RUN_ID
+```
+
+Add `--apply` to request cancellation. The tool checks the PR head again
+before sending it, waits for normal cancellation, and requests force-cancel
+if the run still has not completed. It requires a newer run explicitly linked
+to the current PR head. If GitHub dropped the older run's PR link, the tool
+also verifies the same source branch and a fast-forward to the current head.
+Unrelated and protected-branch runs remain under the existing workflow policy.
