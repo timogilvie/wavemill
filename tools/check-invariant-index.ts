@@ -14,7 +14,7 @@ import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseInvariantDocs } from '../shared/lib/invariant-index-renderer.ts';
-import { runGuardsCli, type GuardSpec } from './lib/source-guard.ts';
+import { DEFAULT_TS_EXTENSIONS, runGuardsCli, type GuardSpec } from './lib/source-guard.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -29,6 +29,8 @@ const INVARIANT_INDEX_GUARD: GuardSpec = {
     'tools/generate-invariant-index.ts',
   ],
   invariantDocs: ['docs/invariants/mill-owned-paths.md'],
+  // Include .md so CLAUDE.md and docs/invariants/*.md are scanned.
+  tsExtensions: [...DEFAULT_TS_EXTENSIONS, '.md'],
   patterns: [
     {
       name: 'no-hand-written-index-line',
@@ -62,17 +64,15 @@ const INVARIANT_INDEX_GUARD: GuardSpec = {
           return [];
         }
       })(),
-      find(_sourceText: string, file: string) {
-        // Run parseInvariantDocs on just this doc by parsing it ourselves
-        // using the same logic as the renderer. We can't call parseInvariantDocs
-        // per-file so we do a quick inline validation.
+      find(_sourceText: string, _file: string) {
+        // Inline validation matching the renderer's logic (can't call parseInvariantDocs per-file).
         const lines = _sourceText.split('\n');
         if (lines[0]?.trim() !== '---') {
-          return [{ line: 1, column: 1, text: file, description: 'missing frontmatter (first line must be ---)' }];
+          return [{ line: 1, column: 1, detail: 'missing frontmatter (first line must be ---)' }];
         }
         const closeIdx = lines.findIndex((l, i) => i > 0 && l.trim() === '---');
         if (closeIdx === -1) {
-          return [{ line: 1, column: 1, text: file, description: 'frontmatter not closed (no closing ---)' }];
+          return [{ line: 1, column: 1, detail: 'frontmatter not closed (no closing ---)' }];
         }
         const fields: Record<string, string> = {};
         for (const line of lines.slice(1, closeIdx)) {
@@ -81,7 +81,7 @@ const INVARIANT_INDEX_GUARD: GuardSpec = {
         }
         const missing = ['title', 'rule', 'guard', 'group'].filter((k) => !fields[k]);
         if (missing.length > 0) {
-          return [{ line: 1, column: 1, text: file, description: `missing frontmatter fields: ${missing.join(', ')}` }];
+          return [{ line: 1, column: 1, detail: `missing frontmatter fields: ${missing.join(', ')}` }];
         }
         return [];
       },
