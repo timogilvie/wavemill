@@ -36,6 +36,7 @@ let repoDir: string;
 // Frontier models added after these fixtures were first written (HOK-3777).
 const NEWER_FRONTIER_MODELS = [
   'claude-fable-5-2',
+  'claude-opus-5-6',
   'gpt-6.1-sol',
   'gpt-6.2-sol',
   'gpt-6-astra',
