@@ -10119,7 +10119,7 @@ _launch_agent_in_pane() {
 # Launch the planning phase in an existing tmux window
 generate_invariant_index_for_worktree() {
   local wt_dir="$1"
-  npx tsx "$TOOLS_DIR/generate-invariant-index.ts" --wt-dir "$wt_dir" || {
+  wavemill_run_tool "generate-invariant-index.ts" --wt-dir "$wt_dir" || {
     log_task "error" "${WAVEMILL_ISSUE:-}" "invariant-index generation failed for $wt_dir"
     return 1
   }

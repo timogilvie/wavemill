@@ -53,8 +53,12 @@ if (checkOnly) {
 }
 
 try {
-  const { outputPath, count } = writeInvariantIndexForWorktree(wtDir);
-  console.log(`invariant-index: wrote ${count} entries to ${outputPath}`);
+  const result = writeInvariantIndexForWorktree(wtDir);
+  if (!result) {
+    console.log(`invariant-index: no docs/invariants/ in ${wtDir}; nothing to generate`);
+    process.exit(0);
+  }
+  console.log(`invariant-index: wrote ${result.count} entries to ${result.outputPath}`);
 } catch (err) {
   console.error(`invariant-index: ${err instanceof Error ? err.message : err}`);
   process.exit(1);

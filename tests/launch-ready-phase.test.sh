@@ -727,6 +727,9 @@ JQ
     }
     _ensure_task_window_exists() { printf "%s\n" "win-1"; }
     persist_task_window_id() { :; }
+    # HOK-3786: launch_remediation_agent now regenerates the invariant index
+    # before dispatching; the tool is not materialised in TOOLS_DIR here.
+    generate_invariant_index_for_worktree() { :; }
     build_ready_remediation_prompt() {
       READY_PROMPT_CALLS=$((READY_PROMPT_CALLS + 1))
       READY_PROMPT_SUMMARY="${8-}"
@@ -1163,6 +1166,9 @@ run_watchdog_launch_case() {
 
     _ensure_task_window_exists() { printf "%s\n" "win-1"; }
     persist_task_window_id() { :; }
+    # HOK-3786: launch_remediation_agent now regenerates the invariant index
+    # before dispatching; the tool is not materialised in TOOLS_DIR here.
+    generate_invariant_index_for_worktree() { :; }
     ready_state_dir() { printf "%s\n" "$STATE_DIR"; }
     read_state_value() {
       local filter="${5:-}${4:-}"
