@@ -105,9 +105,9 @@ echo "Test 1: proposal present, applied, binding recorded, reapproval reason set
 FEATURE_DIR="$TMP/feature1"
 mkdir -p "$FEATURE_DIR"
 cat > "$FEATURE_DIR/.plan-amendment-proposal.json" <<'PROPOSAL'
-{"paths":["tools/foo.ts","shared/lib/bar.ts"],"reason":"needed for auth","proposedAt":"2026-12-30T12:00:00Z"}
+{"paths":["app/foo.ts","shared/lib/bar.ts"],"reason":"needed for auth","proposedAt":"2026-12-30T12:00:00Z"}
 PROPOSAL
-APPLY_TOOL_REPLY='{"applied":true,"paths":["tools/foo.ts","shared/lib/bar.ts"],"reason":"needed for auth"}'
+APPLY_TOOL_REPLY='{"applied":true,"paths":["app/foo.ts","shared/lib/bar.ts"],"reason":"needed for auth"}'
 AUTO_APPROVAL_TOOL_REPLY='{"approve":false,"reason":"risk_high"}'
 # plan_amendment_process applies the proposal (Step 2) and falls through to
 # auto-approval (Step 3) within this single call; the stub tool stands in for
@@ -117,14 +117,14 @@ plan_amendment_process "test-issue" "$FEATURE_DIR" "test-win" >/dev/null 2>&1
 [[ -f "$FEATURE_DIR/.plan-packet-hash" ]] && pass "binding recorded" || fail "binding recorded"
 check_eq "binding source is preparation" "$(jq -r '.source' "$FEATURE_DIR/.plan-packet-hash" 2>/dev/null)" "preparation"
 [[ -f "$FEATURE_DIR/.plan-reapproval-reason" ]] && pass "reapproval reason set" || fail "reapproval reason set"
-check_contains "reapproval reason names the proposed paths" "$(cat "$FEATURE_DIR/.plan-reapproval-reason" 2>/dev/null)" "tools/foo.ts"
+check_contains "reapproval reason names the proposed paths" "$(cat "$FEATURE_DIR/.plan-reapproval-reason" 2>/dev/null)" "app/foo.ts"
 check_contains "tool call used the stubbed apply tool" "$(cat "$TOOL_CALLS")" "apply-plan-amendment.ts"
 
 # Test 1 fell through to Step 3, where auto-approval declined: the attention
 # state must be needs-user and the log must name the proposed paths and the
 # decline reason (REQ-F3).
 check_contains "decline escalates to needs-user" "$ATTENTION_CALLS" "needs-user"
-check_contains "decline log names the proposed paths" "$LOG_OUT" "tools/foo.ts"
+check_contains "decline log names the proposed paths" "$LOG_OUT" "app/foo.ts"
 check_contains "decline log names the decline reason" "$LOG_OUT" "risk_high"
 
 # Test 2: .plan-amendment-approved marker touched, approval recorded
