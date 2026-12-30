@@ -24,8 +24,8 @@ export const PLAN_AMENDMENT_GUARD: GuardSpec = {
     'shared/lib/plan-amendment.ts',
     'shared/lib/plan-amendment-guard.ts',
     'shared/lib/plan-amendment.test.ts',
-    'tools/propose-plan-amendment.ts',
-    'tools/apply-plan-amendment.ts',
+    'tools/propose-plan-amendment.ts', // install-paths: allow invariantPaths list, not an argv target
+    'tools/apply-plan-amendment.ts', // install-paths: allow invariantPaths list, not an argv target
   ],
   patterns: [
     {
