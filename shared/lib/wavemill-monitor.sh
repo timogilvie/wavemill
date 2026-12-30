@@ -5704,16 +5704,32 @@ plan_amendment_process() {
     fi
   fi
 
-  # Step 4: Defensively re-check binding for voided approvals
+  # Step 4: Defensively re-check binding for voided approvals.
+  # plan_packet_check_binding (HOK-3099) compares only the packet hash — it
+  # was built to catch packet regeneration, not a plan.md hand-edit (the
+  # HOK-3692 incident's own shape). Compare the recorded plan hash too, so a
+  # plan.md edit outside this amendment path is caught here as well.
+  local plan_binding_voided=0
   if declare -F plan_packet_check_binding >/dev/null 2>&1; then
     binding_status="$(plan_packet_check_binding "$feature_dir" 2>/dev/null || echo "")"
-    if [[ "$binding_status" == "mismatch" ]]; then
-      # Binding was voided outside the amendment path (e.g., hand-edit)
-      set_window_attention_state "$win" "needs-user" || true
-      log_warn "$issue → Approved plan binding voided outside the amendment path; review hold"
-      PLAN_AMENDMENT_LAST_HOLD_REASON="plan-approval-voided"
-      return 1
+    [[ "$binding_status" == "mismatch" ]] && plan_binding_voided=1
+  fi
+  if (( plan_binding_voided == 0 )) \
+      && declare -F plan_packet_recorded_plan_hash >/dev/null 2>&1 \
+      && declare -F plan_packet_plan_hash >/dev/null 2>&1; then
+    local recorded_plan_hash current_plan_hash
+    recorded_plan_hash="$(plan_packet_recorded_plan_hash "$feature_dir" 2>/dev/null || echo "")"
+    if [[ -n "$recorded_plan_hash" ]]; then
+      current_plan_hash="$(plan_packet_plan_hash "$feature_dir" 2>/dev/null || echo "")"
+      [[ "$recorded_plan_hash" != "$current_plan_hash" ]] && plan_binding_voided=1
     fi
+  fi
+  if (( plan_binding_voided == 1 )); then
+    # Binding was voided outside the amendment path (e.g., hand-edit)
+    set_window_attention_state "$win" "needs-user" || true
+    log_warn "$issue → Approved plan binding voided outside the amendment path; review hold"
+    PLAN_AMENDMENT_LAST_HOLD_REASON="plan-approval-voided"
+    return 1
   fi
 
   # No pending amendments or void detected

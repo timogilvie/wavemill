@@ -192,6 +192,41 @@ check_eq "voided binding returns 1" "$rc" "1"
 check_contains "voided binding escalates to needs-user" "$ATTENTION_CALLS" "needs-user"
 check_eq "voided binding hold reason is plan-approval-voided" "$PLAN_AMENDMENT_LAST_HOLD_REASON" "plan-approval-voided"
 
+# Test 7: plan.md hand-edited outside the seam, packet untouched (the
+# HOK-3692 incident's own shape). plan_packet_check_binding only compares
+# the packet hash, so it is stubbed to "match"; the real
+# plan_packet_recorded_plan_hash / plan_packet_plan_hash (sourced for real
+# from plan-packet-binding.sh, unstubbed) must catch the plan hash drift.
+echo "Test 7: plan.md-only hand-edit outside the seam escalates and holds"
+FEATURE_DIR="$TMP/feature7"
+mkdir -p "$FEATURE_DIR"
+cat > "$FEATURE_DIR/plan.md" <<'PLAN'
+# Task
+
+## Files to Modify
+- tools/foo.ts
+PLAN
+cat > "$FEATURE_DIR/task-packet.md" <<'PACKET'
+# Packet
+PACKET
+recorded_plan_hash="$(plan_packet_plan_hash "$FEATURE_DIR")"
+recorded_packet_line="$(plan_packet_current_hash "$FEATURE_DIR")"
+recorded_packet_hash="${recorded_packet_line%%$'\t'*}"
+jq -n --arg packetHash "$recorded_packet_hash" --arg planHash "$recorded_plan_hash" \
+  '{packetHash: $packetHash, planHash: $planHash, source: "approval", approvedAt: "2026-12-30T00:00:00Z", approver: "human"}' \
+  > "$FEATURE_DIR/.plan-packet-hash"
+# Hand-edit plan.md directly (never through propose/apply-plan-amendment).
+printf '\n- tools/bar.ts\n' >> "$FEATURE_DIR/plan.md"
+STUB_BINDING_STATUS="match"
+ATTENTION_CALLS=""
+LOG_OUT=""
+PLAN_AMENDMENT_LAST_HOLD_REASON=""
+plan_amendment_process "test-issue" "$FEATURE_DIR" "test-win" >/dev/null 2>&1
+rc=$?
+check_eq "plan.md-only hand-edit returns 1" "$rc" "1"
+check_contains "plan.md-only hand-edit escalates to needs-user" "$ATTENTION_CALLS" "needs-user"
+check_eq "plan.md-only hand-edit hold reason is plan-approval-voided" "$PLAN_AMENDMENT_LAST_HOLD_REASON" "plan-approval-voided"
+
 echo ""
 echo "=== Results: $PASS pass, $FAIL fail ==="
 [[ "$FAIL" -eq 0 ]] && exit 0 || exit 1
