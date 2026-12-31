@@ -539,6 +539,8 @@ export interface ReadyArtifacts {
   launchHead?: string;
   remediationAttempts?: number;
   remediationLaunchHead?: string;
+  /** HOK-3801: the remediation head already published; consumed, never re-published. */
+  remediationHandedOffHead?: string;
   remediationFailures?: string[];
   /** HOK-3787: set when a pre-publish CI check blocked the head from being pushed. Preserved across subsequent ready writes. */
   prePublishCiCheckFailed?: boolean;

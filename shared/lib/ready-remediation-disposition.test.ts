@@ -21,6 +21,7 @@ import {
   gatherReadyTaskProgress,
   readReadyRemediationLaunch,
   readyDispositionFromStage,
+  recordRemediationHandoff,
   type ReadyRemediationKind,
   type ReadyRemediationProgress,
 } from './stage-agent-disposition.ts';
@@ -28,7 +29,7 @@ import { appendOwnershipRow } from './session-ownership.ts';
 import { decideStageAgentDisposition } from './stage-agent-disposition.ts';
 import type { StageResult } from './stage-result.ts';
 import type { HookState } from './task-progress.ts';
-import { writeMarker } from './transient-marker.ts';
+import { readMarker, writeMarker } from './transient-marker.ts';
 import { encodeProjectDir } from './wavemill-session-paths.ts';
 
 interface FixtureCase {
@@ -125,7 +126,7 @@ test('launch reader: CI remediation head comes from the ready-remediation bucket
   try {
     createStateDirRetry('ready-remediation', { maxAttempts: 3 }).increment(dir, CURRENT);
     const launch = readReadyRemediationLaunch(dir, readyResult('running', '2026-10-26T19:00:00.000Z'));
-    assert.deepEqual(launch, { remediation: 'ci', stage: 'ready-remediation', launchHead: CURRENT, attemptRef: READY_ATTEMPT_REF });
+    assert.deepEqual(launch, { remediation: 'ci', stage: 'ready-remediation', launchHead: CURRENT, handedOffHead: null, attemptRef: READY_ATTEMPT_REF });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -140,7 +141,7 @@ test('launch reader: input-keyed retry bucket does not replace the recorded laun
     const result = readyResult('running', '2026-10-26T19:00:00.000Z');
     result.artifacts.remediationLaunchHead = CURRENT;
     const launch = readReadyRemediationLaunch(dir, result);
-    assert.deepEqual(launch, { remediation: 'ci', stage: 'ready-remediation', launchHead: CURRENT, attemptRef: READY_ATTEMPT_REF });
+    assert.deepEqual(launch, { remediation: 'ci', stage: 'ready-remediation', launchHead: CURRENT, handedOffHead: null, attemptRef: READY_ATTEMPT_REF });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -175,6 +176,7 @@ test('launch reader: conflict resolver head comes from the condition-keyed marke
       remediation: 'conflict',
       stage: 'conflict-resolution',
       launchHead: CURRENT,
+      handedOffHead: null,
       attemptRef: null,
     });
   } finally {
@@ -472,5 +474,113 @@ test('HOK-3422: Ready CI wait with no remediation launched is never stalled', ()
       'with no ownership launch row, the controller-owned CI wait has no stall-clock anchor');
   } finally {
     rmSync(worktree, { recursive: true, force: true });
+  }
+});
+
+// HOK-3801: end-to-end through the real writer — recordRemediationHandoff
+// (ci) must overwrite `remediationLaunchHead` to the published head so a
+// *subsequent* evaluation no longer sees `launchHead !== currentHead` and
+// therefore stops returning `advanced` for that head. (`settled` may still
+// recur for a few polls after the handoff — bounded by the monitor's own
+// `pending-ready-recheck` retry budget, and cheap now that the pre-publish
+// CI check is skipped for an already-published head — which is what lets
+// `launch_ready_phase` get the retries it needs to actually relaunch Ready
+// for the new head; see tests/journeys/ready-remediation-single-publish.)
+test('HOK-3801: recordRemediationHandoff (ci) marks the published head consumed', async () => {
+  const dir = stateDir();
+  try {
+    const originalHead = CURRENT;
+    const publishedHead = OTHER;
+    const resultPath = join(dir, '.ready-result.json');
+    const readCurrent = (): Pick<StageResult, 'status' | 'startedAt' | 'artifacts'> => JSON.parse(readFileSync(resultPath, 'utf-8'));
+    appendOwnershipRow(dir, { sessionRef: 'fix-1', harness: 'claude-code', kind: 'ready-remediation', model: 'm', launchedAt: '2026-12-30T00:00:00.000Z', attemptRef: READY_ATTEMPT_REF });
+    writeFileSync(resultPath, JSON.stringify({
+      schemaVersion: '1.0', stage: 'ready', status: 'running', agent: 'ready', model: 'ready',
+      startedAt: '2026-12-30T00:00:00.000Z',
+      artifacts: { type: 'ready', remediationLaunchHead: originalHead, remediationAttemptRef: READY_ATTEMPT_REF },
+    }));
+
+    // Before the handoff is recorded, the head has moved and must be published.
+    const beforeHandoff = evaluateReadyRemediationDisposition({
+      stateDir: dir,
+      readyResult: readCurrent(),
+      currentHead: publishedHead,
+      getProgress: () => ({
+        agentExited: { at: '2026-12-30T00:05:00.000Z', source: 'launcher' },
+      } as ReadyRemediationProgress),
+    });
+    assert.equal(beforeHandoff.kind, 'advanced', 'first evaluation: the head moved and must be published');
+
+    await recordRemediationHandoff(dir, publishedHead);
+    const stored = readCurrent();
+    assert.equal((stored.artifacts as { remediationHandedOffHead?: string }).remediationHandedOffHead, publishedHead);
+
+    // After the handoff, the exact same agent-exited evidence is consumed:
+    // neither `advanced` nor `settled` repeats for the published head.
+    const afterHandoff = evaluateReadyRemediationDisposition({
+      stateDir: dir,
+      readyResult: readCurrent(),
+      currentHead: publishedHead,
+      getProgress: () => ({
+        agentExited: { at: '2026-12-30T00:05:00.000Z', source: 'launcher' },
+      } as ReadyRemediationProgress),
+    });
+    assert.equal(afterHandoff.kind, 'inactive', 'second evaluation: same head, already published, is consumed');
+    assert.equal(afterHandoff.reason, 'head-handed-off');
+
+    // A genuinely new commit after the handoff is still a real advance.
+    const newHead = 'c0ffee0000000000000000000000000000000003';
+    const afterNewCommit = evaluateReadyRemediationDisposition({
+      stateDir: dir,
+      readyResult: readCurrent(),
+      currentHead: newHead,
+      getProgress: () => ({
+        agentExited: { at: '2026-12-30T00:10:00.000Z', source: 'launcher' },
+      } as ReadyRemediationProgress),
+    });
+    assert.equal(afterNewCommit.kind, 'advanced', 'a new commit after the handoff must still be published');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// HOK-3801: recordRemediationHandoff's conflict-marker branch, uncovered
+// before this change — writes `detail.launchHead` via the marker writer
+// (the proper two-argument `writeMarker(handle, args)` call; the arity bug
+// this test protects against previously threw at every call) and preserves
+// the rest of the marker payload (headSha, reason, other detail fields).
+test('HOK-3801: recordRemediationHandoff (conflict) marks the published head consumed via the marker writer', async () => {
+  const dir = stateDir();
+  try {
+    const originalHead = CURRENT;
+    const publishedHead = OTHER;
+    const markerHandle = { path: join(dir, '.conflict-remediation.json'), kind: 'conflict-remediation' };
+    writeMarker(markerHandle, {
+      headSha: originalHead,
+      reason: 'base-conflict',
+      detail: { head: originalHead, base: 'main', launchHead: originalHead, prNumber: 1801, attemptRef: READY_ATTEMPT_REF },
+    });
+    const running = readyResult('running', '2026-12-30T00:00:00.000Z', 'CONFLICTED');
+    writeFileSync(join(dir, '.ready-result.json'), JSON.stringify({
+      schemaVersion: '1.0', stage: 'ready', agent: 'ready', model: 'ready', ...running,
+    }));
+
+    await recordRemediationHandoff(dir, publishedHead);
+
+    const marker = readMarker(markerHandle);
+    assert.equal(marker.status, 'present');
+    if (marker.status === 'present') {
+      assert.equal(marker.payload.headSha, originalHead, 'the marker\'s own headSha is untouched');
+      assert.equal(marker.payload.reason, 'base-conflict', 'other detail/reason fields survive the write');
+      assert.equal(marker.payload.detail?.handedOffHead, publishedHead, 'handedOffHead records the handed-off head');
+      assert.equal(marker.payload.detail?.prNumber, 1801);
+    }
+
+    const launch = readReadyRemediationLaunch(dir, running);
+    assert.deepEqual(launch, {
+      remediation: 'conflict', stage: 'conflict-resolution', launchHead: originalHead, handedOffHead: publishedHead, attemptRef: READY_ATTEMPT_REF,
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

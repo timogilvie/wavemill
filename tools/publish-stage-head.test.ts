@@ -13,8 +13,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, chmodSync, readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, chmodSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, it } from 'node:test';
@@ -53,6 +53,37 @@ function runPublishCli(worktree: string, extraEnv: Record<string, string> = {}):
   );
   return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
 }
+
+function git(cwd: string, args: string[]): string {
+  return execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+/** HOK-3801: a real git fixture (bare remote + work repo) so the CLI's
+ *  already-published fast path can be exercised against a genuine remote. */
+function makeGitFixture(branch: string): { dir: string; repoDir: string; remoteDir: string; headSha: string } {
+  const dir = mkdtempSync(join(os.tmpdir(), 'hok3801-publish-cli-'));
+  const remoteDir = join(dir, 'origin.git');
+  const repoDir = join(dir, 'work');
+  execFileSync('git', ['init', '--bare', remoteDir], { encoding: 'utf-8' });
+  execFileSync('git', ['init', repoDir], { encoding: 'utf-8' });
+  git(repoDir, ['config', 'user.email', 'test@example.com']);
+  git(repoDir, ['config', 'user.name', 'Publish Stage Head Test']);
+  git(repoDir, ['remote', 'add', 'origin', remoteDir]);
+  writeFileSync(join(repoDir, 'base.txt'), 'base\n', 'utf-8');
+  git(repoDir, ['add', 'base.txt']);
+  git(repoDir, ['commit', '-m', 'base']);
+  git(repoDir, ['switch', '-c', branch]);
+  const headSha = git(repoDir, ['rev-parse', 'HEAD']);
+  mkdirSync(join(repoDir, 'tests'), { recursive: true });
+  return { dir, repoDir, remoteDir, headSha };
+}
+
+/** A pre-publish check stub that would fail the test if it ever ran. */
+const CI_CHECK_SHOULD_NOT_RUN = `#!/usr/bin/env bash
+set -euo pipefail
+touch "$(dirname "$0")/.ran"
+exit 1
+`;
 
 let tempDirs: string[] = [];
 afterEach(() => {
@@ -204,6 +235,161 @@ describe('publish-stage-head HOK-3782 regression — multi-shard-failure (REQ-F7
       r.status,
       14,
       `round 5 should NOT be refused by the pre-publish check; got exit 14\nstdout: ${r.stdout}`,
+    );
+  });
+});
+
+describe('publish-stage-head already-published fast path (HOK-3801)', () => {
+  it('never starts the pre-publish CI check for a remediation head already on the remote', () => {
+    // protects: HOK-3786/HOK-3768 — a remediation head re-published on every
+    // monitor pass burned ~29 minutes per pass running run-ci-required.sh for
+    // a head that was already on the remote.
+    const branch = 'task/hok3801-already-published';
+    const fixture = makeGitFixture(branch);
+    tempDirs.push(fixture.dir);
+    git(fixture.repoDir, ['push', '-u', 'origin', branch]);
+    writeFileSync(join(fixture.repoDir, 'tests', 'run-ci-required.sh'), CI_CHECK_SHOULD_NOT_RUN, 'utf-8');
+    chmodSync(join(fixture.repoDir, 'tests', 'run-ci-required.sh'), 0o755);
+    writeFileSync(join(fixture.repoDir, '.wavemill-config.json'), JSON.stringify({ relatedTests: { maxLocalCiSeconds: 120 } }), 'utf-8');
+
+    const result = spawnSync('npx', [
+      'tsx', PUBLISH_CLI,
+      '--worktree', fixture.repoDir,
+      '--branch', branch,
+      '--state-dir', fixture.repoDir,
+      '--issue', 'HOK-FIXTURE-3801',
+      '--stage', 'ready',
+      '--kind', 'remediation',
+    ], { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+    assert.equal(result.status, 0, `expected exit 0, got ${result.status}\nstderr: ${result.stderr}`);
+    const payload = JSON.parse(result.stdout.trim().split('\n').pop() ?? '{}');
+    assert.equal(payload.ok, true);
+    assert.equal(payload.outcome, 'reused');
+    assert.equal(payload.localSha, fixture.headSha);
+    assert.equal(
+      existsSync(join(fixture.repoDir, 'tests', '.ran')),
+      false,
+      'the pre-publish CI check must never start for an already-published head',
+    );
+  });
+
+  it('still refuses a stale --expected-sha even when the head is already on the remote', () => {
+    // protects: the already-published fast path must not bypass
+    // publishStageHead's expected-SHA check by building its own result
+    // object — it only decides whether the CI check runs; the actual
+    // publish, including this validation, always goes through the one seam.
+    const branch = 'task/hok3801-stale-expected-sha';
+    const fixture = makeGitFixture(branch);
+    tempDirs.push(fixture.dir);
+    git(fixture.repoDir, ['push', '-u', 'origin', branch]);
+
+    const result = spawnSync('npx', [
+      'tsx', PUBLISH_CLI,
+      '--worktree', fixture.repoDir,
+      '--branch', branch,
+      '--state-dir', fixture.repoDir,
+      '--issue', 'HOK-FIXTURE-3801',
+      '--stage', 'ready',
+      '--kind', 'remediation',
+      '--expected-sha', 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef',
+    ], { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+    assert.equal(result.status, 11, `expected exit 11 (stale-reviewed-sha), got ${result.status}\nstderr: ${result.stderr}`);
+    const payload = JSON.parse(result.stdout.trim().split('\n').pop() ?? '{}');
+    assert.equal(payload.ok, false);
+    assert.equal(payload.reason, 'stale-reviewed-sha');
+  });
+
+  it('still runs the pre-publish CI check for a genuinely new (unpushed) remediation head', () => {
+    const branch = 'task/hok3801-not-yet-published';
+    const fixture = makeGitFixture(branch);
+    tempDirs.push(fixture.dir);
+    // No push: the branch only exists locally, so the head is not on the remote.
+    writeFileSync(join(fixture.repoDir, 'tests', 'run-ci-required.sh'), CI_CHECK_SHOULD_NOT_RUN, 'utf-8');
+    chmodSync(join(fixture.repoDir, 'tests', 'run-ci-required.sh'), 0o755);
+    writeFileSync(join(fixture.repoDir, '.wavemill-config.json'), JSON.stringify({ relatedTests: { maxLocalCiSeconds: 120 } }), 'utf-8');
+
+    const result = spawnSync('npx', [
+      'tsx', PUBLISH_CLI,
+      '--worktree', fixture.repoDir,
+      '--branch', branch,
+      '--state-dir', fixture.repoDir,
+      '--issue', 'HOK-FIXTURE-3801',
+      '--stage', 'ready',
+      '--kind', 'remediation',
+    ], { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+    assert.equal(result.status, 14, `expected exit 14 (check ran and failed), got ${result.status}\nstderr: ${result.stderr}`);
+    assert.equal(
+      existsSync(join(fixture.repoDir, 'tests', '.ran')),
+      true,
+      'the pre-publish CI check must still run for a head not yet on the remote',
+    );
+  });
+});
+
+describe('recordRemediationHandoff via publish-stage-head (HOK-3801 regression)', () => {
+  it('a second publish of an unchanged, already-published head does not corrupt the recorded handoff head', () => {
+    // protects: the already-published fast path used to call
+    // recordRemediationHandoff(stateDir, '') — an empty placeholder instead
+    // of the real local SHA — overwriting a correctly-recorded
+    // remediationLaunchHead with '' and reviving the advanced-repeat bug the
+    // handoff record exists to prevent.
+    const branch = 'task/hok3801-handoff-head';
+    const fixture = makeGitFixture(branch);
+    tempDirs.push(fixture.dir);
+    // The remediation agent launched at fixture.headSha, then committed a fix —
+    // give the branch a second commit so there is a real "launched from" head
+    // distinct from the head that actually gets published.
+    const launchHead = fixture.headSha;
+    writeFileSync(join(fixture.repoDir, 'fix.txt'), 'fix\n', 'utf-8');
+    git(fixture.repoDir, ['add', 'fix.txt']);
+    git(fixture.repoDir, ['commit', '-m', 'remediation fix']);
+    const publishedHead = git(fixture.repoDir, ['rev-parse', 'HEAD']);
+    writeFileSync(join(fixture.repoDir, 'tests', 'run-ci-required.sh'), [
+      '#!/usr/bin/env bash',
+      "printf '{\"ok\":true,\"failures\":[]}\\n'",
+      'exit 0',
+    ].join('\n') + '\n', 'utf-8');
+    chmodSync(join(fixture.repoDir, 'tests', 'run-ci-required.sh'), 0o755);
+    writeFileSync(join(fixture.repoDir, '.wavemill-config.json'), JSON.stringify({ relatedTests: { maxLocalCiSeconds: 120 } }), 'utf-8');
+    // Seed a running ready-remediation result with the stale launch head, as
+    // if the remediation agent launched from fixture.headSha and then committed.
+    const readyResultPath = join(fixture.repoDir, '.ready-result.json');
+    writeFileSync(readyResultPath, JSON.stringify({
+      schemaVersion: '1.0', stage: 'ready', status: 'running', agent: 'ready', model: 'ready',
+      startedAt: '2026-12-30T00:00:00.000Z',
+      artifacts: { type: 'ready', remediationLaunchHead: launchHead },
+    }), 'utf-8');
+
+    const runOnce = () => spawnSync('npx', [
+      'tsx', PUBLISH_CLI,
+      '--worktree', fixture.repoDir,
+      '--branch', branch,
+      '--state-dir', fixture.repoDir,
+      '--issue', 'HOK-FIXTURE-3801',
+      '--stage', 'ready',
+      '--kind', 'remediation',
+    ], { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+    // Pass 1: head not yet on the remote — publishes and records the handoff.
+    const first = runOnce();
+    assert.equal(first.status, 0, `pass 1: expected exit 0, got ${first.status}\nstderr: ${first.stderr}`);
+    const afterFirst = JSON.parse(readFileSync(readyResultPath, 'utf-8'));
+    assert.equal(afterFirst.artifacts.remediationHandedOffHead, publishedHead);
+
+    // Pass 2: same head, already on the remote — the fast path must record
+    // the real published head, not an empty placeholder.
+    const second = runOnce();
+    assert.equal(second.status, 0, `pass 2: expected exit 0, got ${second.status}\nstderr: ${second.stderr}`);
+    const secondPayload = JSON.parse(second.stdout.trim().split('\n').pop() ?? '{}');
+    assert.equal(secondPayload.outcome, 'reused');
+    const afterSecond = JSON.parse(readFileSync(readyResultPath, 'utf-8'));
+    assert.equal(
+      afterSecond.artifacts.remediationHandedOffHead,
+      publishedHead,
+      'remediationHandedOffHead must stay the real published head, never be overwritten with an empty placeholder',
     );
   });
 });

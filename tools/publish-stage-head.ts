@@ -19,7 +19,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runTool } from '../shared/lib/tool-runner.ts';
-import { publishStageHead } from '../shared/lib/branch-publication.ts';
+import { publishStageHead, remoteHeadStatus } from '../shared/lib/branch-publication.ts';
+import { recordRemediationHandoff } from '../shared/lib/stage-agent-disposition.ts';
 import { getRelatedTestsConfig } from '../shared/lib/config.ts';
 import type { HeadMoveActor, HeadMoveKind, HeadMoveStage } from '../shared/lib/head-move-record.ts';
 
@@ -74,10 +75,24 @@ runTool({
       process.exit(1);
     }
 
+    const remote = (args.remote as string | undefined) || 'origin';
+
+    // HOK-3801: ask the remote first. A remediation head already on the
+    // remote skips the ~29-minute pre-publish check entirely; `publishStageHead`
+    // below still runs its own cheap (no-push) "already published" path,
+    // which keeps expected-SHA validation and head-move recording identical
+    // to any other outcome — this flag only decides whether the check runs.
+    const alreadyPublished = remoteHeadStatus(worktree, remote, branch) === 'published';
+
     // HOK-3787: pre-publish CI check for remediation heads. Run the full CI-
     // required suite locally before pushing; refuse with exit 14 on failure so
     // the monitor merges the failures into the ready result for relaunch.
-    if (kind === 'remediation') {
+    // Skipped when the head is already on the remote (HOK-3801): a head
+    // already published was already checked when it was first pushed, and
+    // re-running the check on every subsequent poll was the HOK-3786/HOK-3768
+    // incident (a clean, green PR stalled for hours because every monitor
+    // pass was spent re-checking and re-publishing the same head).
+    if (kind === 'remediation' && !alreadyPublished) {
       const { maxLocalCiSeconds } = getRelatedTestsConfig(worktree);
       const script = path.join(worktree, 'tests', 'run-ci-required.sh');
       // `detached: true` makes bash a new process-group leader so the script's
@@ -112,9 +127,9 @@ runTool({
           reason: 'pre-publish-ci-check-failed',
           message,
           failures,
-          remote: (args.remote as string | undefined) || 'origin',
+          remote,
           branch,
-          recoveryCommand: `git -C ${worktree} push -u ${(args.remote as string | undefined) || 'origin'} ${branch}`,
+          recoveryCommand: `git -C ${worktree} push -u ${remote} ${branch}`,
         };
         process.stdout.write(`${JSON.stringify(failureResult)}\n`);
         process.stderr.write(`publish-stage-head: pre-publish-ci-check-failed — ${message}\n`);
@@ -157,7 +172,7 @@ runTool({
 
     const result = publishStageHead({
       worktreeDir: worktree,
-      remote: (args.remote as string | undefined) || 'origin',
+      remote,
       branch,
       expectedSha: (args['expected-sha'] as string | undefined) || undefined,
       stateDir,
@@ -171,6 +186,17 @@ runTool({
     // shell wrapper without a schema tweak here.
     process.stdout.write(`${JSON.stringify(result)}\n`);
     if (result.ok) {
+      // Record the handoff after successful publish so the disposition
+      // won't re-publish on the next pass (HOK-3801). Awaited: `process.exit`
+      // does not wait for pending I/O, so an un-awaited write here would be
+      // raced and dropped.
+      if (kind === 'remediation' || kind === 'conflict') {
+        // Extract the published head SHA from the result.
+        const publishedHead = result.localSha;
+        await recordRemediationHandoff(stateDir, publishedHead).catch(() => {
+          // Failure is not fatal; next pass's remote check will still make it a no-op.
+        });
+      }
       process.exit(0);
     }
     console.error(`publish-stage-head: ${result.reason} — ${result.message}`);

@@ -1,0 +1,101 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "hok_3786_repeat_publish_handoff",
+  "incidents": [],
+  "initialState": {
+    "task": {
+      "issue": "HOK-FIXTURE-3786",
+      "slug": "incident-repeat-publish-ready-remediation",
+      "phase": "ready",
+      "status": "working"
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "product_defect",
+    "rootCauseClass": "unclassified_local_failure",
+    "severity": "high",
+    "confidence": "high",
+    "summary": "HOK-FIXTURE-3786's Ready remediation head ec7f6f9 was re-published three times (10:57, 11:31, 12:00) with no new commit between publishes. evaluateStageAgentDisposition/decideStageAgentDisposition kept returning 'advanced' for a head that had already been handed off, because the remediationLaunchHead artifact field was never updated after a publish. Each repeat publish ran the full ~29-minute pre-publish CI check (HOK-3787) before discovering the head was already on the remote, wasting three CI cycles for zero new work.",
+    "operatorAction": "Not operator-actioned. Fixed in-tree (HOK-3801): the publish seam now records the published head back onto remediationLaunchHead so a later disposition read recognises the head as already consumed and does not re-publish or re-run the pre-publish check for it. The acceptance for HOK-3801 is that this fixture's timeline — repeated publish of an unchanged head — is not re-observed once the fix lands.",
+    "metadata": {
+      "originatingIssue": "HOK-3786",
+      "handAuthored": true,
+      "provenance": "Hand-authored from the HOK-3786 incident timeline (no .wavemill/incidents evidence available locally): head ec7f6f9 re-published at 10:57, 11:31 and 12:00 with no intervening commit, each publish paying the full pre-publish CI check before discovering the head already matched the remote.",
+      "stage": "ready",
+      "headSha": "ec7f6f9",
+      "repeatPublishCount": 3,
+      "ciCheckMinutesPerRepeat": 29,
+      "notes": "The disposition bug: remediationLaunchHead was only ever set at remediation launch, never updated after a successful publish, so the next evaluation cycle still saw currentHead !== remediationLaunchHead and re-dispatched a publish of the same head. HOK-3801 updates remediationLaunchHead at the publish seam so a head already handed off is recognised as consumed."
+    }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "log_excerpt",
+          "source": "HOK-3786 issue evidence (repeat publish #1, 10:57)",
+          "timestamp": "2026-12-29T10:57:00Z",
+          "redactedData": "head=ec7f6f9 no new commit since last publish; disposition=advanced; pre-publish CI check ran ~29m before discovering ec7f6f9 already matched the remote head",
+          "key": "repeat-publish:HOK-FIXTURE-3786:unchanged-head"
+        }
+      ]
+    },
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "log_excerpt",
+          "source": "HOK-3786 issue evidence (repeat publish #2, 11:31)",
+          "timestamp": "2026-12-29T11:31:00Z",
+          "redactedData": "head=ec7f6f9 no new commit since last publish; disposition=advanced; pre-publish CI check ran ~29m before discovering ec7f6f9 already matched the remote head",
+          "key": "repeat-publish:HOK-FIXTURE-3786:unchanged-head"
+        }
+      ]
+    },
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "log_excerpt",
+          "source": "HOK-3786 issue evidence (repeat publish #3, 12:00)",
+          "timestamp": "2026-12-29T12:00:00Z",
+          "redactedData": "head=ec7f6f9 no new commit since last publish; disposition=advanced; pre-publish CI check ran ~29m before discovering ec7f6f9 already matched the remote head",
+          "key": "repeat-publish:HOK-FIXTURE-3786:unchanged-head"
+        }
+      ]
+    }
+  ],
+  "trailingAbsentCycles": 6,
+  "convergence": {
+    "mustMerge": true,
+    "maxTickCount": 15,
+    "tickIntervalSeconds": 30
+  },
+  "journey": null,
+  "journeyNullReason": "detector-level class; the repeat-publish guard is covered by shared/lib/branch-publication.ts and tools/publish-stage-head.ts, not an end-to-end journey",
+  "expected": {
+    "category": "product_defect",
+    "rootCauseClass": "unclassified_local_failure",
+    "occurrenceCount": 3,
+    "lifecycleWhilePresent": "active",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "not re-observed",
+    "recurrences": 0
+  },
+  "source": {
+    "category": "product_defect",
+    "rootCauseClass": "unclassified_local_failure",
+    "severity": "high",
+    "confidence": "high",
+    "recordedLifecycle": "resolved",
+    "recordedResolution": "auto_resolved",
+    "occurrenceCount": 3,
+    "firstObservedAt": "2026-12-29T10:57:00Z",
+    "lastObservedAt": "2026-12-29T12:00:00Z",
+    "stateSnapshot": null,
+    "convertedBy": "HOK-3801 hand-authored (no .wavemill/incidents evidence available locally for HOK-3786)",
+    "observationsTruncated": false
+  }
+}
