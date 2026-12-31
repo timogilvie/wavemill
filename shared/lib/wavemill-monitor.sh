@@ -12468,6 +12468,7 @@ try_update_branch_from_base() {
 
   # Refresh origin/<base> first: the decision below is read-only (--worktree
   # never fetches), so a stale ref cache would read a behind branch as not-behind.
+  # allow-settled-attempt: worktree existence already validated above
   if ! git -C "$worktree" fetch --quiet origin "$base" >/dev/null 2>&1; then
     echo "error:fetch-failed"
     return 0

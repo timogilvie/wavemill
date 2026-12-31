@@ -13,8 +13,7 @@ test('behind-base guard catches a private ancestry check against a base ref', ()
 });
 
 test('behind-base guard catches private behind counts and GitHub BEHIND conditions', () => {
-  // allow-template-curly: test literal of shell command; base ref precedes the range operator,
-  // the exact shape of the deleted coding_compare_commit_counts call.
+  // allow-template-curly: test literal of shell command; base ref precedes the range operator, the exact shape of the deleted coding_compare_commit_counts call.
   assert.deepEqual(names('shared/lib/foo.sh', 'git rev-list --left-right --count "${base_ref}...HEAD"'), ['private-behind-count']);
   // allow-template-curly: test literal of shell command; base ref follows the range operator.
   assert.deepEqual(names('shared/lib/foo.sh', 'git rev-list --count "HEAD..origin/${base}"'), ['private-behind-count']);
