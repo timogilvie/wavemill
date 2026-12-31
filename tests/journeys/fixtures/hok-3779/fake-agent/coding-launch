@@ -1,0 +1,12 @@
+# shellcheck shell=bash
+# HOK-3779 launch evidence, sourced by the fake CLI before it records the
+# session: which of the finding's four fields the remediation coder's launch
+# prompt (the CLI's last argument) carries, JSON-quoted as data.
+launch_prompt="${!#}"
+fields=()
+for value in '"REQ-J1: the record keeps the task identity"' '"The written record has an empty task id"' \
+  '"journey-check.sh exits 1 with id= empty"' '"Pass the issue id into writeRecord"'; do
+  [[ "$launch_prompt" == *"$value"* ]] && fields+=(yes) || fields+=(no)
+done
+printf '%s phase=coding issue=%s relaunch=%s fields=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" \
+  "$([[ -f "$FEATURE_DIR/.journey-review-count" ]] && echo yes || echo no)" "$(IFS=,; echo "${fields[*]}")" >> "$FAKE_AGENT_LOG"
