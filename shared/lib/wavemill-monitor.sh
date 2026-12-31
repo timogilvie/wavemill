@@ -6674,6 +6674,13 @@ blocked_completion_worktree_clean_for_auto() {
   [[ -z "$(coding_output_dirty_paths "$worktree" "$slug")" ]]
 }
 
+coding_compare_commit_counts() {
+  local worktree="$1" base_branch="$2"
+  local base_ref
+  base_ref="$(wavemill_base_compare_ref "$base_branch")"
+  git -C "$worktree" rev-list --left-right --count "${base_ref}...HEAD" 2>/dev/null || printf '0\t0\n'
+}
+
 # One recovery identity read: all stages and both arms replay the canonical
 # persisted contract through execution-contract.ts, never re-route a model.
 recovery_contract_json() {
@@ -11902,21 +11909,10 @@ ready_failure_base_drift() {
     return 0
   fi
   if [[ "$ci_conclusion" == "FAILURE" ]] \
-      && ! jq -e '(.artifacts.transitionFailure | type) == "object"' "$result_file" >/dev/null 2>&1; then
-    # HOK-3796: "observably behind" is the one behind-base decision
-    # (decideBehindBase: base is-ancestor-of head). This is deliberately wider
-    # than the prior check (HEAD is-ancestor-of origin/base), which almost
-    # never fired once the branch carried its own commits — a branch with its
-    # own commits AND an independently-advanced base (true divergence, the
-    # normal case for an active task) now also warrants the update, matching
-    # every other behind-base call site.
-    local drift_verdict
-    drift_verdict="$(wavemill_run_tool "behind-base.ts" --worktree "$wt_dir" --base "$base_branch" 2>/dev/null \
-      | jq -r '.verdict // empty' 2>/dev/null || true)"
-    if [[ "$drift_verdict" == "behind" ]]; then
-      echo "yes"
-      return 0
-    fi
+      && ! jq -e '(.artifacts.transitionFailure | type) == "object"' "$result_file" >/dev/null 2>&1 \
+      && git -C "$wt_dir" merge-base --is-ancestor HEAD "origin/$base_branch" 2>/dev/null; then
+    echo "yes"
+    return 0
   fi
   echo "no"
 }
@@ -12461,6 +12457,7 @@ review_refused_challenge_terminalize() {
 # the resolver agent only resolves the conflicted files; the default aborts.
 try_update_branch_from_base() {
   local issue="$1" worktree="$2" branch="$3" base="$4" retain="${5:-}"
+  local compare_counts behind_count ahead_count fetch_rc=0
   local cli_output cli_status cli_files
 
   if [[ -z "$worktree" || -z "$branch" || -z "$base" ]]; then
@@ -12472,29 +12469,23 @@ try_update_branch_from_base() {
     return 0
   fi
 
-  # Refresh origin/<base> first: the decision below is read-only (--worktree
-  # never fetches), so a stale ref cache would read a behind branch as not-behind.
-  # allow-settled-attempt: worktree existence already validated above
-  if ! git -C "$worktree" fetch --quiet origin "$base" >/dev/null 2>&1; then
+  # Defensive fetch — the TS CLI also fetches, but doing it here first keeps
+  # `coding_compare_commit_counts` honest against a stale ref cache.
+  git -C "$worktree" fetch --quiet origin "$base" 2>/dev/null || fetch_rc=$?
+  if (( fetch_rc != 0 )); then
     echo "error:fetch-failed"
     return 0
   fi
 
-  # HOK-3796: the one behind-base decision (git ancestry over the fetched ref).
-  local decision verdict
-  decision="$(wavemill_run_tool "behind-base.ts" --worktree "$worktree" --base "$base" 2>/dev/null || true)"
-  verdict="$(printf '%s\n' "$decision" | jq -r '.verdict // empty' 2>/dev/null || true)"
-  case "$verdict" in
-    contains-base)
-      echo "not-behind"
-      return 0
-      ;;
-    behind) ;;
-    *)
-      echo "error:behind-base-unknown"
-      return 0
-      ;;
-  esac
+  compare_counts="$(coding_compare_commit_counts "$worktree" "$base")"
+  behind_count="${compare_counts%%[[:space:]]*}"
+  ahead_count="${compare_counts##*[[:space:]]}"
+  [[ "$behind_count" =~ ^[0-9]+$ ]] || behind_count=0
+  [[ "$ahead_count" =~ ^[0-9]+$ ]] || ahead_count=0
+  if (( behind_count == 0 )); then
+    echo "not-behind"
+    return 0
+  fi
 
   # HOK-3370: route the post-merge push through the stage-head seam so the
   # base-merge head move is recorded against the task's state dir.
@@ -15417,7 +15408,7 @@ poll_tracked_jobs() {
     fi
 
     case "$kind" in
-      cross-pr-guard|pr-ci-status|ready-watchdog|route-task|prepare-task-inputs|in-flight-touch-set|state-invariants|attention-projection|root-cause-investigation|workflow-classifier|behind-base-sweep)
+      cross-pr-guard|pr-ci-status|ready-watchdog|route-task|prepare-task-inputs|in-flight-touch-set|state-invariants|attention-projection|root-cause-investigation|workflow-classifier)
         [[ "$status" == "succeeded" ]] || handle_check_job_failure "$job_id" "$kind" "$status" "$reason" "$result_path" "$excerpt"
         settle_tracked_job "$job_id"
         continue
@@ -17045,37 +17036,6 @@ monitor_state_invariants_interval() {
   local value="${STATE_INVARIANTS_INTERVAL_SECONDS:-60}"
   [[ "$value" =~ ^[0-9]+$ && "$value" -gt 0 ]] || value=60
   printf '%s\n' "$value"
-}
-
-# ─── Behind-base sweep (HOK-3796) ───────────────────────────────────────────
-#
-# Every pass: ask the one behind-base decision about every open task PR —
-# whatever its phase, label or needs-user state — and refresh a behind PR
-# through updateBranchWithBase. A tracked job, single-flight through
-# monitor_async_job_launch; no interval gate, stamp file or counter.
-monitor_behind_base_sweep_tick() {
-  [[ "${DRY_RUN:-false}" == "true" ]] && return 0
-  [[ -n "${STATE_DIR:-}" && -n "${REPO_DIR:-}" ]] || return 0
-  declare -F monitor_async_job_launch >/dev/null 2>&1 || return 0
-
-  local job_id meta_json
-  job_id="behind-base-sweep-$(sanitize_job_token "${SESSION:-wavemill}")"
-  # Surface the previous run's one-line-per-PR decisions in the mill log, then
-  # let the relaunch replace them (a running job is left alone).
-  if ! monitor_async_job_running "$job_id"; then
-    local sweep_log sweep_line
-    sweep_log="$(monitor_async_job_dir "$job_id")/job.log"
-    if [[ -s "$sweep_log" ]]; then
-      while IFS= read -r sweep_line; do
-        log "status" "  $sweep_line"
-      done < <(grep '^\[behind-base\]' "$sweep_log" 2>/dev/null || true)
-    fi
-  fi
-  meta_json="$(jq -cn --arg s "$STATE_DIR" '{stateDir: $s, bucket: "behind-base-sweep", key: "sweep"}')"
-  monitor_async_job_launch behind-base-sweep "$job_id" "" "" 300 "$meta_json" \
-    wavemill_run_tool behind-base.ts --all-open --refresh --state-dir "$STATE_DIR" \
-      --repo-dir "$REPO_DIR" ${STATE_FILE:+--state-file "$STATE_FILE"}
-  return 0
 }
 
 monitor_state_invariants_tick() {
@@ -24648,12 +24608,6 @@ while :; do
   monitor_step_begin pollTrackedJobs
   poll_tracked_jobs
   monitor_step_end pollTrackedJobs
-  # HOK-3796: one behind-base decision for every open task PR (tracked job).
-  # Launched after the poll so the previous run is classified before its
-  # result file is replaced (the job id is reused every pass).
-  monitor_step_begin behindBaseSweep
-  monitor_behind_base_sweep_tick || true
-  monitor_step_end behindBaseSweep
   monitor_step_begin rootCauseInvestigations
   monitor_root_cause_investigations_tick || true
   monitor_step_end rootCauseInvestigations

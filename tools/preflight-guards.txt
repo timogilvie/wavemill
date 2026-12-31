@@ -100,4 +100,3 @@ tools/check-agent-start-precondition.ts
 tools/check-stage-exit-cause.ts
 tools/check-pre-publish-ci-check-sites.ts
 tools/check-invariant-index.ts
-tools/check-behind-base.ts

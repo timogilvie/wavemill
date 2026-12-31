@@ -15,12 +15,6 @@ import {
   type MergeLabelTaskView,
 } from './merge-labels.ts';
 import type { WorkflowState, TaskRecord } from './workflow-state.ts';
-import type { BehindBaseDecision } from './promotion-controller.ts';
-
-/** A `contains-base` decision at `headSha` (HOK-3796): the default "base is fine" fixture. */
-function containsBaseAt(headSha: string): BehindBaseDecision {
-  return { verdict: 'contains-base', headSha, baseRef: 'auto/integration', baseSha: 'integration-sha', reason: 'ancestor' };
-}
 
 const FIXTURE_DIR = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -100,7 +94,6 @@ test('deriveMergeLabel resolves to wm:ready on the real ready fixture', () => {
       headSha: taskView.headSha,
       prNumber,
     },
-    baseCheck: containsBaseAt(taskView.headSha),
   };
 
   const decision = deriveMergeLabel(taskView, { number: prNumber, labels: [], headSha: taskView.headSha }, liveState);
@@ -118,7 +111,6 @@ test('deriveMergeLabel still resolves wm:ready when handoff is tend-claimed', ()
     ],
     readyAtHead: { verdict: 'ready', sha: taskView.headSha },
     handoffAtHead: { state: 'tend-claimed', headSha: taskView.headSha, prNumber },
-    baseCheck: containsBaseAt(taskView.headSha),
   };
   const decision = deriveMergeLabel(taskView, { number: prNumber, labels: ['wm:ready'], headSha: taskView.headSha }, liveState);
   assert.equal(decision.label, 'wm:ready', `expected wm:ready during tend claim, got ${JSON.stringify(decision)}`);
