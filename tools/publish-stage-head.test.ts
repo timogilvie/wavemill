@@ -377,7 +377,7 @@ describe('recordRemediationHandoff via publish-stage-head (HOK-3801 regression)'
     const first = runOnce();
     assert.equal(first.status, 0, `pass 1: expected exit 0, got ${first.status}\nstderr: ${first.stderr}`);
     const afterFirst = JSON.parse(readFileSync(readyResultPath, 'utf-8'));
-    assert.equal(afterFirst.artifacts.remediationLaunchHead, publishedHead);
+    assert.equal(afterFirst.artifacts.remediationHandedOffHead, publishedHead);
 
     // Pass 2: same head, already on the remote — the fast path must record
     // the real published head, not an empty placeholder.
@@ -387,9 +387,9 @@ describe('recordRemediationHandoff via publish-stage-head (HOK-3801 regression)'
     assert.equal(secondPayload.outcome, 'reused');
     const afterSecond = JSON.parse(readFileSync(readyResultPath, 'utf-8'));
     assert.equal(
-      afterSecond.artifacts.remediationLaunchHead,
+      afterSecond.artifacts.remediationHandedOffHead,
       publishedHead,
-      'remediationLaunchHead must stay the real published head, never be overwritten with an empty placeholder',
+      'remediationHandedOffHead must stay the real published head, never be overwritten with an empty placeholder',
     );
   });
 });

@@ -67,7 +67,7 @@ export type { StageAgentStage };
 
 export type ReadyRemediationKind = 'ci' | 'conflict';
 export type ReadyRemediationStage = 'ready-remediation' | 'conflict-resolution';
-export interface ReadyRemediationLaunch { remediation: ReadyRemediationKind; stage: ReadyRemediationStage; launchHead: string; attemptRef: TaskAttemptRef | null }
+export interface ReadyRemediationLaunch { remediation: ReadyRemediationKind; stage: ReadyRemediationStage; launchHead: string; handedOffHead: string | null; attemptRef: TaskAttemptRef | null }
 export interface ReadyRemediationDisposition {
   kind: StageAgentDispositionKind;
   reason: string;
@@ -100,11 +100,13 @@ export function readReadyRemediationLaunch(stateDir: string, result: Pick<StageR
   if (result?.status !== 'running') return null;
   const remediation = remediationKind(result);
   let launchHead: string | null = null;
+  let handedOffHead: string | null = null;
   let attemptRef: TaskAttemptRef | null = null;
   if (remediation === 'conflict') {
     const marker = readMarker({ path: join(stateDir, '.conflict-remediation.json'), kind: 'conflict-remediation' });
     if (marker.status === 'present') {
       launchHead = nonEmpty(marker.payload.detail?.launchHead) ?? nonEmpty(marker.payload.headSha);
+      handedOffHead = nonEmpty(marker.payload.detail?.handedOffHead);
       attemptRef = projectedAttemptRef(marker.payload.detail?.attemptRef);
     }
   } else {
@@ -116,22 +118,23 @@ export function readReadyRemediationLaunch(stateDir: string, result: Pick<StageR
     if (!launchHead) {
       try { launchHead = nonEmpty(readyRemediationBucket.readKey(stateDir).head); } catch { launchHead = null; }
     }
+    handedOffHead = nonEmpty((result?.artifacts as { remediationHandedOffHead?: unknown } | undefined)?.remediationHandedOffHead);
     attemptRef = projectedAttemptRef((result?.artifacts as { remediationAttemptRef?: unknown } | undefined)?.remediationAttemptRef);
   }
-  return launchHead ? { remediation, stage: REMEDIATION_STAGE[remediation], launchHead, attemptRef } : null; // allow-attempt-lineage: preserve the projected launch identity
+  return launchHead ? { remediation, stage: REMEDIATION_STAGE[remediation], launchHead, handedOffHead, attemptRef } : null; // allow-attempt-lineage: preserve the projected launch identity
 }
 
 /** HOK-3801: record that a remediation head has been handed off, through the
- *  stage-result writer, so the next disposition read treats this head as consumed
- *  (`launchHead === currentHead`, so the shared decision's `advanced` rule no
- *  longer fires for it). */
+ *  stage-result writer, so the next disposition read treats this head as consumed:
+ *  the shared decision returns `inactive` (`head-handed-off`) while the worktree
+ *  head is the handed-off head — never `advanced` or `settled` for it again. */
 export async function recordRemediationHandoff(stateDir: string, publishedHead: string): Promise<void> {
   try {
     const readyResult = await readStageResult({ featureDir: stateDir, stage: 'ready' });
     const launch = readReadyRemediationLaunch(stateDir, readyResult);
     if (!launch) return; // No active remediation to record.
 
-    if (launch.launchHead === publishedHead) return; // Already recorded for this head.
+    if (launch.handedOffHead === publishedHead) return; // Already recorded for this head.
 
     if (launch.remediation === 'ci') {
       // Update via the stage-result writer, preserving other artifacts.
@@ -140,7 +143,7 @@ export async function recordRemediationHandoff(stateDir: string, publishedHead: 
         artifacts: {
           ...existing,
           type: 'ready' as const,
-          remediationLaunchHead: publishedHead, // mark this head as handed off
+          remediationHandedOffHead: publishedHead, // mark this head as handed off
         },
       });
     } else if (launch.remediation === 'conflict') {
@@ -155,7 +158,7 @@ export async function recordRemediationHandoff(stateDir: string, publishedHead: 
           condition: payload.condition,
           detail: {
             ...payload.detail,
-            launchHead: publishedHead, // mark this head as handed off
+            handedOffHead: publishedHead, // mark this head as handed off
           },
         });
       }
@@ -174,7 +177,7 @@ export function evaluateReadyRemediationDisposition(opts: {
   const launch = readReadyRemediationLaunch(opts.stateDir, opts.readyResult);
   if (!launch) return { kind: 'inactive', reason: opts.readyResult?.status === 'running' ? 'no-launch' : 'not-running', remediation: null, launchHead: null, currentHead: opts.currentHead, launchedAt: null };
   const disposition = evaluateStageAgentDisposition({ stateDir: opts.stateDir, stage: launch.stage, stageResult: opts.readyResult,
-    currentHead: opts.currentHead, launchHead: launch.launchHead, boundAttemptRef: launch.attemptRef, getProgress: opts.getProgress });
+    currentHead: opts.currentHead, launchHead: launch.launchHead, handedOffHead: launch.handedOffHead, boundAttemptRef: launch.attemptRef, getProgress: opts.getProgress });
   return readyDispositionFromStage(disposition, launch, opts.currentHead);
 }
 
@@ -282,6 +285,8 @@ export interface StageAgentDispositionInput {
   launch: StageAgentLaunch | null;
   currentHead: string | null;
   launchHead: string | null;
+  /** HOK-3801: a head already published for this stage; it is consumed. */
+  handedOffHead?: string | null;
   progress: StageAgentProgress | null;
 }
 
@@ -447,6 +452,12 @@ export function decideStageAgentDisposition(input: StageAgentDispositionInput): 
     return result('inactive', 'no-launch');
   }
 
+  // HOK-3801: a head already handed off is consumed — neither `advanced` nor
+  // `settled` again; the controller's Ready check owns what follows.
+  if (input.handedOffHead && input.handedOffHead === input.currentHead) {
+    return result('inactive', 'head-handed-off', { evidenceConfidence: 'high' });
+  }
+
   if (input.launchHead && input.currentHead && input.launchHead !== input.currentHead) {
     return result('advanced', 'head-moved', { evidenceConfidence: 'high' });
   }
@@ -543,6 +554,7 @@ export interface EvaluateStageAgentDispositionOptions {
   currentHead: string | null;
   /** Launch head from the caller's launch reader (Ready wraps this). */
   launchHead?: string | null;
+  handedOffHead?: string | null;
   boundAttemptRef: TaskAttemptRef | null;
   /** Called only when liveness decides the outcome, with the same launch observation. */
   getProgress: (observation: Pick<GatherStageTaskProgressOptions, 'stage' | 'boundAttemptRef' | 'stageLaunch'>) => StageAgentProgress | null;
@@ -618,6 +630,7 @@ export function evaluateStageAgentDisposition(
     launch,
     currentHead: opts.currentHead,
     launchHead,
+    handedOffHead: opts.handedOffHead ?? null,
     progress: null,
   };
   const withoutProgress = decideStageAgentDisposition(input);

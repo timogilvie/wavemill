@@ -1558,6 +1558,7 @@ async function recoverReadyState(
     mergeConflict: githubTruth.mergeStateStatus,
   };
   delete nextArtifacts.remediationLaunchHead;
+  delete nextArtifacts.remediationHandedOffHead;
   delete nextArtifacts.launchHead;
 
   await updateStageResult(snapshot.readyStateDir, 'ready', {

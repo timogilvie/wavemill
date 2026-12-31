@@ -1014,11 +1014,12 @@ test('ready remediation: published head is not re-published (HOK-3801 regression
         kind: 'ready-remediation',
       },
       currentHead: remediatedHead,
-      launchHead: remediatedHead, // after the fix, this will be updated to the published head
-      progress: null,
+      launchHead: originalHead,
+      handedOffHead: remediatedHead, // recorded by recordRemediationHandoff
+      progress: { agentExited: { at: LAUNCH_ISO, source: 'launcher' } } as StageAgentProgress,
     });
-    // This should NOT be 'advanced' because launchHead === currentHead
-    // (the fix tightens the 'advanced' rule to also check if the head has been handed off).
-    assert.notEqual(secondKind, 'advanced', 'second evaluation: same head, already published, should not be advanced');
+    // Even with the historical agent-exited fact, a consumed head is neither
+    // `advanced` nor `settled`.
+    assert.equal(secondKind, 'inactive', 'second evaluation: same head, already published, is consumed');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
