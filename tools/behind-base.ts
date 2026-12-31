@@ -25,7 +25,9 @@ runTool({
   options: {
     'repo-dir': { type: 'string', description: 'Mill repo (default: cwd)' },
     'state-file': { type: 'string', description: 'workflow-state.json (default: <repo>/.wavemill/workflow-state.json)' },
-    'state-dir': { type: 'string', description: 'Mill state dir; required with --refresh' },
+    // Required-with-refresh presence gate only: each target's own stateDir (collectBehindBaseTargets)
+    // is what reaches updateBranchWithBase/stageAgentInFlight, not this flag's value.
+    'state-dir': { type: 'string', description: 'Mill state dir; required with --refresh (presence-checked only; per-PR state dirs are derived internally)' },
     pr: { type: 'string', description: 'Evaluate one PR number' },
     'all-open': { type: 'boolean', description: 'Evaluate every open task PR', default: false },
     worktree: { type: 'string', description: 'Evaluate this worktree HEAD (with --base)' },
