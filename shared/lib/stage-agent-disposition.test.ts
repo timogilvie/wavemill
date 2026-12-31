@@ -940,10 +940,15 @@ test('rechecks validated review JSON after progress gathering before judging age
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-// HOK-3801: protects against re-publishing a remediation head that has already
-// been handed off. The regression: disposition returned `advanced` on every pass
-// for a head that had already been published because remediationLaunchHead was
-// never updated to reflect the handoff.
+// HOK-3801: pins the pure decision function's equality check in isolation —
+// `launchHead === currentHead` must not return `advanced`, which is what
+// `recordRemediationHandoff` relies on once it rewrites `remediationLaunchHead`
+// to the published head. This test drives `decideStageAgentDisposition`
+// directly with the launch head pre-set, so it does not exercise
+// `recordRemediationHandoff`'s own read/write path; that end-to-end coverage
+// (seeding `.ready-result.json`, calling `recordRemediationHandoff`, then
+// re-evaluating) lives in `shared/lib/ready-remediation-disposition.test.ts`'s
+// "recordRemediationHandoff (ci)" and "(conflict)" tests.
 test('ready remediation: published head is not re-published (HOK-3801 regression)', () => {
   const dir = stateDir();
   try {
