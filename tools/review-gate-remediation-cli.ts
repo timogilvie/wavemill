@@ -9,6 +9,9 @@
  * `decide` prints the gate disposition on stdout, including an operator decision for an upheld dispute.
  * `record-obligations` records the blockers the refused review leaves open
  * (HOK-3547, shared/lib/review-blocker-obligations.ts) and prints them as JSON.
+ * `coder-assignment` prints the one coder assignment for a refused review
+ * (HOK-3779): optional `--scope-evidence <json>` instructions first, then every
+ * open blocker in `--result-file`; exit 2 names an unreadable input.
  * `scope-findings` prints the scope-guard findings the review result recorded
  * at its reviewed head as a JSON array (HOK-3694, `reviewResultScopeFindings`).
  *
@@ -39,7 +42,7 @@ import {
   type ReviewGateEvidence,
   type ReviewGateFinding,
 } from '../shared/lib/review-gate-remediation.ts';
-import { readReviewBlockerObligations, recordReviewBlockerObligations } from '../shared/lib/review-blocker-obligations.ts';
+import { formatReviewCoderAssignment, readReviewBlockerObligations, recordReviewBlockerObligations } from '../shared/lib/review-blocker-obligations.ts';
 import { extractReviewOutcome, isInfrastructureReviewFailure, latestToolIterationAtHead, readStageResult, reviewOutcomePassesReadyGate, decideReviewFinished, type ReviewBlockerObligation, type StageResult } from '../shared/lib/stage-result.ts';
 import { taskWorktreePathStatus } from '../shared/lib/task-worktree-resolver.ts';
 
@@ -50,6 +53,7 @@ interface CliOptions {
   batch?: string;
   repoDir?: string;
   resultFile?: string;
+  scopeEvidence?: string;
   settled?: boolean;
 }
 
@@ -77,6 +81,9 @@ function parseArgs(): CliOptions {
         break;
       case '--result-file':
         options.resultFile = args[++i];
+        break;
+      case '--scope-evidence':
+        options.scopeEvidence = args[++i];
         break;
       case '--settled':
         options.settled = true;
@@ -204,12 +211,38 @@ function decideReady(stageResult: StageResult | null, headSha: string | undefine
 async function main() {
   const command = process.argv[2];
 
-  if (command !== 'decide' && command !== 'record-obligations' && command !== 'decide-ready' && command !== 'scope-findings' && command !== 'decide-finished') {
+  if (command !== 'decide' && command !== 'record-obligations' && command !== 'decide-ready' && command !== 'scope-findings' && command !== 'coder-assignment' && command !== 'decide-finished') {
     console.error(`Unknown command: ${command}`);
     process.exit(1);
   }
 
   const options = parseArgs();
+
+  if (command === 'coder-assignment') {
+    const fail = (what: string, path: string): never => {
+      console.error(`review-gate-remediation-cli: cannot read ${what}: ${path}`);
+      return process.exit(2);
+    };
+    const path = options.resultFile ?? '';
+    let blockers: ReviewBlockerObligation[] = [];
+    try {
+      const parsed = JSON.parse(readFileSync(path, 'utf-8')) as { artifacts?: { openBlockers?: unknown } };
+      if (Array.isArray(parsed?.artifacts?.openBlockers)) blockers = parsed.artifacts.openBlockers as ReviewBlockerObligation[];
+    } catch {
+      fail('artifacts', path);
+    }
+    let scope: Record<string, unknown> | undefined;
+    if (options.scopeEvidence) {
+      try {
+        scope = JSON.parse(options.scopeEvidence) as Record<string, unknown>;
+      } catch {
+        fail('scope evidence', '--scope-evidence');
+      }
+    }
+    const text = formatReviewCoderAssignment(blockers, scope);
+    if (text) console.log(text);
+    process.exit(0);
+  }
 
   if (command === 'scope-findings') {
     if (!options.resultFile) {

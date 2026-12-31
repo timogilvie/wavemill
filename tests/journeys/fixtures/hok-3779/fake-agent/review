@@ -1,0 +1,20 @@
+# shellcheck shell=bash
+# Review 1 refuses with one code blocker carrying all four finding fields,
+# written through the production tool-iteration writer. Review 2 starts from
+# the ledger the mill recorded, logs the fields it was handed, and closes it.
+count_file="$FEATURE_DIR/.journey-review-count"
+count=$(( $(cat "$count_file" 2>/dev/null || echo 0) + 1 ))
+printf '%s\n' "$count" > "$count_file"
+ledger_fields="$(jq -c '[.obligations[]? | [.requirementAnchor, .observedBehavior, .evidence, .proposedFix] | all(type == "string")]' \
+  "$FEATURE_DIR/.review-blocker-obligations.json" 2>/dev/null || echo '[]')"
+printf '%s review-launch issue=%s n=%s ledger-fields=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$count" "$ledger_fields" >> "$FAKE_AGENT_LOG"
+
+case "$count" in
+  1)
+    fake_append_tool_review_iteration not_ready \
+      '[{"location":"src/record.ts:12","category":"correctness","severity":"blocker","description":"The record loses the task identity.","requirementAnchor":"REQ-J1: the record keeps the task identity","observedBehavior":"The written record has an empty task id","evidence":"journey-check.sh exits 1 with id= empty","proposedFix":"Pass the issue id into writeRecord","disposition":"open"}]'
+    ;;
+  *) fake_append_tool_review_iteration ;;
+esac
+run_tool stage-result-cli.ts update "$FEATURE_DIR" review --notes "Review recorded" \
+  --artifacts "$(jq -cn --arg title "$WAVEMILL_ISSUE: journey change" '{type:"review",prTitle:$title,prBody:"## Summary\n- journey\n"}')"

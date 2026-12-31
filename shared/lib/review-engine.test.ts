@@ -162,6 +162,37 @@ describe('review-engine scoped mode', () => {
     }
   });
 
+  it('emits review_complete with the same verdict as the result when a prior blocker stays open (HOK-3779)', async () => {
+    const context = makeReviewContext();
+    const run = async (accounts: Array<{ id: string; status: 'open' | 'fixed'; evidence: string }>, findings: unknown[]) => {
+      const repoDir = mkdtempSync(join(tmpdir(), 'review-engine-complete-verdict-'));
+      reviewEngineTestUtils.setRunPersonaReview(async () => ({
+        verdict: 'ready',
+        codeReviewFindings: findings as never,
+        blockerAccounts: accounts,
+        metadata: { branch: context.metadata.branch, files: context.metadata.files, hasUiChanges: false, designContextAvailable: false, uiVerificationRun: false },
+      }));
+      const events: Array<{ event: string; details?: Record<string, unknown> }> = [];
+      try {
+        const { runReview } = await import('./review-engine.ts');
+        const result = await runReview(context, repoDir, { reporter: { emit: async (event: never) => { events.push(event); } } as never });
+        return { result, complete: events.find((entry) => entry.event === 'review_complete') };
+      } finally {
+        rmSync(repoDir, { recursive: true, force: true });
+      }
+    };
+    const evidence = 'verified against the current head';
+    const open = await run([{ id: 'rb-1', status: 'open', evidence }], []);
+    assert.equal(open.result.verdict, 'not_ready');
+    assert.equal(open.complete?.details?.verdict, 'not_ready');
+    const closed = await run([{ id: 'rb-1', status: 'fixed', evidence }], []);
+    assert.equal(closed.result.verdict, 'ready');
+    assert.equal(closed.complete?.details?.verdict, 'ready');
+    const fresh = await run([], [{ location: 'a.ts:1', category: 'correctness', severity: 'blocker', description: 'bad' }]);
+    assert.equal(fresh.result.verdict, 'not_ready');
+    assert.equal(fresh.complete?.details?.verdict, 'not_ready');
+  });
+
   it('does not invoke the native review loader when allowedPhases excludes review', async () => {
     const repoDir = mkdtempSync(join(tmpdir(), 'review-engine-native-phase-removed-'));
     const context = makeReviewContext();

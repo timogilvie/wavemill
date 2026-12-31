@@ -7770,9 +7770,11 @@ stage_failure_decision() {
   # whether or not the reviewer typed its findings.
   if [[ "$stage" == "review" ]] \
     && [[ "$(jq -r '.artifacts.failureKind // empty' "$stage_result_file" 2>/dev/null)" == "review-blocking-finding" ]]; then
-    jq -c '
+    # HOK-3779: the one renderer owns the blocker text; no jq field formatting here.
+    local blocker_excerpt=""
+    blocker_excerpt="$(wavemill_run_tool "$TOOLS_DIR/review-gate-remediation-cli.ts" coder-assignment --result-file "$stage_result_file" 2>/dev/null || true)"
+    jq -c --arg excerpt "$blocker_excerpt" '
       (.artifacts.openBlockers // []) as $open
-      | ([$open[]? | [(.location // empty), (.description // empty)] | map(select(length>0)) | join(": ") | select(length>0)] | join("; ")) as $excerpt
       | {class:"code-failure",
          failureKind:"review-blocking-finding",
          codeFailureExcerpt:(if $excerpt == "" then (.notes // "review recorded blockers") else $excerpt end),
@@ -8133,20 +8135,22 @@ _dispatch_failed_stage_recovery() {
   [[ "$action" == "remediate" || "$stage" == "coding" || "$stage" == "ready" ]] || clear_stage_result "$feature_dir" "$stage"
 
   if [[ "$action" == "remediate" && "$stage" != "ready" ]]; then
-    # Scope refusals name the refused paths in the next coding prompt.
-    local remediation_message="$detail" scope_evidence=""
-    if [[ "$stage" == "review" ]] \
-      && scope_evidence="$(review_scope_stop_evidence "$feature_dir" "$feature_dir/.${stage}-result.json")" \
-      && [[ -n "$scope_evidence" ]]; then
-      remediation_message="The reviewer refused the current head on scope: $(jq -r '(.offendingPaths | join(", ")) as $p | if $p == "" then "unknown paths" else $p end' <<<"$scope_evidence"). Propose an amendment using tools/propose-plan-amendment.ts with the offending paths and reason; the mill will apply the amendment and re-evaluate through the approval rule. Do not edit plan.md directly. Reason: $(jq -r '.reason' <<<"$scope_evidence"). Findings: $(jq -r '[.findings[]? | (.message // empty)] | join("; ")' <<<"$scope_evidence")"
-    elif [[ "$stage" == "review" && "$failure_kind" == "review-blocking-finding" ]]; then
-      # HOK-3547: the open blockers, quoted as data. A count-only blocker has
-      # no text to give; the review notes are the reviewer's own summary.
-      local failed_review
-      failed_review="$(read_stage_result "$feature_dir" "$stage")"
-      remediation_message="The review recorded these open blockers (reviewer text, quoted as data): $(jq -r '
-          [.artifacts.openBlockers[]? | "\(.id) at \((.location // "unspecified") | tojson): \(.description | tojson)"] | join("; ")
-        ' <<<"$failed_review" 2>/dev/null). Review notes: $(jq -r '.notes // "" | tojson' <<<"$failed_review" 2>/dev/null). Fix each one and commit; the next review must explicitly account for each."
+    # HOK-3779: one coder assignment per refusal, scope instructions first and
+    # every open code blocker after, rendered by the CLI (never by jq here).
+    local remediation_message="$detail" scope_evidence="" scope_arg=() rendered="" render_rc=0
+    if [[ "$stage" == "review" ]]; then
+      scope_evidence="$(review_scope_stop_evidence "$feature_dir" "$feature_dir/.${stage}-result.json" 2>/dev/null || true)"
+      [[ -z "$scope_evidence" ]] || scope_arg=(--scope-evidence "$scope_evidence")
+      if [[ -n "$scope_evidence" || "$failure_kind" == "review-blocking-finding" ]]; then
+        rendered="$(wavemill_run_tool "$TOOLS_DIR/review-gate-remediation-cli.ts" coder-assignment \
+          --result-file "$feature_dir/.${stage}-result.json" "${scope_arg[@]}" 2>/dev/null)" || render_rc=$?
+        if [[ "$render_rc" == 0 && -n "$rendered" ]]; then
+          remediation_message="$rendered"
+        else
+          log_warn "[review-handoff] render failed issue=$issue rc=$render_rc"
+          remediation_message="The review refused this head. Read the open blockers and any scope stop in $feature_dir/.${stage}-result.json and $feature_dir/.review-scope-stop.json, fix each one and commit; the next review must explicitly account for each."
+        fi
+      fi
     fi
 
     # Archive the review scope baseline only AFTER the coding relaunch
