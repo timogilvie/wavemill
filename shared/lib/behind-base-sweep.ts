@@ -98,6 +98,17 @@ export function collectBehindBaseTargets(state: WorkflowState | null, rows: Cach
 
 const STAGE_BY_PHASE: Record<string, string> = { planning: 'planning', coding: 'coding', review: 'review' };
 
+/** True once GitHub reports the PR itself (not just its cached row) as no longer open. */
+function prClosed(pr: number, repoDir: string, shell: ShellFn): boolean {
+  try {
+    const state = shell(`gh pr view ${pr} --json state -q .state`, { encoding: 'utf-8', cwd: repoDir }).trim();
+    return state.length > 0 && state.toUpperCase() !== 'OPEN';
+  } catch {
+    // A read failure is not evidence the PR closed; let the refresh attempt itself fail if it did.
+    return false;
+  }
+}
+
 /** In-flight through the one disposition tool; an unreadable probe counts as in flight. */
 function stageAgentInFlight(target: BehindBaseTarget, stateFile: string): boolean {
   const tool = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'tools', 'stage-agent-disposition.ts');
@@ -120,6 +131,8 @@ export interface SweepOptions {
   targets: BehindBaseTarget[];
   shell?: ShellFn;
   agentInFlight?: (target: BehindBaseTarget) => boolean;
+  /** Live re-check of a `behind` target right before refresh; overridable in tests. */
+  isPrClosed?: (target: BehindBaseTarget) => boolean;
 }
 
 /** One base fetch for the whole sweep; every PR shares it. */
@@ -155,6 +168,12 @@ export async function runBehindBaseSweep(opts: SweepOptions): Promise<BehindBase
       if (decision.verdict !== 'behind' || !opts.refresh) {
         const reason = decision.verdict === 'behind' ? 'refresh-not-requested' : decision.reason;
         lines.push({ ...base, verdict: decision.verdict, outcome: 'noop', reason, baseSha: decision.baseSha, mergeReady: isMergeReadyHead(decision, target.headSha) });
+        continue;
+      }
+      // The PR was open when listed (collectBehindBaseTargets); re-check right
+      // before touching it, since it can close during the sweep (plan edge case).
+      if ((opts.isPrClosed ?? ((t) => prClosed(t.pr, opts.repoDir, shell)))(target)) {
+        lines.push({ ...base, verdict: 'behind', outcome: 'noop', reason: 'pr-closed', baseSha: decision.baseSha, mergeReady: false });
         continue;
       }
       const result = await refreshIfBehind({

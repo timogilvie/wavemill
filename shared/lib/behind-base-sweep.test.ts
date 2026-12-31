@@ -167,6 +167,22 @@ describe('behind-base sweep: the #2021 replay (HOK-3796)', () => {
     assert.deepEqual(moves.map((move) => [move.kind, move.actor, move.to]), [['base-merge', 'mill', newHead]]);
   });
 
+  it('skips a PR that closes between listing and evaluation, with no refresh', async () => {
+    const world = makeWorld();
+    const stale = world.head();
+    world.advanceBase();
+    const targets = [{
+      pr: 2021, issue: 'HOK-3787', branch: BRANCH, baseRef: BASE, headSha: stale,
+      worktree: world.worktree, stateDir: world.stateDir, phase: 'needs-user',
+    }];
+    const lines = await runBehindBaseSweep({
+      repoDir: world.worktree, stateFile: '', refresh: true, targets,
+      agentInFlight: () => false, isPrClosed: () => true,
+    });
+    assert.deepEqual([lines[0].verdict, lines[0].outcome, lines[0].reason], ['behind', 'noop', 'pr-closed']);
+    assert.equal(world.head(), stale);
+  });
+
   it('covers a PR in every phase and skips PRs that are not task PRs', () => {
     const rows = [1, 2, 3, 4].map((n) => ({ number: n, headRefName: `task/t${n}`, headRefOid: `h${n}`, baseRefName: BASE, state: 'OPEN' }))
       .concat([{ number: 5, headRefName: 'feature/other', headRefOid: 'h5', baseRefName: BASE, state: 'OPEN' }]);
