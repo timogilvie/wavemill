@@ -122,7 +122,9 @@ export function readReadyRemediationLaunch(stateDir: string, result: Pick<StageR
 }
 
 /** HOK-3801: record that a remediation head has been handed off, through the
- *  stage-result writer, so the next disposition read treats this head as consumed. */
+ *  stage-result writer, so the next disposition read treats this head as consumed
+ *  (`launchHead === currentHead`, so the shared decision's `advanced` rule no
+ *  longer fires for it). */
 export async function recordRemediationHandoff(stateDir: string, publishedHead: string): Promise<void> {
   try {
     const readyResult = await readStageResult({ featureDir: stateDir, stage: 'ready' });
@@ -143,17 +145,19 @@ export async function recordRemediationHandoff(stateDir: string, publishedHead: 
       });
     } else if (launch.remediation === 'conflict') {
       // Update via the conflict-remediation marker writer.
-      const marker = readMarker({ path: join(stateDir, '.conflict-remediation.json'), kind: 'conflict-remediation' });
+      const markerHandle = { path: join(stateDir, '.conflict-remediation.json'), kind: 'conflict-remediation' };
+      const marker = readMarker(markerHandle);
       if (marker.status === 'present') {
         const payload = marker.payload;
-        const updated = {
-          ...payload,
+        writeMarker(markerHandle, {
+          headSha: payload.headSha,
+          reason: payload.reason,
+          condition: payload.condition,
           detail: {
             ...payload.detail,
             launchHead: publishedHead, // mark this head as handed off
           },
-        };
-        writeMarker({ path: join(stateDir, '.conflict-remediation.json'), kind: 'conflict-remediation', payload: updated });
+        });
       }
     }
   } catch (error) {
