@@ -887,10 +887,11 @@ function readBackstageHealth(repoDir: string): BackstageHealthState | null {
   }
 }
 
+// allow-behind-base: classifies GitHub's reported state for the watchdog report; the refresh itself is the behind-base sweep's (HOK-3796)
 function isBehindMergeState(githubTruth: GitHubPRTruth): boolean {
   return githubTruth.state === 'OPEN'
     && githubTruth.mergeable === 'MERGEABLE'
-    && githubTruth.mergeStateStatus === 'BEHIND';
+    && githubTruth.mergeStateStatus === 'BEHIND'; // allow-behind-base: same GitHub-state classification as above
 }
 
 function buildPrStateKey(githubTruth: GitHubPRTruth | null): string | undefined {

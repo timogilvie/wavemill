@@ -64,27 +64,27 @@ extract_function() {
   ' "$source_file"
 }
 
+BEHIND_BASE_TOOL="$REPO_DIR/tools/behind-base.ts"
+export BEHIND_BASE_TOOL
 FUNC_FILE="$TEST_TMP/ready-update-from-base.sh"
 : > "$FUNC_FILE"
 cat "$REPO_DIR/shared/lib/bounded-retry.sh" >> "$FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "coding_compare_commit_counts" >> "$FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_failure_reason"          >> "$FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_failure_evidence_detail" >> "$FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_failure_base_drift"      >> "$FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "try_update_branch_from_base"   >> "$FUNC_FILE"
 
-# The monitor helper delegates the base-ref lookup to wavemill-common; the
-# ref is only used inside `coding_compare_commit_counts` for a git rev-list
-# call, so a minimal shim keeps this test hermetic.
 cat >> "$FUNC_FILE" <<'STUB'
-wavemill_base_compare_ref() {
-  printf 'origin/%s\n' "$1"
-}
 # HOK-3190: monitor rewrote `npx tsx <tool>` to `wavemill_run_tool <tool>`;
 # this test extracts try_update_branch_from_base standalone, so forward the
 # shim to the test's `npx` stub.
 wavemill_run_tool() {
   local tool="$1"; shift
+  # HOK-3796: the behind-base decision is real (git ancestry, no network).
+  if [[ "$tool" == "behind-base.ts" ]]; then
+    node --experimental-strip-types --no-warnings "$BEHIND_BASE_TOOL" "$@"
+    return
+  fi
   npx tsx "$tool" "$@"
 }
 export -f wavemill_run_tool 2>/dev/null || true

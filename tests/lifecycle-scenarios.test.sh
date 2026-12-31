@@ -195,7 +195,6 @@ for fn in \
   wavemill_owned_feature_artifact_path \
   wavemill_owned_dirty_path \
   blocked_completion_auto_allowed_dirty_path \
-  coding_compare_commit_counts \
   try_update_branch_from_base \
   stage_result_field \
   stage_launch_identity \

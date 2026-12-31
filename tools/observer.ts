@@ -26,7 +26,6 @@ import {
   type ObserverLinearConfig,
   type SessionCapabilities,
 } from '../shared/lib/config.ts';
-import { measureBranchBaseDistance } from '../shared/lib/promotion-controller.ts';
 import {
   attentionItemsToAlertFindings,
   detectDesktopPlatform,
@@ -38,7 +37,6 @@ import {
   type AlertJournal,
 } from '../shared/lib/observer-alerts.ts';
 import { getResultFilePath, type ReadyArtifacts, type StageResult } from '../shared/lib/stage-result.ts';
-import { mergeLanePosition } from '../shared/lib/merge-queue.ts';
 import { detectIncidentsForRepo, detectIncidentsForTask } from '../shared/lib/wavemill-incident-detector.ts';
 import { buildTendCandidates } from '../shared/lib/wavemill-incident-tend-candidates.ts';
 import { reconcileIncidentCycle } from '../shared/lib/incident-reconcile-cycle.ts';
@@ -152,8 +150,6 @@ const CANDIDATE_STUCK_MINUTES = 15;
 /** Promotions to merge-candidate on the same head within the window below this many times is churn. */
 const CANDIDATE_CHURN_THRESHOLD = 3;
 const CANDIDATE_CHURN_WINDOW_MINUTES = 30;
-/** An active branch more than this many commits behind its base has drifted. */
-const BEHIND_BASE_THRESHOLD_COMMITS = 5;
 
 // HOK-3045: closed catalog of interactive agent lifecycle prompts that block
 // a task pane. HOK-3101 moved the catalog into shared/lib/task-progress.ts so
@@ -1707,7 +1703,6 @@ export function buildFindings(snapshot: Omit<ObserverSnapshot, 'findings'>, opti
       const sessionCapabilities = resolveSessionCapabilities(repo.repoDir);
       return detectStuckMergeCandidates(repo, now, sessionCapabilities);
     }, findings);
-    runDetector('branch-behind-base', repo, () => detectBranchBehindBase(repo, now), findings);
     // HOK-3207: sustained slow passes (p50 > warnMs for ≥ 1 h) and
     // stuck queue inference (consecutiveFailures ≥ 5). Each has a stable
     // `id`, so `selectAlertsToSend` dedupes repeat findings and recovery
@@ -3282,96 +3277,6 @@ export function detectStuckMergeCandidates(
             : 'Task is stuck in merge-candidate with no active merge consumer. Consider enabling integration (integration.enabled + useMillSession) or merging manually.',
       });
     }
-  }
-  return findings;
-}
-
-/**
- * Pure severity rule for Detector 3 (REQ-F5, D6): `medium` by default, raised
- * to `high` when the PR is ready to merge. Labels win when known; when they
- * are unknown (no PR, or the `gh` call failed), the ready-stage `queueState`
- * is a state-based fallback read through `mergeLanePosition` (merge-queue.ts):
- * a PR in the tend lane and a `merge-needed` PR (cleared Ready, no tend merge
- * consumer, so a person must merge it — HOK-3453) have both cleared the ready
- * gate; anything else stays `medium`.
- */
-export function behindBaseSeverity(context: { hasReadyLabel?: boolean; queueState?: string; readyStatus?: string }): Severity {
-  if (context.hasReadyLabel !== undefined) return context.hasReadyLabel ? 'high' : 'medium';
-  switch (mergeLanePosition(context.queueState, context.readyStatus)) {
-    case 'tend-lane':
-    case 'merge-needed':
-      return 'high';
-    case 'not-in-lane':
-      return 'medium';
-  }
-}
-
-/** Best-effort PR label read; a failed/missing gh call reports unknown (undefined), never throws. */
-function defaultReadPrLabels(repoDir: string, pr: string): string[] | undefined {
-  return defaultReadPrView(repoDir, pr)?.labels;
-}
-
-interface BranchBehindBaseDeps {
-  readPrLabels?: (repoDir: string, pr: string) => string[] | undefined;
-}
-
-/**
- * Detector 3 (REQ-F4, REQ-F5): an active task branch has drifted more than
- * `BEHIND_BASE_THRESHOLD_COMMITS` commits behind its effective base branch.
- * Reuses the HOK-3092 behind-base predicate (`measureBranchBaseDistance`);
- * never fetches (D5), so this reads whatever `origin/<base>` the mill's own
- * fetch cadence has already made current.
- */
-export function detectBranchBehindBase(
-  repo: RepoSnapshot,
-  now: number,
-  deps: BranchBehindBaseDeps = {},
-): Finding[] {
-  const readPrLabels = deps.readPrLabels ?? defaultReadPrLabels;
-  const findings: Finding[] = [];
-  for (const task of repo.tasks) {
-    if (taskWorkflowIsTerminal(task)) continue;
-    const watchedPhase = task.phase === 'coding' || task.phase === 'review' || task.phase === 'ready';
-    if (!watchedPhase) continue;
-    const branch = taskBranch(task);
-    if (!branch || !gitRefExists(repo.repoDir, `refs/heads/${branch}`)) continue;
-
-    const effectiveConfig = resolveObserverTaskConfig(repo, task.issue, task);
-    const baseBranch = effectiveConfig.baseBranch.value;
-    const distance = measureBranchBaseDistance(branch, baseBranch, repo.repoDir);
-    if (distance.behindBase === undefined || distance.behindBase <= BEHIND_BASE_THRESHOLD_COMMITS) continue;
-
-    const stateDir = resolveTaskStateDir(repo.repoDir, task);
-    const ready = stateDir ? readReadyArtifacts(stateDir) : undefined;
-    const queueState = ready?.artifacts.queueState;
-
-    let hasReadyLabel: boolean | undefined;
-    if (task.pr) {
-      const labels = readPrLabels(repo.repoDir, task.pr);
-      if (labels) hasReadyLabel = labels.includes('wm:ready');
-    }
-
-    const severity = behindBaseSeverity({ hasReadyLabel, queueState, readyStatus: ready?.status });
-    findings.push({
-      id: `branch-behind-base-${repo.session}-${task.issue}`,
-      severity,
-      category: 'operational',
-      confidence: 'high',
-      session: repo.session,
-      repoDir: repo.repoDir,
-      issue: task.issue,
-      title: `${task.issue} branch ${branch} is ${distance.behindBase} commits behind ${baseBranch}`,
-      evidence: [
-        `behindBase=${distance.behindBase}`,
-        `aheadOfBase=${distance.aheadOfBase ?? 'unknown'}`,
-        `baseRef=${distance.baseRef ?? 'unknown'}`,
-        `threshold=${BEHIND_BASE_THRESHOLD_COMMITS}`,
-        `queueState=${queueState ?? 'unknown'}`,
-        `wmReadyLabel=${hasReadyLabel === undefined ? 'unknown' : hasReadyLabel}`,
-        taskPrEvidence(repo.repoDir, task),
-      ],
-      recommendation: `Update ${branch} from ${baseBranch} (\`npx tsx tools/update-branch-with-base.ts --worktree ${task.worktree ?? '<worktree>'} --branch ${branch} --base ${baseBranch}\`) before it drifts further; merge conflicts only get worse with distance. The monitor's recovery controller applies this repair through the shared update-from-base action when Ready fails on the drift.`,
-    });
   }
   return findings;
 }
