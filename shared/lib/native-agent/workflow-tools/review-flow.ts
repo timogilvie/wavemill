@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 
+import { reviewFindingRecords } from '../../review-analysis-identity.ts';
 import { isDismissedFinding, type ReviewFinding, type ReviewResult } from '../../review-engine.ts';
 import {
   applyReviewBlockerObligations,
@@ -16,7 +17,6 @@ import {
   type ExecutedIdentity,
   type ReviewerDeltaRecord,
   type ReviewExecutedIdentitySet,
-  type ReviewFindingDisposition,
   type ReviewFindingRecord,
   type ReviewIterationRecord,
   type ReviewOutcomeVerdict,
@@ -230,56 +230,6 @@ function extractDismissedBlockers(review: ReviewResult): DismissedReviewBlocker[
       justification: finding.dismissalJustification,
       ...(finding.dismissalEvidence ? { evidence: finding.dismissalEvidence } : {}),
     }));
-}
-
-/**
- * A fix outcome that did not actually resolve the finding leaves it `open`
- * rather than inventing a status the executor never reported (HOK-2969):
- * `skipped`/`denied`/`failed` all still need attention.
- */
-function dispositionFromFixOutcome(outcome: ReviewFindingFixResult['outcome'] | undefined): ReviewFindingDisposition {
-  return outcome === 'applied' ? 'fixed' : 'open';
-}
-
-/**
- * Build the complete per-finding evidence record for one review iteration:
- * location, category, severity, evidence, proposed fix, and disposition —
- * dismissed false positives keep their justification/evidence, and every
- * other finding's disposition reflects the matching fix-loop outcome, if any
- * (HOK-2969, Arbiter P2.4f).
- */
-function buildFindingRecords(review: ReviewResult, fixes: ReviewFlowFixSummary): ReviewFindingRecord[] {
-  const records: ReviewFindingRecord[] = [];
-  const collect = (source: 'code' | 'ui', list: ReviewFinding[] | undefined) => {
-    for (const finding of list ?? []) {
-      const id = normalizeFinding(source, finding).id;
-      const base: ReviewFindingRecord = {
-        location: finding.location,
-        category: finding.category,
-        severity: finding.severity,
-        description: finding.description,
-        ...(finding.evidence ? { evidence: finding.evidence } : {}),
-        ...(finding.requirementAnchor ? { requirementAnchor: finding.requirementAnchor } : {}),
-        ...(finding.observedBehavior ? { observedBehavior: finding.observedBehavior } : {}),
-        ...(finding.proposedFix ? { proposedFix: finding.proposedFix } : {}),
-        disposition: 'open',
-      };
-      if (isDismissedFinding(finding)) {
-        records.push({
-          ...base,
-          disposition: 'dismissed',
-          dismissalJustification: finding.dismissalJustification,
-          ...(finding.dismissalEvidence ? { dismissalEvidence: finding.dismissalEvidence } : {}),
-        });
-        continue;
-      }
-      const fixOutcome = fixes.outcomes.find((entry) => entry.findingId === id);
-      records.push({ ...base, disposition: dispositionFromFixOutcome(fixOutcome?.outcome) });
-    }
-  };
-  collect('code', review.codeReviewFindings);
-  collect('ui', review.uiFindings);
-  return records;
 }
 
 /**
@@ -816,7 +766,7 @@ export async function runReviewFlow(options: ReviewFlowOptions): Promise<ReviewF
     ...(review.reviewToolError ? { reviewToolError: review.reviewToolError } : {}),
     ...(review.diagnostics ? { diagnostics: review.diagnostics } : {}),
     ...(options.headSha ? { headSha: options.headSha } : {}),
-    findings: buildFindingRecords(parsedReview, fixes),
+    findings: reviewFindingRecords(parsedReview),
     ...(parsedReview.blockerAccounts ? { blockerAccounts: parsedReview.blockerAccounts } : {}),
     priorBlockers: parsedReview.priorBlockers ?? [],
     ...(reviewCall.executedIdentity?.substantiveAnalysis

@@ -1545,11 +1545,18 @@ export async function runReview(
     console.error('');
   }
 
+  const accounts = new Map<string, ReviewBlockerAccount>();
+  for (const entry of results.flatMap((result) => result.blockerAccounts ?? [])) {
+    if (!accounts.has(entry.id) || entry.status === 'open') accounts.set(entry.id, entry);
+  }
+  // One verdict, from new findings plus prior-blocker accounts, for the event and the result (HOK-3779).
+  const finalVerdict = hasBlockers || [...accounts.values()].some((entry) => entry.status === 'open') ? 'not_ready' : 'ready';
+
   await options.reporter?.emit({
     event: 'review_complete',
-    message: hasBlockers ? 'Review completed with blocker findings' : 'Review completed successfully',
+    message: finalVerdict === 'not_ready' ? 'Review completed with blocker findings' : 'Review completed successfully',
     details: {
-      verdict: hasBlockers ? 'not_ready' : 'ready',
+      verdict: finalVerdict,
       codeFindings: deduplicatedCodeFindings.length,
       uiFindings: deduplicatedUiFindings.length,
       blockers: rawBlockerCount,
@@ -1557,12 +1564,8 @@ export async function runReview(
     },
   });
 
-  const accounts = new Map<string, ReviewBlockerAccount>();
-  for (const entry of results.flatMap((result) => result.blockerAccounts ?? [])) {
-    if (!accounts.has(entry.id) || entry.status === 'open') accounts.set(entry.id, entry);
-  }
   const finalResult: ReviewResult = {
-    verdict: hasBlockers || [...accounts.values()].some((entry) => entry.status === 'open') ? 'not_ready' : 'ready',
+    verdict: finalVerdict,
     ...(accounts.size ? { blockerAccounts: [...accounts.values()] } : {}),
     codeReviewFindings: deduplicatedCodeFindings,
     uiFindings: deduplicatedUiFindings.length > 0 ? deduplicatedUiFindings : undefined,

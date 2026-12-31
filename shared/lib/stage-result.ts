@@ -345,6 +345,11 @@ export interface ReviewBlockerObligation {
   location?: string;
   category?: string;
   description: string;
+  /** Full finding detail, copied only when the reviewer supplied it (HOK-3779). */
+  requirementAnchor?: string;
+  observedBehavior?: string;
+  evidence?: string;
+  proposedFix?: string;
   /** Head the refused review ran at, when recorded. */
   reviewedHeadSha?: string;
   /** True for a placeholder standing in for a count-only blocker with no details. */

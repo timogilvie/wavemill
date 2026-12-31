@@ -1,0 +1,4 @@
+{
+  "obligationCount": 2,
+  "fields": ["requirementAnchor", "observedBehavior", "evidence", "proposedFix"]
+}
