@@ -13,7 +13,9 @@ test('behind-base guard catches a private ancestry check against a base ref', ()
 });
 
 test('behind-base guard catches private behind counts and GitHub BEHIND conditions', () => {
+  // allow-template-curly: test literals of shell commands
   assert.deepEqual(names('shared/lib/foo.sh', 'git rev-list --left-right --count "${base_ref}...HEAD"'), []);
+  // allow-template-curly: test literal of shell command
   assert.deepEqual(names('shared/lib/foo.sh', 'git rev-list --count "HEAD..origin/${base}"'), ['private-behind-count']);
   assert.deepEqual(names('tools/bar.ts', "if (pr.mergeStateStatus === 'BEHIND') {"), ['github-behind-state']);
 });
