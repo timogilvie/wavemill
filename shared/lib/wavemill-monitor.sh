@@ -15405,13 +15405,6 @@ poll_tracked_jobs() {
 
     case "$kind" in
       cross-pr-guard|pr-ci-status|ready-watchdog|route-task|prepare-task-inputs|in-flight-touch-set|state-invariants|attention-projection|root-cause-investigation|workflow-classifier|behind-base-sweep)
-        if [[ "$kind" == "behind-base-sweep" && -f "$log_path" ]]; then
-          # HOK-3796: surface the sweep's one-line-per-PR decisions in the mill log.
-          local behind_base_line
-          while IFS= read -r behind_base_line; do
-            log "status" "  $behind_base_line"
-          done < <(grep '^\[behind-base\]' "$log_path" 2>/dev/null || true)
-        fi
         [[ "$status" == "succeeded" ]] || handle_check_job_failure "$job_id" "$kind" "$status" "$reason" "$result_path" "$excerpt"
         settle_tracked_job "$job_id"
         continue
@@ -17054,6 +17047,17 @@ monitor_behind_base_sweep_tick() {
 
   local job_id meta_json
   job_id="behind-base-sweep-$(sanitize_job_token "${SESSION:-wavemill}")"
+  # Surface the previous run's one-line-per-PR decisions in the mill log, then
+  # let the relaunch replace them (a running job is left alone).
+  if ! monitor_async_job_running "$job_id"; then
+    local sweep_log sweep_line
+    sweep_log="$(monitor_async_job_dir "$job_id")/job.log"
+    if [[ -s "$sweep_log" ]]; then
+      while IFS= read -r sweep_line; do
+        log "status" "  $sweep_line"
+      done < <(grep '^\[behind-base\]' "$sweep_log" 2>/dev/null || true)
+    fi
+  fi
   meta_json="$(jq -cn --arg s "$STATE_DIR" '{stateDir: $s, bucket: "behind-base-sweep", key: "sweep"}')"
   monitor_async_job_launch behind-base-sweep "$job_id" "" "" 300 "$meta_json" \
     wavemill_run_tool behind-base.ts --all-open --refresh --state-dir "$STATE_DIR" \

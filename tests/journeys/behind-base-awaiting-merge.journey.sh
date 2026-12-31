@@ -27,7 +27,7 @@ fakes_linear_add_issue "$ISSUE" "PR refreshed while it awaits a human merge" Tod
 journey_tend_tick_allowed() { return 1; }
 
 journey_start_monitor
-journey_set_tick_budget 60
+journey_set_tick_budget 90
 journey_wait_until "$ISSUE" 5 "backlog offers $ISSUE" journey_backlog_offers "$ISSUE"
 journey_command "select 1"
 
@@ -43,7 +43,7 @@ fakes_repo_commit "$JOURNEY_INTEGRATION_BRANCH" behind-base-advance.txt advanced
 BASE_TIP="$(git --git-dir "$FAKE_GH_ORIGIN" rev-parse "refs/heads/$JOURNEY_INTEGRATION_BRANCH")"
 
 refreshed() { journey_mill_logged "outcome=refreshed"; }
-journey_wait_until "$ISSUE" 8 "the sweep refreshes the behind PR" refreshed
+journey_wait_until "$ISSUE" 25 "the sweep refreshes the behind PR" refreshed
 
 echo ""
 echo "assertions:"
