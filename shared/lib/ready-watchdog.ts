@@ -25,7 +25,12 @@ import {
   type NormalizedCheckSummary,
 } from './pr-ci-status.ts';
 import { normalizeJobs, type MillJob } from './job-tracker.ts';
-import { updateBranchWithBase, type BranchBaseUpdateResult } from './promotion-controller.ts';
+import {
+  decideBehindBase,
+  updateBranchWithBase,
+  type BehindBaseDecision,
+  type BranchBaseUpdateResult,
+} from './promotion-controller.ts';
 import { publishStageHead } from './branch-publication.ts';
 import { escapeShellArg } from './shell-utils.ts';
 import { findCachedPullRequest } from './session-gh-cache.ts';
@@ -187,6 +192,8 @@ interface ReadyTaskClassificationConfig extends ReadyWatchdogConfig {
    * preserve pre-HOK-3102 semantics on legacy callers.
    */
   mergeLaneActive?: boolean;
+  /** HOK-3796: the one behind-base decision (git ancestry) at the snapshot head. Absent → never `auto-update`. */
+  behindBase?: BehindBaseDecision | null;
 }
 
 export interface ReadyWatchdogAuditRecord {
@@ -306,6 +313,12 @@ export interface ReadyWatchdogDeps {
     githubTruth: GitHubPRTruth,
     repoDir: string,
   ) => Promise<ResolvedConflictResumeResult>;
+  /** HOK-3796: git-ancestry decision; the watchdog never reads GitHub mergeStateStatus for this. */
+  decideBehindBase: (
+    snapshot: ReadyTaskSnapshot,
+    githubTruth: GitHubPRTruth,
+    repoDir: string,
+  ) => Promise<BehindBaseDecision | null>;
   updateBehindBranch: (
     snapshot: ReadyTaskSnapshot,
     githubTruth: GitHubPRTruth,
@@ -519,6 +532,15 @@ const defaultDeps: ReadyWatchdogDeps = {
         detail: `Could not commit/push resolved conflict remediation for PR #${snapshot.prNumber}: ${errorMessage(error)}`,
       };
     }
+  },
+  async decideBehindBase(snapshot, githubTruth, repoDir) {
+    const baseRef = githubTruth.baseRefName;
+    if (!baseRef || !snapshot.currentHead) return null;
+    return decideBehindBase({
+      repoDir: snapshot.worktree || repoDir,
+      headSha: snapshot.currentHead,
+      baseRef,
+    });
   },
   async updateBehindBranch(snapshot, githubTruth) {
     const branch = githubTruth.headRefName || snapshot.branch;
@@ -887,12 +909,6 @@ function readBackstageHealth(repoDir: string): BackstageHealthState | null {
   }
 }
 
-function isBehindMergeState(githubTruth: GitHubPRTruth): boolean {
-  return githubTruth.state === 'OPEN'
-    && githubTruth.mergeable === 'MERGEABLE'
-    && githubTruth.mergeStateStatus === 'BEHIND';
-}
-
 function buildPrStateKey(githubTruth: GitHubPRTruth | null): string | undefined {
   if (!githubTruth) {
     return undefined;
@@ -1139,7 +1155,8 @@ export function classifyReadyTask(
     };
   }
 
-  if (isBehindMergeState(githubTruth)) {
+  if (githubTruth.state === 'OPEN' && normalizedConfig.behindBase?.verdict === 'behind'
+    && normalizedConfig.behindBase.headSha === snapshot.currentHead) {
     // HOK-3102: without a merge lane (no tend), auto-updating a BEHIND branch
     // is preparing for a merge nobody will do. Fall through to the checks
     // below and let the operator update the branch when they merge.
@@ -2133,12 +2150,16 @@ export async function tickReadyWatchdog(options: TickReadyWatchdogOptions): Prom
         }
         continue;
       }
+      const behindBase = mergeLaneActive
+        ? await deps.decideBehindBase(snapshot, githubTruth, options.repoDir).catch(() => null)
+        : null;
       classification = classifyReadyTask(
         snapshot,
         githubTruth,
         now,
         {
           ...config,
+          behindBase,
           localCommandMap: failureClassifierConfig.localCommandMap,
           remediationLogMaxBytes: failureClassifierConfig.remediationLogMaxBytes,
           mergeLaneActive,

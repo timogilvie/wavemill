@@ -1,5 +1,6 @@
 import { writeFileSync } from 'fs';
-import { basename } from 'node:path';
+import { existsSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { confirm } from './cli-prompt.ts';
 import { getIntegrationConfig, getPromotionConfig } from './config.ts';
 import { detectSurvivingChangeWarnings, type CrossPrRevertFinding } from './cross-pr-revert-detector.ts';
@@ -164,7 +165,7 @@ export interface BranchBaseDistance {
 
 /**
  * Measure how far `branch` has diverged from `baseBranch`, reusing the same
- * `git rev-list --count` predicate `coding_compare_commit_counts` uses in
+ * `git rev-list --count` predicate the monitor once used in
  * `wavemill-monitor.sh` (HOK-3092). Prefers `origin/<baseBranch>` and falls
  * back to the local `<baseBranch>` ref when no remote-tracking ref exists,
  * mirroring `inspectTaskBranchResidue` in `tools/observer.ts`.
@@ -1033,6 +1034,139 @@ function execExitStatus(error: unknown): number | null {
     }
   }
   return null;
+}
+
+/** Does a head contain its base? Answered once, by git ancestry (HOK-3796). */
+export type BehindBaseVerdict = 'contains-base' | 'behind' | 'unknown';
+
+export interface BehindBaseDecision {
+  verdict: BehindBaseVerdict;
+  headSha: string;
+  baseRef: string;
+  baseSha: string | null;
+  /** `ancestor`, `not-ancestor`, `fetch-failed` or `git-error:<code>`. */
+  reason: string;
+  /** Display only. A distance never gates an action. */
+  distance?: BranchBaseDistance;
+}
+
+export interface DecideBehindBaseInput {
+  repoDir: string;
+  headSha: string;
+  baseRef: string;
+  remote?: string;
+  git?: ShellRunner;
+  /** The caller already fetched the base (the sweep fetches once for every PR). */
+  skipFetch?: boolean;
+  /** Attach the commit-count distance for display. It never gates an action. */
+  withDistance?: boolean;
+}
+
+/**
+ * THE behind-base decision. `git merge-base --is-ancestor <base> <head>`:
+ * exit 0 → contains-base, exit 1 → behind, anything else → unknown. It never
+ * reads GitHub `mergeable`/`mergeStateStatus` and never compares counts.
+ */
+export async function decideBehindBase(input: DecideBehindBaseInput): Promise<BehindBaseDecision> {
+  const git: ShellRunner = input.git ?? ((cmd, opts) => String(execShellCommand(cmd, opts)));
+  const remote = input.remote ?? 'origin';
+  const opts = { encoding: 'utf-8' as const, cwd: input.repoDir, timeout: 60_000 };
+  const result = (verdict: BehindBaseVerdict, baseSha: string | null, reason: string): BehindBaseDecision => ({
+    verdict, headSha: input.headSha, baseRef: input.baseRef, baseSha, reason,
+  });
+
+  if (!input.skipFetch) {
+    try {
+      git(`git fetch --quiet ${escapeShellArg(remote)} ${escapeShellArg(input.baseRef)}`, opts);
+    } catch {
+      return result('unknown', null, 'fetch-failed');
+    }
+  }
+
+  const remoteBase = `${remote}/${input.baseRef}`;
+  // Display only: the decision below is the ancestry exit code, not this SHA.
+  let baseSha: string | null = null;
+  try {
+    baseSha = String(git(`git rev-parse --verify ${escapeShellArg(`${remoteBase}^{commit}`)}`, opts)).trim() || null;
+  } catch {
+    baseSha = null;
+  }
+
+  try {
+    git(`git merge-base --is-ancestor ${escapeShellArg(remoteBase)} ${escapeShellArg(input.headSha)}`, opts);
+    return result('contains-base', baseSha, 'ancestor');
+  } catch (error) {
+    const code = execExitStatus(error);
+    if (code === 1) {
+      const decision = result('behind', baseSha, 'not-ancestor');
+      if (input.withDistance) decision.distance = measureBranchBaseDistance(input.headSha, input.baseRef, input.repoDir, git);
+      return decision;
+    }
+    return result('unknown', baseSha, `git-error:${code ?? 'unknown'}`);
+  }
+}
+
+/** True only for a `contains-base` decision made at exactly the current head. */
+export function isMergeReadyHead(decision: BehindBaseDecision | null | undefined, currentHeadSha: string): boolean {
+  return !!decision && decision.verdict === 'contains-base'
+    && !!currentHeadSha && decision.headSha === currentHeadSha;
+}
+
+/** What a merge-ready report says about the base: never "ready" without a current decision. */
+export function describeBaseCheck(decision: BehindBaseDecision | null | undefined, currentHeadSha: string): string {
+  if (!decision || decision.headSha !== currentHeadSha) return 'base check pending';
+  if (decision.verdict === 'behind') return 'behind base';
+  return decision.verdict === 'contains-base' ? 'contains base' : 'base check pending';
+}
+
+export interface RefreshIfBehindResult {
+  outcome: 'noop' | 'refreshed' | 'conflict-handed-off' | 'deferred';
+  reason: string;
+  decision: BehindBaseDecision;
+  newHeadSha?: string;
+}
+
+export interface RefreshIfBehindInput extends DecideBehindBaseInput {
+  branch: string;
+  stateDir: string;
+  issue: string;
+  /** True when a stage agent is in flight for the task (`stage_agent_disposition`). */
+  agentInFlight?: () => boolean;
+  /** Reads the worktree head after a publish. */
+  readHead?: () => string;
+  /** A decision already made at this head (the sweep decides in the main repo, refreshes in the worktree). */
+  decision?: BehindBaseDecision;
+}
+
+/**
+ * Refresh a behind head through `updateBranchWithBase` (the head-publication
+ * seam). Runs only on `behind`; never retries, counts or writes a marker —
+ * a deferral is a result the next sweep pass re-evaluates.
+ */
+export async function refreshIfBehind(input: RefreshIfBehindInput): Promise<RefreshIfBehindResult> {
+  const git: ShellRunner = input.git ?? ((cmd, opts) => String(execShellCommand(cmd, opts)));
+  const decision = input.decision ?? await decideBehindBase({ ...input, git });
+  if (decision.verdict !== 'behind') {
+    return { outcome: 'noop', reason: decision.verdict === 'unknown' ? decision.reason : 'contains-base', decision };
+  }
+  if (input.agentInFlight?.()) return { outcome: 'deferred', reason: 'agent-in-flight', decision };
+  if (!existsSync(join(input.repoDir, '.git'))) return { outcome: 'deferred', reason: 'no-worktree', decision };
+
+  const updated = updateBranchWithBase(
+    input.branch, input.baseRef, input.repoDir, git,
+    { stateDir: input.stateDir, issue: input.issue, kind: 'base-merge' },
+  );
+  if (updated.status === 'success') {
+    let newHeadSha: string | undefined;
+    try {
+      newHeadSha = (input.readHead?.() ?? String(git('git rev-parse HEAD', { encoding: 'utf-8', cwd: input.repoDir }))).trim();
+    } catch {
+      newHeadSha = undefined;
+    }
+    return { outcome: 'refreshed', reason: 'base-merged', decision, newHeadSha };
+  }
+  if (updated.status === 'conflict') return { outcome: 'conflict-handed-off', reason: 'conflict', decision };
+  return { outcome: 'deferred', reason: updated.status, decision };
 }
 
 /**

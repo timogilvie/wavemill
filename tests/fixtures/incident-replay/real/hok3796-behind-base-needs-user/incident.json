@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "hok3796_behind_base_needs_user",
+  "incidents": [
+    "hok-3796-20261229-behind-base-needs-user"
+  ],
+  "initialState": {
+    "task": {
+      "issue": "HOK-FIXTURE-3796",
+      "slug": "hok3796-behind-base-needs-user",
+      "phase": "needs-user",
+      "status": "needs-user"
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "behind_base_unrefreshed",
+    "severity": "high",
+    "confidence": "high",
+    "summary": "PR #2021 was green and MERGEABLE for about 10 hours while parked in needs-user, unlabelled and one commit behind auto/integration; no path refreshed it.",
+    "operatorAction": "The behind-base sweep refreshes any open task PR that does not contain its base through updateBranchWithBase, whatever its phase, label or needs-user state. An operator no longer updates the branch by hand.",
+    "metadata": {
+      "observedOn": "2026-12-29",
+      "taskId": "HOK-3787",
+      "kind": "behind-base",
+      "stage": "ready",
+      "replay": "shared/lib/behind-base-sweep.test.ts: behind-base sweep: the #2021 replay"
+    }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "workflow_state",
+          "source": "sanitized monitor timeline",
+          "timestamp": "2026-12-29T05:54:00.000Z",
+          "redactedData": "Head 64c22ba2 green and MERGEABLE, task in needs-user with no wm:ready label; #2022 merged at 05:54 and auto/integration moved one commit past the head. tend never considered the PR and the observer only fires above 5 commits behind.",
+          "key": "behind-base:HOK-FIXTURE-3796:auto/integration"
+        }
+      ]
+    }
+  ],
+  "trailingAbsentCycles": 6,
+  "convergence": {
+    "mustMerge": true,
+    "maxTickCount": 15,
+    "tickIntervalSeconds": 30
+  },
+  "journey": "behind-base-awaiting-merge",
+  "expected": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "behind_base_unrefreshed",
+    "occurrenceCount": 1,
+    "lifecycleWhilePresent": "observed",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "not re-observed",
+    "recurrences": 0
+  },
+  "source": {
+    "category": "stale_orphaned_state",
+    "rootCauseClass": "behind_base_unrefreshed",
+    "severity": "high",
+    "confidence": "high",
+    "recordedLifecycle": "resolved",
+    "recordedResolution": "operator_resolved",
+    "occurrenceCount": 1,
+    "firstObservedAt": "2026-12-29T05:54:00.000Z",
+    "lastObservedAt": "2026-12-29T16:00:00.000Z",
+    "stateSnapshot": null,
+    "convertedBy": "HOK-3796 sanitized incident evidence fixture",
+    "observationsTruncated": false
+  },
+  "provenance": "Incident of 2026-12-29: PR #2021 (HOK-3787) was reported ready to merge for about 10 hours while one commit behind auto/integration after #2022 merged; the operator updated the branch by hand and waited for CI again."
+}

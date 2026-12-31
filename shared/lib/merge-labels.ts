@@ -34,6 +34,8 @@ import { join } from 'node:path';
 import { readWorkflowState, type WorkflowState } from './workflow-state.ts';
 import { resolvePrTask } from './pr-task-resolver.ts';
 import { appendObserverFinding } from './observer-findings.ts';
+import { getIntegrationConfig } from './config.ts';
+import { decideBehindBase, describeBaseCheck, isMergeReadyHead, type BehindBaseDecision } from './promotion-controller.ts';
 
 export { resolveIntegrationBaseSha };
 
@@ -65,6 +67,12 @@ export interface MergeLabelLiveState {
    * a fact recorded against another base no longer holds.
    */
   integrationBaseSha?: string;
+  /**
+   * The one behind-base decision (HOK-3796) for `prHeadSha` against the
+   * integration branch. `undefined` only when the branch could not be
+   * resolved; `deriveMergeLabel` treats that the same as `unknown`.
+   */
+  baseCheck?: BehindBaseDecision;
   /**
    * Tend's recorded merge-attempt failure (`.tend-attempt-result.json`,
    * HOK-3316). Tend's own rebase / checks / merge verdict, which GitHub's
@@ -107,7 +115,10 @@ export type MergeLabelDecision =
  * 4. Ready verdict is running or missing → null (not yet decided)
  * 5. Ready verdict is ready but CI failing/conflict/dirty → wm:blocked
  * 6. Ready verdict is ready but checks still pending → null (not stable)
- * 7. Ready verdict is ready, all green, handoff exists → wm:ready
+ * 6b. Head does not (yet, or verifiably) contain its base (HOK-3796) → null
+ *     (not stable). Never wm:blocked: the behind-base sweep refreshes it and
+ *     a new Ready run at the refreshed head re-evaluates from Rule 1.
+ * 7. Ready verdict is ready, all green, handoff exists, head contains base → wm:ready
  * 8. Fallthrough → null
  */
 export function deriveMergeLabel(
@@ -192,10 +203,25 @@ export function deriveMergeLabel(
     return { label: null, reason: 'checks-pending' };
   }
 
-  // Rule 7: Ready is ready, all checks pass, mergeable, and the handoff is
-  // published at this head. HOK-3450: the state test is the handoff module's,
-  // the same one Tend's claim uses — a `checked` record (publish did not
-  // land) earns no label, so the label never promises a claim Tend refuses.
+  // Rule 6b: GitHub's `mergeable: MERGEABLE` means "no conflicts", not
+  // "contains the base" (HOK-3796 incident #2021: green, MERGEABLE, behind by
+  // one commit, parked in needs-user, never refreshed). The one behind-base
+  // decision gates the label the same way it gates every other merge-ready
+  // report: no `wm:ready` without `isMergeReadyHead` true at the current
+  // head. Not wm:blocked — the per-pass sweep (behind-base-sweep.ts) refreshes
+  // a behind PR on its own, and a new Ready run at the refreshed head restarts
+  // this derivation from Rule 1.
+  if (!isMergeReadyHead(liveState.baseCheck, liveState.prHeadSha)) {
+    // `describeBaseCheck` renders the same decision other merge-ready
+    // reports show (plan §Merge-ready gating); reuse its wording as the reason.
+    return { label: null, reason: describeBaseCheck(liveState.baseCheck, liveState.prHeadSha).replace(/ /g, '-') };
+  }
+
+  // Rule 7: Ready is ready, all checks pass, mergeable, head contains base,
+  // and the handoff is published at this head. HOK-3450: the state test is
+  // the handoff module's, the same one Tend's claim uses — a `checked`
+  // record (publish did not land) earns no label, so the label never
+  // promises a claim Tend refuses.
   if (
     liveState.mergeable === 'MERGEABLE' &&
     liveState.handoffAtHead &&
@@ -415,10 +441,24 @@ export async function buildMergeLabelLiveState(
   featureDir: string | undefined,
   repoDir: string,
   integrationBaseSha: string | undefined = resolveIntegrationBaseSha(repoDir),
+  integrationBranch?: string,
 ): Promise<MergeLabelLiveState | null> {
   const prLiveState = await probePrLiveState(prNumber, repoDir);
   if (!prLiveState.available) {
     return null;
+  }
+
+  // HOK-3796: the one behind-base decision, keyed on the live PR head. The
+  // caller already fetched the integration branch this pass (the same
+  // precondition `integrationBaseSha` above relies on), so this never fetches.
+  let baseCheck: BehindBaseDecision | undefined;
+  const baseRef = integrationBranch ?? resolveIntegrationBranchName(repoDir);
+  if (baseRef && prHeadSha) {
+    try {
+      baseCheck = await decideBehindBase({ repoDir, headSha: prHeadSha, baseRef, skipFetch: true });
+    } catch {
+      baseCheck = undefined;
+    }
   }
 
   return {
@@ -427,8 +467,18 @@ export async function buildMergeLabelLiveState(
     mergeStateStatus: prLiveState.mergeStateStatus ?? 'UNKNOWN',
     statusCheckRollup: prLiveState.statusCheckRollup ?? [],
     ...(integrationBaseSha ? { integrationBaseSha } : {}),
+    ...(baseCheck ? { baseCheck } : {}),
     ...(featureDir ? await readMergeLabelEvidence(featureDir) : {}),
   };
+}
+
+/** The configured integration branch name, or undefined on a config read failure. */
+function resolveIntegrationBranchName(repoDir: string): string | undefined {
+  try {
+    return getIntegrationConfig(repoDir).integrationBranch;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -533,6 +583,7 @@ export function createDefaultReconcilerDeps(
   prHeadShaByNumber: Map<number, string>,
   workflowState: WorkflowState,
   integrationBaseSha?: string,
+  integrationBranch?: string,
 ): ReconcileMergeLabelsDeps {
   return {
     readTaskView: async (prNumber) => findTaskInState(prNumber, workflowState, repoDir),
@@ -547,7 +598,7 @@ export function createDefaultReconcilerDeps(
           statusCheckRollup: [],
         };
       }
-      const liveState = await buildMergeLabelLiveState(prNumber, prHeadSha, task.featureDir, repoDir, integrationBaseSha);
+      const liveState = await buildMergeLabelLiveState(prNumber, prHeadSha, task.featureDir, repoDir, integrationBaseSha, integrationBranch);
       if (liveState) {
         return liveState;
       }
@@ -613,7 +664,7 @@ export async function reconcileMergeLabels(
     console.warn('Failed to read workflow state', { stateFile });
   }
 
-  const deps = createDefaultReconcilerDeps(repoDir, prHeadShaByNumber, workflowState ?? {}, integrationBaseSha);
+  const deps = createDefaultReconcilerDeps(repoDir, prHeadShaByNumber, workflowState ?? {}, integrationBaseSha, options.integrationBranch);
   const decisionByPr = new Map<number, MergeLabelDecision>();
   const noTaskViewPrs: number[] = [];
 

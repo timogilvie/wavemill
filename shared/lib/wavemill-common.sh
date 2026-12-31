@@ -3859,6 +3859,7 @@ wavemill_base_ref_local_staleness_json() {
 
   if [[ -n "$local_sha" && -n "$origin_sha" ]]; then
     local counts
+    # allow-behind-base: local-vs-origin base staleness, not a PR head's containment of its base
     counts="$(git -C "$repo" rev-list --left-right --count "refs/heads/${base_branch}...refs/remotes/origin/${base_branch}" 2>/dev/null || true)"
     if [[ -n "$counts" ]]; then
       # left is ahead-of-origin, right is behind-origin

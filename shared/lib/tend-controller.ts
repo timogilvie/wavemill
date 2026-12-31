@@ -2,6 +2,7 @@ import { parseGhJsonOutput } from './gh-json-output.ts';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { decideBehindBase, type BehindBaseVerdict } from './promotion-controller.ts';
 import { mergeLaneStateDir, recordLaneProgress, type LaneProgressEvent } from './merge-queue.ts';
 // allow-queue-event-writers: tend-controller is the primary lifecycle event emitter for merge lane operations
 import { appendQueueEventBestEffort, type QueueEventType } from './queue-events.ts';
@@ -2160,7 +2161,20 @@ async function rebaseAndPush(
   })).trim();
 
   const integrationRemoteRef = `origin/${integrationBranch}`;
-  if (isRemoteIntegrationAncestorOfPrHead(integrationRemoteRef, prBranchSha, worktreePath, shellRunner)) {
+  // HOK-3796: the one behind-base decision (the base was fetched just above).
+  const baseDecision = await decideBehindBase({
+    repoDir: worktreePath,
+    headSha: prBranchSha,
+    baseRef: integrationBranch,
+    git: shellRunner,
+    skipFetch: true,
+  });
+  if (baseDecision.verdict === 'unknown') {
+    console.warn(
+      `tend: pre-merge ancestry check failed for ${integrationRemoteRef} at ${prBranchSha}; falling back to rebase: ${baseDecision.reason}`,
+    );
+  }
+  if (baseDecision.verdict === 'contains-base') {
     output.push(`tend: skipping pre-merge rebase because ${integrationRemoteRef} is already an ancestor of ${prBranchSha}`);
     // Ancestor early return: no push happened, so we deliberately skip the
     // push hooks. The scratch-prep marker stays at 'ready'.
@@ -2239,35 +2253,6 @@ async function rebaseAndPush(
   }
 
   return { output: output.join('\n'), headSha: rebasedHeadSha, rebased: true };
-}
-
-function isRemoteIntegrationAncestorOfPrHead(
-  integrationRemoteRef: string,
-  prBranchSha: string,
-  worktreePath: string,
-  shellRunner: MergeExecutionDeps['shellRunner'],
-): boolean {
-  try {
-    shellRunner(
-      `git merge-base --is-ancestor ${escapeShellArg(integrationRemoteRef)} ${escapeShellArg(prBranchSha)}`,
-      { encoding: 'utf-8', cwd: worktreePath, timeout: GIT_COMMAND_TIMEOUT_MS },
-    );
-    return true;
-  } catch (error) {
-    if (shouldWarnOnAncestryCheckFailure(error)) {
-      console.warn(
-        `tend: pre-merge ancestry check failed for ${integrationRemoteRef} at ${prBranchSha}; falling back to rebase: ${errorMessage(error)}`,
-      );
-    }
-    return false;
-  }
-}
-
-function shouldWarnOnAncestryCheckFailure(error: unknown): boolean {
-  // git merge-base --is-ancestor exits with code 1 (no output) when not an ancestor.
-  // execSync throws with no "not ancestor" text — detect via exit status instead.
-  const status = (error as Record<string, unknown>)?.status;
-  return status !== 1;
 }
 
 export async function waitForChecks(
@@ -2585,12 +2570,17 @@ export interface BasePolicyRejectionClassification {
 /**
  * Classify a base-policy merge rejection from fresh post-rejection diagnostics
  * (REQ-F1/REQ-F2). 'stale-base' — the transient strict-mode case — requires
- * ALL of: mergeable MERGEABLE, mergeStateStatus BEHIND, and no failing check
- * in the status rollup. Anything else (including unreadable diagnostics) is a
- * 'policy-failure' and keeps the terminal blocking path — an unreadable
- * current state is never enough to retry.
+ * ALL of: the one behind-base decision (`decideBehindBase`, HOK-3796) says
+ * `behind` at the rejected head, and no failing check in the status rollup.
+ * Anything else (including unreadable diagnostics or an `unknown` verdict) is
+ * a 'policy-failure' and keeps the terminal blocking path — an unreadable
+ * current state is never enough to retry. GitHub's `mergeable` /
+ * `mergeStateStatus` appear only in the logged summary.
  */
-export function classifyBasePolicyRejection(diagnostics: PrMergeDiagnostics): BasePolicyRejectionClassification {
+export function classifyBasePolicyRejection(
+  diagnostics: PrMergeDiagnostics,
+  baseVerdict: BehindBaseVerdict,
+): BasePolicyRejectionClassification {
   if (diagnostics.unavailableReason) {
     return {
       classification: 'policy-failure',
@@ -2602,9 +2592,9 @@ export function classifyBasePolicyRejection(diagnostics: PrMergeDiagnostics): Ba
   const mergeStateStatus = (diagnostics.mergeStateStatus ?? '').toUpperCase();
   const failingChecks = failingRollupCheckNames(diagnostics.statusCheckRollup);
   const stateSummary = `mergeable=${mergeable || '(missing)'} mergeStateStatus=${mergeStateStatus || '(missing)'}`
-    + `${failingChecks.length > 0 ? ` failingChecks=${failingChecks.join(',')}` : ''}`;
+    + ` baseVerdict=${baseVerdict}${failingChecks.length > 0 ? ` failingChecks=${failingChecks.join(',')}` : ''}`;
 
-  if (mergeable === 'MERGEABLE' && mergeStateStatus === 'BEHIND' && failingChecks.length === 0) {
+  if (baseVerdict === 'behind' && failingChecks.length === 0) {
     return {
       classification: 'stale-base',
       detail: `strict base protection rejected a stale head (${stateSummary}); refresh and retry`,
@@ -3253,7 +3243,15 @@ async function attemptStrictBaseRecovery(args: {
   }
 
   const diagnostics = readPrMergeDiagnostics(candidate.number, args.repoDir, deps.shellRunner);
-  const verdict = classifyBasePolicyRejection(diagnostics);
+  const baseDecision = diagnostics.headRefOid
+    ? await decideBehindBase({
+      repoDir: args.repoDir,
+      headSha: diagnostics.headRefOid,
+      baseRef: args.integrationBranch,
+      git: deps.shellRunner,
+    })
+    : null;
+  const verdict = classifyBasePolicyRejection(diagnostics, baseDecision?.verdict ?? 'unknown');
   const classifierLine = `strict-base classifier: ${verdict.classification} — ${verdict.detail}`;
 
   if (verdict.classification === 'policy-failure') {

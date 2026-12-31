@@ -2503,6 +2503,9 @@ describe('executeMerge', () => {
       mergeStateStatus: 'CLEAN',
       statusCheckRollup: [{ name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }],
       integrationBaseSha: integrationTip,
+      // HOK-3796: this replay is about the rebase/tend-attempt-fact path, not
+      // base-drift — the head always contains the (moving) base.
+      baseCheck: { verdict: 'contains-base', headSha: 'head-sha', baseRef: 'auto/integration', baseSha: integrationTip, reason: 'ancestor' },
       ...(await readMergeLabelEvidence(featureDir)),
     });
     const poll = async () => {
@@ -3635,7 +3638,7 @@ describe('strict-base rejection classification (HOK-2919)', () => {
     assert.ok(!isBasePolicyMergeError('GraphQL: Head branch was modified. Review and try the merge again.'));
   });
 
-  it('classifies MERGEABLE/BEHIND with green checks as stale-base', () => {
+  it('classifies a behind verdict with green checks as stale-base', () => {
     const verdict = classifyBasePolicyRejection({
       mergeable: 'MERGEABLE',
       mergeStateStatus: 'BEHIND',
@@ -3644,9 +3647,9 @@ describe('strict-base rejection classification (HOK-2919)', () => {
         { name: 'Shell and Unit Tests', status: 'COMPLETED', conclusion: 'SUCCESS' },
         { name: 'Lifecycle Integration Tests', status: 'COMPLETED', conclusion: 'SUCCESS' },
       ],
-    });
+    }, 'behind');
     assert.equal(verdict.classification, 'stale-base');
-    assert.match(verdict.detail, /BEHIND/);
+    assert.match(verdict.detail, /baseVerdict=behind/);
   });
 
   it('classifies a failing required check as policy-failure even when BEHIND', () => {
@@ -3654,23 +3657,24 @@ describe('strict-base rejection classification (HOK-2919)', () => {
       mergeable: 'MERGEABLE',
       mergeStateStatus: 'BEHIND',
       statusCheckRollup: [{ name: 'Shell and Unit Tests', status: 'COMPLETED', conclusion: 'FAILURE' }],
-    });
+    }, 'behind');
     assert.equal(verdict.classification, 'policy-failure');
     assert.match(verdict.detail, /failingChecks=Shell and Unit Tests/);
   });
 
-  it('classifies non-BEHIND, non-MERGEABLE, and unreadable states as policy-failure', () => {
+  it('classifies a contained base, unknown verdict, and unreadable states as policy-failure', () => {
     assert.equal(classifyBasePolicyRejection({
       mergeable: 'MERGEABLE',
       mergeStateStatus: 'BLOCKED',
       statusCheckRollup: [],
-    }).classification, 'policy-failure');
+    }, 'contains-base').classification, 'policy-failure');
+    // GitHub says BEHIND but git ancestry is unknown: never retry on GitHub's word.
     assert.equal(classifyBasePolicyRejection({
-      mergeable: 'CONFLICTING',
-      mergeStateStatus: 'DIRTY',
+      mergeable: 'MERGEABLE',
+      mergeStateStatus: 'BEHIND',
       statusCheckRollup: [],
-    }).classification, 'policy-failure');
-    assert.equal(classifyBasePolicyRejection({ unavailableReason: 'HTTP 500' }).classification, 'policy-failure');
+    }, 'unknown').classification, 'policy-failure');
+    assert.equal(classifyBasePolicyRejection({ unavailableReason: 'HTTP 500' }, 'behind').classification, 'policy-failure');
   });
 });
 

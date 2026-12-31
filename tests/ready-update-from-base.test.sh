@@ -64,27 +64,27 @@ extract_function() {
   ' "$source_file"
 }
 
+BEHIND_BASE_TOOL="$REPO_DIR/tools/behind-base.ts"
+export BEHIND_BASE_TOOL
 FUNC_FILE="$TEST_TMP/ready-update-from-base.sh"
 : > "$FUNC_FILE"
 cat "$REPO_DIR/shared/lib/bounded-retry.sh" >> "$FUNC_FILE"
-extract_function "$MONITOR_SCRIPT_FILE" "coding_compare_commit_counts" >> "$FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_failure_reason"          >> "$FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_failure_evidence_detail" >> "$FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "ready_failure_base_drift"      >> "$FUNC_FILE"
 extract_function "$MONITOR_SCRIPT_FILE" "try_update_branch_from_base"   >> "$FUNC_FILE"
 
-# The monitor helper delegates the base-ref lookup to wavemill-common; the
-# ref is only used inside `coding_compare_commit_counts` for a git rev-list
-# call, so a minimal shim keeps this test hermetic.
 cat >> "$FUNC_FILE" <<'STUB'
-wavemill_base_compare_ref() {
-  printf 'origin/%s\n' "$1"
-}
 # HOK-3190: monitor rewrote `npx tsx <tool>` to `wavemill_run_tool <tool>`;
 # this test extracts try_update_branch_from_base standalone, so forward the
 # shim to the test's `npx` stub.
 wavemill_run_tool() {
   local tool="$1"; shift
+  # HOK-3796: the behind-base decision is real (git ancestry, no network).
+  if [[ "$tool" == "behind-base.ts" ]]; then
+    node --experimental-strip-types --no-warnings "$BEHIND_BASE_TOOL" "$@"
+    return
+  fi
   npx tsx "$tool" "$@"
 }
 export -f wavemill_run_tool 2>/dev/null || true
@@ -177,6 +177,14 @@ write_ready_fixture "$drift_dir/state" '{"artifacts":{"ciConclusion":"FAILURE"}}
 check_eq "red CI on an observably behind branch warrants the update" \
   "$(ready_failure_base_drift "$drift_dir/state" "$drift_dir/worktree" main)" "yes"
 
+# Read-only contract: a remote advance not yet fetched must not be fetched by the check.
+git -C "$drift_dir/scratch" commit -q --allow-empty -m advance-again
+git -C "$drift_dir/scratch" push -q origin main
+before_ref="$(git -C "$drift_dir/worktree" rev-parse origin/main)"
+ready_failure_base_drift "$drift_dir/state" "$drift_dir/worktree" main >/dev/null
+check_eq "ready_failure_base_drift never fetches (origin/main unmoved)" \
+  "$(git -C "$drift_dir/worktree" rev-parse origin/main)" "$before_ref"
+
 drift_dir="$TEST_TMP/drift-transition-behind"
 setup_repo "$drift_dir" yes
 write_ready_fixture "$drift_dir/state" '{"artifacts":{"ciConclusion":"FAILURE","transitionFailure":{"stage":"route-stamp","detail":"boom"}}}'
@@ -188,6 +196,18 @@ setup_repo "$drift_dir" no
 write_ready_fixture "$drift_dir/state" '{"artifacts":{"ciConclusion":"FAILURE"}}'
 check_eq "red CI on an up-to-date branch does not warrant the update" \
   "$(ready_failure_base_drift "$drift_dir/state" "$drift_dir/worktree" main)" "no"
+
+# HOK-3796: true divergence — the branch carries its own commit AND the base
+# has independently advanced (the normal shape of an active task branch, not
+# just a fast-forward-behind one). decideBehindBase's ancestry direction
+# (base is-ancestor-of head) correctly reads this as "behind", which is wider
+# than the prior check (HEAD is-ancestor-of origin/base) that almost never
+# fired once a branch had its own commits.
+drift_dir="$TEST_TMP/drift-diverged-red-ci"
+setup_repo "$drift_dir" yes
+write_ready_fixture "$drift_dir/state" '{"artifacts":{"ciConclusion":"FAILURE"}}'
+check_eq "red CI on a diverged branch (own commit + independently-advanced base) warrants the update" \
+  "$(ready_failure_base_drift "$drift_dir/state" "$drift_dir/worktree" main)" "yes"
 
 # 2a) not-behind → returns 0, echoes not-behind, never invokes CLI.
 dir="$TEST_TMP/case-not-behind"
@@ -264,6 +284,35 @@ export -f npx
 result="$(try_update_branch_from_base HOK-XXXX "$dir/worktree" task/foo main)" && rc=0 || rc=$?
 check_eq "push-failed returns 0" "$rc" "0"
 check_eq "push-failed echoes error marker" "$result" "error:push-failed"
+
+# 2d2) stale ref cache: origin/main advanced but the worktree never fetched it.
+# The call must fetch before deciding, so the branch is seen as behind (HOK-3796).
+dir="$TEST_TMP/case-stale-ref"
+setup_repo "$dir" no
+git clone -q -b main "$dir/origin.git" "$dir/scratch"
+git -C "$dir/scratch" commit -q --allow-empty -m advance
+git -C "$dir/scratch" push -q origin main
+TOOLS_DIR="$dir/tools"
+mkdir -p "$TOOLS_DIR"
+CLI_CALLS_FILE="$dir/cli-calls"
+: > "$CLI_CALLS_FILE"
+export CLI_CALLS_FILE
+npx() {
+  printf 'call: %s\n' "$*" >> "$CLI_CALLS_FILE"
+  if [[ "$*" == *"update-branch-with-base.ts"* ]]; then
+    printf '{"status":"success","detail":"updated task/foo with origin/main"}\n'
+  fi
+  return 0
+}
+export -f npx
+result="$(try_update_branch_from_base HOK-XXXX "$dir/worktree" task/foo main)" && rc=0 || rc=$?
+check_eq "stale base ref is fetched, branch seen as behind" "$result" "updated"
+
+# 2d3) fetch failure is reported, not read as not-behind.
+git -C "$dir/worktree" remote set-url origin "$dir/no-such-remote.git"
+result="$(try_update_branch_from_base HOK-XXXX "$dir/worktree" task/foo main)" && rc=0 || rc=$?
+check_eq "fetch failure echoes error:fetch-failed" "$result" "error:fetch-failed"
+unset -f npx
 
 # 2e) missing worktree directory is caller error, but still returns 0.
 result="$(try_update_branch_from_base HOK-XXXX "$TEST_TMP/does-not-exist" task/foo main)" && rc=0 || rc=$?

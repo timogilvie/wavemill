@@ -14,6 +14,7 @@ import {
 } from './ready-watchdog.ts';
 import { buildWorkflowState } from '../../tests/lib/task-builder.ts';
 import type { ReadyRemediationDisposition } from './stage-agent-disposition.ts';
+import type { BehindBaseDecision } from './promotion-controller.ts';
 import { createStateDirRetry } from './bounded-retry.ts';
 import { appendOwnershipRow } from './session-ownership.ts';
 import type { TaskProgress } from './task-progress.ts';
@@ -706,6 +707,12 @@ test('classify disconnected unresolved merge remediation as needs-user with next
   assert.match(classification.detail, /Next command: cd/);
 });
 
+function behindDecision(snapshot: { currentHead: string | null }): Promise<BehindBaseDecision> {
+  return Promise.resolve({
+    verdict: 'behind', headSha: snapshot.currentHead ?? '', baseRef: 'auto/integration', baseSha: 'base', reason: 'not-ancestor',
+  });
+}
+
 test('classify mergeable behind PR as auto-update eligible', () => {
   const classification = classifyReadyTask(
     makeSnapshot(),
@@ -716,11 +723,24 @@ test('classify mergeable behind PR as auto-update eligible', () => {
       thresholdMinutes: 10,
       autoRecover: true,
       timeoutSeconds: 30,
-    },
+      behindBase: { verdict: 'behind', headSha: 'head-sha', baseRef: 'auto/integration', baseSha: 'b', reason: 'not-ancestor' },
+    } as never,
   );
 
   assert.equal(classification.kind, 'auto-update');
   assert.match(classification.detail, /behind auto\/integration/);
+});
+
+test('GitHub BEHIND without a git behind decision never classifies as auto-update (HOK-3796)', () => {
+  for (const behindBase of [undefined, null, { verdict: 'contains-base', headSha: 'head-sha', baseRef: 'auto/integration', baseSha: 'b', reason: 'ancestor' }]) {
+    const classification = classifyReadyTask(
+      makeSnapshot(),
+      makeTruth({ mergeStateStatus: 'BEHIND', baseRefName: 'auto/integration' }),
+      new Date('2026-05-05T12:30:00.000Z'),
+      { enabled: true, thresholdMinutes: 10, autoRecover: true, timeoutSeconds: 30, behindBase } as never,
+    );
+    assert.notEqual(classification.kind, 'auto-update');
+  }
 });
 
 test('tick auto-recovers stale local state for clean green PRs', async () => {
@@ -2175,6 +2195,7 @@ test('tick auto-updates mergeable behind PRs and resets ready state without repo
           baseRefName: 'auto/integration',
         }),
         getCurrentHead: async () => 'head',
+        decideBehindBase: behindDecision,
         updateBehindBranch: async () => {
           updateCalls += 1;
           return {
@@ -2220,6 +2241,7 @@ test('tick escalates auto-update conflicts as needs-user with git output', async
           baseRefName: 'auto/integration',
         }),
         getCurrentHead: async () => 'head',
+        decideBehindBase: behindDecision,
         updateBehindBranch: async () => ({
           status: 'conflict',
           detail: 'CONFLICT (content): merge conflict in shared/lib/ready-watchdog.ts',
@@ -2278,6 +2300,7 @@ test('tick retries push failures, defaults missing attempts to zero, and exhaust
       },
       deps: {
         ...baseDeps,
+        decideBehindBase: behindDecision,
         updateBehindBranch: async () => ({ status: 'push-failed', detail: 'remote rejected push' }),
         now: () => new Date('2030-05-05T12:30:00.000Z'),
       },
@@ -2297,6 +2320,7 @@ test('tick retries push failures, defaults missing attempts to zero, and exhaust
       },
       deps: {
         ...baseDeps,
+        decideBehindBase: behindDecision,
         updateBehindBranch: async () => ({ status: 'push-failed', detail: 'remote rejected push' }),
         now: () => new Date('2030-05-05T12:31:00.000Z'),
       },
@@ -2315,6 +2339,7 @@ test('tick retries push failures, defaults missing attempts to zero, and exhaust
       },
       deps: {
         ...baseDeps,
+        decideBehindBase: behindDecision,
         updateBehindBranch: async () => ({ status: 'push-failed', detail: 'remote rejected push' }),
         now: () => new Date('2030-05-05T12:32:00.000Z'),
       },
@@ -2335,6 +2360,7 @@ test('tick retries push failures, defaults missing attempts to zero, and exhaust
       },
       deps: {
         ...baseDeps,
+        decideBehindBase: behindDecision,
         updateBehindBranch: async () => {
           calledAgain = true;
           return { status: 'push-failed', detail: 'remote rejected push' };

@@ -82,6 +82,9 @@ const GREEN_READY: MergeLabelLiveState = {
   statusCheckRollup: [{ name: 'ci', conclusion: 'SUCCESS', status: 'COMPLETED' }],
   readyAtHead: { verdict: 'ready', sha: HEAD },
   handoffAtHead: { state: 'ready-published', headSha: HEAD, prNumber: PR_NUMBER },
+  // HOK-3796: this fixture derives wm:ready, which requires a current
+  // contains-base decision (deriveMergeLabel rule 6b).
+  baseCheck: { verdict: 'contains-base', headSha: HEAD, baseRef: 'auto/integration', baseSha: 'integration-sha', reason: 'ancestor' },
 };
 
 /** Drives the real writer (`setMergeLabel`) against an in-memory PR. */
