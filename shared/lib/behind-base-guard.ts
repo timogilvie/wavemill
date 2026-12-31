@@ -22,7 +22,7 @@ export const BEHIND_BASE_GUARD: GuardSpec = {
       name: 'private-behind-count',
       description: 'ask decideBehindBase; a rev-list count of base commits is not a behind-base decision',
       lang: 'both',
-      re: /rev-list\s+(?:--left-right\s+)?--count\s+[^\n]*\.\.\.?["']?\S*(?:base|integration|origin\/)/i,
+      re: /(?=.*rev-list\s+(?:--left-right\s+)?--count\b)(?=.*(?:base|integration|origin\/)).*/i,
       excludePaths: DECISION_OWNER,
     },
     {

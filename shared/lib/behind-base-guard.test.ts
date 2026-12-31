@@ -13,11 +13,14 @@ test('behind-base guard catches a private ancestry check against a base ref', ()
 });
 
 test('behind-base guard catches private behind counts and GitHub BEHIND conditions', () => {
-  // allow-template-curly: test literals of shell commands
-  assert.deepEqual(names('shared/lib/foo.sh', 'git rev-list --left-right --count "${base_ref}...HEAD"'), []);
-  // allow-template-curly: test literal of shell command
+  // allow-template-curly: test literal of shell command; base ref precedes the range operator,
+  // the exact shape of the deleted coding_compare_commit_counts call.
+  assert.deepEqual(names('shared/lib/foo.sh', 'git rev-list --left-right --count "${base_ref}...HEAD"'), ['private-behind-count']);
+  // allow-template-curly: test literal of shell command; base ref follows the range operator.
   assert.deepEqual(names('shared/lib/foo.sh', 'git rev-list --count "HEAD..origin/${base}"'), ['private-behind-count']);
   assert.deepEqual(names('tools/bar.ts', "if (pr.mergeStateStatus === 'BEHIND') {"), ['github-behind-state']);
+  // A plain rev-list --count with no base/integration/origin keyword stays allowed.
+  assert.deepEqual(names('shared/lib/foo.sh', 'git rev-list --count "HEAD...other"'), []);
 });
 
 test('behind-base guard skips comments, honours suppression and the decision owner', () => {
