@@ -46,13 +46,26 @@ BASE_TIP="$(git --git-dir "$FAKE_GH_ORIGIN" rev-parse "refs/heads/$JOURNEY_INTEG
 # gone green at a head that contains it. Model the push-triggered CI run as
 # pending until the refreshed head exists.
 fakes_gh_state '.checks.byPr["1"] = [{name:"ci",conclusion:"PENDING"}]'
-READY_LINES_AT_ADVANCE="$(journey_mill_log_count "ready to merge")"
+# Every wm:ready write (add or remove) the mill made, from its own label-write
+# ledger (shared/lib/label-write-ledger.ts) — not a log-text grep, since no
+# production path logs the literal phrase "ready to merge".
+ready_label_writes() {
+  local ledger="$REPO_DIR/.wavemill/label-writes.jsonl" writes=0 held
+  if [[ -f "$ledger" ]]; then
+    writes="$(jq -s '[.[] | select(.label == "wm:ready" and .action == "labeled")] | length' "$ledger")"
+  fi
+  # Also count the label as currently held on the PR, so a write that bypassed
+  # the ledger still moves the count.
+  held="$(jq -r '[.prs["1"].labels // [] | .[] | (if type == "object" then .name else . end) | select(. == "wm:ready")] | length' "$FAKE_GH_STATE")"
+  echo $((writes + held))
+}
+READY_LINES_AT_ADVANCE="$(ready_label_writes)"
 
 refreshed() { journey_mill_logged "outcome=refreshed"; }
 journey_wait_until "$ISSUE" 25 "the sweep refreshes the behind PR" refreshed
 
 REFRESHED_HEAD="$(pr_head)"
-READY_LINES_AT_REFRESH="$(journey_mill_log_count "ready to merge")"
+READY_LINES_AT_REFRESH="$(ready_label_writes)"
 
 # CI goes green at the refreshed head; the sweep then sees the PR contain its base.
 fakes_gh_state '.checks.byPr["1"] = [{name:"ci",conclusion:"SUCCESS"}]'
@@ -62,7 +75,7 @@ ci_green_at_new_head() {
     && journey_mill_logged "[behind-base] pr=1 issue=$ISSUE verdict=contains-base outcome=noop"
 }
 journey_wait_until "$ISSUE" 25 "CI is green at the refreshed head and the sweep sees it contains the base" ci_green_at_new_head
-READY_LINES_AT_GREEN="$(journey_mill_log_count "ready to merge")"
+READY_LINES_AT_GREEN="$(ready_label_writes)"
 
 echo ""
 echo "assertions:"
@@ -71,7 +84,7 @@ journey_assert "the new head contains the base tip" \
   git --git-dir "$FAKE_GH_ORIGIN" merge-base --is-ancestor "$BASE_TIP" "$REFRESHED_HEAD"
 journey_assert "the sweep logged the behind verdict for PR #1" journey_mill_logged "[behind-base] pr=1 issue=$ISSUE verdict=behind"
 journey_assert "CI went green at the refreshed head, not the stale one" test "$(pr_head)" = "$REFRESHED_HEAD"
-journey_assert "no ready-to-merge report between the base advance and green CI at the new head" \
+journey_assert "no wm:ready label write between the base advance and green CI at the new head" \
   test "$READY_LINES_AT_GREEN" -eq "$READY_LINES_AT_ADVANCE" -a "$READY_LINES_AT_REFRESH" -eq "$READY_LINES_AT_ADVANCE"
 journey_assert "the refresh needed no operator approval" test "$(journey_approval_count)" -le 1
 journey_finish
