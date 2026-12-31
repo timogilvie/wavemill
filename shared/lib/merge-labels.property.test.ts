@@ -26,6 +26,7 @@ import {
   arbitraryMergeStateStatus,
   arbitraryReadyAtHead,
   arbitraryHandoffAtHead,
+  arbitraryBaseCheck,
   arbitraryStatusCheckRollup,
   arbitraryPrLabels,
 } from './property-generators.ts';
@@ -67,8 +68,9 @@ function arbitraryScenario(): fc.Arbitrary<Scenario> {
         .record({
           readyAtHead: arbitraryReadyAtHead(prHead),
           handoffAtHead: arbitraryHandoffAtHead(prHead, base.prNumber),
+          baseCheck: arbitraryBaseCheck(prHead),
         })
-        .map(({ readyAtHead, handoffAtHead }) => ({
+        .map(({ readyAtHead, handoffAtHead, baseCheck }) => ({
           task: {
             prNumber: base.prNumber,
             headSha: base.taskHead,
@@ -88,6 +90,7 @@ function arbitraryScenario(): fc.Arbitrary<Scenario> {
             statusCheckRollup: base.rollup,
             readyAtHead,
             handoffAtHead,
+            baseCheck,
           } satisfies MergeLabelLiveState,
         }));
     });
@@ -125,9 +128,10 @@ test('P2: deriveMergeLabel is total — label is always wm:ready | wm:blocked | 
 
 test('coverage: documented rule branches are each hit at least once', () => {
   // Combines the random generator with a few hand-crafted happy-path
-  // scenarios. The random stream covers rules 1–6 and 8 (the labelled
-  // dead ends); rule 7 (wm:ready) requires all preconditions to align
-  // and is reached deterministically here.
+  // scenarios. The random stream covers rules 1–6, 6b and 8 (the labelled
+  // dead ends); rule 7 (wm:ready) requires all preconditions to align,
+  // including a `contains-base` decision at the live head, and is reached
+  // deterministically here.
   const sha = 'abc1234';
   const happyPath: Scenario = {
     task: { prNumber: 42, headSha: sha, phase: 'ready', featureDir: '/tmp/feat-42' },
@@ -139,6 +143,7 @@ test('coverage: documented rule branches are each hit at least once', () => {
       statusCheckRollup: [{ name: 'ci', conclusion: 'SUCCESS', status: 'COMPLETED' }],
       readyAtHead: { verdict: 'ready', sha },
       handoffAtHead: { state: 'ready-published', headSha: sha, prNumber: 42 },
+      baseCheck: { verdict: 'contains-base', headSha: sha, baseRef: 'auto/integration', baseSha: 'integration-sha', reason: 'ancestor' },
     },
   };
   const checksPending: Scenario = {
@@ -148,8 +153,22 @@ test('coverage: documented rule branches are each hit at least once', () => {
       statusCheckRollup: [{ name: 'ci', conclusion: '', status: 'IN_PROGRESS' }],
     },
   };
+  const behindBase: Scenario = {
+    ...happyPath,
+    liveState: {
+      ...happyPath.liveState,
+      baseCheck: { verdict: 'behind', headSha: sha, baseRef: 'auto/integration', baseSha: 'integration-sha', reason: 'not-ancestor' },
+    },
+  };
+  // Base check aligned (so rule 6b passes), but no handoff — rule 7's own
+  // gate, not rule 6b's. The random stream's odds of landing exactly here
+  // dropped once a matching baseCheck became another precondition.
+  const noHandoff: Scenario = {
+    ...happyPath,
+    liveState: { ...happyPath.liveState, handoffAtHead: undefined },
+  };
   const seen = new Set<string>();
-  for (const scen of [happyPath, checksPending]) {
+  for (const scen of [happyPath, checksPending, behindBase, noHandoff]) {
     const d = deriveMergeLabel(scen.task, scen.pr, scen.liveState);
     seen.add(`${d.label ?? 'null'}:${d.reason ?? ''}`);
   }
@@ -166,6 +185,7 @@ test('coverage: documented rule branches are each hit at least once', () => {
     'null:ready-pending',
     'wm:ready:',
     'null:checks-pending',
+    'null:behind-base',
     'null:no-handoff',
   ];
   for (const want of expectedReasons) {

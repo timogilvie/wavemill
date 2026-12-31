@@ -2503,6 +2503,9 @@ describe('executeMerge', () => {
       mergeStateStatus: 'CLEAN',
       statusCheckRollup: [{ name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }],
       integrationBaseSha: integrationTip,
+      // HOK-3796: this replay is about the rebase/tend-attempt-fact path, not
+      // base-drift — the head always contains the (moving) base.
+      baseCheck: { verdict: 'contains-base', headSha: 'head-sha', baseRef: 'auto/integration', baseSha: integrationTip, reason: 'ancestor' },
       ...(await readMergeLabelEvidence(featureDir)),
     });
     const poll = async () => {
