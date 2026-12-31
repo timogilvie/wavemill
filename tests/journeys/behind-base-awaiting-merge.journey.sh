@@ -42,15 +42,36 @@ STALE_HEAD="$(pr_head)"
 fakes_repo_commit "$JOURNEY_INTEGRATION_BRANCH" behind-base-advance.txt advanced "advance integration while the PR waits"
 BASE_TIP="$(git --git-dir "$FAKE_GH_ORIGIN" rev-parse "refs/heads/$JOURNEY_INTEGRATION_BRANCH")"
 
+# The window under test opens here: the base has advanced and CI has not yet
+# gone green at a head that contains it. Model the push-triggered CI run as
+# pending until the refreshed head exists.
+fakes_gh_state '.checks.byPr["1"] = [{name:"ci",conclusion:"PENDING"}]'
+READY_LINES_AT_ADVANCE="$(journey_mill_log_count "ready to merge")"
+
 refreshed() { journey_mill_logged "outcome=refreshed"; }
 journey_wait_until "$ISSUE" 25 "the sweep refreshes the behind PR" refreshed
 
+REFRESHED_HEAD="$(pr_head)"
+READY_LINES_AT_REFRESH="$(journey_mill_log_count "ready to merge")"
+
+# CI goes green at the refreshed head; the sweep then sees the PR contain its base.
+fakes_gh_state '.checks.byPr["1"] = [{name:"ci",conclusion:"SUCCESS"}]'
+ci_green_at_new_head() {
+  [[ "$(jq -r '.checks.byPr["1"][0].conclusion // empty' "$FAKE_GH_STATE")" == "SUCCESS" ]] \
+    && [[ "$(pr_head)" == "$REFRESHED_HEAD" ]] \
+    && journey_mill_logged "[behind-base] pr=1 issue=$ISSUE verdict=contains-base outcome=noop"
+}
+journey_wait_until "$ISSUE" 25 "CI is green at the refreshed head and the sweep sees it contains the base" ci_green_at_new_head
+READY_LINES_AT_GREEN="$(journey_mill_log_count "ready to merge")"
+
 echo ""
 echo "assertions:"
-journey_assert "the PR head moved" test "$(pr_head)" != "$STALE_HEAD"
+journey_assert "the PR head moved" test "$REFRESHED_HEAD" != "$STALE_HEAD"
 journey_assert "the new head contains the base tip" \
-  git --git-dir "$FAKE_GH_ORIGIN" merge-base --is-ancestor "$BASE_TIP" "$(pr_head)"
+  git --git-dir "$FAKE_GH_ORIGIN" merge-base --is-ancestor "$BASE_TIP" "$REFRESHED_HEAD"
 journey_assert "the sweep logged the behind verdict for PR #1" journey_mill_logged "[behind-base] pr=1 issue=$ISSUE verdict=behind"
-journey_assert "no ready-to-merge report followed the base advance" journey_mill_not_logged "ready to merge"
+journey_assert "CI went green at the refreshed head, not the stale one" test "$(pr_head)" = "$REFRESHED_HEAD"
+journey_assert "no ready-to-merge report between the base advance and green CI at the new head" \
+  test "$READY_LINES_AT_GREEN" -eq "$READY_LINES_AT_ADVANCE" -a "$READY_LINES_AT_REFRESH" -eq "$READY_LINES_AT_ADVANCE"
 journey_assert "the refresh needed no operator approval" test "$(journey_approval_count)" -le 1
 journey_finish
