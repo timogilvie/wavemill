@@ -4,7 +4,7 @@
  * accounts for each blocker.
  */
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -476,5 +476,91 @@ describe('HOK-3753 incident replay', () => {
     }));
     assert.equal(await applyReviewBlockerObligations(dir, head), true);
     assert.equal(readReviewBlockerObligations(dir).length, 0);
+  });
+});
+
+describe('full-finding handoff (HOK-3779)', () => {
+  const FULL = {
+    location: 'shared/lib/a.ts:10', category: 'correctness', severity: 'blocker' as const, description: 'off by one',
+    requirementAnchor: 'REQ-F2', observedBehavior: 'returns 9 for 10 items', evidence: 'test x fails', proposedFix: 'use <=',
+    disposition: 'open' as const,
+  };
+  const withFindings = (findings: unknown[]) => review('completed', {
+    type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 1, blockerCount: findings.length, reviewHeadSha: HEAD,
+    reviewIterations: [{ source: 'tool', iteration: 1, recordedAt: '2026-12-01T15:29:00.000Z', headSha: HEAD, verdict: 'not_ready', findings }],
+  });
+
+  it('carries the four fields exactly and keeps the id', () => {
+    const [entry] = openReviewBlockers(withFindings([FULL]), HEAD);
+    assert.equal(entry.requirementAnchor, 'REQ-F2');
+    assert.equal(entry.observedBehavior, 'returns 9 for 10 items');
+    assert.equal(entry.evidence, 'test x fails');
+    assert.equal(entry.proposedFix, 'use <=');
+    assert.equal(entry.id, reviewBlockerId(FULL));
+  });
+
+  it('omits absent, empty and non-string fields', () => {
+    const [entry] = openReviewBlockers(withFindings([{ ...FULL, observedBehavior: undefined, evidence: '', proposedFix: 42 }]), HEAD);
+    assert.equal(entry.requirementAnchor, 'REQ-F2');
+    for (const key of ['observedBehavior', 'evidence', 'proposedFix']) assert.equal(Object.hasOwn(entry, key), false, key);
+  });
+
+  it('keeps the first entry evidence when the same blocker is reported twice', () => {
+    const both = openReviewBlockers(withFindings([{ ...FULL, evidence: 'A' }, { ...FULL, evidence: 'B' }]), HEAD);
+    assert.deepEqual(both.map((entry) => entry.evidence), ['A']);
+    const noneFirst = openReviewBlockers(withFindings([{ ...FULL, evidence: undefined }, { ...FULL, evidence: 'B' }]), HEAD);
+    assert.equal(noneFirst.length, 1);
+    assert.equal(Object.hasOwn(noneFirst[0], 'evidence'), false);
+    assert.equal(openReviewBlockers(withFindings([FULL, { ...FULL, location: 'shared/lib/b.ts:1' }]), HEAD).length, 2);
+  });
+
+  it('renders the fields JSON-quoted for both audiences, scope first for the coder', () => {
+    const obligations = openReviewBlockers(withFindings([FULL]), HEAD);
+    const reviewer = formatReviewBlockerObligations(obligations, 'reviewer');
+    const coder = formatReviewBlockerObligations(obligations, 'coder', 'SCOPE: amend the plan');
+    for (const text of [reviewer, coder]) {
+      for (const value of ['REQ-F2', 'returns 9 for 10 items', 'test x fails', 'use <=']) assert.ok(text.includes(JSON.stringify(value)), value);
+    }
+    assert.ok(coder.startsWith('SCOPE: amend the plan'));
+    assert.ok(coder.includes(obligations[0].id));
+    assert.equal(formatReviewBlockerObligations([], 'coder'), '');
+    assert.equal(formatReviewBlockerObligations([], 'coder', 'SCOPE only'), 'SCOPE only');
+  });
+
+  it('renders an old obligation without field lines or placeholders', () => {
+    const text = formatReviewBlockerObligations([{ id: 'rb-1', description: 'old' }], 'coder');
+    assert.doesNotMatch(text, /Requirement|Observed|Evidence|Proposed fix/);
+  });
+
+  it('reads a pre-change ledger unchanged and treats it as the same review input', () => {
+    const dir = featureDir();
+    const old: ReviewBlockerObligation[] = [{ id: reviewBlockerId(FULL), location: FULL.location, category: FULL.category, description: FULL.description }];
+    writeReviewBlockerObligations(dir, old);
+    const path = reviewBlockerObligationsPath(dir);
+    const before = readFileSync(path, 'utf8');
+    const read = readReviewBlockerObligations(dir);
+    assert.deepEqual(read, old);
+    assert.equal(readFileSync(path, 'utf8'), before);
+  });
+
+  it('prints one coder assignment from the CLI, and exits 2 naming a missing artifact', () => {
+    const dir = featureDir();
+    const cli = join(REPO_ROOT, 'tools', 'review-gate-remediation-cli.ts');
+    const run = (...args: string[]) => spawnSync(process.execPath, ['--import', 'tsx', cli, 'coder-assignment', ...args], { cwd: REPO_ROOT, encoding: 'utf8' });
+    const obligations = openReviewBlockers(withFindings([FULL]), HEAD);
+    const file = join(dir, 'result.json');
+    writeFileSync(file, JSON.stringify({ artifacts: { openBlockers: obligations } }));
+    const scope = JSON.stringify({ offendingPaths: ['docs/x.md'], reason: 'out of plan', findings: [{ message: 'refused' }] });
+    const ok = run('--result-file', file, '--scope-evidence', scope);
+    assert.equal(ok.status, 0);
+    assert.equal(ok.stdout.trimEnd(), formatReviewBlockerObligations(obligations, 'coder', ok.stdout.slice(0, ok.stdout.indexOf('\n\n'))));
+    assert.ok(ok.stdout.includes('docs/x.md') && ok.stdout.includes(obligations[0].id) && ok.stdout.includes('"use <="'));
+    assert.ok(ok.stdout.indexOf('docs/x.md') < ok.stdout.indexOf(obligations[0].id), 'scope first');
+    writeFileSync(file, JSON.stringify({ artifacts: { openBlockers: [] } }));
+    const empty = run('--result-file', file);
+    assert.deepEqual([empty.status, empty.stdout], [0, '']);
+    const missing = run('--result-file', join(dir, 'nope.json'));
+    assert.equal(missing.status, 2);
+    assert.match(missing.stderr, /cannot read artifacts: .*nope\.json/);
   });
 });

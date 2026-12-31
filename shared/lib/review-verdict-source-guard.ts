@@ -71,8 +71,24 @@ export const REVIEW_VERDICT_SOURCE_GUARD: GuardSpec = {
       re: /updateStageResult\([^)]*\bstatus:\s*['"]completed['"][^)]*\)|writeStageResult\([^)]*status:\s*['"]completed['"][^)]*review/,
       scopedPaths: ['shared/lib/', 'tools/'],
     },
+    // HOK-3779: one finding-to-record mapper and one blocker renderer.
+    {
+      name: 'second-review-finding-mapper',
+      description: 'only reviewFindingRecords (review-analysis-identity.ts) maps review findings to records',
+      lang: 'ts',
+      re: /\b(?:buildFindingRecords|dispositionFromFixOutcome)\b|disposition:\s*['"]dismissed['"]\s+as\s+const|\(review\.codeReviewFindings\s*\?\?\s*\[\]\)/,
+      excludePaths: ['shared/lib/review-analysis-identity.ts'],
+    },
+    {
+      name: 'jq-openblockers-field-format',
+      description: 'shell must get blocker text from review-gate-remediation-cli.ts coder-assignment, not format openBlockers fields in jq',
+      lang: 'sh',
+      re: /openBlockers[^\n]*\.(?:location|description|id|category)\b/,
+      scopedPaths: ['shared/lib/'],
+    },
   ],
   remediation: [
+    'Map findings with reviewFindingRecords and render open blockers with formatReviewBlockerObligations (coder text: review-gate-remediation-cli.ts coder-assignment).',
     'Use the latest source:"tool" review iteration whose headSha matches the review head.',
     'Use review-gate-remediation-cli.ts for readiness and failure classification.',
     'Use review_finished_decision (shell) / decideReviewFinished (TS) to decide review completion.',
