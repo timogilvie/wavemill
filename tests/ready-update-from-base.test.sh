@@ -177,6 +177,14 @@ write_ready_fixture "$drift_dir/state" '{"artifacts":{"ciConclusion":"FAILURE"}}
 check_eq "red CI on an observably behind branch warrants the update" \
   "$(ready_failure_base_drift "$drift_dir/state" "$drift_dir/worktree" main)" "yes"
 
+# Read-only contract: a remote advance not yet fetched must not be fetched by the check.
+git -C "$drift_dir/scratch" commit -q --allow-empty -m advance-again
+git -C "$drift_dir/scratch" push -q origin main
+before_ref="$(git -C "$drift_dir/worktree" rev-parse origin/main)"
+ready_failure_base_drift "$drift_dir/state" "$drift_dir/worktree" main >/dev/null
+check_eq "ready_failure_base_drift never fetches (origin/main unmoved)" \
+  "$(git -C "$drift_dir/worktree" rev-parse origin/main)" "$before_ref"
+
 drift_dir="$TEST_TMP/drift-transition-behind"
 setup_repo "$drift_dir" yes
 write_ready_fixture "$drift_dir/state" '{"artifacts":{"ciConclusion":"FAILURE","transitionFailure":{"stage":"route-stamp","detail":"boom"}}}'

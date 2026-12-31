@@ -3,7 +3,7 @@
  * behind-base — thin CLI over the one behind-base decision (HOK-3796).
  *   --all-open        every open task PR (PR cache first; one live list on a miss)
  *   --pr <n>          one open task PR
- *   --worktree <dir> --base <ref>   the worktree HEAD against its base (shell callers)
+ *   --worktree <dir> --base <ref>   the worktree HEAD against its base (shell callers; read-only, never fetches)
  *   --refresh         refresh behind PRs through updateBranchWithBase (needs --state-dir)
  * Writes nothing without --refresh. One `[behind-base] ...` line per PR.
  */
@@ -47,7 +47,7 @@ runTool({
       if (!args.base) fail('--worktree requires --base');
       const worktree = args.worktree as string;
       const head = String(execShellCommand('git rev-parse HEAD', { encoding: 'utf-8', cwd: worktree })).trim();
-      const decision = await decideBehindBase({ repoDir: worktree, headSha: head, baseRef: args.base as string });
+      const decision = await decideBehindBase({ repoDir: worktree, headSha: head, baseRef: args.base as string, skipFetch: true });
       console.log(JSON.stringify(decision));
       return;
     }
