@@ -11903,7 +11903,13 @@ ready_failure_base_drift() {
   fi
   if [[ "$ci_conclusion" == "FAILURE" ]] \
       && ! jq -e '(.artifacts.transitionFailure | type) == "object"' "$result_file" >/dev/null 2>&1; then
-    # HOK-3796: "observably behind" is the one behind-base decision.
+    # HOK-3796: "observably behind" is the one behind-base decision
+    # (decideBehindBase: base is-ancestor-of head). This is deliberately wider
+    # than the prior check (HEAD is-ancestor-of origin/base), which almost
+    # never fired once the branch carried its own commits — a branch with its
+    # own commits AND an independently-advanced base (true divergence, the
+    # normal case for an active task) now also warrants the update, matching
+    # every other behind-base call site.
     local drift_verdict
     drift_verdict="$(wavemill_run_tool "behind-base.ts" --worktree "$wt_dir" --base "$base_branch" 2>/dev/null \
       | jq -r '.verdict // empty' 2>/dev/null || true)"

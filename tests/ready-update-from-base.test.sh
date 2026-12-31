@@ -197,6 +197,18 @@ write_ready_fixture "$drift_dir/state" '{"artifacts":{"ciConclusion":"FAILURE"}}
 check_eq "red CI on an up-to-date branch does not warrant the update" \
   "$(ready_failure_base_drift "$drift_dir/state" "$drift_dir/worktree" main)" "no"
 
+# HOK-3796: true divergence — the branch carries its own commit AND the base
+# has independently advanced (the normal shape of an active task branch, not
+# just a fast-forward-behind one). decideBehindBase's ancestry direction
+# (base is-ancestor-of head) correctly reads this as "behind", which is wider
+# than the prior check (HEAD is-ancestor-of origin/base) that almost never
+# fired once a branch had its own commits.
+drift_dir="$TEST_TMP/drift-diverged-red-ci"
+setup_repo "$drift_dir" yes
+write_ready_fixture "$drift_dir/state" '{"artifacts":{"ciConclusion":"FAILURE"}}'
+check_eq "red CI on a diverged branch (own commit + independently-advanced base) warrants the update" \
+  "$(ready_failure_base_drift "$drift_dir/state" "$drift_dir/worktree" main)" "yes"
+
 # 2a) not-behind → returns 0, echoes not-behind, never invokes CLI.
 dir="$TEST_TMP/case-not-behind"
 setup_repo "$dir" no
