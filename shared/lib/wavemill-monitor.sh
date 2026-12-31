@@ -23434,13 +23434,15 @@ monitor_issue_state() {
     fi
 
     # Re-run ready checks when CI is still computing (verdict=pending), when
-    # remediation is over, or when the initial check was deferred before it
-    # could write a Ready result (for example, the review batch changed during
-    # the pass). Without the empty-result case, the task stays in `ready` with
+    # remediation is over (including a head already handed off: it is published
+    # once, but a deferred Ready launch must still be retried), or when the
+    # initial check was deferred before it could write a Ready result (for
+    # example, the review batch changed during the pass). Without the empty-result case, the task stays in `ready` with
     # no result and no path to the controller's Ready check.
     if [[ -z "$ready_status" ]] || { [[ "$ready_status" == "running" ]] \
         && { [[ "$ready_verdict" == "pending" ]] \
-          || [[ "$remediation_disposition" == "advanced" || "$remediation_disposition" == "settled" ]]; }; }; then
+          || [[ "$remediation_disposition" == "advanced" || "$remediation_disposition" == "settled" \
+            || "$remediation_disposition_reason" == "head-handed-off" ]]; }; }; then
       # HOK-3106: an infrastructure review failure never consumes the
       # pending-ready-recheck budget. The review artifact carries no
       # substantive verdict, and launch_ready_phase will route the attempt
