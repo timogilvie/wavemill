@@ -44,3 +44,16 @@ completion, compare `.review-complete` marker existence, or write
 
 The same record decides whether a head needs another review launch: see
 [review launch decision](review-launch-decision.md).
+
+**One blocker handoff (HOK-3779)**: `reviewFindingRecords`
+(`review-analysis-identity.ts`) is the only mapper from review findings to
+finding records, and `formatReviewBlockerObligations` is the only renderer of
+open blockers, for the next reviewer and for the coder. `ReviewBlockerObligation`
+carries the optional `requirementAnchor`, `observedBehavior`, `evidence` and
+`proposedFix`; `reviewBlockerId` still hashes only location, category and
+description, and a stored ledger is never rewritten to add fields. Shell gets
+coder-facing text only through `review-gate-remediation-cli.ts coder-assignment`
+(via `wavemill_run_tool`), never by formatting `openBlockers` with jq. A refusal
+with scope and code findings is one assignment: scope instructions first, then
+every open blocker. The guard patterns `second-review-finding-mapper` and
+`jq-openblockers-field-format` enforce this.
