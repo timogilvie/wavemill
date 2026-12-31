@@ -273,6 +273,35 @@ result="$(try_update_branch_from_base HOK-XXXX "$dir/worktree" task/foo main)" &
 check_eq "push-failed returns 0" "$rc" "0"
 check_eq "push-failed echoes error marker" "$result" "error:push-failed"
 
+# 2d2) stale ref cache: origin/main advanced but the worktree never fetched it.
+# The call must fetch before deciding, so the branch is seen as behind (HOK-3796).
+dir="$TEST_TMP/case-stale-ref"
+setup_repo "$dir" no
+git clone -q -b main "$dir/origin.git" "$dir/scratch"
+git -C "$dir/scratch" commit -q --allow-empty -m advance
+git -C "$dir/scratch" push -q origin main
+TOOLS_DIR="$dir/tools"
+mkdir -p "$TOOLS_DIR"
+CLI_CALLS_FILE="$dir/cli-calls"
+: > "$CLI_CALLS_FILE"
+export CLI_CALLS_FILE
+npx() {
+  printf 'call: %s\n' "$*" >> "$CLI_CALLS_FILE"
+  if [[ "$*" == *"update-branch-with-base.ts"* ]]; then
+    printf '{"status":"success","detail":"updated task/foo with origin/main"}\n'
+  fi
+  return 0
+}
+export -f npx
+result="$(try_update_branch_from_base HOK-XXXX "$dir/worktree" task/foo main)" && rc=0 || rc=$?
+check_eq "stale base ref is fetched, branch seen as behind" "$result" "updated"
+
+# 2d3) fetch failure is reported, not read as not-behind.
+git -C "$dir/worktree" remote set-url origin "$dir/no-such-remote.git"
+result="$(try_update_branch_from_base HOK-XXXX "$dir/worktree" task/foo main)" && rc=0 || rc=$?
+check_eq "fetch failure echoes error:fetch-failed" "$result" "error:fetch-failed"
+unset -f npx
+
 # 2e) missing worktree directory is caller error, but still returns 0.
 result="$(try_update_branch_from_base HOK-XXXX "$TEST_TMP/does-not-exist" task/foo main)" && rc=0 || rc=$?
 check_eq "missing worktree returns 0" "$rc" "0"

@@ -12466,11 +12466,17 @@ try_update_branch_from_base() {
     return 0
   fi
 
-  # HOK-3796: the one behind-base decision (git ancestry; it fetches the base).
-  local decision verdict reason
+  # Refresh origin/<base> first: the decision below is read-only (--worktree
+  # never fetches), so a stale ref cache would read a behind branch as not-behind.
+  if ! git -C "$worktree" fetch --quiet origin "$base" >/dev/null 2>&1; then
+    echo "error:fetch-failed"
+    return 0
+  fi
+
+  # HOK-3796: the one behind-base decision (git ancestry over the fetched ref).
+  local decision verdict
   decision="$(wavemill_run_tool "behind-base.ts" --worktree "$worktree" --base "$base" 2>/dev/null || true)"
   verdict="$(printf '%s\n' "$decision" | jq -r '.verdict // empty' 2>/dev/null || true)"
-  reason="$(printf '%s\n' "$decision" | jq -r '.reason // empty' 2>/dev/null || true)"
   case "$verdict" in
     contains-base)
       echo "not-behind"
@@ -12478,11 +12484,7 @@ try_update_branch_from_base() {
       ;;
     behind) ;;
     *)
-      if [[ "$reason" == "fetch-failed" ]]; then
-        echo "error:fetch-failed"
-      else
-        echo "error:behind-base-unknown"
-      fi
+      echo "error:behind-base-unknown"
       return 0
       ;;
   esac
