@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# wavemill_file_mtime returns a plain epoch on GNU and BSD stat (HOK-3744).
+# wavemill_file_mtime, wavemill_file_size, wavemill_file_birth return plain epoch/size on GNU and BSD stat (HOK-3744/3767).
 #
 # The old `stat -f %m F || stat -c %Y F` chain returned a filesystem report on
 # Linux, which killed the status pane under `set -u`. CI runs on Linux, so this
-# covers GNU stat there and BSD stat on a Mac.
+# covers GNU stat there and BSD stat on a Mac. This test covers all three file-stat readers.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# shellcheck source=../shared/lib/file-mtime.sh
-source "$ROOT/shared/lib/file-mtime.sh"
+# shellcheck source=../shared/lib/file-stat.sh
+source "$ROOT/shared/lib/file-stat.sh"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -23,7 +23,20 @@ check "missing file reads as 0" "$(wavemill_file_mtime "$tmp/missing")" "0"
 check "path with spaces is read" "$(touch "$tmp/a b"; v=$(wavemill_file_mtime "$tmp/a b"); [[ "$v" =~ ^[0-9]+$ && "$v" -gt 0 ]] && echo ok)" "ok"
 
 # The status pane does arithmetic on the value under set -u; it must not fail.
-check "value is usable in set -u arithmetic" "$(bash -uc 'source "$1"; m=$(wavemill_file_mtime "$2"); echo $(( m - m ))' _ "$ROOT/shared/lib/file-mtime.sh" "$tmp/known")" "0"
+check "value is usable in set -u arithmetic" "$(bash -uc 'source "$1"; m=$(wavemill_file_mtime "$2"); echo $(( m - m ))' _ "$ROOT/shared/lib/file-stat.sh" "$tmp/known")" "0"
+
+# wavemill_file_size tests
+check "file size is read correctly" "$(wavemill_file_size "$tmp/known")" "1"
+check "missing file size is 0" "$(wavemill_file_size "$tmp/missing")" "0"
+check "file size with spaces in path" "$(echo "test" > "$tmp/size test"; wavemill_file_size "$tmp/size test")" "5"
+check "file size value is usable in arithmetic" "$(bash -uc 'source "$1"; s=$(wavemill_file_size "$2"); echo $(( s + 0 ))' _ "$ROOT/shared/lib/file-stat.sh" "$tmp/known")" "1"
+
+# wavemill_file_birth tests
+# Birth time may not be supported on all filesystems, but the function should return a non-negative integer
+check "file birth returns non-negative integer" "$(v=$(wavemill_file_birth "$tmp/known"); [[ "$v" =~ ^[0-9]+$ ]] && echo ok)" "ok"
+check "missing file birth is 0" "$(wavemill_file_birth "$tmp/missing")" "0"
+check "file birth with spaces in path" "$(v=$(wavemill_file_birth "$tmp/size test"); [[ "$v" =~ ^[0-9]+$ ]] && echo ok)" "ok"
+check "file birth value is usable in arithmetic" "$(bash -uc 'source "$1"; b=$(wavemill_file_birth "$2"); echo $(( b + 0 ))' _ "$ROOT/shared/lib/file-stat.sh" "$tmp/known")" "0"
 
 (( failures == 0 )) || exit 1
-echo "PASS: file mtime reader"
+echo "PASS: file-stat reader (mtime, size, birth)"

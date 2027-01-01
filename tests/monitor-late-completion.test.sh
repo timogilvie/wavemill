@@ -59,7 +59,7 @@ extract_function() {
 }
 
 # Real shared helpers: wavemill_collect_descendant_pids, wavemill_iso8601_to_epoch,
-# portable_file_mtime_epoch.
+# wavemill_file_mtime.
 # shellcheck source=../shared/lib/wavemill-common.sh
 source "$REPO_DIR/shared/lib/wavemill-common.sh"
 # Real HOK-3101 primitive: wavemill_hook_read, task_progress_json (the real

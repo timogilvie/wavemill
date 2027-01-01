@@ -37,6 +37,7 @@ tools/check-stage-exit-identity.ts
 tools/check-queue-alert.ts
 tools/check-attention.ts
 tools/check-incident-currentness.ts
+tools/check-file-stat.ts
 tools/check-ready-remediation-disposition.ts
 tools/check-task-field-reads.ts
 tools/check-test-task-literals.ts

@@ -51,6 +51,9 @@ WAVEMILL_STAGE_TEARDOWN_SH_LOADED=1
 # to ensure consistent recording and replay detection.
 readonly WAVEMILL_SESSION_TEARDOWN_REASON="operator-quit"
 
+# shellcheck source=file-stat.sh
+source "$(dirname "${BASH_SOURCE[0]}")/file-stat.sh"
+
 # HOK-3227: the settle grace reads the tick clock seam (wall clock unless a
 # golden journey sets WAVEMILL_TICK_CLOCK_FILE), matching bounded-retry.sh /
 # condition-reconciler.sh — otherwise a journey asserting the grace elapsed
@@ -79,20 +82,6 @@ _stage_teardown_default_marker() {
     planning) printf '%s\n' "$feature_dir/.plan-approved" ;;
     *) printf '\n' ;;
   esac
-}
-
-_stage_teardown_mtime_epoch() {
-  local path="$1" result
-  # Each attempt's output is captured in isolation before being trusted: on
-  # GNU coreutils, `-f` means "file system status" (no argument), not BSD's
-  # format flag, so a failing BSD-style call can still print unrelated
-  # filesystem text to stdout ahead of its nonzero exit. A bare `||` chain
-  # would let that leak into the next attempt's output within the same
-  # command substitution at the call site; capturing per attempt and
-  # validating with the digit regex avoids that.
-  result="$(stat -f %m "$path" 2>/dev/null)" && [[ "$result" =~ ^[0-9]+$ ]] && { printf '%s\n' "$result"; return 0; }
-  result="$(stat -c %Y "$path" 2>/dev/null)" && [[ "$result" =~ ^[0-9]+$ ]] && { printf '%s\n' "$result"; return 0; }
-  date +%s
 }
 
 stage_agent_teardown() {
@@ -136,8 +125,8 @@ stage_agent_teardown() {
     # that genuinely wants to hold on a different signal must pass --marker.
     # allow-completion-gate: the marker mtime anchors teardown grace only
     if [[ -n "$marker" && -f "$marker" ]]; then
-      start="$(_stage_teardown_mtime_epoch "$marker")"
-      [[ "$start" =~ ^[0-9]+$ ]] || start="$now"
+      start="$(wavemill_file_mtime "$marker")"
+      (( start > 0 )) || start="$now"
       if (( now - start < grace )); then
         return 2
       fi

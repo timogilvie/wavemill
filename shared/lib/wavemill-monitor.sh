@@ -4868,7 +4868,7 @@ coding_interrupted_late_completion_reconcile() {
   [[ -n "$finished_at" ]] || return 1
   finished_epoch="$(wavemill_iso8601_to_epoch "$finished_at" 2>/dev/null || true)"
   [[ "$finished_epoch" =~ ^[0-9]+$ ]] || return 1
-  marker_epoch="$(portable_file_mtime_epoch "$feature_dir/.coding-complete" 2>/dev/null || true)"
+  marker_epoch="$(wavemill_file_mtime "$feature_dir/.coding-complete")"
   [[ "$marker_epoch" =~ ^[0-9]+$ ]] || return 1
   (( marker_epoch > finished_epoch )) || return 1
 
@@ -6856,7 +6856,7 @@ blocked_completion_validate_for_advance() {
 
   if [[ -f "$artifact_path" && -f "$result_path" ]]; then
     started_at="$(jq -r '.startedAt // empty' "$result_path" 2>/dev/null || echo "")"
-    artifact_epoch="$(portable_file_mtime_epoch "$artifact_path" 2>/dev/null || echo "")"
+    artifact_epoch="$(wavemill_file_mtime "$artifact_path")"
     started_epoch="$(wavemill_iso8601_to_epoch "$started_at" 2>/dev/null || echo "")"
     if [[ -n "$artifact_epoch" && "$artifact_epoch" != "0" && -n "$started_epoch" && "$started_epoch" != "0" ]]; then
       if (( artifact_epoch < started_epoch )); then

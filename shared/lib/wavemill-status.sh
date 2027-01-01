@@ -628,7 +628,7 @@ elapsed() {
   local dir="$1"
   [[ -d "$dir" ]] || { echo "—"; return; }
   local birth
-  birth=$(stat -f %B "$dir" 2>/dev/null || echo 0)
+  birth=$(wavemill_file_birth "$dir")
   (( birth > 0 )) || { echo "—"; return; }
   local mins=$(( ($(date +%s) - birth) / 60 ))
   if (( mins < 60 )); then

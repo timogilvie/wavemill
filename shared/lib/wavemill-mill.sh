@@ -1639,7 +1639,7 @@ check_project_context_size() {
   fi
 
   local size_bytes
-  size_bytes="$(get_file_size_bytes "$context_file" 2>/dev/null)" || return 0
+  size_bytes="$(wavemill_file_size "$context_file")"
 
   if (( size_bytes > threshold_bytes )); then
     PROJECT_CONTEXT_OVERSIZED=$(( size_bytes / 1024 ))

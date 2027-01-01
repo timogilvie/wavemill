@@ -37,8 +37,8 @@ WAVEMILL_CONDITION_RECONCILER_LOADED=1
 # The reconciler can be sourced directly by monitor paths and tests, so load
 # the shared task identity helpers here rather than relying on caller order.
 source "$(dirname "${BASH_SOURCE[0]}")/task-identity.sh"
-# shellcheck source=file-mtime.sh
-source "$(dirname "${BASH_SOURCE[0]}")/file-mtime.sh"
+# shellcheck source=file-stat.sh
+source "$(dirname "${BASH_SOURCE[0]}")/file-stat.sh"
 
 # _condition_iso_to_epoch <iso-utc>
 # Epoch seconds for an ISO-8601 UTC timestamp (fractional seconds allowed), or
