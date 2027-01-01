@@ -28,6 +28,7 @@ export const IN_FLIGHT_TOUCH_SET_GUARD: GuardSpec = {
   invariantPaths: [
     'shared/lib/in-flight-touch-sets.ts',
     'shared/lib/in-flight-touch-set-guard.ts',
+    'shared/lib/plan-queue-utils.ts',
   ],
   invariantDocs: ['docs/invariants/in-flight-touch-set.md'],
   remediation: ['Call computeInFlightTouchSet (declared scope plus branch diff) in every phase.'],
@@ -51,6 +52,27 @@ export const IN_FLIGHT_TOUCH_SET_GUARD: GuardSpec = {
       description: 'branch diff used as the whole touch set; use computeInFlightTouchSet',
       lang: 'ts',
       re: /computeBranchOwnTouchSet/,
+    },
+    {
+      name: 'filter-not-applied',
+      description: 'touch-set builder does not apply isTaskWorkPath or filterTaskWorkPaths filter',
+      lang: 'ts',
+      re: /(?:predictTouchSetDeterministic|computeBranchOwnTouchSet|expandDeclaredPaths)\s*\([^)]*\)(?:(?!filterTaskWorkPaths|isTaskWorkPath).)*?return\s+{/,
+      scopedPaths: ['shared/lib/touch-set-predictor.ts', 'shared/lib/in-flight-touch-sets.ts'],
+    },
+    {
+      name: 'wavemill-path-literal',
+      description: 'hardcoded .wavemill/ path string or private ignore array, bypassing millOwnedEntry',
+      lang: 'ts',
+      re: /['\"]\.wavemill\/|DEFAULT_IGNORE_PATTERNS\s*=\s*\[/,
+      scopedPaths: ['shared/lib/touch-set-predictor.ts', 'shared/lib/in-flight-touch-sets.ts'],
+    },
+    {
+      name: 'held-detail-union',
+      description: 'held detail constructed by unioning in-flight files (should be overlap only)',
+      lang: 'ts',
+      re: /\.\.\.\s*(?:match\.files|inflight\.files)|new\s+Set\s*\(\s*\[\s*\.\.\./,
+      scopedPaths: ['shared/lib/plan-queue-utils.ts'],
     },
   ],
   structuralChecks: [
