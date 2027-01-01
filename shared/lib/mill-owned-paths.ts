@@ -85,6 +85,9 @@ export function filterTaskWorkPaths(paths: readonly string[], facts: ReadonlyMap
   return paths.filter((p) => isTaskWorkPath(p, facts.get(p) ?? { tracked: false, gitignored: false }));
 }
 
+/** Node's 1 MiB default is smaller than one real worktree's untracked path list. */
+export const GIT_PATH_LIST_MAX_BUFFER = 256 * 1024 * 1024;
+
 /** Gathers tracked and gitignored facts for a set of paths via batched git calls. */
 export function gatherTaskWorkFacts(repoDir: string, paths: readonly string[]): Map<string, TaskWorkFacts> {
   const result = new Map<string, TaskWorkFacts>();
@@ -101,8 +104,10 @@ export function gatherTaskWorkFacts(repoDir: string, paths: readonly string[]): 
   // code is a real git failure (mirrors computeBranchOwnTouchSet's
   // throw-on-nonzero-exit convention, not execArgvCommand's own `failed`,
   // which only flags an ENOENT on the git binary itself).
+  // List the whole index rather than passing the paths: a worktree's untracked
+  // files (node_modules) overflow the OS argument limit.
   const tracked = new Set<string>();
-  const lsFiles = execArgvCommand('git', ['-C', repoDir, 'ls-files', '-z', '--', ...uniqueNormalized], { encoding: 'utf8' });
+  const lsFiles = execArgvCommand('git', ['-C', repoDir, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: GIT_PATH_LIST_MAX_BUFFER });
   if (lsFiles.exitCode !== 0) {
     throw new Error(`git ls-files failed in ${repoDir}: ${lsFiles.stderr.trim()}`);
   }
@@ -112,13 +117,14 @@ export function gatherTaskWorkFacts(repoDir: string, paths: readonly string[]): 
 
   // Second git call: determine which paths are gitignored (check all paths, including tracked ones for accuracy).
   // `check-ignore` exits 1 for its normal "no path is ignored" case — that is
-  // not a failure; only exitCode >= 2 (a fatal error: bad repo, bad args) is.
+  // not a failure; anything else is, including -1 (git killed or its output cut off).
   const gitignored = new Set<string>();
   const checkIgnore = execArgvCommand('git', ['-C', repoDir, 'check-ignore', '--stdin', '-z'], {
     encoding: 'utf8',
     input: uniqueNormalized.join('\0'),
+    maxBuffer: GIT_PATH_LIST_MAX_BUFFER,
   });
-  if (checkIgnore.exitCode >= 2) {
+  if (checkIgnore.exitCode !== 0 && checkIgnore.exitCode !== 1) {
     throw new Error(`git check-ignore failed in ${repoDir}: ${checkIgnore.stderr.trim()}`);
   }
   for (const line of checkIgnore.stdout.split('\0').filter(Boolean)) {

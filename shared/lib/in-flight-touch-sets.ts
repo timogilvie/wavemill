@@ -23,7 +23,7 @@ import { resolveOriginFirstRef } from './git-base-resolver.ts';
 import { execArgvCommand } from './shell-utils.ts';
 import { assessDeclaredScope } from './task-contract.ts';
 import { createGitRepoProbe, predictTouchSetDeterministic } from './touch-set-predictor.ts';
-import { gatherTaskWorkFacts, filterTaskWorkPaths } from './mill-owned-paths.ts';
+import { GIT_PATH_LIST_MAX_BUFFER, gatherTaskWorkFacts, filterTaskWorkPaths } from './mill-owned-paths.ts';
 
 /** One in-flight task's touch set, as consumed by the picker and plan-queue. */
 export interface InFlightTouchSet {
@@ -299,7 +299,7 @@ export function computeBranchOwnTouchSet(options: BranchOwnTouchSetOptions): Bra
     return result.stdout.split('\n').map((line) => line.trim()).filter(Boolean);
   };
   const gitLinesZ = (args: string[]): string[] => {
-    const result = execArgvCommand('git', args, { cwd: worktree, encoding: 'utf-8' });
+    const result = execArgvCommand('git', args, { cwd: worktree, encoding: 'utf-8', maxBuffer: GIT_PATH_LIST_MAX_BUFFER });
     if (result.exitCode !== 0) {
       throw new Error(`git ${args.join(' ')} failed in ${worktree}: ${result.stderr.trim()}`);
     }

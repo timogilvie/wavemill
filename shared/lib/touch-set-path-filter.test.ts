@@ -11,7 +11,7 @@ import { execSync } from 'node:child_process';
 import { gatherTaskWorkFacts, filterTaskWorkPaths } from './mill-owned-paths.ts';
 import { extractPredictedFiles } from './task-packet-utils.ts';
 import { predictTouchSetDeterministic, createGitRepoProbe } from './touch-set-predictor.ts';
-import { expandDeclaredPaths } from './in-flight-touch-sets.ts';
+import { computeBranchOwnTouchSet, expandDeclaredPaths } from './in-flight-touch-sets.ts';
 
 test('gatherTaskWorkFacts: zero paths → empty map', () => {
   const facts = gatherTaskWorkFacts('/tmp', []);
@@ -132,6 +132,43 @@ test('REQ-F3: predictTouchSetDeterministic (candidate side) and expandDeclaredPa
     assert.deepEqual(candidateFiles, expected, 'candidate side (predictTouchSetDeterministic)');
     assert.deepEqual(inFlightFiles, expected, 'in-flight side (expandDeclaredPaths)');
     assert.deepEqual(candidateFiles, inFlightFiles, 'both builders must agree given identical inputs');
+  } finally {
+    rmSync(tmpDir, { recursive: true });
+  }
+});
+
+// protects: a real worktree's node_modules (over 1 MiB of untracked paths)
+// overflowing git's output buffer, which made every in-flight set unknown.
+test('computeBranchOwnTouchSet: ignored paths larger than the default output buffer are dropped, new work is kept', () => {
+  const tmpDir = mkdtempSync(join('/tmp', 'touch-set-test-'));
+  try {
+    const git = (args: string) => execSync(`git ${args}`, { cwd: tmpDir, stdio: 'ignore' });
+    git('init');
+    git('config user.email "test@example.com"');
+    git('config user.name "Test"');
+    writeFileSync(join(tmpDir, '.gitignore'), 'node_modules/\n');
+    git('add .gitignore');
+    git('commit -m "initial"');
+    mkdirSync(join(tmpDir, 'node_modules'));
+    for (let i = 0; i < 6000; i += 1) writeFileSync(join(tmpDir, 'node_modules', `${i}-${'x'.repeat(200)}`), '');
+    writeFileSync(join(tmpDir, 'new.ts'), 'export {};');
+
+    assert.deepEqual(computeBranchOwnTouchSet({ worktree: tmpDir, baseRef: 'HEAD', baseSha: 'HEAD' }).files, ['new.ts']);
+  } finally {
+    rmSync(tmpDir, { recursive: true });
+  }
+});
+
+// protects: passing every path on git's command line, which fails past ARG_MAX.
+test('gatherTaskWorkFacts: more path bytes than the OS argument limit still gives exact facts', () => {
+  const tmpDir = mkdtempSync(join('/tmp', 'touch-set-test-'));
+  try {
+    execSync('git init', { cwd: tmpDir, stdio: 'ignore' });
+    writeFileSync(join(tmpDir, '.gitignore'), 'node_modules/\n');
+    const ignored = Array.from({ length: 20000 }, (_, i) => `node_modules/${i}-${'x'.repeat(200)}`);
+
+    const facts = gatherTaskWorkFacts(tmpDir, [...ignored, 'new.ts']);
+    assert.deepEqual(filterTaskWorkPaths([...ignored, 'new.ts'], facts), ['new.ts']);
   } finally {
     rmSync(tmpDir, { recursive: true });
   }
