@@ -1,0 +1,13 @@
+{
+  "planner": "claude-sonnet-5",
+  "coder": "claude-haiku-5-5",
+  "reviewer": "claude-sonnet-5",
+  "planDepth": "medium",
+  "codeDepth": "medium",
+  "reviewMode": "static",
+  "reviewRecommended": "static",
+  "provenance": {
+    "source": "expanded",
+    "appliedAt": "2026-12-30T22:47:46Z"
+  }
+}

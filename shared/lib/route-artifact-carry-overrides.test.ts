@@ -235,25 +235,51 @@ describe('writeExpandedRouteCarryingOverrides and readRecordedStageModel (HOK-38
       }
     });
 
-    it('throws when overrides present but executed missing', () => {
+    it('throws when executed is empty string but overrides non-empty (inconsistent record)', () => {
       const d = mkFeatureDir();
       try {
-        // stageRoutes with coder having overrides but no executed field
+        // parseStageRouteRecord accepts executed="" (it only rejects non-string),
+        // so this artifact parses successfully but is inconsistent: overrides
+        // were recorded yet the executed model was cleared.  readRecordedStageModel
+        // must throw rather than silently fall through.
         writeFileSync(join(d, '.post-expansion-route.json'), JSON.stringify({
           coder: 'claude-haiku-3-5',
           stageRoutes: {
             planner: { executed: 'p', overrides: [] },
-            coder: { overrides: [{ source: 'operator', from: 'a', to: 'b', reason: 'r', at: '2027-01-01T00:00:00.000Z' }] },
+            coder: {
+              executed: '',
+              overrides: [
+                { source: 'operator', from: 'a', to: 'b', reason: 'r', at: '2027-01-01T00:00:00.000Z' },
+              ],
+            },
             reviewer: { executed: 'r', overrides: [] },
           },
         }));
-        // Note: parseStageRouteRecord requires executed to be a string; without it,
-        // parseStageRoutes returns null → no stageRoutes found → returns null not throw.
-        // The throw only fires when parseStageRoutes succeeds but executed is empty.
-        // With parseStageRouteRecord returning null for missing executed,
-        // the whole parseStageRoutes returns null.
-        // This test case verifies the null path; the throw path is for executed=""
-        // with overrides, which parseStageRouteRecord already filters out.
+        assert.throws(
+          () => readRecordedStageModel(d, 'coder'),
+          /has overrides but no executed model/,
+          'expected readRecordedStageModel to throw for inconsistent record',
+        );
+      } finally {
+        rmSync(d, { recursive: true, force: true });
+      }
+    });
+
+    it('returns null when executed absent AND no overrides (parseStageRouteRecord rejects missing executed)', () => {
+      const d = mkFeatureDir();
+      try {
+        // Without executed as a string, parseStageRouteRecord returns null,
+        // which makes parseStageRoutes return null, and readRecordedStageModel
+        // skips to the next candidate / returns null.  Distinct code path
+        // from the throw case above.
+        writeFileSync(join(d, '.post-expansion-route.json'), JSON.stringify({
+          coder: 'claude-haiku-3-5',
+          stageRoutes: {
+            planner: { executed: 'p', overrides: [] },
+            coder: { overrides: [] },
+            reviewer: { executed: 'r', overrides: [] },
+          },
+        }));
         const result = readRecordedStageModel(d, 'coder');
         assert.equal(result, null);
       } finally {

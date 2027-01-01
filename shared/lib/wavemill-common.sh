@@ -5980,9 +5980,24 @@ apply_expanded_route_if_present() {
 
   # HOK-3811: read each role's executed model from the route-record artifact.
   # Empty when no stageRoutes present (pre-HOK-3363 feature dir; null fallback).
-  record_planner="$(route_record_executed_model "$feature_dir" planner 2>/dev/null || true)"
-  record_coder="$(route_record_executed_model "$feature_dir" coder 2>/dev/null || true)"
-  record_reviewer="$(route_record_executed_model "$feature_dir" reviewer 2>/dev/null || true)"
+  # Non-zero from route_record_executed_model means an inconsistent record
+  # (overrides present with executed empty) — fail-closed so apply does not
+  # silently drop the overrides it was supposed to honour.
+  local record_role
+  for record_role in planner coder reviewer; do
+    local record_value
+    if ! record_value="$(route_record_executed_model "$feature_dir" "$record_role" 2>/dev/null)"; then
+      log "warn" "expanded route invalid: $route_file (route record for $record_role is inconsistent — overrides present without executed model)"
+      active_route="$(route_lifecycle_route_id "$feature_dir/.routing-complete" 2>/dev/null || true)"
+      log_route_lifecycle "expansion_failed" "issue=$issue" "reason=record_inconsistent" "active_route=\"${active_route}\""
+      return 1
+    fi
+    case "$record_role" in
+      planner)  record_planner="$record_value" ;;
+      coder)    record_coder="$record_value" ;;
+      reviewer) record_reviewer="$record_value" ;;
+    esac
+  done
 
   if ! state_mutate "$routing_file" \
     '# nz: first argument unless it is null/empty string, else the fallback.
@@ -6156,14 +6171,22 @@ apply_expanded_route_if_present() {
     if [[ -n "$freeze_pair_id" ]]; then
       local -a pair_freeze_args=(--keep-selected-at --override-source challenge \
         --reason sealed-pair-freeze --pair-id "$freeze_pair_id" --side "$challenge_side")
+      # Record the pair-freeze drop loudly: if the override-append write fails,
+      # surface it to stderr so the drop is not silent.  Do not suppress the
+      # exit status; the apply continues because phase-config will be rewritten
+      # by the main write below either way, but an override-append failure
+      # warrants at least a log line.
       if [[ -n "$record_coder"    && -n "$coder_model"    && "$coder_model"    != "$record_coder" ]]; then
-        phase_config_write_stages "$feature_dir" "${pair_freeze_args[@]}" --coder "$coder_model" >/dev/null 2>&1 || true
+        phase_config_write_stages "$feature_dir" "${pair_freeze_args[@]}" --coder "$coder_model" >/dev/null \
+          || log "warn" "pair-freeze challenge override-append failed (coder=$coder_model pair=$freeze_pair_id)"
       fi
       if [[ -n "$record_planner"  && -n "$planner_model"  && "$planner_model"  != "$record_planner" ]]; then
-        phase_config_write_stages "$feature_dir" "${pair_freeze_args[@]}" --planner "$planner_model" >/dev/null 2>&1 || true
+        phase_config_write_stages "$feature_dir" "${pair_freeze_args[@]}" --planner "$planner_model" >/dev/null \
+          || log "warn" "pair-freeze challenge override-append failed (planner=$planner_model pair=$freeze_pair_id)"
       fi
       if [[ -n "$record_reviewer" && -n "$reviewer_model" && "$reviewer_model" != "$record_reviewer" ]]; then
-        phase_config_write_stages "$feature_dir" "${pair_freeze_args[@]}" --reviewer "$reviewer_model" >/dev/null 2>&1 || true
+        phase_config_write_stages "$feature_dir" "${pair_freeze_args[@]}" --reviewer "$reviewer_model" >/dev/null \
+          || log "warn" "pair-freeze challenge override-append failed (reviewer=$reviewer_model pair=$freeze_pair_id)"
       fi
     fi
   fi

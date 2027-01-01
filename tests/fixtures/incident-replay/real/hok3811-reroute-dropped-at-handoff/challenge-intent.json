@@ -1,0 +1,17 @@
+{
+  "challengeReason": "challenge_disabled",
+  "pairId": "hok-3801-single-001",
+  "selectedStage": "implementation",
+  "primary": {
+    "pairId": "hok-3801-single-001",
+    "challengeStage": "implementation",
+    "expectedRoute": {
+      "planner": "claude-sonnet-5",
+      "coder": "claude-haiku-5-5",
+      "reviewer": "claude-sonnet-5",
+      "planDepth": "medium",
+      "codeDepth": "medium",
+      "reviewMode": "static"
+    }
+  }
+}

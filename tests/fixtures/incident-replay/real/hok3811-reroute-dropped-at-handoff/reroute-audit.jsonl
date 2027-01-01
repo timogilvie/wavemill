@@ -1,0 +1,1 @@
+{"at":"2026-12-30T22:47:21.964Z","action":"reroute-task","issue":"HOK-3801","phase":"coding","from":null,"to":"claude-sonnet-5-5","source":"operator","reason":"operator_force_reroute","before":null,"after":{"coder":"claude-sonnet-5-5"},"resolvedAt":"2026-12-30T22:47:21.965Z"}

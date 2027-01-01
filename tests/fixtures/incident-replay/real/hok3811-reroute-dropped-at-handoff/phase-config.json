@@ -1,0 +1,25 @@
+{
+  "planning": {
+    "model": "claude-sonnet-5",
+    "depth": "medium",
+    "stageRole": "planning",
+    "challengeSide": null,
+    "selectedAt": "2026-12-30T22:40:00Z"
+  },
+  "coding": {
+    "model": "claude-haiku-5-5",
+    "depth": "medium",
+    "stageRole": "coding",
+    "challengeSide": null,
+    "selectedAt": "2026-12-30T22:40:00Z"
+  },
+  "review": {
+    "model": "claude-sonnet-5",
+    "mode": "static",
+    "stageRole": "review",
+    "challengeSide": null,
+    "selectedAt": "2026-12-30T22:40:00Z"
+  },
+  "resolvedAt": "2026-12-30T22:40:00Z",
+  "forceModel": null
+}

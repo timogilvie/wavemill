@@ -80,11 +80,63 @@ describe('stage-route-handoff guard — raw expanded-route writes (HOK-3811)', (
     assert.deepEqual(patternsOf('tools/route-tasks.ts', source), []);
   });
 
-  it('does not flag shell files', () => {
+  it('does not flag shell files with TS-specific patterns', () => {
     assert.deepEqual(
       patternsOf(
         'shared/lib/wavemill-common.sh',
         'writeFileSync(result.outputFile, json_data)\n',
+      ),
+      [],
+    );
+  });
+
+  it('flags a bareword model literal passed to phase_config_write_stages --coder (shell)', () => {
+    // Shape of the original bug on the shell side: a hard-coded model passed to
+    // the apply write instead of a variable derived from route_record_executed_model.
+    assert.deepEqual(
+      patternsOf(
+        'shared/lib/wavemill-common.sh',
+        'phase_config_write_stages "$feature_dir" --coder claude-haiku-3-5\n',
+      ),
+      ['hardcoded-apply-stage-model'],
+    );
+  });
+
+  it('flags a double-quoted model literal passed to phase_config_write_stages --planner (shell)', () => {
+    assert.deepEqual(
+      patternsOf(
+        'shared/lib/wavemill-common.sh',
+        'phase_config_write_stages "$feature_dir" --planner "claude-sonnet-5-5"\n',
+      ),
+      ['hardcoded-apply-stage-model'],
+    );
+  });
+
+  it('does not flag variable passed to phase_config_write_stages --coder (shell)', () => {
+    assert.deepEqual(
+      patternsOf(
+        'shared/lib/wavemill-common.sh',
+        'phase_config_write_stages "$feature_dir" --coder "$coder_model"\n',
+      ),
+      [],
+    );
+  });
+
+  it('does not flag bare variable passed to phase_config_write_stages --coder (shell)', () => {
+    assert.deepEqual(
+      patternsOf(
+        'shared/lib/wavemill-common.sh',
+        'phase_config_write_stages "$feature_dir" --coder $record_coder\n',
+      ),
+      [],
+    );
+  });
+
+  it('does not apply shell pattern to TS files', () => {
+    assert.deepEqual(
+      patternsOf(
+        'tools/some-tool.ts',
+        'phase_config_write_stages($feature_dir, "--coder", "claude-haiku-3-5")\n',
       ),
       [],
     );

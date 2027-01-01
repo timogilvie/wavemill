@@ -216,6 +216,9 @@ CEOF
 }
 
 # REQ-F7: pre-HOK-3363 feature dir (no stageRoutes) uses null fallback (old behavior).
+# Byte-identity check against golden file: non-deterministic fields (appliedFrom
+# feature-dir path, appliedAt ISO timestamp) are replaced with placeholders
+# before the compare.
 {
   mapfile -t fixture < <(new_fixture "req-f7")
   root="${fixture[0]}"; wt_dir="${fixture[1]}"; state_file="${fixture[2]}"
@@ -235,15 +238,80 @@ CEOF
 EOF
 
   if run_apply "$feature_dir" "$state_file" >/dev/null 2>&1; then
-    rc_coder="$(jq -r '.coder' "$feature_dir/.routing-complete")"
-    pc_coder="$(jq -r '.coding.model' "$feature_dir/.phase-config.json")"
-    if [[ "$rc_coder" == "expanded-coder" && "$pc_coder" == "expanded-coder" ]]; then
-      pass "REQ-F7: pre-HOK-3363 artifact (no stageRoutes) uses null fallback correctly"
+    # Normalize non-deterministic fields, then compare to golden.
+    golden="$REPO_DIR/tests/fixtures/incident-replay/golden/record-absent-apply.golden.json"
+    if [[ ! -f "$golden" ]]; then
+      fail "REQ-F7" "golden file missing at $golden"
     else
-      fail "REQ-F7" "expected expanded-coder, got routing=$rc_coder phase=$pc_coder"
+      actual_rc="$(jq --arg fdir "$feature_dir" '
+        .provenance.appliedFrom = ($fdir + "/.post-expansion-route.json")
+        | .provenance.appliedAt = "<APPLIED_AT>"
+      ' "$feature_dir/.routing-complete" 2>/dev/null)"
+      actual_pc="$(cat "$feature_dir/.phase-config.json")"
+      # Build the golden-fixture variant with this fixture's feature_dir so the
+      # placeholder resolves to a concrete path, while appliedAt stays placeheld.
+      expected_rc="$(jq --arg fdir "$feature_dir" '
+        .routingComplete.provenance.appliedFrom = ($fdir + "/.post-expansion-route.json")
+        | .routingComplete
+      ' "$golden")"
+      expected_pc="$(jq '.phaseConfig' "$golden")"
+      # jq -S sorts keys so field order differences do not mask a semantic match.
+      if diff <(jq -S . <<<"$actual_rc") <(jq -S . <<<"$expected_rc") >/dev/null \
+         && diff <(jq -S . <<<"$actual_pc") <(jq -S . <<<"$expected_pc") >/dev/null; then
+        pass "REQ-F7: pre-HOK-3363 artifact (no stageRoutes) matches golden fallback output"
+      else
+        fail "REQ-F7" "output diverges from golden (see routing-complete/phase-config)"
+      fi
     fi
   else
     fail "REQ-F7" "apply returned non-zero"
+  fi
+  rm -rf "$root"
+}
+
+# REQ-F8 (plan Step 9a case 7): stageRoutes.coder.executed absent while
+# overrides non-empty → route_record_executed_model exits non-zero, which
+# propagates and causes apply to return non-zero without writing.
+{
+  mapfile -t fixture < <(new_fixture "req-f8-inconsistent-record")
+  root="${fixture[0]}"; wt_dir="${fixture[1]}"; state_file="${fixture[2]}"
+  feature_dir="$wt_dir/features/test-slug"
+
+  # Capture the pre-apply phase-config mtime so we can assert it wasn't touched.
+  pc_mtime_before="$(stat -c %Y "$feature_dir/.phase-config.json" 2>/dev/null || stat -f %m "$feature_dir/.phase-config.json")"
+
+  # Artifact with an overrides entry but no executed field in coder.
+  # parseStageRouteRecord rejects the missing executed and parseStageRoutes
+  # returns null; but readRecordedStageModel throws when it sees overrides with
+  # an empty executed — by hand-writing an object that preserves only what
+  # parseStageRoutes accepts plus an empty executed, we hit the throw path.
+  cat > "$feature_dir/.post-expansion-route.json" <<'EOF'
+{
+  "planner": "planner-hok",
+  "coder": "claude-haiku-3-5",
+  "reviewer": "reviewer-hok",
+  "planDepth": "light",
+  "codeDepth": "medium",
+  "reviewMode": "static",
+  "reviewRecommended": "static",
+  "stageRoutes": {
+    "planner": { "executed": "planner-hok", "overrides": [] },
+    "coder": { "executed": "", "overrides": [{"source":"operator","from":"claude-haiku-3-5","to":"claude-sonnet-5-5","reason":"operator_reroute","at":"2027-01-01T00:00:00.000Z"}] },
+    "reviewer": { "executed": "reviewer-hok", "overrides": [] }
+  }
+}
+EOF
+
+  set +e
+  run_apply "$feature_dir" "$state_file" >/dev/null 2>&1
+  rc=$?
+  set -e
+  pc_mtime_after="$(stat -c %Y "$feature_dir/.phase-config.json" 2>/dev/null || stat -f %m "$feature_dir/.phase-config.json")"
+
+  if [[ "$rc" -ne 0 ]] && [[ "$pc_mtime_before" == "$pc_mtime_after" ]]; then
+    pass "REQ-F8: inconsistent record (overrides present, executed empty) → apply returns non-zero without writing"
+  else
+    fail "REQ-F8" "expected rc!=0 and phase-config mtime unchanged; got rc=$rc, mtime before=$pc_mtime_before after=$pc_mtime_after"
   fi
   rm -rf "$root"
 }
