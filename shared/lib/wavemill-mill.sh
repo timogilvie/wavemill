@@ -1968,9 +1968,70 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
   else
     SELECTED_LINES="$(smart_select_from_candidates "$CANDIDATES" "$SELECTED")"
   fi
+
+  # HOK-3309: gate a manual selection through the shared held-selection
+  # prompt before any task is queued. `y` / `yes` accepts the listed held
+  # IDs, `y!` accepts every hold in the batch, anything else (including EOF)
+  # drops the held IDs and only free tasks launch. The Wave-Launch path and
+  # the auto-selection path (no explicit numbers) never carry held IDs since
+  # the picker does not number them for auto-pick.
+  if [[ "$WAVE_LAUNCH_USED" != "true" ]] \
+      && [[ -n "$SELECTED" ]] \
+      && [[ -n "${GROUPED_HELD_DETAILS_JSON:-}" ]] \
+      && declare -F wavemill_gate_held_selection >/dev/null 2>&1 \
+      && [[ -n "$SELECTED_LINES" ]]; then
+    local -a _gate_selected_ids=()
+    declare -A _gate_line_by_id=()
+    while IFS= read -r _gate_line; do
+      [[ -n "$_gate_line" ]] || continue
+      _gate_id="${_gate_line%%|*}"
+      _gate_selected_ids+=("$_gate_id")
+      _gate_line_by_id["$_gate_id"]="$_gate_line"
+    done <<<"$SELECTED_LINES"
+    if (( ${#_gate_selected_ids[@]} > 0 )); then
+      STARTUP_GATE_OVERRIDES_FILE="$(mktemp -t wavemill-startup-overrides.XXXXXX 2>/dev/null || printf '/tmp/wavemill-startup-overrides.%s' "$$")"
+      _gate_held_json_arg="${GROUPED_HELD_DETAILS_JSON:-}"
+      [[ -n "$_gate_held_json_arg" ]] || _gate_held_json_arg='{}'
+      _gate_out="$(WAVEMILL_HELD_DETAILS_JSON="$_gate_held_json_arg" \
+        WAVEMILL_GATE_OVERRIDES_FILE="$STARTUP_GATE_OVERRIDES_FILE" \
+        wavemill_gate_held_selection interactive 0 "${_gate_selected_ids[@]}")"
+      _gate_filtered=""
+      while IFS= read -r _gate_approved; do
+        [[ -n "$_gate_approved" ]] || continue
+        _gate_filtered+="${_gate_line_by_id[$_gate_approved]:-}"$'\n'
+      done <<<"$_gate_out"
+      SELECTED_LINES="${_gate_filtered%$'\n'}"
+    fi
+  fi
+
   while IFS= read -r line; do
     [[ -n "$line" ]] && TASKS+=("$line")
   done <<<"$SELECTED_LINES"
+
+  # HOK-3309: persist each approved held task's launchOverride on its own
+  # feature dir (creating it if needed) and record one operator event. The
+  # contract-file write is the durable record 8/9 reads; the event is the
+  # audit entry the operator log renders. An event-write failure is logged
+  # but the launch still proceeds (Section 5 rule).
+  if [[ -n "${STARTUP_GATE_OVERRIDES_FILE:-}" && -s "${STARTUP_GATE_OVERRIDES_FILE}" ]] \
+      && declare -F wavemill_record_launch_override >/dev/null 2>&1; then
+    while IFS= read -r _override_line; do
+      [[ -n "$_override_line" ]] || continue
+      _override_issue="$(jq -r '.issue // empty' <<<"$_override_line" 2>/dev/null || printf '')"
+      [[ -n "$_override_issue" ]] || continue
+      for _task_line in "${TASKS[@]}"; do
+        IFS='|' read -r _t_issue _t_slug _t_title <<<"$_task_line"
+        if [[ "$_t_issue" == "$_override_issue" && -n "$_t_slug" ]]; then
+          _feature_dir="${WORKTREE_ROOT}/${_t_slug}/features/${_t_slug}"
+          mkdir -p "$_feature_dir" 2>/dev/null || true
+          wavemill_record_launch_override "$_feature_dir" "$_override_line" 2>/dev/null || true
+          break
+        fi
+      done
+    done <"$STARTUP_GATE_OVERRIDES_FILE"
+    rm -f "$STARTUP_GATE_OVERRIDES_FILE"
+    STARTUP_GATE_OVERRIDES_FILE=""
+  fi
 fi
 
 
