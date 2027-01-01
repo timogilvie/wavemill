@@ -5890,11 +5890,22 @@ challenge_route_drift_check() {
   return 0
 }
 
+# HOK-3811: the one reader of stageRoutes.<role>.executed from the route-record
+# artifact (post-expansion then initial).  Returns the model on stdout, empty
+# string when no stageRoutes are present (pre-HOK-3363 feature dir).
+# Exits non-zero and prints nothing on malformed JSON or inconsistent record.
+route_record_executed_model() {
+  local feature_dir="$1" role="$2"
+  declare -F wavemill_run_tool >/dev/null 2>&1 || return 0
+  wavemill_run_tool "read-route-record.ts" "$feature_dir" "$role" 2>/dev/null
+}
+
 apply_expanded_route_if_present() {
   local feature_dir="$1" issue="$2" slug="$3" worktree_dir="$4" state_file="${5:-${STATE_FILE:-}}"
   local route_file routing_file planner_model plan_depth coder_model code_depth reviewer_model review_mode
   local active_route="" bootstrap_route="" expanded_route="" route_changed="false" source="expanded"
   local challenge_intent_file="" challenge_intent_tmp="" challenge_side=""
+  local record_planner="" record_coder="" record_reviewer=""
 
   route_file="$(find_expanded_route_artifact "$feature_dir" 2>/dev/null || true)"
   [[ -n "$route_file" ]] || return 0
@@ -5967,6 +5978,12 @@ apply_expanded_route_if_present() {
     executed_stages="${executed_stages:+$executed_stages,}implementation"
   fi
 
+  # HOK-3811: read each role's executed model from the route-record artifact.
+  # Empty when no stageRoutes present (pre-HOK-3363 feature dir; null fallback).
+  record_planner="$(route_record_executed_model "$feature_dir" planner 2>/dev/null || true)"
+  record_coder="$(route_record_executed_model "$feature_dir" coder 2>/dev/null || true)"
+  record_reviewer="$(route_record_executed_model "$feature_dir" reviewer 2>/dev/null || true)"
+
   if ! state_mutate "$routing_file" \
     '# nz: first argument unless it is null/empty string, else the fallback.
      # jq "//" only rejects null and false, so "" would otherwise win.
@@ -5999,7 +6016,17 @@ apply_expanded_route_if_present() {
      | ($intent[0]? // null) as $intentObj
      | ($side // "") as $sideName
      | ($base + $route) as $rawEffective
-     | (if $intentObj == null or $sideName == "" then $rawEffective
+     # HOK-3811: apply route-record executed models as overrides of the expanded
+     # route'"'"'s top-level fields.  Empty args = pre-HOK-3363 feature dir;
+     # the null-fallback keeps $rawEffective unchanged in that case.
+     | ($rawEffective
+        | (if $recordCoder    != "" then .coder    = $recordCoder    else . end)
+        | (if $recordPlanner  != "" then .planner  = $recordPlanner  else . end)
+        | (if $recordReviewer != "" then .reviewer = $recordReviewer else . end)) as $recordEffective
+     # HOK-3811 / HOK-3156 fix #1: freeze for sealed pairs only (challenger
+     # present).  A sealed single has $sideName set but no challenger object,
+     # so the old guard fired and silently dropped operator overrides.
+     | (if $intentObj == null or $sideName == "" or (($intentObj.challenger // null) == null) then $recordEffective
         else
           ($intentObj[$sideName] // {}) as $sideObj
           | expected_of($sideObj) as $expected
@@ -6013,15 +6040,15 @@ apply_expanded_route_if_present() {
               # rather than claiming an intent application that did not happen:
               # a false challengeIntentApplied hides the loss from every later
               # check.
-              $rawEffective
+              $recordEffective
             else
-              # HOK-3156 fix #1: freeze every route field at its sealed value.
-              # Restoring only the varied stage let the expanded route move the
-              # primary'"'"'s non-varied roles and depths after sealing while the
-              # challenger kept the seal, so completed pairs differed in more
-              # than one variable.  Precedence per field: sealed side → the
-              # pre-expansion route → the expanded route.  The varied stage is
-              # the special case where the sealed value is the experiment.
+              # HOK-3156 fix #1 (pairs): freeze every route field at its sealed
+              # value.  Restoring only the varied stage let the expanded route
+              # move the primary'"'"'s non-varied roles and depths after sealing
+              # while the challenger kept the seal, so completed pairs differed
+              # in more than one variable.  Precedence per field: sealed side →
+              # the pre-expansion route → the expanded route.  The varied stage
+              # is the special case where the sealed value is the experiment.
               reduce $fields[] as $f ($rawEffective;
                 .[$f] = nz($expected[$f]; nz(route_field($base; $f); route_field($route; $f))))
               | .reviewRecommended = .reviewMode
@@ -6071,6 +6098,9 @@ apply_expanded_route_if_present() {
     --arg routeFile "$route_file" \
     --arg side "$challenge_side" \
     --arg executedStages "$executed_stages" \
+    --arg recordPlanner "$record_planner" \
+    --arg recordCoder "$record_coder" \
+    --arg recordReviewer "$record_reviewer" \
     --argjson fields '["planner","coder","reviewer","planDepth","codeDepth","reviewMode"]' \
     --slurpfile intent "${challenge_intent_file:-/dev/null}" \
     --slurpfile planResult "${planning_result_file:-/dev/null}" \
@@ -6112,6 +6142,31 @@ apply_expanded_route_if_present() {
   code_depth="$(jq -r '.codeDepth // empty' "$routing_file" 2>/dev/null || true)"
   reviewer_model="$(jq -r '.reviewer // empty' "$routing_file" 2>/dev/null || true)"
   review_mode="$(jq -r '(.reviewMode // .reviewRecommended // empty)' "$routing_file" 2>/dev/null || true)"
+
+  # HOK-3811/6c: when a sealed pair-freeze wrote a model that differs from the
+  # operator's recorded choice, append a 'challenge' override to the route
+  # record so the drop is visible in the override history.  This is a separate
+  # call per replaced role so writePersistedContract appends exactly one
+  # override entry (not one per every stage in a bulk write).
+  # parseRouteOverride requires pairId and side for challenge-source entries;
+  # without them the entry is silently dropped on the next read.
+  if [[ -n "$challenge_side" && -n "$challenge_intent_file" ]]; then
+    local freeze_pair_id
+    freeze_pair_id="$(jq -r '.pairId // .primary.pairId // ""' "$challenge_intent_file" 2>/dev/null || true)"
+    if [[ -n "$freeze_pair_id" ]]; then
+      local -a pair_freeze_args=(--keep-selected-at --override-source challenge \
+        --reason sealed-pair-freeze --pair-id "$freeze_pair_id" --side "$challenge_side")
+      if [[ -n "$record_coder"    && -n "$coder_model"    && "$coder_model"    != "$record_coder" ]]; then
+        phase_config_write_stages "$feature_dir" "${pair_freeze_args[@]}" --coder "$coder_model" >/dev/null 2>&1 || true
+      fi
+      if [[ -n "$record_planner"  && -n "$planner_model"  && "$planner_model"  != "$record_planner" ]]; then
+        phase_config_write_stages "$feature_dir" "${pair_freeze_args[@]}" --planner "$planner_model" >/dev/null 2>&1 || true
+      fi
+      if [[ -n "$record_reviewer" && -n "$reviewer_model" && "$reviewer_model" != "$record_reviewer" ]]; then
+        phase_config_write_stages "$feature_dir" "${pair_freeze_args[@]}" --reviewer "$reviewer_model" >/dev/null 2>&1 || true
+      fi
+    fi
+  fi
 
   ensure_phase_config_state_file "$feature_dir"
 
