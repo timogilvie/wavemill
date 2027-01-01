@@ -185,24 +185,6 @@ export function arbitraryReadyAtHead(headSha: string): fc.Arbitrary<
   );
 }
 
-/** Any behind-base decision (HOK-3796), or none at all. Mostly matches `headSha`; sometimes a stale head or `behind`/`unknown`, to exercise rule 6b. */
-export function arbitraryBaseCheck(headSha: string): fc.Arbitrary<
-  { verdict: 'contains-base' | 'behind' | 'unknown'; headSha: string; baseRef: string; baseSha: string | null; reason: string } | undefined
-> {
-  return fc.oneof(
-    fc.constant(undefined),
-    fc
-      .tuple(
-        fc.constantFrom<'contains-base' | 'behind' | 'unknown'>('contains-base', 'behind', 'unknown'),
-        fc.oneof(fc.constant(headSha), arbitraryHexSha(7)),
-      )
-      .map(([verdict, sha]) => ({
-        verdict, headSha: sha, baseRef: 'auto/integration', baseSha: 'integration-sha',
-        reason: verdict === 'contains-base' ? 'ancestor' : verdict === 'behind' ? 'not-ancestor' : 'fetch-failed',
-      })),
-  );
-}
-
 export function arbitraryHandoffAtHead(headSha: string, prNumber: number): fc.Arbitrary<
   { state: ReadyTendState; headSha: string; prNumber: number } | undefined
 > {

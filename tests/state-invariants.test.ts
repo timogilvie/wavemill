@@ -133,9 +133,6 @@ function makeLiveReady(sha = 'abc123'): MergeLabelLiveState {
     statusCheckRollup: [{ name: 'ci', conclusion: 'SUCCESS', status: 'COMPLETED' }],
     readyAtHead: { verdict: 'ready', sha },
     handoffAtHead: { state: 'ready-published', headSha: sha, prNumber: 100 },
-    // HOK-3796: this fixture derives wm:ready, which requires a current
-    // contains-base decision (deriveMergeLabel rule 6b).
-    baseCheck: { verdict: 'contains-base', headSha: sha, baseRef: 'auto/integration', baseSha: 'integration-sha', reason: 'ancestor' },
   };
 }
 

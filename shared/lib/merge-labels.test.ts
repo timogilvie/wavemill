@@ -23,12 +23,6 @@ import {
   recordReadyChecked,
 } from './ready-tend-handoff.ts';
 import { writeTendAttemptFact } from './tend-attempt-fact.ts';
-import type { BehindBaseDecision } from './promotion-controller.ts';
-
-/** A `contains-base` decision at `headSha` (HOK-3796): the default "base is fine" fixture. */
-function containsBaseAt(headSha: string): BehindBaseDecision {
-  return { verdict: 'contains-base', headSha, baseRef: 'auto/integration', baseSha: 'integration-sha', reason: 'ancestor' };
-}
 
 describe('deriveMergeLabel', () => {
   const baseTask: MergeLabelTaskView = {
@@ -60,30 +54,7 @@ describe('deriveMergeLabel', () => {
       headSha: 'abc123',
       prNumber: 123,
     },
-    baseCheck: containsBaseAt('abc123'),
   };
-
-  describe('Rule 6b: head contains its base (HOK-3796, incident #2021)', () => {
-    const behind = (headSha: string): BehindBaseDecision => ({
-      verdict: 'behind', headSha, baseRef: 'auto/integration', baseSha: 'integration-sha', reason: 'not-ancestor',
-    });
-
-    it('does not label a green, MERGEABLE, handoff-published PR that is behind its base', () => {
-      const result = deriveMergeLabel(baseTask, basePr, { ...baseLiveState, baseCheck: behind('abc123') });
-      assert.deepEqual(result, { label: null, reason: 'behind-base' });
-    });
-
-    it('does not label when no decision exists or it was made at another head', () => {
-      const none = { ...baseLiveState, baseCheck: undefined };
-      assert.equal(deriveMergeLabel(baseTask, basePr, none).label, null);
-      const stale = { ...baseLiveState, baseCheck: containsBaseAt('old-sha') };
-      assert.deepEqual(deriveMergeLabel(baseTask, basePr, stale), { label: null, reason: 'base-check-pending' });
-    });
-
-    it('labels wm:ready once the head contains the base', () => {
-      assert.equal(deriveMergeLabel(baseTask, basePr, baseLiveState).label, 'wm:ready');
-    });
-  });
 
   describe('Rule 0: recorded merge-blocking facts (HOK-3316)', () => {
     const tendAttempt = { phase: 'rebase' as const, headSha: 'abc123', baseSha: 'base-1' };
@@ -452,7 +423,6 @@ describe('deriveMergeLabel', () => {
           headSha: 'old-sha',
           prNumber: 123,
         },
-        baseCheck: containsBaseAt('new-sha'),
       };
       const result = deriveMergeLabel(task, pr, liveState);
       assert.deepEqual(result, { label: null, reason: 'no-handoff' });
@@ -545,7 +515,6 @@ describe('reconcileMergeLabelsForPr', () => {
       headSha: 'abc123',
       prNumber: 123,
     },
-    baseCheck: containsBaseAt('abc123'),
   };
 
   function createMockDeps(overrides?: Partial<ReconcileMergeLabelsDeps>): ReconcileMergeLabelsDeps {
@@ -861,7 +830,6 @@ describe('readMergeLabelEvidence (real Ready artifacts)', () => {
         mergeable: 'MERGEABLE',
         mergeStateStatus: 'CLEAN',
         statusCheckRollup: [{ name: 'validate', conclusion: 'SUCCESS', status: 'COMPLETED' }],
-        baseCheck: containsBaseAt(head),
         ...evidence,
       },
     );
@@ -976,7 +944,6 @@ describe('reconcileMergeLabelsForPr: every null decision is logged with a reason
     statusCheckRollup: [{ name: 'ci', conclusion: 'SUCCESS', status: 'COMPLETED' }],
     readyAtHead: { verdict: 'ready', sha: 'abc123' },
     handoffAtHead: { state: 'ready-published', headSha: 'abc123', prNumber: 123 },
-    baseCheck: containsBaseAt('abc123'),
   };
 
   function depsWithLive(liveState: MergeLabelLiveState): {
@@ -1106,7 +1073,6 @@ describe('one handoff gate: real handoff records (HOK-3450)', () => {
       mergeable: 'MERGEABLE',
       mergeStateStatus: 'CLEAN',
       statusCheckRollup: [{ name: 'ci', conclusion: 'SUCCESS', status: 'COMPLETED' }],
-      baseCheck: containsBaseAt(head),
       ...(await readMergeLabelEvidence(featureDir)),
     };
   }
