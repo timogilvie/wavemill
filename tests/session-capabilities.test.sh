@@ -30,10 +30,14 @@ awk '
 # shim it here to invoke the tool directly with node (native TS stripping), as the
 # fast-strip path does. The test passes an absolute tool path, so wavemill_tool_path is
 # never consulted.
+#
+# wavemill_file_mtime (HOK-3767) is now called by the session-capabilities helpers,
+# so include the file-stat reader module.
 {
   printf '%s\n' '# Test harness stubs'
   printf '%s\n' 'startup_log() { :; }'
   printf '%s\n' 'wavemill_run_tool() { local cli="$1"; shift; node "$cli" "$@"; }'
+  cat "$REPO_DIR/shared/lib/file-stat.sh"
   cat "$helper_file"
 } > "$tmp/lib.sh"
 
@@ -147,7 +151,7 @@ EOF
 # ─── Test 7: HOK-3094 real resolver: integration off → observer on, tend off ─
 repo7="$tmp/repo7"
 mkdir -p "$repo7"
-printf '%s\n' '{"integration":{"enabled":false}}' > "$repo7/.wavemill-config.json"
+printf '%s\n' '{"integration":{"enabled":false,"useMillSession":false}}' > "$repo7/.wavemill-config.json"
 (
   # shellcheck disable=SC1090
   source "$tmp/lib.sh"
