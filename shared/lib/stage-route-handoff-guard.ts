@@ -40,7 +40,7 @@ export const STAGE_ROUTE_HANDOFF_GUARD: GuardSpec = {
   invariantPaths: [
     'shared/lib/route-artifact.ts', // the one authorised writer
     'shared/lib/stage-route-handoff-guard.ts',
-    'tools/check-stage-route-handoff.ts',
+    'tools/check-stage-route-handoff.ts', // install-paths: allow guard self-reference in invariantPaths exempt list
   ],
   invariantDocs: ['docs/invariants/route-override-record.md'],
   patterns: [
