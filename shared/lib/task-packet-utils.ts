@@ -458,11 +458,47 @@ function isNonPathSpan(span: string): boolean {
   return /[\s(){}[\]]/.test(span);
 }
 
-/** Path entries of one list item: its backticked no-whitespace spans, else a leading bare single-token. */
+/** Path entries of one list item: leading backticked no-whitespace spans (entry only), else a leading bare single-token. */
 function listItemPaths(item: string): string[] {
-  const spans = [...item.matchAll(BACKTICK_SPAN)]
-    .map((match) => match[1].trim())
-    .filter((span) => !isNonPathSpan(span));
+  const spans: string[] = [];
+  let remaining = item.trim();
+
+  // Collect leading backtick spans separated by commas or "and"
+  while (remaining) {
+    // Skip whitespace before the span
+    remaining = remaining.replace(/^\s+/, '');
+    if (!remaining) break;
+
+    // Try to match backtick span at current position
+    const spanMatch = remaining.match(/^`([^`\n]+)`/);
+    if (!spanMatch) break;
+
+    const span = spanMatch[1].trim();
+    if (!isNonPathSpan(span)) {
+      spans.push(span);
+    }
+
+    remaining = remaining.slice(spanMatch[0].length);
+
+    // After span, skip whitespace and check for separator
+    remaining = remaining.replace(/^\s+/, '');
+
+    // Accept comma, "and", or another backtick as continuation
+    if (remaining.startsWith(',')) {
+      remaining = remaining.slice(1).replace(/^\s*/, '');
+      // After comma, skip optional "and"
+      if (remaining.startsWith('and')) {
+        remaining = remaining.slice(3).replace(/^\s*/, '');
+      }
+    } else if (remaining.startsWith('and')) {
+      remaining = remaining.slice(3).replace(/^\s*/, '');
+    } else if (!remaining.startsWith('`')) {
+      // Not a separator and not a backtick → end of entry
+      break;
+    }
+    // else: next char is backtick, continue loop
+  }
+
   if (spans.length > 0) return spans;
   // Single-token bare entry (no whitespace in content after stripping the bullet).
   const trimmed = item.trim();

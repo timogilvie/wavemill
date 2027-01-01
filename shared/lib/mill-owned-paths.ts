@@ -1,4 +1,5 @@
 /** The sole inventory of paths written by Wavemill inside a task worktree. */
+import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isOrphanSafeTaskEvidence, TASK_EVIDENCE_NAMES } from './task-artifact-lookup.ts';
@@ -16,7 +17,7 @@ export const MILL_OWNED_PATHS: readonly MillOwnedPath[] = [
   ...TASK_EVIDENCE_NAMES.map(pattern => ({ pattern: `features/*/${pattern}`, disposition: 'evidence' as const, orphanSafe: isOrphanSafeTaskEvidence(pattern) })), { pattern: 'features/*/.*-result.attempt-*.json', disposition: 'evidence' }, { pattern: 'features/*/.*', disposition: 'runtime' },
   ...['.needs-attention','.ready-bypass-warned','.coding-complete','.workflow-aborted','.coding-blocked-completion.json','.condition-reconcile.jsonl','.ready-waiting-on.json','.challenge-intent.json','challenge-intent.json','selected-task.json','.phase-config.json','.coding-uncommitted-output*','.blocked-completion-announced','.retry-stage-exit-leftover-*','.plan-approved','.stale-artifacts/**','ready-checked-head','.*/**'].map(pattern => ({ pattern: `features/*/${pattern}`, disposition: 'runtime' as const })),
   { pattern: '.claude/settings.local.json', disposition: 'runtime' }, { pattern: '.wavemill-config.local.json', disposition: 'runtime' },
-  ...['.wavemill/workflow-state.json','.wavemill/native-status.json','.wavemill/quota-state.json','.wavemill/quota-state.lock','.wavemill/merge-queue-selection.json','.wavemill/registry/resources.jsonl','.wavemill/observer-dedup/prompt-cache/**','.wavemill/cache/**','.wavemill/logs/**','.wavemill/hokusai/**','.wavemill/state/**','.wavemill/locks/**','.wavemill/runs/**','.wavemill/session-events/**','.wavemill/artifacts/**','.wavemill/tool-decisions/**','.wavemill/merge-retry/**','.wavemill/runtime-env/**','.wavemill/linear-retry-drain.last-run','.wavemill/workflow-state.json.bak-*','.wavemill/ledger.sqlite*'].map(pattern => ({ pattern, disposition: 'runtime' as const, gitignore: true })),
+  ...['.wavemill/workflow-state.json','.wavemill/native-status.json','.wavemill/quota-state.json','.wavemill/quota-state.lock','.wavemill/merge-queue-selection.json','.wavemill/registry/**','.wavemill/manifests/**','.wavemill/invariant-violations.jsonl','.wavemill/state-schema-violations.jsonl','.wavemill/observer-dedup/prompt-cache/**','.wavemill/cache/**','.wavemill/logs/**','.wavemill/hokusai/**','.wavemill/state/**','.wavemill/locks/**','.wavemill/runs/**','.wavemill/session-events/**','.wavemill/artifacts/**','.wavemill/tool-decisions/**','.wavemill/merge-retry/**','.wavemill/runtime-env/**','.wavemill/linear-retry-drain.last-run','.wavemill/workflow-state.json.bak-*','.wavemill/ledger.sqlite*'].map(pattern => ({ pattern, disposition: 'runtime' as const, gitignore: true })),
   { pattern: '.wavemill/context/invariant-index.md', disposition: 'runtime', gitignore: true },
 ] as const;
 
@@ -63,6 +64,77 @@ export function isMillOwnedDirtyLine(line: string): boolean {
 }
 export function filterMillOwnedDirtyStatus(raw: string): string[] {
   return raw.split('\n').filter(Boolean).filter(line => !isMillOwnedDirtyLine(line));
+}
+
+/** Facts about a path that determine whether it is task work or filtered output. */
+export interface TaskWorkFacts {
+  tracked: boolean;
+  gitignored: boolean;
+}
+
+/** Decides whether a path is real task work or filtered output (mill-owned untracked or gitignored untracked). */
+export function isTaskWorkPath(path: string, facts: TaskWorkFacts): boolean {
+  if (facts.tracked) return true; // HOK-3503 rule 2: tracked always stays
+  if (millOwnedEntry(path) !== undefined) return false; // untracked mill output
+  if (facts.gitignored) return false; // untracked + gitignored — explicit, named rule
+  return true; // untracked, not mill-owned, not gitignored: real new task work
+}
+
+/** Filters a set of paths, dropping those that fail `isTaskWorkPath` given their facts. */
+export function filterTaskWorkPaths(paths: readonly string[], facts: ReadonlyMap<string, TaskWorkFacts>): string[] {
+  return paths.filter((p) => isTaskWorkPath(p, facts.get(p) ?? { tracked: false, gitignored: false }));
+}
+
+/** Gathers tracked and gitignored facts for a set of paths via batched git calls. */
+export function gatherTaskWorkFacts(repoDir: string, paths: readonly string[]): Map<string, TaskWorkFacts> {
+  const result = new Map<string, TaskWorkFacts>();
+  if (paths.length === 0) return result;
+
+  // Normalize paths for consistent lookup
+  const normalize = (p: string) => p.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/$/, '');
+  const normalizedPaths = paths.map(normalize);
+  const uniqueNormalized = [...new Set(normalizedPaths)];
+
+  // First git call: determine which paths are tracked
+  const tracked = new Set<string>();
+  try {
+    const output = execSync(`git -C ${JSON.stringify(repoDir)} ls-files -z -- ${uniqueNormalized.map(JSON.stringify).join(' ')}`, {
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'ignore'],
+    });
+    for (const line of output.split('\0').filter(Boolean)) {
+      tracked.add(normalize(line));
+    }
+  } catch {
+    // git ls-files failed; treat all as untracked
+  }
+
+  // Second git call: determine which paths are gitignored (check all paths, including tracked ones for accuracy)
+  const gitignored = new Set<string>();
+  try {
+    const input = uniqueNormalized.join('\0');
+    const output = execSync(`git -C ${JSON.stringify(repoDir)} check-ignore --stdin -z`, {
+      encoding: 'utf8',
+      input,
+      stdio: ['pipe', 'pipe', 'ignore'],
+    });
+    for (const line of output.split('\0').filter(Boolean)) {
+      gitignored.add(normalize(line));
+    }
+  } catch {
+    // git check-ignore failed; treat all as not-gitignored
+  }
+
+  // Populate result map for all input paths
+  for (const path of paths) {
+    const norm = normalize(path);
+    result.set(path, {
+      tracked: tracked.has(norm),
+      gitignored: gitignored.has(norm),
+    });
+  }
+
+  return result;
 }
 
 // Discard takes `<wt_dir> [release_list]`: evidence is removed only while its

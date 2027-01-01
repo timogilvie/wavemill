@@ -58,7 +58,10 @@ features/*/.*/**||runtime|
 .wavemill/quota-state.json||runtime|
 .wavemill/quota-state.lock||runtime|
 .wavemill/merge-queue-selection.json||runtime|
-.wavemill/registry/resources.jsonl||runtime|
+.wavemill/registry/**||runtime|
+.wavemill/manifests/**||runtime|
+.wavemill/invariant-violations.jsonl||runtime|
+.wavemill/state-schema-violations.jsonl||runtime|
 .wavemill/observer-dedup/prompt-cache/**||runtime|
 .wavemill/cache/**||runtime|
 .wavemill/logs/**||runtime|

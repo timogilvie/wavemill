@@ -219,7 +219,7 @@ describe('selectLaunchSet', () => {
       kind: 'conflicts_with_in_flight',
       taskId: 'HOK-900',
       prNumber: 1234,
-      files: ['src/extra.ts', 'src/handler.ts'],
+      files: ['src/handler.ts'],
     });
   });
 
