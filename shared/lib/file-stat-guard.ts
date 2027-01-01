@@ -10,7 +10,7 @@ export const FILE_STAT_GUARD: GuardSpec = {
   invariantPaths: [
     "shared/lib/file-stat.sh",
     "shared/lib/file-stat-guard.ts",
-    "tools/check-file-stat.ts",
+    "tools/check-file-stat.ts", // install-paths: allow guard spec metadata listing
   ],
   patterns: [
     {
