@@ -825,6 +825,8 @@ describe('plan-queue CLI', () => {
 
     function setupGroundedRepo(): { tempDir: string; backlogPath: string; reportPath: string } {
       const tempDir = mkdtempSync(join(tmpdir(), 'plan-queue-grounded-test-'));
+      // The path filter asks git what is tracked or ignored (HOK-3808).
+      execFileSync('git', ['init', '-q'], { cwd: tempDir });
       mkdirSync(join(tempDir, 'shared', 'lib'), { recursive: true });
       mkdirSync(join(tempDir, 'docs'), { recursive: true });
       writeFileSync(join(tempDir, 'shared', 'lib', 'wavemill-monitor.sh'), '#!/bin/bash\n', 'utf8');

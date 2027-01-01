@@ -31,7 +31,9 @@ describe('HOK-3660 empty touch set at the coding handoff', () => {
   before(() => {
     repo = mkdtempSync(join(tmpdir(), 'hok-3660-'));
     git('init', '-q', '-b', 'integration');
-    for (const file of [sharedFile, '.gitignore']) {
+    // The incident's declared files are pre-existing tracked files in the real
+    // repo (HOK-3808's existence gate would otherwise drop them as stray).
+    for (const file of [...new Set([sharedFile, ...declaredFiles, '.gitignore'])]) {
       mkdirSync(dirname(join(repo, file)), { recursive: true });
       writeFileSync(join(repo, file), 'features/*/\n');
     }

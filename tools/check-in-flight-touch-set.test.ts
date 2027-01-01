@@ -37,4 +37,68 @@ describe('in-flight touch-set guard (HOK-3660)', () => {
     assert.deepEqual(result.findings, []);
     assert.equal(result.scannedFiles > 0, true);
   });
+
+  // HOK-3808: the three rules added to make both sides of a hold pass the
+  // same path filter, and make the held line name only the overlap.
+  const PREDICTOR = 'shared/lib/touch-set-predictor.ts';
+  const IN_FLIGHT = 'shared/lib/in-flight-touch-sets.ts';
+  const PLAN_QUEUE = 'shared/lib/plan-queue-utils.ts';
+
+  it('rejects a hardcoded .wavemill/ path literal or a private ignore array, only in the two touch-set modules', () => {
+    assert.deepEqual(patternsOf(PREDICTOR, "const p = '.wavemill/foo.json';\n"), ['wavemill-path-literal']);
+    assert.deepEqual(patternsOf(PREDICTOR, 'const DEFAULT_IGNORE_PATTERNS = [\n'), ['wavemill-path-literal']);
+    // Same text elsewhere is not this guard's concern (scoped to the two modules).
+    assert.deepEqual(patternsOf('shared/lib/other.ts', "const p = '.wavemill/foo.json';\n"), []);
+  });
+
+  it('rejects a held detail that reads the in-flight task\'s whole file list, only in plan-queue-utils.ts', () => {
+    assert.deepEqual(patternsOf(PLAN_QUEUE, 'const files = [...match.files, ...(inflight.files ?? [])];\n'), ['held-detail-union']);
+    assert.deepEqual(patternsOf(PLAN_QUEUE, 'const files = mergeFiles(match.files, inflight.files);\n'), ['held-detail-union']);
+    // The real overlap-only line must not itself be a false positive.
+    assert.deepEqual(patternsOf(PLAN_QUEUE, 'const files = [...match.files];\n'), []);
+    // Same text elsewhere is not this guard's concern (scoped to plan-queue-utils.ts).
+    assert.deepEqual(patternsOf('shared/lib/other.ts', 'const files = [...match.files, ...(inflight.files ?? [])];\n'), []);
+  });
+
+  it('rejects a touch-set builder whose body never reaches the task-work filter', () => {
+    const bypassed = [
+      'function predictTouchSetDeterministic(task, probe) {',
+      '  const entries = new Map();',
+      '  return { entries };',
+      '}',
+    ].join('\n');
+    assert.deepEqual(patternsOf(PREDICTOR, bypassed), ['filter-not-applied']);
+
+    const filtered = [
+      'function predictTouchSetDeterministic(task, probe) {',
+      '  const entries = new Map();',
+      '  if (probe.taskWorkFacts) {',
+      '    const facts = probe.taskWorkFacts([...entries.keys()]);',
+      '    for (const [path, entry] of entries) { if (!isTaskWorkPath(path, facts.get(path))) entries.delete(path); }',
+      '  }',
+      '  return { entries };',
+      '}',
+    ].join('\n');
+    assert.deepEqual(patternsOf(PREDICTOR, filtered), []);
+  });
+
+  it('ignores a commented-out builder definition or a comment-only mention of the filter', () => {
+    // A definition line that is itself a whole-line comment is not a real
+    // builder to check.
+    assert.deepEqual(patternsOf(PREDICTOR, '// function predictTouchSetDeterministic(task, probe) {\n// return {};\n// }\n'), []);
+    // A real, unfiltered builder body whose only mention of the filter is in
+    // a comment still counts as missing the filter.
+    const commentOnlyMention = [
+      'function expandDeclaredPaths(worktree, entries) {',
+      '  // TODO: call filterTaskWorkPaths here eventually',
+      '  return entries;',
+      '}',
+    ].join('\n');
+    assert.deepEqual(patternsOf(IN_FLIGHT, commentOnlyMention), ['filter-not-applied']);
+  });
+
+  it('honours the suppression marker on the three new rules', () => {
+    assert.deepEqual(patternsOf(PREDICTOR, "// allow-in-flight-touch-set: fixture\nconst p = '.wavemill/foo.json';\n"), []);
+    assert.deepEqual(patternsOf(PLAN_QUEUE, '// allow-in-flight-touch-set: fixture\nconst files = mergeFiles(match.files, inflight.files);\n'), []);
+  });
 });

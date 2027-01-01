@@ -15,7 +15,7 @@
  * false positives (every merge touches `.wavemill/registry/*`).
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join, posix } from 'node:path';
 import { compareTaskIds, type ConflictEdge, type QueuePlan } from './plan-queue-utils.ts';
 import { getBranchOwnChanges, type BranchDiffEvidence } from './git-branch-changes.ts';
@@ -23,6 +23,7 @@ import { resolveOriginFirstRef } from './git-base-resolver.ts';
 import { execArgvCommand } from './shell-utils.ts';
 import { assessDeclaredScope } from './task-contract.ts';
 import { createGitRepoProbe, predictTouchSetDeterministic } from './touch-set-predictor.ts';
+import { GIT_PATH_LIST_MAX_BUFFER, gatherTaskWorkFacts, filterTaskWorkPaths } from './mill-owned-paths.ts';
 
 /** One in-flight task's touch set, as consumed by the picker and plan-queue. */
 export interface InFlightTouchSet {
@@ -47,19 +48,13 @@ export interface InFlightTouchSet {
 }
 
 /**
- * Paths ignored on both sides of the overlap check. These are append-only
- * registry files and lock files that every merge inherently touches; naming
- * them a conflict would hold every pair of tasks.
+ * Paths ignored on both sides of the overlap check. These are lock files that
+ * every merge inherently touches; naming them a conflict would hold every
+ * pair of tasks. Mill-owned paths are filtered separately via `gatherTaskWorkFacts`.
  *
  * File-level stub for 3/9 — region-level mapping to functions lives in 4/9.
  */
 export const DEFAULT_IGNORE_PATTERNS: readonly string[] = [
-  '.wavemill/registry/',
-  '.wavemill/evals/',
-  '.wavemill/manifests/',
-  '.wavemill/invariant-violations.jsonl',
-  '.wavemill/state-schema-violations.jsonl',
-  '.wavemill/condition-reconcile.jsonl',
   'package-lock.json',
   'pnpm-lock.yaml',
   'yarn.lock',
@@ -68,7 +63,10 @@ export const DEFAULT_IGNORE_PATTERNS: readonly string[] = [
 /**
  * True when `path` matches any pattern. A pattern that ends with `/` is a
  * directory prefix (every path under it is ignored); otherwise it's an exact
- * match or basename hit.
+ * match or basename hit. Lock files are ignored unconditionally here because
+ * they are *tracked* and every merge touches them — a different reason from
+ * mill-ownership/gitignore state, so this stays a distinct rule and is not
+ * absorbed into `isTaskWorkPath` (HOK-3808).
  */
 export function isIgnoredPath(
   path: string,
@@ -287,10 +285,11 @@ export function computeBranchOwnTouchSet(options: BranchOwnTouchSetOptions): Bra
     baseRef,
     headRef: options.headSha || 'HEAD',
   });
-  const files = new Set<string>();
+  const trackedFiles = new Set<string>();
+  const untrackedFiles = new Set<string>();
   for (const entry of entries) {
-    files.add(entry.path);
-    if (entry.previousPath) files.add(entry.previousPath);
+    trackedFiles.add(entry.path);
+    if (entry.previousPath) trackedFiles.add(entry.previousPath);
   }
   const gitLines = (args: string[]): string[] => {
     const result = execArgvCommand('git', args, { cwd: worktree, encoding: 'utf-8' });
@@ -299,11 +298,24 @@ export function computeBranchOwnTouchSet(options: BranchOwnTouchSetOptions): Bra
     }
     return result.stdout.split('\n').map((line) => line.trim()).filter(Boolean);
   };
-  for (const path of gitLines(['diff', '--name-only', 'HEAD'])) files.add(path);
-  for (const path of gitLines(['diff', '--name-only', '--cached'])) files.add(path);
-  for (const path of gitLines(['ls-files', '--others', '--exclude-standard'])) files.add(path);
+  const gitLinesZ = (args: string[]): string[] => {
+    const result = execArgvCommand('git', args, { cwd: worktree, encoding: 'utf-8', maxBuffer: GIT_PATH_LIST_MAX_BUFFER });
+    if (result.exitCode !== 0) {
+      throw new Error(`git ${args.join(' ')} failed in ${worktree}: ${result.stderr.trim()}`);
+    }
+    return result.stdout.split('\0').filter(Boolean);
+  };
+  for (const path of gitLines(['diff', '--name-only', 'HEAD'])) trackedFiles.add(path);
+  for (const path of gitLines(['diff', '--name-only', '--cached'])) trackedFiles.add(path);
+  for (const path of gitLinesZ(['ls-files', '--others', '-z'])) untrackedFiles.add(path);
+
+  // Gather facts for all paths and filter by task-work predicate
+  const allPaths = [...trackedFiles, ...untrackedFiles];
+  const facts = gatherTaskWorkFacts(worktree, allPaths);
+  const filteredPaths = filterTaskWorkPaths(allPaths, facts);
+
   return {
-    files: filterIgnoredFiles([...files].sort(), options.ignorePatterns ?? DEFAULT_IGNORE_PATTERNS),
+    files: filterIgnoredFiles(filteredPaths.sort(), options.ignorePatterns ?? DEFAULT_IGNORE_PATTERNS),
     evidence,
   };
 }
@@ -350,9 +362,17 @@ export function computeInFlightTouchSet(options: InFlightTouchSetOptions): Compu
 /**
  * Declared entries as repo-relative paths, plus the tracked files a declared
  * directory or glob covers: the review scope guard admits those, and the
- * picker compares exact paths. Entries outside the repo are dropped.
+ * picker compares exact paths. Entries outside the repo are dropped. Declared
+ * paths that don't exist (to match the candidate side's fileExists gate) and
+ * all paths failing the task-work filter (mill-owned untracked, gitignored
+ * untracked) are dropped.
  */
-function expandDeclaredPaths(worktree: string, entries: readonly string[]): string[] {
+/**
+ * Exported for REQ-F3's cross-builder parity test (`touch-set-path-filter.test.ts`):
+ * the declared half must agree with `predictTouchSetDeterministic` (the
+ * candidate side) on the same literal entries and worktree state.
+ */
+export function expandDeclaredPaths(worktree: string, entries: readonly string[]): string[] {
   const paths = entries
     .filter((entry) => !isAbsolute(entry))
     .map((entry) => posix.normalize(entry))
@@ -363,7 +383,24 @@ function expandDeclaredPaths(worktree: string, entries: readonly string[]): stri
   if (result.exitCode !== 0) {
     throw new Error(`git ls-files failed in ${worktree}: ${result.stderr.trim()}`);
   }
-  return [...paths, ...result.stdout.split('\0').filter(Boolean)];
+  const globExpanded = result.stdout.split('\0').filter(Boolean);
+
+  // A literal entry must exist on disk to match the candidate side's
+  // `fileExists` gate (`touch-set-predictor.ts`); a directory/glob entry's
+  // expansion from `git ls-files` above is always tracked, so it passes
+  // trivially without this check.
+  const literalExisting = paths.filter((path) => {
+    try {
+      return statSync(join(worktree, path)).isFile();
+    } catch {
+      return false;
+    }
+  });
+  const expanded = [...new Set([...literalExisting, ...globExpanded])];
+
+  // Filter by task-work predicate: keep tracked paths, drop untracked mill-owned and gitignored
+  const facts = gatherTaskWorkFacts(worktree, expanded);
+  return filterTaskWorkPaths(expanded, facts);
 }
 
 function predictPacketFiles(worktree: string, featureDir: string): string[] {

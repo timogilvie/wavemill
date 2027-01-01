@@ -778,7 +778,7 @@ export function selectLaunchSet(
     if (inFlightMatches.length > 0) {
       const match = inFlightMatches[0]!;
       const inflight = inFlightById.get(match.peer)!;
-      const files = mergeFiles(match.files, inflight.files);
+      const files = [...match.files];
       const detail: HeldTaskDetail = inflight.prNumber !== undefined
         ? { kind: 'conflicts_with_in_flight', taskId: match.peer, prNumber: inflight.prNumber, files }
         : { kind: 'conflicts_with_in_flight', taskId: match.peer, files };
@@ -810,13 +810,6 @@ export function selectLaunchSet(
   }
 
   return { launchNext, held, slotsFull };
-}
-
-function mergeFiles(edgeFiles: string[], otherFiles: string[] | undefined): string[] {
-  if (!otherFiles || otherFiles.length === 0) return [...edgeFiles];
-  const set = new Set<string>(edgeFiles);
-  for (const f of otherFiles) set.add(f);
-  return [...set].sort();
 }
 
 /**

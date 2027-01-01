@@ -27,3 +27,19 @@ tracked change is still task work at the completion gate.
 
 Guard: `tools/check-mill-owned-paths.ts` (run by preflight). Update generated
 files with `npx tsx tools/check-mill-owned-paths.ts --write`.
+
+## Task-work path filter (HOK-3808)
+
+`isTaskWorkPath`/`filterTaskWorkPaths` decide whether a path is real task work
+or filtered output, for both touch-set builders
+(`predictTouchSetDeterministic` and `computeInFlightTouchSet`,
+`shared/lib/in-flight-touch-sets.ts`): a tracked path always stays task work
+regardless of its name (rule 2, above); an untracked path that is mill-owned
+(`millOwnedEntry`) or gitignored is filtered output; anything else, untracked
+and otherwise unaccounted for, is real new task work. `gatherTaskWorkFacts`
+batches the `git ls-files` / `git check-ignore` calls that supply the
+`tracked`/`gitignored` facts the predicate reads. The `.wavemill/*` rows
+formerly absorbed into a private ignore list inside `in-flight-touch-sets.ts`
+now resolve through this inventory instead, so mill-ownership of a
+`.wavemill/*` path has one source regardless of which builder asks
+(`.wavemill/condition-reconcile.jsonl` is one such declared, gitignored row).

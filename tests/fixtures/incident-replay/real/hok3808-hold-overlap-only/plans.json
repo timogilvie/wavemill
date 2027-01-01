@@ -1,0 +1,15 @@
+{
+  "hok3801": {
+    "issue": "HOK-3801",
+    "planMarkdown": "## Key Files\n\n* `shared/lib/stage-agent-disposition.ts` - `advanced`/`settled` reachable only for a head not yet handed off\n* `shared/lib/wavemill-monitor.sh` - remediation branch (~23057-23066) runs settle+publish once per head, then records the handoff\n* `tools/publish-stage-head.ts` - delete the unconditional `kind === 'remediation'` check entry (~line 80); check the remote first\n* `shared/lib/branch-publication.ts` - expose the existing local-vs-remote head comparison as a pre-check primitive\n* `shared/lib/stage-result.ts` / `shared/lib/stage-result-cli.ts` - the only writer that records the consumed handoff\n"
+  },
+  "hok3781": {
+    "issue": "HOK-3781",
+    "planMarkdown": "### Key Files\n\n* `shared/lib/plan-amendment.ts` (new) - `validateAmendmentProposal`, `applyPlanAmendment`, `planApprovalStatus` helpers; pure logic plus explicit I/O injection for tests.\n* `shared/lib/task-contract.ts` - add the approval status to the contract; delete the silent fallback for approved plans.\n* `shared/lib/wavemill-monitor.sh` - in `stage_failure_decision` (~7565), replace the advice text; after a settled coding exit following a scope refusal, invoke the amendment tool via `wavemill_run_tool`; in the review launch path (`launch_review_at_head`), refuse launch while the status is `amendment-pending` or `voided`.\n* `shared/lib/plan-packet-binding.sh` - reused (`plan_packet_record_binding`, `plan_packet_record_approval`); edit only if a read helper for \"current approval vs preparation binding\" must be exported.\n* `shared/lib/mill-owned-paths.ts` - declare the proposal record path as a mill-owned output.\n* `.wavemill/context/invariant-index.md` - regenerated via `npx tsx tools/generate-invariant-index.ts` (no hand edits).\n"
+  },
+  "candidate": {
+    "issue": "HOK-CAND-EXAMPLE",
+    "note": "Not a real issue; a minimal candidate plan sharing exactly one real path (shared/lib/wavemill-monitor.sh) with both in-flight issues above, to exercise the overlap-only held detail.",
+    "planMarkdown": "## Files to Modify\n\n* `shared/lib/wavemill-monitor.sh` - candidate's own unrelated change\n* `tools/check-source-text-assertions.ts` - candidate's own new guard\n"
+  }
+}

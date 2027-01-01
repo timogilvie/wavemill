@@ -213,10 +213,12 @@ test('filter does NOT drop arbitrary files under .wavemill/ outside declared out
     '?? .wavemill/notes.md',
     '?? .wavemill/registry/resources.jsonl',
     '?? .wavemill/registry/session.jsonl',
+    '?? .wavemill/registry-notes/session.jsonl',
   ].join('\n');
+  // All of .wavemill/registry/ is mill-owned (HOK-3808); its siblings are not.
   assert.deepEqual(filterWorktreeDirtyStatus(raw), [
     '?? .wavemill/notes.md',
-    '?? .wavemill/registry/session.jsonl',
+    '?? .wavemill/registry-notes/session.jsonl',
   ]);
 });
 

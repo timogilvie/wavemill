@@ -219,8 +219,60 @@ describe('selectLaunchSet', () => {
       kind: 'conflicts_with_in_flight',
       taskId: 'HOK-900',
       prNumber: 1234,
+      files: ['src/handler.ts'],
+    });
+  });
+
+  it('holds on a two-file overlap, naming both overlap paths and nothing from the in-flight task\'s wider set (REQ-F5)', () => {
+    const plan: QueuePlan = {
+      availableNow: ['HOK-100'],
+      queuedAfterDependencies: [],
+      avoidRunningTogether: [],
+      sharedSurfaceConflicts: [{ a: 'HOK-100', b: 'HOK-900', files: ['src/extra.ts', 'src/handler.ts'] }],
+      needsTriage: [],
+    };
+    const result = selectLaunchSet(
+      plan,
+      [{ id: 'HOK-100', score: 90 }],
+      {
+        freeSlots: 3,
+        // The in-flight task's own wider touch set (a third file) must not
+        // leak into the held detail — HOK-3808's held-detail-union bug.
+        inFlight: [{ id: 'HOK-900', prNumber: 1234, files: ['src/handler.ts', 'src/extra.ts', 'src/unrelated.ts'] }],
+      },
+    );
+
+    const h = findHeld(result.held, 'HOK-100');
+    assert.equal(h.reason, 'conflicts_with_in_flight');
+    assert.deepEqual(h.detail, {
+      kind: 'conflicts_with_in_flight',
+      taskId: 'HOK-900',
+      prNumber: 1234,
       files: ['src/extra.ts', 'src/handler.ts'],
     });
+  });
+
+  it('does not hold a candidate against an in-flight task it shares no file with (REQ-F5: empty overlap → no hold edge)', () => {
+    const plan: QueuePlan = {
+      availableNow: ['HOK-100'],
+      queuedAfterDependencies: [],
+      avoidRunningTogether: [],
+      // No edge between HOK-100 and HOK-900: per augmentPlanWithInFlight,
+      // an empty file overlap never synthesizes an edge in the first place.
+      sharedSurfaceConflicts: [],
+      needsTriage: [],
+    };
+    const result = selectLaunchSet(
+      plan,
+      [{ id: 'HOK-100', score: 90 }],
+      {
+        freeSlots: 3,
+        inFlight: [{ id: 'HOK-900', prNumber: 1234, files: ['src/unrelated.ts'] }],
+      },
+    );
+
+    assert.deepEqual(result.launchNext, ['HOK-100']);
+    assert.equal(result.held.length, 0);
   });
 
   it('is deterministic across repeat calls', () => {

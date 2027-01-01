@@ -27,6 +27,7 @@ import { isAbsolute, join, normalize, posix } from 'node:path';
 import { execArgvCommand } from './shell-utils.ts';
 import { fillPromptTemplate } from './prompt-utils.ts';
 import { extractPredictedFiles } from './task-packet-utils.ts';
+import { gatherTaskWorkFacts, isTaskWorkPath, type TaskWorkFacts } from './mill-owned-paths.ts';
 
 export type TouchSource = 'explicit' | 'resolved' | 'predicted';
 
@@ -81,6 +82,8 @@ export interface RepoProbe {
    * that mentions the identifier counts.
    */
   definitionFiles?(identifier: string): string[];
+  /** Optional: batched {@link TaskWorkFacts} for a set of already-resolved candidate paths. Absent probes (older fakes) admit every resolved path unchanged. */
+  taskWorkFacts?(paths: readonly string[]): Map<string, TaskWorkFacts>;
 }
 
 /** Result of the deterministic passes for one task. */
@@ -306,9 +309,22 @@ export function predictTouchSetDeterministic(task: TouchSetTask, probe: RepoProb
     if (probe.fileExists(normalized)) addEntry(entries, normalized, 'explicit');
   }
 
+  // Apply task-work filter if available: drop untracked mill-owned and untracked gitignored paths.
+  let finalEntries = entries;
+  if (probe.taskWorkFacts) {
+    const facts = probe.taskWorkFacts([...entries.keys()]);
+    finalEntries = new Map();
+    for (const [path, entry] of entries) {
+      const fact = facts.get(path) ?? { tracked: false, gitignored: false };
+      if (isTaskWorkPath(path, fact)) {
+        finalEntries.set(path, entry);
+      }
+    }
+  }
+
   return {
     taskId: task.id,
-    entries: sortEntries(entries.values()),
+    entries: sortEntries(finalEntries.values()),
     vague: paths.length === 0 && basenames.length === 0 && identifiers.length === 0,
   };
 }
@@ -553,5 +569,8 @@ export function createGitRepoProbe(repoDir: string, opts: { ref?: string } = {})
     },
     grepFiles,
     definitionFiles,
+    taskWorkFacts(paths) {
+      return gatherTaskWorkFacts(repoDir, paths);
+    },
   };
 }

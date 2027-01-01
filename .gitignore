@@ -78,7 +78,11 @@ __pycache__/
 .wavemill/quota-state.json
 .wavemill/quota-state.lock
 .wavemill/merge-queue-selection.json
-.wavemill/registry/resources.jsonl
+.wavemill/registry/
+.wavemill/manifests/
+.wavemill/invariant-violations.jsonl
+.wavemill/state-schema-violations.jsonl
+.wavemill/condition-reconcile.jsonl
 .wavemill/observer-dedup/prompt-cache/
 .wavemill/cache/
 .wavemill/logs/

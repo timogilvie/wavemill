@@ -458,12 +458,61 @@ function isNonPathSpan(span: string): boolean {
   return /[\s(){}[\]]/.test(span);
 }
 
-/** Path entries of one list item: its backticked no-whitespace spans, else a leading bare single-token. */
+/** Path entries of one list item: leading backticked no-whitespace spans (entry only), else a leading bare single-token. */
 function listItemPaths(item: string): string[] {
-  const spans = [...item.matchAll(BACKTICK_SPAN)]
+  const spans: string[] = [];
+  let remaining = item.trim();
+
+  // Collect leading backtick spans separated by commas or "and"
+  while (remaining) {
+    // Skip whitespace before the span
+    remaining = remaining.replace(/^\s+/, '');
+    if (!remaining) break;
+
+    // Try to match backtick span at current position
+    const spanMatch = remaining.match(/^`([^`\n]+)`/);
+    if (!spanMatch) break;
+
+    const span = spanMatch[1].trim();
+    if (!isNonPathSpan(span)) {
+      spans.push(span);
+    }
+
+    remaining = remaining.slice(spanMatch[0].length);
+
+    // After span, skip whitespace and check for separator
+    remaining = remaining.replace(/^\s+/, '');
+
+    // Accept comma, "and", "/" (e.g. "`a.ts` / `b.ts`"), or another backtick as continuation
+    if (remaining.startsWith(',')) {
+      remaining = remaining.slice(1).replace(/^\s*/, '');
+      // After comma, skip optional "and"
+      if (remaining.startsWith('and')) {
+        remaining = remaining.slice(3).replace(/^\s*/, '');
+      }
+    } else if (remaining.startsWith('and')) {
+      remaining = remaining.slice(3).replace(/^\s*/, '');
+    } else if (remaining.startsWith('/')) {
+      remaining = remaining.slice(1).replace(/^\s*/, '');
+    } else if (!remaining.startsWith('`')) {
+      // Not a separator and not a backtick → end of entry
+      break;
+    }
+    // else: next char is backtick, continue loop
+  }
+
+  if (spans.length > 0) return spans;
+
+  // No leading backtick span: prose comes before it (e.g. "edit the helper in
+  // `a.ts`"). A single embedded path reference elsewhere in the item is
+  // unambiguous and was found before this entry-span fix (HOK-3808); two or
+  // more is ambiguous prose (the incident's `advanced`/`settled` shape) and
+  // stays dropped.
+  const embeddedSpans = [...item.matchAll(BACKTICK_SPAN)]
     .map((match) => match[1].trim())
     .filter((span) => !isNonPathSpan(span));
-  if (spans.length > 0) return spans;
+  if (embeddedSpans.length === 1) return embeddedSpans;
+
   // Single-token bare entry (no whitespace in content after stripping the bullet).
   const trimmed = item.trim();
   if (!/\s/.test(trimmed.replace(/[:,;]+$/, ''))) {

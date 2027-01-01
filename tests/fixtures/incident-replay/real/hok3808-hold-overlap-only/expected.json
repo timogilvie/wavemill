@@ -1,0 +1,91 @@
+{
+  "hok3801": {
+    "issue": "HOK-3801",
+    "extractedByFixedParser": [
+      "shared/lib/stage-agent-disposition.ts",
+      "shared/lib/wavemill-monitor.sh",
+      "tools/publish-stage-head.ts",
+      "shared/lib/branch-publication.ts",
+      "shared/lib/stage-result.ts",
+      "shared/lib/stage-result-cli.ts"
+    ],
+    "legacyExtractionForContrast": [
+      "shared/lib/stage-agent-disposition.ts",
+      "advanced",
+      "settled",
+      "shared/lib/wavemill-monitor.sh",
+      "tools/publish-stage-head.ts",
+      "shared/lib/branch-publication.ts",
+      "shared/lib/stage-result.ts",
+      "shared/lib/stage-result-cli.ts"
+    ],
+    "taskWorkFiltered": [
+      "shared/lib/stage-agent-disposition.ts",
+      "shared/lib/wavemill-monitor.sh",
+      "tools/publish-stage-head.ts",
+      "shared/lib/branch-publication.ts",
+      "shared/lib/stage-result.ts",
+      "shared/lib/stage-result-cli.ts"
+    ]
+  },
+  "hok3781": {
+    "issue": "HOK-3781",
+    "extractedByFixedParser": [
+      "shared/lib/plan-amendment.ts",
+      "shared/lib/task-contract.ts",
+      "shared/lib/wavemill-monitor.sh",
+      "shared/lib/plan-packet-binding.sh",
+      "shared/lib/mill-owned-paths.ts",
+      ".wavemill/context/invariant-index.md"
+    ],
+    "legacyExtractionForContrast": [
+      "shared/lib/plan-amendment.ts",
+      "validateAmendmentProposal",
+      "applyPlanAmendment",
+      "planApprovalStatus",
+      "shared/lib/task-contract.ts",
+      "shared/lib/wavemill-monitor.sh",
+      "stage_failure_decision",
+      "wavemill_run_tool",
+      "launch_review_at_head",
+      "amendment-pending",
+      "voided",
+      "shared/lib/plan-packet-binding.sh",
+      "plan_packet_record_binding",
+      "plan_packet_record_approval",
+      "shared/lib/mill-owned-paths.ts",
+      ".wavemill/context/invariant-index.md"
+    ],
+    "taskWorkFiltered": [
+      "shared/lib/plan-amendment.ts",
+      "shared/lib/task-contract.ts",
+      "shared/lib/wavemill-monitor.sh",
+      "shared/lib/plan-packet-binding.sh",
+      "shared/lib/mill-owned-paths.ts"
+    ]
+  },
+  "candidate": {
+    "issue": "HOK-CAND-EXAMPLE",
+    "extractedByFixedParser": [
+      "shared/lib/wavemill-monitor.sh",
+      "tools/check-source-text-assertions.ts"
+    ],
+    "legacyExtractionForContrast": [
+      "shared/lib/wavemill-monitor.sh",
+      "tools/check-source-text-assertions.ts"
+    ],
+    "taskWorkFiltered": [
+      "shared/lib/wavemill-monitor.sh",
+      "tools/check-source-text-assertions.ts"
+    ]
+  },
+  "inFlightPairOverlap_hok3801_vs_hok3781": [
+    "shared/lib/wavemill-monitor.sh"
+  ],
+  "candidateVsHok3801Overlap": [
+    "shared/lib/wavemill-monitor.sh"
+  ],
+  "candidateVsHok3781Overlap": [
+    "shared/lib/wavemill-monitor.sh"
+  ]
+}

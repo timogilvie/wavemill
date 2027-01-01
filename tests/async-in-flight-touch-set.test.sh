@@ -210,6 +210,13 @@ assert_eq "discarded run is not a crash" "true" "$(jq -r '.ok' "$STATE_DIR/async
 
 echo "=== 12. zero commits: the real tool returns the declared scope ==="
 new_case
+# The declared file must exist: a declared path that is not on disk is not in
+# flight (HOK-3808). Committed on the base, so the task itself has no commits.
+mkdir -p "$REPO_DIR/shared/lib"
+: > "$REPO_DIR/shared/lib/foo.ts"
+git -C "$REPO_DIR" add shared/lib/foo.ts
+git -C "$REPO_DIR" -c user.name=test -c user.email=test@example.com commit -q -m 'base: declared file'
+HEAD_SHA="$(git -C "$REPO_DIR" rev-parse HEAD)"
 git -C "$REPO_DIR" update-ref refs/remotes/origin/integration "$HEAD_SHA"
 printf 'features/*/\n' > "$REPO_DIR/.git/info/exclude"
 # The tool accepts only a registered task worktree, not the milled checkout.

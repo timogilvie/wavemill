@@ -19,3 +19,18 @@ The guard scans tracked production source (excluding test files, `features/`, `n
 The invariant source (`shared/lib/task-packet-utils.ts`, `shared/lib/file-list-parser-guard.ts`, `tools/check-file-list-parser.ts`) is never scanned.
 
 **Convention:** New code that reads declared file lists calls `extractPredictedFiles(markdown)`. Free-text path extraction (tokens in descriptions, not structured lists) uses `extractPathCandidates` from `touch-set-predictor.ts`. Suppress a single justified exception with `// allow-file-list-parser: <reason>`.
+
+## Entry-span parsing (HOK-3808)
+
+`listItemPaths` reads a bullet's path entry as the **leading run** of backtick
+spans only: `,`, `and` and `/` are accepted continuations between spans (the
+last so that `` `a.ts` / `b.ts` `` parses as two paths, a convention also used
+in this repo's own docs, e.g. `docs/invariants/operator-command-executor.md`).
+Prose that follows the leading run never starts a second entry. When a bullet
+has no leading backtick span (prose precedes everything) and contains
+**exactly one** embedded span elsewhere, that single span is still taken as
+the entry; two or more embedded spans is ambiguous prose and is dropped
+(e.g. `` `advanced`/`settled` `` naming two states, not two paths, in running
+text). This keeps real multi-file bullets and real prose-then-path bullets
+both resolvable without reviving the disagreement a looser token scan would
+reintroduce.
