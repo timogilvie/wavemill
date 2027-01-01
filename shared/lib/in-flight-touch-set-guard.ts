@@ -62,6 +62,7 @@ export const IN_FLIGHT_TOUCH_SET_GUARD: GuardSpec = {
   invariantPaths: [
     'shared/lib/in-flight-touch-sets.ts',
     'shared/lib/in-flight-touch-set-guard.ts',
+    'shared/lib/plan-queue-utils.ts',
   ],
   invariantDocs: ['docs/invariants/in-flight-touch-set.md'],
   remediation: ['Call computeInFlightTouchSet (declared scope plus branch diff) in every phase.'],
