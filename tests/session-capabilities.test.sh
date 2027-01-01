@@ -37,7 +37,7 @@ awk '
   printf '%s\n' '# Test harness stubs'
   printf '%s\n' 'startup_log() { :; }'
   printf '%s\n' 'wavemill_run_tool() { local cli="$1"; shift; node "$cli" "$@"; }'
-  cat "$REPO_DIR/shared/lib/file-stat.sh"
+  printf 'source %q\n' "$REPO_DIR/shared/lib/file-stat.sh"
   cat "$helper_file"
 } > "$tmp/lib.sh"
 
