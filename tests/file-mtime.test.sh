@@ -25,18 +25,20 @@ check "path with spaces is read" "$(touch "$tmp/a b"; v=$(wavemill_file_mtime "$
 # The status pane does arithmetic on the value under set -u; it must not fail.
 check "value is usable in set -u arithmetic" "$(bash -uc 'source "$1"; m=$(wavemill_file_mtime "$2"); echo $(( m - m ))' _ "$ROOT/shared/lib/file-stat.sh" "$tmp/known")" "0"
 
-# wavemill_file_size tests
-check "file size is read correctly" "$(wavemill_file_size "$tmp/known")" "1"
+# wavemill_file_size tests ("$tmp/known" is an empty file: touch never writes bytes)
+check "file size is read correctly" "$(wavemill_file_size "$tmp/known")" "0"
 check "missing file size is 0" "$(wavemill_file_size "$tmp/missing")" "0"
 check "file size with spaces in path" "$(echo "test" > "$tmp/size test"; wavemill_file_size "$tmp/size test")" "5"
-check "file size value is usable in arithmetic" "$(bash -uc 'source "$1"; s=$(wavemill_file_size "$2"); echo $(( s + 0 ))' _ "$ROOT/shared/lib/file-stat.sh" "$tmp/known")" "1"
+check "file size value is usable in arithmetic" "$(bash -uc 'source "$1"; s=$(wavemill_file_size "$2"); echo $(( s + 0 ))' _ "$ROOT/shared/lib/file-stat.sh" "$tmp/known")" "0"
 
 # wavemill_file_birth tests
-# Birth time may not be supported on all filesystems, but the function should return a non-negative integer
+# Birth time may or may not be supported depending on the filesystem (ext4
+# with statx reports it; some others report 0), so these checks validate
+# shape (a non-negative integer usable in arithmetic), not a specific value.
 check "file birth returns non-negative integer" "$(v=$(wavemill_file_birth "$tmp/known"); [[ "$v" =~ ^[0-9]+$ ]] && echo ok)" "ok"
 check "missing file birth is 0" "$(wavemill_file_birth "$tmp/missing")" "0"
 check "file birth with spaces in path" "$(v=$(wavemill_file_birth "$tmp/size test"); [[ "$v" =~ ^[0-9]+$ ]] && echo ok)" "ok"
-check "file birth value is usable in arithmetic" "$(bash -uc 'source "$1"; b=$(wavemill_file_birth "$2"); echo $(( b + 0 ))' _ "$ROOT/shared/lib/file-stat.sh" "$tmp/known")" "0"
+check "file birth value is usable in arithmetic" "$(bash -uc 'source "$1"; b=$(wavemill_file_birth "$2"); v=$(( b + 0 )); [[ "$v" =~ ^[0-9]+$ ]] && echo ok' _ "$ROOT/shared/lib/file-stat.sh" "$tmp/known")" "ok"
 
 (( failures == 0 )) || exit 1
 echo "PASS: file-stat reader (mtime, size, birth)"

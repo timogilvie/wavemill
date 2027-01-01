@@ -135,6 +135,35 @@ else
   fail "Case D: expected full teardown (terminate=$TERMINATE_CALLS kill=$KILL_CALLS record='$RECORD_CALLS')"
 fi
 
+# ── Case E: marker mtime unreadable (HOK-3767 wavemill_file_mtime returns 0)
+# falls back to "now", not to epoch 0. The old _stage_teardown_mtime_epoch
+# always returned a value (its last fallback was `date +%s`), so the
+# "$start" =~ ^[0-9]+$ check after it never failed in practice. The reader
+# returns a plain "0" on failure, so this fallback is the one now doing real
+# work: treating an unreadable marker as "just completed" (stays in grace),
+# never as epoch 0 (which would look like the grace already elapsed and
+# terminate a still-working agent immediately).
+reset_state
+rm -f "$FEATURE_DIR/.coding-complete"
+touch "$FEATURE_DIR/.coding-complete"
+DISPOSITION_KIND='in-flight'
+WAVEMILL_STAGE_SETTLE_GRACE_SECONDS=120
+wavemill_file_mtime() { printf '0\n'; }
+rc=0
+stage_agent_teardown "HOK-T4b" "$FEATURE_DIR" "completed-coding-pane-quarantine" --phase coding || rc=$?
+# shellcheck source=../shared/lib/file-stat.sh
+source "$REPO_DIR/shared/lib/file-stat.sh"
+if [[ "$rc" -eq 2 ]]; then
+  pass "Case E: unreadable marker mtime falls back to now, stays within grace (2)"
+else
+  fail "Case E: expected rc=2 (fallback to now), got $rc"
+fi
+if [[ "$TERMINATE_CALLS" -eq 0 && "$KILL_CALLS" -eq 0 && -z "$RECORD_CALLS" ]]; then
+  pass "Case E: grace fallback does not terminate, kill, or record"
+else
+  fail "Case E: expected no terminate/kill/record (terminate=$TERMINATE_CALLS kill=$KILL_CALLS record='$RECORD_CALLS')"
+fi
+
 # ── --keep-window never kills the window, even when settled ─────────────────
 reset_state
 DISPOSITION_KIND='settled'

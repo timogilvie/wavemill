@@ -2,7 +2,7 @@
 // Ensures all mtime/size/birth reads use wavemill_file_mtime/size/birth,
 // preventing bare stat probes that could leak filesystem reports.
 
-import type { GuardSpec } from "../../tools/lib/source-guard"
+import type { GuardSpec } from "../../tools/lib/source-guard.ts"
 
 export const FILE_STAT_GUARD: GuardSpec = {
   name: "file-stat",
@@ -18,9 +18,9 @@ export const FILE_STAT_GUARD: GuardSpec = {
       name: "bare-stat-probe",
       re: /\bstat\s+-[fc]\b/,
       description: "stat -f or stat -c must use wavemill_file_mtime/size/birth reader",
+      excludePaths: ["shared/lib/wavemill-worktree-deps.sh"],
     },
   ],
-  excludePaths: ["shared/lib/wavemill-worktree-deps.sh"],
   suppressionMarker: "allow-file-stat",
   allowlistFile: "tools/file-stat-allowlist.txt",
   invariantDocs: ["docs/invariants/file-stat.md"],

@@ -1,1 +1,0 @@
-shared/lib/wavemill-worktree-deps.sh # permission bits (_wd_is_world_writable), not epoch/size; documented exception in HOK-3767
