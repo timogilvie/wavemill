@@ -190,6 +190,16 @@ describe('route-tasks CLI', () => {
       assert.match(artifact.packet_hash, /^[a-f0-9]{64}$/);
       assert.ok(typeof artifact.cache_hit === 'boolean');
       assert.match(artifact.route_source, /batch|single/);
+      // HOK-3811: writeExpandedRouteCarryingOverrides must seed stageRoutes from
+      // the fresh Hokusai decision so apply's route-record reader can find the
+      // executed model. With no prior overrides, executed equals top-level coder.
+      assert.ok(artifact.stageRoutes, 'stageRoutes must be present in written artifact');
+      assert.equal(typeof artifact.stageRoutes.coder?.executed, 'string',
+        'stageRoutes.coder.executed must be a string');
+      assert.equal(artifact.stageRoutes.coder.executed, artifact.coder,
+        'with no prior overrides, stageRoutes.coder.executed equals top-level .coder');
+      assert.ok(Array.isArray(artifact.stageRoutes.coder.overrides),
+        'stageRoutes.coder.overrides must be an array');
     } finally {
       rmSync(repoDir, { recursive: true, force: true });
     }

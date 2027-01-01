@@ -166,6 +166,50 @@ describe('writeExpandedRouteCarryingOverrides and readRecordedStageModel (HOK-38
     }
   });
 
+  it('carried-forward override preserves its original `at` timestamp across writes', async () => {
+    // Regression concern: if appendStageOverride regenerated `at`, the de-dup
+    // key would shift across successive writes, re-adding the "same" override
+    // every pass. `materializeOverride` uses `at ?? new Date().toISOString()`,
+    // so a preserved `at` must survive.  Assert that invariant here.
+    const d = mkFeatureDir();
+    try {
+      const originalAt = '2027-01-01T00:00:42.123Z';
+      writeFileSync(join(d, '.initial-route.json'), JSON.stringify({
+        coder: 'claude-haiku-3-5',
+        stageRoutes: stageRoutes('claude-sonnet-5-5', [
+          {
+            source: 'operator',
+            from: 'claude-haiku-3-5',
+            to: 'claude-sonnet-5-5',
+            reason: 'operator_reroute',
+            at: originalAt,
+          },
+        ]),
+      }));
+
+      // First write.
+      await writeExpandedRouteCarryingOverrides(d, minDecision({ coder: 'claude-haiku-3-5' }));
+      const firstArtifact = readJson(join(d, '.post-expansion-route.json'));
+      const firstCoder = (firstArtifact.stageRoutes as { coder: { overrides: Array<{ at: string }> } }).coder;
+      assert.equal(firstCoder.overrides.length, 1);
+      assert.equal(firstCoder.overrides[0].at, originalAt,
+        'first write must preserve the original at timestamp');
+
+      // Second write: if `at` were regenerated, the de-dup key would change
+      // and the override would re-appear.  We assert it remains exactly one
+      // entry with the same `at`.
+      await writeExpandedRouteCarryingOverrides(d, minDecision({ coder: 'claude-opus-5-5' }));
+      const secondArtifact = readJson(join(d, '.post-expansion-route.json'));
+      const secondCoder = (secondArtifact.stageRoutes as { coder: { overrides: Array<{ at: string }> } }).coder;
+      assert.equal(secondCoder.overrides.length, 1,
+        'second write must not duplicate the carried-forward override (de-dup key depends on preserved at)');
+      assert.equal(secondCoder.overrides[0].at, originalAt,
+        'second write must still carry the original at timestamp');
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  });
+
   it('REQ-F6: workspace-selector override in .initial-route.json is carried forward', async () => {
     const d = mkFeatureDir();
     try {
