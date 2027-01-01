@@ -1,0 +1,7 @@
+{
+  "identifier": "JRN-2",
+  "title": "Bump a dependency",
+  "description": "Update `package-lock.json`.",
+  "state": "Todo",
+  "project": "Journey"
+}

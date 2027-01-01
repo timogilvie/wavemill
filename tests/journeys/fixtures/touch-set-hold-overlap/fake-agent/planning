@@ -1,0 +1,24 @@
+# shellcheck shell=bash
+# HOK-3808: only JRN-1 (the in-flight task whose declared scope the other
+# three tasks are checked against) needs a non-default plan. JRN-2/JRN-3
+# (lock-file-only sharers) and JRN-4 (the real-overlap sharer) use the
+# default plan (journey-output.txt only) once launched — their overlap with
+# JRN-1 is decided by their Linear description's *predicted* touch set before
+# launch, not by their own eventual plan.
+if [[ "$WAVEMILL_ISSUE" == "JRN-1" ]]; then
+  default_planning
+  cat > "$FEATURE_DIR/plan.md" <<PLAN
+# Plan: $WAVEMILL_ISSUE
+
+## Files to Modify
+- config/shared-file.ts
+- journey-output.txt
+- package-lock.json
+- pnpm-lock.yaml
+
+## Steps
+1. Update config/shared-file.ts and the lock files; write journey-output.txt.
+PLAN
+else
+  default_planning
+fi

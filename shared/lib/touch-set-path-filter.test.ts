@@ -4,11 +4,14 @@
  */
 
 import { strict as assert } from 'node:assert';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { execSync } from 'node:child_process';
 import { gatherTaskWorkFacts, filterTaskWorkPaths } from './mill-owned-paths.ts';
+import { extractPredictedFiles } from './task-packet-utils.ts';
+import { predictTouchSetDeterministic, createGitRepoProbe } from './touch-set-predictor.ts';
+import { expandDeclaredPaths } from './in-flight-touch-sets.ts';
 
 test('gatherTaskWorkFacts: zero paths → empty map', () => {
   const facts = gatherTaskWorkFacts('/tmp', []);
@@ -84,4 +87,52 @@ test('filterTaskWorkPaths: drops untracked gitignored paths', () => {
   ]);
   const result = filterTaskWorkPaths(paths, facts);
   assert.deepEqual(result, ['a.ts', 'c.ts']);
+});
+
+test('REQ-F3: predictTouchSetDeterministic (candidate side) and expandDeclaredPaths (in-flight declared half) agree on identical declared entries in one repo', () => {
+  const tmpDir = mkdtempSync(join('/tmp', 'touch-set-parity-'));
+  try {
+    execSync('git init', { cwd: tmpDir });
+    execSync('git config user.email "test@example.com"', { cwd: tmpDir });
+    execSync('git config user.name "Test"', { cwd: tmpDir });
+
+    // Tracked.
+    writeFileSync(join(tmpDir, 'a.ts'), 'export const a = 1;\n');
+    mkdirSync(join(tmpDir, 'sub'), { recursive: true });
+    writeFileSync(join(tmpDir, 'sub', 'b.ts'), 'export const b = 1;\n');
+    execSync('git add a.ts sub/b.ts', { cwd: tmpDir });
+    execSync('git commit -m "initial"', { cwd: tmpDir });
+
+    // Untracked, not mill-owned, not gitignored: real new task work.
+    writeFileSync(join(tmpDir, 'new-untracked.ts'), 'export const c = 1;\n');
+
+    // Untracked, mill-owned: exists on disk but must be dropped by both sides.
+    mkdirSync(join(tmpDir, '.wavemill', 'context'), { recursive: true });
+    writeFileSync(join(tmpDir, '.wavemill', 'context', 'invariant-index.md'), '# generated\n');
+
+    // `not-exist.ts` is declared but never created: dropped by the existence
+    // gate on both sides (REQ-F3's stray-token agreement).
+    const markdown = [
+      '## Key Files',
+      '- `a.ts`',
+      '- `sub/b.ts`',
+      '- `new-untracked.ts`',
+      '- `.wavemill/context/invariant-index.md`',
+      '- `not-exist.ts`',
+    ].join('\n');
+    const declaredTokens = extractPredictedFiles(markdown);
+
+    const probe = createGitRepoProbe(tmpDir);
+    const candidateResult = predictTouchSetDeterministic({ id: 'HOK-PARITY', description: markdown }, probe);
+    const candidateFiles = candidateResult.entries.map((e) => e.path).sort();
+
+    const inFlightFiles = expandDeclaredPaths(tmpDir, declaredTokens).sort();
+
+    const expected = ['a.ts', 'new-untracked.ts', 'sub/b.ts'];
+    assert.deepEqual(candidateFiles, expected, 'candidate side (predictTouchSetDeterministic)');
+    assert.deepEqual(inFlightFiles, expected, 'in-flight side (expandDeclaredPaths)');
+    assert.deepEqual(candidateFiles, inFlightFiles, 'both builders must agree given identical inputs');
+  } finally {
+    rmSync(tmpDir, { recursive: true });
+  }
 });

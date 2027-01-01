@@ -1,0 +1,16 @@
+# shellcheck shell=bash
+# HOK-3808: JRN-1 stays a zero-commit coding task until released, holding the
+# window open long enough for the picker to render the other three tasks'
+# verdicts against its declared (not yet diffed) scope. Everyone else codes
+# immediately with the default agent.
+if [[ "$WAVEMILL_ISSUE" == "JRN-1" ]]; then
+  for ((i = 0; i < 600; i++)); do
+    [[ -f "$JOURNEY_CODER_RELEASE_FILE" ]] && break
+    sleep 0.5
+  done
+  printf 'export const shared = 2;\n' > config/shared-file.ts
+  git add config/shared-file.ts
+  default_coding
+else
+  default_coding
+fi

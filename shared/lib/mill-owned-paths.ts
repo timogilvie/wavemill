@@ -97,24 +97,32 @@ export function gatherTaskWorkFacts(repoDir: string, paths: readonly string[]): 
 
   // First git call: determine which paths are tracked. Argv-based (never a
   // shell string): a path like `$(...)` must stay inert, not run as a command.
+  // `ls-files` exits 0 regardless of how many paths match; any other exit
+  // code is a real git failure (mirrors computeBranchOwnTouchSet's
+  // throw-on-nonzero-exit convention, not execArgvCommand's own `failed`,
+  // which only flags an ENOENT on the git binary itself).
   const tracked = new Set<string>();
   const lsFiles = execArgvCommand('git', ['-C', repoDir, 'ls-files', '-z', '--', ...uniqueNormalized], { encoding: 'utf8' });
-  if (!lsFiles.failed) {
-    for (const line of lsFiles.stdout.split('\0').filter(Boolean)) {
-      tracked.add(normalize(line));
-    }
+  if (lsFiles.exitCode !== 0) {
+    throw new Error(`git ls-files failed in ${repoDir}: ${lsFiles.stderr.trim()}`);
+  }
+  for (const line of lsFiles.stdout.split('\0').filter(Boolean)) {
+    tracked.add(normalize(line));
   }
 
-  // Second git call: determine which paths are gitignored (check all paths, including tracked ones for accuracy)
+  // Second git call: determine which paths are gitignored (check all paths, including tracked ones for accuracy).
+  // `check-ignore` exits 1 for its normal "no path is ignored" case — that is
+  // not a failure; only exitCode >= 2 (a fatal error: bad repo, bad args) is.
   const gitignored = new Set<string>();
   const checkIgnore = execArgvCommand('git', ['-C', repoDir, 'check-ignore', '--stdin', '-z'], {
     encoding: 'utf8',
     input: uniqueNormalized.join('\0'),
   });
-  if (!checkIgnore.failed) {
-    for (const line of checkIgnore.stdout.split('\0').filter(Boolean)) {
-      gitignored.add(normalize(line));
-    }
+  if (checkIgnore.exitCode >= 2) {
+    throw new Error(`git check-ignore failed in ${repoDir}: ${checkIgnore.stderr.trim()}`);
+  }
+  for (const line of checkIgnore.stdout.split('\0').filter(Boolean)) {
+    gitignored.add(normalize(line));
   }
 
   // Populate result map for all input paths

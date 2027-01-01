@@ -1,0 +1,7 @@
+{
+  "identifier": "JRN-3",
+  "title": "Bump another dependency",
+  "description": "Update `pnpm-lock.yaml`.",
+  "state": "Todo",
+  "project": "Journey"
+}

@@ -367,7 +367,12 @@ export function computeInFlightTouchSet(options: InFlightTouchSetOptions): Compu
  * all paths failing the task-work filter (mill-owned untracked, gitignored
  * untracked) are dropped.
  */
-function expandDeclaredPaths(worktree: string, entries: readonly string[]): string[] {
+/**
+ * Exported for REQ-F3's cross-builder parity test (`touch-set-path-filter.test.ts`):
+ * the declared half must agree with `predictTouchSetDeterministic` (the
+ * candidate side) on the same literal entries and worktree state.
+ */
+export function expandDeclaredPaths(worktree: string, entries: readonly string[]): string[] {
   const paths = entries
     .filter((entry) => !isAbsolute(entry))
     .map((entry) => posix.normalize(entry))
