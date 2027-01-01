@@ -46,6 +46,11 @@ if [[ -n "${WAVEMILL_STAGE_TEARDOWN_SH_LOADED:-}" ]]; then
 fi
 WAVEMILL_STAGE_TEARDOWN_SH_LOADED=1
 
+# The named reason used when force-quitting or resuming kills the session.
+# Reused at all three callsites (quit, mill startup, launch-attempt cleanup)
+# to ensure consistent recording and replay detection.
+readonly WAVEMILL_SESSION_TEARDOWN_REASON="operator-quit"
+
 # HOK-3227: the settle grace reads the tick clock seam (wall clock unless a
 # golden journey sets WAVEMILL_TICK_CLOCK_FILE), matching bounded-retry.sh /
 # condition-reconciler.sh — otherwise a journey asserting the grace elapsed
@@ -129,6 +134,7 @@ stage_agent_teardown() {
     # latching `pending` would stall the caller forever. Treat "no marker"
     # as "already elapsed" so the teardown proceeds to terminate — a caller
     # that genuinely wants to hold on a different signal must pass --marker.
+    # allow-completion-gate: the marker mtime anchors teardown grace only
     if [[ -n "$marker" && -f "$marker" ]]; then
       start="$(_stage_teardown_mtime_epoch "$marker")"
       [[ "$start" =~ ^[0-9]+$ ]] || start="$now"
@@ -180,5 +186,53 @@ stage_agent_teardown() {
   if declare -F _tmux_window_target_exists >/dev/null 2>&1 && _tmux_window_target_exists "$session" "$target"; then
     return 1
   fi
+  return 0
+}
+
+# HOK-3747: Teardown all active stage agents before killing the session on quit
+# or resume. Reads workflow-state.json and calls stage_agent_teardown for each
+# active task (outcome="active", phase in planning/coding/review).
+#
+# Usage:
+#   wavemill_teardown_active_stages_for_quit <state_file>
+#
+# Returns:
+#   0 — all stages torn down (or no active stages found)
+#   1 — failure during enumeration or teardown
+#
+# This helper pre-settles all stage agents and records their controller-exit
+# facts before the session dies, so resume can distinguish operator-quit from
+# a crash.
+wavemill_teardown_active_stages_for_quit() {
+  local state_file="${1:-.}"
+  [[ -f "$state_file" ]] || return 0
+
+  # Enumerate active tasks with phases, extract issue, slug, worktree, phase.
+  # wm_workflow_outcome is a jq def owned by wavemill-common.sh
+  # (task_lifecycle_jq_defs); without task_lifecycle_jq_filter prepending it,
+  # the filter fails to compile and this loop would silently no-op.
+  local jq_filter='.tasks | to_entries[] |
+      select(
+        .value.phase != null and
+        (.value.phase | IN("planning", "coding", "review"))
+      ) |
+      select(
+        ((.value | wm_workflow_outcome) // "active") == "active"
+      ) |
+      [.key, (.value.slug // ""), (.value.worktree // ""), .value.phase] |
+      @tsv'
+  if declare -F task_lifecycle_jq_filter >/dev/null 2>&1; then
+    jq_filter="$(task_lifecycle_jq_filter "$jq_filter")"
+  fi
+  local line issue slug wt_dir phase
+  while IFS=$'\t' read -r issue slug wt_dir phase; do
+    [[ -n "$issue" && -n "$slug" ]] || continue
+    [[ -n "$wt_dir" ]] || wt_dir="${WORKTREE_ROOT}/${slug}"
+    local feature_dir="${wt_dir}/features/${slug}"
+    log "debug" "Tearing down $phase stage for $issue (feature_dir=$feature_dir)"
+    stage_agent_teardown "$issue" "$feature_dir" "$WAVEMILL_SESSION_TEARDOWN_REASON" \
+      --phase "$phase" --worktree "$wt_dir" --no-settle || true
+  done < <(jq -r "$jq_filter" "$state_file" 2>/dev/null || true)
+
   return 0
 }

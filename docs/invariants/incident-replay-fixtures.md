@@ -1,5 +1,8 @@
 ---
 title: Incident replay fixtures
+rule: A PR fixing a recorded incident includes its evidence as a replay fixture.
+guard: none
+group: testing
 ---
 
 # Incident replay fixtures

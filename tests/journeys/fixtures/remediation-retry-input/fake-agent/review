@@ -1,0 +1,4 @@
+# shellcheck shell=bash
+# Reuse the real tool verdict and delayed PR text sequence.
+# shellcheck disable=SC1091
+source "$FAKE_AGENT_SCRIPT_DIR/../../review-resolutions-after-verdict/fake-agent/review"

@@ -37,6 +37,7 @@ JOURNEY_HARNESS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 JOURNEY_INSTALL_DIR="$(cd "$JOURNEY_HARNESS_DIR/../.." && pwd)"
 # shellcheck source=../fakes/lib.sh
 source "$JOURNEY_INSTALL_DIR/tests/fakes/lib.sh"
+source "$JOURNEY_HARNESS_DIR/timing.sh"
 
 JOURNEY_MAX_PARALLEL=1
 JOURNEY_NAME=""
@@ -101,6 +102,9 @@ journey_skip_reason() {
 journey_init() {
   JOURNEY_NAME="$1"
   JOURNEY_STARTED_AT="$(journey_now)"
+  if [[ -n "${JOURNEY_TIMING_EVENTS:-}" ]]; then
+    JOURNEY_SETUP_START_MS="$(journey_timing_now_ms)"
+  fi
   JOURNEY_TMP="$(mktemp -d "${TMPDIR:-/tmp}/journey-${JOURNEY_NAME}.XXXXXX")"
   JOURNEY_TMP="$(cd "$JOURNEY_TMP" && pwd -P)"
   trap 'journey_cleanup' EXIT
@@ -235,6 +239,15 @@ journey_write_monitor_env() {
     printf 'MONITOR_SCRIPT=%q\n' "$MONITOR_SCRIPT"
     printf 'MONITOR_ENV=%q\n' "$MONITOR_ENV"
     printf 'FAKE_JUDGE_VERDICT_FILE=%q\n' "$JOURNEY_TMP/judge-verdict.json"
+    if [[ -n "${FAKE_AGENT_SCRIPT_DIR:-}" ]]; then printf 'FAKE_AGENT_SCRIPT_DIR=%q\n' "$FAKE_AGENT_SCRIPT_DIR"; fi
+    if [[ -n "${JOURNEY_TMP:-}" ]]; then printf 'JOURNEY_TMP=%q\n' "$JOURNEY_TMP"; fi
+    # HOK-3405: pass load-file and cores override to monitor when set by journey.
+    if [[ -n "${WAVEMILL_HOST_LOAD_5M_FILE:-}" ]]; then
+      printf 'WAVEMILL_HOST_LOAD_5M_FILE=%q\n' "$WAVEMILL_HOST_LOAD_5M_FILE"
+    fi
+    if [[ -n "${WAVEMILL_HOST_CORES_OVERRIDE:-}" ]]; then
+      printf 'WAVEMILL_HOST_CORES_OVERRIDE=%q\n' "$WAVEMILL_HOST_CORES_OVERRIDE"
+    fi
   } > "$MONITOR_ENV"
 }
 
@@ -249,14 +262,95 @@ journey_start_monitor() {
   fakes_spawn bash "$JOURNEY_INSTALL_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
     "$SESSION" "$MONITOR_SCRIPT" "$MONITOR_ENV" </dev/null > "$JOURNEY_TMP/logs/monitor.out" 2>&1
   JOURNEY_MONITOR_PID="$FAKES_LAST_SPAWN_PID"
+  if [[ -n "${JOURNEY_SETUP_START_MS:-}" ]]; then
+    journey_timing_span setup "$JOURNEY_SETUP_START_MS"
+    unset JOURNEY_SETUP_START_MS
+  fi
   journey_log "monitor started (pid $JOURNEY_MONITOR_PID)"
+}
+
+journey_session_exists() {
+  "$FAKE_TMUX_REAL" -S "$FAKE_TMUX_SOCK" has-session -t "=$SESSION" 2>/dev/null
+}
+journey_session_gone() {
+  ! journey_session_exists
+}
+
+# ── mill-log reader (HOK-3715) ──────────────────────────────────────────────
+# The mill's own log is status.log; monitor.out carries the raw dashboard
+# frames. Falling back to monitor.out keeps journeys working before the mill's
+# first status line is written (early-tick predicates).
+journey_mill_log_path() {
+  local log="$JOURNEY_TMP/logs/status.log"
+  [[ -s "$log" ]] || log="$JOURNEY_TMP/logs/monitor.out"
+  printf '%s\n' "$log"
+}
+
+# Prints the mill's log with ANSI stripped. Reads from a file (no pipeline),
+# so sed never races a reader that closes early.
+journey_mill_log() {
+  local log; log="$(journey_mill_log_path)"
+  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$log" 2>/dev/null
+}
+
+# True iff the mill logged <fixed-string>. Uses a captured variable, not a
+# pipeline, so grep -q cannot SIGPIPE sed under pipefail (the HOK-3715 race).
+journey_mill_logged() {
+  if [[ -z "${1:-}" ]]; then
+    echo "journey_mill_logged: empty needle" >&2
+    return 2
+  fi
+  local text; text="$(journey_mill_log)"
+  grep -qF -- "$1" <<<"$text"
+}
+
+# Opposite form: lets assertions avoid `bash -c '! … | grep -q …'`.
+# A usage error (exit 2) is passed through, never turned into a pass.
+journey_mill_not_logged() {
+  local rc=0
+  journey_mill_logged "${1:-}" || rc=$?
+  case "$rc" in
+    0) return 1 ;;
+    1) return 0 ;;
+    *) return "$rc" ;;
+  esac
+}
+
+# Count of fixed-string matches in the mill log. Always succeeds; prints 0
+# on no match.
+journey_mill_log_count() {
+  if [[ -z "${1:-}" ]]; then
+    echo "journey_mill_log_count: empty needle" >&2
+    return 2
+  fi
+  local text; text="$(journey_mill_log)"
+  grep -cF -- "$1" <<<"$text" || true
+}
+
+# First (1-indexed) line number of a fixed-string match in the mill log, or
+# "" when absent. Replaces the `sed | grep -n | head -1` shape that races the
+# same way monitor_logged did.
+journey_mill_log_line() {
+  if [[ -z "${1:-}" ]]; then
+    echo "journey_mill_log_line: empty needle" >&2; return 2
+  fi
+  local text; text="$(journey_mill_log)"
+  awk -v needle="$1" 'index($0, needle) { print NR; exit }' <<<"$text"
+}
+
+# The dashboard frame file's absolute path, for assertions that need the raw
+# (unstripped, dashboard-frame) bytes rather than stripped mill-log text.
+journey_dashboard_frame_path() {
+  printf '%s\n' "$JOURNEY_TMP/logs/monitor.out"
 }
 
 # ── observation helpers ────────────────────────────────────────────────────
 
 # True once the mill prompt is offering <issue> from the backlog.
+# Backlog-offer lines are dashboard-frame output; check monitor.out via the
+# centralised path so the guard can enforce no raw $JOURNEY_TMP/logs refs.
 journey_backlog_offers() {
-  grep -q "[0-9]\. $1 - " "$JOURNEY_TMP/logs/monitor.out" 2>/dev/null
+  grep -q "[0-9]\. $1 - " "$(journey_dashboard_frame_path)" 2>/dev/null
 }
 
 # Monitor passes completed so far (the tick clock).
@@ -413,12 +507,20 @@ journey_operator_tick() {
 }
 
 journey_tend_tick() {
+  if declare -F journey_tend_tick_allowed >/dev/null 2>&1 && ! journey_tend_tick_allowed; then
+    return 0
+  fi
   if (( JOURNEY_TEND_TICKS == 0 )) && [[ -n "$JOURNEY_BEFORE_FIRST_TEND" ]]; then
     "$JOURNEY_BEFORE_FIRST_TEND"
   fi
   JOURNEY_TEND_TICKS=$((JOURNEY_TEND_TICKS + 1))
+  local tend_start=""
+  if [[ -n "${JOURNEY_TIMING_EVENTS:-}" ]]; then
+    tend_start="$(journey_timing_now_ms)"
+  fi
   (cd "$JOURNEY_INSTALL_DIR" && node --import tsx tools/tend.ts --once --repo-dir "$REPO_DIR") \
     >> "$JOURNEY_TMP/logs/tend.log" 2>&1 || true
+  journey_timing_span tend "$tend_start"
   journey_log "tend tick #$JOURNEY_TEND_TICKS: $(grep -o 'action=[^ ]*' "$JOURNEY_TMP/logs/tend.log" | tail -1)"
   [[ -z "$JOURNEY_AFTER_TEND" ]] || "$JOURNEY_AFTER_TEND"
 }
@@ -499,7 +601,7 @@ journey_assert_terminal_cleanup_release() {
   local archived_review head_moves held_lines
   archived_review="$(find "$archive_dir" -name '.review-result.json' -print -quit 2>/dev/null || true)"
   head_moves="$archive_dir/.head-moves.jsonl"
-  held_lines="$(sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null | grep "$issue cleanup held" || true)"
+  held_lines="$(journey_mill_log | grep "$issue cleanup held" || true)"
   journey_assert "terminal cleanup archived task evidence before reap" test -n "$archived_review"
   if [[ "$require_head_moves" == true ]]; then
     journey_assert "terminal cleanup preserved the head-move record through reap" test -s "$head_moves"
@@ -595,11 +697,8 @@ journey_trace() {
   if [[ -s "$JOURNEY_TMP/logs/tend.log" ]]; then
     echo "tend: $JOURNEY_TEND_TICKS tick(s), last action $(grep -o 'action=[^ ]*' "$JOURNEY_TMP/logs/tend.log" | tail -1)"
   fi
-  # The mill's own log (status.log); monitor.out is the raw dashboard frame.
-  local monitor_log="$JOURNEY_TMP/logs/status.log"
-  [[ -s "$monitor_log" ]] || monitor_log="$JOURNEY_TMP/logs/monitor.out"
   echo "monitor log (last 30 lines):"
-  tail -30 "$monitor_log" 2>/dev/null | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | cut -c1-200 | sed 's/^/  /'
+  journey_mill_log | tail -30 | cut -c1-200 | sed 's/^/  /'
   echo "artifacts kept in: $JOURNEY_TMP"
   if [[ -n "${JOURNEY_ARTIFACT_DIR:-}" ]]; then
     mkdir -p "$JOURNEY_ARTIFACT_DIR"
@@ -659,11 +758,26 @@ journey_stop_monitor() {
   JOURNEY_MONITOR_PID=""
 }
 
+journey_timing_span() {
+  local name="$1" start="$2"
+  [[ -n "$start" ]] || return 0
+  printf 'harness\t%s\t%s\t%s\n' "$name" "$start" "$(journey_timing_now_ms)" \
+    2>/dev/null >> "$JOURNEY_TIMING_EVENTS" || true
+}
+
 journey_cleanup() {
+  local teardown_start=""
+  if [[ -n "${JOURNEY_TIMING_EVENTS:-}" ]]; then
+    teardown_start="$(journey_timing_now_ms)"
+    if [[ -n "${JOURNEY_SETUP_START_MS:-}" ]]; then
+      journey_timing_span setup "$JOURNEY_SETUP_START_MS"
+    fi
+  fi
   journey_stop_monitor || true
   # Removes $JOURNEY_TMP too: it is this world's recorded dir.
   fakes_teardown || true
   if [[ -n "${SESSION:-}" ]]; then
     rm -f /tmp/wavemill-"$SESSION"-* /tmp/"$SESSION"-* 2>/dev/null || true
   fi
+  journey_timing_span teardown "$teardown_start"
 }

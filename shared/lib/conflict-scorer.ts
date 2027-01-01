@@ -124,7 +124,6 @@ export const DEFAULT_LOW_CONFLICT_FILES: readonly string[] = [
   'tests/ci-test-weights.json',
   'docs/prompt-locations.md',
   '.wavemill/project-context.md',
-  'CLAUDE.md',
 ];
 
 export const DEFAULT_SWEEP_FILE_THRESHOLD = 10;

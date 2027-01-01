@@ -69,8 +69,8 @@ resolver_crashed_and_held() {
   [[ -n "$FEATURE_DIR" ]] || return 1
   # The [launch-refusal] log line should record certification=resolver-failed
   # and action=retry (not needs-user).
-  grep -q 'certification=resolver-failed' "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    && grep -q 'action=retry' "$JOURNEY_TMP/logs/status.log" 2>/dev/null
+  journey_mill_logged 'certification=resolver-failed' \
+    && journey_mill_logged 'action=retry'
 }
 
 no_attention() { [[ ! -f "$FEATURE_DIR/.needs-attention" ]]; }
@@ -91,9 +91,9 @@ echo ""
 echo "assertions:"
 journey_assert "no needs-attention raised during the whole journey" no_attention
 journey_assert "[launch-refusal] log recorded resolver-failed cert" \
-  grep -q 'certification=resolver-failed' "$JOURNEY_TMP/logs/status.log"
+  journey_mill_logged 'certification=resolver-failed'
 journey_assert "[launch-refusal] log recorded action=retry (not needs-user)" \
-  grep -q 'action=retry' "$JOURNEY_TMP/logs/status.log"
+  journey_mill_logged 'action=retry'
 journey_assert "zero operator touches" \
   test "$(journey_operator_touch_count 2>/dev/null || echo 0)" = "0"
 journey_assert_landed "$ISSUE"

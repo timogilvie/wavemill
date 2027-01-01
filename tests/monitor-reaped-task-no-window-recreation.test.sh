@@ -85,7 +85,6 @@ for fn in \
   read_state_value \
   monitor_build_pass_snapshot \
   _pass_snapshot_unwrap \
-  _unescape_json_string \
   pass_task_field \
   _pass_snapshot_load \
   pass_snapshot_refresh_task \

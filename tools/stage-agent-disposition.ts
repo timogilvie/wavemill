@@ -11,8 +11,8 @@ import { runTool } from '../shared/lib/tool-runner.ts';
 import {
   evaluateReadyRemediationDisposition,
   evaluateStageAgentDisposition,
-  gatherReadyTaskProgress,
   gatherStageTaskProgress,
+  type GatherStageTaskProgressOptions,
   type StageAgentStage,
 } from '../shared/lib/stage-agent-disposition.ts';
 import { readStageResult, type StageName } from '../shared/lib/stage-result.ts';
@@ -78,27 +78,15 @@ runTool({
       const stageResult = isReadyRemediationStage ? null : await readStageResult(stateDir, stageArg as StageName);
       const session = args.session?.trim() || process.env.WAVEMILL_SESSION || 'wavemill';
       let progressCache: ReturnType<typeof gatherStageTaskProgress> | null = null;
-      const getProgress = () => {
-        progressCache = isReadyRemediationStage
-          ? gatherReadyTaskProgress({
-            issue,
-            session,
-            worktree,
-            stateDir,
-            task: args['state-file'] ? readWorkflowState(args['state-file'])?.tasks?.[issue] : undefined,
-            readyResult,
-            paneText: target ? termCapture(target, { lines: 200, timeoutMs: 3000 }) ?? undefined : undefined,
-            panePid: target ? termListPanes({ target, timeoutMs: 3000 })[0]?.pid ?? null : null,
-          })
-          : gatherStageTaskProgress({
+      const getProgress = (observation: Pick<GatherStageTaskProgressOptions, 'stage' | 'boundAttemptRef' | 'stageLaunch'>) => {
+        progressCache = gatherStageTaskProgress({
           issue,
           session,
           worktree,
           stateDir,
-          stage: stageArg,
+          ...observation,
           task: args['state-file'] ? readWorkflowState(args['state-file'])?.tasks?.[issue] : undefined,
-          stageResult,
-          boundAttemptRef: stageResult?.attemptRef ?? null,
+          stageResult: readyResult ?? stageResult,
           paneText: target ? termCapture(target, { lines: 200, timeoutMs: 3000 }) ?? undefined : undefined,
           panePid: target ? termListPanes({ target, timeoutMs: 3000 })[0]?.pid ?? null : null,
         });

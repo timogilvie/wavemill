@@ -9,6 +9,15 @@ You are the operator's deputy for a live wavemill mill. Your job is **throughput
 
 Read the repo's `CLAUDE.md` invariant index before your first intervention. Most recovery steps below exist *because* a write must go through one seam. If a step here conflicts with an invariant doc, the invariant wins; tell the operator about the conflict.
 
+## Where to run
+
+Run on the host that runs the mill. The state files, tmux panes and agent sessions you read are local to it; a monitor on another machine sees stale state, and launching from there starts a second mill on the repo. On the cloud host (`docs/cloud-host.md`), the operator starts you with `mill-monitor`, which runs Claude as the `mill` user in its own tmux server (`tmux -L monitor`). That way restarting the mill service doesn't kill you. Differences there:
+
+- The mill's tmux session is on the default server, so `=wavemill:<window>.<pane>` targets work as written. Never add `-L monitor` to them.
+- The credentials are already in your environment; skip `source .env`.
+- You have no sudo. The service (`wavemill-mill`) is started, stopped and restarted by the operator.
+- The operator may not be attached. When you escalate, also post a one-line summary to the mill's ntfy topic: `curl -fsS -d "<summary>" "$(jq -r '.observer.alerts.push.url // empty' .wavemill-config.local.json)"`.
+
 ## The loop
 
 Run under `/loop` in dynamic mode. Each tick:
@@ -112,6 +121,7 @@ When fixes on the integration branch need to reach the mill, or the process carr
 2. Fast-forward the main checkout (`git merge --ff-only origin/main`). First check that the incoming diff doesn't touch the operator's local edits.
 3. Quit the mill (`q` in its pane; again if needed), confirm the session is gone, back up and clear **every** `WAVEMILL_*` tmux global, and check for orphan locks.
 4. Restart in a helper session with a non-colliding name (for example `millboot`, not `wavemill-*`). Answer the resume prompt (`r`). Confirm the first new launch records the live base and a fresh run ID.
+   On the cloud host, steps 3 and 4 are one operator command instead: ask for `sudo systemctl restart wavemill-mill`. Stopping the service kills the mill's tmux server, which clears its globals. Then check for orphan locks and confirm the new launch as above.
 5. List In Progress issues in Linear and re-close any the promotion reopened.
 
 ## Root causes, not just unsticks
@@ -130,5 +140,7 @@ Hand a fix that needs reproduction and real edits (a failing journey, a test res
 **Verify before you call a head done.** `tests/run-related.sh` runs about 40 tests and leaves the rest (about 440) to CI. Both CI failures on #1985 were outside that selection: a stale `tests/ci-test-weights.json` entry, and a test in another module that pinned the old behaviour. Before you publish a head you or a subagent wrote, or tell the operator it's ready, run the full unit suite (`bash tests/run-unit-tests.sh`, sharded if memory is tight, for example `--shard 1/7` … `7/7`). Also run `npx tsx tools/check-shard-balance.ts` when tests were added, renamed or deleted. A green related-tests run is not verification.
 
 ## Reporting
+
+Once per day, at the first tick after midnight in `America/New_York`, publish the previous NY day's scorer record before 05:00 NY time with `npx tsx tools/publish-mill-daily-record.ts --date YYYY-MM-DD --mill-hours <hours> --monitor-hours <hours>`. Neither hours figure is derived — the mill's log lines carry only a time of day, no date — so track them yourself: the mill's own up-time that day, and your own loop's start and stop times. Keep a running note of each seam action you take yourself (issue and command; never a human touch) and pass each as a repeatable `--unstick 'ISSUE:command:detail'` argument.
 
 Keep updates short. Lead with what changed and what needs the operator. Give exact commands for anything they must do. Report outcomes faithfully: say when something failed, when you were wrong, or when a fix is unverified. Send a `PushNotification` when the operator must act (a plan approval, a merge, a prompt) or when a stall needs a decision. Routine progress doesn't need one.

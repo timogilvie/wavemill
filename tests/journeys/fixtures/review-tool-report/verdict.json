@@ -1,0 +1,23 @@
+{
+  "verdict": "ready",
+  "codeReviewFindings": [
+    {
+      "severity": "warning",
+      "category": "error_handling",
+      "location": "src/review/engine.ts:42",
+      "description": "Retry message loses the original error\n\nThe retry log line interpolates the original exception before it has been stringified, so circular payloads are dropped silently.\n\nA provider transient error with a circular detail object causes the retry emitter to throw, aborting the review instead of retrying."
+    },
+    {
+      "severity": "warning",
+      "category": "logging",
+      "location": "src/review/formatter.ts:88",
+      "description": "Verbose block prints raw finding objects\n\nThe verbose formatter prints the internal finding object directly, including the artifactRefs array that may contain local paths.\n\nAn operator reading the verbose log may see absolute local paths from a CI runner leaked into the review artifact."
+    },
+    {
+      "severity": "warning",
+      "category": "test_quality",
+      "location": "tests/review/engine.test.ts:155",
+      "description": "Blocker dismissal test lacks a negative case\n\nThe existing dismissal parser test only asserts that a justified dismissal is kept; it does not assert that an unjustified dismissal is rejected.\n\nA regression that always accepts dismissals would not be caught, allowing blockers to be waved through without justification."
+    }
+  ]
+}

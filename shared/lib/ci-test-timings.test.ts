@@ -6,6 +6,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { bootstrapJourneyWeights } from './journey-weights-bootstrap.ts';
 import {
   parseTimingDoc,
   medianOf,
@@ -98,6 +99,30 @@ test('collectWeights clamps sub-millisecond medians to 1ms', () => {
   ];
   const manifest = collectWeights(docs, { defaultMs: 1000 });
   assert.equal(manifest.suites.unit['fast.test.ts'], 1);
+});
+
+test('bootstrap seeds missing discovered journeys without replacing measured weights', () => {
+  const current = collectWeights([
+    doc('journeys', '101', [['journeys/existing.journey.sh', 1000]]),
+    doc('unit', '101', [['unit.test.ts', 300]]),
+  ], { defaultMs: 30_000, allowFewer: true });
+  const existing = 'journeys/existing.journey.sh';
+  const added = 'journeys/new.journey.sh';
+  const stale = 'journeys/deleted.journey.sh';
+  const docs = [
+    doc('journeys', '103', [[added, 260_000]]),
+    doc('journeys', '102', [[existing, 9000], [added, 240_000], [stale, 300_000]]),
+    doc('journeys', '102', [[added, 240_000]]),
+    {
+      ...doc('journeys', '104', [[added, 2000]]),
+      tests: [{ id: added, elapsedMs: 2000, result: 'fail' }],
+    },
+  ];
+  const result = bootstrapJourneyWeights(current, docs, [existing, added]);
+  assert.deepEqual(result.suites.journeys, { [existing]: 1000, [added]: 250_000 });
+  assert.deepEqual(result.suites.unit, current.suites.unit);
+  assert.deepEqual(result.sources.map(({ runId }) => runId), ['101', '102', '103']);
+  assert.equal(bootstrapJourneyWeights(result, docs, [existing, added]), result);
 });
 
 test('summarizeRun computes created->aggregator duration', () => {

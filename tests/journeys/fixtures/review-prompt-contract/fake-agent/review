@@ -5,10 +5,10 @@
 # verdict at head (decideReviewFinished).
 head="$(git rev-parse HEAD)"
 fake_append_tool_review_iteration ready '[]'
-artifacts="$(jq -cn --arg head "$head" \
+artifacts="$(jq -cn \
   --arg title "$WAVEMILL_ISSUE: prompt contract review" \
   --arg body "$(printf '## Summary\n- journey\n\n## Self-review\nready\n\n<!-- wavemill-meta\ntask: %s\n-->\n' "$WAVEMILL_ISSUE")" \
-  '{type:"review",prTitle:$title,prBody:$body,exitCode:0,verdict:"ready",iterations:1,blockerCount:0,warningCount:0,reviewHeadSha:$head}')"
+  '{type:"review",prTitle:$title,prBody:$body}')"
 run_tool stage-result-cli.ts update "$FEATURE_DIR" review \
   --notes "PR title+body written; mill writes completed via tool verdict at head" \
   --artifacts "$artifacts"

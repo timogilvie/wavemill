@@ -6,30 +6,7 @@
 - Any text before or after the JSON object
 - Comments or notes outside the JSON structure
 
-Your response must be parseable by JSON.parse() and match this exact schema:
-
-```json
-{
-  "verdict": "ready" | "not_ready",
-  "codeReviewFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "file.ts:line",
-      "category": "logic" | "architecture" | "requirements" | "plan_compliance",
-      "description": "string"
-    }
-  ]
-}
-```
-
-If you have no findings, return:
-```json
-{
-  "verdict": "ready",
-  "codeReviewFindings": []
-}
-```
-
+{{REVIEW_RESPONSE_CONTRACT}}
 
 ## Dismissed findings (audited false positives)
 
@@ -46,7 +23,6 @@ A finding may additionally carry a **dismissal** when you identified a potential
 Rules:
 - Keep the dismissed finding in the output — never silently drop a disproved finding. Dismissals are audited.
 - A dismissal without a non-blank `dismissalJustification` is rejected and the finding remains blocking.
-- Only *undismissed* blockers count toward the verdict: use `"not_ready"` when at least one undismissed blocker remains; if every blocker is dismissed (or none exist), use `"ready"`.
 - Dismiss only findings you actually disproved with specific reasoning or verification — never to lower the count.
 
 ---
@@ -64,14 +40,14 @@ Your expertise: Algorithm optimization, database query performance, frontend ren
 This prompt expects the following parameters to be substituted:
 
 - **`{{DIFF}}`** (required) - The git diff content to review
-- **`{{PLAN_CONTEXT}}`** (optional) - The implementation plan document for context
-- **`{{TASK_PACKET_CONTEXT}}`** (optional) - The task packet specification for requirements
+- **`{{TASK_REQUIREMENTS}}`** - Effective task contract and requirement sources
+- **`{{ADDITIONAL_REVIEW_CONTEXT}}`** - Review evidence and prior blocker accounts
 
 ---
 
 ## Performance Review Focus Areas
 
-Review the diff below against the plan and task packet (if provided) to identify **performance issues only**.
+Review the diff below against the task contract (if provided) to identify **performance issues only**.
 
 ### What to SKIP (Not Performance Concerns)
 
@@ -206,7 +182,7 @@ Focus your review on these performance categories:
 
 #### 9. Plan Compliance (Performance Requirements)
 
-**CONDITIONAL**: Only include this section if `{{TASK_PACKET_CONTEXT}}` is provided.
+**CONDITIONAL**: Only include this section if `{{TASK_REQUIREMENTS}}` is provided.
 
 - **Missing performance requirements** - Plan specifies caching/optimization but not implemented
 - **Performance regressions** - Implementation slower than specified in plan
@@ -226,51 +202,24 @@ Focus your review on these performance categories:
 {{DIFF}}
 ```
 
-### Implementation Plan
+### Task requirements
 
-{{PLAN_CONTEXT}}
+{{TASK_REQUIREMENTS}}
 
-### Task Packet
-
-{{TASK_PACKET_CONTEXT}}
+{{ADDITIONAL_REVIEW_CONTEXT}}
 
 ---
-
-## Output Format
-
-**REMINDER**: Return ONLY the JSON object below. No markdown fences, no explanations, no conversational text.
-
-Return your review as a JSON object with this exact structure:
-
-```json
-{
-  "verdict": "ready" | "not_ready",
-  "codeReviewFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "file.ts:line",
-      "category": "logic" | "architecture" | "requirements" | "plan_compliance",
-      "description": "Clear description of the performance issue, the impact, and suggested optimization"
-    }
-  ]
-}
-```
 
 ### Severity Levels
 
 - **`blocker`** - Critical performance issue. Will cause noticeable slowdowns, timeouts, or poor UX. Must be fixed before merge.
 - **`warning`** - Potential performance concern. Should be addressed but won't block merge. Optimization opportunity or minor inefficiency.
 
-### Verdict
-
-- **`ready`** - No critical performance issues found. Warnings are acceptable.
-- **`not_ready`** - One or more critical performance bottlenecks found. Must be fixed before merge.
-
 ### Category Guidelines
 
 - **`logic`** - Algorithmic inefficiency or unnecessary computation
 - **`architecture`** - Structural performance problem (wrong data structure, bad caching strategy)
-- **`requirements`** - Doesn't meet performance requirements from task packet
+- **`requirements`** - Doesn't meet performance requirements from the task contract
 - **`plan_compliance`** - Performance deviation from the plan
 
 ---
@@ -279,6 +228,7 @@ Return your review as a JSON object with this exact structure:
 
 ### Example 1: Critical Performance Issues
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "not_ready",
@@ -287,13 +237,17 @@ Return your review as a JSON object with this exact structure:
       "severity": "blocker",
       "location": "src/api/users.ts:45",
       "category": "logic",
-      "description": "N+1 query: Loop executes individual SELECT for each of 1000 users. This will cause 1000 database queries taking ~10 seconds. Use JOIN or SELECT WHERE id IN (...) to reduce to single query."
+      "description": "N+1 query: Loop executes individual SELECT for each of 1000 users. This will cause 1000 database queries taking ~10 seconds. Use JOIN or SELECT WHERE id IN (...) to reduce to single query.",
+      "requirementAnchor": "Users endpoint performance budget §3 limits each request to two database queries.",
+      "observedBehavior": "N+1 query: Loop executes individual SELECT for each of 1000 users. This will cause 1000 database queries taking ~10 seconds. Use JOIN or SELECT WHERE id IN (...) to reduce to single query."
     },
     {
       "severity": "blocker",
       "location": "src/components/ProductList.tsx:78",
       "category": "logic",
-      "description": "Missing pagination: API endpoint fetches all 50,000 products in single request causing 5+ second load time and high memory usage. Add cursor-based pagination with page size of 50."
+      "description": "Missing pagination: API endpoint fetches all 50,000 products in single request causing 5+ second load time and high memory usage. Add cursor-based pagination with page size of 50.",
+      "requirementAnchor": "Product list plan §4 limits each page to 50 records.",
+      "observedBehavior": "Missing pagination: API endpoint fetches all 50,000 products in single request causing 5+ second load time and high memory usage. Add cursor-based pagination with page size of 50."
     },
     {
       "severity": "warning",
@@ -301,21 +255,25 @@ Return your review as a JSON object with this exact structure:
       "category": "architecture",
       "description": "Expensive calculation in component body runs on every render. Wrap calculateStats(data) in useMemo with [data] dependency to prevent unnecessary recomputation."
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 2: No Performance Issues
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "ready",
-  "codeReviewFindings": []
+  "codeReviewFindings": [],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 3: Bundle Size Issues
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "not_ready",
@@ -324,7 +282,9 @@ Return your review as a JSON object with this exact structure:
       "severity": "blocker",
       "location": "src/pages/Dashboard.tsx:12",
       "category": "architecture",
-      "description": "Importing entire moment.js library (67KB gzipped) for single date format. Use date-fns (2KB per function) or native Intl.DateTimeFormat to reduce bundle size by 65KB."
+      "description": "Importing entire moment.js library (67KB gzipped) for single date format. Use date-fns (2KB per function) or native Intl.DateTimeFormat to reduce bundle size by 65KB.",
+      "requirementAnchor": "Dashboard bundle budget §2 allows at most 20 KB of added gzip size.",
+      "observedBehavior": "Importing entire moment.js library (67KB gzipped) for single date format. Use date-fns (2KB per function) or native Intl.DateTimeFormat to reduce bundle size by 65KB."
     },
     {
       "severity": "warning",
@@ -332,7 +292,8 @@ Return your review as a JSON object with this exact structure:
       "category": "architecture",
       "description": "Importing full lodash library. Use lodash-es and import specific functions (import debounce from 'lodash-es/debounce') to enable tree-shaking and reduce bundle size."
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 

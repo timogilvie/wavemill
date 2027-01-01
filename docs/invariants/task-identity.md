@@ -1,5 +1,8 @@
 ---
 title: Task identity
+rule: "Use shared helpers; never parse/build `_c` or write issue-ID regexes inline."
+guard: tools/check-task-identity.ts
+group: task
 ---
 
 # Task identity

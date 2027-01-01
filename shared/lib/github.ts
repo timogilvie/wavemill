@@ -100,6 +100,7 @@ import { runBuildCheck, type BuildCheckConfig } from './checks.ts';
 import { escapeShellArg, execShellCommand } from './shell-utils.ts';
 import { recordMillLabelWrite } from './label-write-ledger.ts';
 import { cachedNameWithOwner } from './session-gh-cache.ts';
+import { toolFailureDetailLine } from './tool-failure-detail.ts';
 
 /**
  * Options for listing pull requests.
@@ -153,8 +154,8 @@ export interface PullRequestCreateOptions {
  * Options for updating a pull request.
  */
 export interface PullRequestUpdateOptions {
-  /** Repository in 'owner/name' format. */
-  repo: string;
+  /** Repository in 'owner/name' format. Optional; defaults to current repo. */
+  repo?: string;
   /** Updated PR title. */
   title?: string;
   /** Updated PR body/description. */
@@ -538,25 +539,40 @@ export const updatePullRequest = (
   if (!prNumber) {
     throw new Error('PR number is required');
   }
-  if (!repo?.trim()) {
-    throw new Error('Repository is required');
-  }
   if (title === undefined && body === undefined) {
     throw new Error('At least one of title or body must be provided');
   }
 
-  try {
-    const args: Array<string> = ['gh', 'pr', 'edit', prNumber.toString(), '--repo', repo];
+  const ownerRepo = repo || githubDeps.resolveOwnerRepo();
+  if (!ownerRepo) {
+    throw new Error('Unable to determine GitHub repository. Pass --repo owner/name or run from a GitHub checkout.');
+  }
 
+  try {
+    const payload: Record<string, string> = {};
     if (title !== undefined) {
-      args.push('--title', title);
+      payload.title = title;
     }
     if (body !== undefined) {
-      args.push('--body', body);
+      payload.body = body;
     }
 
-    githubDeps.execShellCommand(buildShellCommand(args), { encoding: 'utf-8' });
-    return githubDeps.getPullRequest(prNumber, { repo });
+    const payloadJson = JSON.stringify(payload);
+    const args: Array<string> = [
+      'gh',
+      'api',
+      '--method',
+      'PATCH',
+      `repos/${ownerRepo}/pulls/${prNumber.toString()}`,
+      '--input',
+      '-',
+    ];
+
+    githubDeps.execShellCommand(
+      `printf '%s' ${escapeShellArg(payloadJson)} | ${buildShellCommand(args)}`,
+      { encoding: 'utf-8' },
+    );
+    return githubDeps.getPullRequest(prNumber, { repo: ownerRepo });
   } catch (error) {
     const err = error as Error;
     if (err.message.includes('Could not resolve to a PullRequest') ||
@@ -567,7 +583,7 @@ export const updatePullRequest = (
     if (err.message.includes('gh:')) {
       throw new Error('GitHub CLI (gh) is not available or not authenticated. Please install and authenticate with: gh auth login');
     }
-    throw new Error(`Failed to update pull request #${prNumber}: ${err.message}`);
+    throw new Error(`Failed to update pull request #${prNumber}: ${toolFailureDetailLine(extractErrorText(error))}`);
   }
 };
 

@@ -44,6 +44,11 @@ log() { :; }; log_warn() { :; }
 # Admission builds the REAL snapshot. Inspect its retry verdict without
 # starting a controller process for every generated step.
 wavemill_run_tool() {
+  if [[ "$1" == stage-result-cli.ts ]]; then
+    shift
+    node "$REPO_DIR/tools/stage-result-cli.ts" "$@"
+    return
+  fi
   while (( $# )); do
     if [[ "$1" == --snapshot ]]; then jq '{retry:.failure.retry}' "$2"; return; fi
     shift
@@ -52,7 +57,7 @@ wavemill_run_tool() {
 }
 
 while IFS= read -r event; do
-  verdict=""
+  verdict="" assignment=""
   case "$event" in
     output)
       git -C "$wt" -c user.name=contract -c user.email=contract@example.invalid commit -q --allow-empty -m output
@@ -61,6 +66,10 @@ while IFS= read -r event; do
       input_serial=$((input_serial + 1))
       lifecycle="$(jq --arg input "$(printf '%040d' "$input_serial")" '.tasks["HOK-3491"].lifecycle | .launchContract.baseSha = $input' "$STATE_FILE")"
       fixture_workflow_state "$STATE_FILE" HOK-3491 "phase=$STAGE" runId=contract-run "lifecycle:=$lifecycle"
+      ;;
+    review-first|review-second)
+      jq -e --arg event "$event" '.reviewResults[$event]' "$5" > "$fd/.review-result.json"
+      assignment="$(stage_failure_retry_key HOK-3491 "$fd" "$STAGE" | jq -r .head)"
       ;;
     reconcile) condition_reconcile_task HOK-3491 "$wt" "$fd" >/dev/null ;;
     unavailable) cp "$STATE_FILE" "$ROOT/saved-state.json"; : > "$STATE_FILE" ;;
@@ -75,8 +84,8 @@ while IFS= read -r event; do
       ;;
     *) echo "unknown event: $event" >&2; exit 1 ;;
   esac
-  jq -cn --arg event "$event" --arg verdict "$verdict" \
+  jq -cn --arg event "$event" --arg verdict "$verdict" --arg assignment "$assignment" \
     --argjson count "$(bounded_retry_count "$fd" "$bucket")" \
     --arg exhausted "$(bounded_retry_is_exhausted "$fd" "$bucket" && echo true || echo false)" \
-    '{event:$event,verdict:$verdict,count:$count,exhausted:($exhausted == "true")}'
+    '{event:$event,verdict:$verdict,assignment:$assignment,count:$count,exhausted:($exhausted == "true")}'
 done < <(jq -r '.[]' "$EVENTS")

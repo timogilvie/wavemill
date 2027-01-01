@@ -79,7 +79,7 @@ journey_wait_until "$ISSUE" 8  "task reaped after merge"            journey_task
 echo ""
 echo "assertions:"
 journey_assert "monitor logged the merge-needed → tend transition" \
-  grep -q "$ISSUE → merge executor is now tend; re-running ready" "$JOURNEY_TMP/logs/status.log"
+  journey_mill_logged "$ISSUE → merge executor is now tend; re-running ready"
 # The parked pass recorded readyLabelsUpdated=false + mergeExecutor; only a
 # fresh pass under tend publishes labels and drops the merge-needed fields.
 journey_assert "Ready re-ran under tend (labels published, merge-needed fields gone)" \

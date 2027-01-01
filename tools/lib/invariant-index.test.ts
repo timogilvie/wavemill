@@ -1,65 +1,58 @@
 /**
- * Protects: the split-CLAUDE.md index (HOK-3467) stays short and complete.
+ * Protects: the generated invariant index (HOK-3786) is correctly derived from
+ * docs/invariants/*.md frontmatter and stays bounded in size.
  *
- * `CLAUDE.md` carries one index line per mechanically-enforced invariant and
- * links the full text under `docs/invariants/`. A new invariant adds one file
- * and one index line; this test fails if either half is missing, if an index
- * line loses its guard reference, or if the index grows past the 25 KB budget
- * that makes it cheap to load on every session.
+ * A PR that adds an invariant adds one doc; these tests ensure it has a valid
+ * header and that the rendered index stays well under the byte budget.
  */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { parseInvariantDocs, renderInvariantIndex } from '../../shared/lib/invariant-index-renderer.ts';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const claudeMdPath = join(repoRoot, 'CLAUDE.md');
-const claudeMd = readFileSync(claudeMdPath, 'utf-8');
 const invariantDir = join(repoRoot, 'docs', 'invariants');
-const invariantFiles = readdirSync(invariantDir)
-  .filter((name) => name.endsWith('.md'))
-  .sort();
 
-const INDEX_LINK = /\]\((docs\/invariants\/[^)\s]+\.md)\)/g;
-const indexLinks = [...claudeMd.matchAll(INDEX_LINK)].map((match) => match[1]);
-
-describe('CLAUDE.md invariant index', () => {
-  it('stays under the 25 KB budget', () => {
-    const bytes = Buffer.byteLength(claudeMd, 'utf-8');
-    assert.ok(bytes < 25_000, `CLAUDE.md is ${bytes} bytes; keep the index under 25,000`);
+describe('invariant index', () => {
+  it('every invariant doc has a valid header', () => {
+    // parseInvariantDocs throws descriptively on any missing/malformed header
+    let entries;
+    try {
+      entries = parseInvariantDocs(invariantDir);
+    } catch (err) {
+      assert.fail(`${err instanceof Error ? err.message : err}`);
+    }
+    assert.ok(entries.length > 0, 'expected at least one invariant doc');
   });
 
-  it('indexes every invariant file exactly once', () => {
-    for (const name of invariantFiles) {
-      const path = `docs/invariants/${name}`;
-      const count = indexLinks.filter((link) => link === path).length;
-      assert.equal(count, 1, `${path} has ${count} index line(s) in CLAUDE.md; expected exactly one`);
-    }
+  it('rendered index stays under 20 KB', () => {
+    const entries = parseInvariantDocs(invariantDir);
+    const rendered = renderInvariantIndex(entries);
+    const bytes = Buffer.byteLength(rendered, 'utf-8');
+    assert.ok(bytes < 20_000, `rendered index is ${bytes} bytes; keep under 20,000`);
   });
 
   it('links no invariant file that does not exist', () => {
-    const missing = indexLinks.filter((link) => !existsSync(join(repoRoot, link)));
-    assert.deepEqual(missing, []);
+    const entries = parseInvariantDocs(invariantDir);
+    const missing = entries.filter((e) => !existsSync(join(repoRoot, e.file)));
+    assert.deepEqual(
+      missing.map((e) => e.file),
+      [],
+      'some invariant doc files linked from entries do not exist',
+    );
   });
 
-  it('gives every index line a rule sentence, a guard, and its file link', () => {
-    const lines = claudeMd
-      .split(/\r?\n/)
-      .filter((line) => line.includes('(docs/invariants/'));
-    assert.equal(lines.length, indexLinks.length, 'every invariant link sits on its own index line');
-    for (const line of lines) {
-      assert.match(line, /^- \*\*.+?\*\* — .+\./, `index line lacks a rule sentence: ${line}`);
-      assert.match(line, /Guard: .+/, `index line lacks a guard: ${line}`);
-      assert.match(line, /\]\(docs\/invariants\/[^)\s]+\.md\)\s*$/, `index line must end with its file link: ${line}`);
-    }
-  });
-
-  it('resolves every relative markdown link it carries', () => {
-    const links = [...claudeMd.matchAll(/\]\(([^)\s]+)\)/g)]
-      .map((match) => match[1])
-      .filter((target) => !target.startsWith('http') && !target.startsWith('#'));
-    const dangling = links.filter((target) => !existsSync(join(repoRoot, target.split('#')[0])));
-    assert.deepEqual(dangling, []);
+  it('no duplicate entries in the rendered index', () => {
+    const entries = parseInvariantDocs(invariantDir);
+    const files = entries.map((e) => e.file);
+    const seen = new Set<string>();
+    const dupes = files.filter((f) => {
+      if (seen.has(f)) return true;
+      seen.add(f);
+      return false;
+    });
+    assert.deepEqual(dupes, [], 'some invariant files appear more than once');
   });
 });

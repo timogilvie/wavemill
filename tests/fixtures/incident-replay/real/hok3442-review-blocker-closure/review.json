@@ -1,0 +1,363 @@
+{
+  "reviewIterations": [
+    {
+      "iteration": 1,
+      "source": "tool",
+      "recordedAt": "2026-12-18T20:43:57.808Z",
+      "headSha": "f653102889a22e8c38560e8c8347c60ee9f42c58",
+      "verdict": "not_ready",
+      "findings": [
+        {
+          "location": "shared/lib/wavemill-status.sh:1076",
+          "category": "plan_compliance",
+          "severity": "blocker",
+          "description": "The task packet requires stable display numbers to be assigned by the attention projection writer in `attention.ts` and carried forward in `attention.json`. This renderer instead assigns numbers in a process-local map, so numbers reset when the dashboard process restarts and are not available to the planned `o <n>` command. Implement persistent `displayNumber` assignment in the projection writer and render those values.",
+          "disposition": "open"
+        },
+        {
+          "location": "shared/lib/wavemill-status.sh:1121",
+          "category": "plan_compliance",
+          "severity": "blocker",
+          "description": "The new section includes only the seven task-scoped kinds, while the task packet requires one line per attention item and explicitly covers unknown kinds and fleet incidents. As written, projection items such as `fleet-incident` and `queue-health` are omitted and the header count does not equal the projection item count.",
+          "disposition": "open"
+        },
+        {
+          "location": "tests/wavemill-status-compact-inbox.test.sh:1",
+          "category": "plan_compliance",
+          "severity": "blocker",
+          "description": "The added test only calls `render_needs_you_section` directly and overrides the flag predicate. It does not verify the required end-to-end dashboard frame ordering, config-reading behavior, stable numbers across renders, missing or malformed projections, or required display labels and ages. The test also omits `WAVEMILL_SKIP_RELIABILITY_METRIC=1` before sourcing the status library.",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "iteration": 2,
+      "source": "tool",
+      "recordedAt": "2026-12-18T22:29:43.504Z",
+      "headSha": "34219eac9d56441c0e6243314587b123f59b2903",
+      "verdict": "not_ready",
+      "findings": [
+        {
+          "location": "shared/lib/attention.ts:752",
+          "category": "logic",
+          "severity": "blocker",
+          "description": "New items are numbered above the largest number in the previous projection, so numbers are never reclaimed when an item leaves. The task packet requires new items to take the lowest currently unused positive number (for example, A=1, C=3, D=2 after B leaves). This prevents number reuse and can cause numbers to grow without bound.",
+          "disposition": "open"
+        },
+        {
+          "location": "shared/lib/wavemill-status.sh:1112",
+          "category": "plan_compliance",
+          "severity": "blocker",
+          "description": "The renderer includes every projection item, including fleet-incident, queue-health, and unknown kinds. The plan and task packet require NEEDS YOU to show only the seven task-scoped kinds; non-task items must remain in the existing inbox.",
+          "disposition": "open"
+        },
+        {
+          "location": "shared/lib/wavemill-status.sh:1112",
+          "category": "error_handling",
+          "severity": "blocker",
+          "description": "Malformed attention.json makes the jq query fail, then the empty result is rendered as NEEDS YOU (0) and \u201cNothing needs you.\u201d The task packet requires malformed or unreadable projections to show \u201cattention projection unavailable,\u201d so operators are not misled into thinking the inbox is empty.",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "iteration": 3,
+      "source": "tool",
+      "recordedAt": "2026-12-18T22:51:53.303Z",
+      "headSha": "473ab442672e5ce3a81f7b2bbb299564d4d80e0b",
+      "verdict": "not_ready",
+      "findings": [
+        {
+          "location": "shared/lib/wavemill-status.sh:1107",
+          "category": "error_handling",
+          "severity": "blocker",
+          "description": "The implementation treats any existing projection with an items array as renderable, without checking its staleAfterMs. The task requires stale projections to show a stale marker; operators can otherwise mistake outdated attention data for current status.",
+          "disposition": "open"
+        },
+        {
+          "location": "shared/lib/wavemill-status.sh:1117",
+          "category": "plan_compliance",
+          "severity": "blocker",
+          "description": "The renderer iterates over every projection item, but the task packet requires NEEDS YOU to contain only the seven task-scoped kinds. Fleet, queue-health, and unknown items are therefore included and counted; the added test explicitly expects this contrary behavior.",
+          "disposition": "open"
+        },
+        {
+          "location": "shared/lib/wavemill-status.sh:1117",
+          "category": "logic",
+          "severity": "blocker",
+          "description": "Items are sorted by urgency, age, and display number, but not by id as required for deterministic ties. Items with equal rank, since, and number can change order based on projection input order.",
+          "disposition": "open"
+        },
+        {
+          "location": "shared/lib/wavemill-status.sh:1118",
+          "category": "plan_compliance",
+          "severity": "blocker",
+          "description": "The task packet requires a missing displayNumber to fall back to the item's 1-based sorted position. This renderer uses 0, so legacy projections render items as number 0.",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "iteration": 4,
+      "source": "tool",
+      "recordedAt": "2026-12-18T23:03:24.829Z",
+      "headSha": "94c9da7dd1e1c7471b20c193bc359b328d9f976f",
+      "verdict": "not_ready",
+      "findings": [
+        {
+          "location": "shared/lib/attention.ts:749",
+          "category": "logic",
+          "severity": "blocker",
+          "description": "The writer reads and trusts the previous projection's display numbers without checking that they are unique. If an older or malformed projection has duplicate numbers for surviving IDs, both items retain the same picker number, so the later `o <n>` command cannot uniquely identify an item.",
+          "disposition": "open"
+        },
+        {
+          "location": "shared/lib/wavemill-status.sh:1127",
+          "category": "requirements",
+          "severity": "blocker",
+          "description": "The renderer includes every projection item, including fleet-incident, queue-health, and unknown kinds. The task packet requires NEEDS YOU to show only the seven task-scoped kinds; these non-task items should remain in the existing inbox. This also makes the displayed count incorrect for the required task-scoped list.",
+          "disposition": "open"
+        },
+        {
+          "location": "shared/lib/wavemill-status.sh:1127",
+          "category": "plan_compliance",
+          "severity": "blocker",
+          "description": "Stable numbering and fallback numbering are not safe for the picker: the renderer falls back to sorted position when displayNumber is missing, and duplicate projection numbers are printed unchanged. The task packet requires numbers to identify items reliably and never renumber surviving items.",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "iteration": 5,
+      "source": "tool",
+      "recordedAt": "2026-12-18T23:15:36.645Z",
+      "headSha": "2df1156ddffff6023818c1df8fcc6808ac3e3f20",
+      "verdict": "not_ready",
+      "findings": [
+        {
+          "location": "shared/lib/wavemill-status.sh:1128",
+          "category": "requirements",
+          "severity": "blocker",
+          "description": "The renderer includes every projection item, but the task packet requires NEEDS YOU to show only the seven task-scoped kinds. Fleet incidents, queue-health, and unknown kinds are supposed to remain in the existing inbox; showing them here makes the count and displayed items violate the specified scope.",
+          "disposition": "open"
+        },
+        {
+          "location": "shared/lib/wavemill-status.sh:1130",
+          "category": "logic",
+          "severity": "blocker",
+          "description": "Items without a positive displayNumber are numbered by their position after urgency sorting, rather than by a persistent identity mapping. A newly added higher-urgency item can therefore change an existing item's displayed number, violating the stable-number requirement for older projections or items without a number.",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "iteration": 6,
+      "source": "tool",
+      "recordedAt": "2026-12-19T16:04:43.359Z",
+      "headSha": "61898c05301472d0bd21bb7865552eddd5dff6e0",
+      "verdict": "not_ready",
+      "findings": [
+        {
+          "location": "shared/lib/attention.ts:749",
+          "category": "logic",
+          "severity": "blocker",
+          "description": "Numbers are retained only from the immediately previous projection. Once an item leaves the projection, its number can be reused; if that item later returns, it can receive a different number. The task packet requires a stable number for the life of each item and explicitly says a returning item may receive the lowest free number, so this is not a blocker.",
+          "disposition": "open"
+        },
+        {
+          "location": "shared/lib/wavemill-status.sh:1110",
+          "category": "plan_compliance",
+          "severity": "blocker",
+          "description": "The compact section is enabled by checking each config file for `true` and returning immediately. This gives the first matching true value precedence, so a repo-level `ui.compact: false` cannot override a global `ui.compact: true`. The specified precedence is global, repo, then repo-local, with the last value winning.",
+          "disposition": "open"
+        },
+        {
+          "location": "shared/lib/wavemill-status.sh:1130",
+          "category": "plan_compliance",
+          "severity": "blocker",
+          "description": "The packet requires missing `displayNumber` values to use their 1-based sorted position for that render. The jq expression uses the raw item index before urgency sorting (`.key+1`), so an item without a number can display a number that does not match its position in the rendered list.",
+          "disposition": "open"
+        },
+        {
+          "location": "shared/lib/wavemill-status.sh:1140",
+          "category": "requirements",
+          "severity": "blocker",
+          "description": "The renderer emits a line for every projection item, including unknown and non-task kinds, as required by the operator decision, but the count and ordering depend on raw items. The added test confirms this behavior; no issue found here.",
+          "disposition": "open"
+        },
+        {
+          "location": "shared/lib/wavemill-status.sh:1148",
+          "category": "requirements",
+          "severity": "blocker",
+          "description": "The plan and task packet require malformed or missing attention data to render an unavailable message without failing the dashboard. This implementation handles both cases; no issue found here.",
+          "disposition": "open"
+        }
+      ]
+    },
+    {
+      "iteration": 7,
+      "source": "tool",
+      "recordedAt": "2026-12-19T16:21:52.489Z",
+      "headSha": "3fb22ad523e78c49440e0b37ef4447560ddfc7f0",
+      "verdict": "not_ready",
+      "findings": [
+        {
+          "location": "shared/lib/wavemill-status.sh:1132",
+          "category": "requirements",
+          "severity": "blocker",
+          "description": "The NEEDS YOU renderer prints every attention item, but its displayed count includes every item too. This conflicts with the task packet\u2019s required behavior to exclude non-task free items such as queue-health and unknown kinds, and makes the inbox include entries with no task or incident to act on.",
+          "disposition": "open"
+        }
+      ]
+    }
+  ],
+  "obligations": [
+    {
+      "id": "rb-929120bb3fbb",
+      "location": "shared/lib/wavemill-status.sh:1076",
+      "category": "plan_compliance",
+      "description": "The task packet requires stable display numbers to be assigned by the attention projection writer in `attention.ts` and carried forward in `attention.json`. This renderer instead assigns numbers in a process-local map, so numbers reset when the dashboard process restarts and are not available to the planned `o <n>` command. Implement persistent `displayNumber` assignment in the projection writer and render those values.",
+      "reviewedHeadSha": "f653102889a22e8c38560e8c8347c60ee9f42c58"
+    },
+    {
+      "id": "rb-0ba27eb0810d",
+      "location": "shared/lib/wavemill-status.sh:1121",
+      "category": "plan_compliance",
+      "description": "The new section includes only the seven task-scoped kinds, while the task packet requires one line per attention item and explicitly covers unknown kinds and fleet incidents. As written, projection items such as `fleet-incident` and `queue-health` are omitted and the header count does not equal the projection item count.",
+      "reviewedHeadSha": "f653102889a22e8c38560e8c8347c60ee9f42c58"
+    },
+    {
+      "id": "rb-65fd55d270a4",
+      "location": "tests/wavemill-status-compact-inbox.test.sh:1",
+      "category": "plan_compliance",
+      "description": "The added test only calls `render_needs_you_section` directly and overrides the flag predicate. It does not verify the required end-to-end dashboard frame ordering, config-reading behavior, stable numbers across renders, missing or malformed projections, or required display labels and ages. The test also omits `WAVEMILL_SKIP_RELIABILITY_METRIC=1` before sourcing the status library.",
+      "reviewedHeadSha": "f653102889a22e8c38560e8c8347c60ee9f42c58"
+    },
+    {
+      "id": "rb-f976238f9200",
+      "location": "shared/lib/attention.ts:752",
+      "category": "logic",
+      "description": "New items are numbered above the largest number in the previous projection, so numbers are never reclaimed when an item leaves. The task packet requires new items to take the lowest currently unused positive number (for example, A=1, C=3, D=2 after B leaves). This prevents number reuse and can cause numbers to grow without bound.",
+      "reviewedHeadSha": "34219eac9d56441c0e6243314587b123f59b2903"
+    },
+    {
+      "id": "rb-b18a8e9b4db4",
+      "location": "shared/lib/wavemill-status.sh:1112",
+      "category": "plan_compliance",
+      "description": "The renderer includes every projection item, including fleet-incident, queue-health, and unknown kinds. The plan and task packet require NEEDS YOU to show only the seven task-scoped kinds; non-task items must remain in the existing inbox.",
+      "reviewedHeadSha": "34219eac9d56441c0e6243314587b123f59b2903"
+    },
+    {
+      "id": "rb-cda93dfff750",
+      "location": "shared/lib/wavemill-status.sh:1112",
+      "category": "error_handling",
+      "description": "Malformed attention.json makes the jq query fail, then the empty result is rendered as NEEDS YOU (0) and \u201cNothing needs you.\u201d The task packet requires malformed or unreadable projections to show \u201cattention projection unavailable,\u201d so operators are not misled into thinking the inbox is empty.",
+      "reviewedHeadSha": "34219eac9d56441c0e6243314587b123f59b2903"
+    },
+    {
+      "id": "rb-54af1ecfe705",
+      "location": "shared/lib/wavemill-status.sh:1107",
+      "category": "error_handling",
+      "description": "The implementation treats any existing projection with an items array as renderable, without checking its staleAfterMs. The task requires stale projections to show a stale marker; operators can otherwise mistake outdated attention data for current status.",
+      "reviewedHeadSha": "473ab442672e5ce3a81f7b2bbb299564d4d80e0b"
+    },
+    {
+      "id": "rb-1bb4956062c6",
+      "location": "shared/lib/wavemill-status.sh:1117",
+      "category": "plan_compliance",
+      "description": "The renderer iterates over every projection item, but the task packet requires NEEDS YOU to contain only the seven task-scoped kinds. Fleet, queue-health, and unknown items are therefore included and counted; the added test explicitly expects this contrary behavior.",
+      "reviewedHeadSha": "473ab442672e5ce3a81f7b2bbb299564d4d80e0b"
+    },
+    {
+      "id": "rb-261587b082c9",
+      "location": "shared/lib/wavemill-status.sh:1117",
+      "category": "logic",
+      "description": "Items are sorted by urgency, age, and display number, but not by id as required for deterministic ties. Items with equal rank, since, and number can change order based on projection input order.",
+      "reviewedHeadSha": "473ab442672e5ce3a81f7b2bbb299564d4d80e0b"
+    },
+    {
+      "id": "rb-ee8401af87af",
+      "location": "shared/lib/wavemill-status.sh:1118",
+      "category": "plan_compliance",
+      "description": "The task packet requires a missing displayNumber to fall back to the item's 1-based sorted position. This renderer uses 0, so legacy projections render items as number 0.",
+      "reviewedHeadSha": "473ab442672e5ce3a81f7b2bbb299564d4d80e0b"
+    },
+    {
+      "id": "rb-fb54edf5da61",
+      "location": "shared/lib/attention.ts:749",
+      "category": "logic",
+      "description": "The writer reads and trusts the previous projection's display numbers without checking that they are unique. If an older or malformed projection has duplicate numbers for surviving IDs, both items retain the same picker number, so the later `o <n>` command cannot uniquely identify an item.",
+      "reviewedHeadSha": "94c9da7dd1e1c7471b20c193bc359b328d9f976f"
+    },
+    {
+      "id": "rb-b101f9206229",
+      "location": "shared/lib/wavemill-status.sh:1127",
+      "category": "requirements",
+      "description": "The renderer includes every projection item, including fleet-incident, queue-health, and unknown kinds. The task packet requires NEEDS YOU to show only the seven task-scoped kinds; these non-task items should remain in the existing inbox. This also makes the displayed count incorrect for the required task-scoped list.",
+      "reviewedHeadSha": "94c9da7dd1e1c7471b20c193bc359b328d9f976f"
+    },
+    {
+      "id": "rb-d02a1d7b0f92",
+      "location": "shared/lib/wavemill-status.sh:1127",
+      "category": "plan_compliance",
+      "description": "Stable numbering and fallback numbering are not safe for the picker: the renderer falls back to sorted position when displayNumber is missing, and duplicate projection numbers are printed unchanged. The task packet requires numbers to identify items reliably and never renumber surviving items.",
+      "reviewedHeadSha": "94c9da7dd1e1c7471b20c193bc359b328d9f976f"
+    },
+    {
+      "id": "rb-e11efcf33d60",
+      "location": "shared/lib/wavemill-status.sh:1128",
+      "category": "requirements",
+      "description": "The renderer includes every projection item, but the task packet requires NEEDS YOU to show only the seven task-scoped kinds. Fleet incidents, queue-health, and unknown kinds are supposed to remain in the existing inbox; showing them here makes the count and displayed items violate the specified scope.",
+      "reviewedHeadSha": "2df1156ddffff6023818c1df8fcc6808ac3e3f20"
+    },
+    {
+      "id": "rb-3e0298d6c8be",
+      "location": "shared/lib/wavemill-status.sh:1130",
+      "category": "logic",
+      "description": "Items without a positive displayNumber are numbered by their position after urgency sorting, rather than by a persistent identity mapping. A newly added higher-urgency item can therefore change an existing item's displayed number, violating the stable-number requirement for older projections or items without a number.",
+      "reviewedHeadSha": "2df1156ddffff6023818c1df8fcc6808ac3e3f20"
+    },
+    {
+      "id": "rb-28fa7554ec52",
+      "location": "shared/lib/attention.ts:749",
+      "category": "logic",
+      "description": "Numbers are retained only from the immediately previous projection. Once an item leaves the projection, its number can be reused; if that item later returns, it can receive a different number. The task packet requires a stable number for the life of each item and explicitly says a returning item may receive the lowest free number, so this is not a blocker.",
+      "reviewedHeadSha": "61898c05301472d0bd21bb7865552eddd5dff6e0"
+    },
+    {
+      "id": "rb-815cb062d9a0",
+      "location": "shared/lib/wavemill-status.sh:1110",
+      "category": "plan_compliance",
+      "description": "The compact section is enabled by checking each config file for `true` and returning immediately. This gives the first matching true value precedence, so a repo-level `ui.compact: false` cannot override a global `ui.compact: true`. The specified precedence is global, repo, then repo-local, with the last value winning.",
+      "reviewedHeadSha": "61898c05301472d0bd21bb7865552eddd5dff6e0"
+    },
+    {
+      "id": "rb-2a05f750c38a",
+      "location": "shared/lib/wavemill-status.sh:1130",
+      "category": "plan_compliance",
+      "description": "The packet requires missing `displayNumber` values to use their 1-based sorted position for that render. The jq expression uses the raw item index before urgency sorting (`.key+1`), so an item without a number can display a number that does not match its position in the rendered list.",
+      "reviewedHeadSha": "61898c05301472d0bd21bb7865552eddd5dff6e0"
+    },
+    {
+      "id": "rb-d8a38115a16b",
+      "location": "shared/lib/wavemill-status.sh:1140",
+      "category": "requirements",
+      "description": "The renderer emits a line for every projection item, including unknown and non-task kinds, as required by the operator decision, but the count and ordering depend on raw items. The added test confirms this behavior; no issue found here.",
+      "reviewedHeadSha": "61898c05301472d0bd21bb7865552eddd5dff6e0"
+    },
+    {
+      "id": "rb-9b7f945593e9",
+      "location": "shared/lib/wavemill-status.sh:1148",
+      "category": "requirements",
+      "description": "The plan and task packet require malformed or missing attention data to render an unavailable message without failing the dashboard. This implementation handles both cases; no issue found here.",
+      "reviewedHeadSha": "61898c05301472d0bd21bb7865552eddd5dff6e0"
+    },
+    {
+      "id": "rb-57465da438be",
+      "location": "shared/lib/wavemill-status.sh:1132",
+      "category": "requirements",
+      "description": "The NEEDS YOU renderer prints every attention item, but its displayed count includes every item too. This conflicts with the task packet\u2019s required behavior to exclude non-task free items such as queue-health and unknown kinds, and makes the inbox include entries with no task or incident to act on.",
+      "reviewedHeadSha": "3fb22ad523e78c49440e0b37ef4447560ddfc7f0"
+    }
+  ]
+}

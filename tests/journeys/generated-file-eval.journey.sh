@@ -27,6 +27,18 @@ export JOURNEY_LARGE_GENERATED_FILE=1
 export JOURNEY_PAIR_NAME=generated-file-eval
 export JOURNEY_PAIR_TICK_BUDGET="${JOURNEY_PAIR_TICK_BUDGET:-190}"
 
+# Exercise the published handoff once before comparison, then let the job
+# workers finish. After Tend finishes both PRs, the monitor reaps the tasks.
+journey_tend_tick_allowed() {
+  (( JOURNEY_TEND_TICKS == 0 )) && return 0
+  [[ -n "$(comparison_winner)" ]] || return 1
+  if [[ -n "$WINNER_PR" && -n "$LOSER_PR" ]] \
+      && [[ "$(pr_state "$WINNER_PR")" == "MERGED" && "$(pr_state "$LOSER_PR")" == "CLOSED" ]]; then
+    return 1
+  fi
+  return 0
+}
+
 # The pair must never reach the manual-comparison state at any tick.
 SAW_MANUAL_COMPARISON=0
 
@@ -57,7 +69,7 @@ judge_prompts_were_budgeted() {
 journey_post_assertions() {
   journey_assert "every judge prompt was budgeted (no generated text, under 500 KB)" judge_prompts_were_budgeted
   journey_assert "no challenge eval failed for a generated-file change" \
-    bash -c '! grep -q "challenge eval failed for" "$1"' _ "$JOURNEY_TMP/logs/status.log"
+    journey_mill_not_logged "challenge eval failed for"
   journey_assert "the pair never reached manual comparison" test "$SAW_MANUAL_COMPARISON" = "0"
   journey_assert "no operator touches were recorded" test ! -f "$STATE_DIR/operator-touches.jsonl"
   journey_assert "the only operator action was the plan approval" test "$(journey_approval_count)" = "1"

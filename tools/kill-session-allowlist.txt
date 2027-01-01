@@ -1,0 +1,4 @@
+# Ratcheting allowlist for the kill-session guard (HOK-3747)
+# No entries: the three sites (quit, mill startup, launch-attempt cleanup)
+# now use wavemill_teardown_active_stages_for_quit + term_kill_session, so
+# raw `tmux kill-session` appears only in terminal-backend.sh (the seam).

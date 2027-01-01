@@ -1,5 +1,8 @@
 ---
 title: Stage attempt anchor
+rule: Bind launch/exit evidence to issue.
+guard: tools/check-stage-attempt-anchor.ts
+group: launch
 ---
 
 # Stage attempt anchor

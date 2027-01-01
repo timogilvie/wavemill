@@ -54,7 +54,7 @@ fixture_workflow_state "$STATE_FILE" \
 journey_start_monitor
 journey_set_tick_budget 20
 
-held_as_unknown() { grep -q "holds: touch set of JRN-9 unknown" "$JOURNEY_TMP/logs/monitor.out" 2>/dev/null; }
+held_as_unknown() { grep -q "holds: touch set of JRN-9 unknown" "$(journey_dashboard_frame_path)" 2>/dev/null; }
 journey_wait_until JRN-9 6 "picker holds JRN-2 against JRN-9's unknown touch set" held_as_unknown
 
 echo ""
@@ -62,11 +62,11 @@ echo "assertions:"
 journey_assert "the non-task-branch row was skipped, not reaped" \
   test "$(jq -r '.tasks["JRN-8"].status // empty' "$STATE_FILE")" = "merged"
 journey_assert "JRN-2 was not offered as safe to launch next to JRN-9" \
-  bash -c '! grep -q "Launch next.*JRN-2" "$1"' _ "$JOURNEY_TMP/logs/monitor.out"
+  bash -c '! grep -q "Launch next.*JRN-2" "$1"' _ "$(journey_dashboard_frame_path)"
 journey_assert "no touch-set job ran git against JRN-9's directory" \
   test ! -e "$WORKTREE_ROOT/jrn-9-orphan/features/jrn-9-orphan/.in-flight-touch-set-result.json"
 journey_assert "the main checkout's files never became anyone's touch set" \
-  bash -c '! grep -q "shares .gitattributes" "$1"' _ "$JOURNEY_TMP/logs/monitor.out"
+  bash -c '! grep -q "shares .gitattributes" "$1"' _ "$(journey_dashboard_frame_path)"
 journey_assert_no_unhandled_fake_calls
 
 journey_finish

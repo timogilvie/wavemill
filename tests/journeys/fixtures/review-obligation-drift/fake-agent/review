@@ -1,0 +1,16 @@
+# shellcheck shell=bash
+ledger="$FEATURE_DIR/.review-blocker-obligations.json"
+if [[ -e "$ledger" ]]; then
+  default_review
+  exit 0
+fi
+# First tool verdict lands while the review agent is still finishing.
+fake_append_tool_review_iteration
+touch "$FEATURE_DIR/.journey-first-verdict"
+for _ in $(seq 1 160); do
+  [[ ! -e "$ledger" ]] || break
+  sleep 0.25
+done
+test -e "$ledger"
+run_tool stage-result-cli.ts update "$FEATURE_DIR" review \
+  --artifacts '{"type":"review","prTitle":"First verdict was superseded","prBody":"Review metadata after the ledger changed."}'

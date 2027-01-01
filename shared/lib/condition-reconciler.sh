@@ -37,6 +37,8 @@ WAVEMILL_CONDITION_RECONCILER_LOADED=1
 # The reconciler can be sourced directly by monitor paths and tests, so load
 # the shared task identity helpers here rather than relying on caller order.
 source "$(dirname "${BASH_SOURCE[0]}")/task-identity.sh"
+# shellcheck source=file-mtime.sh
+source "$(dirname "${BASH_SOURCE[0]}")/file-mtime.sh"
 
 # _condition_iso_to_epoch <iso-utc>
 # Epoch seconds for an ISO-8601 UTC timestamp (fractional seconds allowed), or
@@ -93,7 +95,7 @@ condition_reconcile_task() {
   if [[ -f "$state_dir/.needs-attention" ]] || \
      [[ -f "$state_dir/$eval_decision_marker" ]] || \
      [[ -f "$state_dir/.ready-waiting-on.json" ]] || \
-     [[ -f "$state_dir/.coding-complete" ]] || \
+     coding_completion_candidate "$state_dir" || \
      [[ -f "$state_dir/.cross-pr-guard-result.json" ]] || \
      [[ -f "$state_dir/.pr-ci-status-result.json" ]] || \
      [[ -f "$state_dir/.workflow-decision-accept-pending" ]] || \
@@ -454,9 +456,9 @@ condition_reconcile_task() {
   # Coding completion is keyed to the commit it certifies. Keep the artifact
   # available while HEAD matches; a head-triggered expiry removes stale
   # completion before any reader can treat it as current.
-  if [[ -f "$state_dir/.coding-complete" ]]; then
+  if coding_completion_candidate "$state_dir"; then
     local reason
-    if reason=$(_should_expire "$state_dir/.coding-complete"); then
+    if reason=$(_should_expire "$state_dir/.coding-complete") && coding_completion_accepted "$state_dir"; then
       _log_clear ".coding-complete" "${reason%%:*}" "${reason#*:}"
       marker_clear "$state_dir/.coding-complete"
     fi
@@ -564,8 +566,7 @@ condition_reconcile_task() {
           rm -f "$state_dir/.failed-ready-recheck-"* 2>/dev/null || true
         else
           # Check review-artifact-substantive trigger
-          sentinel_mtime=$(stat -f %m "$state_dir/.failed-ready-recheck-exhausted" 2>/dev/null || \
-                          stat -c %Y "$state_dir/.failed-ready-recheck-exhausted" 2>/dev/null || echo "0")
+          sentinel_mtime=$(wavemill_file_mtime "$state_dir/.failed-ready-recheck-exhausted")
           local review_identity
           review_identity=$(_get_review_identity)
           if [[ "$review_identity" != "null" ]]; then

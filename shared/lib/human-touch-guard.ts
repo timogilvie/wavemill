@@ -35,6 +35,12 @@ export const HUMAN_TOUCH_GUARD: GuardSpec = {
       re: /entry\.type\s*!==\s*['"]user['"]|payload\.role\s*===\s*['"]user['"]|payload\.type\s*===\s*['"]message['"]|payload\.role\s*===\s*['"]user['"]/, 
     },
     {
+      name: 'harness-provenance-outside-session-adapters',
+      description: 'harness-specific headless and queued-message signals are decoded only in session-adapters.ts',
+      lang: 'ts',
+      re: /[.?]entrypoint\b|['\"]entrypoint['\"]|\.originator\b|\bqueued_command\b/,
+    },
+    {
       name: 'retired-non-operator-eval-detectors',
       description: 'NON_OPERATOR_EVAL_DETECTORS is retired; route touch classification through shared/lib/operator-intervention.ts',
       lang: 'ts',
@@ -70,7 +76,7 @@ export const HUMAN_TOUCH_GUARD: GuardSpec = {
       name: 'private-provenance-person-check',
       description: 'reading isMeta, isCompactSummary, promptSource or origin.kind to judge a person must use classifyOperatorTouch',
       lang: 'ts',
-      re: /\b(isMeta|isCompactSummary|promptSource|origin(?:\?.|\.)kind)\b/,
+      re: /\b(isMeta|isCompactSummary|promptSource|origin(?:\?.|\.)kind|entrypoint|originator|queued_command)\b/,
       excludePaths: ['shared/lib/operator-intervention.ts'],
     },
   ],

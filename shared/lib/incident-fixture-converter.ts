@@ -84,6 +84,8 @@ export interface IncidentFixtureFailure {
   progressing?: boolean;
   /** HOK-3512: the recorded saved-route launch validation (`recovery-contract.ts` output). */
   contract?: { ok: boolean; reason?: string | null; detail?: string | null; contract?: { model?: string | null; agent?: string | null; provider?: string | null } | null };
+  /** HOK-3746: typed exit facts for kind detection (sessionStarted / ownTurnEnded). */
+  exitEvidence?: { sessionStarted?: boolean | null; ownTurnEnded?: boolean };
 }
 
 export interface IncidentFixtureExpected {

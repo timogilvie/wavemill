@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { readJobResultFile, classifyJobCompletion, type MillJob } from './job-tracker.ts';
+import { readJobResultFile, classifyJobCompletion, isCheckJobKind, CHECK_JOB_RETENTION_MS, type MillJob } from './job-tracker.ts';
 import type { IncidentRecord } from './wavemill-incident-model.ts';
+import { issueSettledOutcome, type SettledOutcome } from './task-settlement.ts';
 
 export type IncidentFilingReconciliationOutcome = 'confirmed_active' | 'recovered' | 'superseded' | 'needs_inspection';
 
@@ -136,7 +137,10 @@ export function isJobBackedIncident(incident: IncidentRecord): boolean {
 }
 
 function sameLineage(job: WorkflowJob, incident: IncidentRecord, expectedKind: string, expectedPair?: string, expectedSide?: string): boolean {
-  if (job.taskId !== incident.taskId || job.kind !== expectedKind) return false;
+  // Normalize undefined/null so session-wide jobs (no taskId on either side) match.
+  const jobTask = job.taskId ?? null;
+  const incidentTask = incident.taskId ?? null;
+  if (jobTask !== incidentTask || job.kind !== expectedKind) return false;
   if (job.pairId !== expectedPair) return false;
   if (job.side !== expectedSide) return false;
   return true;
@@ -146,7 +150,35 @@ function decision(outcome: IncidentFilingReconciliationOutcome, evidence: Record
   return { outcome, evidence };
 }
 
-export function reconcileIncidentForFiling(incident: IncidentRecord, repoDir = process.cwd(), read = readAuthoritativeWorkflowJobs(repoDir)): IncidentFilingReconciliation {
+export function reconcileIncidentForFiling(
+  incident: IncidentRecord,
+  repoDir = process.cwd(),
+  read = readAuthoritativeWorkflowJobs(repoDir),
+  settledMemo?: Map<string, SettledOutcome | null>,
+): IncidentFilingReconciliation {
+  // HOK-3716: a settled issue decides first, whatever the record class. The
+  // settled read lives in `task-settlement.ts` (one-owner rule): the reconciler
+  // never scans `terminalTaskHistory` / `terminalTaskTombstones` privately.
+  // `settledMemo` is a per-cycle memo so the archive is read at most once per
+  // distinct issue id across every record the cycle examines.
+  const allIds = ([incident.taskId, ...(Array.isArray(incident.metadata?.knownIssueIds) ? incident.metadata.knownIssueIds : [])]
+    .filter((id): id is string => typeof id === 'string' && id.length > 0));
+  if (allIds.length > 0) {
+    const statePath = join(repoDir, '.wavemill', 'workflow-state.json');
+    const state = object(parseJson(statePath));
+    const outcomes = new Map<string, SettledOutcome | null>();
+    for (const id of allIds) outcomes.set(id, issueSettledOutcome(state, id, repoDir, settledMemo));
+    const allSettled = [...outcomes.values()].every((outcome) => outcome !== null);
+    if (allSettled) {
+      // Per-issue map when outcomes disagree; single value when they share.
+      const unique = new Set([...outcomes.values()].filter((v): v is SettledOutcome => v !== null));
+      const evidence: Record<string, unknown> = { reason: 'task_settled' };
+      if (unique.size === 1) evidence.settledOutcome = [...unique][0];
+      else evidence.settledOutcomeByIssue = Object.fromEntries(outcomes);
+      return decision('superseded', evidence);
+    }
+  }
+
   // HOK-3509: a fleet record is never job-backed. It is confirmed active
   // while in the store; the absence sweep resolves it after the configured
   // cycles without a fresh event, exactly as for any non-job-backed record.
@@ -164,13 +196,21 @@ export function reconcileIncidentForFiling(incident: IncidentRecord, repoDir = p
   const expectedSide = string(incident.metadata.side);
   const failureAt = string(incident.metadata.authoritativeFailureAt) ?? incident.evidence.find((item) => item.type === 'job_state')?.timestamp;
   const failureTime = timestamp(failureAt);
-  if (!jobId || !incident.taskId || !expectedKind || failureTime === null || (expectedKind === 'comparison' && !expectedPair)) {
+  if (!jobId || !expectedKind || failureTime === null || (expectedKind === 'comparison' && !expectedPair)) {
     return decision('needs_inspection', { reason: 'incident lineage is incomplete or malformed', jobId, taskId: incident.taskId, jobKind: expectedKind });
   }
 
   if (read.error) return decision('needs_inspection', { reason: read.error, jobId });
   const original = read.jobs.filter((job) => job.id === jobId);
   if (original.length !== 1 || !sameLineage(original[0], incident, expectedKind, expectedPair, expectedSide)) {
+    // HOK-3716: a check-kind job that is missing from state and whose recorded
+    // failure is older than CHECK_JOB_RETENTION_MS was settled and pruned by
+    // job-tracker.ts. The tracker only prunes settled (succeeded) check jobs,
+    // so this means the condition was resolved. Mark superseded.
+    if (isCheckJobKind(expectedKind) && failureTime !== null
+        && Date.now() - failureTime > CHECK_JOB_RETENTION_MS) {
+      return decision('superseded', { reason: 'job_tracker_retention', retiredBy: 'job-tracker-retention', jobId });
+    }
     return decision('needs_inspection', { reason: 'authoritative job is missing, ambiguous, or has mismatched lineage', jobId, matches: original.length });
   }
   const current = original[0];

@@ -1,5 +1,8 @@
 ---
 title: Settled attempt
+rule: "Never write `workflow-state.json` around the seam, Linear state outside the renderer, or `git -C` / `mkdir -p` a task path outside the resolver."
+guard: tools/check-settled-attempt.ts
+group: state
 ---
 
 # Settled attempt

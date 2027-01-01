@@ -42,3 +42,8 @@ from the incident. The task ID is rewritten to `HOK-FIXTURE-2`, descriptions
 are cut to their first sentence, later iterations and the third obligation
 (from round 6) are dropped, and no transcript content or local paths are kept.
 Run IDs and heads are unchanged.
+
+The current replay uses the reconstructed evidence as tool accounts on a new
+iteration. It exercises a monitor pass before the reviewer separately writes
+PR metadata. The original snapshot remains the negative case because the
+legacy verdict omitted its blocker accounts.

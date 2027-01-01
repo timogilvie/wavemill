@@ -165,10 +165,10 @@ startup_refresh_openrouter_credits() {
   [[ -n "${REPO_DIR:-}" && -n "${TOOLS_DIR:-}" ]] || return 0
 
   if command -v timeout >/dev/null 2>&1; then
-    timeout 5 npx tsx "$TOOLS_DIR/refresh-openrouter-credits.ts" --repo-dir "$REPO_DIR" --timeout-ms 5000 >/dev/null 2>&1 \
+    _with_timeout 5 wavemill_run_tool "refresh-openrouter-credits.ts" --repo-dir "$REPO_DIR" --timeout-ms 5000 >/dev/null 2>&1 \
       || startup_log "WARN: OpenRouter credit refresh failed; continuing with cached balance"
   else
-    npx tsx "$TOOLS_DIR/refresh-openrouter-credits.ts" --repo-dir "$REPO_DIR" --timeout-ms 5000 >/dev/null 2>&1 \
+    wavemill_run_tool "refresh-openrouter-credits.ts" --repo-dir "$REPO_DIR" --timeout-ms 5000 >/dev/null 2>&1 \
       || startup_log "WARN: OpenRouter credit refresh failed; continuing with cached balance"
   fi
 }
@@ -251,7 +251,7 @@ startup_warn_openrouter_status() {
   startup_clear_openrouter_credit_circuit
 
   local doctor_json doctor_rc warning_text status_line line
-  doctor_json="$(npx tsx "$TOOLS_DIR/openrouter-doctor.ts" --json --repo-dir "$REPO_DIR" --lookback 20 2>/dev/null)" || doctor_rc=$?
+  doctor_json="$(wavemill_run_tool "openrouter-doctor.ts" --json --repo-dir "$REPO_DIR" --lookback 20 2>/dev/null)" || doctor_rc=$?
   doctor_rc="${doctor_rc:-0}"
   [[ -n "$doctor_json" ]] || return 0
 
@@ -371,11 +371,7 @@ run_state_archive_migration() {
   # HOK-3203: byte cap and compact-kept defaults
   args+=(--byte-cap "${WAVEMILL_HOT_STATE_BYTE_CAP:-500000}")
   args+=(--compact-kept)
-  # Use the fast-strip path when available; fall back to npx tsx so
-  # startup still works on Node versions without --experimental-strip-types.
-  node --experimental-strip-types --no-warnings "$tool" "${args[@]}" 2>/dev/null \
-    || npx tsx "$tool" "${args[@]}" 2>/dev/null \
-    || true
+  wavemill_run_tool "$tool" "${args[@]}" 2>/dev/null || true
 }
 
 startup_issue_state_from_task() {
@@ -632,6 +628,8 @@ write_monitor_env() {
     write_shell_assignment "AGENT_CMD_EXPLICIT" "$AGENT_CMD_EXPLICIT"
     write_shell_assignment "ROUTER_ENABLED" "$ROUTER_ENABLED"
     write_shell_assignment "MAX_PARALLEL" "$MAX_PARALLEL"
+    write_shell_assignment "EFFECTIVE_MAX_PARALLEL" "${EFFECTIVE_MAX_PARALLEL:-$MAX_PARALLEL}"
+    write_shell_assignment "EFFECTIVE_MAX_PARALLEL_CAUSE" "${EFFECTIVE_MAX_PARALLEL_CAUSE:-}"
     write_shell_assignment "AUTO_EVAL" "$AUTO_EVAL"
     write_shell_assignment "ENTER_ACTION" "$ENTER_ACTION"
     write_shell_assignment "ENTER_LAUNCHES_WAVE" "$ENTER_LAUNCHES_WAVE"
@@ -702,11 +700,11 @@ setup_control_dashboard() {
   pane_count=$(tmux list-panes -t "=$SESSION:$WAVEMILL_WINDOW_MILL" -F '#{pane_index}' | wc -l | tr -d ' ')
   if [[ "$pane_count" -eq 1 ]]; then
     # Split 1: vertical split — top-left (pane 0, 35%) / bottom-left (pane 1, 65%)
-    tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -v -p 65
+    tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -v -l 65%
     # Split 2: full-height horizontal — right pane (pane 2, 50%) spans full window height
-    tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -h -f -p 50
+    tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -h -f -l 50%
   elif [[ "$pane_count" -eq 2 ]]; then
-    tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -h -f -p 50
+    tmux split-window -t "=$SESSION:$WAVEMILL_WINDOW_MILL.0" -h -f -l 50%
   fi
   # Pane 0 = top-left (monitor, set later in main)
   # Pane 1 = bottom-left (dashboard)
@@ -798,7 +796,7 @@ spawn_integration_window() {
   if [[ "$tend_enabled" == "true" ]]; then
     integration_cmd="$(wavemill_build_tend_loop_command "$SESSION" "$REPO_DIR" "$TOOLS_DIR" "integration")"
     if [[ "$backstage_exists" == "true" ]]; then
-      tend_result="$(wavemill_reconcile_backstage_service_pane "$SESSION" "$WAVEMILL_WINDOW_BACKSTAGE" "$WAVEMILL_BACKSTAGE_TEND_PANE_TITLE" "$integration_cmd" "reuse" "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE.0" -h -b -p 60 -c "$REPO_DIR" || true)"
+      tend_result="$(wavemill_reconcile_backstage_service_pane "$SESSION" "$WAVEMILL_WINDOW_BACKSTAGE" "$WAVEMILL_BACKSTAGE_TEND_PANE_TITLE" "$integration_cmd" "reuse" "$SESSION:$WAVEMILL_WINDOW_BACKSTAGE.0" || true)"
       IFS=$'\t' read -r tend_pane tend_action tend_killed <<< "$tend_result"
     else
       tmux new-window -d -t "=$SESSION" -n "$WAVEMILL_WINDOW_BACKSTAGE" -c "$REPO_DIR" "$integration_cmd" >/dev/null
@@ -825,17 +823,17 @@ spawn_integration_window() {
   printf -v jobs_cmd "'%s' --pane=jobs '%s' '%s' '%s'" "$status_script" "$SESSION" "$WORKTREE_ROOT" "$STATE_FILE"
   printf -v queue_cmd "'%s' --pane=queued-pending '%s' '%s' '%s'" "$status_script" "$SESSION" "$WORKTREE_ROOT" "$STATE_FILE"
 
-  jobs_result="$(wavemill_reconcile_backstage_service_pane "$SESSION" "$WAVEMILL_WINDOW_BACKSTAGE" "$WAVEMILL_BACKSTAGE_JOBS_PANE_TITLE" "$jobs_cmd" "restart" "$first_pane" -h -p 40 || true)"
+  jobs_result="$(wavemill_reconcile_backstage_service_pane "$SESSION" "$WAVEMILL_WINDOW_BACKSTAGE" "$WAVEMILL_BACKSTAGE_JOBS_PANE_TITLE" "$jobs_cmd" "restart" "$first_pane" || true)"
   IFS=$'\t' read -r right_top_pane jobs_action jobs_killed <<< "$jobs_result"
   [[ "$jobs_action" == "created" ]] && created_layout=true
 
-  queue_result="$(wavemill_reconcile_backstage_service_pane "$SESSION" "$WAVEMILL_WINDOW_BACKSTAGE" "$WAVEMILL_BACKSTAGE_QUEUE_PANE_TITLE" "$queue_cmd" "restart" "${right_top_pane:-$first_pane}" -v -p 50 || true)"
+  queue_result="$(wavemill_reconcile_backstage_service_pane "$SESSION" "$WAVEMILL_WINDOW_BACKSTAGE" "$WAVEMILL_BACKSTAGE_QUEUE_PANE_TITLE" "$queue_cmd" "restart" "${right_top_pane:-$first_pane}" || true)"
   IFS=$'\t' read -r right_bottom_pane queue_action queue_killed <<< "$queue_result"
   [[ "$queue_action" == "created" ]] && created_layout=true
 
   if [[ "$observer_enabled" == "true" ]]; then
     local observer_split_target="${right_bottom_pane:-${right_top_pane:-$first_pane}}"
-    observer_result="$(wavemill_reconcile_backstage_service_pane "$SESSION" "$WAVEMILL_WINDOW_BACKSTAGE" "$WAVEMILL_BACKSTAGE_OBSERVER_PANE_TITLE" "$observer_cmd" "reuse" "$observer_split_target" -v -p 50 -c "$REPO_DIR" || true)"
+    observer_result="$(wavemill_reconcile_backstage_service_pane "$SESSION" "$WAVEMILL_WINDOW_BACKSTAGE" "$WAVEMILL_BACKSTAGE_OBSERVER_PANE_TITLE" "$observer_cmd" "reuse" "$observer_split_target" || true)"
     IFS=$'\t' read -r observer_pane observer_action observer_killed <<< "$observer_result"
     [[ "$observer_killed" =~ ^[0-9]+$ ]] || observer_killed=0
     [[ "$observer_action" == "created" ]] && created_layout=true
@@ -1027,7 +1025,7 @@ INSTALL_EOF
   rm -f "$sentinel_file"
 
   if [[ "${rc:-1}" -ne 0 ]]; then
-    startup_log "✗ $issue FAILED at step [3/7]: $pm install (exit $rc)"
+    startup_log "✗ $issue FAILED at step [2/6]: $pm install (exit $rc)"
     startup_log "  See the task pane for full output"
     [[ -n "${STARTUP_TASK_LOG_FILE:-}" ]] && \
       printf '  %s install failed (exit %s) - see task pane\n' "$pm" "$rc" >> "$STARTUP_TASK_LOG_FILE"
@@ -1062,13 +1060,11 @@ challenge_selection_health_ack_launch() {
   local tool
   tool="$(wavemill_tool_path challenge-selection-health.ts)"
   [[ -f "$tool" ]] || return 0
-  (
-    cd "$REPO_DIR" && npx tsx "$tool" ack-launch \
-      --repo-dir "$REPO_DIR" \
-      --pair-id "$pair_id" \
-      --stage "$(challenge_selection_health_stage "$stage")" \
-      --model "$model"
-  ) >/dev/null 2>&1 || true
+  wavemill_run_tool "$tool" ack-launch \
+    --repo-dir "$REPO_DIR" \
+    --pair-id "$pair_id" \
+    --stage "$(challenge_selection_health_stage "$stage")" \
+    --model "$model" >/dev/null 2>&1 || true
 }
 
 challenge_selection_health_release() {
@@ -1077,13 +1073,11 @@ challenge_selection_health_release() {
   local tool
   tool="$(wavemill_tool_path challenge-selection-health.ts)"
   [[ -f "$tool" ]] || return 0
-  (
-    cd "$REPO_DIR" && npx tsx "$tool" release \
-      --repo-dir "$REPO_DIR" \
-      --pair-id "$pair_id" \
-      --stage "$(challenge_selection_health_stage "$stage")" \
-      --model "$model"
-  ) >/dev/null 2>&1 || true
+  wavemill_run_tool "$tool" release \
+    --repo-dir "$REPO_DIR" \
+    --pair-id "$pair_id" \
+    --stage "$(challenge_selection_health_stage "$stage")" \
+    --model "$model" >/dev/null 2>&1 || true
 }
 
 startup_run_task_phases() {
@@ -1190,7 +1184,7 @@ startup_run_task_phases() {
   fi
 
   if [[ -d "$wt_dir" ]]; then
-    startup_step "[1/7] Reusing worktree...       ✓"
+    startup_step "[1/6] Reusing worktree...       ✓"
   else
     local worktree_stderr
     worktree_stderr="$(mktemp)"
@@ -1220,7 +1214,7 @@ startup_run_task_phases() {
       created_new=true
     fi
     rm -f "$worktree_stderr"
-    startup_step "[1/7] Creating worktree...     ✓"
+    startup_step "[1/6] Creating worktree...     ✓"
   fi
 
   # Propagate the per-developer overlay (.wavemill-config.local.json) into the
@@ -1237,15 +1231,13 @@ startup_run_task_phases() {
   [[ "${WAVEMILL_NO_PROGRESS:-0}" != "1" ]] && progress_update "$startup_id" worktree done
 
   AGENT_CMD="$task_agent"
-  pretrust_directory "$wt_dir"
-  startup_step "[2/7] Pre-trusting directory... ✓"
 
   # Create the task tmux window immediately after the worktree is ready so all
   # task windows appear before any dependency installs begin. The deps install
   # runs inside this pane so users see live progress.
   win="$issue-$slug"
   if [[ "$DRY_RUN" == "true" ]]; then
-    startup_step "[3/7] Creating tmux window...   [DRY-RUN skip]"
+    startup_step "[2/6] Creating tmux window...   [DRY-RUN skip]"
   else
     wavemill_lock_run "tmux-win" tmux new-window -d -t "=$SESSION" -n "$win" -c "$wt_dir" >/dev/null
     created_window_id="$(tmux display-message -p -t "=$SESSION:$win" '#{window_id}' 2>/dev/null || true)"
@@ -1253,7 +1245,7 @@ startup_run_task_phases() {
     tmux set-window-option -u -t "=$SESSION:$win" window-status-current-style >/dev/null 2>&1 || true
     tmux set-option -t "=$SESSION:$win" remain-on-exit on >/dev/null 2>&1 || true
     created_window=true
-    startup_step "[3/7] Creating tmux window...   ✓"
+    startup_step "[2/6] Creating tmux window...   ✓"
   fi
 
   # Detect whether a dependency install is needed, then run it inside the task
@@ -1360,7 +1352,7 @@ $details_context"
     }' > "$feature_dir/selected-task.json"
 
   local bootstrap_router_mode
-  bootstrap_router_mode="$(npx tsx "$TOOLS_DIR/get-operating-mode.ts" global --repo-dir "$REPO_DIR" 2>/dev/null || echo "normal")"
+  bootstrap_router_mode="$(wavemill_run_tool "get-operating-mode.ts" global --repo-dir "$REPO_DIR" 2>/dev/null || echo "normal")"
 
   local startup_route_file="/tmp/${SESSION}-${issue}-route.json"
   if [[ -f "$startup_route_file" ]] && jq -e '.planner and .coder and .reviewer' "$startup_route_file" >/dev/null 2>&1; then
@@ -1449,7 +1441,7 @@ $details_context"
   local planner_agent
   planner_agent="$(agent_resolve_from_model "${planner_model:-gpt-5.6-terra}" "planning" || true)"
   write_stage_result_local "$feature_dir" "planning" "running" "$planner_agent" "${planner_model:-gpt-5.6-terra}" "Startup handoff launched planning" || true
-  startup_step "[4/7] Writing task artifacts...  ✓"
+  startup_step "[3/6] Writing task artifacts...  ✓"
 
   # Persist launched tasks as active planning work in the initial state write so
   # downstream startup checks do not depend on a second jq update succeeding.
@@ -1475,15 +1467,15 @@ $details_context"
     return 1
   fi
   state_written=true
-  startup_step "[5/7] Saving workflow state...  ✓"
+  startup_step "[4/6] Saving workflow state...  ✓"
   if [[ -n "${created_window_id:-}" ]] && declare -F wavemill_apply_window_metadata >/dev/null 2>&1; then
     wavemill_apply_window_metadata "$SESSION" "$issue" "${created_window_id:-}" "$STATE_FILE" >/dev/null 2>&1 || true
   fi
 
   if [[ "$DRY_RUN" == "true" ]]; then
-    startup_step "[6/7] Launching agent...        [DRY-RUN skip]"
+    startup_step "[5/6] Launching agent...        [DRY-RUN skip]"
     [[ "${WAVEMILL_NO_PROGRESS:-0}" != "1" ]] && progress_update "$startup_id" agent done
-    startup_step "[7/7] Setting Linear → In Progress... [DRY-RUN skip]"
+    startup_step "[6/6] Setting Linear → In Progress... [DRY-RUN skip]"
     [[ "${WAVEMILL_NO_PROGRESS:-0}" != "1" ]] && progress_update "$startup_id" linear done
     printf '%s\n' "$issue" >> "$LAUNCHED_ISSUES_FILE"
     startup_task_log "$issue" "✓ $issue validated in dry-run (${coder_model:-$planner_model}, phase: $persisted_phase)"
@@ -1520,7 +1512,7 @@ $details_context"
     return 1
   fi
   wavemill_lock_run "state" wavemill_persist_attempt_reconciliation "$issue" "$attempt_json" "$pr_reconciliation_json" "startup-runner" >/dev/null 2>&1 || true
-  startup_step "[6/7] Launching agent...        ✓"
+  startup_step "[5/6] Launching agent...        ✓"
   if [[ -n "${created_window_id:-}" ]] && declare -F wavemill_apply_window_metadata >/dev/null 2>&1; then
     wavemill_apply_window_metadata "$SESSION" "$issue" "${created_window_id:-}" "$STATE_FILE" >/dev/null 2>&1 || true
   fi
@@ -1537,7 +1529,7 @@ $details_context"
     startup_phase_failed "$startup_id" linear "$issue" "finalizing workflow state"
     return 1
   fi
-  startup_step "[7/7] Setting Linear → In Progress... ✓"
+  startup_step "[6/6] Setting Linear → In Progress... ✓"
   [[ "${WAVEMILL_NO_PROGRESS:-0}" != "1" ]] && progress_update "$startup_id" linear done
 
   printf '%s\n' "$issue" >> "$LAUNCHED_ISSUES_FILE"
@@ -1644,42 +1636,8 @@ main() {
     exit 1
   fi
 
-  if [[ "$(printf '%s' "$BASE_REF_PREFLIGHT_JSON" | jq -r '.fetchDegraded // false' 2>/dev/null)" == "true" ]]; then
-    startup_log "WARN: Base fetch for $BASE_BRANCH failed; using local base ref $RESOLVED_BASE_REF (fetchDegraded)"
-  fi
-  local base_resolved_sha base_resolved_sha_short base_local_behind base_local_ahead base_local_ff base_local_checked_out base_local_checkout_path provenance_line
-  base_resolved_sha="$(printf '%s' "$BASE_REF_PREFLIGHT_JSON" | jq -r '.resolvedSha // empty' 2>/dev/null || true)"
-  base_resolved_sha_short=""
-  if [[ -n "$base_resolved_sha" ]]; then
-    base_resolved_sha_short="${base_resolved_sha:0:7}"
-  fi
-  base_local_behind="$(printf '%s' "$BASE_REF_PREFLIGHT_JSON" | jq -r '.localBehindOrigin // empty' 2>/dev/null || true)"
-  base_local_ahead="$(printf '%s' "$BASE_REF_PREFLIGHT_JSON" | jq -r '.localAheadOfOrigin // empty' 2>/dev/null || true)"
-  base_local_ff="$(printf '%s' "$BASE_REF_PREFLIGHT_JSON" | jq -r '.localFastForwarded // false' 2>/dev/null || echo false)"
-  base_local_checked_out="$(printf '%s' "$BASE_REF_PREFLIGHT_JSON" | jq -r '.localCheckedOut // false' 2>/dev/null || echo false)"
-  base_local_checkout_path="$(printf '%s' "$BASE_REF_PREFLIGHT_JSON" | jq -r '.localCheckoutPath // empty' 2>/dev/null || true)"
-
-  provenance_line="Base $BASE_BRANCH → $RESOLVED_BASE_REF"
-  if [[ -n "$base_resolved_sha_short" ]]; then
-    provenance_line="$provenance_line @ $base_resolved_sha_short"
-  fi
-  if [[ -n "$base_local_behind" && "$base_local_behind" != "0" ]]; then
-    if [[ "$base_local_ff" == "true" ]]; then
-      provenance_line="$provenance_line (local $BASE_BRANCH: $base_local_behind behind, fast-forwarded)"
-    else
-      provenance_line="$provenance_line (local $BASE_BRANCH: $base_local_behind behind)"
-    fi
-  fi
-  startup_log "$provenance_line"
-
-  if [[ "$base_local_checked_out" == "true" \
-    && -n "$base_local_behind" && "$base_local_behind" != "0" ]]; then
-    startup_log "WARN: local $BASE_BRANCH is $base_local_behind commits behind origin/$BASE_BRANCH and is checked out at ${base_local_checkout_path:-unknown}; not fast-forwarding. Base-relative comparisons use origin/$BASE_BRANCH."
-  elif [[ -n "$base_local_behind" && "$base_local_behind" != "0" \
-    && -n "$base_local_ahead" && "$base_local_ahead" != "0" ]]; then
-    startup_log "WARN: local $BASE_BRANCH has diverged from origin/$BASE_BRANCH (ahead $base_local_ahead, behind $base_local_behind); not fast-forwarding."
-  fi
-  RESOLVED_BASE_SHA="$base_resolved_sha"
+  startup_log "$(wavemill_base_ref_report "$BASE_REF_PREFLIGHT_JSON" "$BASE_BRANCH")"
+  RESOLVED_BASE_SHA="$(printf '%s' "$BASE_REF_PREFLIGHT_JSON" | jq -r '.resolvedSha // empty' 2>/dev/null || true)"
   export RESOLVED_BASE_SHA
   if [[ -n "$RESOLVED_BASE_SHA" ]]; then
     export WAVEMILL_RESOLVED_BASE_SHA="$RESOLVED_BASE_SHA"

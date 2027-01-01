@@ -24,6 +24,7 @@ import {
   checkInvariant6Schema,
   checkInvariant7MissingConditionCompanion,
   checkInvariant8BakeGate,
+  checkInvariant11MillCodeBehindBase,
   createEmptyCache,
   evaluateInvariants,
   expiredTriggerForSidecar,
@@ -37,6 +38,7 @@ import {
   type RetrySentinelInfo,
   type WaitingOnEvidence,
   type TendHeartbeat,
+  type MillCodeInputs,
 } from '../shared/lib/state-invariants.ts';
 
 const NOW_MS = Date.parse('2026-10-19T14:00:00Z');
@@ -62,6 +64,7 @@ interface InputsOverrides {
   config?: Partial<typeof DEFAULT_INVARIANT_CONFIG>;
   recentMainCommits?: Array<{ sha: string; committedAtMs: number; files: string[] }>;
   tendHeartbeat?: TendHeartbeat | null;
+  millCode?: MillCodeInputs | null;
 }
 
 function makeInputs(overrides: InputsOverrides = {}): EvaluateInvariantsInputs {
@@ -85,6 +88,7 @@ function makeInputs(overrides: InputsOverrides = {}): EvaluateInvariantsInputs {
     config: overrides.config,
     recentMainCommits: overrides.recentMainCommits,
     tendHeartbeat: overrides.tendHeartbeat ?? null,
+    millCode: overrides.millCode ?? null,
   };
 }
 
@@ -958,4 +962,103 @@ test('I8 signature persists across ticks (notification only on first)', () => {
   // Same stall, same signature; cache tracks `timesSeen` so the alert pipeline
   // can gate the OS notification on first occurrence only.
   assert.equal(second.nextCache.signatures[sig].timesSeen, 2);
+});
+
+// ── I11: mill code behind its base (HOK-3749) ───────────────────────────────
+
+const MILL_SHA = '61734f91aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const ORIGIN_SHA = 'df744964bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+const RUN_EPOCH = '20261218T150355Z.12436';
+
+function millState(millCodeSha: string | null = MILL_SHA): WorkflowState {
+  return buildWorkflowState({}, { topLevel: { runEpoch: RUN_EPOCH, ...(millCodeSha ? { millCodeSha } : {}) } });
+}
+
+function millCode(overrides: Partial<MillCodeInputs> = {}): MillCodeInputs {
+  return {
+    baseBranch: 'auto/integration',
+    originBaseSha: ORIGIN_SHA,
+    installHeadSha: MILL_SHA,
+    installIsMilledRepo: true,
+    commitsSinceMillCode: [],
+    ...overrides,
+  };
+}
+
+function runI11(state: WorkflowState, mill: MillCodeInputs | null): InvariantViolation[] {
+  const out: InvariantViolation[] = [];
+  checkInvariant11MillCodeBehindBase(makeInputs({ state, millCode: mill }), out);
+  return out;
+}
+
+test('I11 does not fire without mill-code inputs (CLI could not read git)', () => {
+  assert.deepEqual(runI11(millState(), null), []);
+});
+
+test('I11 does not fire when the install is not the milled repo', () => {
+  const mill = millCode({
+    installIsMilledRepo: false,
+    installHeadSha: 'moved',
+    commitsSinceMillCode: [{ sha: 'c1', files: ['shared/lib/wavemill-monitor.sh'] }],
+  });
+  assert.deepEqual(runI11(millState(), mill), []);
+});
+
+test('I11 does not fire without a recorded millCodeSha', () => {
+  const mill = millCode({ commitsSinceMillCode: [{ sha: 'c1', files: ['tools/ready.ts'] }] });
+  assert.deepEqual(runI11(millState(null), mill), []);
+});
+
+test('I11 does not fire when the mill is current', () => {
+  assert.deepEqual(runI11(millState(), millCode()), []);
+});
+
+test('I11 ignores base commits that touch no wavemill-owned path', () => {
+  const mill = millCode({ commitsSinceMillCode: [{ sha: 'c1', files: ['README.md', 'docs/x.md', 'tests/a.test.ts'] }] });
+  assert.deepEqual(runI11(millState(), mill), []);
+});
+
+test('I11 fires once for base commits touching mill code, keyed on (runEpoch, origin SHA)', () => {
+  const mill = millCode({
+    commitsSinceMillCode: [
+      { sha: 'c1', files: ['shared/lib/review-engine.ts', 'docs/x.md'] },
+      { sha: 'c2', files: ['tools/review-changes.ts'] },
+      { sha: 'c3', files: ['README.md'] },
+    ],
+  });
+  const out = runI11(millState(), mill);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].invariantId, 'I11-mill-code-behind-base');
+  assert.equal(out[0].signature, `I11:${RUN_EPOCH}:${ORIGIN_SHA}`);
+  assert.equal(out[0].evidence.commitsSinceMillCount, 2);
+  assert.equal(out[0].evidence.reason, 'base-ahead-on-mill-code');
+  assert.deepEqual(out[0].evidence.filesChanged, ['shared/lib/review-engine.ts', 'tools/review-changes.ts']);
+  assert.match(String(out[0].evidence.action), /restart the mill: 2 commits touching mill code since start/);
+});
+
+test('I11 fires for a mixed-version run even with no base commits', () => {
+  const out = runI11(millState(), millCode({ installHeadSha: ORIGIN_SHA }));
+  assert.equal(out.length, 1);
+  assert.equal(out[0].evidence.reason, 'install-head-moved');
+  assert.equal(out[0].evidence.installHeadSha, ORIGIN_SHA);
+});
+
+test('I11 signature is stable across ticks and clears once millCodeSha catches up', () => {
+  const mill = millCode({ commitsSinceMillCode: [{ sha: 'c1', files: ['shared/lib/wavemill-common.sh'] }] });
+  const first = evaluateInvariants(makeInputs({ state: millState(), millCode: mill }));
+  const sig = `I11:${RUN_EPOCH}:${ORIGIN_SHA}`;
+  assert.equal(first.violations.filter((v) => v.invariantId === 'I11-mill-code-behind-base').length, 1);
+  assert.equal(first.nextCache.signatures[sig].timesSeen, 1);
+  const second = evaluateInvariants(makeInputs({ state: millState(), millCode: mill, cache: first.nextCache }));
+  assert.equal(second.nextCache.signatures[sig].timesSeen, 2);
+
+  const restarted = evaluateInvariants(
+    makeInputs({
+      state: millState(ORIGIN_SHA),
+      millCode: millCode({ installHeadSha: ORIGIN_SHA }),
+      cache: second.nextCache,
+    }),
+  );
+  assert.equal(restarted.violations.filter((v) => v.invariantId === 'I11-mill-code-behind-base').length, 0);
+  assert.ok(!(sig in restarted.nextCache.signatures));
 });

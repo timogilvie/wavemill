@@ -57,6 +57,36 @@ function testFileExistence() {
   const traversalIssues = validateFileExistence(traversalPacket, process.cwd());
   assert(traversalIssues.length === 1, 'Should block out-of-repo paths');
   assert(traversalIssues[0].description.includes('../outside/repo.ts'), 'Should mention out-of-repo path');
+
+  // HOK-3782: extensionless files like `wavemill` and `LICENSE` must be recognized.
+  const extensionlessExistingPacket = `
+## Files to Modify
+- \`wavemill\` - exists in this repo
+- LICENSE - also exists
+  `;
+  const extensionlessExistingIssues = validateFileExistence(extensionlessExistingPacket, process.cwd());
+  assert(extensionlessExistingIssues.length === 0, 'Should not flag existing extensionless files (wavemill, LICENSE)');
+
+  const extensionlessMissingPacket = `
+## Files to Modify
+- \`nonexistent-binary\` - this does not exist
+  `;
+  const extensionlessMissingIssues = validateFileExistence(extensionlessMissingPacket, process.cwd());
+  assert(extensionlessMissingIssues.length === 1, 'Should flag missing extensionless file');
+  assert(extensionlessMissingIssues[0].description.includes('nonexistent-binary'), 'Should mention missing extensionless file');
+
+  // A `(new)` annotation on a longer name must not silence a shorter
+  // unmarked name by substring match.
+  const substringMarkerPacket = `
+## Files to Modify
+- \`a/my-missing.ts\` (new) - Planned file
+- \`a/missing.ts\` - Missing file without marker
+  `;
+  const substringIssues = validateFileExistence(substringMarkerPacket, process.cwd());
+  assert(
+    substringIssues.length === 1 && substringIssues[0].description.includes('a/missing.ts'),
+    'Should still flag `a/missing.ts` even though `a/my-missing.ts` has a (new) marker'
+  );
 }
 
 function testValidationSteps() {

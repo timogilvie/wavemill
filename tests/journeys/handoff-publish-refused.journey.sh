@@ -92,10 +92,6 @@ ready_label_writes() {
   jq -s '[.[] | select(.label == "wm:ready")] | length' "$ledger"
 }
 last_tend_action() { grep -o 'action=[^ ]*' "$JOURNEY_TMP/logs/tend.log" 2>/dev/null | tail -1; }
-mill_log_count() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "$1" || true
-}
 publish_refused() {
   local result
   result="$(feature_dir)/.ready-result.json" || return 1
@@ -164,11 +160,11 @@ journey_assert "wm:ready was written exactly once over the whole run" \
   bash -c '[[ "$(jq -s '"'"'[.[] | select(.label == "wm:ready" and .action == "labeled")] | length'"'"' "$1")" == "1" ]]' \
   _ "$REPO_DIR/.wavemill/label-writes.jsonl"
 journey_assert "the refusal text reached the mill log" \
-  bash -c '(( $1 >= 1 ))' _ "$(mill_log_count "$REFUSAL")"
+  bash -c '(( $1 >= 1 ))' _ "$(journey_mill_log_count "$REFUSAL")"
 journey_assert "the publish was refused, retried, and then went through" \
   bash -c '(( $1 >= 1 && $2 >= 1 ))' _ "$(publish_calls refused)" "$(publish_calls delegated)"
 journey_assert "no ready remediation was launched for a refused publish" \
-  test "$(mill_log_count "Launched ready remediation")" = "0"
+  test "$(journey_mill_log_count "Launched ready remediation")" = "0"
 journey_assert_landed "$ISSUE"
 # journey_finish asserts no .needs-attention at any tick (JOURNEY_EXPECT_ATTENTION=0):
 # refused publish → retry → publish → label → merge with zero operator touches.

@@ -1,5 +1,8 @@
 ---
 title: Per-stage route record
+rule: Never replace a decided stage model without appending an override; no private route-change flag or local coder ranking.
+guard: tools/check-stage-launchability.ts
+group: launch
 ---
 
 # Per-stage route record

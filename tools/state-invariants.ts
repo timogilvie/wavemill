@@ -23,11 +23,12 @@ import {
   renameSync,
 } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { runTool } from '../shared/lib/tool-runner.ts';
 import { readWorkflowState, workflowTaskEntries, type WorkflowState } from '../shared/lib/workflow-state.ts';
 import { readSessionPrCache, type CachedPullRequest } from '../shared/lib/session-gh-cache.ts';
-import { resolveWavemillToolPath } from '../shared/lib/native-agent/install-paths.ts';
+import { resolveWavemillInstallDir, resolveWavemillToolPath } from '../shared/lib/native-agent/install-paths.ts';
+import { getIntegrationConfig } from '../shared/lib/config.ts';
 import {
   findTaskInState,
   buildMergeLabelLiveState,
@@ -46,6 +47,7 @@ import {
   type WaitingOnEvidence,
   type InvariantViolation,
   type TendHeartbeat,
+  type MillCodeInputs,
 } from '../shared/lib/state-invariants.ts';
 import { appendObserverFinding } from '../shared/lib/observer-findings.ts';
 import { mutatorRejectionsPath, type MutatorRejectionRecord } from '../shared/lib/task-settlement.ts';
@@ -350,6 +352,61 @@ function readTendHeartbeat(repoDir: string): TendHeartbeat | null {
   };
 }
 
+function gitOut(cwd: string, args: string[]): string | undefined {
+  try {
+    const out = execFileSync('git', ['-C', cwd, ...args], {
+      encoding: 'utf-8',
+      timeout: 3_000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return out.trim();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * HOK-3749 I11 input: the install's HEAD, whether it shares the milled repo's
+ * git common dir, and `millCodeSha..origin/<base>` with changed files. Every
+ * read is bounded; a failed read yields an empty list, so I11 cannot wedge.
+ */
+function gatherMillCodeInputs(repoDir: string, millCodeSha: string | undefined): MillCodeInputs | null {
+  if (!millCodeSha) return null;
+  let baseBranch: string | undefined;
+  try {
+    baseBranch = getIntegrationConfig(repoDir).integrationBranch;
+  } catch {
+    return null;
+  }
+  if (!baseBranch) return null;
+  const installDir = resolveWavemillInstallDir();
+  const commonDir = (dir: string) => {
+    const out = gitOut(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+    return out ? resolve(out) : undefined;
+  };
+  const installCommon = commonDir(installDir);
+  const installIsMilledRepo = Boolean(installCommon) && installCommon === commonDir(repoDir);
+  const originBaseSha = gitOut(repoDir, ['rev-parse', '--verify', '-q', `refs/remotes/origin/${baseBranch}^{commit}`]) || undefined;
+  const installHeadSha = gitOut(installDir, ['rev-parse', 'HEAD']) || undefined;
+  const commitsSinceMillCode: Array<{ sha: string; files: string[] }> = [];
+  if (installIsMilledRepo && originBaseSha) {
+    const log = gitOut(repoDir, [
+      'log', '--max-count=500', '--format=COMMIT %H', '--name-only', '--no-renames',
+      `${millCodeSha}..${originBaseSha}`,
+    ]);
+    let current: { sha: string; files: string[] } | null = null;
+    for (const line of (log ?? '').split('\n')) {
+      if (line.startsWith('COMMIT ')) {
+        current = { sha: line.slice('COMMIT '.length).trim(), files: [] };
+        commitsSinceMillCode.push(current);
+      } else if (line.trim() && current) {
+        current.files.push(line.trim());
+      }
+    }
+  }
+  return { baseBranch, originBaseSha, installHeadSha, installIsMilledRepo, commitsSinceMillCode };
+}
+
 // ── Main entry ───────────────────────────────────────────────────────────────
 
 interface ToolArgs {
@@ -458,6 +515,7 @@ async function runCheck(args: ToolArgs): Promise<void> {
     },
     recentMainCommits,
     tendHeartbeat,
+    millCode: gatherMillCodeInputs(repoDir, typeof state.millCodeSha === 'string' ? state.millCodeSha : undefined),
     mutatorRejections: readRecentMutatorRejections(repoDir, nowMs, envNumber('WAVEMILL_STATE_INV_REJECTION_WINDOW_MINUTES', 60)),
     config: {
       readyStuckMinutes: envNumber('WAVEMILL_STATE_INV_READY_STUCK_MINUTES', 15),
@@ -486,6 +544,7 @@ async function runCheck(args: ToolArgs): Promise<void> {
         subsystem: 'state-invariants',
         title: `invariant ${v.invariantId} violated`,
         body: formatFindingBody(v),
+        ...(typeof v.evidence.action === 'string' ? { recommendation: v.evidence.action } : {}),
         severity: 'urgent',
         at: v.detectedAt,
         context: {

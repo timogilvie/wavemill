@@ -1,5 +1,8 @@
 ---
 title: Workflow-state shape
+rule: "Narrow with `Pick<TaskRecord, ...>`; a new written field goes into the schema + `TaskRecord`."
+guard: tools/check-task-record-shape.ts
+group: state
 ---
 
 # Workflow-state shape

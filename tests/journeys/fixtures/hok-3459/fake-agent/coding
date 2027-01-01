@@ -6,7 +6,18 @@ if [[ ! -f "$FEATURE_DIR/hok-3459-error-injected" ]]; then
   touch "$FEATURE_DIR/hok-3459-error-injected"
   hook_file="/tmp/wavemill-${WAVEMILL_SESSION}-${WAVEMILL_ISSUE}.hook"
   printf '{"state":"error","event":"process_exit","detail":"decoder shard 7 returned an unknown transient failure","agent":"native","timestamp":%s}\n' \
-    "$(date +%s)" > "$hook_file" 2>/dev/null || true
+    "$(date +%s)" > "$hook_file"
+
+  # Keep the fake process alive until the monitor records the error. Exiting
+  # immediately races the recovery worker's settled-without-result path.
+  error_deadline=$((SECONDS + 60))
+  while (( SECONDS < error_deadline )); do
+    if jq -e '.status == "failed"' "$FEATURE_DIR/.coding-result.json" >/dev/null 2>&1; then
+      exit 1
+    fi
+    sleep 0.2
+  done
+  echo "transient-agent fixture: monitor did not record the injected error" >&2
   exit 1
 fi
 default_coding

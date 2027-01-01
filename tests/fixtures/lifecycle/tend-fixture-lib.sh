@@ -120,6 +120,24 @@ EOF
   chmod +x "$FAKE_BIN/npx"
 }
 
+write_fake_node() {
+  local real_node
+  real_node="$(command -v node)"
+
+  cat > "$FAKE_BIN/node" <<EOF
+#!/usr/bin/env bash
+for arg in "\$@"; do
+  case "\$arg" in
+    */tend.ts|*/observer.ts)
+      exec -a "node \$* session=\${WAVEMILL_SESSION:-unknown}" sleep 300
+      ;;
+  esac
+done
+exec "$real_node" "\$@"
+EOF
+  chmod +x "$FAKE_BIN/node"
+}
+
 write_fake_git() {
   cat > "$FAKE_BIN/git" <<'EOF'
 #!/usr/bin/env bash

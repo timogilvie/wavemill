@@ -8,11 +8,6 @@ if ! command -v tmux >/dev/null 2>&1; then
   exit 0
 fi
 
-if [[ -n "${CI:-}" ]]; then
-  echo "SKIP: tmux layout test not available in CI"
-  exit 0
-fi
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 RUNNER="$REPO_DIR/shared/lib/wavemill-startup-runner.sh"
@@ -87,6 +82,24 @@ fakes_spawn bash -c 'exec -a "npx $* session=$WAVEMILL_SESSION" sleep 300' _ "$*
 wait "$FAKES_LAST_SPAWN_PID"
 EOF
 chmod +x "$FAKE_BIN/npx"
+_real_node="$(command -v node)"
+cat > "$FAKE_BIN/node" <<EOF
+#!/usr/bin/env bash
+session="\${WAVEMILL_SESSION:-unknown}"
+for arg in "\$@"; do
+  case "\$arg" in
+    */tend.ts|*/observer.ts)
+      source "\$FAKES_LIB_PATH"
+      export WAVEMILL_SESSION="\$session"
+      fakes_spawn bash -c 'exec -a "node \$* session=\$WAVEMILL_SESSION" sleep 300' _ "\$*"
+      wait "\$FAKES_LAST_SPAWN_PID"
+      exit 0
+      ;;
+  esac
+done
+exec "$_real_node" "\$@"
+EOF
+chmod +x "$FAKE_BIN/node"
 touch "$TOOLS_DIR/tend.ts" "$TOOLS_DIR/observer.ts"
 
 cat > "$REPO_UNDER_TEST/.wavemill-config.json" <<'EOF'
@@ -141,9 +154,9 @@ wait_for_backstage 4 || fail "dead observer pane was not respawned"
 observer_pane_after="$(tmux list-panes -t "$SESSION:backstage" -F '#{pane_id}	#{pane_title}' | awk -F '\t' '$2 == "Wavemill Observer" { print $1; exit }')"
 assert_eq "observer pane id stable after respawn" "$observer_pane_before" "$observer_pane_after"
 
-extra_one="$(tmux split-window -d -t "$SESSION:backstage.0" -v -p 20 -P -F '#{pane_id}' "exec -a 'npx tools/observer.ts --loop session=${SESSION}' sleep 300")"
+extra_one="$(tmux split-window -d -t "$SESSION:backstage.0" -v -l 20% -P -F '#{pane_id}' "exec -a 'npx tools/observer.ts --loop session=${SESSION}' sleep 300")"
 tmux select-pane -t "$extra_one" -T "Wavemill Observer" >/dev/null
-extra_two="$(tmux split-window -d -t "$SESSION:backstage.0" -v -p 20 -P -F '#{pane_id}' "exec -a 'npx tools/observer.ts --loop session=${SESSION}' sleep 300")"
+extra_two="$(tmux split-window -d -t "$SESSION:backstage.0" -v -l 20% -P -F '#{pane_id}' "exec -a 'npx tools/observer.ts --loop session=${SESSION}' sleep 300")"
 tmux select-pane -t "$extra_two" -T "Wavemill Observer" >/dev/null
 assert_eq "manual duplicate observer panes created" "3" "$(tmux list-panes -t "$SESSION:backstage" -F '#{pane_title}' | grep -Fx 'Wavemill Observer' | wc -l | tr -d ' ')"
 spawn_integration_window

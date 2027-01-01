@@ -96,11 +96,7 @@ extract_monitor_heredoc > "$MONITOR_BODY"
 
 FUNCTIONS_FILE="$TEST_TMP/task-selection-renderer-funcs.sh"
 {
-  extract_function "$COMMON_SCRIPT" "_wavemill_tsx_invoker"
-  echo
-  extract_function "$COMMON_SCRIPT" "wavemill_tool_path"
-  echo
-  extract_function "$COMMON_SCRIPT" "wavemill_run_tool"
+  cat "$(dirname "$COMMON_SCRIPT")/wavemill-run-tool.sh"
   echo
   extract_function "$MONITOR_BODY" "refresh_backlog_cache"
   echo
@@ -272,6 +268,49 @@ test_fetch_queue_plan_transforms_linear_backlog() {
   check_contains "fetch_queue_plan preserves shared-surface clusters" "$output" '"avoidRunningTogether"'
   check_contains "fetch_queue_plan preserves shared-surface ids" "$output" '"HOK-13"'
   check_contains "fetch_queue_plan keeps externally blocked task queued" "$output" '"taskId": "HOK-14"'
+}
+
+test_empty_backlog_refresh_with_full_slots() {
+  local output
+  output=$(FUNCTIONS_FILE="$FUNCTIONS_FILE" SCRATCH_DIR="$TEST_TMP" bash -c '
+    set -euo pipefail
+    source "$FUNCTIONS_FILE"
+    BACKLOG_CACHE_TTL=60
+    BACKLOG_CACHE=""
+    BACKLOG_JSON_CACHE=""
+    QUEUE_PLAN_CACHE=""
+    LAST_BACKLOG_FETCH=0
+    LAST_QUEUE_PLAN_FETCH=0
+    PROJECT_NAME="task-selection-renderer-fixture"
+    calls="$SCRATCH_DIR/empty-backlog-requests"
+    : > "$calls"
+    fake_now=1000
+    fake_result=success
+    date() { printf "%s\n" "$fake_now"; }
+    _with_timeout() {
+      printf "%s\n" "$fake_now" >> "$calls"
+      printf "[]\n"
+      [[ "$fake_result" == success ]]
+    }
+
+    refresh_backlog_cache slots-full
+    fake_now=1001
+    refresh_backlog_cache slots-full
+    printf "full-slots=%s\n" "$(wc -l < "$calls" | tr -d " ")"
+
+    refresh_backlog_cache
+    printf "available-slot=%s\n" "$(wc -l < "$calls" | tr -d " ")"
+
+    fake_now=1061
+    fake_result=failure
+    refresh_backlog_cache slots-full
+    refresh_backlog_cache slots-full
+    printf "expired-then-retry=%s\n" "$(wc -l < "$calls" | tr -d " ")"
+  ')
+
+  check_contains "full slots reuse a successful empty backlog" "$output" "full-slots=1"
+  check_contains "a free slot refreshes an empty backlog immediately" "$output" "available-slot=2"
+  check_contains "expiry and subsequent fetch failure are retried" "$output" "expired-then-retry=4"
 }
 
 test_backlog_refresh_persists_cache_in_parent_shell() {
@@ -588,18 +627,17 @@ test_render_workflow_decision_sidecar() {
   check_contains "workflow annotation preserves six-field selection row" "$output" $'---SELECT---\nHOK-700|workflow-task|Workflow task|core|90|0'
 }
 
-test_scoring_boosts_focus_and_near_milestones() {
+test_scoring_ranks_by_priority_then_estimate() {
   local output first second
   output=$(REPO_DIR="$REPO_DIR" bash -lc '
     set -euo pipefail
     # shellcheck source=/dev/null
     source "$REPO_DIR/shared/lib/wavemill-common.sh"
-    WAVEMILL_BACKLOG_SCORE_TODAY=2026-05-13
     backlog_json=$(cat <<'"'"'EOF'"'"'
 [
   {
     "id": "HOK-200",
-    "title": "Later launch urgent task",
+    "title": "Urgent task",
     "description": "",
     "state": "Backlog",
     "labels": [],
@@ -611,7 +649,7 @@ test_scoring_boosts_focus_and_near_milestones() {
   },
   {
     "id": "HOK-201",
-    "title": "Focused milestone task",
+    "title": "High priority task",
     "description": "",
     "state": "Backlog",
     "labels": [],
@@ -624,13 +662,13 @@ test_scoring_boosts_focus_and_near_milestones() {
 ]
 EOF
 )
-    score_and_rank_issues "$backlog_json" 2 "[\"Three Contracts Tested\"]"
+    score_and_rank_issues "$backlog_json" 2 "[]"
   ')
 
   first="$(sed -n '1p' <<<"$output" | cut -d'|' -f1)"
   second="$(sed -n '2p' <<<"$output" | cut -d'|' -f1)"
-  check_eq "focus milestone outranks later urgent task" "HOK-201" "$first"
-  check_eq "later milestone remains visible after focus task" "HOK-200" "$second"
+  check_eq "urgent task ranks first regardless of milestone" "HOK-200" "$first"
+  check_eq "high priority task ranks second" "HOK-201" "$second"
 }
 
 test_grouped_render_deduplicates_and_keeps_one_item_per_line() {
@@ -829,12 +867,11 @@ EOF
   FUNCTIONS_FILE="$FUNCTIONS_FILE" RENDER_PROMPT_FILE="$RENDER_PROMPT_FILE" CANDIDATES="$CANDIDATES" BACKLOG_FOR_CASE="$backlog_json" STUB_BIN_DIR="$bin_dir" TMPDIR="$case_tmp/tmp" DASHBOARD_VERBOSITY="$verbosity" bash -c '
     set -euo pipefail
     export PATH="$STUB_BIN_DIR:$PATH"
-    # HOK-3190: _wavemill_tsx_invoker now prefers node --experimental-strip-types,
-    # which would bypass the PATH npx stub this harness uses to drive the planner
-    # failure cases. Pin the npx tsx shape so the stub keeps intercepting.
-    export WAVEMILL_SKIP_FAST_STRIP=1
     # shellcheck source=/dev/null
     source "$FUNCTIONS_FILE"
+    # Route wavemill_run_tool through the PATH npx stub so the harness keeps
+    # intercepting planner failure cases.
+    wavemill_run_tool() { npx tsx "$@"; }
     # shellcheck source=/dev/null
     source "$RENDER_PROMPT_FILE"
     BACKLOG_CACHE_TTL=60
@@ -1105,6 +1142,7 @@ test_foreign_parent_paths_cannot_redirect_helpers() {
 
 echo "=== Task Selection Renderer ==="
 test_fetch_queue_plan_transforms_linear_backlog
+test_empty_backlog_refresh_with_full_slots
 test_backlog_refresh_persists_cache_in_parent_shell
 test_invoke_first_wave_helper_packs_priority_without_violating_dependencies
 test_grouped_render_with_fixture_output
@@ -1119,7 +1157,7 @@ test_render_launch_set_holds_oversized_task
 test_render_launch_set_shows_accepted_split
 test_render_launch_set_without_size_holds_is_unchanged
 test_mill_flat_list_excludes_size_held
-test_scoring_boosts_focus_and_near_milestones
+test_scoring_ranks_by_priority_then_estimate
 test_grouped_render_deduplicates_and_keeps_one_item_per_line
 test_render_rejects_malformed_json
 test_fallback_when_queue_analysis_fails

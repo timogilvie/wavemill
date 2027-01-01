@@ -423,6 +423,47 @@ test('decision: agentExited (controller-termination) → settled agent-exited', 
   assert.equal(d.evidenceConfidence, 'high');
 });
 
+// protects: HOK-3747 — a controller-termination exit fact's reason (e.g.
+// "operator-quit", from stage_agent_teardown's quit path) surfaces on the
+// disposition as exitedReason, so _restore_inflight_task_window_if_missing
+// can read it without re-deriving the reason itself.
+test('decision: agentExited (controller-termination, with reason) surfaces exitedReason', () => {
+  const d = decideStageAgentDisposition(baseInput({
+    progress: {
+      agentRecord: null,
+      agentState: null,
+      agentIdle: false,
+      agentExited: { at: '2026-11-02T09:30:00.000Z', source: 'controller-termination', reason: 'operator-quit' },
+      agentBackgroundLive: null,
+      blockingPrompt: null,
+      stalled: false,
+      ownedSessionIdleAt: null,
+    },
+  }));
+  assert.equal(d.kind, 'settled');
+  assert.equal(d.reason, 'agent-exited');
+  assert.equal(d.exitedSource, 'controller-termination');
+  assert.equal(d.exitedReason, 'operator-quit');
+});
+
+// protects: an exit fact with no reason (the pre-HOK-3747 shape, or any
+// controller termination that never records one) must never fabricate one.
+test('decision: agentExited with no reason leaves exitedReason unset', () => {
+  const d = decideStageAgentDisposition(baseInput({
+    progress: {
+      agentRecord: null,
+      agentState: null,
+      agentIdle: false,
+      agentExited: { at: '2026-11-02T09:30:00.000Z', source: 'controller-termination' },
+      agentBackgroundLive: null,
+      blockingPrompt: null,
+      stalled: false,
+      ownedSessionIdleAt: null,
+    },
+  }));
+  assert.equal(d.exitedReason, undefined);
+});
+
 // protects: the reported 2026-11-05 stall — a live reviewer whose pane
 // descendant count read false must never be settled as exited and relaunched
 // through stage-failure-review. No exit fact means no high-confidence settle.
@@ -820,6 +861,7 @@ test('evaluateStageAgentDisposition judges the exit against a completion marker 
     };
 
     // The agent finishes during the gather: marker first, then its exit.
+    let observedSession: string | undefined;
     const finishedDuringGather = evaluateStageAgentDisposition({
       stateDir: dir,
       stage: 'coding',
@@ -828,14 +870,26 @@ test('evaluateStageAgentDisposition judges the exit against a completion marker 
       launchHead: CURRENT,
       boundAttemptRef: bound,
       completionMarkerPath: marker,
-      getProgress: () => {
-        writeFileSync(marker, '{}');
+      getProgress: ({ stageLaunch }) => {
+        observedSession = stageLaunch?.sessionRef;
+        writeFileSync(marker, '{"stage":"coding","confidence":"high"}');
         return exitedProgress;
       },
     });
+    assert.equal(observedSession, 'coding-sess');
     assert.equal(finishedDuringGather.kind, 'settled');
     assert.equal(finishedDuringGather.reason, 'agent-exited');
     assert.equal(finishedDuringGather.hasCompletionArtifact, true);
+
+    // HOK-3688: an empty marker cannot keep a settled agent in flight.
+    writeFileSync(marker, '');
+    const invalid = evaluateStageAgentDisposition({
+      stateDir: dir, stage: 'coding', currentHead: CURRENT, launchHead: CURRENT,
+      stageResult: { status: 'running', startedAt: LAUNCH_ISO, artifacts: {} },
+      boundAttemptRef: bound, completionMarkerPath: marker, getProgress: () => exitedProgress,
+    });
+    assert.equal(invalid.kind, 'settled');
+    assert.equal(invalid.hasCompletionArtifact, false);
 
     // Control: an agent that exits without ever writing the marker has no result.
     rmSync(marker);
@@ -883,5 +937,89 @@ test('rechecks validated review JSON after progress gathering before judging age
       assert.equal(disposition.hasCompletionArtifact, valid, 'only validated terminal results count');
       assert.equal(disposition.kind, valid ? 'inactive' : 'settled');
     }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// HOK-3801: pins the pure decision function's equality check in isolation —
+// `launchHead === currentHead` must not return `advanced`, which is what
+// `recordRemediationHandoff` relies on once it rewrites `remediationLaunchHead`
+// to the published head. This test drives `decideStageAgentDisposition`
+// directly with the launch head pre-set, so it does not exercise
+// `recordRemediationHandoff`'s own read/write path; that end-to-end coverage
+// (seeding `.ready-result.json`, calling `recordRemediationHandoff`, then
+// re-evaluating) lives in `shared/lib/ready-remediation-disposition.test.ts`'s
+// "recordRemediationHandoff (ci)" and "(conflict)" tests.
+test('ready remediation: published head is not re-published (HOK-3801 regression)', () => {
+  const dir = stateDir();
+  try {
+    const originalHead = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    const remediatedHead = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    const bound = { task_id: 'HOK-3801', run_id: '019b4a65-7b3a-7e28-b671-47f6f431c299', stage_attempt_id: '019b4a65-7b3a-7e28-b671-47f6f431c300' };
+
+    // Add ownership row for ready-remediation
+    appendOwnershipRow(dir, {
+      sessionRef: 'ready-sess',
+      harness: 'claude-code',
+      kind: 'ready-remediation',
+      model: 'm',
+      launchedAt: LAUNCH_ISO,
+      attemptRef: bound,
+    });
+
+    // Seed a running ready result with remediation in progress
+    writeFileSync(join(dir, '.ready-result.json'), JSON.stringify({
+      schemaVersion: '1.0',
+      stage: 'ready',
+      status: 'running',
+      agent: 'ready',
+      model: 'ready',
+      startedAt: LAUNCH_ISO,
+      attemptRef: bound,
+      artifacts: {
+        type: 'ready',
+        remediationLaunchHead: originalHead, // remediation started from originalHead
+      },
+    }));
+
+    // First evaluation: remediation head has advanced from originalHead to remediatedHead
+    const { kind: firstKind } = decideStageAgentDisposition({
+      stage: 'ready-remediation',
+      stageStatus: 'running',
+      hasCompletionArtifact: false,
+      launch: {
+        sessionRef: 'ready-sess',
+        harness: 'claude-code',
+        launchedAt: LAUNCH_ISO,
+        attemptId: 'ready@test#1',
+        kind: 'ready-remediation',
+      },
+      currentHead: remediatedHead,
+      launchHead: originalHead, // remediation started here
+      progress: null,
+    });
+    assert.equal(firstKind, 'advanced', 'first evaluation: head-moved, needs publish');
+
+    // After publishing/handing off the remediatedHead, the disposition should NOT
+    // return 'advanced' anymore when currentHead equals the handed-off head.
+    // This tests the fix in Step 2 of the plan.
+    const { kind: secondKind } = decideStageAgentDisposition({
+      stage: 'ready-remediation',
+      stageStatus: 'running',
+      hasCompletionArtifact: false,
+      launch: {
+        sessionRef: 'ready-sess',
+        harness: 'claude-code',
+        launchedAt: LAUNCH_ISO,
+        attemptId: 'ready@test#1',
+        kind: 'ready-remediation',
+      },
+      currentHead: remediatedHead,
+      launchHead: originalHead,
+      handedOffHead: remediatedHead, // recorded by recordRemediationHandoff
+      progress: { agentExited: { at: LAUNCH_ISO, source: 'launcher' } } as StageAgentProgress,
+    });
+    // Even with the historical agent-exited fact, a consumed head is neither
+    // `advanced` nor `settled`.
+    assert.equal(secondKind, 'inactive', 'second evaluation: same head, already published, is consumed');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

@@ -49,7 +49,6 @@ FUNC_FILE="$TEST_TMP/merge-lane-progress-funcs.sh"
   extract_function "$MONITOR_FILE" "ready_queue_field"
   extract_function "$MONITOR_FILE" "write_ready_queue_artifacts"
   extract_function "$MONITOR_FILE" "promote_merge_candidate"
-  extract_function "$MONITOR_FILE" "wavemill_run_tsx_tool"
 } > "$FUNC_FILE"
 
 # shellcheck source=../shared/lib/wavemill-common.sh

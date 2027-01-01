@@ -72,6 +72,23 @@ test('a marker moves a file to the declared suite, exactly once', () => {
   );
 });
 
+// protects: a journey being silently left in the shard matrix after an operator disabled it with a marker
+test('a journey file with a non-journeys marker opts out of the shards', () => {
+  withRepo(
+    {
+      'tests/journeys/happy.journey.sh': '#!/usr/bin/env bash\n',
+      'tests/journeys/skip-me.journey.sh': '#!/usr/bin/env bash\n# wavemill-test-suite: none\n',
+      'tests/journeys/park.journey.sh': '#!/usr/bin/env bash\n# wavemill-test-suite: standalone\n',
+    },
+    (repoDir) => {
+      const suites = discoverTestSuites(repoDir);
+      assert.deepEqual(suites.journeys, ['journeys/happy.journey.sh']);
+      assert.deepEqual(suites.other.none, ['tests/journeys/skip-me.journey.sh']);
+      assert.deepEqual(suites.other.standalone, ['tests/journeys/park.journey.sh']);
+    },
+  );
+});
+
 // protects: a typo in a marker, or a misplaced shell test, dropping a test without anyone noticing
 test('a file that cannot be placed fails discovery by name', () => {
   withRepo({ 'shared/lib/a.test.ts': '// wavemill-test-suite: custmo\n' }, (repoDir) => {

@@ -94,6 +94,7 @@ __pycache__/
 .wavemill/linear-retry-drain.last-run
 .wavemill/workflow-state.json.bak-*
 .wavemill/ledger.sqlite*
+.wavemill/context/invariant-index.md
 # END GENERATED MILL-OWNED PATHS
 
 # Local mill environment file (holds API keys); never commit

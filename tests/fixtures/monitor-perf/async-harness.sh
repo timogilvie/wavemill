@@ -104,7 +104,6 @@ _harness_tool() {
   return "$(cat "$dir/$name.rc" 2>/dev/null || echo 0)"
 }
 wavemill_run_tool() { _harness_tool "$@"; }
-wavemill_run_tsx_tool() { _harness_tool "$@"; }
 
 # Wait (max ~30 s) for a background async job to exit.
 harness_wait_job() {

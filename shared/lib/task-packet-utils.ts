@@ -402,7 +402,27 @@ const FILE_LIST_HEADING = /^(#{2,4})\s+(?:\d+\.\s+)?(?:Key\s+Files(?:\s+to\s+Mod
 const FILES_TO_MODIFY_LABEL = /\*\*Files to Modify\*\*/gi;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+\.)\s+(.*)$/;
 const BACKTICK_SPAN = /`([^`\n]+)`/g;
-const PATH_LIKE = /^[^\s`]*(?:\/|\.[A-Za-z0-9]+$)[^\s`]*$/;
+
+/**
+ * Locate the first `FILE_LIST_HEADING` match, stateless (unlike matching
+ * against the shared global regex object directly, whose `lastIndex` would
+ * otherwise leak across calls). The only site that finds *where* the file-list
+ * heading is, for a writer to insert under; `extractPredictedFiles` remains
+ * the only site that reads the list itself.
+ */
+function findFileListHeading(markdown: string): RegExpExecArray | null {
+  return new RegExp(FILE_LIST_HEADING.source, 'im').exec(markdown);
+}
+
+/**
+ * True when `markdown` has a `FILE_LIST_HEADING` a writer could append under.
+ * Does not consider the `**Files to Modify**` label convention — nothing
+ * writes under that form today, so a plan using only that convention is
+ * correctly reported as unwritable by `appendFilesToModify`.
+ */
+export function hasFileListHeading(markdown: string): boolean {
+  return findFileListHeading(markdown) !== null;
+}
 
 /** Body of each file-list heading, running to the next heading of the same or a higher level. */
 function fileListHeadingBodies(markdown: string): string[] {
@@ -433,14 +453,27 @@ function filesToModifyBodies(markdown: string): string[] {
   return bodies;
 }
 
-/** Path entries of one list item: its backticked path-like spans, else a leading bare path token. */
+/** True when `span` cannot be a file path: contains whitespace or call/bracket syntax. */
+function isNonPathSpan(span: string): boolean {
+  return /[\s(){}[\]]/.test(span);
+}
+
+/** Path entries of one list item: its backticked no-whitespace spans, else a leading bare single-token. */
 function listItemPaths(item: string): string[] {
   const spans = [...item.matchAll(BACKTICK_SPAN)]
     .map((match) => match[1].trim())
-    .filter((span) => PATH_LIKE.test(span));
+    .filter((span) => !isNonPathSpan(span));
   if (spans.length > 0) return spans;
-  const lead = item.trim().split(/\s+/, 1)[0]?.replace(/[:,;]+$/, '') ?? '';
-  return lead && PATH_LIKE.test(lead) && !lead.startsWith('**') ? [lead] : [];
+  // Single-token bare entry (no whitespace in content after stripping the bullet).
+  const trimmed = item.trim();
+  if (!/\s/.test(trimmed.replace(/[:,;]+$/, ''))) {
+    // The whole content (minus trailing punctuation) is one token.
+    const lead = trimmed.replace(/[:,;]+$/, '');
+    return lead && !lead.startsWith('**') ? [lead] : [];
+  }
+  // Multi-token: take the leading token only if it looks path-like (has / or extension).
+  const lead = trimmed.split(/\s+/, 1)[0]?.replace(/[:,;]+$/, '') ?? '';
+  return lead && /(?:\/|\.[A-Za-z0-9]+$)/.test(lead) && !lead.startsWith('**') ? [lead] : [];
 }
 
 /**
@@ -461,6 +494,8 @@ export function extractPredictedFiles(markdown: string): string[] {
   const files: string[] = [];
   for (const body of [...fileListHeadingBodies(markdown), ...filesToModifyBodies(markdown)]) {
     for (const line of body.split('\n')) {
+      // Skip indented sub-items (they may contain inline code like function calls).
+      if (/^\s/.test(line)) continue;
       const item = LIST_ITEM.exec(line);
       if (!item) continue;
       for (const path of listItemPaths(item[1])) {
@@ -472,4 +507,58 @@ export function extractPredictedFiles(markdown: string): string[] {
     }
   }
   return files;
+}
+
+/**
+ * Append paths to the `## Files to Modify` section of markdown, deduplicating
+ * against existing entries. Returns the input unchanged if no file-list heading exists.
+ *
+ * Appends new bullet lines under the first matching `FILE_LIST_HEADING`.
+ * This is the only file-list writer; the caller surfaces the no-op as a failure,
+ * since every approved plan has one (checked by assessDeclaredScope).
+ *
+ * @param markdown - The markdown to modify
+ * @param paths - Paths to append (deduplicated, trimmed, skipped if empty)
+ * @returns Modified markdown, or input unchanged if no heading exists
+ *
+ * @example
+ * ```typescript
+ * const original = '## Files to Modify\n- shared/lib/foo.ts\n';
+ * const appended = appendFilesToModify(original, ['tools/bar.ts', 'shared/lib/foo.ts']);
+ * // Result: original + '\n- tools/bar.ts\n' (foo.ts skipped as duplicate)
+ * ```
+ */
+export function appendFilesToModify(markdown: string, paths: string[]): string {
+  if (paths.length === 0) return markdown;
+
+  // Deduplicate against existing entries
+  const existing = extractPredictedFiles(markdown);
+  const existingSet = new Set(existing);
+  const seenNew = new Set<string>();
+  const toAdd = paths
+    .map(p => p.trim())
+    .filter(p => {
+      if (!p || existingSet.has(p) || seenNew.has(p)) return false;
+      seenNew.add(p);
+      return true;
+    });
+
+  if (toAdd.length === 0) return markdown;
+
+  const headingMatch = findFileListHeading(markdown);
+  if (!headingMatch || headingMatch.index === undefined) {
+    // No heading exists; return unchanged
+    return markdown;
+  }
+
+  // Find the position after the heading where we can insert new items
+  const afterHeading = headingMatch.index + headingMatch[0].length;
+  // Find the end of the current file list (before next heading or EOF)
+  const rest = markdown.slice(afterHeading);
+  const nextHeading = /\n#{1,4}\s+/.exec(rest);
+  const listEnd = nextHeading && nextHeading.index !== undefined ? afterHeading + nextHeading.index : markdown.length;
+
+  // Insert new items before the next heading (or at EOF)
+  const newItems = toAdd.map(p => `- ${p}`).join('\n');
+  return markdown.slice(0, listEnd) + '\n' + newItems + markdown.slice(listEnd);
 }

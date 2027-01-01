@@ -314,3 +314,69 @@ describe('createGitRepoProbe (this repository)', () => {
     }
   });
 });
+
+describe('predictTouchSetDeterministic — extensionless entries (HOK-3782)', () => {
+  const TRACKED_EXT = [
+    ...TRACKED,
+    'wavemill',
+    'shared/agent-bin/tmux',
+  ];
+
+  function fakeProbeExt(): RepoProbe {
+    return {
+      fileExists: (path) => TRACKED_EXT.includes(path),
+      findByBasename: (name) => TRACKED_EXT.filter((path) => path.split('/').pop() === name),
+      findBySuffix: (suffix) => TRACKED_EXT.filter((path) => path.endsWith(`/${suffix}`)),
+      grepFiles: () => [],
+    };
+  }
+
+  it('accepts extensionless backtick token when probe confirms it (HOK-3782)', () => {
+    const probe = fakeProbeExt();
+    // `wavemill` — no slash, no extension — is picked up from free text via backtick span.
+    // `shared/agent-bin/tmux` — has slashes — is picked up from a declared file list heading.
+    const set = predictTouchSetDeterministic(
+      { id: 'A', description: [
+        'Update the `wavemill` binary.',
+        '## Files to Modify',
+        '- `shared/agent-bin/tmux`',
+      ].join('\n') },
+      probe,
+    );
+    const paths = set.entries.map((e) => e.path);
+    assert.ok(paths.includes('wavemill'), 'wavemill should be in touch set (extensionless free-text backtick)');
+    assert.ok(paths.includes('shared/agent-bin/tmux'), 'shared/agent-bin/tmux should be in touch set (declared file list)');
+  });
+
+  it('two tasks naming an extensionless tracked file are held as overlapping', () => {
+    const probe = fakeProbeExt();
+    const setA = predictTouchSetDeterministic(
+      { id: 'A', description: '## Files to Modify\n- `wavemill`\n' },
+      probe,
+    );
+    const setB = predictTouchSetDeterministic(
+      { id: 'B', description: '## Files to Modify\n- `wavemill`\n' },
+      probe,
+    );
+    const pathsA = new Set(setA.entries.map((e) => e.path));
+    const pathsB = new Set(setB.entries.map((e) => e.path));
+    assert.ok(pathsA.has('wavemill'), 'task A should touch wavemill');
+    assert.ok(pathsB.has('wavemill'), 'task B should touch wavemill');
+    // Overlap: intersection is non-empty
+    const overlap = [...pathsA].filter((p) => pathsB.has(p));
+    assert.ok(overlap.length > 0, 'tasks should overlap on wavemill');
+  });
+
+  it('extensionless token not in repo is not added', () => {
+    const probe = fakeProbeExt();
+    const set = predictTouchSetDeterministic(
+      { id: 'A', description: 'Update `Makefile` and `Brewfile`.' },
+      probe,
+    );
+    // These are not in the fake probe's tracked set
+    const paths = set.entries.map((e) => e.path);
+    assert.ok(!paths.includes('Makefile'), 'Makefile not in repo — should not be added');
+    assert.ok(!paths.includes('Brewfile'), 'Brewfile not in repo — should not be added');
+  });
+});
+

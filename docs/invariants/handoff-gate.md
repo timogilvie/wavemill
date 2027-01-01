@@ -1,5 +1,8 @@
 ---
 title: Handoff gate
+rule: Never compare a handoff state outside its module.
+guard: tools/check-handoff-state.ts
+group: queue
 ---
 
 # Handoff gate

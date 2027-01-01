@@ -178,4 +178,44 @@ wait "$shutdown_supervisor_pid" || {
   echo "FAIL: supervisor restarted monitor after requested shutdown" >&2
   exit 1
 }
+# A monitor that swallows TERM (the 2026-12-23 hang: its trap returned instead
+# of exiting) must not hold the supervisor, or whoever waits on it, forever.
+cat > "$TMP_DIR/stubborn-monitor.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf 'started\n' >> "$(dirname "$0")/stubborn-monitor-count"
+trap ':' TERM
+while :; do sleep 0.2; done
+EOF
+chmod +x "$TMP_DIR/stubborn-monitor.sh"
+WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_BASE_SECONDS=0 \
+WAVEMILL_RETRY_BACKOFF_MONITOR_PROCESS_RESTART_CAP_SECONDS=0 \
+bash "$REPO_DIR/shared/lib/wavemill-monitor-supervisor.sh" \
+  supervisor-test "$TMP_DIR/stubborn-monitor.sh" "$TMP_DIR/monitor.env" >/dev/null 2>&1 &
+stubborn_supervisor_pid=$!
+for _ in {1..100}; do
+  [[ -s "$TMP_DIR/stubborn-monitor-count" ]] && break
+  sleep 0.05
+done
+[[ -s "$TMP_DIR/stubborn-monitor-count" ]] || {
+  echo "FAIL: stubborn monitor did not start" >&2
+  exit 1
+}
+sleep 0.3
+kill -TERM "$stubborn_supervisor_pid"
+for _ in {1..160}; do
+  kill -0 "$stubborn_supervisor_pid" 2>/dev/null || break
+  sleep 0.1
+done
+if kill -0 "$stubborn_supervisor_pid" 2>/dev/null; then
+  kill -KILL "$stubborn_supervisor_pid" 2>/dev/null || true
+  echo "FAIL: supervisor still running 16s after TERM with a monitor that ignores it" >&2
+  exit 1
+fi
+wait "$stubborn_supervisor_pid" 2>/dev/null || true
+[[ "$(wc -l < "$TMP_DIR/stubborn-monitor-count" | tr -d ' ')" == "1" ]] || {
+  echo "FAIL: supervisor restarted the stubborn monitor after requested shutdown" >&2
+  exit 1
+}
+
 echo "monitor supervisor recovery test passed"

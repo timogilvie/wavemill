@@ -35,8 +35,8 @@ journey_wait_until "$ISSUE" 12 "review launched" phase_is review
 
 feature="$(journey_feature_dir "$ISSUE")"
 capture_review_evidence() {
-  [[ -f "$feature/.journey-verified-review.json" ]] \
-    && cp "$feature/.journey-verified-review.json" "$JOURNEY_TMP/verified-review.json" \
+  jq -e '[.artifacts.reviewIterations[] | select(.source == "tool")] | max_by(.iteration)' \
+    "$feature/.review-result.json" > "$JOURNEY_TMP/verified-review.json" \
     && cp "$feature/.journey-review-events" "$JOURNEY_TMP/review-events.txt"
 }
 verification_published() {
@@ -71,17 +71,17 @@ unresolved_refused() {
     && cp "$unresolved_feature/.review-result.json" "$JOURNEY_TMP/unresolved-review.json"
 }
 journey_wait_until "$UNRESOLVED_ISSUE" 12 "unresolved verification fails review with blocker evidence" unresolved_refused
-unresolved_recoded() { grep -q "$UNRESOLVED_ISSUE → coding failed (review-blocking-finding, code-failure)" "$JOURNEY_TMP/logs/status.log"; }
+unresolved_recoded() { journey_mill_logged "$UNRESOLVED_ISSUE → coding failed (review-blocking-finding, code-failure)"; }
 journey_wait_until "$UNRESOLVED_ISSUE" 12 "unresolved blocker relaunches coding" unresolved_recoded
 
 echo ""
 echo "assertions:"
 journey_assert "verification result records the fourth invocation" \
-  test "$(jq -r '.iterations' "$JOURNEY_TMP/verified-review.json")" = 4
+  test "$(jq -r '.iteration' "$JOURNEY_TMP/verified-review.json")" = 4
 journey_assert "third ordinary pass found a blocker and committed its fix before verification" \
   test "$(cat "$JOURNEY_TMP/review-events.txt")" = $'three ordinary review iterations completed; third found one blocker\nblocker fix committed at iteration 3\nverification-only invocation passed'
 journey_assert "PR carries the verified head" \
-  test "$(jq -r '.reviewHeadSha' "$JOURNEY_TMP/verified-review.json")" = "$(fakes_gh_pr_field 1 headRefOid)"
+  test "$(jq -r '.headSha' "$JOURNEY_TMP/verified-review.json")" = "$(fakes_gh_pr_field 1 headRefOid)"
 journey_assert "successful verification needed no operator attention" test "$attention_before_unresolved" = 0
 journey_assert "unresolved verification created no task PR" \
   test "$(jq -r '.prs | length' "$FAKE_GH_STATE")" = 1
@@ -89,7 +89,7 @@ journey_assert "unresolved blocker was recorded as an open obligation" \
   jq -e '[.artifacts.openBlockers[]? | select(.description == "default namespace remains user scoped")] | length == 1' \
     "$JOURNEY_TMP/unresolved-review.json"
 journey_assert "unresolved verification was not parked as a policy verdict" \
-  bash -c '! grep -q "Configuration or policy review required" "$1"' _ "$JOURNEY_TMP/logs/status.log"
+  journey_mill_not_logged "Configuration or policy review required"
 
 JOURNEY_EXPECT_ATTENTION=any
 journey_finish

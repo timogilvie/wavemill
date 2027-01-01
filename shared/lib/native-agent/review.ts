@@ -213,6 +213,7 @@ function nativeReviewFailure(
     verdict: 'not_ready',
     codeReviewFindings: [blocker],
     failureCategory: category,
+    reviewToolError: description,
     ...(substantiveAnalysisIdentity ? { substantiveAnalysisIdentity } : {}),
     metadata: {
       branch: context.metadata.branch,

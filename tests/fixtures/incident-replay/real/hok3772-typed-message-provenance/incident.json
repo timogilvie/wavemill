@@ -1,0 +1,1 @@
+{"incident":"HOK-3772","expected":{"claude":{"decoded":4,"human":2,"automation":2},"codex":{"decoded":2,"human":1,"automation":1}},"files":["claude.jsonl","claude-probe.jsonl","codex.jsonl"]}

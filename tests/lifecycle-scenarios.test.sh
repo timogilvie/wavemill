@@ -151,7 +151,7 @@ for fn in \
   ready_recovery_running \
   inject_depends_on_pr_block \
   dispatch_queued_children_for_parent \
-  review_gate_decision_json \
+  review_gate_input_sha review_gate_decision_json \
   review_gate_cache_field \
   review_gate_passes \
   review_gate_has_final_evidence \
@@ -186,7 +186,7 @@ for fn in \
   seam_validation_error_summary \
   seam_validation_has_code \
   write_coding_complete_marker \
-  wavemill_run_tsx_tool \
+  wavemill_run_tool \
   archive_stale_coding_artifacts \
   coding_complete_marker_condition_valid \
   blocked_completion_commit_matches_head \
@@ -485,18 +485,14 @@ run_lifecycle_scenario() {
       fi
       return 1
     }
-    # HOK-3110: the monitor now calls find_pr_for_branch with an accepted
-    # classification list. Only the "current-merged" lookup should hit the
-    # merged-PR path — otherwise the existing open-PR discovery tests would
-    # falsely bind their FOUND_PR as merged.
-    find_pr_for_branch() {
-      local wanted="${2:-current-open}"
-      if [[ "$wanted" == "current-merged" ]]; then
-        printf "%s\n" "${FOUND_MERGED_PR:-}"
-      else
-        printf "%s\n" "${FOUND_PR:-$PR}"
+    resolve_monitor_branch_pr() {
+      if [[ -n "${FOUND_MERGED_PR:-}" ]]; then
+        printf "current-merged\037%s\n" "$FOUND_MERGED_PR"
+      elif [[ -n "${FOUND_PR:-$PR}" ]]; then
+        printf "current-open\037%s\n" "${FOUND_PR:-$PR}"
       fi
     }
+    find_pr_for_branch() { printf "%s\n" "${FOUND_PR:-$PR}"; }
     get_task_phase() { printf "%s\n" "$CURRENT_PHASE"; }
     pr_state() {
       if [[ -n "$CHALLENGE_SIBLING_PR" && "${1:-}" == "$CHALLENGE_SIBLING_PR" ]]; then

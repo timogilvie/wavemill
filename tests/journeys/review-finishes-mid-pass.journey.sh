@@ -37,6 +37,10 @@ journey_command "select 1"
 journey_wait_until "$ISSUE" 5  "task launched into planning" phase_is planning
 journey_wait_until "$ISSUE" 8  "coding launched" phase_is coding
 journey_wait_until "$ISSUE" 8  "review launched" phase_is review
+# The custom review-gate CLI waits up to 300 s for the reviewer to finish mid-
+# pass; the default 300 s wall-clock safety cannot cover that under sharded CI
+# load, so widen the window and let the tick budget bound the wait.
+JOURNEY_WAIT_SAFETY_SECONDS=600
 journey_wait_until "$ISSUE" 8  "review finished after the pass snapshot" finished_mid_pass
 journey_wait_until "$ISSUE" 20 "PR merged by tend" journey_pr_merged
 journey_wait_until "$ISSUE" 8  "task reaped after merge" journey_task_reaped "$ISSUE"

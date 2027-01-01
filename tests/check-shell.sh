@@ -534,10 +534,18 @@ else
 fi
 
 if grep -qF 'Max parallel: $MAX_PARALLEL$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")' "$MILL_SCRIPT" \
-  && grep -qF 'Max parallel: $EFFECTIVE_MAX_PARALLEL (reduced from $MAX_PARALLEL - all models degraded)$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")' "$MILL_SCRIPT"; then
-  pass "max parallel summaries log mill.maxParallel annotation"
+  && grep -qF '_format_max_parallel_status_line' "$MILL_SCRIPT"; then
+  pass "max parallel summaries use helper and log mill.maxParallel annotation"
 else
-  fail "max parallel summaries are missing mill.maxParallel annotation"
+  fail "max parallel summaries are missing mill.maxParallel annotation or _format_max_parallel_status_line call"
+fi
+
+COMMON_LIB="$(dirname "$MILL_SCRIPT")/wavemill-common.sh"
+if grep -qF '"host-load"' "$COMMON_LIB" && grep -qF '"models-degraded"' "$COMMON_LIB" \
+  && grep -qF '_format_max_parallel_status_line' "$COMMON_LIB"; then
+  pass "cause strings host-load and models-degraded present in _format_max_parallel_status_line helper"
+else
+  fail "cause strings or _format_max_parallel_status_line helper missing from wavemill-common.sh"
 fi
 
 if grep -qF 'Checking every ${POLL_SECONDS}s$(wavemill_config_annotation "mill.pollSeconds" "$POLL_SECONDS")' "$MONITOR_FILE"; then
@@ -1053,7 +1061,7 @@ else
 fi
 
 FIRST_FORCE_GUARD_LINE=$(grep -n 'if \[\[ -n "\${FORCE_MODEL:-}" \]\]; then' "$MILL_SCRIPT" | sed -n '1p' | cut -d: -f1 || true)
-FIRST_RESOLVE_LINE=$(grep -n 'challenge_plan=$(npx tsx "\$TOOLS_DIR/resolve-challenge-task.ts"' "$MILL_SCRIPT" | sed -n '1p' | cut -d: -f1 || true)
+FIRST_RESOLVE_LINE=$(grep -nE 'challenge_plan=\$\((npx tsx "\$TOOLS_DIR/resolve-challenge-task\.ts"|wavemill_run_tool "resolve-challenge-task\.ts")' "$MILL_SCRIPT" | sed -n '1p' | cut -d: -f1 || true)
 if [[ -n "$FIRST_FORCE_GUARD_LINE" && -n "$FIRST_RESOLVE_LINE" ]] && (( FIRST_FORCE_GUARD_LINE < FIRST_RESOLVE_LINE )); then
   pass "initial launch path bypasses resolve-challenge-task.ts when FORCE_MODEL is set"
 else
@@ -1218,8 +1226,8 @@ else
 fi
 
 if [[ -f "$LIB_DIR/wavemill-startup-runner.sh" ]] \
-  && grep -q 'split-window -t "=\$SESSION:\$WAVEMILL_WINDOW_MILL.0" -h -f -p 50' "$LIB_DIR/wavemill-startup-runner.sh" \
-  && grep -q 'split-window -t "=\$SESSION:\$WAVEMILL_WINDOW_MILL.0" -v -p 65' "$LIB_DIR/wavemill-startup-runner.sh" \
+  && grep -q 'split-window -t "=\$SESSION:\$WAVEMILL_WINDOW_MILL.0" -h -f -l 50%' "$LIB_DIR/wavemill-startup-runner.sh" \
+  && grep -q 'split-window -t "=\$SESSION:\$WAVEMILL_WINDOW_MILL.0" -v -l 65%' "$LIB_DIR/wavemill-startup-runner.sh" \
   && grep -q 'respawn-pane -k -t "=\$SESSION:\$WAVEMILL_WINDOW_MILL.1" .*\$status_script' "$LIB_DIR/wavemill-startup-runner.sh" \
   && grep -q 'respawn-pane -k -t "=\$SESSION:\$WAVEMILL_WINDOW_MILL.2" .*tail -n 200 -f' "$LIB_DIR/wavemill-startup-runner.sh"; then
   pass "startup runner builds task, dashboard, and log mill panes"
@@ -1817,9 +1825,9 @@ for captured in "${TMUX_CAPTURE[@]}"; do
 done
 
 if [[ -f "$CODEX_LAUNCHER_PATH" ]] \
-  && grep -q 'codex --model gpt-6\.1-terra --dangerously-bypass-approvals-and-sandbox --no-daemon --no-alt-screen "\$WM_LAUNCH_NONCE_LINE$' "$CODEX_LAUNCHER_PATH" \
+  && grep -q 'codex --model gpt-6\.1-terra --dangerously-bypass-approvals-and-sandbox --no-daemon -c .*trust_level="trusted".* --no-alt-screen "\$WM_LAUNCH_NONCE_LINE$' "$CODEX_LAUNCHER_PATH" \
   && grep -q '^\$(cat ' "$CODEX_LAUNCHER_PATH"; then
-  pass "interactive Codex launcher uses interactive codex with bypass and no-daemon flags (prompt led by the launch nonce)"
+  pass "interactive Codex launcher uses interactive codex with bypass, no-daemon and start-precondition trust flags (prompt led by the launch nonce)"
 else
   fail "interactive Codex launcher is missing interactive codex flags"
 fi
@@ -2259,7 +2267,7 @@ if [[ ! -f "$MILL_SCRIPT" ]]; then
   fail "wavemill-mill.sh not found for drift refresh checks"
 else
   if grep -q 'check_subsystem_drift() {' "$MILL_SCRIPT" \
-    && grep -qE 'npx tsx "\$TOOLS_DIR/check-drift\.ts" "\$REPO_DIR"' "$MILL_SCRIPT"; then
+    && grep -qE 'wavemill_run_tool "check-drift\.ts" "\$REPO_DIR"' "$MILL_SCRIPT"; then
     pass "mill script defines subsystem drift wrapper"
   else
     fail "mill script is missing subsystem drift wrapper"
@@ -2279,7 +2287,7 @@ else
     fail "mill script is missing docs refresh hotkey support"
   fi
 
-  if grep -qE 'npx tsx "\$TOOLS_DIR/init-project-context\.ts" --refresh "\$REPO_DIR"' "$MILL_SCRIPT" \
+  if grep -qE 'wavemill_run_tool "init-project-context\.ts" --refresh "\$REPO_DIR"' "$MILL_SCRIPT" \
     && grep -q 'Subsystem docs are up to date' "$MILL_SCRIPT"; then
     pass "mill script refreshes docs and handles clean state"
   else

@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseAbortFailureKind } from './arm-failure-taxonomy.ts';
-import { classifyFailure, settledWithoutResultDetail, stoppedIncompleteDetail, type FailureClass, type FailureEvidence } from './failure-policy.ts';
+import { classifyFailure, type FailureClass, type FailureEvidence, type FailureStage } from './failure-policy.ts';
 
 interface Fixture {
   name: string;
@@ -27,7 +27,7 @@ interface Fixture {
 const HISTORICAL_FIXTURES: Fixture[] = [
   {
     name: 'HOK-3517: Codex retirement chooser is a retryable harness failure',
-    evidence: { stage: 'review', detail: 'Interrupted: review agent settled without a result (codex-model-retirement)' },
+    evidence: { stage: 'review', failureKind: 'codex-model-retirement', detail: 'Interrupted: review agent settled without a result (codex-model-retirement)' },
     expectedClass: 'retryable',
     expectedKind: 'codex-model-retirement',
   },
@@ -152,25 +152,25 @@ const HISTORICAL_FIXTURES: Fixture[] = [
   // ── HOK-3129 signatures ──
   {
     name: 'HOK-3129: coding agent exited without a result',
-    evidence: { stage: 'coding', detail: 'Interrupted: coding agent exited without recording a result - durable commits preserved at 1a2b3c4' },
+    evidence: { stage: 'coding', detail: 'Interrupted: coding agent exited without recording a result - durable commits preserved at 1a2b3c4', exitEvidence: { ownTurnEnded: false } },
     expectedClass: 'retryable',
     expectedKind: 'coding-exited-without-result',
   },
   {
     name: 'coding interruption whose SHA contains 5xx-looking digits',
-    evidence: { stage: 'coding', detail: 'Interrupted: coding agent exited without recording a result - durable commits preserved at 0c564d2' },
+    evidence: { stage: 'coding', detail: 'Interrupted: coding agent exited without recording a result - durable commits preserved at 0c564d2', exitEvidence: { ownTurnEnded: false } },
     expectedClass: 'retryable',
     expectedKind: 'coding-exited-without-result',
   },
   {
     name: 'HOK-3386: generalised stage-agent disposition settled-without-result wording classifies the same as the legacy coding_stage_mark_interrupted string',
-    evidence: { stage: 'coding', detail: 'Interrupted: coding agent settled without a result (agent-stalled)' },
+    evidence: { stage: 'coding', detail: 'Interrupted: coding agent settled without a result (agent-stalled)', exitEvidence: { ownTurnEnded: false } },
     expectedClass: 'retryable',
     expectedKind: 'coding-exited-without-result',
   },
   {
     name: 'HOK-3382: recovery controller settled a hung harness tool',
-    evidence: { stage: 'coding', detail: 'Interrupted: coding agent settled without a result (harness-hung)' },
+    evidence: { stage: 'coding', detail: 'Interrupted: coding agent settled without a result (harness-hung)', exitEvidence: { harnessHold: { toolName: 'unknown', toolCallId: 'unknown', startedAt: '2026-01-01T00:00:00Z' } } },
     expectedClass: 'retryable',
     expectedKind: 'coding-exited-without-result',
   },
@@ -183,7 +183,8 @@ const HISTORICAL_FIXTURES: Fixture[] = [
     name: 'HOK-3531: voluntary stop with executed-model evidence is model-attributed',
     evidence: {
       stage: 'coding',
-      detail: stoppedIncompleteDetail('coding', 'agent-idle-after-launch'),
+      detail: 'Interrupted: coding agent agent-idle-after-launch',
+      exitEvidence: { ownTurnEnded: true },
       executionEvidence: { source: 'provider-response', model: 'openai/gpt-6-luna' },
     },
     expectedClass: 'retryable',
@@ -193,7 +194,8 @@ const HISTORICAL_FIXTURES: Fixture[] = [
     name: 'HOK-3531: voluntary stop without executed-model evidence stays unattributed',
     evidence: {
       stage: 'coding',
-      detail: stoppedIncompleteDetail('coding', 'agent-idle-after-launch'),
+      detail: 'Interrupted: coding agent agent-idle-after-launch',
+      exitEvidence: { ownTurnEnded: true },
     },
     expectedClass: 'retryable',
     expectedKind: 'coding-stopped-incomplete',
@@ -528,10 +530,36 @@ const REPLAY_FAULT_DETAILS: Record<string, { evidence: FailureEvidence; expected
   coding_stopped_incomplete: {
     evidence: {
       stage: 'coding',
-      detail: stoppedIncompleteDetail('coding', 'agent-idle-after-launch'),
+      detail: 'Interrupted: coding agent agent-idle-after-launch',
+      exitEvidence: { ownTurnEnded: true },
       executionEvidence: { source: 'provider-response', model: 'openai/gpt-6-luna' },
     },
     expectedClass: 'retryable',
+  },
+  // HOK-3746: HOK-3688 14:38 review exit — a Codex reviewer process exited
+  // (ownTurnEnded: false). The coding-only regexes used to fall through to
+  // `native-unclassified`; typed exitEvidence now derives
+  // `coding-exited-without-result` for any stage.
+  coding_exited_without_result: {
+    evidence: {
+      stage: 'review',
+      detail: 'Interrupted: review agent settled without a result (agent-exited)',
+      exitEvidence: { sessionStarted: true, ownTurnEnded: false },
+      executionEvidence: { source: 'provider-response', model: 'openai/gpt-6-luna' },
+    },
+    expectedClass: 'retryable', expectedKind: 'coding-exited-without-result',
+  },
+  // HOK-3746: HOK-3688 14:32 review stop — a Codex reviewer ended its own
+  // turn without a verdict (ownTurnEnded: true). Typed exitEvidence derives
+  // the review-stage voluntary-stop kind `review-no-output`.
+  review_no_output: {
+    evidence: {
+      stage: 'review',
+      detail: 'Interrupted: review agent stopped incomplete (agent-idle-after-launch)',
+      exitEvidence: { sessionStarted: true, ownTurnEnded: true },
+      executionEvidence: { source: 'provider-response', model: 'openai/gpt-6-luna' },
+    },
+    expectedClass: 'retryable', expectedKind: 'review-no-output',
   },
 };
 
@@ -565,16 +593,49 @@ test('incident-replay fixtures: every fault has a classified failure string', ()
   for (const fault of faults) {
     const entry = REPLAY_FAULT_DETAILS[fault];
     assert.ok(entry, `incident-replay fault ${fault} has no entry in REPLAY_FAULT_DETAILS`);
-    assert.equal(classifyFailure(entry.evidence).class, entry.expectedClass, fault);
+    const decision = classifyFailure(entry.evidence);
+    assert.equal(decision.class, entry.expectedClass, fault);
+    if (entry.expectedKind) assert.equal(decision.failureKind, entry.expectedKind, fault);
   }
 });
 
 test('HOK-3382: a hung harness retries under stage-failure-coding and is never model-attributed', () => {
-  const decided = classifyFailure({ stage: 'coding', detail: settledWithoutResultDetail('coding', 'harness-hung') });
+  const decided = classifyFailure({
+    stage: 'coding',
+    failureKind: 'coding-exited-without-result',
+    exitEvidence: { harnessHold: { toolName: 'unknown', toolCallId: 'unknown', startedAt: '2026-01-01T00:00:00Z' } }
+  });
   assert.equal(decided.class, 'retryable');
   assert.equal(decided.failureKind, 'coding-exited-without-result');
   assert.equal(decided.retryBucket, 'stage-failure-coding');
   assert.equal(decided.attribution, 'unattributed');
+});
+
+// protects: HOK-3442 — attempts 1-2 never started a Codex session
+// (`sessionRef` stayed `pending:`). Before this change, `exitEvidence` never
+// reached `classifyArmFault`, so a never-started attempt with execution
+// evidence would have been read as model-fault like any other
+// `coding-exited-without-result`. The committed fixture's
+// `exitEvidence.sessionStarted: false` is the backstop: it reclassifies the
+// exit as harness-fault / unattributed regardless of execution evidence.
+test('HOK-3442: a never-started coding session is never model-attributed, even with execution evidence', () => {
+  const fixturePath = join(
+    dirname(fileURLToPath(import.meta.url)), '..', '..', 'tests', 'fixtures', 'incident-replay',
+    'real', 'hok3442-never-started-coding', 'incident.json',
+  );
+  const fixture = JSON.parse(readFileSync(fixturePath, 'utf8')) as {
+    failure: { stage: FailureStage; detail: string; exitEvidence?: { sessionStarted?: boolean | null; ownTurnEnded?: boolean } };
+  };
+  assert.equal(fixture.failure.exitEvidence?.sessionStarted, false, 'fixture no longer asserts a never-started session');
+  const decision = classifyFailure({
+    stage: fixture.failure.stage,
+    detail: fixture.failure.detail,
+    exitEvidence: fixture.failure.exitEvidence,
+    executionEvidence: { source: 'provider-response', model: 'openai/gpt-6-luna' },
+  });
+  assert.equal(decision.class, 'retryable');
+  assert.equal(decision.failureKind, 'coding-exited-without-result');
+  assert.equal(decision.attribution, 'unattributed');
 });
 
 // protects: HOK-3531 — a coding agent that ends its own turn alive with no
@@ -584,7 +645,7 @@ test('HOK-3382: a hung harness retries under stage-failure-coding and is never m
 test('HOK-3531: voluntary stop with executed-model evidence is model-attributed', () => {
   const decision = classifyFailure({
     stage: 'coding',
-    detail: stoppedIncompleteDetail('coding', 'agent-idle-after-launch'),
+    exitEvidence: { ownTurnEnded: true },
     executionEvidence: { source: 'provider-response', model: 'openai/gpt-6-luna' },
   });
   assert.equal(decision.class, 'retryable');
@@ -596,7 +657,7 @@ test('HOK-3531: voluntary stop with executed-model evidence is model-attributed'
 test('HOK-3531: voluntary stop without executed-model evidence stays unattributed', () => {
   const decision = classifyFailure({
     stage: 'coding',
-    detail: stoppedIncompleteDetail('coding', 'agent-idle-after-launch'),
+    exitEvidence: { ownTurnEnded: true },
   });
   assert.equal(decision.class, 'retryable');
   assert.equal(decision.failureKind, 'coding-stopped-incomplete');
@@ -606,11 +667,11 @@ test('HOK-3531: voluntary stop without executed-model evidence stays unattribute
 test('HOK-3531: the harness-hung settled-without-result path keeps its wording', () => {
   // A harness-hung settle is `coding-exited-without-result`, never the new
   // voluntary-stop kind, even if `executionEvidence` is somehow present —
-  // the stamp emits distinct wording for this case, and the taxonomy still
-  // rewrites to harness-fault via `exitEvidence.harnessHold`.
+  // the taxonomy still rewrites to harness-fault via `exitEvidence.harnessHold`.
   const decision = classifyFailure({
     stage: 'coding',
-    detail: settledWithoutResultDetail('coding', 'harness-hung'),
+    failureKind: 'coding-exited-without-result',
+    exitEvidence: { harnessHold: { toolName: 'unknown', toolCallId: 'unknown', startedAt: '2026-01-01T00:00:00Z' } },
     executionEvidence: { source: 'provider-response', model: 'openai/gpt-6-luna' },
   });
   assert.equal(decision.failureKind, 'coding-exited-without-result');

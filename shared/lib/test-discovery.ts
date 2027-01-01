@@ -28,10 +28,11 @@
 
 import { execFileSync } from 'node:child_process';
 import { closeSync, openSync, readSync, readdirSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
 /** Suites executed by the sharded runners. */
-export const RUNNER_SUITES = ['shell', 'unit', 'custom'] as const;
+export const RUNNER_SUITES = ['shell', 'unit', 'custom', 'journeys'] as const;
 export type RunnerSuite = (typeof RUNNER_SUITES)[number];
 
 /** Suites a file may declare to stay out of the sharded runners. */
@@ -55,6 +56,8 @@ export interface DiscoveredSuites {
   unit: string[];
   /** Repo-relative custom-harness files (`.ts` / `.js` / `.sh`). */
   custom: string[];
+  /** Journey suite ids, relative to `tests/` (e.g. `journeys/happy-path.journey.sh`). */
+  journeys: string[];
   /** Repo-relative files that declared a non-runner suite, by suite. */
   other: Record<OtherSuite, string[]>;
 }
@@ -135,6 +138,9 @@ function assertSuiteFits(file: string, suite: DeclaredSuite): void {
   if (suite === 'custom' && !isScript && !isShell) {
     throw new Error(`test discovery: ${file} declares suite "custom" but is not a .ts/.js/.sh file`);
   }
+  if (suite === 'journeys' && !(file.startsWith('tests/journeys/') && file.endsWith('.journey.sh'))) {
+    throw new Error(`test discovery: ${file} declares suite "journeys" but is not a *.journey.sh file under tests/journeys/`);
+  }
 }
 
 /**
@@ -146,9 +152,31 @@ export function discoverTestSuites(repoDir: string): DiscoveredSuites {
     shell: [],
     unit: [],
     custom: [],
+    journeys: [],
     other: { lifecycle: [], standalone: [], none: [] },
   };
   for (const file of listRepoFiles(repoDir)) {
+    // Journeys are placed by pattern: a `tests/journeys/*.journey.sh` file
+    // runs in the `journeys` suite by default. A journey file may opt out of
+    // the shards by declaring an `OTHER_SUITES` marker (`none`, `standalone`,
+    // `lifecycle`) in its first lines — the task-packet requirement (HOK-3689)
+    // is "adding a `*.journey.sh` file runs it in CI with no other file
+    // edited", which the pattern default satisfies; the marker only disables
+    // a specific journey (e.g. while a hang is tracked in a separate issue).
+    if (
+      file.startsWith('tests/journeys/')
+      && file.endsWith('.journey.sh')
+      && !file.slice('tests/journeys/'.length).includes('/')
+    ) {
+      const declared = readSuiteMarker(repoDir, file);
+      if (declared !== null && (OTHER_SUITES as readonly string[]).includes(declared)) {
+        result.other[declared as OtherSuite].push(file);
+        continue;
+      }
+      result.journeys.push(file.slice('tests/'.length));
+      continue;
+    }
+
     const isScriptTest = /\.test\.(?:ts|js)$/.test(file);
     const isShellTest = file.endsWith('.test.sh');
     const mayDeclareShell = file.startsWith('tests/') && file.endsWith('.sh');
@@ -175,10 +203,44 @@ export function discoverTestSuites(repoDir: string): DiscoveredSuites {
     if (suite === 'shell') result.shell.push(file.slice('tests/'.length));
     else if (suite === 'unit') result.unit.push(file);
     else if (suite === 'custom') result.custom.push(file);
+    else if (suite === 'journeys') result.journeys.push(file.slice('tests/'.length));
     else result.other[suite].push(file);
   }
   result.shell.sort(byCodePoint);
+  result.journeys.sort(byCodePoint);
   return result;
+}
+
+/**
+ * Per-test wall-clock limit in whole seconds (HOK-3770): the ceiling of the
+ * larger of the local-CI budget (`relatedTests.maxLocalCiSeconds`) and the
+ * largest per-test median recorded in `tests/ci-test-weights.json`. No new
+ * constant and no new flag — the value comes from existing knobs only.
+ *
+ * A missing or unreadable manifest falls back to the config value and prints
+ * a stderr warning so the caller sees the degraded source.
+ */
+export function testTimeLimitSeconds(repoDir: string): number {
+  // Lazy require so this module stays free of a load cycle: shard-balance.ts
+  // imports test-discovery.ts for its own discovery pass.
+  const req = createRequire(import.meta.url);
+  const { getRelatedTestsConfig } = req('./config.ts') as typeof import('./config.ts');
+  const { WEIGHTS_MANIFEST_PATH, loadWeightsManifest } = req('./shard-balance.ts') as typeof import('./shard-balance.ts');
+  const maxLocalCiSeconds = getRelatedTestsConfig(repoDir).maxLocalCiSeconds;
+  let maxMedianMs = 0;
+  try {
+    const manifest = loadWeightsManifest(join(repoDir, WEIGHTS_MANIFEST_PATH));
+    for (const weights of Object.values(manifest.suites)) {
+      for (const ms of Object.values(weights)) {
+        if (typeof ms === 'number' && ms > maxMedianMs) maxMedianMs = ms;
+      }
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`[test-time-limit] weights manifest unreadable: ${message}; using maxLocalCiSeconds\n`);
+    return maxLocalCiSeconds;
+  }
+  return Math.max(maxLocalCiSeconds, Math.ceil(maxMedianMs / 1000));
 }
 
 /**

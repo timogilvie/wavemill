@@ -59,12 +59,6 @@ journey_wait_until "$ISSUE" 15 "PR merged by tend"           journey_pr_merged
 journey_wait_until "$ISSUE" 8  "task reaped after merge"     journey_task_reaped "$ISSUE"
 
 coding_snapshot_jq() { jq -e "$1" <<<"$JOURNEY_CODING_SNAPSHOT" >/dev/null 2>&1; }
-monitor_log() {
-  local log="$JOURNEY_TMP/logs/status.log"
-  [[ -s "$log" ]] || log="$JOURNEY_TMP/logs/monitor.out"
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$log" 2>/dev/null || true
-}
-
 echo ""
 echo "assertions:"
 journey_assert "no plan approval was requested" test "$(journey_approval_count)" = "0"
@@ -74,7 +68,7 @@ journey_assert "the automatic approval accepted the preparation binding of the p
   coding_snapshot_jq '.binding.source == "preparation" and .binding.packetHash == .packetHash and .binding.packetDigest == .packetHash and .binding.planHash == .planHash'
 journey_assert "no attention projection held an approve-plan item for the task" test ! -s "$APPROVE_ITEMS_SEEN"
 journey_assert "the monitor logged the automatic approval exactly once" \
-  test "$(monitor_log | grep -c "$ISSUE → Plan approved automatically (rule oversight-v1")" = "1"
+  test "$(journey_mill_log_count "$ISSUE → Plan approved automatically (rule oversight-v1")" = "1"
 journey_assert "no plan was preserved as stale (no re-plan)" coding_snapshot_jq '.stalePlans == 0'
 journey_assert "the agent CLI got exactly one planning launch" test "$(journey_agent_launch_count "$ISSUE" planning)" = "1"
 journey_assert "the agent CLI got exactly one coding launch" test "$(journey_agent_launch_count "$ISSUE" coding)" = "1"

@@ -12,12 +12,20 @@ else
 fi
 COMMON_LIB_DIR="$(cd "$(dirname "$common_source")" && pwd)"
 
+# HOK-3692: wavemill_tool_path and wavemill_run_tool are defined BEFORE any
+# source calls so libraries like task-progress.sh that use the declare -F
+# guard pattern see the canonical definitions first.
+# shellcheck source=wavemill-run-tool.sh
+source "$COMMON_LIB_DIR/wavemill-run-tool.sh"
+
 # Bounded-retry invariant helpers (HOK-2924): every relaunch path counts
 # attempts, backs off, terminalizes at a ceiling, and resets on a new head SHA
 # through this one module. Sourced here so the mill, monitor, and startup
 # runner all inherit the same implementation.
 # shellcheck source=bounded-retry.sh
 source "$COMMON_LIB_DIR/bounded-retry.sh"
+# shellcheck source=file-mtime.sh
+source "$COMMON_LIB_DIR/file-mtime.sh"
 # HOK-3360: the one operator-escalation decision. Operator attention
 # (.needs-attention) is raised only by escalate_operator_attention, after the
 # failure policy escalates (bucket exhaustion, a terminal classification, or a
@@ -75,16 +83,9 @@ source "$COMMON_LIB_DIR/state-lock.sh"
 # Generated matcher/filter/discard twin of mill-owned-paths.ts.
 source "$COMMON_LIB_DIR/mill-owned-paths.sh"
 
-# Resolve an install-relative tool path. Honours a caller-set TOOLS_DIR so
-# test harnesses can inject fakes without disturbing the install.
-wavemill_tool_path() {
-  local tool="${1:?wavemill_tool_path requires a tool name}"
-  printf '%s/%s\n' "${TOOLS_DIR:-$WAVEMILL_INSTALL_DIR/tools}" "$tool"
-}
-
 # The single failure policy (HOK-3176), via shared/lib/failure-policy.ts.
 #
-# Usage: failure_policy_decide <stage> <failure_kind> <detail> [handoff_reason] [challenge_arm] [budget_kind] [execution_evidence_source] [execution_evidence_model] [launch_refusal_reason] [launch_refusal_certification]
+# Usage: failure_policy_decide <stage> <failure_kind> <detail> [handoff_reason] [challenge_arm] [budget_kind] [execution_evidence_status] [execution_evidence_model] [launch_refusal_reason] [launch_refusal_certification] [exit_evidence_json]
 # Prints one JSON line: {class, failureKind, terminalCode, retryBucket,
 # nextAction, rationale}. class is terminal | code-failure | retryable. Always
 # returns 0: when the bridge cannot run, the decision is the policy default
@@ -95,7 +96,7 @@ wavemill_tool_path() {
 # stage envelope. `cost` is the task's one spend limit exhausted, which the
 # policy treats as terminal; every other kind keeps its existing retry.
 #
-# HOK-3531: `execution_evidence_source` / `execution_evidence_model` carry
+# HOK-3531: `execution_evidence_status` / `execution_evidence_model` carry
 # the attribution evidence a failing stage may have recorded. When both are
 # present the policy attributes the failure to the named model (so a
 # `coding-stopped-incomplete` with the voluntary-stop model becomes model-
@@ -107,21 +108,26 @@ wavemill_tool_path() {
 # either is set, the policy classifies the refusal instead of the stage failure,
 # routing transient infra faults to `coding-launch-resolver` and deterministic
 # model refusals to `coding-launch-refused`.
+#
+# HOK-3746: `exit_evidence_json` carries typed exit facts (sessionStarted,
+# ownTurnEnded) used for kind detection when no explicit kind was set.
 failure_policy_decide() {
   local stage="$1" failure_kind="${2:-}" detail="${3:-}" handoff_reason="${4:-}" challenge_arm="${5:-false}" budget_kind="${6:-}"
-  local evidence_source="${7:-}" evidence_model="${8:-}"
+  local evidence_status="${7:-}" evidence_model="${8:-}"
   local launch_refusal_reason="${9:-}" launch_refusal_cert="${10:-}"
+  local exit_evidence_json="${11:-}"
   local -a args=(--stage "$stage" "--detail=$detail")
   [[ -z "$failure_kind" ]] || args+=("--failure-kind=$failure_kind")
   [[ -z "$handoff_reason" ]] || args+=("--handoff-reason=$handoff_reason")
   [[ -z "$budget_kind" ]] || args+=("--budget-kind=$budget_kind")
   [[ "$challenge_arm" != "true" ]] || args+=(--challenge-arm)
-  [[ -z "$evidence_source" ]] || args+=("--execution-evidence-source=$evidence_source")
+  [[ -z "$evidence_status" ]] || args+=("--execution-evidence-status=$evidence_status")
   [[ -z "$evidence_model" ]] || args+=("--execution-evidence-model=$evidence_model")
   [[ -z "$launch_refusal_reason" && -z "$launch_refusal_cert" ]] || {
     args+=("--launch-refusal-reason=$launch_refusal_reason")
     args+=("--launch-refusal-certification=$launch_refusal_cert")
   }
+  [[ -z "$exit_evidence_json" ]] || args+=("--exit-evidence-json=$exit_evidence_json")
   local out=""
   out="$(_failure_policy_cli "${args[@]}")" || out=""
   if [[ -n "$out" ]] && jq -e '.class' <<<"$out" >/dev/null 2>&1; then
@@ -290,60 +296,29 @@ failure_policy_next_action() {
     || printf 'inspect the native provider error, then relaunch the phase\n'
 }
 
-# HOK-3190: run a tools/<tool>.ts CLI with Node's type stripping (~0.3s cold
-# start) instead of `npx tsx` (4–7s). Falls back to `npx tsx` when the Node
-# binary does not support --experimental-strip-types.
-#
-# The one-shot capability probe caches its result in
-# WAVEMILL_NODE_STRIP_SUPPORTED so subsequent calls skip the stat.
-# WAVEMILL_SKIP_FAST_STRIP=1 forces the npx tsx path (used by tests).
-#
-# Pass the tool basename (not an absolute path) so wavemill_tool_path can
-# honour the test harness's TOOLS_DIR override.
-#
-# Usage: wavemill_run_tool <tool-basename.ts> [args...]
-wavemill_run_tool() {
-  local tool_name="${1:?wavemill_run_tool requires a tool basename}"
-  shift
-  local cli
-  if [[ "$tool_name" == /* ]]; then
-    cli="$tool_name"
-  else
-    cli="$(wavemill_tool_path "$tool_name")"
-  fi
-  # HOK-3190: test fixtures that intercept tool spawns through a shell
-  # function named `npx` (see tests/*.sh) rely on the `npx tsx <path>`
-  # shape. When `npx` is a shell function (not just a command on PATH),
-  # route through it so mocks keep working. Real `npx` executables are
-  # external, so this never triggers in production.
-  if declare -F npx >/dev/null 2>&1; then
-    npx tsx "$cli" "$@"
-    return $?
-  fi
-  # HOK-3190: honour WAVEMILL_SKIP_FAST_STRIP even when a previous call
-  # already cached a positive probe result in WAVEMILL_NODE_STRIP_SUPPORTED.
-  # A shell suite that runs many tests back to back exports the cached value
-  # the first time wavemill_run_tool fires, so later tests that need the
-  # fallback path (to let a fake npx on PATH intercept the call) would
-  # otherwise be stuck on the strip path.
-  if [[ "${WAVEMILL_SKIP_FAST_STRIP:-0}" == "1" ]]; then
-    npx tsx "$cli" "$@"
-    return $?
-  fi
-  if [[ -z "${WAVEMILL_NODE_STRIP_SUPPORTED:-}" ]]; then
-    if node --experimental-strip-types --no-warnings -e ';' >/dev/null 2>&1; then
-      WAVEMILL_NODE_STRIP_SUPPORTED=1
-    else
-      WAVEMILL_NODE_STRIP_SUPPORTED=0
-    fi
-    export WAVEMILL_NODE_STRIP_SUPPORTED
-  fi
-  if [[ "${WAVEMILL_NODE_STRIP_SUPPORTED:-0}" == "1" ]]; then
-    node --experimental-strip-types --no-warnings "$cli" "$@"
-  else
-    npx tsx "$cli" "$@"
-  fi
+
+# Cheap negative probe for hot paths. Only accept-coding can establish completion.
+coding_completion_candidate() {
+  # allow-completion-gate: skip the CLI when there is nothing to read
+  [[ -f "$1/.coding-complete" ]]
 }
+
+# Return 1 for no accepted completion, 2 for an unavailable validator. Only
+# settled callers request preservation. Keep the evidence from that same read.
+coding_completion_accepted() {
+  CODING_COMPLETION_STATUS=absent
+  CODING_COMPLETION_JSON=''
+  coding_completion_candidate "$1" || return 1
+  CODING_COMPLETION_STATUS=unavailable
+  CODING_COMPLETION_JSON="$(wavemill_run_tool seam-artifact-cli.ts accept-coding "$@")" || return 2
+  CODING_COMPLETION_STATUS="$(jq -r '.status' <<<"$CODING_COMPLETION_JSON")" || return 2
+  case "$CODING_COMPLETION_STATUS" in
+    accepted) return 0 ;;
+    absent|invalid) return 1 ;;
+    *) return 2 ;;
+  esac
+}
+
 
 # Run tools/failure-policy-cli.ts via the shared fast-strip path.
 _failure_policy_cli() {
@@ -359,16 +334,19 @@ _failure_policy_cli() {
 # Usage: publish_stage_head <wt_dir> <branch> <state_dir> <issue> <stage> <kind> [expected_sha]
 #   stage: planning|coding|review|ready|tend
 #   kind:  coding|review-fix|remediation|conflict|base-merge|rebase
-# Sets:  PUBLISH_STAGE_HEAD_OUTCOME (pushed|reused|remote-ahead; "" on failure)
-#        PUBLISH_STAGE_HEAD_REASON  (typed failure reason; "" on success)
-#        PUBLISH_STAGE_HEAD_DETAIL  (human-readable failure message)
+# Sets:  PUBLISH_STAGE_HEAD_OUTCOME  (pushed|reused|remote-ahead; "" on failure)
+#        PUBLISH_STAGE_HEAD_REASON   (typed failure reason; "" on success)
+#        PUBLISH_STAGE_HEAD_DETAIL   (human-readable failure message)
+#        PUBLISH_STAGE_HEAD_FAILURES (JSON array of failing suite names on
+#                                     pre-publish-ci-check-failed; "[]" otherwise)
 # Returns the CLI's exit code: 0 success; 10 remote-divergence (conflict-
 # shaped, flows to remediation via the failure policy); 11 local ref
-# missing/moved; 13 transport failure (retryable); 1 other.
+# missing/moved; 13 transport failure (retryable); 14 pre-publish CI check
+# failed (head not pushed; failures in PUBLISH_STAGE_HEAD_FAILURES); 1 other.
 publish_stage_head() {
   local wt_dir="$1" branch="$2" state_dir="$3" issue="$4" stage="$5" kind="$6" expected_sha="${7:-}"
   local out rc=0 extra_args=()
-  PUBLISH_STAGE_HEAD_OUTCOME="" PUBLISH_STAGE_HEAD_REASON="" PUBLISH_STAGE_HEAD_DETAIL=""
+  PUBLISH_STAGE_HEAD_OUTCOME="" PUBLISH_STAGE_HEAD_REASON="" PUBLISH_STAGE_HEAD_DETAIL="" PUBLISH_STAGE_HEAD_FAILURES="[]"
   [[ -n "$expected_sha" ]] && extra_args+=(--expected-sha "$expected_sha")
   out=$(wavemill_run_tool "publish-stage-head.ts" --worktree="$wt_dir" --branch="$branch" \
     --state-dir "$state_dir" --issue "$issue" --stage "$stage" --kind "$kind" \
@@ -378,6 +356,7 @@ publish_stage_head() {
     PUBLISH_STAGE_HEAD_OUTCOME=$(printf '%s' "$out" | jq -r 'if .ok == true then .outcome // empty else empty end' 2>/dev/null || true)
     PUBLISH_STAGE_HEAD_REASON=$(printf '%s' "$out" | jq -r '.reason // empty' 2>/dev/null || true)
     PUBLISH_STAGE_HEAD_DETAIL=$(printf '%s' "$out" | jq -r '.message // empty' 2>/dev/null || true)
+    PUBLISH_STAGE_HEAD_FAILURES=$(printf '%s' "$out" | jq -r '.failures // [] | tojson' 2>/dev/null || echo "[]")
   fi
   if (( rc != 0 )) && [[ -z "$PUBLISH_STAGE_HEAD_DETAIL" ]]; then
     PUBLISH_STAGE_HEAD_DETAIL="publish-stage-head failed (rc=$rc) with no JSON output"
@@ -593,37 +572,6 @@ pass_state_root() {
   fi
 }
 
-# HOK-3190: emit the invoker prefix (`node --experimental-strip-types …` or
-# `npx tsx`) for callers that build a command string for `eval` instead of
-# invoking tools directly through `wavemill_run_tool`. Honours the same
-# capability probe + WAVEMILL_SKIP_FAST_STRIP override.
-_wavemill_tsx_invoker() {
-  # Test fixtures override `npx` to intercept tool spawns; preserve that path.
-  if declare -F npx >/dev/null 2>&1; then
-    printf 'npx tsx'
-    return 0
-  fi
-  # HOK-3190: honour SKIP ahead of the cached probe (see wavemill_run_tool
-  # for the same reason — exported WAVEMILL_NODE_STRIP_SUPPORTED must not
-  # outweigh an explicit SKIP from a test).
-  if [[ "${WAVEMILL_SKIP_FAST_STRIP:-0}" == "1" ]]; then
-    printf 'npx tsx' # legacy path for tests
-    return 0
-  fi
-  if [[ -z "${WAVEMILL_NODE_STRIP_SUPPORTED:-}" ]]; then
-    if node --experimental-strip-types --no-warnings -e ';' >/dev/null 2>&1; then
-      WAVEMILL_NODE_STRIP_SUPPORTED=1
-    else
-      WAVEMILL_NODE_STRIP_SUPPORTED=0
-    fi
-    export WAVEMILL_NODE_STRIP_SUPPORTED
-  fi
-  if [[ "${WAVEMILL_NODE_STRIP_SUPPORTED:-0}" == "1" ]]; then
-    printf 'node --experimental-strip-types --no-warnings'
-  else
-    printf 'npx tsx'
-  fi
-}
 
 # HOK-3100: fallback logger stubs so standalone CLI tools (such as
 # `wavemill cleanup`) that source wavemill-common.sh without the mill or
@@ -705,7 +653,7 @@ wavemill_build_tend_loop_command() {
   local issue_name="${4:-integration}"
   local command
 
-  printf -v command 'exec env WAVEMILL_SESSION=%q WAVEMILL_ISSUE=%q npx tsx %q --loop --repo-dir %q' \
+  printf -v command 'exec env WAVEMILL_SESSION=%q WAVEMILL_ISSUE=%q node --experimental-strip-types --no-warnings %q --loop --repo-dir %q' \
     "$session_name" "$issue_name" "$tools_dir/tend.ts" "$repo_dir"
   printf '%s\n' "$command"
 }
@@ -755,7 +703,7 @@ wavemill_build_observer_loop_command() {
     off|*)  incident_flags='' ;;
   esac
 
-  printf -v command 'exec env WAVEMILL_SESSION=%q WAVEMILL_BACKSTAGE_OBSERVER_PANE_TITLE=%q WAVEMILL_OBSERVER_SERVICE=1 npx tsx %q --loop --compact --repo-dir %q --session %q --interval %q --max-log-lines %q%s' \
+  printf -v command 'exec env WAVEMILL_SESSION=%q WAVEMILL_BACKSTAGE_OBSERVER_PANE_TITLE=%q WAVEMILL_OBSERVER_SERVICE=1 node --experimental-strip-types --no-warnings %q --loop --compact --repo-dir %q --session %q --interval %q --max-log-lines %q%s' \
     "$session_name" "$WAVEMILL_BACKSTAGE_OBSERVER_PANE_TITLE" "$tools_dir/observer.ts" "$repo_dir" "$session_name" "$interval_seconds" "$max_log_lines" "$incident_flags"
   printf '%s\n' "$command"
 }
@@ -821,6 +769,28 @@ resolve_task_artifact_path() {
 resolve_stage_artifact_path() {
   local issue="$1" slug="$2" stage="$3" worktree_dir="${4:-}"
   resolve_task_artifact_path "$issue" "$slug" ".${stage}-result.json" "$worktree_dir"
+}
+
+# Read the assignment handed to coding or the Ready remediation agent.
+# Use only recorded reviewer input or observed failed checks, never coder output.
+stage_remediation_input_identity() {
+  local issue="$1" feature_dir="$2" stage="$3" run_id="$4" checks_input="${5:-}"
+  local ready_result_file checks wt_dir
+  case "$stage" in
+    coding)
+      [[ -f "$feature_dir/.review-result.json" ]] || return 0
+      wavemill_run_tool stage-result-cli.ts remediation-input "$feature_dir" review "$run_id"
+      ;;
+    ready)
+      if [[ -z "$checks_input" ]]; then
+        wt_dir="${feature_dir%/features/*}"
+        ready_result_file="$(resolve_stage_artifact_path "$issue" "$(basename "$feature_dir")" ready "$wt_dir" 2>/dev/null || true)"
+        checks_input="$(jq -c '.artifacts.remediationFailures // []' "$ready_result_file" 2>/dev/null || true)"
+      fi
+      checks="$(jq -r '.[]? // empty' <<<"$checks_input" 2>/dev/null | LC_ALL=C sort -u)"
+      printf '%s\n' "${checks:-unknown-checks}" | shasum -a 256 | awk '{print substr($1,1,16)}'
+      ;;
+  esac
 }
 
 # HOK-3475: one typed inventory and verified copy path for all cleanup callers.
@@ -1952,6 +1922,15 @@ safe_remove_task_worktree_and_branch() {
       local_head_sha="$current_head"
       initial_head_sha="$current_head"
       skip_classification="true"
+    elif [[ -z "$current_head" && "$branch_is_deletable" == "true" ]] \
+        && [[ -z "$wt_dir" || ! -e "$wt_dir" ]]; then
+      # HOK-2595: the task's local branch and worktree are already absent —
+      # consistent with the decider's safe_resources_absent verdict. Nothing
+      # to re-verify against expected_head_sha; accept and let the tail of
+      # the function record the outcome and reap the row.
+      classification="safe_resources_absent"
+      local_branch_exists="false"
+      skip_classification="true"
     else
       WAVEMILL_CLEANUP_OUTCOME="retain_unverifiable"
       return 10
@@ -3018,8 +2997,12 @@ wavemill_list_backstage_panes_by_title() {
 
 wavemill_reconcile_backstage_service_pane() {
   local session_name="${1:?session required}" window_name="${2:?window required}" title="${3:?title required}" command="${4:?command required}" mode="${5:?mode required}" split_target="${6:?split target required}"
-  shift 6
-  local -a split_args=("$@")
+  # The one owner of where each backstage pane goes and how large it starts.
+  local -a geometry=(--vertical --percent 50)
+  case "$title" in
+    "$WAVEMILL_BACKSTAGE_TEND_PANE_TITLE") geometry=(--horizontal --before --percent 60) ;;
+    "$WAVEMILL_BACKSTAGE_JOBS_PANE_TITLE") geometry=(--horizontal --percent 40) ;;
+  esac
   local panes pane_id pane_dead keeper="" keeper_dead="" first_pane="" first_dead="" action="" killed_count=0
   local -a pane_ids=() pane_dead_values=()
 
@@ -3066,7 +3049,7 @@ wavemill_reconcile_backstage_service_pane() {
     return 0
   fi
 
-  keeper="$(tmux split-window -t "$split_target" "${split_args[@]}" -P -F '#{pane_id}' "$command" 2>/dev/null || true)"
+  keeper="$(term_split "$split_target" --detached "${geometry[@]}" --cwd "${REPO_DIR:-$PWD}" --print-handle -- "$command" 2>/dev/null || true)"
   [[ -n "$keeper" ]] || return 1
   wavemill_set_tmux_pane_title "$keeper" "$title"
   printf '%s\tcreated\t0\n' "$keeper"
@@ -3847,8 +3830,12 @@ wavemill_base_compare_ref() {
 
 # Compute local-vs-origin staleness JSON for a base branch. Best-effort: any git
 # failure yields {}. When fetch succeeded and local is strictly behind origin
-# (behind>0, ahead=0) and no worktree has the branch checked out and we are not
-# in dry-run, attempt a compare-and-swap update-ref fast-forward.
+# (behind>0, ahead=0) and we are not in dry-run, fast-forward it: (HOK-3749)
+# `git merge --ff-only` when the checkout is the wavemill install itself, so the
+# mill starts on the code it merges into; a compare-and-swap update-ref when no
+# worktree has the branch checked out. Git refuses the merge when it would
+# overwrite local edits; the gap then stays and I11-mill-code-behind-base
+# (state-invariants.ts) reports it. A checkout anywhere else is never touched.
 # Emits fields: resolvedSha (of resolvedRef), originSha, localSha,
 # localBehindOrigin, localAheadOfOrigin, localCheckedOut, localCheckoutPath,
 # localFastForwarded.
@@ -3913,12 +3900,25 @@ wavemill_base_ref_local_staleness_json() {
     && -n "$local_sha" && -n "$origin_sha" \
     && "$local_sha" != "$origin_sha" \
     && "$behind" =~ ^[1-9][0-9]*$ \
-    && "$ahead" == "0" \
-    && "$checked_out" != "true" ]]; then
-    if git -C "$repo" update-ref "refs/heads/${base_branch}" "$origin_sha" "$local_sha" 2>/dev/null; then
-      fast_forwarded="true"
-      local_sha="$origin_sha"
-      behind="0"
+    && "$ahead" == "0" ]]; then
+    if [[ "$checked_out" == "true" && -n "$checkout_path" && -n "${WAVEMILL_INSTALL_DIR:-}" ]] \
+      && [[ "$(cd "$checkout_path" 2>/dev/null && pwd -P)" == "$(cd "$WAVEMILL_INSTALL_DIR" 2>/dev/null && pwd -P)" ]]; then
+      # HOK-3749: install-checkout ff (not a task-branch base integration, so
+      # this is not covered by updateBranchWithBase / HOK-3385).
+      # allow-mill-code-currency: HOK-3749 install-checkout fast-forward; not a task-branch base integration
+      # allow-base-merge: HOK-3749 install-checkout fast-forward; not a task-branch base integration
+      if git -C "$checkout_path" merge --ff-only --quiet "origin/${base_branch}" >/dev/null 2>&1; then
+        fast_forwarded="true"
+        local_sha="$origin_sha"
+        behind="0"
+      fi
+    elif [[ "$checked_out" != "true" ]]; then
+      # Not checked out: use compare-and-swap update-ref
+      if git -C "$repo" update-ref "refs/heads/${base_branch}" "$origin_sha" "$local_sha" 2>/dev/null; then
+        fast_forwarded="true"
+        local_sha="$origin_sha"
+        behind="0"
+      fi
     fi
   fi
 
@@ -3940,6 +3940,43 @@ wavemill_base_ref_local_staleness_json() {
     + {localCheckedOut: ($checkedOut == "true")}
     + (if $checkoutPath == "" then {} else {localCheckoutPath: $checkoutPath} end)
     + {localFastForwarded: ($fastForwarded == "true")}'
+}
+
+# HOK-3749: the one mill-code fact. Records the install HEAD this run started
+# on as .millCodeSha on the run record, beside .runEpoch; tasks join it via
+# lifecycle.launchContract.runEpoch. I11-mill-code-behind-base
+# (state-invariants.ts) is its only evaluator. wavemill-mill.sh calls it once,
+# after the base preflight (which may fast-forward the install) and before the
+# monitor copy.
+wavemill_record_mill_code_sha() {
+  local state_file="${1:-${STATE_FILE:-}}" mill_code_sha
+  [[ -n "$state_file" && -f "$state_file" ]] || return 0
+  mill_code_sha="$(git -C "$WAVEMILL_INSTALL_DIR" rev-parse --verify -q HEAD 2>/dev/null || true)"
+  [[ -n "$mill_code_sha" ]] || return 0
+  state_mutate "$state_file" \
+    '.millCodeSha = $millCodeSha | .updated = (now | todateiso8601)' \
+    --arg millCodeSha "$mill_code_sha" >/dev/null 2>&1 || true
+}
+
+# The one startup report of the base-ref preflight (HOK-3749): a single
+# provenance line, e.g. `Base auto/integration → refs/remotes/origin/... @ abc1234
+# (local auto/integration: 3 behind, fast-forwarded)`. It reports and decides
+# nothing; a mill left behind its base is I11-mill-code-behind-base's to raise.
+# Usage: wavemill_base_ref_report <preflight-json> <branch-name>
+wavemill_base_ref_report() {
+  local json="${1:-}" branch="${2:-base}"
+  [[ -n "$json" ]] || json='{}'
+  printf '%s' "$json" | jq -r --arg branch "$branch" '
+    "Base " + $branch + " → " + (.resolvedSha // "?" | "refs/remotes/origin/" + $branch)
+    + (if (.resolvedSha // "") != "" then " @ \(.resolvedSha[0:7])" else "" end)
+    + (if (.localBehindOrigin // 0) > 0 or .localFastForwarded == true then
+        " (local " + $branch + ": "
+        + (if (.localAheadOfOrigin // 0) > 0 then "diverged, ahead \(.localAheadOfOrigin), " else "" end)
+        + (if .localFastForwarded == true then "fast-forwarded" else "\(.localBehindOrigin) behind" end)
+        + ")"
+      else "" end)
+    + (if .fetchDegraded == true then " [fetchDegraded: base fetch failed, using local ref]" else "" end)
+  ' 2>/dev/null || printf 'Base ref preflight: unreadable report\n'
 }
 
 wavemill_default_remote_branch() {
@@ -4139,7 +4176,11 @@ wavemill_cleanup_launch_attempt() {
     local existing_dir
     existing_dir="$(tmux show-environment -t "=$session" REPO_DIR 2>/dev/null | sed 's/^REPO_DIR=//' || true)"
     if [[ -n "$repo_dir" && "$existing_dir" == "$repo_dir" ]]; then
-      tmux kill-session -t "=$session" 2>/dev/null || cleanup_status="partial"
+      # Teardown active stage agents with quit reason before killing the session
+      if [[ -n "${STATE_FILE:-}" && -f "${STATE_FILE:-}" ]]; then
+        wavemill_teardown_active_stages_for_quit "$STATE_FILE"
+      fi
+      term_kill_session "$session" || cleanup_status="partial"
     fi
   fi
 
@@ -4447,6 +4488,133 @@ has_any_healthy_model() {
 }
 
 # ============================================================================
+# EFFECTIVE MAX PARALLEL (HOK-3405)
+# ============================================================================
+
+# Returns the number of CPU cores; empty string on failure.
+_host_cores() {
+  if [[ -n "${WAVEMILL_HOST_CORES_OVERRIDE:-}" ]]; then
+    printf '%s' "$WAVEMILL_HOST_CORES_OVERRIDE"
+    return 0
+  fi
+  local n
+  if n="$(getconf _NPROCESSORS_ONLN 2>/dev/null)" && [[ -n "$n" ]]; then
+    printf '%s' "$n"; return 0
+  fi
+  if n="$(sysctl -n hw.ncpu 2>/dev/null)" && [[ -n "$n" ]]; then
+    printf '%s' "$n"; return 0
+  fi
+  if n="$(nproc 2>/dev/null)" && [[ -n "$n" ]]; then
+    printf '%s' "$n"; return 0
+  fi
+  return 0
+}
+
+# Returns the 5-minute load average; empty string on failure.
+_host_load_5m() {
+  if [[ -n "${WAVEMILL_HOST_LOAD_5M_FILE:-}" ]]; then
+    if [[ -r "$WAVEMILL_HOST_LOAD_5M_FILE" ]]; then
+      local _load_token
+      read -r _load_token _ < "$WAVEMILL_HOST_LOAD_5M_FILE" 2>/dev/null || true
+      printf '%s' "$_load_token"
+    fi
+    return 0
+  fi
+  if [[ -r /proc/loadavg ]]; then
+    local _load_5m
+    read -r _ _load_5m _ < /proc/loadavg 2>/dev/null || true
+    printf '%s' "$_load_5m"
+    return 0
+  fi
+  local sysctl_out
+  sysctl_out="$(sysctl -n vm.loadavg 2>/dev/null)" || true
+  if [[ -n "$sysctl_out" ]]; then
+    # Format: { 1m 5m 15m } — field 1 is '{', field 3 is the 5m value
+    printf '%s' "$sysctl_out" | awk '{print $3}'
+    return 0
+  fi
+  uptime 2>/dev/null | awk -F'load average[s]?:' '{print $2}' | awk -F'[, ]+' '{print $3}' || true
+  return 0
+}
+
+_global_operating_mode() {
+  wavemill_run_tool "get-operating-mode.ts" global --repo-dir "$REPO_DIR" 2>/dev/null || echo "normal"
+}
+
+# Sets EFFECTIVE_MAX_PARALLEL and EFFECTIVE_MAX_PARALLEL_CAUSE.
+# EFFECTIVE_MAX_PARALLEL_CAUSE is empty when limit equals MAX_PARALLEL,
+# "host-load" when host load drove a reduction, "models-degraded" when model
+# health did. When both trigger and produce equal limits, "host-load" wins.
+_update_effective_max_parallel() {
+  EFFECTIVE_MAX_PARALLEL="$MAX_PARALLEL"
+  EFFECTIVE_MAX_PARALLEL_CAUSE=""
+
+  # --- load limit ---
+  local load_limit="$MAX_PARALLEL"
+  local cores load threshold
+  cores="$(_host_cores)"
+  load="$(_host_load_5m)"
+  if [[ -n "$cores" && -n "$load" ]]; then
+    threshold=$(( cores * 2 ))
+    # Use awk for floating-point comparison (load may be a decimal)
+    if awk -v l="$load" -v t="$threshold" 'BEGIN { exit (l > t) ? 0 : 1 }'; then
+      load_limit=1
+    fi
+  fi
+
+  # --- model limit ---
+  local model_limit="$MAX_PARALLEL"
+  if ! has_any_healthy_model "$REPO_DIR"; then
+    local global_mode
+    global_mode="$(_global_operating_mode)"
+    case "$global_mode" in
+      survival)
+        if (( MAX_PARALLEL > 1 )); then
+          model_limit=1
+        fi
+        ;;
+      constrained)
+        if (( MAX_PARALLEL > 3 )); then
+          model_limit=3
+        fi
+        ;;
+    esac
+  fi
+
+  # Stricter of the two; prefer host-load when both yield the same reduction
+  if (( load_limit <= model_limit )); then
+    EFFECTIVE_MAX_PARALLEL="$load_limit"
+    if (( load_limit < MAX_PARALLEL )); then
+      EFFECTIVE_MAX_PARALLEL_CAUSE="host-load"
+    fi
+  else
+    EFFECTIVE_MAX_PARALLEL="$model_limit"
+    if (( model_limit < MAX_PARALLEL )); then
+      EFFECTIVE_MAX_PARALLEL_CAUSE="models-degraded"
+    fi
+  fi
+}
+
+# Returns the single status-line string for the max-parallel setting.
+# Args: effective max_parallel cause annotation
+_format_max_parallel_status_line() {
+  local effective="$1" max_parallel="$2" cause="$3" annotation="$4"
+  case "$cause" in
+    host-load)
+      printf 'Max parallel: %s (reduced from %s - host load high)%s' \
+        "$effective" "$max_parallel" "$annotation"
+      ;;
+    models-degraded)
+      printf 'Max parallel: %s (reduced from %s - all models degraded)%s' \
+        "$effective" "$max_parallel" "$annotation"
+      ;;
+    *)
+      printf 'Max parallel: %s%s' "$max_parallel" "$annotation"
+      ;;
+  esac
+}
+
+# ============================================================================
 # PR CACHE HELPERS
 # ============================================================================
 
@@ -4497,7 +4665,7 @@ _wavemill_pr_cache_count() {
 # (GitHub search ORs repeated head: qualifiers). Without branches, or when the
 # search fails: the unfiltered open-PR dump. Writes cache + meta atomically.
 wavemill_pr_cache_refresh() {
-  local cache_file meta_file tmp_file search="" branch covered_json="[]" complete="true"
+  local cache_file meta_file tmp_file search="" branch meta_json
   local -a branches=()
   cache_file="$(wavemill_pr_cache_file)"
   meta_file="${cache_file}.meta.json"
@@ -4511,14 +4679,19 @@ wavemill_pr_cache_refresh() {
 
   if (( ${#branches[@]} > 0 )) && ! _wavemill_pr_cache_bypass_active; then
     search="$(printf 'head:%s\n' "${branches[@]}" | sort -u | tr '\n' ' ')"
-    if _with_timeout "${API_TIMEOUT:-30}" gh pr list --state all --limit "$WAVEMILL_PR_CACHE_BATCH_LIMIT" \
+    if ! _with_timeout "${API_TIMEOUT:-30}" gh pr list --state all --limit "$WAVEMILL_PR_CACHE_BATCH_LIMIT" \
          --search "${search% }" --json "$WAVEMILL_PR_CACHE_FIELDS" \
          < /dev/null 2>/dev/null > "$tmp_file" \
-       && jq -e 'type == "array"' "$tmp_file" >/dev/null 2>&1; then
-      covered_json="$(printf '%s\n' "${branches[@]}" | jq -R -s -c 'split("\n") | map(select(length > 0)) | unique')"
-      # A full page may have truncated some branch's rows; never claim coverage.
-      [[ "$(jq 'length' "$tmp_file" 2>/dev/null || echo 0)" -lt "$WAVEMILL_PR_CACHE_BATCH_LIMIT" ]] || complete="false"
-    else
+       || ! meta_json="$(jq -ce --arg branchList "$(printf '%s\n' "${branches[@]}")" \
+         --argjson limit "$WAVEMILL_PR_CACHE_BATCH_LIMIT" '
+         select(type == "array")
+         | {
+             schemaVersion: 1,
+             branches: ($branchList | split("\n") | map(select(length > 0)) | unique),
+             complete: (length < $limit),
+             writtenAt: (now | floor)
+           } # A full page may have truncated branches.
+         ' "$tmp_file" 2>/dev/null)"; then
       search=""
     fi
   fi
@@ -4529,17 +4702,14 @@ wavemill_pr_cache_refresh() {
       rm -f "$tmp_file"
       return 0
     fi
-    covered_json="[]"
+    meta_json="$(jq -cn '{schemaVersion: 1, branches: [], complete: true, writtenAt: (now | floor)}')" || meta_json=""
   fi
 
   if [[ -s "$tmp_file" ]] && mv "$tmp_file" "$cache_file" 2>/dev/null; then
     # Per-writer meta tmp too: concurrent refreshes in subshells share $$.
     local meta_tmp
     if meta_tmp="$(mktemp "${meta_file}.tmp.XXXXXX" 2>/dev/null)"; then
-      if jq -cn --argjson branches "$covered_json" --argjson complete "$complete" \
-           --argjson writtenAt "$(date +%s)" \
-           '{schemaVersion: 1, branches: $branches, complete: $complete, writtenAt: $writtenAt}' \
-           > "$meta_tmp" 2>/dev/null; then
+      if [[ -n "$meta_json" ]] && printf '%s\n' "$meta_json" > "$meta_tmp" 2>/dev/null; then
         mv "$meta_tmp" "$meta_file" 2>/dev/null || true
       fi
       rm -f "$meta_tmp" 2>/dev/null || true
@@ -4954,10 +5124,9 @@ wavemill_persist_attempt_reconciliation() {
       | .tasks[$issue].lifecycle.attempt = (if $attempt == null then (.tasks[$issue].lifecycle.attempt // null) else $attempt end)
       | .tasks[$issue].lifecycle.prReconciliation = (if $reconciliation == null then (.tasks[$issue].lifecycle.prReconciliation // null) else $reconciliation end)
       | .tasks[$issue].lifecycle.lastAttemptReconciledBy = $actor
-      # Progress clocks stay separate (HOK-2972): a PR-discovery check (for
-      # example a no_pr_candidates result) is a reconciliation heartbeat, not
-      # task progress, so it must not refresh .tasks[].updated and thereby
-      # postpone stale-phase detection.
+      # Progress clocks stay separate (HOK-2972). This timestamp records
+      # when reconciliation evidence was persisted. It is independent of
+      # task progress and monitor liveness.
       | .tasks[$issue].lifecycle.lastAttemptReconciledAt = (now | todateiso8601)
       | .updated = (now | todateiso8601)
     end' \
@@ -6573,32 +6742,13 @@ score_and_rank_issues() {
   local backlog_json="$1"
   local show_limit="${2:-9}"
   local focus_milestones_json="${3:-[]}"
-  local today="${WAVEMILL_BACKLOG_SCORE_TODAY:-$(date +%F)}"
 
   printf '%s\n' "$backlog_json" | jq -r \
-    --argjson show_limit "$show_limit" \
-    --argjson focus_milestones "$focus_milestones_json" \
-    --arg today "$today" '
-    def epoch_ymd:
-      try (strptime("%Y-%m-%d") | mktime) catch null;
-    def days_until:
-      . as $date
-      | ($date | epoch_ymd) as $target
-      | ($today | epoch_ymd) as $now
-      | if $target == null or $now == null then null else (($target - $now) / 86400 | floor) end;
-    def date_urgency($days):
-      if $days == null then 0
-      elif $days < 0 then 55
-      elif $days <= 3 then 45
-      elif $days <= 7 then 30
-      elif $days <= 14 then 15
-      else 0
-      end;
-
+    --argjson show_limit "$show_limit" '
     # Filter to backlog/todo only (BacklogRecord has .state as a string)
     map(select((.state|ascii_downcase) == "todo" or (.state|ascii_downcase) == "backlog"))
 
-    # Enrich each task with scoring factors
+    # Enrich each task with output fields
     | map(. + {
         # Extract area for conflict detection (BacklogRecord has .labels as a flat string array)
         area: (
@@ -6607,87 +6757,29 @@ score_and_rank_issues() {
           | .[0] // ""
         ),
 
-        # Check if task has detailed description (task packet)
+        # Check if task has detailed description (task packet); used by expand.sh to filter
         has_detailed_plan: (
           .description // ""
           | test("##+ (1\\.|Objective|What|Technical Context|Success Criteria|Implementation)")
         ),
 
-        # Check for foundational labels (not epic — containers are filtered before scoring)
-        is_foundational: (
-          (.labels // [])
-          | map(ascii_downcase)
-          | any(test("foundational|architecture|infrastructure"))
-        ),
-
-        # Count how many issues this blocks (foundational work)
-        # Reads pre-emitted .blocks array from list-backlog-json.ts
-        blocks_count: ((.blocks // []) | length),
-
-        # Count how many incomplete issues block this (dependency risk)
-        # Reads pre-emitted .dependsOn array from list-backlog-json.ts
-        blocked_by_count: ((.dependsOn // []) | length),
-
-        is_focus_milestone: (
-          (.projectMilestone.name // "") as $milestone
-          | ((($focus_milestones // []) | length) > 0 and (($focus_milestones // []) | index($milestone)) != null)
-        ),
-
-        milestone_days_until: (.projectMilestone.targetDate // null | days_until),
-        due_days_until: (.dueDate // null | days_until)
+        # Count how many incomplete issues block this; callers split UNBLOCKED/BLOCKED on this
+        blocked_by_count: ((.dependsOn // []) | length)
       })
 
-    | map(. + {
-        milestone_urgency: (
-          if .is_focus_milestone then 80
-          else date_urgency(.milestone_days_until)
-          end
-        ),
-        due_urgency: date_urgency(.due_days_until)
-      })
-
-    | map(. + {
-        # Prefer work on earlier dated milestones when score is otherwise close.
-        milestone_sort_date: (.projectMilestone.targetDate // "9999-12-31"),
-        due_sort_date: (.dueDate // "9999-12-31")
-      })
-
-    # Calculate composite priority score (higher = higher priority)
+    # Score: priority descending, estimate ascending (missing = 2), then age ascending.
+    # Priority 0 (unscored) is treated as Medium (3).
+    # score = (5 - normalized_priority) * 100 - normalized_estimate
     | map(. + {
         score: (
-          # Base: Baseline for all items (prevents negative scores)
-          20
-
-          # Linear priority (1=urgent, 0=none, 4=low)
-          + (if .priority > 0 then (5 - .priority) * 20 else 0 end)
-
-          # Boost: Has detailed task packet (+30 points)
-          + (if .has_detailed_plan then 30 else 0 end)
-
-          # Boost: Foundational/architecture work (+25 points)
-          + (if .is_foundational then 25 else 0 end)
-
-          # Boost: Blocks other work (+10 per blocked issue)
-          + (.blocks_count * 10)
-
-          # Boost: Unblocked work is ready to go (+15 points)
-          + (if .blocked_by_count == 0 then 15 else 0 end)
-
-          # Boost: User-configured focus milestones, near milestone targets, and due dates
-          + .milestone_urgency
-          + .due_urgency
-
-          # Penalty: Blocked by other work (-20 per blocker, harder penalty)
-          - (.blocked_by_count * 20)
-
-          # Penalty: Large estimates (prefer smaller, deliverable work)
-          - ((.estimate // 3) * 2)
+          ((if (.priority // 0) == 0 then 3 else .priority end) as $p
+          | (5 - $p) * 100)
+          - (.estimate // 2)
         )
       })
 
-    # Sort by score descending (higher score = higher priority)
-    # BacklogRecord uses .id (not .identifier)
-    | sort_by(-.score, .milestone_sort_date, .due_sort_date, .id)
+    # Sort: score descending (higher = more urgent), then id ascending (older issue first)
+    | sort_by(-.score, .id)
 
     # Take top candidates for display
     | .[0:$show_limit]
@@ -6754,10 +6846,10 @@ expand_issue_with_tool() {
   local log_file="/tmp/expand-issue-${issue_id}.log"
 
   # Show command being run
-  echo "  Running: npx tsx expand-issue.ts $issue_id --output ... ${no_update_flag}" >&2
+  echo "  Running: wavemill_run_tool expand-issue.ts $issue_id --output ... ${no_update_flag}" >&2
 
   # Use tee to show output in real-time AND capture to log file
-  if npx tsx "${cmd_args[@]}" 2>&1 | tee "$log_file"; then
+  if wavemill_run_tool "${cmd_args[@]}" 2>&1 | tee "$log_file"; then
     return 0
   else
     # Print error summary
@@ -6804,43 +6896,6 @@ write_task_packet() {
     # Fallback: just use the raw description
     echo "$current_desc" > "$out_file"
     return 1
-  fi
-}
-
-# ============================================================================
-# CLAUDE TRUST PRE-SEEDING
-# ============================================================================
-
-# Pre-trust a directory in Claude Code's config so it doesn't prompt on launch.
-# Each worktree path is treated as a separate "project" by Claude, triggering a
-# trust dialog on first use. This function sets hasTrustDialogAccepted=true
-# and hasCompletedProjectOnboarding=true before the agent starts.
-#
-# Args: $1 = directory path to trust
-pretrust_directory() {
-  local dir_path="$1"
-  local claude_json="$HOME/.claude.json"
-
-  # Only relevant for claude agent
-  [[ "${AGENT_CMD:-claude}" != "claude" ]] && return 0
-  [[ ! -f "$claude_json" ]] && return 0
-
-  # Check if already trusted
-  local already_trusted
-  already_trusted=$(jq -r --arg p "$dir_path" '.projects[$p].hasTrustDialogAccepted // false' "$claude_json" 2>/dev/null)
-  [[ "$already_trusted" == "true" ]] && return 0
-
-  # Set trust fields
-  local tmp
-  tmp=$(mktemp)
-  if jq --arg p "$dir_path" '
-    .projects[$p] = (.projects[$p] // {}) |
-    .projects[$p].hasTrustDialogAccepted = true |
-    .projects[$p].hasCompletedProjectOnboarding = true
-  ' "$claude_json" > "$tmp" 2>/dev/null; then
-    mv "$tmp" "$claude_json"
-  else
-    rm -f "$tmp"
   fi
 }
 
@@ -7210,18 +7265,9 @@ _wavemill_validate_task_record_write() {
   fi
   local tool="$tool_dir/tools/validate-task-record-write.ts"
   [[ -f "$tool" ]] || return 0
-  if [[ -z "${WAVEMILL_NODE_STRIP_SUPPORTED:-}" ]]; then
-    if command node --experimental-strip-types --no-warnings -e ';' >/dev/null 2>&1; then
-      WAVEMILL_NODE_STRIP_SUPPORTED=1
-    else
-      WAVEMILL_NODE_STRIP_SUPPORTED=0
-    fi
-    export WAVEMILL_NODE_STRIP_SUPPORTED
-  fi
-  [[ "$WAVEMILL_NODE_STRIP_SUPPORTED" == "1" ]] || return 0
   local -a extra=()
   [[ -n "${WAVEMILL_EXPECTED_RUN_ID:-}" ]] && extra+=(--expected-run-id "$WAVEMILL_EXPECTED_RUN_ID")
-  command node --experimental-strip-types --no-warnings "$tool" \
+  node --experimental-strip-types --no-warnings "$tool" \
     --before "$state_path" --after "$candidate" --state-path "$state_path" ${extra[@]+"${extra[@]}"} >&2
 }
 
@@ -7336,9 +7382,7 @@ enforce_hot_state_byte_cap_if_needed() {
   local -a args=(--state-file "$STATE_FILE" --quiet --byte-cap "$byte_cap" --compact-kept --keep-floor 10)
   [[ -n "${WAVEMILL_STATE_ARCHIVE_MAX_AGE_DAYS:-}" ]] \
     && args+=(--max-age-days "$WAVEMILL_STATE_ARCHIVE_MAX_AGE_DAYS")
-  node --experimental-strip-types --no-warnings "$tool" "${args[@]}" 2>/dev/null \
-    || npx tsx "$tool" "${args[@]}" 2>/dev/null \
-    || true
+  wavemill_run_tool "$tool" "${args[@]}" 2>/dev/null || true
 }
 
 write_terminal_task_history_record() {

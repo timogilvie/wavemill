@@ -43,11 +43,13 @@ setup_env() {
            "$base_dir/home/.claude" "$base_dir/home/.codex"
 
   cp "$REPO_DIR/shared/lib/wavemill-startup-runner.sh" "$repo_dir/shared/lib/"
+  cp "$REPO_DIR/shared/lib/wavemill-run-tool.sh"        "$repo_dir/shared/lib/"
   cp "$REPO_DIR/shared/lib/wavemill-common.sh"         "$repo_dir/shared/lib/"
   cp "$REPO_DIR/shared/lib/mill-owned-paths.sh"        "$repo_dir/shared/lib/"
   # HOK-3360: wavemill-common.sh unconditionally sources operator-escalation.sh.
   cp "$REPO_DIR/shared/lib/operator-escalation.sh"     "$repo_dir/shared/lib/"
   cp "$REPO_DIR/shared/lib/bounded-retry.sh"           "$repo_dir/shared/lib/"
+  cp "$REPO_DIR/shared/lib/file-mtime.sh"           "$repo_dir/shared/lib/"
   cp "$REPO_DIR/shared/lib/state-lock.sh"              "$repo_dir/shared/lib/"
   cp "$REPO_DIR/shared/lib/process-identity.sh"        "$repo_dir/shared/lib/"
   cp "$REPO_DIR/shared/lib/task-progress.sh"           "$repo_dir/shared/lib/"
@@ -256,11 +258,11 @@ setup_env "$T1" "$T1_EVENT" "false"
 
 export HOME="$T1/home"
 export PATH="$T1/mock-bin:$PATH"
-# HOK-3190: force wavemill_run_tool to use the `npx tsx <tool>` shape so
-# the fake npx above intercepts tool spawns. Without this, the fast-strip
-# path shells out to `node --experimental-strip-types` directly and
-# crashes on the fixture's missing tools dir.
-export WAVEMILL_SKIP_FAST_STRIP=1
+# Route wavemill_run_tool through the mock npx so the fake npx above
+# intercepts tool spawns. The declare -F guard in wavemill-common.sh
+# ensures sourcing the runner does not overwrite this exported stub.
+wavemill_run_tool() { npx tsx "$@"; }
+export -f wavemill_run_tool
 export MOCK_TMUX_LOG="$T1/tmux.log"
 export MOCK_GIT_LOG="$T1/git.log"
 export MOCK_NPX_LOG="$T1/npx.log"

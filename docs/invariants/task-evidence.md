@@ -1,3 +1,9 @@
+---
+title: Task evidence
+rule: Archive transcripts and Ready results via the inventory.
+guard: tools/check-task-evidence.ts
+group: task
+---
 # Task evidence survives cleanup
 
 `taskEvidenceNames` in `shared/lib/task-artifact-lookup.ts` is the artifact

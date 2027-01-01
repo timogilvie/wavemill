@@ -37,7 +37,7 @@ exists() { [[ -e "$1" ]] && echo yes || echo no; }
 # contract (it takes the feature dir, not the result file). Tests set
 # INFRA_REVIEW=1 to make write_review produce an infra-failure artifact.
 INFRA_REVIEW=0
-for fn in review_gate_decision_json review_gate_cache_field review_gate_has_final_evidence review_gate_missing_final_evidence review_gate_infra_failure; do
+for fn in review_gate_input_sha review_gate_decision_json review_gate_cache_field review_gate_has_final_evidence review_gate_missing_final_evidence review_gate_infra_failure; do
   eval "$(sed -n "/^${fn}() {/,/^}/p" "$REPO_DIR/shared/lib/wavemill-monitor.sh")"
   declare -F "$fn" >/dev/null || { echo "could not extract $fn" >&2; exit 1; }
 done

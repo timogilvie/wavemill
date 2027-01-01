@@ -15,7 +15,6 @@
  * @module model-adapters/transport-adapter
  */
 import type { ProviderErrorKind } from '../native-agent/provider-error-classifier.ts';
-import type { ReportFindingsSource } from './claude-cli-output.ts';
 import type { TaskCostUsage } from '@hokusai/costs';
 
 export type AdapterKind =
@@ -100,34 +99,6 @@ export interface AdapterError {
   resetAt?: string | null;
 }
 
-/** One finding emitted by the claude CLI's `ReportFindings` tool. */
-export interface ReportedReviewFinding {
-  file: string;
-  line?: number;
-  severity: 'blocker' | 'warning';
-  category: string;
-  short_summary?: string;
-  summary: string;
-  failure_scenario: string;
-  verdict?: 'CONFIRMED' | 'PLAUSIBLE';
-  /**
-   * The reviewer disproved its own finding (HOK-2932). The review prompts ask
-   * for these three fields, so a report that carries them is well-formed; the
-   * dismissal only counts when the justification is non-blank.
-   */
-  dismissed?: boolean;
-  dismissalJustification?: string;
-  dismissalEvidence?: string;
-}
-
-/** A validated, session-bound `ReportFindings` report from a claude CLI call. */
-export interface ReviewToolReport {
-  source: ReportFindingsSource;
-  sessionId?: string;
-  toolUseId: string;
-  findings: ReportedReviewFinding[];
-}
-
 export interface AdapterInvokeResult {
   text: string;
   /**
@@ -143,16 +114,6 @@ export interface AdapterInvokeResult {
    */
   costUsd?: number;
   error?: AdapterError;
-  /**
-   * Validated `ReportFindings` report, when the claude CLI verbose output
-   * carried one and it passed session binding + schema checks (HOK-3448).
-   */
-  structuredReport?: ReviewToolReport;
-  /**
-   * A report was delivered but is unusable (foreign session, malformed, etc).
-   * Fail-closed: consumers must reject the response.
-   */
-  structuredReportError?: string;
   /** Owned claude CLI session id, when one was minted for this call. */
   sessionId?: string;
   /** Raw stdout of the CLI invocation (HOK-3460: `LLMCallResult.rawOutput`). */

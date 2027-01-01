@@ -1,0 +1,6 @@
+{
+  "identifier": "JRN-3758",
+  "title": "Review the implementation against the approved requirement",
+  "state": "Todo",
+  "description": "## 1. Objective & Scope\nRecord packet-only-output in journey-output.txt.\n\n## 2. Technical Context\n\n### Key Files\n- `journey-output.txt` (new): write the line\n\n## 3. Implementation Approach\nAppend one line to journey-output.txt.\n\nEstimated added lines: 1\n\n## 4. Success Criteria\n- [ ] [REQ-F1] journey-output.txt contains packet-only-output.\n\n## 5. Implementation Constraints\nNone.\n\n## 6. Validation Steps\ncat journey-output.txt\n\n## 7. Definition of Done\nMerged.\n\n## 8. Rollback Plan\nRevert the commit."
+}

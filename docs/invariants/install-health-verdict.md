@@ -1,5 +1,8 @@
 ---
 title: Install-health verdict
+rule: Use the shared lockfile and package diff.
+guard: tools/check-install-verdict.ts
+group: launch
 ---
 
 # Install-health verdict

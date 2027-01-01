@@ -1,0 +1,96 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "hok3442_coding_exited_backstop",
+  "provenance": "HOK-3442 2026-12-18 attempts 1-2: the same never-started session HOK-3745's agent_interactive_prompt_blocked fixture detects, replayed here to exercise the HOK-3746 backstop. Before this change, a never-started attempt still routed to a failed stage result would carry no `exitEvidence`, so `coding-exited-without-result` fell through to model-fault. The typed `exitEvidence.sessionStarted: false` on the failure block reclassifies it as harness-fault / unattributed, regardless of whether the agent-not-started gate (HOK-3745) caught this particular path.",
+  "incidents": [],
+  "initialState": {
+    "task": {
+      "issue": "HOK-FIXTURE-3442",
+      "slug": "never-started-coding-backstop",
+      "phase": "coding",
+      "status": "working"
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "agent_interactive_prompt_blocked",
+    "rootCauseClass": "agent_interactive_prompt_blocked",
+    "severity": "high",
+    "confidence": "medium",
+    "summary": "A Codex coding launch stayed on a `pending:` session-ownership row past the stall threshold with no hook, native or owned-session evidence — an unrecognized folder-trust screen, not a mid-turn stall.",
+    "operatorAction": "The observed launch row and elapsed time are recorded separately from reconstructed pane text; no trust decision or relaunch is authorized.",
+    "metadata": {
+      "observedOn": "2026-12-18",
+      "stages": ["coding"],
+      "taskIds": ["HOK-3442"],
+      "observedPromptText": null,
+      "reconstructedPromptShape": ["Folder access", "Trust this folder?"]
+    }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "workflow_state",
+          "source": "HOK-3745 issue description",
+          "timestamp": "2026-12-18T09:14:00Z",
+          "redactedData": "Coding's session-ownership row stayed `pending:<nonce>` for roughly 60 minutes with no hook record, native session stream or owned-session transcript; two of three retries were spent relaunching into the same unrecognized screen before an operator noticed.",
+          "key": "agent-not-started:HOK-3442"
+        }
+      ]
+    },
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "workflow_state",
+          "source": "HOK-3745 issue description",
+          "timestamp": "2026-12-18T09:15:00Z",
+          "redactedData": "After the operator trusted the worktree, the pending session-ownership row resolved; the agent opened its session and task-progress returned the coding stage to in-flight without writing a failed result or relaunching.",
+          "key": "agent-started:HOK-3442"
+        }
+      ]
+    }
+  ],
+  "trailingAbsentCycles": 6,
+  "failure": {
+    "stage": "coding",
+    "failureKind": "coding-exited-without-result",
+    "detail": "Interrupted: coding agent settled without a result (agent-stalled)",
+    "exitEvidence": {
+      "sessionStarted": false,
+      "ownTurnEnded": false
+    },
+    "survivesRelaunches": 0
+  },
+  "convergence": {
+    "mustMerge": true,
+    "maxTickCount": 15,
+    "tickIntervalSeconds": 30
+  },
+  "journey": "agent-not-started-prompt",
+  "expected": {
+    "category": "agent_interactive_prompt_blocked",
+    "rootCauseClass": "agent_interactive_prompt_blocked",
+    "occurrenceCount": 1,
+    "lifecycleWhilePresent": "observed",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "not re-observed",
+    "recurrences": 0
+  },
+  "source": {
+    "category": "agent_interactive_prompt_blocked",
+    "rootCauseClass": "agent_interactive_prompt_blocked",
+    "severity": "high",
+    "confidence": "medium",
+    "recordedLifecycle": "active",
+    "recordedResolution": null,
+    "occurrenceCount": 1,
+    "firstObservedAt": "2026-12-18T09:14:00Z",
+    "lastObservedAt": "2026-12-18T09:14:00Z",
+    "stateSnapshot": null,
+    "convertedBy": "HOK-3745 issue description",
+    "observationsTruncated": false
+  }
+}

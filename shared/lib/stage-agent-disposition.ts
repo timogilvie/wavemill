@@ -43,6 +43,7 @@
 
 import { basename, join } from 'node:path';
 import { statSync } from 'node:fs';
+import { acceptCodingCompletion } from './native-agent/completion-normalizer.ts';
 import { createStateDirRetry } from './bounded-retry.ts';
 import { projectTaskAttemptRef } from './attempt-identity.ts';
 import { readLatestStageLaunch, type OwnershipKind, type OwnershipStage } from './session-ownership.ts';
@@ -50,21 +51,23 @@ import type { TaskAttemptRef } from './sdk-task-cost/contract.ts';
 import { resolveTaskArtifact } from './task-artifact-lookup.ts';
 import {
   getTaskProgress,
+  type AgentExitedSource,
   type BlockingPrompt,
   type HookState,
   type StageAgentStage,
   type TaskProgress,
   type TransitionInput,
 } from './task-progress.ts';
-import { getResultFilePath, readStageResultSync, type StageName, type StageResult } from './stage-result.ts';
+import { getResultFilePath, readStageResultSync, updateStageResult, readStageResult, type StageName, type StageResult } from './stage-result.ts';
 import type { TaskRecord } from './workflow-state.ts';
-import { readMarker } from './transient-marker.ts';
+import { readMarker, writeMarker } from './transient-marker.ts';
+import { isPendingSessionRef } from './session-ownership.ts';
 
 export type { StageAgentStage };
 
 export type ReadyRemediationKind = 'ci' | 'conflict';
 export type ReadyRemediationStage = 'ready-remediation' | 'conflict-resolution';
-export interface ReadyRemediationLaunch { remediation: ReadyRemediationKind; stage: ReadyRemediationStage; launchHead: string; attemptRef: TaskAttemptRef | null }
+export interface ReadyRemediationLaunch { remediation: ReadyRemediationKind; stage: ReadyRemediationStage; launchHead: string; handedOffHead: string | null; attemptRef: TaskAttemptRef | null }
 export interface ReadyRemediationDisposition {
   kind: StageAgentDispositionKind;
   reason: string;
@@ -97,11 +100,13 @@ export function readReadyRemediationLaunch(stateDir: string, result: Pick<StageR
   if (result?.status !== 'running') return null;
   const remediation = remediationKind(result);
   let launchHead: string | null = null;
+  let handedOffHead: string | null = null;
   let attemptRef: TaskAttemptRef | null = null;
   if (remediation === 'conflict') {
     const marker = readMarker({ path: join(stateDir, '.conflict-remediation.json'), kind: 'conflict-remediation' });
     if (marker.status === 'present') {
       launchHead = nonEmpty(marker.payload.detail?.launchHead) ?? nonEmpty(marker.payload.headSha);
+      handedOffHead = nonEmpty(marker.payload.detail?.handedOffHead);
       attemptRef = projectedAttemptRef(marker.payload.detail?.attemptRef);
     }
   } else {
@@ -113,19 +118,66 @@ export function readReadyRemediationLaunch(stateDir: string, result: Pick<StageR
     if (!launchHead) {
       try { launchHead = nonEmpty(readyRemediationBucket.readKey(stateDir).head); } catch { launchHead = null; }
     }
+    handedOffHead = nonEmpty((result?.artifacts as { remediationHandedOffHead?: unknown } | undefined)?.remediationHandedOffHead);
     attemptRef = projectedAttemptRef((result?.artifacts as { remediationAttemptRef?: unknown } | undefined)?.remediationAttemptRef);
   }
-  return launchHead ? { remediation, stage: REMEDIATION_STAGE[remediation], launchHead, attemptRef } : null; // allow-attempt-lineage: preserve the projected launch identity
+  return launchHead ? { remediation, stage: REMEDIATION_STAGE[remediation], launchHead, handedOffHead, attemptRef } : null; // allow-attempt-lineage: preserve the projected launch identity
+}
+
+/** HOK-3801: record that a remediation head has been handed off, through the
+ *  stage-result writer, so the next disposition read treats this head as consumed:
+ *  the shared decision returns `inactive` (`head-handed-off`) while the worktree
+ *  head is the handed-off head — never `advanced` or `settled` for it again. */
+export async function recordRemediationHandoff(stateDir: string, publishedHead: string): Promise<void> {
+  try {
+    const readyResult = await readStageResult({ featureDir: stateDir, stage: 'ready' });
+    const launch = readReadyRemediationLaunch(stateDir, readyResult);
+    if (!launch) return; // No active remediation to record.
+
+    if (launch.handedOffHead === publishedHead) return; // Already recorded for this head.
+
+    if (launch.remediation === 'ci') {
+      // Update via the stage-result writer, preserving other artifacts.
+      const existing = readyResult?.artifacts as Record<string, unknown> | undefined;
+      await updateStageResult(stateDir, 'ready', {
+        artifacts: {
+          ...existing,
+          type: 'ready' as const,
+          remediationHandedOffHead: publishedHead, // mark this head as handed off
+        },
+      });
+    } else if (launch.remediation === 'conflict') {
+      // Update via the conflict-remediation marker writer.
+      const markerHandle = { path: join(stateDir, '.conflict-remediation.json'), kind: 'conflict-remediation' };
+      const marker = readMarker(markerHandle);
+      if (marker.status === 'present') {
+        const payload = marker.payload;
+        writeMarker(markerHandle, {
+          headSha: payload.headSha,
+          reason: payload.reason,
+          condition: payload.condition,
+          detail: {
+            ...payload.detail,
+            handedOffHead: publishedHead, // mark this head as handed off
+          },
+        });
+      }
+    }
+  } catch (error) {
+    // Log and leave state unchanged on failure. The next pass's seam pre-check (branch-publication.ts)
+    // will still make the retry a cheap no-op even without a recorded handoff.
+    console.error('HOK-3801: recordRemediationHandoff failed:', error);
+  }
 }
 
 export function evaluateReadyRemediationDisposition(opts: {
   stateDir: string; readyResult: Pick<StageResult, 'status' | 'startedAt' | 'artifacts'> | null;
-  currentHead: string | null; getProgress: () => ReadyRemediationProgress | null;
+  currentHead: string | null; getProgress: EvaluateStageAgentDispositionOptions['getProgress'];
 }): ReadyRemediationDisposition {
   const launch = readReadyRemediationLaunch(opts.stateDir, opts.readyResult);
   if (!launch) return { kind: 'inactive', reason: opts.readyResult?.status === 'running' ? 'no-launch' : 'not-running', remediation: null, launchHead: null, currentHead: opts.currentHead, launchedAt: null };
   const disposition = evaluateStageAgentDisposition({ stateDir: opts.stateDir, stage: launch.stage, stageResult: opts.readyResult,
-    currentHead: opts.currentHead, launchHead: launch.launchHead, boundAttemptRef: launch.attemptRef, getProgress: opts.getProgress });
+    currentHead: opts.currentHead, launchHead: launch.launchHead, handedOffHead: launch.handedOffHead, boundAttemptRef: launch.attemptRef, getProgress: opts.getProgress });
   return readyDispositionFromStage(disposition, launch, opts.currentHead);
 }
 
@@ -198,6 +250,18 @@ export interface StageAgentDisposition {
     harness: 'claude-code' | 'codex' | 'native' | null;
   };
   currentHead: string | null;
+  /** HOK-3746: session resolved from pending: true when launch.sessionRef is present and not a `pending:` ref,
+   *  false when a launch row exists but its session never resolved, null when there is no launch row. */
+  sessionStarted?: boolean | null;
+  /** HOK-3746: source from recorded agent exit (the launcher's `agent-exit` record, etc.). Set only when
+   *  reason is `agent-exited`; null otherwise. */
+  exitedSource?: AgentExitedSource | null;
+  /** HOK-3747: reason from a controller-termination record (e.g. "operator-quit"). Set only when
+   *  exitedSource is `controller-termination`; undefined otherwise. */
+  exitedReason?: string;
+  /** HOK-3746: true exactly when the agent's own transcript/hook recorded it stopping (idle or error) before
+   *  a terminal result existed (reasons `agent-idle-after-launch` or `agent-<idle|error>-after-launch`). */
+  ownTurnEnded?: boolean;
 }
 
 export type StageAgentProgress = Pick<
@@ -216,11 +280,13 @@ export type StageAgentProgress = Pick<
 export interface StageAgentDispositionInput {
   stage: StageAgentStage;
   stageStatus: string | null;
-  /** Completion marker present (e.g. `.coding-complete`) OR terminal status. */
+  /** Completion marker accepted (e.g. `.coding-complete`) OR terminal status. */
   hasCompletionArtifact: boolean;
   launch: StageAgentLaunch | null;
   currentHead: string | null;
   launchHead: string | null;
+  /** HOK-3801: a head already published for this stage; it is consumed. */
+  handedOffHead?: string | null;
   progress: StageAgentProgress | null;
 }
 
@@ -338,6 +404,12 @@ function waitingFromAgentState(state: HookState | null): StageAgentWaitingOn | n
 export function decideStageAgentDisposition(input: StageAgentDispositionInput): StageAgentDisposition {
   const blockingPrompt = input.progress?.blockingPrompt?.id === 'codex_model_retirement'
     && input.launch?.harness !== 'codex' ? null : input.progress?.blockingPrompt ?? null;
+
+  // HOK-3746: derive exit facts for use in kind detection
+  const sessionStarted = input.launch
+    ? !isPendingSessionRef(input.launch.sessionRef)
+    : null;
+
   const base = {
     stage: input.stage,
     stageStatus: input.stageStatus,
@@ -351,6 +423,7 @@ export function decideStageAgentDisposition(input: StageAgentDispositionInput): 
       harness: input.launch?.harness ?? null,
     },
     currentHead: input.currentHead,
+    sessionStarted,
   };
   const result = (
     kind: StageAgentDispositionKind,
@@ -362,6 +435,8 @@ export function decideStageAgentDisposition(input: StageAgentDispositionInput): 
     reason,
     waitingOn: null,
     evidenceConfidence: 'unknown',
+    exitedSource: undefined,
+    ownTurnEnded: false,
     ...extra,
   });
 
@@ -375,6 +450,12 @@ export function decideStageAgentDisposition(input: StageAgentDispositionInput): 
 
   if (!input.launch) {
     return result('inactive', 'no-launch');
+  }
+
+  // HOK-3801: a head already handed off is consumed — neither `advanced` nor
+  // `settled` again; the controller's Ready check owns what follows.
+  if (input.handedOffHead && input.handedOffHead === input.currentHead) {
+    return result('inactive', 'head-handed-off', { evidenceConfidence: 'high' });
   }
 
   if (input.launchHead && input.currentHead && input.launchHead !== input.currentHead) {
@@ -422,7 +503,10 @@ export function decideStageAgentDisposition(input: StageAgentDispositionInput): 
       }
     }
     if (SETTLED_AGENT_STATES.has(record.state)) {
-      return result('settled', `agent-${record.state}-after-launch`, { evidenceConfidence: 'high' });
+      return result('settled', `agent-${record.state}-after-launch`, {
+        evidenceConfidence: 'high',
+        ownTurnEnded: true,
+      });
     }
   }
 
@@ -433,7 +517,10 @@ export function decideStageAgentDisposition(input: StageAgentDispositionInput): 
   const ownedIdleMs = isoToMs(input.progress.ownedSessionIdleAt ?? null);
   const launchMs = isoToMs(input.launch.launchedAt);
   if (ownedIdleMs !== null && (launchMs === null || ownedIdleMs >= launchMs)) {
-    return result('settled', 'agent-idle-after-launch', { evidenceConfidence: 'high' });
+    return result('settled', 'agent-idle-after-launch', {
+      evidenceConfidence: 'high',
+      ownTurnEnded: true,
+    });
   }
 
   // HOK-3426: settle on the ONE exit fact only. The pane descendant count
@@ -441,7 +528,14 @@ export function decideStageAgentDisposition(input: StageAgentDispositionInput): 
   // quarantined/recreated window or the right pane before its agent forked —
   // and must never settle a stage; with no exit fact we fall through.
   if (input.progress.agentExited) {
-    return result('settled', 'agent-exited', { evidenceConfidence: 'high' });
+    const exitData: Record<string, unknown> = {
+      evidenceConfidence: 'high',
+      exitedSource: input.progress.agentExited.source ?? undefined,
+    };
+    if (input.progress.agentExited.reason) {
+      exitData.exitedReason = input.progress.agentExited.reason;
+    }
+    return result('settled', 'agent-exited', exitData);
   }
 
   if (input.progress.stalled) {
@@ -460,9 +554,10 @@ export interface EvaluateStageAgentDispositionOptions {
   currentHead: string | null;
   /** Launch head from the caller's launch reader (Ready wraps this). */
   launchHead?: string | null;
+  handedOffHead?: string | null;
   boundAttemptRef: TaskAttemptRef | null;
-  /** Called only when liveness decides the outcome. */
-  getProgress: () => StageAgentProgress | null;
+  /** Called only when liveness decides the outcome, with the same launch observation. */
+  getProgress: (observation: Pick<GatherStageTaskProgressOptions, 'stage' | 'boundAttemptRef' | 'stageLaunch'>) => StageAgentProgress | null;
   /** The feature dir completion marker; defaults to `<stateDir>/.<stage>-complete`. */
   completionMarkerPath?: string;
 }
@@ -486,7 +581,7 @@ function completionMarkerPathsForStage(stateDir: string, stage: StageAgentStage)
     case 'planning':
       return [join(stateDir, 'plan.md'), join(stateDir, '.plan-approved')];
     case 'coding':
-      return [join(stateDir, '.coding-complete')];
+      return []; // Validated by acceptCodingCompletion, including when a path override is set.
     case 'review':
       return []; // HOK-3690: no agent-written marker; completion comes from the tool verdict
     default:
@@ -500,6 +595,9 @@ function stageHasCompletionArtifact(
   stageResult: Pick<StageResult, 'status'> | null,
   markerPath?: string,
 ): boolean {
+  const terminalStatuses = new Set(['completed', 'failed', 'aborted', 'awaiting_user']);
+  if (stageResult?.status && terminalStatuses.has(stageResult.status)) return true;
+  if (stage === 'coding') return acceptCodingCompletion(stateDir).status === 'accepted';
   const candidates = markerPath ? [markerPath] : completionMarkerPathsForStage(stateDir, stage);
   for (const candidate of candidates) {
     try {
@@ -509,8 +607,7 @@ function stageHasCompletionArtifact(
       // Not present; try the next candidate.
     }
   }
-  const terminalStatuses = new Set(['completed', 'failed', 'aborted', 'awaiting_user']);
-  return !!stageResult?.status && terminalStatuses.has(stageResult.status);
+  return false;
 }
 
 /**
@@ -533,6 +630,7 @@ export function evaluateStageAgentDisposition(
     launch,
     currentHead: opts.currentHead,
     launchHead,
+    handedOffHead: opts.handedOffHead ?? null,
     progress: null,
   };
   const withoutProgress = decideStageAgentDisposition(input);
@@ -547,7 +645,7 @@ export function evaluateStageAgentDisposition(
   if (stageStatus === 'running' && !opts.boundAttemptRef && !launch
       && opts.stage !== 'ready-remediation' && opts.stage !== 'conflict-resolution') {
     try {
-      const progress = opts.getProgress();
+      const progress = opts.getProgress({ stage: opts.stage, boundAttemptRef: opts.boundAttemptRef, stageLaunch: launch });
       if (progress?.agentExited) {
         return { ...withoutProgress, kind: 'settled', reason: 'agent-exited', evidenceConfidence: 'high' };
       }
@@ -559,7 +657,7 @@ export function evaluateStageAgentDisposition(
   }
   if (withoutProgress.reason !== 'progress-unavailable') return withoutProgress;
   try {
-    const progress = opts.getProgress();
+    const progress = opts.getProgress({ stage: opts.stage, boundAttemptRef: opts.boundAttemptRef, stageLaunch: launch });
     // Read the completion artifact again AFTER the progress gather. An agent
     // writes its completion marker before it exits, and the gather is slow
     // (ps, hooks, transcripts, a terminal probe). Reading the marker first
@@ -591,6 +689,8 @@ export interface GatherStageTaskProgressOptions {
   task?: Pick<TaskRecord, 'updated' | 'branch' | 'slug' | 'worktree' | 'status' | 'phase' | 'lifecycle' | 'windowId'>;
   stageResult: Pick<StageResult, 'startedAt' | 'finishedAt'> | null;
   boundAttemptRef: TaskAttemptRef | null;
+  /** A launch already read for this stage and attempt in the same observation. */
+  stageLaunch?: StageAgentLaunch | null;
   paneText?: string;
   panePid?: number | null;
   now?: Date;
@@ -659,7 +759,9 @@ export function gatherStageTaskProgress(opts: GatherStageTaskProgressOptions): T
   // agent's — and would silently trip the stall clock on a healthy CI wait.
   // So those two sub-stages pass `launchAtOverride: null` when no ownership
   // row exists, leaving the stall clock with no anchor and `stalled: false`.
-  const stageLaunch = readStageAgentLaunch(opts.stateDir, opts.stage, opts.boundAttemptRef);
+  const stageLaunch = opts.stageLaunch === undefined
+    ? readStageAgentLaunch(opts.stateDir, opts.stage, opts.boundAttemptRef)
+    : opts.stageLaunch;
   const isReadySubStage = opts.stage === 'ready-remediation' || opts.stage === 'conflict-resolution';
   let launchAtOverride: string | null | undefined;
   if (stageLaunch?.launchedAt) {

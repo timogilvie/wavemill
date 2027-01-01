@@ -32,6 +32,8 @@ await test('auto mode uses degraded haiku-only routing in survival mode', async 
 
   writeQuotaState(repoDir, {
     'claude-fable-5': 'exhausted',
+    'claude-fable-5-2': 'exhausted',
+    'claude-opus-5-6': 'exhausted',
     'claude-opus-4-8': 'exhausted',
     'claude-opus-4-7': 'exhausted',
     'claude-opus-4-6': 'exhausted',
@@ -74,6 +76,8 @@ await test('auto mode excludes opus in constrained mode', async () => {
 
   writeQuotaState(repoDir, {
     'claude-fable-5': 'degrading',
+    'claude-fable-5-2': 'degrading',
+    'claude-opus-5-6': 'degrading',
     'claude-opus-4-8': 'degrading',
     'claude-opus-4-7': 'degrading',
     'claude-opus-4-6': 'degrading',
@@ -104,6 +108,8 @@ await test('auto mode emits a constrained router transparency line when quota is
 
   writeQuotaState(repoDir, {
     'claude-fable-5': 'degrading',
+    'claude-fable-5-2': 'degrading',
+    'claude-opus-5-6': 'degrading',
     'claude-opus-4-8': 'degrading',
     'claude-opus-4-7': 'degrading',
     'claude-opus-4-6': 'degrading',
@@ -173,6 +179,8 @@ await test('policy routing excludes retired frontier from substitution', async (
 
   writeQuotaState(repoDir, {
     'claude-fable-5': 'exhausted',
+    'claude-fable-5-2': 'exhausted',
+    'claude-opus-5-6': 'exhausted',
     'claude-opus-5-5': 'exhausted',
     'claude-opus-4-8': 'exhausted',
     'claude-opus-4-7': 'exhausted',
@@ -181,6 +189,11 @@ await test('policy routing excludes retired frontier from substitution', async (
     'gpt-5.6-terra': 'healthy',
     'gpt-6.1-terra': 'healthy',
     'gpt-6-sol': 'exhausted',
+    'gpt-6.1-sol': 'exhausted',
+    'gpt-6.2-sol': 'exhausted',
+    'gpt-6-astra': 'exhausted',
+    'gpt-6.2-astra': 'exhausted',
+    'gpt-6.3-astra': 'exhausted',
     'gpt-6-luna': 'exhausted',
   });
 
@@ -211,6 +224,8 @@ await test('policy routing logs class downgrade without same-class metadata', as
 
   writeQuotaState(repoDir, {
     'claude-fable-5': 'degrading',
+    'claude-fable-5-2': 'degrading',
+    'claude-opus-5-6': 'degrading',
     'claude-opus-4-8': 'degrading',
     'claude-opus-4-7': 'degrading',
     'claude-opus-4-6': 'degrading',
@@ -279,6 +294,8 @@ await test('auto mode logs frontier substitution without constrained banner when
 
   writeQuotaState(repoDir, {
     'claude-fable-5': 'exhausted',
+    'claude-fable-5-2': 'exhausted',
+    'claude-opus-5-6': 'exhausted',
     'claude-opus-5-5': 'exhausted',
     'claude-opus-4-8': 'exhausted',
     'claude-opus-4-7': 'exhausted',
@@ -287,6 +304,11 @@ await test('auto mode logs frontier substitution without constrained banner when
     'gpt-5.6-terra': 'healthy',
     'gpt-6.1-terra': 'healthy',
     'gpt-6-sol': 'exhausted',
+    'gpt-6.1-sol': 'exhausted',
+    'gpt-6.2-sol': 'exhausted',
+    'gpt-6-astra': 'exhausted',
+    'gpt-6.2-astra': 'exhausted',
+    'gpt-6.3-astra': 'exhausted',
     'gpt-6-luna': 'exhausted',
   });
 
@@ -325,6 +347,8 @@ await test('auto mode excludes retired frontier when anthropic frontier is exhau
 
   writeQuotaState(repoDir, {
     'claude-fable-5': 'exhausted',
+    'claude-fable-5-2': 'exhausted',
+    'claude-opus-5-6': 'exhausted',
     'claude-opus-5-5': 'exhausted',
     'claude-opus-4-8': 'exhausted',
     'claude-opus-4-7': 'exhausted',
@@ -333,6 +357,11 @@ await test('auto mode excludes retired frontier when anthropic frontier is exhau
     'gpt-5.6-terra': 'healthy',
     'gpt-6.1-terra': 'healthy',
     'gpt-6-sol': 'exhausted',
+    'gpt-6.1-sol': 'exhausted',
+    'gpt-6.2-sol': 'exhausted',
+    'gpt-6-astra': 'exhausted',
+    'gpt-6.2-astra': 'exhausted',
+    'gpt-6.3-astra': 'exhausted',
     'gpt-6-luna': 'exhausted',
   });
 
@@ -357,6 +386,8 @@ await test('tryPolicyResolution pools exclude retired frontier for all three rol
 
   writeQuotaState(repoDir, {
     'claude-fable-5': 'exhausted',
+    'claude-fable-5-2': 'exhausted',
+    'claude-opus-5-6': 'exhausted',
     'claude-opus-5-5': 'exhausted',
     'claude-opus-4-8': 'exhausted',
     'claude-opus-4-7': 'exhausted',
@@ -365,6 +396,11 @@ await test('tryPolicyResolution pools exclude retired frontier for all three rol
     'gpt-5.6-terra': 'healthy',
     'gpt-6.1-terra': 'healthy',
     'gpt-6-sol': 'exhausted',
+    'gpt-6.1-sol': 'exhausted',
+    'gpt-6.2-sol': 'exhausted',
+    'gpt-6-astra': 'exhausted',
+    'gpt-6.2-astra': 'exhausted',
+    'gpt-6.3-astra': 'exhausted',
     'gpt-6-luna': 'exhausted',
   });
 
@@ -389,6 +425,8 @@ await test('emits supported substitutions without selecting the retired frontier
 
   writeQuotaState(repoDir, {
     'claude-fable-5': 'exhausted',
+    'claude-fable-5-2': 'exhausted',
+    'claude-opus-5-6': 'exhausted',
     'claude-opus-5-5': 'exhausted',
     'claude-opus-4-8': 'exhausted',
     'claude-opus-4-7': 'exhausted',
@@ -397,6 +435,11 @@ await test('emits supported substitutions without selecting the retired frontier
     'gpt-5.6-terra': 'healthy',
     'gpt-6.1-terra': 'healthy',
     'gpt-6-sol': 'exhausted',
+    'gpt-6.1-sol': 'exhausted',
+    'gpt-6.2-sol': 'exhausted',
+    'gpt-6-astra': 'exhausted',
+    'gpt-6.2-astra': 'exhausted',
+    'gpt-6.3-astra': 'exhausted',
     'gpt-6-luna': 'exhausted',
   });
 
@@ -426,6 +469,8 @@ await test('emits constrained-mode banner when every frontier vendor is degradin
 
   writeQuotaState(repoDir, {
     'claude-fable-5': 'degrading',
+    'claude-fable-5-2': 'degrading',
+    'claude-opus-5-6': 'degrading',
     'claude-opus-4-8': 'degrading',
     'claude-opus-4-7': 'degrading',
     'claude-opus-4-6': 'degrading',
@@ -452,6 +497,8 @@ await test('emits survival-mode banner when every frontier vendor is exhausted (
 
   writeQuotaState(repoDir, {
     'claude-fable-5': 'exhausted',
+    'claude-fable-5-2': 'exhausted',
+    'claude-opus-5-6': 'exhausted',
     'claude-opus-4-8': 'exhausted',
     'claude-opus-4-7': 'exhausted',
     'claude-opus-4-6': 'exhausted',

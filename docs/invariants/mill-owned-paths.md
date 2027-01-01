@@ -1,3 +1,9 @@
+---
+title: Mill-owned paths
+rule: Declare worktree outputs once; unknown paths stay dirty.
+guard: tools/check-mill-owned-paths.ts
+group: state
+---
 # Mill-owned paths
 
 Each path Wavemill writes inside a task worktree is declared once in

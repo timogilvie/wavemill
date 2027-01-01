@@ -1,0 +1,19 @@
+# shellcheck shell=bash
+# Fixture provenance: HOK-3768 incident replay. The first four review runs
+# settle without a verdict or PR (bounded-retry's stage-failure-review bucket
+# exhausts automatic recovery after that many attempts for this fixture's
+# input, confirmed empirically against this harness), so the task holds the
+# mill's only slot and sits parked with no automatic path forward. Only the
+# operator-typed `re-review` reaching the one command executor (HOK-3768)
+# launches the fifth, successful run.
+review_runs_file="$FAKE_ROOT/re-review-slots-full-runs-$WAVEMILL_ISSUE"
+review_run=$(( $(cat "$review_runs_file" 2>/dev/null || echo 0) + 1 ))
+printf '%s\n' "$review_run" > "$review_runs_file"
+
+if (( review_run <= 4 )); then
+  printf '%s phase=review issue=%s fault=settled-no-verdict run=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$review_run" >> "$FAKE_AGENT_LOG"
+  exit 0
+fi
+
+printf '%s phase=review issue=%s role=manual-rereview run=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$review_run" >> "$FAKE_AGENT_LOG"
+default_review
