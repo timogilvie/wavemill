@@ -2785,8 +2785,8 @@ test_coding_blocked_completion_dedupes_when_stat_unavailable() {
 }
 EOF
 
-  # Simulate stat unavailable by overriding portable_file_mtime_epoch to return empty
-  local stub='CURRENT_PHASE="coding"; portable_file_mtime_epoch() { return 1; }'
+  # Simulate stat unavailable by overriding wavemill_file_mtime to return 0 (unavailable)
+  local stub='CURRENT_PHASE="coding"; wavemill_file_mtime() { echo 0; }'
   tick1="$(harness_run_tick "$repo" "$slug" "$issue" "$stub")"
   tick2="$(harness_run_tick "$repo" "$slug" "$issue" "$stub")"
 

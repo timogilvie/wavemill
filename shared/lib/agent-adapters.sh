@@ -5,6 +5,8 @@
 #
 # Adding a new agent: add a case block in each function below.
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=file-stat.sh
+source "$script_dir/file-stat.sh"
 # shellcheck source=wavemill-run-tool.sh
 source "$script_dir/wavemill-run-tool.sh"
 # shellcheck source=/dev/null
@@ -377,24 +379,6 @@ if ! declare -p _WAVEMILL_MODEL_RESOLVE_KEYS >/dev/null 2>&1; then
   _WAVEMILL_MODEL_RESOLVE_VALUES=()
 fi
 
-_agent_file_mtime() {
-  local file="$1"
-  [[ -e "$file" ]] || { printf '0'; return; }
-  local out
-  # BSD/macOS stat first (format differs from GNU).
-  out="$(stat -f '%m' "$file" 2>/dev/null)"
-  if [[ "$out" =~ ^[0-9]+$ ]]; then
-    printf '%s' "$out"
-    return
-  fi
-  out="$(stat -c '%Y' "$file" 2>/dev/null)"
-  if [[ "$out" =~ ^[0-9]+$ ]]; then
-    printf '%s' "$out"
-    return
-  fi
-  printf '0'
-}
-
 # Cheap fingerprint of inputs that can change a model validation/resolution
 # answer. Config edits and re-certifications bump the mtime; the next pass's
 # fingerprint changes and the memo invalidates on lookup.
@@ -406,10 +390,10 @@ _agent_model_cache_fingerprint() {
   registry_path="${lib_dir%/shared/lib}/shared/fixtures/model-registry.v1.json"
   cert_root="${WAVEMILL_NATIVE_CERTIFICATION_ROOT:-$HOME/.wavemill/native-agent-certifications}"
   printf '%s|%s|%s|%s' \
-    "$(_agent_file_mtime "$registry_path")" \
-    "$(_agent_file_mtime "$repo_dir/.wavemill-config.json")" \
-    "$(_agent_file_mtime "$repo_dir/.wavemill-config.local.json")" \
-    "$(_agent_file_mtime "$cert_root")"
+    "$(wavemill_file_mtime "$registry_path")" \
+    "$(wavemill_file_mtime "$repo_dir/.wavemill-config.json")" \
+    "$(wavemill_file_mtime "$repo_dir/.wavemill-config.local.json")" \
+    "$(wavemill_file_mtime "$cert_root")"
 }
 
 _agent_model_cache_lookup() {

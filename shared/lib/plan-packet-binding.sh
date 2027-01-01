@@ -30,6 +30,9 @@
 #                       (set when a divergence re-plans; cleared on approval).
 #   plan.stale-<epoch>.md   preserved copies of superseded plans.
 
+# shellcheck source=file-stat.sh
+source "$(dirname "${BASH_SOURCE[0]}")/file-stat.sh"
+
 # Returns 0 iff a sha-256 implementation is available on PATH.
 plan_packet_hash_available() {
   command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1
@@ -234,9 +237,9 @@ plan_packet_recorded_source() {
 # packet was (re)written after the plan was, so the plan was not made from it.
 plan_packet_packet_newer_than_plan() {
   local feature_dir="$1" plan_mtime packet_mtime
-  plan_mtime="$(_plan_packet_mtime "$feature_dir/plan.md")"
+  plan_mtime="$(wavemill_file_mtime "$feature_dir/plan.md")"
   packet_mtime="$(_plan_packet_packet_mtime "$feature_dir")"
-  [[ -n "$plan_mtime" && -n "$packet_mtime" ]] && (( packet_mtime > plan_mtime ))
+  (( plan_mtime > 0 && packet_mtime > 0 && packet_mtime > plan_mtime ))
 }
 
 # Why the next approval request exists (HOK-3253). Written when a divergence
@@ -321,9 +324,9 @@ plan_packet_check_binding() {
     # packet is meaningfully newer than plan.md, treat as stale.
     if [[ -f "$plan" ]]; then
       local plan_mtime packet_mtime
-      plan_mtime="$(_plan_packet_mtime "$plan")"
+      plan_mtime="$(wavemill_file_mtime "$plan")"
       packet_mtime="$(_plan_packet_packet_mtime "$feature_dir")"
-      if [[ -n "$plan_mtime" && -n "$packet_mtime" ]] && (( packet_mtime > plan_mtime )); then
+      if (( plan_mtime > 0 && packet_mtime > 0 && packet_mtime > plan_mtime )); then
         echo "legacy_stale"
         return 0
       fi
@@ -341,16 +344,6 @@ plan_packet_check_binding() {
   return 0
 }
 
-_plan_packet_mtime() {
-  local path="$1"
-  [[ -f "$path" ]] || { echo ""; return 0; }
-  if stat -f '%m' "$path" >/dev/null 2>&1; then
-    stat -f '%m' "$path" 2>/dev/null || echo ""
-  else
-    stat -c '%Y' "$path" 2>/dev/null || echo ""
-  fi
-}
-
 _plan_packet_packet_mtime() {
   local feature_dir="$1"
   local -a candidates=(
@@ -362,8 +355,8 @@ _plan_packet_packet_mtime() {
 
   for path in "${candidates[@]}"; do
     [[ -f "$path" ]] || continue
-    m="$(_plan_packet_mtime "$path")"
-    [[ -n "$m" ]] || continue
+    m="$(wavemill_file_mtime "$path")"
+    (( m > 0 )) || continue
     if [[ -z "$best" ]] || (( m > best )); then
       best="$m"
     fi

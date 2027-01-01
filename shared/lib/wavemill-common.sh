@@ -24,8 +24,8 @@ source "$COMMON_LIB_DIR/wavemill-run-tool.sh"
 # runner all inherit the same implementation.
 # shellcheck source=bounded-retry.sh
 source "$COMMON_LIB_DIR/bounded-retry.sh"
-# shellcheck source=file-mtime.sh
-source "$COMMON_LIB_DIR/file-mtime.sh"
+# shellcheck source=file-stat.sh
+source "$COMMON_LIB_DIR/file-stat.sh"
 # HOK-3360: the one operator-escalation decision. Operator attention
 # (.needs-attention) is raised only by escalate_operator_attention, after the
 # failure policy escalates (bucket exhaustion, a terminal classification, or a
@@ -6441,28 +6441,6 @@ _wavemill_session_cache_store() {
   _WAVEMILL_SESSION_CAP_VALUES+=("$value")
 }
 
-_wavemill_session_mtime() {
-  local file="$1"
-  [[ -f "$file" ]] || { printf '0'; return; }
-  # macOS/BSD stat (`-f FORMAT`) vs GNU stat (`-c FORMAT`). Capture the
-  # candidate output first so a GNU stat that treats `-f` as `--file-system`
-  # (and prints varying filesystem status like free-block counts) never
-  # leaks into the caller's cache key. Only emit a value when it looks
-  # like a plain integer epoch.
-  local out
-  out="$(stat -f '%m' "$file" 2>/dev/null)"
-  if [[ "$out" =~ ^[0-9]+$ ]]; then
-    printf '%s' "$out"
-    return
-  fi
-  out="$(stat -c '%Y' "$file" 2>/dev/null)"
-  if [[ "$out" =~ ^[0-9]+$ ]]; then
-    printf '%s' "$out"
-    return
-  fi
-  printf '0'
-}
-
 # Returns the session capability JSON to stdout. Prints nothing and returns 2
 # on unrecoverable failure with no cache.
 wavemill_session_capabilities_json() {
@@ -6475,8 +6453,8 @@ wavemill_session_capabilities_json() {
   fi
 
   local base_mtime lcl_mtime env_key key cached
-  base_mtime="$(_wavemill_session_mtime "$repo_dir/.wavemill-config.json")"
-  lcl_mtime="$(_wavemill_session_mtime "$repo_dir/.wavemill-config.local.json")"
+  base_mtime="$(wavemill_file_mtime "$repo_dir/.wavemill-config.json")"
+  lcl_mtime="$(wavemill_file_mtime "$repo_dir/.wavemill-config.local.json")"
   env_key="${MERGE_QUEUE_ENABLED:-}"
   key="${repo_dir}|${base_mtime}|${lcl_mtime}|${env_key}"
 
@@ -8731,32 +8709,6 @@ cleanup_background_jobs_shutdown() {
     --arg session "${SESSION:-}"
 }
 
-get_file_size_bytes() {
-  local path="$1"
-  if stat -f%z "$path" 2>/dev/null; then
-    return 0
-  fi
-  if stat -c%s "$path" 2>/dev/null; then
-    return 0
-  fi
-  return 1
-}
-
-portable_file_mtime_epoch() {
-  local path="$1"
-  [[ -n "$path" && -e "$path" ]] || return 1
-
-  # Try GNU stat (Linux) first; stat -f on Linux returns mount point, not mtime
-  if stat -c %Y "$path" 2>/dev/null; then
-    return 0
-  fi
-  # Fall back to BSD stat (macOS)
-  if stat -f %m "$path" 2>/dev/null; then
-    return 0
-  fi
-  return 1
-}
-
 blocked_completion_artifact_path() {
   local feature_dir="$1"
   printf '%s\n' "$feature_dir/.coding-blocked-completion.json"
@@ -8782,7 +8734,7 @@ read_blocked_completion() {
   artifact="$(blocked_completion_artifact_path "$feature_dir")"
   [[ -f "$artifact" ]] || return 0
 
-  mtime="$(portable_file_mtime_epoch "$artifact" 2>/dev/null || echo "")"
+  mtime="$(wavemill_file_mtime "$artifact")"
   summary="$(blocked_completion_default_summary)"
   summary="$(sanitize_blocked_completion_text "$summary")"
   reason=""
@@ -8815,10 +8767,15 @@ project_context_suggestion_set() {
 
   local context_file="$REPO_DIR/.wavemill/project-context.md"
   local epoch
-  if epoch=$(stat -c '%Y' "$context_file" 2>/dev/null) && mtime=$(date -u -d "@$epoch" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null); then
-    :
-  elif mtime=$(date -r "$context_file" -u '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null); then
-    :
+  epoch="$(wavemill_file_mtime "$context_file")"
+  if (( epoch > 0 )); then
+    if mtime=$(date -u -d "@$epoch" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null); then
+      :
+    elif mtime=$(date -u -r "$epoch" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null); then
+      :
+    else
+      mtime=""
+    fi
   else
     mtime=""
   fi
