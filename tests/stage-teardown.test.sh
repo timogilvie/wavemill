@@ -136,9 +136,9 @@ else
 fi
 
 # ── Case E: marker mtime unreadable (HOK-3767 wavemill_file_mtime returns 0)
-# falls back to "now", not to epoch 0. The old _stage_teardown_mtime_epoch
-# always returned a value (its last fallback was `date +%s`), so the
-# "$start" =~ ^[0-9]+$ check after it never failed in practice. The reader
+# falls back to "now", not to epoch 0. The prior private reader this call
+# site used always returned a value (its last fallback was `date +%s`), so
+# the regex check after it never failed in practice. The shared reader
 # returns a plain "0" on failure, so this fallback is the one now doing real
 # work: treating an unreadable marker as "just completed" (stays in grace),
 # never as epoch 0 (which would look like the grace already elapsed and
