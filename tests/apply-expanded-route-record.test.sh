@@ -7,6 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 source "$REPO_DIR/shared/lib/wavemill-common.sh"
+source "$REPO_DIR/tests/lib/state-fixtures.sh"
 
 export TOOLS_DIR="$REPO_DIR/tools"
 
@@ -56,18 +57,16 @@ EOF
   "resolvedAt": "2026-05-01T00:00:00Z", "forceModel": null
 }
 EOF
-  cat > "$state_file" <<EOF
-{
-  "tasks": {
-    "HOK-3811": {
-      "slug": "test-slug", "worktree": "$wt_dir", "phase": "planning",
-      "plannerModel": "bootstrap-planner", "coderModel": "bootstrap-coder",
-      "reviewerModel": "bootstrap-reviewer",
-      "planDepth": "light", "codeDepth": "medium", "reviewMode": "static"
-    }
-  }
-}
-EOF
+  fixture_workflow_state "$state_file" HOK-3811 \
+    slug=test-slug \
+    worktree="$wt_dir" \
+    phase=planning \
+    plannerModel=bootstrap-planner \
+    coderModel=bootstrap-coder \
+    reviewerModel=bootstrap-reviewer \
+    planDepth=light \
+    codeDepth=medium \
+    reviewMode=static
   printf '%s\n%s\n%s\n' "$root" "$wt_dir" "$state_file"
 }
 
