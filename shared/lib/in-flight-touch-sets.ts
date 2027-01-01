@@ -15,7 +15,7 @@
  * false positives (every merge touches `.wavemill/registry/*`).
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join, posix } from 'node:path';
 import { compareTaskIds, type ConflictEdge, type QueuePlan } from './plan-queue-utils.ts';
 import { getBranchOwnChanges, type BranchDiffEvidence } from './git-branch-changes.ts';
@@ -63,7 +63,10 @@ export const DEFAULT_IGNORE_PATTERNS: readonly string[] = [
 /**
  * True when `path` matches any pattern. A pattern that ends with `/` is a
  * directory prefix (every path under it is ignored); otherwise it's an exact
- * match or basename hit.
+ * match or basename hit. Lock files are ignored unconditionally here because
+ * they are *tracked* and every merge touches them — a different reason from
+ * mill-ownership/gitignore state, so this stays a distinct rule and is not
+ * absorbed into `isTaskWorkPath` (HOK-3808).
  */
 export function isIgnoredPath(
   path: string,
@@ -375,7 +378,20 @@ function expandDeclaredPaths(worktree: string, entries: readonly string[]): stri
   if (result.exitCode !== 0) {
     throw new Error(`git ls-files failed in ${worktree}: ${result.stderr.trim()}`);
   }
-  const expanded = [...new Set([...paths, ...result.stdout.split('\0').filter(Boolean)])];
+  const globExpanded = result.stdout.split('\0').filter(Boolean);
+
+  // A literal entry must exist on disk to match the candidate side's
+  // `fileExists` gate (`touch-set-predictor.ts`); a directory/glob entry's
+  // expansion from `git ls-files` above is always tracked, so it passes
+  // trivially without this check.
+  const literalExisting = paths.filter((path) => {
+    try {
+      return statSync(join(worktree, path)).isFile();
+    } catch {
+      return false;
+    }
+  });
+  const expanded = [...new Set([...literalExisting, ...globExpanded])];
 
   // Filter by task-work predicate: keep tracked paths, drop untracked mill-owned and gitignored
   const facts = gatherTaskWorkFacts(worktree, expanded);

@@ -22,4 +22,6 @@ An empty set is still *known* when the task declares nothing and changed nothing
 
 The picker rebuilds its cached queue plan when a settled touch set changed, because the plan carries the conflicts it was built with.
 
-Guard: `tools/check-in-flight-touch-set.ts`. It rejects a phase in the tool or in the monitor's gate, job and call site, and any use of `computeBranchOwnTouchSet` outside the module.
+**Task-work path filter (HOK-3808):** each builder drops a path when it is mill-owned and untracked (`millOwnedEntry`, `shared/lib/mill-owned-paths.ts`) before returning its set, so a declared or diffed path that is only generated runtime output never becomes a held reason. The held-task detail in `plan-queue-utils.ts` carries only the edge's overlap (`match.files`), never the in-flight task's whole touch set.
+
+Guard: `tools/check-in-flight-touch-set.ts`. It rejects a phase in the tool or in the monitor's gate, job and call site, any use of `computeBranchOwnTouchSet` outside the module, a builder function whose body never reaches the task-work filter, a hardcoded `.wavemill/` path literal or private ignore array, and a held-task detail that reads the in-flight task's whole file list instead of the overlap.

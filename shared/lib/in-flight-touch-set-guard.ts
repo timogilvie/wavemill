@@ -1,4 +1,4 @@
-import type { GuardSpec, StructuralMatch } from '../../tools/lib/source-guard.ts';
+import { isCommentLine, type GuardSpec, type StructuralMatch } from '../../tools/lib/source-guard.ts';
 
 const TOOL = 'tools/compute-in-flight-touch-set.ts'; // install-paths: allow guarded tool path is its invariant identity
 const PHASE = /phase|planning/i;
@@ -19,6 +19,40 @@ function shellPhaseUses(source: string): StructuralMatch[] {
   return matches;
 }
 
+const TOUCH_SET_BUILDER_DEF = /\bfunction\s+(predictTouchSetDeterministic|computeBranchOwnTouchSet|expandDeclaredPaths)\b/;
+
+/**
+ * A builder function's whole body (brace-counted from its definition line)
+ * that never mentions `filterTaskWorkPaths`/`isTaskWorkPath`. A single-line
+ * regex cannot see this: the call and the eventual `return` are always on
+ * separate lines, and {@link scanSource} (`tools/lib/source-guard.ts`) tests
+ * each line independently.
+ */
+function touchSetFilterMissing(source: string): StructuralMatch[] {
+  const matches: StructuralMatch[] = [];
+  const lines = source.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    if (isCommentLine(lines[i], false)) continue;
+    const defMatch = TOUCH_SET_BUILDER_DEF.exec(lines[i]);
+    if (!defMatch) continue;
+    let depth = 0;
+    let opened = false;
+    let sawFilter = false;
+    for (let j = i; j < lines.length; j += 1) {
+      if (!isCommentLine(lines[j], false) && /filterTaskWorkPaths|isTaskWorkPath/.test(lines[j])) sawFilter = true;
+      for (const ch of lines[j]) {
+        if (ch === '{') { depth += 1; opened = true; }
+        else if (ch === '}') depth -= 1;
+      }
+      if (opened && depth <= 0) break;
+    }
+    if (!sawFilter) {
+      matches.push({ line: i + 1, column: (defMatch.index ?? 0) + 1, detail: defMatch[0] });
+    }
+  }
+  return matches;
+}
+
 /** HOK-3660: one function decides which files an in-flight task owns, whatever its phase. */
 export const IN_FLIGHT_TOUCH_SET_GUARD: GuardSpec = {
   name: 'in-flight-touch-set',
@@ -28,7 +62,6 @@ export const IN_FLIGHT_TOUCH_SET_GUARD: GuardSpec = {
   invariantPaths: [
     'shared/lib/in-flight-touch-sets.ts',
     'shared/lib/in-flight-touch-set-guard.ts',
-    'shared/lib/plan-queue-utils.ts',
   ],
   invariantDocs: ['docs/invariants/in-flight-touch-set.md'],
   remediation: ['Call computeInFlightTouchSet (declared scope plus branch diff) in every phase.'],
@@ -54,13 +87,6 @@ export const IN_FLIGHT_TOUCH_SET_GUARD: GuardSpec = {
       re: /computeBranchOwnTouchSet/,
     },
     {
-      name: 'filter-not-applied',
-      description: 'touch-set builder does not apply isTaskWorkPath or filterTaskWorkPaths filter',
-      lang: 'ts',
-      re: /(?:predictTouchSetDeterministic|computeBranchOwnTouchSet|expandDeclaredPaths)\s*\([^)]*\)(?:(?!filterTaskWorkPaths|isTaskWorkPath).)*?return\s+{/,
-      scopedPaths: ['shared/lib/touch-set-predictor.ts', 'shared/lib/in-flight-touch-sets.ts'],
-    },
-    {
       name: 'wavemill-path-literal',
       description: 'hardcoded .wavemill/ path string or private ignore array, bypassing millOwnedEntry',
       lang: 'ts',
@@ -69,9 +95,9 @@ export const IN_FLIGHT_TOUCH_SET_GUARD: GuardSpec = {
     },
     {
       name: 'held-detail-union',
-      description: 'held detail constructed by unioning in-flight files (should be overlap only)',
+      description: 'held detail reads the in-flight task\'s whole file list (should be the overlap only)',
       lang: 'ts',
-      re: /\.\.\.\s*(?:match\.files|inflight\.files)|new\s+Set\s*\(\s*\[\s*\.\.\./,
+      re: /\binflight\.files\b|\bmergeFiles\s*\(/,
       scopedPaths: ['shared/lib/plan-queue-utils.ts'],
     },
   ],
@@ -81,6 +107,12 @@ export const IN_FLIGHT_TOUCH_SET_GUARD: GuardSpec = {
       description: 'workflow phase passed to the in-flight touch-set gate or job',
       paths: ['shared/lib/monitor-async-jobs.sh', 'shared/lib/wavemill-monitor.sh'],
       find: shellPhaseUses,
+    },
+    {
+      name: 'filter-not-applied',
+      description: 'touch-set builder does not apply isTaskWorkPath or filterTaskWorkPaths filter',
+      scopedPaths: ['shared/lib/touch-set-predictor.ts', 'shared/lib/in-flight-touch-sets.ts'],
+      find: touchSetFilterMissing,
     },
   ],
 };

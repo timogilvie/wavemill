@@ -1,8 +1,8 @@
 /** The sole inventory of paths written by Wavemill inside a task worktree. */
-import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isOrphanSafeTaskEvidence, TASK_EVIDENCE_NAMES } from './task-artifact-lookup.ts';
+import { execArgvCommand } from './shell-utils.ts';
 
 export type MillOwnedDisposition = 'evidence' | 'telemetry' | 'runtime';
 export interface MillOwnedPath { pattern: string; disposition: MillOwnedDisposition; destination?: string; gitignore?: boolean; orphanSafe?: boolean }
@@ -17,7 +17,7 @@ export const MILL_OWNED_PATHS: readonly MillOwnedPath[] = [
   ...TASK_EVIDENCE_NAMES.map(pattern => ({ pattern: `features/*/${pattern}`, disposition: 'evidence' as const, orphanSafe: isOrphanSafeTaskEvidence(pattern) })), { pattern: 'features/*/.*-result.attempt-*.json', disposition: 'evidence' }, { pattern: 'features/*/.*', disposition: 'runtime' },
   ...['.needs-attention','.ready-bypass-warned','.coding-complete','.workflow-aborted','.coding-blocked-completion.json','.condition-reconcile.jsonl','.ready-waiting-on.json','.challenge-intent.json','challenge-intent.json','selected-task.json','.phase-config.json','.coding-uncommitted-output*','.blocked-completion-announced','.retry-stage-exit-leftover-*','.plan-approved','.stale-artifacts/**','ready-checked-head','.*/**'].map(pattern => ({ pattern: `features/*/${pattern}`, disposition: 'runtime' as const })),
   { pattern: '.claude/settings.local.json', disposition: 'runtime' }, { pattern: '.wavemill-config.local.json', disposition: 'runtime' },
-  ...['.wavemill/workflow-state.json','.wavemill/native-status.json','.wavemill/quota-state.json','.wavemill/quota-state.lock','.wavemill/merge-queue-selection.json','.wavemill/registry/**','.wavemill/manifests/**','.wavemill/invariant-violations.jsonl','.wavemill/state-schema-violations.jsonl','.wavemill/observer-dedup/prompt-cache/**','.wavemill/cache/**','.wavemill/logs/**','.wavemill/hokusai/**','.wavemill/state/**','.wavemill/locks/**','.wavemill/runs/**','.wavemill/session-events/**','.wavemill/artifacts/**','.wavemill/tool-decisions/**','.wavemill/merge-retry/**','.wavemill/runtime-env/**','.wavemill/linear-retry-drain.last-run','.wavemill/workflow-state.json.bak-*','.wavemill/ledger.sqlite*'].map(pattern => ({ pattern, disposition: 'runtime' as const, gitignore: true })),
+  ...['.wavemill/workflow-state.json','.wavemill/native-status.json','.wavemill/quota-state.json','.wavemill/quota-state.lock','.wavemill/merge-queue-selection.json','.wavemill/registry/**','.wavemill/manifests/**','.wavemill/invariant-violations.jsonl','.wavemill/state-schema-violations.jsonl','.wavemill/condition-reconcile.jsonl','.wavemill/observer-dedup/prompt-cache/**','.wavemill/cache/**','.wavemill/logs/**','.wavemill/hokusai/**','.wavemill/state/**','.wavemill/locks/**','.wavemill/runs/**','.wavemill/session-events/**','.wavemill/artifacts/**','.wavemill/tool-decisions/**','.wavemill/merge-retry/**','.wavemill/runtime-env/**','.wavemill/linear-retry-drain.last-run','.wavemill/workflow-state.json.bak-*','.wavemill/ledger.sqlite*'].map(pattern => ({ pattern, disposition: 'runtime' as const, gitignore: true })),
   { pattern: '.wavemill/context/invariant-index.md', disposition: 'runtime', gitignore: true },
 ] as const;
 
@@ -95,34 +95,26 @@ export function gatherTaskWorkFacts(repoDir: string, paths: readonly string[]): 
   const normalizedPaths = paths.map(normalize);
   const uniqueNormalized = [...new Set(normalizedPaths)];
 
-  // First git call: determine which paths are tracked
+  // First git call: determine which paths are tracked. Argv-based (never a
+  // shell string): a path like `$(...)` must stay inert, not run as a command.
   const tracked = new Set<string>();
-  try {
-    const output = execSync(`git -C ${JSON.stringify(repoDir)} ls-files -z -- ${uniqueNormalized.map(JSON.stringify).join(' ')}`, {
-      encoding: 'utf8',
-      stdio: ['pipe', 'pipe', 'ignore'],
-    });
-    for (const line of output.split('\0').filter(Boolean)) {
+  const lsFiles = execArgvCommand('git', ['-C', repoDir, 'ls-files', '-z', '--', ...uniqueNormalized], { encoding: 'utf8' });
+  if (!lsFiles.failed) {
+    for (const line of lsFiles.stdout.split('\0').filter(Boolean)) {
       tracked.add(normalize(line));
     }
-  } catch {
-    // git ls-files failed; treat all as untracked
   }
 
   // Second git call: determine which paths are gitignored (check all paths, including tracked ones for accuracy)
   const gitignored = new Set<string>();
-  try {
-    const input = uniqueNormalized.join('\0');
-    const output = execSync(`git -C ${JSON.stringify(repoDir)} check-ignore --stdin -z`, {
-      encoding: 'utf8',
-      input,
-      stdio: ['pipe', 'pipe', 'ignore'],
-    });
-    for (const line of output.split('\0').filter(Boolean)) {
+  const checkIgnore = execArgvCommand('git', ['-C', repoDir, 'check-ignore', '--stdin', '-z'], {
+    encoding: 'utf8',
+    input: uniqueNormalized.join('\0'),
+  });
+  if (!checkIgnore.failed) {
+    for (const line of checkIgnore.stdout.split('\0').filter(Boolean)) {
       gitignored.add(normalize(line));
     }
-  } catch {
-    // git check-ignore failed; treat all as not-gitignored
   }
 
   // Populate result map for all input paths

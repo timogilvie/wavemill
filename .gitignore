@@ -82,6 +82,7 @@ __pycache__/
 .wavemill/manifests/
 .wavemill/invariant-violations.jsonl
 .wavemill/state-schema-violations.jsonl
+.wavemill/condition-reconcile.jsonl
 .wavemill/observer-dedup/prompt-cache/
 .wavemill/cache/
 .wavemill/logs/

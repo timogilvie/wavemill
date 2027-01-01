@@ -533,6 +533,51 @@ describe('extractPredictedFiles (HOK-3471)', () => {
   });
 });
 
+describe('extractPredictedFiles — entry-span parsing (HOK-3808)', () => {
+  test('drops a prose backtick span after the entry (the incident\'s advanced/settled false positive)', () => {
+    // Real HOK-3801 Key Files line: the path is the entry; `advanced`/`settled`
+    // are prose naming identifiers, not more paths.
+    const packet = '## Key Files\n* `shared/lib/stage-agent-disposition.ts` - `advanced`/`settled` reachable only for a head not yet handed off\n';
+    expect(extractPredictedFiles(packet)).toEqual(['shared/lib/stage-agent-disposition.ts']);
+  });
+
+  test('drops a prose backtick span after an indirect-object style entry (invariant-index.md false positive)', () => {
+    // Real HOK-3781 Key Files line: `npx tsx tools/generate-invariant-index.ts`
+    // is a command in prose, not a second path.
+    const packet = '## Key Files\n* `.wavemill/context/invariant-index.md` - regenerated via `npx tsx tools/generate-invariant-index.ts` (no hand edits).\n';
+    expect(extractPredictedFiles(packet)).toEqual(['.wavemill/context/invariant-index.md']);
+  });
+
+  test('a comma-separated multi-path entry still parses every path', () => {
+    expect(extractPredictedFiles('## Files to Modify\n- `a.ts`, `b.ts`, and `c.ts` - all three touched\n'))
+      .toEqual(['a.ts', 'b.ts', 'c.ts']);
+  });
+
+  test('a "/" separated multi-path entry parses every path (HOK-3801\'s stage-result.ts / stage-result-cli.ts line)', () => {
+    expect(extractPredictedFiles('## Key Files\n* `shared/lib/stage-result.ts` / `shared/lib/stage-result-cli.ts` - the only writer that records the consumed handoff\n'))
+      .toEqual(['shared/lib/stage-result.ts', 'shared/lib/stage-result-cli.ts']);
+  });
+
+  test('prose before the first backtick span is unchanged: no path is taken from it', () => {
+    expect(extractPredictedFiles('## Files to Modify\n- edit the helper in `shared/lib/a.ts` for the new case\n'))
+      .toEqual(['shared/lib/a.ts']);
+  });
+
+  test('an indented sub-bullet under a Key Files entry is not itself read as a second top-level entry', () => {
+    const packet = [
+      '### Key Files',
+      '- `shared/lib/plan-auto-approval.ts` (new): pure decision',
+      '  - calls `decidePlanAutoApproval(input)` and `ensure_task_inputs_ready`',
+    ].join('\n');
+    expect(extractPredictedFiles(packet)).toEqual(['shared/lib/plan-auto-approval.ts']);
+  });
+
+  test('a directory and a glob entry still parse as single path-like tokens', () => {
+    expect(extractPredictedFiles('## Files to Modify\n- `src/dir/`\n- `lib/*.sh`\n'))
+      .toEqual(['src/dir/', 'lib/*.sh']);
+  });
+});
+
 describe('extractPredictedFiles — extensionless entries (HOK-3782)', () => {
   const BASE = [
     '## Files to Modify',

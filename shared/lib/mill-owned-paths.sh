@@ -62,6 +62,7 @@ features/*/.*/**||runtime|
 .wavemill/manifests/**||runtime|
 .wavemill/invariant-violations.jsonl||runtime|
 .wavemill/state-schema-violations.jsonl||runtime|
+.wavemill/condition-reconcile.jsonl||runtime|
 .wavemill/observer-dedup/prompt-cache/**||runtime|
 .wavemill/cache/**||runtime|
 .wavemill/logs/**||runtime|

@@ -483,7 +483,7 @@ function listItemPaths(item: string): string[] {
     // After span, skip whitespace and check for separator
     remaining = remaining.replace(/^\s+/, '');
 
-    // Accept comma, "and", or another backtick as continuation
+    // Accept comma, "and", "/" (e.g. "`a.ts` / `b.ts`"), or another backtick as continuation
     if (remaining.startsWith(',')) {
       remaining = remaining.slice(1).replace(/^\s*/, '');
       // After comma, skip optional "and"
@@ -492,6 +492,8 @@ function listItemPaths(item: string): string[] {
       }
     } else if (remaining.startsWith('and')) {
       remaining = remaining.slice(3).replace(/^\s*/, '');
+    } else if (remaining.startsWith('/')) {
+      remaining = remaining.slice(1).replace(/^\s*/, '');
     } else if (!remaining.startsWith('`')) {
       // Not a separator and not a backtick → end of entry
       break;
@@ -500,6 +502,17 @@ function listItemPaths(item: string): string[] {
   }
 
   if (spans.length > 0) return spans;
+
+  // No leading backtick span: prose comes before it (e.g. "edit the helper in
+  // `a.ts`"). A single embedded path reference elsewhere in the item is
+  // unambiguous and was found before this entry-span fix (HOK-3808); two or
+  // more is ambiguous prose (the incident's `advanced`/`settled` shape) and
+  // stays dropped.
+  const embeddedSpans = [...item.matchAll(BACKTICK_SPAN)]
+    .map((match) => match[1].trim())
+    .filter((span) => !isNonPathSpan(span));
+  if (embeddedSpans.length === 1) return embeddedSpans;
+
   // Single-token bare entry (no whitespace in content after stripping the bullet).
   const trimmed = item.trim();
   if (!/\s/.test(trimmed.replace(/[:,;]+$/, ''))) {

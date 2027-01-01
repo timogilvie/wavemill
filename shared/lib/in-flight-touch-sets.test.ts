@@ -28,10 +28,16 @@ const emptyPlan: QueuePlan = {
 };
 
 describe('isIgnoredPath', () => {
-  it('ignores paths inside the wavemill registry directory', () => {
-    assert.equal(isIgnoredPath('.wavemill/registry/latest/foo.jsonl'), true);
-    assert.equal(isIgnoredPath('.wavemill/evals/some.jsonl'), true);
-    assert.equal(isIgnoredPath('.wavemill/manifests/x.json'), true);
+  // HOK-3808: `.wavemill/*` rows moved out of DEFAULT_IGNORE_PATTERNS into
+  // MILL_OWNED_PATHS; `isIgnoredPath` stays the lock-file-only rule (a
+  // lockfile is *tracked* and must never count as a conflict — a different
+  // reason from mill-ownership/gitignore state, so it is not absorbed into
+  // `isTaskWorkPath`). Mill-owned-path dropping is asserted below through
+  // `computeInFlightTouchSet`/`gatherTaskWorkFacts`, the one place that now
+  // decides it.
+  it('does not ignore a wavemill path itself (that is isTaskWorkPath\'s job)', () => {
+    assert.equal(isIgnoredPath('.wavemill/registry/latest/foo.jsonl'), false);
+    assert.equal(isIgnoredPath('.wavemill/context/invariant-index.md'), false);
   });
 
   it('ignores lock files by basename at any depth', () => {
@@ -57,7 +63,6 @@ describe('filterIgnoredFiles', () => {
   it('drops ignored paths while preserving order of kept paths', () => {
     const input = [
       'shared/lib/a.ts',
-      '.wavemill/registry/x.jsonl',
       'tools/b.ts',
       'package-lock.json',
       'shared/lib/c.ts',
@@ -83,10 +88,10 @@ describe('findFileOverlap', () => {
     assert.deepEqual(findFileOverlap(['a.ts'], ['b.ts']), []);
   });
 
-  it('is empty when the only overlap is ignored', () => {
+  it('is empty when the only overlap is a lock file', () => {
     const result = findFileOverlap(
-      ['shared/lib/a.ts', '.wavemill/registry/x.jsonl'],
-      ['.wavemill/registry/x.jsonl', 'shared/lib/b.ts'],
+      ['shared/lib/a.ts', 'package-lock.json'],
+      ['package-lock.json', 'shared/lib/b.ts'],
     );
     assert.deepEqual(result, []);
   });
@@ -202,12 +207,15 @@ describe('augmentPlanWithInFlight', () => {
   });
 
   it('emits no edge when the overlap is entirely ignored', () => {
+    // A lock file: the unconditional, distinct rule (HOK-3808) — not a
+    // mill-owned path, which the builders filter out before either touch set
+    // ever reaches this function.
     const plan: QueuePlan = { ...emptyPlan, availableNow: ['HOK-A'] };
     const inFlight: InFlightTouchSet[] = [
-      { id: 'HOK-X', files: ['.wavemill/registry/x.jsonl'], source: 'actual' },
+      { id: 'HOK-X', files: ['package-lock.json'], source: 'actual' },
     ];
     const candidateTouchSets = new Map<string, readonly string[]>([
-      ['HOK-A', ['.wavemill/registry/x.jsonl']],
+      ['HOK-A', ['package-lock.json']],
     ]);
     const augmented = augmentPlanWithInFlight(plan, inFlight, candidateTouchSets);
     assert.deepEqual(augmented.sharedSurfaceConflicts, []);
@@ -442,12 +450,47 @@ describe('computeBranchOwnTouchSet', () => {
       rmSync(repo, { recursive: true, force: true });
     }
   });
+
+  // HOK-3808: the task-work filter on the diff half. `--exclude-standard` was
+  // dropped from `git ls-files --others` in favour of this explicit,
+  // named rule — these cases prove the filter, not the git flag, is what
+  // keeps gitignored noise out.
+  it('drops an untracked mill-owned path and a gitignored non-mill path, keeps a tracked mill-owned path and a genuinely new file', () => {
+    const { repo } = incidentRepo();
+    try {
+      writeFileSync(join(repo, '.gitignore'), 'node_modules/\n*.local\n');
+      mkdirSync(join(repo, '.wavemill/context'), { recursive: true });
+      // Untracked mill-owned: dropped.
+      writeFileSync(join(repo, '.wavemill/context/invariant-index.md'), 'generated\n');
+      // Gitignored, untracked, non-mill: dropped by the named `gitignored` rule.
+      mkdirSync(join(repo, 'node_modules/leftpad'), { recursive: true });
+      writeFileSync(join(repo, 'node_modules/leftpad/index.js'), 'noise\n');
+      writeFileSync(join(repo, 'scratch.local'), 'noise\n');
+      // Genuinely new, untracked, not ignored, not mill-owned: kept.
+      mkdirSync(join(repo, 'src'), { recursive: true });
+      writeFileSync(join(repo, 'src/brand-new.ts'), 'new work\n');
+      // Tracked `.wavemill/*` path: kept (HOK-3503 rule 2).
+      mkdirSync(join(repo, '.wavemill'), { recursive: true });
+      writeFileSync(join(repo, '.wavemill', 'tracked-config.json'), '{}\n');
+      git(repo, 'add', '.wavemill/tracked-config.json');
+      git(repo, 'commit', '-q', '-m', 'track a .wavemill path on purpose');
+
+      const { files } = computeBranchOwnTouchSet({ worktree: repo, baseRef: 'integration' });
+      assert.ok(files.includes('src/brand-new.ts'), 'new untracked file should be kept');
+      assert.ok(files.includes('.wavemill/tracked-config.json'), 'tracked .wavemill path should be kept');
+      assert.ok(!files.includes('.wavemill/context/invariant-index.md'), 'untracked mill-owned path should be dropped');
+      assert.ok(!files.some((f) => f.startsWith('node_modules/')), 'gitignored noise should stay filtered without --exclude-standard');
+      assert.ok(!files.includes('scratch.local'), 'gitignored non-mill file should be dropped');
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('computeInFlightTouchSet', () => {
   /** A task branch off `integration` with `diff` committed and the given feature-dir files. */
   function withTask(
-    input: { diff?: string[]; featureFiles?: Record<string, string> },
+    input: { diff?: string[]; featureFiles?: Record<string, string>; untrackedFiles?: Record<string, string> },
     check: (run: () => ReturnType<typeof computeInFlightTouchSet>) => void,
   ): void {
     const repo = mkdtempSync(join(tmpdir(), 'hok-3660-unit-'));
@@ -468,6 +511,8 @@ describe('computeInFlightTouchSet', () => {
         git('add', '-A');
         git('commit', '-q', '-m', 'work');
       }
+      // On disk, untracked, never staged — a coder's not-yet-committed new file.
+      for (const [name, text] of Object.entries(input.untrackedFiles ?? {})) write(name, text);
       for (const [name, text] of Object.entries(input.featureFiles ?? {})) write(`features/task/${name}`, text);
       check(() => computeInFlightTouchSet({ worktree: repo, featureDir: join(repo, 'features', 'task'), baseRef: 'integration' }));
     } finally {
@@ -505,9 +550,21 @@ describe('computeInFlightTouchSet', () => {
     });
   });
 
-  it('normalises declared entries and drops paths outside the repo', () => {
+  it('normalises declared entries, drops paths outside the repo, and drops a declared path that does not exist on disk', () => {
     withTask({
       featureFiles: { 'plan.md': '## Files to Modify\n- `./src/a.ts`\n- `src/a.ts`\n- `src/new.ts` (new)\n- `/etc/hosts.txt`\n- `../other/x.ts`\n- `package-lock.json`\n' },
+    }, (run) => {
+      // `src/new.ts` is declared but was never created in this fixture, so the
+      // existence gate (aligned with touch-set-predictor.ts's `fileExists`,
+      // HOK-3808) drops it: both sides now agree on a stray/not-yet-created token.
+      assert.deepEqual(run().files, ['src/a.ts']);
+    });
+  });
+
+  it('keeps a declared not-yet-created file once it exists on disk (untracked)', () => {
+    withTask({
+      featureFiles: { 'plan.md': '## Files to Modify\n- `src/a.ts`\n- `src/new.ts`\n' },
+      untrackedFiles: { 'src/new.ts': 'new\n' },
     }, (run) => {
       assert.deepEqual(run().files, ['src/a.ts', 'src/new.ts']);
     });
