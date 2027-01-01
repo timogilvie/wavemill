@@ -48,6 +48,7 @@ mkdir -p "$dir"
 
 out="$(
   PATH="$fakebin:$PATH"
+  WAVEMILL_SKIP_RELIABILITY_METRIC=1
   set -- test-session "$tmp" ""
   source "$ROOT/shared/lib/wavemill-status.sh" >/dev/null
   trap - EXIT INT TERM
