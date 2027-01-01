@@ -8,7 +8,7 @@
 
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -16,6 +16,8 @@ import {
   getNativeProviderMetadata,
   matchesIssue,
   decodeCodexSessionEntry,
+  decodeClaudeSessionEntry,
+  discoverSessionUserMessages,
 } from './session-adapters.ts';
 
 // ── Helpers ──────────────────────────────────────────────────────
@@ -450,6 +452,33 @@ describe('decodeCodexSessionEntry', () => {
       '# AGENTS.md instructions for /repo/task\nInjected project instructions',
     ]) assert.equal(decode(text), undefined);
   });
+  it('marks codex_exec as headless and codex-tui as interactive', () => {
+    const entry = { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'hello' }] } };
+    assert.equal(decodeCodexSessionEntry(entry, { sessionFile: '/tmp/a', originator: 'codex_exec' })?.headless, true);
+    assert.equal(decodeCodexSessionEntry(entry, { sessionFile: '/tmp/a', originator: 'codex-tui' })?.headless, false);
+    assert.equal(decodeCodexSessionEntry(entry, { sessionFile: '/tmp/a' })?.headless, false);
+  });
+  it('applies session_meta originator to messages before the metadata line', () => {
+    const oldCodexHome = process.env.CODEX_HOME;
+    const root = mkdtempSync(join(tmpdir(), 'codex-late-meta-'));
+    const sessions = join(root, 'sessions');
+    mkdirSync(join(sessions, '2026', '12', '24'), { recursive: true });
+    const file = join(sessions, '2026', '12', '24', 'rollout.jsonl');
+    writeFileSync(file, [
+      JSON.stringify({ type: 'response_item', timestamp: '2026-12-24T00:00:00Z', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'probe' }] } }),
+      JSON.stringify({ type: 'session_meta', payload: { id: 'thread-1', cwd: '/repo/task', originator: 'codex_exec' } }),
+    ].join('\n'));
+    process.env.CODEX_HOME = root;
+    try {
+      const result = discoverSessionUserMessages({ worktreePath: '/repo/task', branchName: 'task/test' });
+      assert.equal(result.messages.length, 1);
+      assert.equal(result.messages[0].headless, true);
+    } finally {
+      if (oldCodexHome === undefined) delete process.env.CODEX_HOME;
+      else process.env.CODEX_HOME = oldCodexHome;
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
   it('keeps an operator message that mentions AGENTS.md', () => {
     assert.equal(decode('please re-read AGENTS.md')?.content, 'please re-read AGENTS.md');
   });
@@ -463,5 +492,75 @@ describe('decodeCodexSessionEntry', () => {
   it('keeps a real user message and filters a context part beside it', () => {
     const result = decodeCodexSessionEntry({ type: 'response_item', timestamp: '2026-12-20T03:05:34Z', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<environment_context>injected</environment_context>' }, { type: 'input_text', text: 'Please fix the failing test.' }] } }, { sessionFile: '/tmp/rollout.jsonl', sessionId: 'thread-1', cwd: '/repo/task' });
     assert.equal(result?.content, 'Please fix the failing test.');
+  });
+});
+
+
+describe('decodeClaudeSessionEntry queued messages', () => {
+  const base = { timestamp: '2026-12-20T03:05:34Z', sessionId: 'claude-1', gitBranch: 'task/replay', entrypoint: 'cli' };
+  it('decodes one human queued_command and carries neutral provenance', () => {
+    const result = decodeClaudeSessionEntry({ ...base, type: 'attachment', attachment: { type: 'queued_command', prompt: 'synthetic queued prompt', commandMode: 'prompt', origin: { kind: 'human' } } }, '/tmp/claude.jsonl');
+    assert.equal(result?.content, 'synthetic queued prompt');
+    assert.equal(result?.provenance?.originKind, 'human');
+    assert.equal(result?.headless, false);
+  });
+  it('decodes queued task-notification provenance for classifier handling', () => {
+    const result = decodeClaudeSessionEntry({ ...base, type: 'attachment', attachment: { type: 'queued_command', prompt: 'synthetic notification', commandMode: 'task-notification', origin: { kind: 'task-notification' } } }, '/tmp/claude.jsonl');
+    assert.equal(result?.content, 'synthetic notification');
+    assert.equal(result?.provenance?.originKind, 'task-notification');
+  });
+  it('decodes a queued human command independently of the session headless fact', () => {
+    const attachment = { type: 'queued_command', prompt: 'synthetic queued prompt', commandMode: 'prompt', origin: { kind: 'human' } };
+    const result = decodeClaudeSessionEntry({ ...base, entrypoint: 'sdk-cli', type: 'attachment', attachment }, '/tmp/claude.jsonl');
+    assert.equal(result?.content, 'synthetic queued prompt');
+    assert.equal(result?.headless, true);
+  });
+  it('preserves the SDK promptSource headless signal when entrypoint is cli', () => {
+    const result = decodeClaudeSessionEntry({ ...base, entrypoint: 'cli', promptSource: 'sdk', type: 'user', message: { content: 'synthetic probe' } }, '/tmp/claude.jsonl');
+    assert.equal(result?.headless, true);
+    assert.equal(result?.provenance?.promptSource, 'sdk');
+  });
+  it('carries a system promptSource through provenance for classifier handling', () => {
+    const result = decodeClaudeSessionEntry({ ...base, entrypoint: 'cli', promptSource: 'system', type: 'user', message: { content: 'synthetic continuation' } }, '/tmp/claude.jsonl');
+    assert.equal(result?.headless, false);
+    assert.equal(result?.provenance?.promptSource, 'system');
+  });
+  it('rejects queued attachments without prompt metadata', () => {
+    const attachment = { type: 'queued_command', prompt: 'synthetic queued prompt', commandMode: 'prompt', origin: { kind: 'human' } };
+    for (const invalid of [
+      { ...attachment, commandMode: undefined },
+      { ...attachment, commandMode: 'other', origin: { kind: 'human' } },
+    ]) assert.equal(decodeClaudeSessionEntry({ ...base, type: 'attachment', attachment: invalid }, '/tmp/claude.jsonl'), undefined);
+  });
+  it('rejects queued prompts without a recognized human or notification origin', () => {
+    for (const origin of [undefined, { kind: 'agent' }, { kind: 'unknown' }]) {
+      const attachment = { type: 'queued_command', prompt: 'synthetic queued prompt', commandMode: 'prompt', origin };
+      assert.equal(decodeClaudeSessionEntry({ ...base, type: 'attachment', attachment }, '/tmp/claude.jsonl'), undefined);
+    }
+  });
+  it('does not decode queue-operation duplicates', () => {
+    assert.equal(decodeClaudeSessionEntry({ ...base, type: 'queue-operation', content: 'synthetic queued prompt' }, '/tmp/claude.jsonl'), undefined);
+  });
+});
+
+describe('HOK-3772 incident replay fixture', () => {
+  it('decodes each typed/queued prompt once and preserves session headless facts', () => {
+    const root = join(process.cwd(), 'tests/fixtures/incident-replay/real/hok3772-typed-message-provenance');
+    const claude = readFileSync(join(root, 'claude.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    const claudeDecoded = claude.map(entry => decodeClaudeSessionEntry(entry, 'claude.jsonl')).filter(Boolean);
+    assert.equal(claudeDecoded.length, 4, 'queue-operation must not create a duplicate record');
+    assert.deepEqual(claudeDecoded.map(message => message?.headless), [false, false, false, true]);
+    assert.equal(claudeDecoded[1]?.provenance.originKind, 'human');
+    assert.equal(claudeDecoded[2]?.provenance.originKind, 'task-notification');
+
+    const codex = readFileSync(join(root, 'codex.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    let originator = '';
+    const codexDecoded = codex.flatMap(entry => {
+      if (entry.type === 'session_meta') { originator = entry.payload.originator; return []; }
+      const message = decodeCodexSessionEntry(entry, { sessionFile: 'codex.jsonl', originator });
+      return message ? [message] : [];
+    });
+    assert.equal(codexDecoded.length, 2);
+    assert.deepEqual(codexDecoded.map(message => message.headless), [false, true]);
   });
 });

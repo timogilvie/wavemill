@@ -3,10 +3,12 @@ set -u -o pipefail
 
 # Focused lifecycle integration gate.
 #
-# These tests exercise controller lifecycle behavior without requiring a real
-# tmux session, Linear/GitHub network access, Claude, or Codex. Keep this
-# runner thin: scenario logic belongs in the individual test files so failures
-# include their existing expected/actual details and logs.
+# Runs every test that declares `# wavemill-test-suite: lifecycle` via
+# shared/lib/test-discovery.ts (HOK-3689). Tests without that marker run
+# in the shell suite instead and are not duplicated here.
+#
+# Keep this runner thin: scenario logic belongs in the individual test files
+# so failures include their existing expected/actual details and logs.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -35,31 +37,29 @@ run_lifecycle_test() {
 
 echo "=== Wavemill Lifecycle Integration Tests ==="
 
-run_lifecycle_test "planning validation regressions" bash tests/planning-validation.test.sh
-run_lifecycle_test "startup handoff" bash tests/startup-handoff.test.sh
-run_lifecycle_test "lifecycle harness" bash tests/lifecycle-harness.test.sh
-run_lifecycle_test "lifecycle scenarios" bash tests/lifecycle-scenarios.test.sh
-run_lifecycle_test "stage state shell helpers" bash tests/stage-state.test.sh
-run_lifecycle_test "stage state TypeScript helpers" node --test tests/stage-state.test.ts
-run_lifecycle_test "monitor ready transition" bash tests/monitor-ready-transition.test.sh
-run_lifecycle_test "error recovery" bash tests/error-recovery.test.sh
-run_lifecycle_test "dependent task launch" bash tests/wavemill-dependent-launch.test.sh
-run_lifecycle_test "queued tasks state" bash tests/wavemill-queued-tasks-state.test.sh
-run_lifecycle_test "launch plan queue metadata" bash tests/wavemill-launch-plan-queue-metadata.test.sh
-run_lifecycle_test "terminal lifecycle cert matrix" bash tests/terminal-lifecycle-cert-matrix.test.sh
-run_lifecycle_test "terminal lifecycle cert restart" bash tests/terminal-lifecycle-cert-restart.test.sh
-run_lifecycle_test "terminal lifecycle cert budgets" bash tests/terminal-lifecycle-cert-budgets.test.sh
+# Discover lifecycle-marked tests via test-discovery.ts (single source of truth).
+if ! DISCOVERED="$(cd "$REPO_DIR" && node tools/discover-tests.ts --suite lifecycle)"; then
+  echo "run-lifecycle-tests.sh: test discovery failed" >&2
+  exit 2
+fi
+LIFECYCLE_TESTS=()
+while IFS= read -r line; do
+  [[ -n "$line" ]] && LIFECYCLE_TESTS+=("$line")
+done <<< "$DISCOVERED"
 
-# Skip control layout test in CI - tmux session creation fails in containerized environments
-if [[ -z "${CI:-}" ]]; then
-  run_lifecycle_test "control layout" bash tests/control-layout.test.sh
-else
-  echo ""
-  echo "=== control layout ==="
-  echo "  SKIP  control layout (requires interactive tmux, not available in CI)"
+if (( ${#LIFECYCLE_TESTS[@]} == 0 )); then
+  echo "run-lifecycle-tests.sh: no lifecycle-marked tests discovered" >&2
+  exit 2
 fi
 
-run_lifecycle_test "wavemill status" bash tests/wavemill-status.test.sh
+for test_file in "${LIFECYCLE_TESTS[@]}"; do
+  name="$(basename "$test_file")"
+  if [[ "$test_file" == *.ts ]]; then
+    run_lifecycle_test "$name" node --test "$test_file"
+  else
+    run_lifecycle_test "$name" bash "$test_file"
+  fi
+done
 
 echo ""
 echo "--- Lifecycle Results: $PASS passed, $FAIL failed ---"

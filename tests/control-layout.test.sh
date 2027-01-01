@@ -108,8 +108,11 @@ create_test_repo() {
   cp "$REPO_DIR/shared/lib/wavemill-startup-runner.sh" "$repo_dir/shared/lib/"
   cp "$REPO_DIR/shared/lib/startup-progress.sh" "$repo_dir/shared/lib/"
   cp "$REPO_DIR/shared/lib/wavemill-common.sh" "$repo_dir/shared/lib/"
+  # HOK-3692: wavemill-common.sh sources wavemill-run-tool.sh at startup.
+  cp "$REPO_DIR/shared/lib/wavemill-run-tool.sh" "$repo_dir/shared/lib/"
   cp "$REPO_DIR/shared/lib/mill-owned-paths.sh" "$repo_dir/shared/lib/"
   cp "$REPO_DIR/shared/lib/bounded-retry.sh" "$repo_dir/shared/lib/"
+  cp "$REPO_DIR/shared/lib/file-mtime.sh" "$repo_dir/shared/lib/"
   cp "$REPO_DIR/shared/lib/task-progress.sh" "$repo_dir/shared/lib/"
   cp "$REPO_DIR/shared/lib/challenge-arms.sh" "$repo_dir/shared/lib/"
   cp "$REPO_DIR/shared/lib/task-identity.sh" "$repo_dir/shared/lib/"

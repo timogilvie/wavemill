@@ -147,7 +147,7 @@ LAUNCH_QUEUE_PLAN=""
 run_mill_config_preflight() {
   local tool="${TOOLS_DIR}/mill-config-preflight.ts"
   if [[ -f "$tool" ]]; then
-    if ! npx tsx "$tool" --repo-dir "$REPO_DIR"; then
+    if ! wavemill_run_tool "mill-config-preflight.ts" --repo-dir "$REPO_DIR"; then
       echo "ERROR: Mill config preflight failed; see the report above for the fix." >&2
       exit 1
     fi
@@ -181,33 +181,6 @@ trim_outer_whitespace() {
   printf '%s' "$value"
 }
 
-_global_operating_mode() {
-  wavemill_run_tool "get-operating-mode.ts" global --repo-dir "$REPO_DIR" 2>/dev/null || echo "normal"
-}
-
-_update_effective_max_parallel() {
-  EFFECTIVE_MAX_PARALLEL="$MAX_PARALLEL"
-
-  if has_any_healthy_model "$REPO_DIR"; then
-    return 0
-  fi
-
-  local global_mode
-  global_mode="$(_global_operating_mode)"
-  case "$global_mode" in
-    survival)
-      if (( MAX_PARALLEL > 1 )); then
-        EFFECTIVE_MAX_PARALLEL=1
-      fi
-      ;;
-    constrained)
-      if (( MAX_PARALLEL > 3 )); then
-        EFFECTIVE_MAX_PARALLEL=3
-      fi
-      ;;
-  esac
-}
-
 if [[ "${WAVEMILL_READY_WATCHDOG_SOURCE_ONLY:-}" != "1" ]]; then
   _update_effective_max_parallel
 fi
@@ -233,12 +206,33 @@ if [[ -z "$WAVEMILL_REVIEWER_MODEL" ]]; then
 fi
 
 
+mill_check_gh_version() {
+  local min_version="2.49.0"
+  local gh_version
+  gh_version=$(gh --version 2>/dev/null | awk '{print $3}' | sed 's/^v//')
+
+  if [[ -z "$gh_version" ]]; then
+    echo "Error: gh --version failed; gh may not be properly installed"
+    return 1
+  fi
+
+  if ! printf '%s\n%s' "$min_version" "$gh_version" | sort -V | head -n1 | grep -q "^$min_version$"; then
+    echo "Error: gh version $min_version or later required (current: $gh_version)"
+    echo "       Upgrade: brew upgrade gh"
+    echo "       See docs/cloud-host.md for the gh version requirement."
+    return 1
+  fi
+
+  return 0
+}
+
 if [[ "${WAVEMILL_READY_WATCHDOG_SOURCE_ONLY:-}" != "1" ]]; then
   command -v jq >/dev/null || { echo "Error: jq required (install: brew install jq)"; exit 1; }
   command -v npx >/dev/null || { echo "Error: npx required (install: brew install node)"; exit 1; }
   command -v git >/dev/null || { echo "Error: git required"; exit 1; }
   if [[ "$DRY_RUN" != "true" ]]; then
     command -v gh >/dev/null || { echo "Error: gh required (install: brew install gh && gh auth login)"; exit 1; }
+    mill_check_gh_version || exit 1
     command -v tmux >/dev/null || { echo "Error: tmux required (install: brew install tmux)"; exit 1; }
     agent_validate "$AGENT_CMD" || { echo "Error: agent '$AGENT_CMD' not found"; exit 1; }
   fi
@@ -516,11 +510,15 @@ create_tmux_session() {
       echo "  Requested repo: $REPO_DIR" >&2
       echo "  Active repo:    $existing_dir" >&2
       echo "  Attach:         tmux attach -t =$SESSION" >&2
-      echo "  Kill:           tmux kill-session -t =$SESSION" >&2
+      echo "  Kill:           tmux kill-session -t =$SESSION" >&2 # allow-kill-session: error message string, not an invocation
       echo "  Override:       SESSION=${SESSION}-alt wavemill mill" >&2
       return 1
     fi
-    tmux kill-session -t "$session_target" 2>/dev/null || true
+    # Teardown active stage agents with quit reason before killing the session
+    if [[ -n "${STATE_FILE:-}" && -f "${STATE_FILE:-}" ]]; then
+      wavemill_teardown_active_stages_for_quit "$STATE_FILE"
+    fi
+    term_kill_session "$session_target" 2>/dev/null || true
   fi
 
   tmux -f "$tmux_conf" new-session -d -s "$SESSION" -c "$REPO_DIR" -n "$WAVEMILL_WINDOW_MILL"
@@ -814,7 +812,7 @@ score_task_packets_shadow() {
     fi
     stdout_file="$(mktemp "/tmp/${SESSION}-${issue}-task-scorer.XXXXXX.out")"
     stderr_file="$(mktemp "/tmp/${SESSION}-${issue}-task-scorer.XXXXXX.err")"
-    if _with_timeout 5 npx tsx "$TOOLS_DIR/score-task-packet.ts" "$packet_file" >"$stdout_file" 2>"$stderr_file" \
+    if _with_timeout 5 wavemill_run_tool "score-task-packet.ts" "$packet_file" >"$stdout_file" 2>"$stderr_file" \
       && jq -e '
         type == "object"
         and (.decision | IN("run","expand","split","return"))
@@ -1012,7 +1010,7 @@ linear_list_backlog() {
   # Capture stdout (JSON); collect stderr so we can show it on failure
   local stderr_file
   stderr_file=$(mktemp)
-  if retry npx tsx "$TOOLS_DIR/list-backlog-json.ts" "$PROJECT_NAME" 2>"$stderr_file"; then
+  if retry wavemill_run_tool "list-backlog-json.ts" "$PROJECT_NAME" 2>"$stderr_file"; then
     rm -f "$stderr_file"
   else
     local rc=$?
@@ -1046,7 +1044,7 @@ linear_get_issue() {
   # Capture stdout (JSON); collect stderr so we can show it on failure
   local stderr_file
   stderr_file=$(mktemp)
-  if retry npx tsx "$TOOLS_DIR/get-issue.ts" "$1" --json 2>"$stderr_file"; then
+  if retry wavemill_run_tool "get-issue.ts" "$1" --json 2>"$stderr_file"; then
     rm -f "$stderr_file"
   else
     local rc=$?
@@ -1191,7 +1189,7 @@ invoke_first_wave_helper() {
     --argjson m "$max_parallel" \
     '{"plan": $p, "tasks": $t, "maxParallel": ($m | tonumber)}') || return 1
 
-  printf '%s\n' "$input_json" | _with_timeout 10 npx tsx "$TOOLS_DIR/select-wave.ts" 2>/dev/null
+  printf '%s\n' "$input_json" | _with_timeout 10 wavemill_run_tool "select-wave.ts" 2>/dev/null
 }
 
 
@@ -1527,7 +1525,12 @@ if [[ -n "$inflight_tasks" ]]; then
   while true; do
     echo ""
     echo "Choose: [r/f/q]"
-    read -r RESUME_CHOICE
+    # No answer to read (systemd gives /dev/null, HOK-3744): resume, the only
+    # choice that discards nothing. A piped answer is still honoured.
+    if ! read -r RESUME_CHOICE; then
+      RESUME_CHOICE=r
+      log "status" "No answer on stdin; resuming the in-flight tasks."
+    fi
     case "${RESUME_CHOICE:-}" in
       r|R)
         SKIP_BACKLOG_SELECTION=true
@@ -1575,7 +1578,7 @@ log "info" "  Project: ${PROJECT_NAME:-(all projects)}"
 log "info" "  Agent: $AGENT_CMD ($(agent_name "$AGENT_CMD"))${AGENT_CMD_EXPLICIT:+ [explicit override]}"
 log "info" "  Router: ${ROUTER_ENABLED:-true} (per-task agent+model selection)$(wavemill_config_annotation "router.enabled" "${ROUTER_ENABLED:-true}")"
 if (( EFFECTIVE_MAX_PARALLEL < MAX_PARALLEL )); then
-  log "status" "  Max parallel: $EFFECTIVE_MAX_PARALLEL (reduced from $MAX_PARALLEL - all models degraded)$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")"
+  log "status" "  $(_format_max_parallel_status_line "$EFFECTIVE_MAX_PARALLEL" "$MAX_PARALLEL" "$EFFECTIVE_MAX_PARALLEL_CAUSE" "$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")")"
 else
   log "info" "  Max parallel: $MAX_PARALLEL$(wavemill_config_annotation "mill.maxParallel" "$MAX_PARALLEL")"
 fi
@@ -1619,7 +1622,7 @@ fi
 
 check_subsystem_drift() {
   local drift_output
-  drift_output="$(npx tsx "$TOOLS_DIR/check-drift.ts" "$REPO_DIR" 2>/dev/null)" || return 1
+  drift_output="$(wavemill_run_tool "check-drift.ts" "$REPO_DIR" 2>/dev/null)" || return 1
   printf '%s\n' "$drift_output"
 }
 
@@ -1798,7 +1801,7 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
     if [[ "$SELECTED" =~ ^[cC](ompact)?$ ]] && [[ -n "${PROJECT_CONTEXT_OVERSIZED:-}" ]]; then
       echo ""
       log "info" "Compacting project-context.md..."
-      if npx tsx "$TOOLS_DIR/compact-project-context.ts" "$REPO_DIR"; then
+      if wavemill_run_tool "compact-project-context.ts" "$REPO_DIR"; then
         PROJECT_CONTEXT_OVERSIZED=""
         project_context_suggestion_clear 2>/dev/null || true
         echo ""
@@ -1811,7 +1814,7 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
       echo ""
       if [[ -n "$DRIFT_SUBSYSTEMS" ]]; then
         log "info" "Refreshing subsystem docs..."
-        npx tsx "$TOOLS_DIR/init-project-context.ts" --refresh "$REPO_DIR"
+        wavemill_run_tool "init-project-context.ts" --refresh "$REPO_DIR"
         echo ""
         log "info" "Refresh complete. Re-displaying task list..."
       else
@@ -1915,6 +1918,11 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
     fi
 
     if [[ -z "$SELECTED" ]]; then
+      # Closed stdin (systemd restart, HOK-3744) counts as Enter, so say why
+      # tasks launch with nobody at the picker.
+      if [[ "$SELECTED_EOF" == "true" ]]; then
+        log "info" "No selection on stdin; doing what Enter does (taskSelection.enterAction=${ENTER_ACTION:-none})."
+      fi
       if [[ "${ENTER_ACTION:-none}" == "wave" ]]; then
         WAVE_LAUNCH_USED=true
         startup_queue_plan="$STARTUP_QUEUE_PLAN"
@@ -2151,7 +2159,7 @@ elif [[ "${ROUTER_ENABLED:-true}" == "true" ]]; then
 
       if (( ${#BATCH_ROUTE_ISSUES[@]} > 0 )); then
         rm -f "$ROUTE_BATCH_OUTPUT" "$ROUTE_BATCH_STDERR"
-        if npx tsx "$ROUTE_BATCH_TOOL" --jsonl "$ROUTE_BATCH_INPUT" --repo-dir "$REPO_DIR" "${ROUTE_MAX_COST_ARGS[@]}" >"$ROUTE_BATCH_OUTPUT" 2>"$ROUTE_BATCH_STDERR"; then
+        if wavemill_run_tool "$ROUTE_BATCH_TOOL" --jsonl "$ROUTE_BATCH_INPUT" --repo-dir "$REPO_DIR" "${ROUTE_MAX_COST_ARGS[@]}" >"$ROUTE_BATCH_OUTPUT" 2>"$ROUTE_BATCH_STDERR"; then
           replay_route_transparency_logs "$ROUTE_BATCH_STDERR"
           mapfile -t BATCH_ROUTE_LINES < <(grep -v '^[[:space:]]*$' "$ROUTE_BATCH_OUTPUT" 2>/dev/null || true)
           if (( ${#BATCH_ROUTE_LINES[@]} == ${#BATCH_ROUTE_ISSUES[@]} )); then
@@ -2214,7 +2222,7 @@ elif [[ "${ROUTER_ENABLED:-true}" == "true" ]]; then
         if [[ -f "$PACKET_FILE" ]]; then
           ROUTE_STDERR="/tmp/${SESSION}-${ISSUE}-route.stderr"
           rm -f "$ROUTE_STDERR"
-          ROUTE_JSON=$(npx tsx "$ROUTE_TOOL" --json --file "$PACKET_FILE" --repo-dir "$REPO_DIR" "${ROUTE_MAX_COST_ARGS[@]}" 2>"$ROUTE_STDERR" || echo "")
+          ROUTE_JSON=$(wavemill_run_tool "$ROUTE_TOOL" --json --file "$PACKET_FILE" --repo-dir "$REPO_DIR" "${ROUTE_MAX_COST_ARGS[@]}" 2>"$ROUTE_STDERR" || echo "")
           replay_route_transparency_logs "$ROUTE_STDERR"
           rm -f "$ROUTE_STDERR"
           if [[ -n "$ROUTE_JSON" ]] && echo "$ROUTE_JSON" | jq -e '.planner' >/dev/null 2>&1; then
@@ -2354,7 +2362,7 @@ for t in "${TASKS[@]}"; do
     [[ -f "/tmp/${SESSION}-${ISSUE}-taskpacket.md" ]] && challenge_args+=(--file "/tmp/${SESSION}-${ISSUE}-taskpacket.md")
     [[ -n "$rec_model" ]] && challenge_args+=(--primary-model "$rec_model")
     # allow-challenge-selection-site: launch lottery decides challenge-vs-single
-    challenge_plan=$(npx tsx "$TOOLS_DIR/resolve-challenge-task.ts" "${challenge_args[@]}" 2>/dev/null || echo "")
+    challenge_plan=$(wavemill_run_tool "resolve-challenge-task.ts" "${challenge_args[@]}" 2>/dev/null || echo "")
     challenge_mode=$(echo "$challenge_plan" | jq -r '.mode // "single"' 2>/dev/null || echo "single")
     challenge_reason=$(echo "$challenge_plan" | jq -r '.reason // empty' 2>/dev/null || echo "")
     log_challenge_selection_health_plan "$ISSUE" "$challenge_plan"
@@ -2540,6 +2548,72 @@ STATUS_LOG_FILE="/tmp/${SESSION}-mill-status.log"
 MONITOR_ENV="/tmp/${SESSION}-monitor.env"
 MONITOR_SCRIPT="/tmp/${SESSION}-monitor.sh"
 LAUNCHED_ISSUES_FILE="/tmp/${SESSION}-launched-issues.txt"
+
+
+BASE_REF_PREFLIGHT_FILE="$(mktemp "/tmp/${SESSION}-base-ref-preflight.XXXXXX.json")"
+BASE_REF_PREFLIGHT_RC=0
+log "info" "Checking base branch $BASE_BRANCH..."
+(
+  source "$WAVEMILL_COMMON_LIB_PATH" || true
+  wavemill_base_ref_preflight "$BASE_BRANCH" --force-fetch --json-out "$BASE_REF_PREFLIGHT_FILE"
+) || BASE_REF_PREFLIGHT_RC=$?
+WAVEMILL_BASE_REF_PREFLIGHT_JSON="$(cat "$BASE_REF_PREFLIGHT_FILE" 2>/dev/null || echo '{}')"
+rm -f "$BASE_REF_PREFLIGHT_FILE"
+export WAVEMILL_BASE_REF_PREFLIGHT_JSON
+WAVEMILL_RESOLVED_BASE_REF="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.resolvedRef // empty' 2>/dev/null || true)"
+export WAVEMILL_RESOLVED_BASE_REF
+WAVEMILL_RESOLVED_BASE_SHA="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.resolvedSha // empty' 2>/dev/null || true)"
+export WAVEMILL_RESOLVED_BASE_SHA
+if [[ "$BASE_REF_PREFLIGHT_RC" -ne 0 ]]; then
+  BASE_REF_FAILURE_REASON="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.reason // "base_ref_unavailable"' 2>/dev/null || echo "base_ref_unavailable")"
+  (
+    source "$WAVEMILL_COMMON_LIB_PATH" || true
+    wavemill_format_base_ref_preflight_failure "$WAVEMILL_BASE_REF_PREFLIGHT_JSON"
+  ) >&2 || log_error "Wavemill cannot start: configured base branch \"$BASE_BRANCH\" is unavailable."
+  export SESSION REPO_DIR STATE_FILE LAUNCH_PLAN_FILE STATUS_LOG_FILE LAUNCHED_ISSUES_FILE MONITOR_SCRIPT MONITOR_ENV MILL_LOG_DIR
+  CLEANUP_STATUS="$(
+    (
+    source "$WAVEMILL_COMMON_LIB_PATH" || true
+    wavemill_cleanup_launch_attempt
+    ) 2>/dev/null || echo "partial"
+  )"
+  (
+    source "$WAVEMILL_COMMON_LIB_PATH" || true
+    wavemill_record_startup_terminal_reason "$BASE_REF_FAILURE_REASON" "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" "$CLEANUP_STATUS"
+  ) || true
+  if [[ ! -s "$MILL_LOG_DIR/startup-terminal.jsonl" ]]; then
+    mkdir -p "$MILL_LOG_DIR" 2>/dev/null || true
+    printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -c \
+      --arg event "startup_terminal" \
+      --arg reason "$BASE_REF_FAILURE_REASON" \
+      --arg session "$SESSION" \
+      --arg repoDir "$REPO_DIR" \
+      --arg cleanupStatus "$CLEANUP_STATUS" \
+      '. as $p | {
+        event: $event,
+        reason: $reason,
+        configuredBranch: ($p.configuredBranch // null),
+        checkedRefs: ($p.checkedRefs // []),
+        resolvedRef: ($p.resolvedRef // null),
+        resolvedSha: ($p.resolvedSha // null),
+        fetchDegraded: ($p.fetchDegraded // false),
+        localBehindOrigin: ($p.localBehindOrigin // null),
+        localAheadOfOrigin: ($p.localAheadOfOrigin // null),
+        localFastForwarded: ($p.localFastForwarded // false),
+        localCheckedOut: ($p.localCheckedOut // false),
+        session: $session,
+        repoDir: $repoDir,
+        cleanupStatus: $cleanupStatus
+      }' >> "$MILL_LOG_DIR/startup-terminal.jsonl" 2>/dev/null || true
+    printf '\n' >> "$MILL_LOG_DIR/startup-terminal.jsonl" 2>/dev/null || true
+  fi
+  exit 1
+fi
+log "info" "$(wavemill_base_ref_report "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" "$BASE_BRANCH")"
+# HOK-3749: the preflight above fast-forwards a clean, checked-out install, so
+# the mill's code SHA is read after it and the monitor is copied after it.
+wavemill_record_mill_code_sha "$STATE_FILE"
+
 if [[ ! -f "$SCRIPT_DIR/wavemill-monitor.sh" ]]; then
   echo "Error: shared/lib/wavemill-monitor.sh not found beside wavemill-mill.sh" >&2
   exit 1
@@ -2602,100 +2676,6 @@ if [[ -n "$validate_output" ]]; then
 fi
 
 chmod +x "$MONITOR_SCRIPT"
-
-
-BASE_REF_PREFLIGHT_FILE="$(mktemp "/tmp/${SESSION}-base-ref-preflight.XXXXXX.json")"
-BASE_REF_PREFLIGHT_RC=0
-log "info" "Checking base branch $BASE_BRANCH..."
-(
-  source "$WAVEMILL_COMMON_LIB_PATH" || true
-  wavemill_base_ref_preflight "$BASE_BRANCH" --force-fetch --json-out "$BASE_REF_PREFLIGHT_FILE"
-) || BASE_REF_PREFLIGHT_RC=$?
-WAVEMILL_BASE_REF_PREFLIGHT_JSON="$(cat "$BASE_REF_PREFLIGHT_FILE" 2>/dev/null || echo '{}')"
-rm -f "$BASE_REF_PREFLIGHT_FILE"
-export WAVEMILL_BASE_REF_PREFLIGHT_JSON
-WAVEMILL_RESOLVED_BASE_REF="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.resolvedRef // empty' 2>/dev/null || true)"
-export WAVEMILL_RESOLVED_BASE_REF
-WAVEMILL_RESOLVED_BASE_SHA="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.resolvedSha // empty' 2>/dev/null || true)"
-export WAVEMILL_RESOLVED_BASE_SHA
-if [[ "$BASE_REF_PREFLIGHT_RC" -ne 0 ]]; then
-  BASE_REF_FAILURE_REASON="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.reason // "base_ref_unavailable"' 2>/dev/null || echo "base_ref_unavailable")"
-  (
-    source "$WAVEMILL_COMMON_LIB_PATH" || true
-    wavemill_format_base_ref_preflight_failure "$WAVEMILL_BASE_REF_PREFLIGHT_JSON"
-  ) >&2 || log_error "Wavemill cannot start: configured base branch \"$BASE_BRANCH\" is unavailable."
-  export SESSION REPO_DIR STATE_FILE LAUNCH_PLAN_FILE STATUS_LOG_FILE LAUNCHED_ISSUES_FILE MONITOR_SCRIPT MONITOR_ENV MILL_LOG_DIR
-  CLEANUP_STATUS="$(
-    (
-    source "$WAVEMILL_COMMON_LIB_PATH" || true
-    wavemill_cleanup_launch_attempt
-    ) 2>/dev/null || echo "partial"
-  )"
-  (
-    source "$WAVEMILL_COMMON_LIB_PATH" || true
-    wavemill_record_startup_terminal_reason "$BASE_REF_FAILURE_REASON" "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" "$CLEANUP_STATUS"
-  ) || true
-  if [[ ! -s "$MILL_LOG_DIR/startup-terminal.jsonl" ]]; then
-    mkdir -p "$MILL_LOG_DIR" 2>/dev/null || true
-    printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -c \
-      --arg event "startup_terminal" \
-      --arg reason "$BASE_REF_FAILURE_REASON" \
-      --arg session "$SESSION" \
-      --arg repoDir "$REPO_DIR" \
-      --arg cleanupStatus "$CLEANUP_STATUS" \
-      '. as $p | {
-        event: $event,
-        reason: $reason,
-        configuredBranch: ($p.configuredBranch // null),
-        checkedRefs: ($p.checkedRefs // []),
-        resolvedRef: ($p.resolvedRef // null),
-        resolvedSha: ($p.resolvedSha // null),
-        fetchDegraded: ($p.fetchDegraded // false),
-        localBehindOrigin: ($p.localBehindOrigin // null),
-        localAheadOfOrigin: ($p.localAheadOfOrigin // null),
-        localFastForwarded: ($p.localFastForwarded // false),
-        localCheckedOut: ($p.localCheckedOut // false),
-        session: $session,
-        repoDir: $repoDir,
-        cleanupStatus: $cleanupStatus
-      }' >> "$MILL_LOG_DIR/startup-terminal.jsonl" 2>/dev/null || true
-    printf '\n' >> "$MILL_LOG_DIR/startup-terminal.jsonl" 2>/dev/null || true
-  fi
-  exit 1
-fi
-if [[ "$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.fetchDegraded // false' 2>/dev/null)" == "true" ]]; then
-  log_warn "Base fetch for $BASE_BRANCH failed; using local base ref $WAVEMILL_RESOLVED_BASE_REF (fetchDegraded)"
-fi
-BASE_RESOLVED_SHA_SHORT=""
-if [[ -n "$WAVEMILL_RESOLVED_BASE_SHA" ]]; then
-  BASE_RESOLVED_SHA_SHORT="${WAVEMILL_RESOLVED_BASE_SHA:0:7}"
-fi
-BASE_LOCAL_BEHIND="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.localBehindOrigin // empty' 2>/dev/null || true)"
-BASE_LOCAL_AHEAD="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.localAheadOfOrigin // empty' 2>/dev/null || true)"
-BASE_LOCAL_FF="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.localFastForwarded // false' 2>/dev/null || echo false)"
-BASE_LOCAL_CHECKED_OUT="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.localCheckedOut // false' 2>/dev/null || echo false)"
-BASE_LOCAL_CHECKOUT_PATH="$(printf '%s' "$WAVEMILL_BASE_REF_PREFLIGHT_JSON" | jq -r '.localCheckoutPath // empty' 2>/dev/null || true)"
-
-BASE_PROVENANCE_LINE="Base $BASE_BRANCH → $WAVEMILL_RESOLVED_BASE_REF"
-if [[ -n "$BASE_RESOLVED_SHA_SHORT" ]]; then
-  BASE_PROVENANCE_LINE="$BASE_PROVENANCE_LINE @ $BASE_RESOLVED_SHA_SHORT"
-fi
-if [[ -n "$BASE_LOCAL_BEHIND" && "$BASE_LOCAL_BEHIND" != "0" ]]; then
-  if [[ "$BASE_LOCAL_FF" == "true" ]]; then
-    BASE_PROVENANCE_LINE="$BASE_PROVENANCE_LINE (local $BASE_BRANCH: $BASE_LOCAL_BEHIND behind, fast-forwarded)"
-  else
-    BASE_PROVENANCE_LINE="$BASE_PROVENANCE_LINE (local $BASE_BRANCH: $BASE_LOCAL_BEHIND behind)"
-  fi
-fi
-log "info" "$BASE_PROVENANCE_LINE"
-
-if [[ "$BASE_LOCAL_CHECKED_OUT" == "true" \
-  && -n "$BASE_LOCAL_BEHIND" && "$BASE_LOCAL_BEHIND" != "0" ]]; then
-  log_warn "local $BASE_BRANCH is $BASE_LOCAL_BEHIND commits behind origin/$BASE_BRANCH and is checked out at ${BASE_LOCAL_CHECKOUT_PATH:-unknown}; not fast-forwarding. Base-relative comparisons use origin/$BASE_BRANCH."
-elif [[ -n "$BASE_LOCAL_BEHIND" && "$BASE_LOCAL_BEHIND" != "0" \
-  && -n "$BASE_LOCAL_AHEAD" && "$BASE_LOCAL_AHEAD" != "0" ]]; then
-  log_warn "local $BASE_BRANCH has diverged from origin/$BASE_BRANCH (ahead $BASE_LOCAL_AHEAD, behind $BASE_LOCAL_BEHIND); not fast-forwarding."
-fi
 
 : > "$STATUS_LOG_FILE"
 : > "$LAUNCHED_ISSUES_FILE"

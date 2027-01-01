@@ -26,6 +26,8 @@ import { join } from 'node:path';
 import { runTool } from '../shared/lib/tool-runner.ts';
 import { execArgvCommand } from '../shared/lib/shell-utils.ts';
 import { loadWeightsManifest, WEIGHTS_MANIFEST_PATH } from '../shared/lib/shard-balance.ts';
+import { discoverTestSuites } from '../shared/lib/test-discovery.ts';
+import { bootstrapJourneyWeights } from '../shared/lib/journey-weights-bootstrap.ts';
 import {
   parseTimingDoc,
   collectWeights,
@@ -55,13 +57,29 @@ runTool({
     'allow-fewer': { type: 'boolean', description: 'collect: allow fewer than 3 samples per test (bootstrap only)' },
     'default-ms': { type: 'string', description: 'collect: defaultMs for unmeasured tests (default: keep existing manifest value)' },
   },
-  positional: { name: 'inputs', description: 'collect|report followed by timing files or run ids', multiple: true, required: true },
+  positional: { name: 'inputs', description: 'collect|bootstrap-journeys|report followed by timing files or run ids', multiple: true, required: true },
   examples: [
     'npx tsx tools/ci-test-timings.ts collect artifacts/timing-*.json',
     'npx tsx tools/ci-test-timings.ts report 33665710870 33664879422 33663802971',
   ],
   async run({ args, positional }) {
     const [subcommand, ...inputs] = positional;
+
+    if (subcommand === 'bootstrap-journeys') {
+      if (inputs.length === 0) throw new Error('bootstrap-journeys: pass successful journey shard timing files');
+      const manifestPath = args.manifest ?? join(process.cwd(), WEIGHTS_MANIFEST_PATH);
+      const current = loadWeightsManifest(manifestPath);
+      const docs = inputs.map((file) => parseTimingDoc(readFileSync(file, 'utf8'), file));
+      const manifest = bootstrapJourneyWeights(current, docs, discoverTestSuites(process.cwd()).journeys);
+      if (manifest === current) {
+        console.log('ci-test-timings: no unmeasured journeys with successful samples');
+        return;
+      }
+      writeFileSync(manifestPath, serializeManifest(manifest));
+      const added = Object.keys(manifest.suites.journeys).filter((id) => !Object.hasOwn(current.suites.journeys ?? {}, id));
+      console.log(`ci-test-timings: seeded provisional weights for ${added.join(', ')}`);
+      return;
+    }
 
     if (subcommand === 'collect') {
       if (inputs.length === 0) {

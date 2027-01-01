@@ -9,6 +9,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { writeInvariantIndexForWorktree } from '../invariant-index-renderer.ts';
 import { randomUUID } from 'node:crypto';
 import { dirname, join, relative, resolve } from 'node:path';
 import type { AgentMessage, AgentTurn, Message } from './messages.ts';
@@ -620,6 +621,9 @@ export async function launchNativePlanning(options: LaunchNativePlanningOptions)
   const planDepth = options.planDepth ?? 'light';
   const operatingMode = options.operatingMode ?? 'normal';
   const runTsxCommand = options.runTsxCommand ?? ((args: string[]) => execTsx(options.repoDir, args));
+
+  // Generate the invariant index into the worktree before starting the agent.
+  writeInvariantIndexForWorktree(options.wtDir);
 
   writeHookStatus(hookPath, 'working', 'launch_native_planning', options.loopModelOverride?.name ?? 'native', 'native');
 

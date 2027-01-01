@@ -14,6 +14,7 @@
  * @module stage-result
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -29,7 +30,7 @@ import type { BudgetExhaustedFact } from './native-agent/budget-exhaustion.ts';
 export type { CleanupDecision, CleanupReport, TreeState } from './native-agent/cleanup.ts';
 import type { ReadyRemediationDecision } from './native-agent/workflow-tools/ready-remediation.ts';
 export type { ReadyRemediationDecision } from './native-agent/workflow-tools/ready-remediation.ts';
-import type { ReviewExecutedIdentitySet } from './challenge-execution-contract.ts';
+import type { ExecutedIdentity, ReviewExecutedIdentitySet } from './challenge-execution-contract.ts';
 import type { MergeQueueState } from './merge-queue.ts';
 export type { ReviewExecutedIdentitySet, ExecutedIdentity, ExecutedIdentityRole } from './challenge-execution-contract.ts';
 import type { TaskAttemptRef } from './sdk-task-cost/contract.ts';
@@ -41,6 +42,7 @@ import { readWorkflowState } from './workflow-state.ts';
 import { resolveBranchTask } from './pr-task-resolver.ts';
 import { archiveLateStageEvidence } from './task-evidence-archive.ts';
 import { readLatestStageLaunchForBinding } from './session-ownership.ts';
+import { reconcileToolBlockers } from './review-blocker-obligations.ts';
 
 // ────────────────────────────────────────────────────────────────
 // Types
@@ -266,6 +268,13 @@ export const REVIEW_SCOPE_EMPTY_FAILURE_CATEGORY = 'review-scope-empty';
  * `review_result_infra_failure` / `review_refused_challenge_cause`.
  */
 export const REVIEW_MODEL_UNLAUNCHABLE_FAILURE_CATEGORY = 'review-model-unlaunchable';
+/**
+ * The review tool's Claude CLI call found no credentials (HOK-3769): neither
+ * `CLAUDE_CODE_OAUTH_TOKEN` in its environment nor a stored login. The failure
+ * policy aliases it to the terminal `claude-auth-environment-error`, so the
+ * monitor escalates once instead of spending review-infra relaunches.
+ */
+export const REVIEW_CLI_AUTH_FAILURE_CATEGORY = 'review-cli-auth-failure';
 export const INFRA_REVIEW_FAILURE_CATEGORIES = [
   'native-runtime-unavailable',
   'native-review-prompt-missing',
@@ -276,6 +285,8 @@ export const INFRA_REVIEW_FAILURE_CATEGORIES = [
   PROVIDER_CREDIT_EXHAUSTED_CATEGORY,
   NATIVE_REVIEW_TIMEOUT_CATEGORY,
   NATIVE_REVIEW_MALFORMED_RESPONSE_CATEGORY,
+  'review-malformed-response',
+  REVIEW_CLI_AUTH_FAILURE_CATEGORY,
 ] as const;
 export type InfrastructureReviewFailureCategory = typeof INFRA_REVIEW_FAILURE_CATEGORIES[number];
 
@@ -314,6 +325,8 @@ export interface ReviewFindingRecord {
   evidence?: string;
   /** The reviewer's suggested remediation, when offered. */
   proposedFix?: string;
+  requirementAnchor?: string;
+  observedBehavior?: string;
   disposition: ReviewFindingDisposition;
   /** Required, non-blank when `disposition` is `dismissed` (HOK-2932). */
   dismissalJustification?: string;
@@ -332,72 +345,35 @@ export interface ReviewBlockerObligation {
   location?: string;
   category?: string;
   description: string;
+  /** Full finding detail, copied only when the reviewer supplied it (HOK-3779). */
+  requirementAnchor?: string;
+  observedBehavior?: string;
+  evidence?: string;
+  proposedFix?: string;
   /** Head the refused review ran at, when recorded. */
   reviewedHeadSha?: string;
   /** True for a placeholder standing in for a count-only blocker with no details. */
   detailsMissing?: boolean;
+  dispute?: { actor: 'coder' | 'operator'; evidence: string };
 }
 
-/** What a later review says happened to one {@link ReviewBlockerObligation}. */
-export interface ReviewBlockerResolution {
+/** Compare the actual review input, including changed evidence on the same ID. */
+export function sameReviewBlockerInput(
+  reviewed: readonly ReviewBlockerObligation[],
+  current: readonly ReviewBlockerObligation[],
+): boolean {
+  const ordered = (entries: readonly ReviewBlockerObligation[]) =>
+    [...entries].sort((a, b) => a.id.localeCompare(b.id));
+  return isDeepStrictEqual(ordered(reviewed), ordered(current));
+}
+
+export interface ReviewBlockerAccount {
   id: string;
-  status: 'fixed' | 'disputed';
-  /** How the fix was verified, or why the blocker is invalid. Required and substantive. */
+  status: 'open' | 'fixed' | 'withdrawn';
   evidence: string;
 }
 
-/** Minimum non-blank evidence length for a blocker resolution to count. */
-export const REVIEW_BLOCKER_RESOLUTION_MIN_EVIDENCE = 12;
-
-export interface ReviewBlockerReconciliation {
-  ok: boolean;
-  /** Obligation ids with no resolution. */
-  missing: string[];
-  /** Resolutions with an unknown status or too little evidence. */
-  invalid: string[];
-  /** Obligation ids resolved more than once. */
-  duplicate: string[];
-  /** Resolution ids that match no obligation. */
-  unknown: string[];
-}
-
-/**
- * Match each prior blocker to exactly one valid resolution (HOK-3547). Absent,
- * partial, duplicate, unknown or unsupported resolutions fail; no obligations
- * means nothing to reconcile.
- */
-export function reconcileReviewBlockers(
-  obligations: readonly ReviewBlockerObligation[] | null | undefined,
-  resolutions: readonly unknown[] | null | undefined,
-): ReviewBlockerReconciliation {
-  const ids = new Set((obligations ?? []).map((entry) => entry.id));
-  const seen = new Map<string, number>();
-  const invalid: string[] = [];
-  const unknown: string[] = [];
-  for (const raw of resolutions ?? []) {
-    const entry = objectRecord(raw);
-    const id = typeof entry?.id === 'string' ? entry.id : '';
-    if (!ids.has(id)) {
-      unknown.push(id || '<missing id>');
-      continue;
-    }
-    seen.set(id, (seen.get(id) ?? 0) + 1);
-    const status = entry?.status;
-    const evidence = typeof entry?.evidence === 'string' ? entry.evidence.trim() : '';
-    if ((status !== 'fixed' && status !== 'disputed') || evidence.length < REVIEW_BLOCKER_RESOLUTION_MIN_EVIDENCE) {
-      invalid.push(id);
-    }
-  }
-  const missing = [...ids].filter((id) => !seen.has(id));
-  const duplicate = [...seen.entries()].filter(([, count]) => count > 1).map(([id]) => id);
-  return {
-    ok: missing.length === 0 && invalid.length === 0 && duplicate.length === 0 && unknown.length === 0,
-    missing,
-    invalid,
-    duplicate,
-    unknown,
-  };
-}
+export const REVIEW_BLOCKER_ACCOUNT_MIN_EVIDENCE = 12;
 
 /** The mill's open-obligation ledger, written when it acts on a refused verdict (HOK-3547). */
 export const REVIEW_BLOCKER_OBLIGATIONS_FILE = '.review-blocker-obligations.json';
@@ -433,86 +409,15 @@ export function readReviewBlockerObligations(featureDir: string): ReviewBlockerO
   }];
 }
 
-/**
- * Settle the `priorBlockers` a review write persists (HOK-3694). The list is
- * mill-owned: while the ledger holds open obligations, any write that touches
- * blocker accounting (or a result that already carries obligations) persists
- * exactly the ledger. With no ledger, obligations already stored are kept, so
- * a caller can never clear or swap them by supplying its own list. A stored
- * resolution is dropped once its obligation leaves or changes in the set.
- */
+/** Carry mill-owned obligations through agent metadata writes. */
 function settleReviewPriorBlockers(featureDir: string, current: StageResult | undefined, next: StageResult): StageResult {
   if (next.stage !== 'review') return next;
-  const nextArtifacts = objectRecord(next.artifacts) ?? {};
-  const storedArtifacts = current?.stage === 'review' ? objectRecord(current.artifacts) : undefined;
-  const stored = Array.isArray(storedArtifacts?.priorBlockers) ? storedArtifacts.priorBlockers as ReviewBlockerObligation[] : undefined;
+  const artifacts = objectRecord(next.artifacts);
   const ledger = readReviewBlockerObligations(featureDir);
-  let settled: ReviewBlockerObligation[] | undefined;
-  if (ledger.length > 0) {
-    const touchesAccounting = stored !== undefined
-      || Object.hasOwn(nextArtifacts, 'priorBlockers')
-      || Object.hasOwn(nextArtifacts, 'blockerResolutions');
-    if (touchesAccounting) settled = ledger;
-  } else if (stored && stored.length > 0) {
-    settled = stored;
-  }
-  if (!settled) return next;
-  // A stored resolution carries forward only while the obligation it answered
-  // is still open and unchanged; a reused id on a changed obligation is stale.
-  const storedObligations = new Map((stored ?? []).map((entry) => [entry.id, JSON.stringify(entry)]));
-  const settledObligations = new Map(settled.map((entry) => [entry.id, JSON.stringify(entry)]));
-  const storedResolutions = new Set((Array.isArray(storedArtifacts?.blockerResolutions) ? storedArtifacts.blockerResolutions : [])
-    .map((entry) => JSON.stringify(entry)));
-  const resolutions = Array.isArray(nextArtifacts.blockerResolutions) ? nextArtifacts.blockerResolutions as unknown[] : undefined;
-  const carried = resolutions?.filter((entry) => {
-    if (!storedResolutions.has(JSON.stringify(entry))) return true;
-    const id = objectRecord(entry)?.id;
-    return typeof id === 'string' && settledObligations.has(id) && settledObligations.get(id) === storedObligations.get(id);
-  });
-  const sameBlockers = JSON.stringify(nextArtifacts.priorBlockers ?? null) === JSON.stringify(settled);
-  if (sameBlockers && carried?.length === resolutions?.length) return next;
-  return {
-    ...next,
-    artifacts: {
-      type: 'review', ...nextArtifacts, priorBlockers: settled, ...(carried ? { blockerResolutions: carried } : {}),
-    } as StageArtifacts,
-  };
-}
-
-/**
- * Reject malformed resolutions at the review-result write seam (HOK-3694).
- * Checks the entries this write supplies against the obligations it will
- * persist. Entries inherited unchanged from the stored result are not
- * re-validated, and an obligation with no resolution yet is the ready gate's
- * decision, not the write's.
- */
-function assertValidBlockerResolutions(current: StageResult | undefined, result: StageResult, submittedArtifacts?: unknown): void {
-  if (result.stage !== 'review') return;
-  const submitted = objectRecord(submittedArtifacts);
-  if (!submitted || !Object.hasOwn(submitted, 'blockerResolutions')) return;
-  const rawResolutions = submitted.blockerResolutions;
-  if (!Array.isArray(rawResolutions)) {
-    throw new Error('Invalid stage result: blockerResolutions must be an array of { id, status: "fixed" | "disputed", evidence } entries');
-  }
-  const storedArtifacts = current?.stage === 'review' ? objectRecord(current.artifacts) : undefined;
-  const inherited = new Set((Array.isArray(storedArtifacts?.blockerResolutions) ? storedArtifacts.blockerResolutions : [])
-    .map((entry) => JSON.stringify(entry)));
-  const supplied = rawResolutions.filter((entry) => !inherited.has(JSON.stringify(entry)));
-  if (supplied.length === 0) return;
-  const artifacts = objectRecord(result.artifacts);
-  const priorBlockers = Array.isArray(artifacts?.priorBlockers) ? artifacts.priorBlockers as ReviewBlockerObligation[] : [];
-  const reconciliation = reconcileReviewBlockers(priorBlockers, supplied);
-  const suppliedIds = new Set(supplied.map((entry) => objectRecord(entry)?.id));
-  const duplicate = reconcileReviewBlockers(priorBlockers, rawResolutions).duplicate.filter((id) => suppliedIds.has(id));
-  if (reconciliation.unknown.length === 0 && reconciliation.invalid.length === 0 && duplicate.length === 0) return;
-  throw new Error(
-    'Invalid stage result: blockerResolutions must be one { id, status: "fixed" | "disputed", evidence } entry '
-    + 'per open prior blocker'
-    + (reconciliation.unknown.length ? `; unrecognized id(s) (expected "id", not e.g. "obligationId"/"resolution"): ${reconciliation.unknown.join(', ')}` : '')
-    + (reconciliation.invalid.length ? `; missing/invalid "status" ("fixed"/"disputed") or "evidence" for id(s): ${reconciliation.invalid.join(', ')}` : '')
-    + (duplicate.length ? `; duplicate resolution id(s): ${duplicate.join(', ')}` : '')
-    + `; open obligation id(s): ${priorBlockers.map((entry) => entry.id).join(', ') || '(none)'}`,
-  );
+  const stored = objectRecord(current?.artifacts)?.priorBlockers;
+  const prior = ledger.length ? ledger : stored;
+  if (!prior || prior === artifacts?.priorBlockers) return next;
+  return { ...next, artifacts: { type: 'review', ...artifacts, priorBlockers: prior } as StageArtifacts };
 }
 
 /** A reproduction/test command the reviewer ran and its observed result. */
@@ -550,6 +455,10 @@ export interface ReviewIterationRecord {
   recordedAt: string;
   verdict?: ReviewOutcomeVerdict;
   findings: ReviewFindingRecord[];
+  blockerAccounts?: ReviewBlockerAccount[];
+  priorBlockers?: ReviewBlockerObligation[];
+  substantiveAnalysisIdentity?: ExecutedIdentity;
+  usage?: StageExecutionUsage;
   /** Reproduction/test commands executed during this iteration, if any. */
   commands?: ReviewCommandRecord[];
   reviewerDelta?: ReviewerDeltaRecord;
@@ -557,6 +466,7 @@ export interface ReviewIterationRecord {
   /** Tool-reported failure metadata travels with the authoritative verdict. */
   failureCategory?: string;
   reviewToolError?: string;
+  diagnostics?: Record<string, unknown>;
   /** Marks an iteration written by the review tool, the verdict authority. */
   source?: 'tool';
   iterationId?: string;
@@ -604,8 +514,6 @@ export interface ReviewArtifacts {
   usage?: StageExecutionUsage;
   /** Blockers an earlier refused verdict listed; attached by the mill (HOK-3547). */
   priorBlockers?: ReviewBlockerObligation[];
-  /** This review's per-blocker account of {@link priorBlockers}. */
-  blockerResolutions?: ReviewBlockerResolution[];
 }
 
 export interface ReviewOutcome {
@@ -619,7 +527,9 @@ export interface ReviewOutcome {
   failureCategory?: string;
   diagnostics?: Record<string, unknown>;
   priorBlockers?: ReviewBlockerObligation[];
-  blockerResolutions?: unknown[];
+  openPriorBlockers?: ReviewBlockerObligation[];
+  disputedBlockers?: ReviewBlockerObligation[];
+  invalidBlockerAccounts?: boolean;
 }
 
 /** Artifacts produced during the ready stage. */
@@ -634,7 +544,11 @@ export interface ReadyArtifacts {
   launchHead?: string;
   remediationAttempts?: number;
   remediationLaunchHead?: string;
+  /** HOK-3801: the remediation head already published; consumed, never re-published. */
+  remediationHandedOffHead?: string;
   remediationFailures?: string[];
+  /** HOK-3787: set when a pre-publish CI check blocked the head from being pushed. Preserved across subsequent ready writes. */
+  prePublishCiCheckFailed?: boolean;
   /** Main branch HEAD SHA at the time readiness passed; used to detect staleness. */
   readyBaseSha?: string;
   readyHeadSha?: string;
@@ -713,6 +627,11 @@ export interface StageExitEvidence {
   observedAt?: string;
   /** Present only when a harness tool (not the model) was holding the loop. */
   harnessHold?: StageHarnessHold;
+  completionValidation?: {
+    errors: import('./seam-artifacts.ts').SeamValidationError[];
+    preservedPath: string;
+    retryGuidance: string;
+  };
 }
 
 export type StageArtifacts = (
@@ -1215,7 +1134,11 @@ function extractDismissedBlockers(value: unknown): DismissedReviewBlocker[] | un
  * the shell path writes top-level `{type:"review", ...}` artifacts, while the
  * native path historically wrote nested `{review:{...}}` artifacts.
  */
-export function extractReviewOutcome(result: StageResult | null | undefined, headSha?: string): ReviewOutcome | null {
+export function extractReviewOutcome(
+  result: Pick<StageResult, 'artifacts' | 'attemptRef'> | null | undefined,
+  headSha?: string,
+  currentBlockers?: readonly ReviewBlockerObligation[],
+): ReviewOutcome | null {
   const artifacts = objectRecord(result?.artifacts);
   if (!artifacts) return null;
 
@@ -1230,9 +1153,32 @@ export function extractReviewOutcome(result: StageResult | null | undefined, hea
     // auditably dismissed blockers when deciding whether this verdict passes.
     const blockers = findings.filter((finding) => finding.severity === 'blocker').length;
     const dismissed = findings.filter((finding) => finding.severity === 'blocker' && finding.disposition === 'dismissed');
+    const attached = blockerObligationFields(artifacts).priorBlockers;
+    const priorBlockers = toolIteration.priorBlockers ?? [];
+    // An empty ledger can be the result of this very verdict clearing its
+    // obligations. Keep the attached evidence so that legitimate clearance
+    // does not invalidate the verdict that authorized it.
+    const current = currentBlockers?.length ? currentBlockers : attached ?? priorBlockers;
+    if (!toolIteration.failureCategory && toolIteration.verdict !== 'error'
+        && !sameReviewBlockerInput(priorBlockers, current)) {
+      return {
+        verdict: 'error', exitCode: 2, iterations: toolIteration.iteration,
+        blockerCount: blockers,
+        failureCategory: 'review-obligations-changed',
+        reviewToolError: 'Review obligations or dispute evidence changed since analysis',
+      };
+    }
+    // allow-review-verdict-source: project tool blocker accounts once for all gate consumers.
+    const accounting = reconcileToolBlockers(priorBlockers, toolIteration.blockerAccounts);
+    const malformed = toolIteration.verdict !== 'error' && !toolIteration.failureCategory && !accounting.valid;
     return {
-      exitCode: toolIteration.verdict === 'ready' ? 0 : 1,
-      verdict: toolIteration.verdict,
+      ...(accounting.open.length ? {
+        openPriorBlockers: accounting.open,
+        disputedBlockers: accounting.open.filter((entry) => entry.dispute?.actor === 'coder'),
+      } : {}),
+      ...(malformed ? { invalidBlockerAccounts: true } : {}),
+      exitCode: malformed || toolIteration.verdict === 'error' ? 2 : toolIteration.verdict === 'ready' ? 0 : 1,
+      verdict: malformed ? 'error' : toolIteration.verdict,
       iterations: toolIteration.iteration,
       blockerCount: blockers,
       dismissedBlockers: dismissed.map((finding) => ({
@@ -1242,9 +1188,13 @@ export function extractReviewOutcome(result: StageResult | null | undefined, hea
         justification: finding.dismissalJustification ?? '',
         evidence: finding.dismissalEvidence,
       })),
-      ...(toolIteration.failureCategory ? { failureCategory: toolIteration.failureCategory } : {}),
-      ...(toolIteration.reviewToolError ? { reviewToolError: toolIteration.reviewToolError } : {}),
-      ...blockerObligationFields(artifacts),
+      ...(malformed
+        ? { failureCategory: 'review-malformed-response', reviewToolError: 'Expected one valid account per prior blocker' }
+        : {
+          ...(toolIteration.failureCategory ? { failureCategory: toolIteration.failureCategory } : {}),
+          ...(toolIteration.diagnostics ? { diagnostics: toolIteration.diagnostics } : {}),
+          ...(toolIteration.reviewToolError ? { reviewToolError: toolIteration.reviewToolError } : {}),
+        }),
     };
   }
 
@@ -1266,6 +1216,9 @@ export function extractReviewOutcome(result: StageResult | null | undefined, hea
     && result?.attemptRef?.stage_attempt_id);
   if (!currentHeadErrorFallback && existingReviewIterations(artifacts).some((entry) => entry.source === 'tool')) return null;
 
+  const obligations = currentBlockers?.length
+    ? { priorBlockers: [...currentBlockers] }
+    : blockerObligationFields(artifacts);
   if (artifacts.type === 'review') {
     const blockerCount = finiteNumber(artifacts.blockerCount) ?? finiteNumber(artifacts.blockingIssues);
     const warningCount = finiteNumber(artifacts.warningCount);
@@ -1279,7 +1232,7 @@ export function extractReviewOutcome(result: StageResult | null | undefined, hea
       reviewToolError: typeof artifacts.reviewToolError === 'string' ? artifacts.reviewToolError : undefined,
       failureCategory: typeof artifacts.failureCategory === 'string' ? artifacts.failureCategory : undefined,
       diagnostics: objectRecord(artifacts.diagnostics),
-      ...blockerObligationFields(artifacts),
+      ...obligations,
     };
   }
 
@@ -1298,7 +1251,7 @@ export function extractReviewOutcome(result: StageResult | null | undefined, hea
       failureCategory: typeof nested.failureCategory === 'string' ? nested.failureCategory : undefined,
       diagnostics: objectRecord(nested.diagnostics),
       // The mill attaches obligations at the top level of either shape.
-      ...blockerObligationFields(artifacts),
+      ...obligations,
     };
   }
 
@@ -1336,6 +1289,7 @@ export function decideReviewFinished(
   stageResult: Pick<StageResult, 'status' | 'artifacts' | 'attemptRef'> | null,
   headSha: string | null,
   disposition: { settled: boolean } | null,
+  currentBlockers?: readonly ReviewBlockerObligation[],
 ): ReviewFinishedDecision {
   if (!headSha) return { kind: 'in-flight', reason: 'no-head' };
   if (!disposition?.settled) return { kind: 'in-flight', reason: 'agent-not-settled' };
@@ -1343,39 +1297,28 @@ export function decideReviewFinished(
   // Settled: check for a bound tool iteration at this head.
   // extractReviewOutcome handles the required binding: it passes attemptRef to
   // latestToolIterationAtHead so the iteration must belong to the current attempt.
-  const outcome = extractReviewOutcome(stageResult as StageResult | null, headSha);
+  const outcome = extractReviewOutcome(stageResult, headSha, currentBlockers);
   if (outcome && typeof outcome.verdict === 'string') {
     return { kind: 'completed', outcome };
   }
   return { kind: 'no-usable-verdict', reason: 'no-bound-iteration-at-head' };
 }
 
-/**
- * Prior-blocker obligations and resolutions off review artifacts. A malformed
- * (non-array) obligation list is kept as a single placeholder so the gate
- * fails closed instead of treating it as "no obligations".
- */
-function blockerObligationFields(
-  artifacts: Record<string, unknown>,
-): Pick<ReviewOutcome, 'priorBlockers' | 'blockerResolutions'> {
+/** Malformed prior obligations fail closed. */
+function blockerObligationFields(artifacts: Record<string, unknown>): Pick<ReviewOutcome, 'priorBlockers'> {
   const prior = artifacts.priorBlockers;
-  const resolutions = artifacts.blockerResolutions;
-  const fields: Pick<ReviewOutcome, 'priorBlockers' | 'blockerResolutions'> = {};
-  if (prior !== undefined) {
-    fields.priorBlockers = Array.isArray(prior)
-      ? prior.map((entry, index) => {
-        const record = objectRecord(entry);
-        return {
-          id: typeof record?.id === 'string' && record.id ? record.id : `malformed-${index}`,
-          description: optionalString(record?.description) ?? '',
-        };
-      })
-      : [{ id: 'malformed-prior-blockers', description: '' }];
-  }
-  if (resolutions !== undefined) {
-    fields.blockerResolutions = Array.isArray(resolutions) ? resolutions : [resolutions];
-  }
-  return fields;
+  if (prior === undefined) return {};
+  if (!Array.isArray(prior)) return { priorBlockers: [{ id: 'malformed-prior-blockers', description: '' }] };
+  return {
+    priorBlockers: prior.map((entry, index) => {
+      const record = objectRecord(entry);
+      return {
+        ...record,
+        id: optionalString(record?.id) || `malformed-${index}`,
+        description: optionalString(record?.description) ?? '',
+      };
+    }),
+  };
 }
 
 export function isInfrastructureReviewFailure(
@@ -1446,12 +1389,7 @@ export function reviewEffectiveBlockerCount(
 export function reviewOutcomePassesReadyGate(outcome: ReviewOutcome | null | undefined): boolean {
   if (!outcome) return false;
   if (typeof outcome.iterations !== 'number' || outcome.iterations < 1) return false;
-  // HOK-3547: a fresh verdict alone never clears blockers an earlier refused
-  // verdict listed; each one needs its own fixed/disputed account.
-  if ((outcome.priorBlockers?.length ?? 0) > 0
-    && !reconcileReviewBlockers(outcome.priorBlockers, outcome.blockerResolutions).ok) {
-    return false;
-  }
+  if (outcome.invalidBlockerAccounts || (outcome.openPriorBlockers?.length ?? outcome.priorBlockers?.length ?? 0) > 0) return false;
   const raw = outcome.blockerCount;
   if (typeof raw !== 'number') return false;
   const effective = reviewEffectiveBlockerCount(outcome);
@@ -1468,9 +1406,9 @@ export function reviewOutcomePassesReadyGate(outcome: ReviewOutcome | null | und
  * requires a recorded successful final self-review run with zero *effective*
  * blockers — either none were found, or every one was auditably dismissed.
  */
-export function reviewResultPassed(result: StageResult | null | undefined, headSha?: string): boolean {
+export function reviewResultPassed(result: StageResult | null | undefined, headSha?: string, currentBlockers?: readonly ReviewBlockerObligation[]): boolean {
   if (result?.status !== 'completed') return false;
-  return reviewOutcomePassesReadyGate(extractReviewOutcome(result, headSha));
+  return reviewOutcomePassesReadyGate(extractReviewOutcome(result, headSha, currentBlockers));
 }
 
 // ────────────────────────────────────────────────────────────────
@@ -1534,9 +1472,17 @@ export function latestToolIterationAtHead(
   headSha: string,
   attemptRef?: TaskAttemptRef | null,
 ): ReviewIterationRecord | null {
+  return latestToolIterationForAttempt(artifacts, attemptRef, headSha);
+}
+
+export function latestToolIterationForAttempt(
+  artifacts: ReviewArtifacts | StageArtifacts | null | undefined,
+  attemptRef: TaskAttemptRef | null | undefined,
+  headSha?: string,
+): ReviewIterationRecord | null {
   return existingReviewIterations(artifacts)
     .filter((entry) => {
-      if (entry.source !== 'tool' || entry.headSha !== headSha) return false;
+      if (entry.source !== 'tool' || !entry.headSha || (headSha !== undefined && entry.headSha !== headSha)) return false;
       const entryRef = entry.attemptRef;
       if (!attemptRef) return !entryRef;
       if (!entryRef) return false;
@@ -1592,10 +1538,22 @@ export async function writeStageResult(
         } as StageArtifacts,
       };
     }
+    // HOK-3787: preserve the pre-publish CI failure flag across subsequent ready writes.
+    if (result.stage === 'ready' && current !== result && current.stage === 'ready' && current.artifacts) {
+      const currentReadyArtifacts = current.artifacts as ReadyArtifacts;
+      if (currentReadyArtifacts.prePublishCiCheckFailed) {
+        next = {
+          ...next,
+          artifacts: {
+            ...(next.artifacts as ReadyArtifacts),
+            prePublishCiCheckFailed: true,
+          } as StageArtifacts,
+        };
+      }
+    }
     // A missing file seeds `current` with this very result; nothing is stored yet.
     const stored = current === result ? undefined : current;
     next = settleReviewPriorBlockers(featureDir, stored, next);
-    assertValidBlockerResolutions(stored, next, result.stage === 'review' ? result.artifacts : undefined);
     const validation = validateSeamArtifactValue('stage-result', next);
     if (!validation.ok) throw new Error(`Invalid stage result: ${formatSeamErrors(validation.errors)}`);
     return next;
@@ -1665,9 +1623,7 @@ export async function updateStageResult(
       const nextArtifacts = patch.artifacts as ReviewArtifacts;
       merged.artifacts = { ...nextArtifacts, reviewIterations: mergeReviewIterationHistory(oldArtifacts, nextArtifacts) } as StageArtifacts;
     }
-    const withBlockers = settleReviewPriorBlockers(featureDir, existing, merged);
-    assertValidBlockerResolutions(existing, withBlockers, patch.artifacts);
-    return withBlockers;
+    return settleReviewPriorBlockers(featureDir, existing, merged);
   }, { createIfMissing: true, initial });
 }
 
@@ -1704,13 +1660,20 @@ export async function appendToolReviewIterationToFeatureDir(
       throw new Error('Cannot append tool review iteration to a different stage attempt');
     }
     const artifacts = (existing.artifacts as ReviewArtifacts | undefined) ?? { type: 'review' as const };
+    const priorBlockers = iteration.priorBlockers ?? readReviewBlockerObligations(featureDir);
     const reviewIterations = appendToolReviewIteration(artifacts, {
       ...iteration,
+      priorBlockers,
       iteration: nextReviewIterationNumber(artifacts),
       iterationId: iteration.iterationId ?? randomUUID(),
       ...(attemptRef ? { attemptRef } : {}),
     });
-    return { ...existing, artifacts: { ...artifacts, reviewHeadSha: iteration.headSha, reviewIterations } };
+    return { ...existing, artifacts: {
+      ...artifacts,
+      priorBlockers,
+      reviewHeadSha: iteration.headSha,
+      reviewIterations,
+    } };
   });
 }
 

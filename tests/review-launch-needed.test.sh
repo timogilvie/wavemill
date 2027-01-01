@@ -24,7 +24,7 @@ export TMPDIR="$TEST_TMP"
 unset TOOLS_DIR REVIEW_GATE_BATCH_DECISIONS_JSON
 
 FUNC_FILE="$TEST_TMP/functions.sh"
-for fn in review_gate_decision_json monitor_refresh_review_gate_batch review_gate_cache_field review_gate_passes \
+for fn in review_gate_input_sha review_gate_decision_json monitor_refresh_review_gate_batch review_gate_cache_field review_gate_passes \
   review_gate_deferred review_gate_has_final_evidence review_gate_infra_failure review_gate_decide_disposition \
   review_gate_current_worktree_head review_launch_needed launch_review_at_head review_result_summary \
   record_review_pr_reconciliation handle_review_gate_refusal; do
@@ -183,6 +183,28 @@ monitor_refresh_review_gate_batch
 refusal_rc=0
 handle_review_gate_refusal "$ISSUE" slug Title "$WT" task/slug main "$FEATURE" 1 || refusal_rc=$?
 check_eq "an unreviewed head gets exactly one recovery launch" "6 1" "$refusal_rc $LAUNCHES"
+
+echo "=== Ready gate: a ledger update invalidates both cache paths ==="
+new_case
+review_result completed "$HEAD_SHA" ready
+unset REVIEW_GATE_BATCH_DECISIONS_JSON
+check_eq "initial direct verdict is cached as ready" "true" "$(review_gate_decision_json "$FEATURE" | jq -r .passes)"
+monitor_refresh_review_gate_batch
+check_eq "initial batch verdict is ready" "true" "$(review_gate_decision_json "$FEATURE" | jq -r .passes)"
+printf '%s\n' '{"schemaVersion":1,"obligations":[{"id":"rb-1","description":"A blocker arrived after analysis"}]}' \
+  > "$FEATURE/.review-blocker-obligations.json"
+check_eq "batch refuses to reuse a verdict after a ledger-only write" "true false" \
+  "$(review_gate_decision_json "$FEATURE" | jq -r '"\(.deferred) \(.passes)"')"
+unset REVIEW_GATE_BATCH_DECISIONS_JSON
+check_eq "direct decision refreshes without a stage-result write" "review-obligations-changed" \
+  "$(review_gate_decision_json "$FEATURE" | jq -r .failureCategory)"
+monitor_refresh_review_gate_batch
+check_eq "fresh batch requests verification rather than coding remediation" "false true false" \
+  "$(review_gate_decision_json "$FEATURE" | jq -r '"\(.passes) \(.infraFailure) \(.fixableBlockers)"')"
+DISPOSITION="$SETTLED"
+refusal_rc=0
+handle_review_gate_refusal "$ISSUE" slug Title "$WT" task/slug main "$FEATURE" 1 || refusal_rc=$?
+check_eq "the settled stale review is relaunched without a coder recovery write" "6 1 " "$refusal_rc $LAUNCHES $STAGE_WRITES"
 
 echo ""
 echo "$PASS passed, $FAIL failed"

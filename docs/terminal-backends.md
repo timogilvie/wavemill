@@ -48,7 +48,7 @@ and address it later through a stable handle.
 |-------|----|
 | `term_new_session <session> [--window <name>] [--cwd <dir>] [-- <cmd>…]` | `termNewSession` |
 | `term_new_window <session> <name> [--cwd <dir>] [--print-handle] [-- <cmd>…]` | `termNewWindow` (returns the handle) |
-| `term_split <handle> [--horizontal\|--vertical] [--full] [--percent <n>] [--cwd <dir>] [--print-handle] [-- <cmd>…]` | `termSplit` (returns the handle) |
+| `term_split <handle> [--horizontal\|--vertical] [--full] [--before] [--detached] [--percent <n>] [--cwd <dir>] [--print-handle] [-- <cmd>…]` | `termSplit` (returns the handle) |
 | `term_list_sessions` | `termListSessions` |
 | `term_list_windows <session>` (`<handle>\|<name>` lines) | `termListWindows` |
 | `term_list_panes [<handle>\|--all]` | `termListPanes` (structured rows) |

@@ -13,6 +13,7 @@ import { join, resolve } from 'node:path';
 import { parsePackageJson } from './package-json-parser.ts';
 import { escapeShellArg, execShellCommand } from './shell-utils.ts';
 import { resolveOriginFirstRef } from './git-base-resolver.ts';
+import { buildTaskContract } from './task-contract.ts';
 import { getBlastRadius, type BlastRadius } from './blast-radius.ts';
 
 // ────────────────────────────────────────────────────────────────
@@ -52,6 +53,8 @@ export interface ReviewContext {
   taskPacket: string | null;
   /** Plan document content (null if not found) */
   plan: string | null;
+  taskRequirements?: string;
+  additionalContext?: string;
   /** Design context (null if disabled or no artifacts found) */
   designContext: DesignContext | null;
   /** Metadata about the changes */
@@ -66,6 +69,8 @@ export interface ReviewContext {
 }
 
 export interface GatherReviewContextOptions {
+  /** Explicit task directory for the contract when supplied by the workflow. */
+  featureDir?: string;
   /** Enable design standards discovery (default: true) */
   designStandards?: boolean;
   /**
@@ -193,84 +198,20 @@ function extractSlugFromBranch(branchName: string): string | null {
   return match ? match[1] : null;
 }
 
-/**
- * Find and read task packet for the current branch.
- *
- * Checks multiple locations:
- * - features/{slug}/task-packet-header.md + task-packet-details.md (new split format)
- * - features/{slug}/task-packet.md (legacy single-file format)
- * - bugs/{slug}/task-packet.md (bugfix workflow)
- *
- * Returns null if not found.
- */
-export function findTaskPacket(branchName: string, repoDir?: string): string | null {
-  const cwd = repoDir ? resolve(repoDir) : process.cwd();
+export function findReviewTaskContext(
+  branchName: string,
+  repoDir: string,
+  featureDir?: string,
+): Pick<ReviewContext, 'taskRequirements' | 'taskPacket' | 'plan'> {
+  if (featureDir) return buildTaskContract({ featureDir }).reviewContext;
   const slug = extractSlugFromBranch(branchName);
-
-  if (!slug) {
-    return null;
-  }
-
-  // Try new split format (header + details)
-  const featureHeaderPath = join(cwd, 'features', slug, 'task-packet-header.md');
-  const featureDetailsPath = join(cwd, 'features', slug, 'task-packet-details.md');
-
-  if (existsSync(featureHeaderPath)) {
-    try {
-      let content = readFileSync(featureHeaderPath, 'utf-8');
-
-      // If details file exists, append it
-      if (existsSync(featureDetailsPath)) {
-        const details = readFileSync(featureDetailsPath, 'utf-8');
-        content = `${content}\n\n---\n\n${details}`;
-      }
-
-      return content;
-    } catch (error) {
-      // Continue to try other locations
+  if (slug) {
+    for (const root of ['features', 'bugs']) {
+      const { reviewContext } = buildTaskContract({ featureDir: join(repoDir, root, slug) });
+      if (reviewContext.taskRequirements) return reviewContext;
     }
   }
-
-  // Try legacy single-file format in features/
-  const featureLegacyPath = join(cwd, 'features', slug, 'task-packet.md');
-  if (existsSync(featureLegacyPath)) {
-    try {
-      return readFileSync(featureLegacyPath, 'utf-8');
-    } catch (error) {
-      // Continue to bugs/
-    }
-  }
-
-  // Try bugs/ directory
-  const bugsHeaderPath = join(cwd, 'bugs', slug, 'task-packet-header.md');
-  const bugsDetailsPath = join(cwd, 'bugs', slug, 'task-packet-details.md');
-
-  if (existsSync(bugsHeaderPath)) {
-    try {
-      let content = readFileSync(bugsHeaderPath, 'utf-8');
-
-      if (existsSync(bugsDetailsPath)) {
-        const details = readFileSync(bugsDetailsPath, 'utf-8');
-        content = `${content}\n\n---\n\n${details}`;
-      }
-
-      return content;
-    } catch (error) {
-      // Continue
-    }
-  }
-
-  // Try legacy format in bugs/
-  const bugsLegacyPath = join(cwd, 'bugs', slug, 'task-packet.md');
-  if (existsSync(bugsLegacyPath)) {
-    try {
-      return readFileSync(bugsLegacyPath, 'utf-8');
-    } catch (error) {
-      // Not found
-    }
-  }
-
-  return null;
+  return { taskRequirements: '', taskPacket: null, plan: null };
 }
 
 async function pathExists(path: string): Promise<boolean> {
@@ -292,104 +233,6 @@ async function readUtf8IfExists(path: string): Promise<string | null> {
   } catch {
     return null;
   }
-}
-
-export async function findTaskPacketAsync(
-  branchName: string,
-  repoDir?: string
-): Promise<string | null> {
-  const cwd = repoDir ? resolve(repoDir) : process.cwd();
-  const slug = extractSlugFromBranch(branchName);
-
-  if (!slug) {
-    return null;
-  }
-
-  const featureHeaderPath = join(cwd, 'features', slug, 'task-packet-header.md');
-  const featureDetailsPath = join(cwd, 'features', slug, 'task-packet-details.md');
-  const featureHeader = await readUtf8IfExists(featureHeaderPath);
-  if (featureHeader !== null) {
-    const featureDetails = await readUtf8IfExists(featureDetailsPath);
-    return featureDetails ? `${featureHeader}\n\n---\n\n${featureDetails}` : featureHeader;
-  }
-
-  const featureLegacyPath = join(cwd, 'features', slug, 'task-packet.md');
-  const featureLegacy = await readUtf8IfExists(featureLegacyPath);
-  if (featureLegacy !== null) {
-    return featureLegacy;
-  }
-
-  const bugsHeaderPath = join(cwd, 'bugs', slug, 'task-packet-header.md');
-  const bugsDetailsPath = join(cwd, 'bugs', slug, 'task-packet-details.md');
-  const bugsHeader = await readUtf8IfExists(bugsHeaderPath);
-  if (bugsHeader !== null) {
-    const bugsDetails = await readUtf8IfExists(bugsDetailsPath);
-    return bugsDetails ? `${bugsHeader}\n\n---\n\n${bugsDetails}` : bugsHeader;
-  }
-
-  const bugsLegacyPath = join(cwd, 'bugs', slug, 'task-packet.md');
-  return readUtf8IfExists(bugsLegacyPath);
-}
-
-/**
- * Find and read plan document for the current branch.
- *
- * Checks:
- * - features/{slug}/plan.md
- * - bugs/{slug}/plan.md
- *
- * Returns null if not found.
- */
-export function findPlan(branchName: string, repoDir?: string): string | null {
-  const cwd = repoDir ? resolve(repoDir) : process.cwd();
-  const slug = extractSlugFromBranch(branchName);
-
-  if (!slug) {
-    return null;
-  }
-
-  // Try features/ directory
-  const featurePlanPath = join(cwd, 'features', slug, 'plan.md');
-  if (existsSync(featurePlanPath)) {
-    try {
-      return readFileSync(featurePlanPath, 'utf-8');
-    } catch (error) {
-      // Continue to bugs/
-    }
-  }
-
-  // Try bugs/ directory
-  const bugsPlanPath = join(cwd, 'bugs', slug, 'plan.md');
-  if (existsSync(bugsPlanPath)) {
-    try {
-      return readFileSync(bugsPlanPath, 'utf-8');
-    } catch (error) {
-      // Not found
-    }
-  }
-
-  return null;
-}
-
-export async function findPlanAsync(
-  branchName: string,
-  repoDir?: string
-): Promise<string | null> {
-  const cwd = repoDir ? resolve(repoDir) : process.cwd();
-  const slug = extractSlugFromBranch(branchName);
-
-  if (!slug) {
-    return null;
-  }
-
-  const featurePlanPath = join(cwd, 'features', slug, 'plan.md');
-  const featurePlan = await readUtf8IfExists(featurePlanPath);
-  if (featurePlan !== null) {
-    return featurePlan;
-  }
-
-  const bugsPlanPath = join(cwd, 'bugs', slug, 'plan.md');
-  return readUtf8IfExists(bugsPlanPath);
 }
 
 // ────────────────────────────────────────────────────────────────
@@ -799,17 +642,12 @@ export function gatherReviewContext(
   // Analyze diff metadata
   const { files, lineCount, hasUiChanges } = analyzeDiffMetadata(diff);
 
-  // Find task packet and plan
-  const taskPacket = findTaskPacket(branch, cwd);
-  const plan = findPlan(branch, cwd);
-
   // Gather design context if enabled
   const designContext = gatherDesignContext(cwd, options);
 
   return {
     diff,
-    taskPacket,
-    plan,
+    ...findReviewTaskContext(branch, cwd, options?.featureDir),
     designContext,
     metadata: {
       branch,
@@ -837,16 +675,11 @@ export async function gatherReviewContextAsync(
   );
 
   const { files, lineCount, hasUiChanges } = analyzeDiffMetadata(diff);
-  const [taskPacket, plan, designContext] = await Promise.all([
-    findTaskPacketAsync(branch, cwd),
-    findPlanAsync(branch, cwd),
-    gatherDesignContextAsync(cwd, options),
-  ]);
+  const designContext = await gatherDesignContextAsync(cwd, options);
 
   return {
     diff,
-    taskPacket,
-    plan,
+    ...findReviewTaskContext(branch, cwd, options?.featureDir),
     designContext,
     metadata: {
       branch,

@@ -1,0 +1,39 @@
+{
+  "chain": "review-no-output",
+  "provenance": "HOK-3688 2026-12-18 14:32 review stop: a Codex reviewer ended its own turn without a verdict. The stamp read this as `native-unclassified` because the coding-only regexes fell through (the HOK-3442/3688 root cause). HOK-3746 uses typed `exitEvidence.ownTurnEnded: true` with stage=review to reclassify the stop as `review-no-output` / `model` / `model-fault`.",
+  "incidents": [],
+  "initialState": {
+    "task": {
+      "issue": "HOK-REPLAY-3688-STOP",
+      "slug": "replay-review-voluntary-stop",
+      "phase": "review",
+      "status": "working"
+    },
+    "hook": {
+      "state": "working",
+      "event": "PreToolUse",
+      "writer": "agent",
+      "timestamp": 1766158352
+    }
+  },
+  "fault": "review_no_output",
+  "failure": {
+    "stage": "review",
+    "failureKind": "review-no-output",
+    "detail": "Interrupted: review agent stopped incomplete (agent-idle-after-launch)",
+    "executionEvidence": {
+      "source": "provider-response",
+      "model": "openai/gpt-6-luna"
+    },
+    "exitEvidence": {
+      "sessionStarted": true,
+      "ownTurnEnded": true
+    },
+    "survivesRelaunches": 1
+  },
+  "convergence": {
+    "mustMerge": true,
+    "maxTickCount": 15,
+    "tickIntervalSeconds": 30
+  }
+}

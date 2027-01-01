@@ -260,6 +260,8 @@ export function reviewFindingRecords(review: Pick<ReviewResult, 'codeReviewFindi
     severity: finding.severity,
     description: finding.description,
     ...(finding.evidence ? { evidence: finding.evidence } : {}),
+    ...(finding.requirementAnchor ? { requirementAnchor: finding.requirementAnchor } : {}),
+    ...(finding.observedBehavior ? { observedBehavior: finding.observedBehavior } : {}),
     ...(finding.proposedFix ? { proposedFix: finding.proposedFix } : {}),
     ...(isDismissedFinding(finding)
       ? {

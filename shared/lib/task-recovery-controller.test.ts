@@ -386,14 +386,13 @@ test('a Ready agent held in flight by the retirement chooser is recovered, other
   assert.equal(other.action, 'no-action');
 });
 
-test('Claude custom-key prompt shares the terminal auth environment decision', () => {
+test('agent-not-started prompt stays held without retrying', () => {
   const disposition: RecoveryDisposition = {
-    kind: 'settled', reason: 'blocking-prompt:claude_first_run_api_key', evidenceConfidence: 'high', waitingOn: null,
-    blockingPrompt: {id: 'claude_first_run_api_key', detail: 'Detected a custom API key in your environment'},
+    kind: 'in-flight', reason: 'blocking-prompt:agent-not-started', evidenceConfidence: 'high', waitingOn: null,
+    blockingPrompt: {id: 'agent-not-started', detail: 'No session-open evidence was observed'},
   };
   const result = decideTaskRecovery(snapshot({stageResult: {kind: 'running'}, disposition}));
-  assert.equal(result.action, 'escalate');
-  assert.equal(result.escalationBasis?.kind, 'policy-terminal');
+  assert.equal(result.action, 'no-action');
   assert.equal(result.retryBucket, undefined);
 });
 

@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   coerceUnverifiedCompletionClaim,
   hasVerificationEvidence,
 } from '../blocked-completion.ts';
 import {
+  acceptCodingCompletion,
   normalizeBlockedCompletionContent,
   normalizeCodingCompleteContent,
   parseLenientObject,
@@ -133,4 +137,20 @@ test('evidence helpers coerce unverified completion claims only', () => {
     ...unverified,
     implementationComplete: false,
   }).coerced, false);
+});
+
+test('a live coding marker is read without moving, modifying or caching it', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'coding-handoff-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const marker = join(dir, '.coding-complete');
+  assert.equal(acceptCodingCompletion(dir).status, 'absent');
+  writeFileSync(marker, '');
+  const invalid = acceptCodingCompletion(dir);
+  assert.equal(invalid.status, 'invalid');
+  assert.equal(invalid.errors[0].code, 'MALFORMED_JSON');
+  assert.equal(readFileSync(marker, 'utf8'), '');
+  const valid = '{"stage":"coding","confidence":"high"}';
+  writeFileSync(marker, valid);
+  assert.equal(acceptCodingCompletion(dir).status, 'accepted');
+  assert.equal(readFileSync(marker, 'utf8'), valid);
 });

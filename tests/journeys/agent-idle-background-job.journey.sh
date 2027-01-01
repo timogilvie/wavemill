@@ -83,10 +83,6 @@ sample_coding() {
 }
 coding_finished() { sample_coding; phase_is review; }
 
-mill_log_count() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "$1" || true
-}
 agent_log_tick() {
   sed -n "s/.*$1.*tick=\([0-9]*\).*/\1/p" "$FAKE_AGENT_LOG" | head -1
 }
@@ -114,13 +110,13 @@ journey_assert "the mill's liveness read saw idle + background-live + past the s
   test -f "$SAW_PROTECTED"
 journey_assert "the coding stage was never stamped interrupted" test ! -f "$SAW_INTERRUPTED"
 journey_assert "no 'marked interrupted' at any point" \
-  test "$(mill_log_count "Coding agent exited without a terminal result")" = "0"
+  test "$(journey_mill_log_count "Coding agent exited without a terminal result")" = "0"
 journey_assert "no 'coding stalled' warning at any point" \
-  test "$(mill_log_count "coding stalled")" = "0"
+  test "$(journey_mill_log_count "coding stalled")" = "0"
 journey_assert "exactly one coding launch (no relaunch over the live agent)" \
   test "$(journey_agent_launch_count "$ISSUE" coding)" = "1"
 journey_assert "the late .coding-complete was accepted directly, not via late-completion reconcile" \
-  test "$(mill_log_count "late_completion_reconciled")" = "0"
+  test "$(journey_mill_log_count "late_completion_reconciled")" = "0"
 journey_assert_landed "$ISSUE"
 
 journey_finish

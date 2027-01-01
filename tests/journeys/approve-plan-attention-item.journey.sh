@@ -127,13 +127,8 @@ journey_assert "the dashboard inbox no longer lists the task after approval" \
   bash -c '! sed -n "/📥 INBOX (/,/^⚡ ACTIVE/p" "$1" | grep -Eq "^$2 +"' _ "$DASHBOARD_AFTER" "$ISSUE"
 journey_assert "the attention-projection job ran as a tracked job" \
   test -d "$STATE_DIR/async-jobs/attention-projection-$SESSION"
-monitor_log() {
-  local log="$JOURNEY_TMP/logs/status.log"
-  [[ -s "$log" ]] || log="$JOURNEY_TMP/logs/monitor.out"
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$log" 2>/dev/null || true
-}
 journey_assert "the automatic approval declined once, for the high-risk label" \
-  test "$(monitor_log | grep -c "$ISSUE → plan waits for a person: automatic approval declined (reason=risk_high)")" = "1"
+  test "$(journey_mill_log_count "$ISSUE → plan waits for a person: automatic approval declined (reason=risk_high)")" = "1"
 journey_assert "the person's approval is recorded as human" \
   journey_jq_true '.approver == "human" and .packetDigest == .packetHash and (.approvedAt | type == "string")' \
   "$(journey_feature_dir "$ISSUE")/.plan-packet-hash"

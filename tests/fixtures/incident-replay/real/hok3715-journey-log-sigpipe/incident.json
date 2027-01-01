@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "incident-fixture/1",
+  "chain": "hok3715_journey_log_sigpipe",
+  "incidents": ["hok-3715-20261217-journey-sigpipe"],
+  "initialState": {
+    "task": {
+      "issue": "HOK-FIXTURE-3715",
+      "slug": "hok3715-journey-log-sigpipe",
+      "phase": "review",
+      "status": "working"
+    },
+    "jobs": []
+  },
+  "incident": {
+    "category": "product_defect",
+    "rootCauseClass": "unclassified_local_failure",
+    "severity": "high",
+    "confidence": "high",
+    "summary": "Integration CI went red at 853cfb06 when journey review-no-usable-verdict asserted a log line using sed|grep-qF under set -o pipefail. grep exits at the first match; sed's subsequent write hits a closed pipe (SIGPIPE=141), and pipefail propagates the false exit code. The needle was present in the log; the assertion was wrong, not the mill.",
+    "operatorAction": "Manual CI rerun. The fix replaces every private journey log reader with a single shared primitive in harness.sh that reads the full log into a variable before grep, so no sed-to-reader pipeline can SIGPIPE.",
+    "metadata": {
+      "observedOn": "2026-12-17",
+      "runId": "50082384782",
+      "journey": "review-no-usable-verdict",
+      "mechanism": "SIGPIPE under set -o pipefail: sed|grep-qF exits 141 when needle found early in a large input",
+      "replayFixture": "HOK-3715 replay: new journey_mill_logged returns true; old sed|grep-qF shape returns non-zero on 200 KB padded input"
+    }
+  },
+  "observations": [
+    {
+      "absentCyclesBefore": 0,
+      "evidence": [
+        {
+          "type": "journey_failure",
+          "source": "CI run 50082384782 artifact journey-failure-review-no-usable-verdict/status.log",
+          "timestamp": "2026-12-17T15:03:25Z",
+          "redactedData": "Golden journey review-no-usable-verdict failed at assertion 'the lost verdict was routed to the stage-failure-review bucket'; the status.log artifact (4602 bytes, sibling to this incident.json) contains the expected line '15:03:25 WARN: JRN-1 -> review agent settled without a result (no-usable-verdict:missing) - routing to stage-failure-review', confirming the needle was present and grep -qF returned non-zero via SIGPIPE.",
+          "key": "journey:review-no-usable-verdict:failed:sigpipe"
+        }
+      ]
+    }
+  ],
+  "trailingAbsentCycles": 6,
+  "convergence": {
+    "mustMerge": true,
+    "maxTickCount": 10,
+    "tickIntervalSeconds": 30
+  },
+  "journey": "review-no-usable-verdict",
+  "expected": {
+    "category": "product_defect",
+    "rootCauseClass": "unclassified_local_failure",
+    "occurrenceCount": 1,
+    "lifecycleWhilePresent": "observed",
+    "finalLifecycle": "resolved",
+    "resolutionReasonPrefix": "not re-observed",
+    "recurrences": 0
+  },
+  "source": {
+    "category": "product_defect",
+    "rootCauseClass": "unclassified_local_failure",
+    "severity": "high",
+    "confidence": "high",
+    "recordedLifecycle": "observed",
+    "recordedResolution": null,
+    "occurrenceCount": 1,
+    "firstObservedAt": "2026-12-17T15:03:25Z",
+    "lastObservedAt": "2026-12-17T15:03:25Z",
+    "stateSnapshot": null,
+    "convertedBy": "HOK-3715 hand-authored from CI run 50082384782 artifact",
+    "observationsTruncated": false
+  }
+}

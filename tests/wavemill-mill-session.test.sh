@@ -142,7 +142,7 @@ assert_contains "mismatch mentions requested repo" "$output" "Requested repo: /r
 assert_contains "mismatch mentions active repo" "$output" "Active repo:    /repos/active"
 assert_contains "startup probes its exact session name" "$(cat "$TMUX_LOG")" "has-session -t =collide"
 assert_contains "mismatch includes attach command" "$output" "tmux attach -t =collide"
-assert_contains "mismatch includes kill command" "$output" "tmux kill-session -t =collide"
+assert_contains "mismatch includes kill command" "$output" "tmux kill-session -t =collide"  # allow-world-lifetime: asserting that an error message quotes the kill command, not invoking it
 assert_contains "mismatch includes override command" "$output" "SESSION=collide-alt wavemill mill"
 assert_not_contains "mismatch does not kill foreign session" "$(cat "$TMUX_LOG")" "kill-session"
 

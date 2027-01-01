@@ -8,11 +8,6 @@ if ! command -v tmux >/dev/null 2>&1; then
   exit 0
 fi
 
-if [[ -n "${CI:-}" ]]; then
-  echo "SKIP: tmux layout test not available in CI"
-  exit 0
-fi
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SOURCE_REPO_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 RUNNER="$SOURCE_REPO_DIR/shared/lib/wavemill-startup-runner.sh"
@@ -82,6 +77,19 @@ cat > "$FAKE_BIN/npx" <<'EOF'
 exec -a "npx $* session=${WAVEMILL_SESSION:-unknown}" sleep 300
 EOF
 chmod +x "$FAKE_BIN/npx"
+_real_node="$(command -v node)"
+cat > "$FAKE_BIN/node" <<EOF
+#!/usr/bin/env bash
+for arg in "\$@"; do
+  case "\$arg" in
+    */tend.ts|*/observer.ts)
+      exec -a "node \$* session=\${WAVEMILL_SESSION:-unknown}" sleep 300
+      ;;
+  esac
+done
+exec "$_real_node" "\$@"
+EOF
+chmod +x "$FAKE_BIN/node"
 touch "$TOOLS_DIR/tend.ts" "$TOOLS_DIR/observer.ts"
 
 cat > "$TEST_REPO/.wavemill-config.json" <<'EOF'

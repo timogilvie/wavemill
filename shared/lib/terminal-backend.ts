@@ -129,6 +129,8 @@ export type TerminalOperation =
       target: TerminalHandle;
       direction?: 'horizontal' | 'vertical';
       full?: boolean;
+      before?: boolean;
+      detached?: boolean;
       percent?: number;
       cwd?: string;
       printHandle?: boolean;
@@ -199,7 +201,10 @@ export function tmuxArgv(operation: TerminalOperation): string[] {
         'split-window', '-t', operation.target,
         ...(operation.direction === 'horizontal' ? ['-h'] : operation.direction === 'vertical' ? ['-v'] : []),
         ...(operation.full ? ['-f'] : []),
-        ...(operation.percent !== undefined ? ['-p', String(operation.percent)] : []),
+        ...(operation.before ? ['-b'] : []),
+        ...(operation.detached ? ['-d'] : []),
+        // `-l N%`, never `-p N`: tmux 3.4 rejects -p with no client attached.
+        ...(operation.percent !== undefined ? ['-l', `${operation.percent}%`] : []),
         ...(operation.cwd ? ['-c', operation.cwd] : []),
         ...(operation.printHandle ? ['-P', '-F', '#{pane_id}'] : []),
         ...(operation.command ?? []),

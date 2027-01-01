@@ -1,0 +1,19 @@
+# shellcheck shell=bash
+ledger="$FEATURE_DIR/.review-blocker-obligations.json"
+actor="$(jq -r '.obligations[0].dispute.actor // empty' "$ledger" 2>/dev/null || true)"
+case "$actor" in
+  coder)
+    accounts="$(jq -c '[.obligations[] | {id,status:"open",evidence:"The reviewer reads plan section 2 as requiring removal."}]' "$ledger")"
+    fake_append_tool_review_iteration not_ready '[]' "$accounts"
+    ;;
+  operator)
+    accounts="$(jq -c '[.obligations[] | {id,status:"withdrawn",evidence:"The operator confirmed the approved requirement in plan section 2."}]' "$ledger")"
+    fake_append_tool_review_iteration ready '[]' "$accounts"
+    ;;
+  *)
+    fake_append_tool_review_iteration not_ready \
+      '[{"location":"journey-output.txt:1","category":"requirements","severity":"blocker","description":"Remove the existing line.","requirementAnchor":"Plan section 2","observedBehavior":"The file still includes the line.","disposition":"open"}]'
+    ;;
+esac
+run_tool stage-result-cli.ts update "$FEATURE_DIR" review --notes "Review recorded" \
+  --artifacts '{"type":"review","prTitle":"Record journey output","prBody":"## Summary\n- Journey change"}'

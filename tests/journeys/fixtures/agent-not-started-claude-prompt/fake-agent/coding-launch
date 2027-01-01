@@ -1,0 +1,20 @@
+# shellcheck shell=bash
+# Launch evidence + session-suppression trigger for the agent-not-started
+# Claude golden journey (HOK-3745). Sourced by tests/fakes/bin/claude before
+# it records the launch's session transcript — the only point early enough
+# to suppress that write via FAKE_AGENT_SUPPRESS_SESSION, the knob added to
+# the shared fake for this journey. Without it no fixture could model "no
+# Claude session has opened yet": the real CLI (and this fake, by default)
+# always writes its transcript on invocation.
+GATE_ISSUE="JRN-3746"
+if [[ "$WAVEMILL_ISSUE" == "$GATE_ISSUE" ]]; then
+  runs_file="$FAKE_ROOT/coding-runs-$WAVEMILL_ISSUE"
+  FAKE_AGENT_CODING_RUN=$(( $(cat "$runs_file" 2>/dev/null || echo 0) + 1 ))
+  printf '%s\n' "$FAKE_AGENT_CODING_RUN" > "$runs_file"
+  export FAKE_AGENT_CODING_RUN
+  if [[ "$FAKE_AGENT_CODING_RUN" == "1" ]]; then
+    # Model "no session has opened yet"; lifted once the operator's go-ahead
+    # arrives, in the "coding" script below.
+    export FAKE_AGENT_SUPPRESS_SESSION=1
+  fi
+fi

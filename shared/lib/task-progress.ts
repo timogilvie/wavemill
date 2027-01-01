@@ -232,6 +232,8 @@ export interface AgentExitedFact {
   /** ISO timestamp of the recorded exit (gather time for `terminal-backend`). */
   at: string;
   source: AgentExitedSource;
+  /** Optional reason from a controller-termination record (e.g. "operator-quit"). */
+  reason?: string;
 }
 
 /**
@@ -269,6 +271,8 @@ export interface TaskProgress {
    * (`agentProcessLive`). This is what a stage disposition settles on.
    */
   agentExited: AgentExitedFact | null;
+  /** Earliest admitted agent-authored evidence at or after this launch. */
+  sessionOpenedAt: string | null;
   /**
    * HOK-3137: whether a live descendant of the agent process that started
    * after it (a background task) was found in the agent's subtree.
@@ -638,52 +642,6 @@ export const INTERACTIVE_PROMPT_SIGNATURES: InteractivePromptSignature[] = [
     choiceCount: 2,
     operatorAction:
       'Codex is parked at its model-retirement chooser. Inspect the task pane and pick either "Try new model" or "Use existing model"; the observer will not press keys on your behalf.',
-  },
-  {
-    // HOK-3101 / HOK-3069: interactive codex CLI vs desktop-app daemon version
-    // mismatch produces a two-choice menu including "Cannot use the background
-    // server ... > 2. Cancel". #1508 landed --no-daemon in the launcher, but
-    // any pre-fix or externally launched Codex can still hit it.
-    id: 'codex_daemon_version_mismatch',
-    agent: 'codex',
-    requiredTokens: ['cannot use the background server', 'cancel'],
-    exclusionTokens: ['function ', 'const ', '@Test', 'describe('],
-    choiceCount: 2,
-    operatorAction:
-      'Codex CLI cannot talk to the background daemon (version mismatch). Cancel the menu and relaunch with --no-daemon (#1508), or upgrade the CLI to match the desktop app.',
-  },
-  // Claude Code first-run screens. A launch under a HOME with no first-run
-  // record (the per-run DeepSeek HOME) opens these before the agent reads its
-  // prompt: three coding agents sat on the theme chooser through four
-  // launches each on 2026-11-10 and were read as `agent-stalled`. The launcher
-  // seeds that HOME (`agent_claude_isolated_home_seed_snippet`); these catch a
-  // HOME the seed did not cover. The theme screen's own preview contains
-  // `function greet()`, so `function ` cannot be an exclusion token here.
-  {
-    id: 'claude_first_run_theme',
-    agent: 'claude',
-    requiredTokens: ['choose the text style that looks best with your terminal', 'to change this later, run /theme', 'dark mode'],
-    exclusionTokens: ['requiredTokens', 'const ', '@Test', 'describe('],
-    operatorAction:
-      'Claude Code is on its first-run theme chooser: its HOME has no onboarding record, so the agent has not started. Step through the first-run screens in the task pane, or relaunch after the HOME is seeded; the mill will not press keys on your behalf.',
-  },
-  {
-    id: 'claude_first_run_api_key',
-    agent: 'claude',
-    requiredTokens: ['detected a custom api key in your environment', 'do you want to use this api key', 'no (recommended)'],
-    exclusionTokens: ['requiredTokens', 'const ', '@Test', 'describe('],
-    choiceCount: 2,
-    operatorAction:
-      'Claude Code is asking whether to use the API key from its environment, so the agent has not started. Answer in the task pane; the mill will not press keys on your behalf.',
-  },
-  {
-    id: 'claude_first_run_folder_trust',
-    agent: 'claude',
-    requiredTokens: ['is this a project you created or one you trust', 'yes, i trust this folder', 'no, exit'],
-    exclusionTokens: ['requiredTokens', 'const ', '@Test', 'describe('],
-    choiceCount: 2,
-    operatorAction:
-      'Claude Code is on its folder-trust prompt for the task worktree, so the agent has not started. Decide in the task pane; the mill will not press keys on your behalf.',
   },
 ];
 
@@ -1129,6 +1087,15 @@ export function deriveTaskProgress(
     sources.push({ kind: 'owned-session', at: new Date(ownedMs).toISOString() });
   }
 
+  const openedEvidenceMs = [
+    agentRec?.timestamp ? agentRec.timestamp * 1000 : null,
+    nativeMs,
+    ownedMs,
+  ].filter((ms): ms is number => ms !== null && (launchMs === null ? admitWithoutAnchor : ms >= launchMs));
+  const sessionOpenedAt = openedEvidenceMs.length
+    ? new Date(Math.min(...openedEvidenceMs)).toISOString()
+    : null;
+
   // (5) HOK-3422: controller-authored transition timestamps are no longer a
   //     progress source. They feed `lastTransitionAt` below, which is derived
   //     independently of `sources[]` and never contributes to `stalled`.
@@ -1210,6 +1177,12 @@ export function deriveTaskProgress(
   const backgroundWorkSuppresses = agentIdle && agentBackgroundLive === true;
 
   const stalled = !terminal && overThreshold && !suppressedState && !backgroundWorkSuppresses;
+  const blockingPrompt = inputs.blockingPrompt ?? (
+    overThreshold && !terminal && sessionOpenedAt === null && inputs.agentExited === null
+      ? { id: 'agent-not-started', agent: 'generic' as const,
+          detail: `No agent session has opened since launch (${stallMinutes} minutes); inspect the task pane for an unrecognized prompt or trust dialog.` }
+      : null
+  );
 
   return {
     issue: inputs.issue,
@@ -1228,11 +1201,12 @@ export function deriveTaskProgress(
     // HOK-3426: the one exit fact. `terminalIdle` above still reads the pane
     // descendant count as a diagnostic; a stage settles only on this field.
     agentExited: inputs.agentExited,
+    sessionOpenedAt,
     agentBackgroundLive,
     backgroundProcesses: inputs.backgroundWork?.processes ?? [],
     stalled,
     stallMinutes,
-    blockingPrompt: inputs.blockingPrompt,
+    blockingPrompt,
     ownedSessionIdleAt: ownedIdleValid && ownedIdleMs !== null ? new Date(ownedIdleMs).toISOString() : null,
     ownedSessionHarness: inputs.ownedSession?.harness ?? null,
   };
@@ -1478,6 +1452,67 @@ function readExitRecordAt(
 }
 
 /**
+ * Read the `reason` field from a controller-termination record in terminal
+ * history (e.g. "operator-quit"). Used by resume to distinguish deliberate
+ * quit from a crash: an operator-quit exit replays the stage contract without
+ * calling failure-policy (HOK-3747).
+ */
+function readExitRecordReason(
+  historyPath: string,
+  match: { writer: string; kind: string },
+  phase: string | null | undefined,
+  attemptRef: TaskAttemptRef | null,
+): string | null {
+  if (!attemptRef) return null;
+  if (!existsSync(historyPath)) return null;
+  let content: string;
+  try {
+    content = readFileSync(historyPath, 'utf-8');
+  } catch {
+    return null;
+  }
+  const lines = content.split('\n').filter((l) => l.length > 0);
+  let bestMs: number | null = null;
+  let bestReason: string | null = null;
+  for (const line of lines) {
+    let entry: Record<string, unknown>;
+    try {
+      entry = JSON.parse(line) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    const payload = objectField(entry.payload);
+    if (!payload) continue;
+    if (stringField(payload.writer) !== match.writer) continue;
+    if (stringField(payload.kind) !== match.kind) continue;
+    const ref = objectField(payload.attemptRef);
+    if (!ref) continue;
+    let recordAttemptRef: TaskAttemptRef | null;
+    try {
+      recordAttemptRef = projectTaskAttemptRef({
+        taskId: stringField(ref.task_id) ?? '',
+        sdkRunId: stringField(ref.run_id) ?? '',
+        stageAttemptId: stringField(ref.stage_attempt_id) ?? '',
+      });
+    } catch {
+      continue;
+    }
+    if (!recordAttemptRef || recordAttemptRef.task_id !== attemptRef.task_id || recordAttemptRef.run_id !== attemptRef.run_id
+      || recordAttemptRef.stage_attempt_id !== attemptRef.stage_attempt_id) continue;
+    const entryPhase = stringField(payload.phase) ?? null;
+    if (phase !== undefined && entryPhase !== null && entryPhase !== phase) continue;
+    const ts = numberField(payload.timestamp);
+    if (ts === undefined) continue;
+    const ms = ts * 1000;
+    if (bestMs === null || ms > bestMs) {
+      bestMs = ms;
+      bestReason = stringField(payload.reason) ?? null;
+    }
+  }
+  return bestReason;
+}
+
+/**
  * Resolve the native session-stream path for a task, matching the native
  * launchers' transcript layout (`makeTranscriptPath` in launch-coding.ts):
  * `WAVEMILL_RUN_DIR/native-sessions/<phase>-<issue>.jsonl` when set, else
@@ -1689,7 +1724,10 @@ export function readOwnedStageTranscript(
   stage: StageAgentStage,
   boundAttemptRef: TaskAttemptRef | null,
 ): { lastEventAtMs: number | null; agentIdleAtMs: number | null; harness: 'claude-code' | 'codex' } | null {
-  const launch = readOwnedStageLaunch(stateDir, stage, boundAttemptRef);
+  return readOwnedLaunchTranscript(readOwnedStageLaunch(stateDir, stage, boundAttemptRef));
+}
+
+function readOwnedLaunchTranscript(launch: OwnedStageLaunch | null) {
   if (!launch) return null;
   const path = resolveOwnedSessionTranscriptPath(launch);
   if (!path) return null;
@@ -1776,17 +1814,16 @@ export function gatherTaskProgressInputs(opts: TaskProgressGatherOptions): TaskP
     ownedSessionStage = opts.phase;
   }
   const ownershipDir = opts.ownershipStateDir ?? featureDir;
-  const ownedSession = ownedSessionStage && ownershipDir
-    ? readOwnedStageTranscript(ownershipDir, ownedSessionStage, opts.boundAttemptRef ?? null)
+  const ownedLaunch = ownedSessionStage && ownershipDir
+    ? readOwnedStageLaunch(ownershipDir, ownedSessionStage, opts.boundAttemptRef ?? null)
     : null;
+  const ownedSession = readOwnedLaunchTranscript(ownedLaunch);
 
   // HOK-3642: resolve the stage launch's sessionRef so deriveTaskProgress can
   // filter the hook agentRecord to the agent that was actually launched.
   // readOwnedStageLaunch returns null when no boundAttemptRef is known (pre-
   // anchor tasks), in which case the filter falls through to admit-unchanged.
-  const launchedSessionRef: string | null = ownedSessionStage && ownershipDir && opts.boundAttemptRef
-    ? (readOwnedStageLaunch(ownershipDir, ownedSessionStage, opts.boundAttemptRef)?.sessionRef ?? null)
-    : null;
+  const launchedSessionRef = ownedLaunch?.sessionRef ?? null;
 
   // HOK-3422: controller-authored transition timestamps feed only
   // `lastTransitionAt`. They never land in `sources[]` / `lastProgressAt`
@@ -1874,8 +1911,12 @@ export function gatherTaskProgressInputs(opts: TaskProgressGatherOptions): TaskP
   const slotMissing = typeof opts.agentExitSince === 'string' && opts.agentExitSince.length > 0
     && !controllerTerminationAt && !launcherExitAt && !slotDead && !!windowId
     && termWindowPresent(opts.session, windowId, { timeoutMs: 3000 }) === false;
+  // Extract reason from controller-termination record (e.g. "operator-quit")
+  const controllerExitReason = controllerTerminationAt
+    ? readExitRecordReason(historyPath, { writer: 'controller', kind: 'controller-termination' }, exitPhase, exitAttemptRef)
+    : null;
   const agentExited: AgentExitedFact | null = controllerTerminationAt
-    ? { at: controllerTerminationAt, source: 'controller-termination' }
+    ? { at: controllerTerminationAt, source: 'controller-termination', reason: controllerExitReason ?? undefined }
     : launcherExitAt
       ? { at: launcherExitAt, source: 'launcher' }
       : slotDead || slotMissing

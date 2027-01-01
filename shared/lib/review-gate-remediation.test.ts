@@ -290,21 +290,14 @@ test('HOK-3547: dismissals are honoured only with a justification', () => {
   assert.strictEqual(dispositionFromReviewArtifactSignals(blank), 'code-failure');
 });
 
-// protects: a re-review that returns ready without accounting for the prior
-// verdict's blocker goes back for a fix rather than parking or passing.
-test('HOK-3547: ready verdict with unaccounted prior blockers → code-failure', () => {
-  const priorBlockers = [{ id: 'rb-aaaaaaaaaaaa', description: 'journey never reaps the primary row' }];
-  const unaccounted = {
-    artifacts: { type: 'review', verdict: 'ready', blockerCount: 0, priorBlockers },
-  } as ReviewArtifactSignals;
-  assert.strictEqual(dispositionFromReviewArtifactSignals(unaccounted), 'code-failure');
-  const accounted = {
-    artifacts: {
-      type: 'review', verdict: 'ready', blockerCount: 0, priorBlockers,
-      blockerResolutions: [{ id: 'rb-aaaaaaaaaaaa', status: 'fixed', evidence: 'journey now reaps the row at line 175' }],
-    },
-  } as ReviewArtifactSignals;
-  assert.strictEqual(reviewHasActionableBlockers(accounted), false);
+test('HOK-3753: only prior blockers projected open by the current tool are actionable', () => {
+  const openPriorBlockers = [{ id: 'rb-aaaaaaaaaaaa', description: 'journey never reaps the primary row' }];
+  assert.equal(dispositionFromReviewArtifactSignals({
+    artifacts: { type: 'review', verdict: 'not_ready', blockerCount: 0, openPriorBlockers },
+  }), 'code-failure');
+  assert.equal(dispositionFromReviewArtifactSignals({
+    artifacts: { type: 'review', verdict: 'error', blockerCount: 0, failureCategory: 'review-malformed-response' },
+  }), 'retryable');
 });
 
 test('HOK-3547: typed review-blocking finding → code-failure; config-error still wins', () => {

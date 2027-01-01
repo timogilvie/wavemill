@@ -73,7 +73,8 @@ features/*/.*/**||runtime|
 .wavemill/runtime-env/**||runtime|
 .wavemill/linear-retry-drain.last-run||runtime|
 .wavemill/workflow-state.json.bak-*||runtime|
-.wavemill/ledger.sqlite*||runtime|'
+.wavemill/ledger.sqlite*||runtime|
+.wavemill/context/invariant-index.md||runtime|'
 WAVEMILL_CONTROLLER_OBSERVER_ARTIFACT=".wavemill/observer-findings.jsonl"
 wavemill_mill_owned_path() { local path="${1#./}" row pattern destination disposition orphan_safe tail; while IFS= read -r row; do IFS='|' read -r pattern destination disposition orphan_safe <<< "$row"; if [[ "$pattern" == features/* ]]; then [[ "$path" == features/* ]] || continue; tail="${path#features/}"; [[ "$tail" == */* ]] || continue; tail="${tail#*/}"; [[ "$tail" != */* || "$pattern" == *'/**' ]] || continue; case "$tail" in ${pattern#features/*/}) return 0 ;; esac; continue; fi; case "$path" in $pattern) return 0 ;; esac; done <<< "$MILL_OWNED_PATH_ROWS"; return 1; }
 wavemill_mill_owned_disposition() { local path="${1#./}" row pattern destination disposition orphan_safe tail; while IFS= read -r row; do IFS='|' read -r pattern destination disposition orphan_safe <<< "$row"; if [[ "$pattern" == features/* ]]; then [[ "$path" == features/* ]] || continue; tail="${path#features/}"; [[ "$tail" == */* ]] || continue; tail="${tail#*/}"; [[ "$tail" != */* || "$pattern" == *'/**' ]] || continue; case "$tail" in ${pattern#features/*/}) printf '%s\n' "$disposition"; return 0 ;; esac; continue; fi; case "$path" in $pattern) printf '%s\n' "$disposition"; return 0 ;; esac; done <<< "$MILL_OWNED_PATH_ROWS"; return 1; }

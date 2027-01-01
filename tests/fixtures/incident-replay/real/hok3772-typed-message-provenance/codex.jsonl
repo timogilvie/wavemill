@@ -1,0 +1,4 @@
+{"type":"session_meta","payload":{"id":"codex-human","cwd":"WORKTREE","originator":"codex-tui"}}
+{"type":"response_item","timestamp":"2026-12-20T00:00:05Z","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"You are working on: synthetic task"}]}}
+{"type":"session_meta","payload":{"id":"codex-probe","cwd":"WORKTREE","originator":"codex_exec"}}
+{"type":"response_item","timestamp":"2026-12-20T00:00:06Z","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"synthetic probe"}]}}

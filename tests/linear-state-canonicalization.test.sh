@@ -147,8 +147,8 @@ FIXTURE_BIN="$TEST_TMP/bin"
 FIXTURE_TOOLS="$TEST_TMP/tools"
 mkdir -p "$FIXTURE_BIN" "$FIXTURE_TOOLS"
 
-# The helpers invoke `npx tsx "$TOOLS_DIR/<tool>.ts"`. A fake npx on PATH
-# drops the `tsx` argument and runs the .ts fixture path as a bash script.
+# wavemill_run_tool is stubbed in each subshell to call "$FIXTURE_BIN/npx tsx <tool>".
+# The fake npx drops the `tsx` argument and runs the .ts fixture path as a bash script.
 cat > "$FIXTURE_BIN/npx" <<'SH'
 #!/usr/bin/env bash
 shift
@@ -190,15 +190,13 @@ run_case() {
   : > "$case_dir/warn.log"
   : > "$case_dir/info.log"
   : > "$case_dir/calls.log"
-  # HOK-3190: force the npx tsx path so the fixture's fake npx on PATH is hit.
-  # The default fast-strip path shells out to `node --experimental-strip-types`
-  # instead, which this test's mock does not intercept.
-  PATH="$FIXTURE_BIN:$PATH" TOOLS_DIR="$FIXTURE_TOOLS" REPO_DIR="$REPO_DIR" \
-  STATE_FILE="$case_dir/state.json" WAVEMILL_SKIP_FAST_STRIP=1 \
+  PATH="$FIXTURE_BIN:$PATH" TOOLS_DIR="$FIXTURE_TOOLS" FIXTURE_BIN="$FIXTURE_BIN" REPO_DIR="$REPO_DIR" \
+  STATE_FILE="$case_dir/state.json" \
   WARN_LOG="$case_dir/warn.log" INFO_LOG="$case_dir/info.log" MOCK_CALL_LOG="$case_dir/calls.log" \
     bash -c '
       set -euo pipefail
       source "$REPO_DIR/shared/lib/wavemill-common.sh"
+      wavemill_run_tool() { local t="$1"; shift; bash "$TOOLS_DIR/$t" "$@"; }
       log() { printf "%s\n" "$*" >> "$INFO_LOG"; }
       log_warn() { printf "%s\n" "$*" >> "$WARN_LOG"; }
       '"$snippet"'

@@ -10,12 +10,12 @@ import { buildWorkflowState } from './lib/task-builder.ts';
 import { resolveSeed } from '../shared/lib/fast-check-utils.ts';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
-type Event = 'failure' | 'output' | 'input' | 'reconcile' | 'unavailable' | 'available';
+type Event = 'failure' | 'output' | 'input' | 'reconcile' | 'unavailable' | 'available' | 'review-first' | 'review-second';
 type Stage = 'planning' | 'coding' | 'review' | 'ready';
-type Observation = {event: Event; verdict: string; count: number; exhausted: boolean};
+type Observation = {event: Event; verdict: string; assignment: string; count: number; exhausted: boolean};
 const incident = JSON.parse(readFileSync(join(repo, 'tests/fixtures/retry-contract/hok-3491.json'), 'utf8'));
 
-function execute(stage: Stage, events: Event[]): Observation[] {
+function execute(stage: Stage, events: Event[], replayPath = ''): Observation[] {
   const root = mkdtempSync(join(tmpdir(), 'wm-retry-contract-'));
   try {
     writeFileSync(join(root, 'state.json'), JSON.stringify(buildWorkflowState({
@@ -26,7 +26,7 @@ function execute(stage: Stage, events: Event[]): Observation[] {
     })));
     writeFileSync(join(root, 'events.json'), JSON.stringify(events));
     const output = execFileSync('bash', [join(repo, 'tests/lib/stage-retry-contract.sh'), root, stage, join(root, 'events.json'),
-      process.env.RETRY_CONTRACT_MONITOR_SOURCE ?? join(repo, 'shared/lib/wavemill-monitor.sh')], {
+      process.env.RETRY_CONTRACT_MONITOR_SOURCE ?? join(repo, 'shared/lib/wavemill-monitor.sh'), replayPath], {
       encoding: 'utf8', timeout: 30_000,
     });
     return output.trim().split('\n').map(line => JSON.parse(line));
@@ -61,6 +61,20 @@ test('HOK-3491: two output commits cannot buy extra coding relaunches', () => {
   const observations = execute('coding', incident.events);
   assertContract('coding', observations);
   assert.equal(observations.filter(x => x.verdict === 'proceed').length, incident.expectedRelaunches);
+});
+
+test('HOK-3670: the first coding stop after a new review refusal starts at one of three', () => {
+  const path = join(repo, 'tests/fixtures/incident-replay/real/hok3604-remediation-retry/incident.json');
+  const replay = JSON.parse(readFileSync(path, 'utf8'));
+  const observations = execute('coding', replay.events, path);
+  const failures = observations.filter(step => step.event === 'failure');
+  assert.deepEqual(failures.map(step => [step.verdict, step.count]), [
+    ['proceed', 1], ['proceed', 2], ['proceed', 3], ['proceed', 1],
+  ]);
+  const assignments = observations.filter(step => step.event.startsWith('review-'));
+  assert.ok(assignments.every(step => step.assignment.includes(':review:')));
+  assert.notEqual(assignments[0].assignment, assignments[1].assignment);
+  assert.equal(failures.at(-1)?.exhausted, false);
 });
 
 test('exhaustion survives reconciliation after an output commit', () => {

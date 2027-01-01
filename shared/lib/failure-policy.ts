@@ -28,7 +28,7 @@
  * `wavemill-common.sh`). Fault-class *attribution* for reliability metrics
  * stays in `arm-failure-taxonomy.ts` — attribution is not a terminal decision.
  */
-import type { ArmFaultClass } from './arm-failure-taxonomy.ts';
+import type { ArmFailureKind, ArmFaultClass, ArmFaultExitEvidence } from './arm-failure-taxonomy.ts';
 import { classifyArmFault, isModelQualitySignal } from './arm-failure-taxonomy.ts';
 import type { CiFailureCategory } from './ci-failure-classifier.ts';
 import { classifyProviderError } from './native-agent/provider-error-classifier.ts';
@@ -43,10 +43,9 @@ export type FailureClass = 'terminal' | 'code-failure' | 'retryable';
  * turn; `attested` — a certification identity attests it. Eval failures
  * never carry this: the eval harness runs the judge, not the arm's model.
  */
-export interface ExecutionEvidence {
-  source: 'provider-response' | 'attested';
-  model: string;
-}
+export type ExecutionEvidence =
+  | { source: 'provider-response' | 'attested'; model: string }
+  | { status: 'direct'; model: string }; // Stage resolver verdict across all harnesses.
 
 /** Typed evidence from the async job layer (`job-tracker.ts` / monitor poll). */
 export interface JobEvidence {
@@ -115,6 +114,13 @@ export interface FailureEvidence {
    * bucket. Empty / unknown pairs are retryable by default (HOK-3176).
    */
   launchRefusal?: { reason?: string | null; certification?: string | null } | null;
+  /**
+   * HOK-3746: typed exit facts (sessionStarted, ownTurnEnded) from the stage
+   * disposition. Used for kind detection when the detail text alone cannot
+   * distinguish between different stop reasons (e.g., never-started session
+   * vs. voluntary stop vs. process exit).
+   */
+  exitEvidence?: ArmFaultExitEvidence | null;
 }
 
 export interface FailureDecision {
@@ -294,6 +300,11 @@ export interface OperatorDecision {
 
 export const OPERATOR_DECISIONS: readonly OperatorDecision[] = Object.freeze([
   {
+    code: 'review-blocker-dispute',
+    reason: 'the review upheld a blocker the coder disputed and a human must resolve the disagreement',
+    testRef: 'failure-policy.test.ts:operator-decision:review-blocker-dispute',
+  },
+  {
     code: 'merged-before-ready',
     reason: 'the PR merged before Release Readiness passed; this is an observation about history, so there is nothing to retry',
     testRef: 'failure-policy.test.ts:operator-decision:merged-before-ready',
@@ -348,7 +359,8 @@ export function isOperatorDecisionCode(code: string | null | undefined): boolean
 
 /** Legacy spellings that resolve to one canonical kind before policy lookup. */
 const KIND_ALIASES: Readonly<Record<string, string>> = {
-  claude_first_run_api_key: 'claude-auth-environment-error',
+  // HOK-3769: the review tool's Claude CLI call had no credentials.
+  'review-cli-auth-failure': 'claude-auth-environment-error',
   'invalid-model-id': 'provider-config-error',
   'openrouter-credits-exhausted': 'provider-credit-exhausted',
   'provider-quota-exhausted': 'provider-credit-exhausted',
@@ -368,28 +380,6 @@ const KIND_ALIASES: Readonly<Record<string, string>> = {
   // HOK-3358: `completion-protocol` is the harness-agnostic spelling.
   'native-completion-protocol': 'completion-protocol',
 };
-
-/**
- * The exact detail string a settled-without-result stage carries. The monitor
- * writes it (`_stage_stamp_settled_without_result`) and the recovery
- * controller classifies the same future stamp (HOK-3382), so both go through
- * this one builder rather than restating the wording — the wording is what
- * {@link detectFailureKind} matches.
- */
-export function settledWithoutResultDetail(stage: string, reason: string): string {
-  return `Interrupted: ${stage} agent settled without a result (${reason})`;
-}
-
-/**
- * Detail wording for a coding agent that ended its own turn alive, with no
- * terminal result and no blocked-completion note (HOK-3531). Sibling of
- * {@link settledWithoutResultDetail}: the stamp screens voluntary stops in
- * the shell, and this wording makes {@link detectFailureKind} return
- * `coding-stopped-incomplete` so the model becomes the attributed author.
- */
-export function stoppedIncompleteDetail(stage: string, reason: string): string {
-  return `Interrupted: ${stage} agent stopped incomplete (${reason})`;
-}
 
 export function canonicalFailureKind(kind: string | null | undefined): string {
   const trimmed = (kind ?? '').trim();
@@ -429,7 +419,7 @@ const BUDGET_EXHAUSTED_HANDOFF_REASON = 'budget_exhausted';
  * BEFORE provider detection. Order matters: the most specific shapes first.
  */
 const NATIVE_PRE_PROVIDER_SIGNATURES: ReadonlyArray<readonly [RegExp, string]> = [
-  [/detected a custom api key in your environment|do you want to use this api key|credit balance (?:is )?too low|your account does not have enough credits/, 'claude-auth-environment-error'],
+  [/detected a custom api key in your environment|do you want to use this api key|credit balance (?:is )?too low|your account does not have enough credits|not logged in|please run \/login/, 'claude-auth-environment-error'],
   // HOK-3362: our own budget-stop detail (`describeBudgetExhaustion`) and the
   // pre-HOK-3362 planning notes. Checked first so a budget is never read as a
   // provider timeout.
@@ -447,24 +437,18 @@ const NATIVE_PRE_PROVIDER_SIGNATURES: ReadonlyArray<readonly [RegExp, string]> =
  * Payment Required)" still classifies as the provider fault.
  */
 const NATIVE_POST_PROVIDER_SIGNATURES: ReadonlyArray<readonly [RegExp, string]> = [
-  [/interrupted: .*agent settled without a result \(codex-model-retirement\)/, 'codex-model-retirement'],
-  // HOK-3531: the voluntary-stop wording wins over the generic settled-
-  // without-result signature below — the stamp emits this detail only when
-  // the agent ended its own turn alive with no terminal result and no
-  // blocked-completion note, so the two cases must classify differently
-  // (`coding-stopped-incomplete` is model-fault; harness-hung and process
-  // exits keep the generic kind and their existing attribution).
-  [/interrupted: coding agent stopped incomplete/, 'coding-stopped-incomplete'],
-  // HOK-3386: the generalised stage-agent disposition's settled-without-
-  // result write ("agent settled without a result") must classify the same
-  // as the pre-HOK-3386 coding_stage_mark_interrupted wording ("agent
-  // exited without recording a result") it replaces in the monitor's coding
-  // branch — same model-fault attribution either way.
-  [/interrupted: coding agent (?:exited without recording|settled without) a result/, 'coding-exited-without-result'],
   [/native review flow failed after.*findings/, 'review-no-output'],
 ];
 
 const PLANNING_ARTIFACT_REJECTED = /native planning final artifact rejected:\s*([A-Za-z0-9_:-]+)?/i;
+
+/**
+ * HOK-3746: map stage to the kind when the agent's own turn ended (voluntary stop).
+ */
+const OWN_TURN_ENDED_KIND: Partial<Record<FailureStage, ArmFailureKind>> = {
+  coding: 'coding-stopped-incomplete',
+  review: 'review-no-output',
+};
 
 /**
  * Turn raw failure text into a stable kind. Precedence:
@@ -573,6 +557,7 @@ function excerpt(text: string, maxChars = 4000): string {
 
 const NEXT_ACTIONS: Readonly<Record<string, string>> = {
   'claude-auth-environment-error': 'remove unintended Anthropic credentials from the Claude CLI environment or replenish the explicitly selected key account, then resume the stage',
+  'review-cli-auth-failure': "the review tool's Claude CLI call found no credentials: authenticate Claude as the mill user (`claude` then /login in the mill shell, see docs/cloud-host.md step 3), then trigger manual re-review",
   recovery_contract_unavailable: 'inspect the saved route and validator reason; use wavemill reroute for an audited replacement, then resume',
   'context-exhausted': 'session compacted to the floor and still overflowed; re-launch on a larger-context model or split the task',
   'context-window-exceeded': 'relaunch with compressed context or a larger-context model; the prompt exceeded the model context window',
@@ -595,7 +580,7 @@ const NEXT_ACTIONS: Readonly<Record<string, string>> = {
   'planning-artifact-invalid': 'the plan artifact failed structural validation after one repair turn. Inspect the recorded validationError; the model for the next attempt is Hokusai\'s decision',
   'review-no-output': 'the review model finished without emitting findings or a terminal verdict. Relaunch the review phase on a stronger reviewer',
   'coding-exited-without-result': 'the coding agent settled without recording a terminal result — either it exited, or a harness tool held the loop until the recovery controller settled it. Inspect the worktree before relaunching coding',
-  'coding-stopped-incomplete': 'the coding model ended its own turn alive with no terminal result and no blocked-completion note; the attributed record reaches Hokusai so routing can learn from it. Relaunch coding under the standard stage-failure-coding bucket',
+  'coding-stopped-incomplete': 'the coding model stopped without an accepted completion or blocked-completion note; the attributed record reaches Hokusai so routing can learn from it. Relaunch coding under the standard stage-failure-coding bucket',
   'github-rate-limited': 'the GitHub API rate-limit is exhausted; this is an external dependency fault, not a model/provider signal. The mill retries it with backoff; wait for the window to reset or top up CI minutes',
   'native-unclassified': 'unrecognised failure signature: the mill retries it with backoff and one fresh relaunch before escalating. Inspect the recorded detail if it escalates',
 };
@@ -653,10 +638,49 @@ function attributionFor(
   failureKind: string,
   detail: string | null | undefined,
   executionEvidence: ExecutionEvidence | null | undefined,
+  exitEvidence: ArmFaultExitEvidence | null | undefined,
   fleetCause?: FailureEvidence['fleetCause'],
 ): FailureAttribution {
   if (!executionEvidence?.model.trim()) return 'unattributed';
-  return isModelQualitySignal(classifyArmFault({ failureKind, detail, ...(fleetCause ? { fleetCause } : {}) })) ? 'model' : 'unattributed';
+  return isModelQualitySignal(classifyArmFault({
+    failureKind,
+    detail,
+    exitEvidence,
+    ...(fleetCause ? { fleetCause } : {})
+  })) ? 'model' : 'unattributed';
+}
+
+/**
+ * HOK-3746: the one place that turns (typed kind, job reason, exit evidence,
+ * handoff reason, detail text) into a failure kind. `classifyFailure` and any
+ * other reader of a stage result's raw fields (e.g.
+ * `fleet-incident-correlation.ts`) must derive the kind through this
+ * function rather than re-parsing stamp wording themselves.
+ */
+export function resolveFailureKind(
+  stage: FailureStage,
+  typedFailureKind: string | null | undefined,
+  jobReason: string | null | undefined,
+  exitEvidence: ArmFaultExitEvidence | null | undefined,
+  handoffReason: string | null | undefined,
+  detail: string | null | undefined,
+): string {
+  let failureKind = typedFailureKind?.trim() ? typedFailureKind.trim() : jobReason?.trim() || undefined;
+
+  const handoffReasonDecides = handoffReason === BUDGET_EXHAUSTED_HANDOFF_REASON
+    || (!!handoffReason && COMPLETION_PROTOCOL_HANDOFF_REASONS.has(handoffReason));
+  if (!failureKind && !handoffReasonDecides && exitEvidence) {
+    // HOK-3517: the one settle reason the monitor already distinguishes by
+    // name (a Codex retirement chooser), carried on the same typed fact —
+    // never re-derived from the generic display text.
+    failureKind = exitEvidence.reason === 'codex-model-retirement'
+      ? 'codex-model-retirement'
+      : exitEvidence.ownTurnEnded
+        ? (OWN_TURN_ENDED_KIND[stage] ?? 'coding-exited-without-result')
+        : 'coding-exited-without-result';
+  }
+
+  return failureKind || detectFailureKind(detail, handoffReason);
 }
 
 /**
@@ -679,9 +703,16 @@ export function classifyFailure(evidence: FailureEvidence): FailureDecision {
   const job = evidence.job ?? null;
   const jobExcerpt = job?.excerpt?.trim() ? `\n${job.excerpt}` : '';
   const detail = `${evidence.detail ?? ''}${jobExcerpt}`;
-  const failureKind = evidence.failureKind?.trim()
-    ? evidence.failureKind.trim()
-    : job?.reason?.trim() || detectFailureKind(detail, evidence.handoffReason);
+
+  // HOK-3746: derive kind from typed exit evidence when available, before regex parsing
+  const failureKind = resolveFailureKind(
+    evidence.stage,
+    evidence.failureKind,
+    job?.reason,
+    evidence.exitEvidence,
+    evidence.handoffReason,
+    detail,
+  );
   const challengeArm = evidence.challengeArm === true;
 
   // HOK-3654: launch refusals are classified by their (reason, certification)
@@ -738,7 +769,7 @@ export function classifyFailure(evidence: FailureEvidence): FailureDecision {
         ? `recorded task spend budget exhausted (cost budget fact): ${taskBudgetCause.reason}`
         : `allowlisted terminal cause ${cause.code}: ${cause.reason}`,
       nextAction: taskBudgetCause ? nextActionFor('task-budget-exhausted') : nextActionFor(failureKind),
-      attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.fleetCause),
+      attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.exitEvidence, evidence.fleetCause),
     };
   }
 
@@ -760,7 +791,7 @@ export function classifyFailure(evidence: FailureEvidence): FailureDecision {
             ? 'CI classified the failure as locally replayable'
             : `${failureKind} is a recognised code failure`,
         nextAction: 'remediate the failing change from the recorded excerpt, then push a new head',
-        attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.fleetCause),
+        attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.exitEvidence, evidence.fleetCause),
       };
     }
   }
@@ -775,7 +806,7 @@ export function classifyFailure(evidence: FailureEvidence): FailureDecision {
         ? 'unrecognised failure: retry by default (HOK-3176)'
         : `${failureKind} is not on the terminal allowlist: retry by default (HOK-3176)`,
     nextAction: nextActionFor(failureKind),
-    attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.fleetCause),
+    attribution: attributionFor(failureKind, detail, evidence.executionEvidence, evidence.exitEvidence, evidence.fleetCause),
   };
 }
 

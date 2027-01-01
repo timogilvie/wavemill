@@ -60,21 +60,21 @@ fixture_workflow_state "$STATE_FILE" "$DELIVERED" \
     deliveryEvidence: {prNumber: "1", prState: "MERGED"}}')"
 
 journey_start_monitor
-journey_set_tick_budget 30
+journey_set_tick_budget 45
 
 delivered_row_gone() { [[ "$(jq -r --arg i "$DELIVERED" '.tasks[$i] // empty' "$STATE_FILE")" == "" ]]; }
 linear_done() { [[ "$(fakes_linear_state_of "$DELIVERED")" == "Done" ]]; }
 
 journey_wait_until "$DELIVERED" 6 "Linear converges to Done for the delivered run" linear_done
-journey_wait_until "$DELIVERED" 8 "delivered row reaps with its resources already absent" delivered_row_gone
+journey_wait_until "$DELIVERED" 30 "delivered row reaps with its resources already absent" delivered_row_gone
 journey_wait_until "$FRESH" 5 "backlog offers $FRESH" journey_backlog_offers "$FRESH"
 
 echo ""
 echo "assertions:"
 journey_assert "the picker never held a candidate against the dead run" \
-  bash -c '! grep -q "holds:.*$1" "$2"' _ "$DELIVERED" "$JOURNEY_TMP/logs/monitor.out"
+  bash -c '! grep -q "holds:.*$1" "$2"' _ "$DELIVERED" "$(journey_dashboard_frame_path)"
 journey_assert "the delivered issue was never offered by the picker" \
-  bash -c '! grep -q "[0-9]\. $1 - " "$2"' _ "$DELIVERED" "$JOURNEY_TMP/logs/monitor.out"
+  bash -c '! grep -q "[0-9]\. $1 - " "$2"' _ "$DELIVERED" "$(journey_dashboard_frame_path)"
 journey_assert "the delivered issue was never relaunched (no agent launch, no new row)" \
   test "$(journey_agent_launch_count "$DELIVERED" planning)" = "0"
 journey_assert "the dead worktree path was not recreated" test ! -e "$WORKTREE_ROOT/$DEAD_SLUG"

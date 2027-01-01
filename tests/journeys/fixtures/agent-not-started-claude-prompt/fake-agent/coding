@@ -1,0 +1,65 @@
+# shellcheck shell=bash
+# Fake Claude coder for the agent-not-started-claude-prompt journey
+# (HOK-3745). Shares one script between two issues:
+#
+#  - GATE_ISSUE replays the HOK-3442 incident shape for Claude instead of
+#    Codex: the launch's session-transcript write is suppressed
+#    (coding-launch, sourced before this file, via the FAKE_AGENT_SUPPRESS_SESSION
+#    knob added to tests/fakes/bin/claude) so no evidence exists — the same
+#    `pending session, no resolution` shape as the real incident's
+#    `.session-ownership.jsonl` row, modelled here as "no transcript yet"
+#    since Claude's session ownership is the transcript itself. Only the
+#    progress-reader clock is skewed past the stall threshold (see
+#    ../progress-clock.mjs), not real time. This SAME process then writes
+#    the transcript late, once the operator's one touch arrives, proving
+#    `sessionOpenedAt` flips on the same launch with no relaunch — mirroring
+#    ../../agent-not-started-prompt/fake-agent/coding's Codex rollout write.
+#  - CONTROL_ISSUE is the "no false gate" control acceptance requires: a
+#    normal launch whose session is recorded immediately (the fake CLI's
+#    default, unconditional write), run in the same journey to show the new
+#    `agent-not-started` path never fires for a launch that actually opened
+#    a session.
+GATE_ISSUE="JRN-3746"
+CONTROL_ISSUE="JRN-3747"
+
+if [[ "$WAVEMILL_ISSUE" == "$CONTROL_ISSUE" ]]; then
+  printf '%s phase=coding issue=%s role=seeded-control\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+  default_coding
+elif [[ "$WAVEMILL_ISSUE" != "$GATE_ISSUE" ]]; then
+  default_coding
+elif [[ "${FAKE_AGENT_CODING_RUN:-1}" != "1" ]]; then
+  # Acceptance requires zero retries: a second coding launch is a bug in this
+  # fixture (or in the fact this journey protects), not a valid path.
+  printf '%s phase=coding issue=%s fault=unexpected-relaunch run=%s\n' \
+    "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "${FAKE_AGENT_CODING_RUN:-}" >> "$FAKE_AGENT_LOG"
+  default_coding
+else
+  printf '%s phase=coding issue=%s fault=agent-not-started run=1\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+
+  # Skew the progress reader's clock 45 simulated minutes past launch,
+  # instead of sleeping 30 real ones, before any evidence exists.
+  printf '45\n' > "$FAKE_ROOT/progress-clock-skew-minutes"
+
+  go_ahead="$FAKE_ROOT/claude-gate-accepted-$WAVEMILL_ISSUE"
+  waited=0
+  while [[ ! -f "$go_ahead" && "$waited" -lt 180 ]]; do
+    sleep 1
+    waited=$(( waited + 1 ))
+  done
+
+  if [[ ! -f "$go_ahead" ]]; then
+    printf '%s phase=coding issue=%s fault=go-ahead-never-arrived\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+    exit 1
+  fi
+
+  # The operator's one touch resolved the gate: back to real time, and the
+  # session opens on this SAME launch (no relaunch) — write the transcript
+  # the launch-time knob suppressed above. write_fake_session_transcript
+  # (not record_fake_session again) so this still counts as one launch to
+  # journey_agent_launch_count, not two.
+  rm -f "$FAKE_ROOT/progress-clock-skew-minutes"
+  write_fake_session_transcript "$(pwd -P)"
+  printf '%s phase=coding issue=%s role=gate-accepted-same-launch\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" >> "$FAKE_AGENT_LOG"
+
+  default_coding
+fi

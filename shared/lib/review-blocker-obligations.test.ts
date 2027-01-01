@@ -4,8 +4,8 @@
  * accounts for each blocker.
  */
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
@@ -16,11 +16,18 @@ import {
   formatReviewBlockerObligations,
   openReviewBlockers,
   readReviewBlockerObligations,
+  recordCoderReviewDispute,
   recordReviewBlockerObligations,
+  writeReviewBlockerObligations,
   reviewBlockerId,
   reviewBlockerObligationsPath,
 } from './review-blocker-obligations.ts';
-import { extractReviewOutcome, isInfrastructureReviewFailure, readStageResult, reviewOutcomePassesReadyGate, reviewResultPassed, writeStageResult, type StageResult } from './stage-result.ts';
+import { appendToolReviewIterationToFeatureDir, extractReviewOutcome, isInfrastructureReviewFailure, readStageResult, reviewOutcomePassesReadyGate, reviewResultPassed, writeStageResult, type StageResult, type ReviewIterationRecord, type ReviewBlockerObligation } from './stage-result.ts';
+
+import { validateReviewContract } from './review-engine.ts';
+import { buildExecutedIdentity } from './challenge-execution-contract.ts';
+import { classifyFailure } from './failure-policy.ts';
+import { validateSeamArtifactValue } from './seam-artifacts.ts';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const HEAD = 'c'.repeat(40);
@@ -192,10 +199,11 @@ describe('obligation ledger lifecycle (HOK-3547)', () => {
     // Accounting for the blocker passes and clears the ledger.
     await writeStageResult(dir, review('completed', {
       type: 'review', exitCode: 0, verdict: 'ready', iterations: 1, blockerCount: 0,
-      blockerResolutions: [{ id: recorded[0].id, status: 'fixed', evidence: 'journey now reaps the primary row before the challenger (line 175)' }],
       reviewHeadSha: HEAD,
       reviewIterations: [{ source: 'tool', iteration: 2, recordedAt: '2026-12-01T16:00:00.000Z',
-        headSha: HEAD, verdict: 'ready', findings: [] }],
+        headSha: HEAD, verdict: 'ready', findings: [], priorBlockers: recorded, blockerAccounts: [
+          { id: recorded[0].id, status: 'fixed', evidence: 'journey now reaps the primary row before the challenger (line 175)' },
+        ] }],
     }));
     await applyReviewBlockerObligations(dir, HEAD);
     assert.equal(reviewResultPassed(await readStageResult(dir, 'review'), HEAD), true);
@@ -208,7 +216,9 @@ describe('obligation ledger lifecycle (HOK-3547)', () => {
     const [first] = await recordReviewBlockerObligations(dir, HEAD);
     await writeStageResult(dir, review('completed', {
       type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 1, blockerCount: 1, reviewHeadSha: 'd'.repeat(40),
-      reviewIterations: [{ source: 'tool', iteration: 1, recordedAt: '2026-12-01T15:40:00.000Z', headSha: 'd'.repeat(40), verdict: 'not_ready', findings: [{
+      reviewIterations: [{ source: 'tool', iteration: 1, recordedAt: '2026-12-01T15:40:00.000Z', headSha: 'd'.repeat(40), verdict: 'not_ready', priorBlockers: [first], blockerAccounts: [{
+        id: first.id, status: 'open', evidence: 'The earlier defect is still reproducible.',
+      }], findings: [{
         category: 'review-blocking', severity: 'blocker', description: 'new problem', disposition: 'open',
       }] }],
     }));
@@ -233,6 +243,85 @@ describe('obligation ledger lifecycle (HOK-3547)', () => {
 });
 
 describe('review-gate-remediation-cli (HOK-3547)', () => {
+  it('invalidates a ready iteration after a ledger write or a change to dispute evidence', async () => {
+    const dir = featureDir();
+    const cli = join(REPO_ROOT, 'tools', 'review-gate-remediation-cli.ts');
+    const manifest = join(dir, 'manifest.json');
+    writeFileSync(manifest, JSON.stringify([{ taskId: 'HOK-1', stateDir: dir, headSha: HEAD }]));
+    const gate = (batch: boolean) => {
+      const args = batch ? ['--batch', manifest] : ['--state-dir', dir, '--head-sha', HEAD];
+      const result = JSON.parse(execFileSync(process.execPath, ['--import', 'tsx', cli, 'decide-ready', ...args],
+        { cwd: REPO_ROOT, encoding: 'utf8' }));
+      return batch ? result[0] : result;
+    };
+    const appendReady = async () => {
+      const priorBlockers = readReviewBlockerObligations(dir);
+      await appendToolReviewIterationToFeatureDir(dir, {
+        iteration: 1, source: 'tool', headSha: HEAD, recordedAt: new Date().toISOString(),
+        verdict: 'ready', findings: [], priorBlockers,
+        blockerAccounts: priorBlockers.map(({ id }) => ({ id, status: 'fixed', evidence: 'The recorded verification succeeds.' })),
+      });
+    };
+    const complete = async () => {
+      const running = await readStageResult(dir, 'review');
+      await writeStageResult(dir, { ...running!, status: 'completed' });
+      await applyReviewBlockerObligations(dir, HEAD);
+    };
+    await writeStageResult(dir, review('running'));
+    await appendReady();
+    const obligation = { id: 'rb-1', description: 'Confirm failing requests remain visible' };
+    writeReviewBlockerObligations(dir, [obligation]);
+    await complete();
+    for (const batch of [false, true]) {
+      const decision = gate(batch);
+      assert.equal(decision.passes, false);
+      assert.equal(decision.failureCategory, 'review-obligations-changed');
+      assert.equal(decision.infraFailure, true);
+      assert.equal(decision.fixableBlockers, false);
+    }
+
+    await recordCoderReviewDispute(dir, obligation.id, 'The implementation already handles this error.');
+    await writeStageResult(dir, review('running'));
+    await appendReady();
+    await recordCoderReviewDispute(dir, obligation.id, 'The approved plan describes a different error state.');
+    await complete();
+    for (const batch of [false, true]) assert.equal(gate(batch).failureCategory, 'review-obligations-changed');
+    assert.equal(readReviewBlockerObligations(dir).length, 1);
+
+    await writeStageResult(dir, review('running'));
+    await appendReady();
+    await complete();
+    assert.deepEqual(readReviewBlockerObligations(dir), []);
+    for (const batch of [false, true]) assert.equal(gate(batch).passes, true);
+  });
+
+  for (const [category, disposition] of [
+    ['native-context-window-exceeded', 'terminal'],
+    ['native-provider-identity-mismatch', 'retryable'],
+  ] as const) {
+    it(`keeps ${category} typed through a persisted tool result and the monitor recovery CLI`, async () => {
+      const dir = featureDir();
+      const cli = join(REPO_ROOT, 'tools', 'review-gate-remediation-cli.ts');
+      await writeStageResult(dir, review('running'));
+      await appendToolReviewIterationToFeatureDir(dir, {
+        iteration: 1, headSha: HEAD, recordedAt: new Date().toISOString(),
+        verdict: 'not_ready', findings: [JOURNEY_BLOCKER], failureCategory: category,
+        diagnostics: { nativeLoopStopReason: 'executor diagnostic' }, reviewToolError: 'Executor diagnostic',
+      });
+      const result = await readStageResult(dir, 'review');
+      await writeStageResult(dir, { ...result!, status: 'completed' });
+      const run = (command: string) => execFileSync(process.execPath, ['--import', 'tsx', cli, command, '--state-dir', dir, '--head-sha', HEAD],
+        { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
+      const decision = JSON.parse(run('decide-ready'));
+      assert.equal(decision.failureCategory, category);
+      assert.equal(decision.executionFailure.failureKind, category);
+      assert.equal(decision.executionFailure.attribution, 'unattributed');
+      assert.equal(decision.fixableBlockers, false);
+      assert.equal(extractReviewOutcome(result, HEAD)?.diagnostics?.nativeLoopStopReason, 'executor diagnostic');
+      assert.equal(run('decide'), disposition);
+    });
+  }
+
   it('decides code-failure from the tool iteration at the supplied head', async () => {
     const dir = featureDir();
     await writeStageResult(dir, review('completed', {
@@ -262,7 +351,8 @@ describe('review-gate-remediation-cli (HOK-3547)', () => {
     });
     assert.deepEqual(JSON.parse(output), [{
       taskId: 'HOK-3604', passes: false, hasFinalEvidence: true, infraFailure: false,
-      fixableBlockers: true, verdict: 'not_ready',
+      fixableBlockers: true, verdict: 'not_ready', failureCategory: null,
+      summary: 'status=completed, verdict=not_ready, iterations=1, blockers=1',
     }]);
   });
 
@@ -282,7 +372,8 @@ describe('review-gate-remediation-cli (HOK-3547)', () => {
     });
     assert.deepEqual(JSON.parse(output), [{
       taskId: 'HOK-3604', passes: true, hasFinalEvidence: true, infraFailure: false,
-      fixableBlockers: false, verdict: 'not_ready',
+      fixableBlockers: false, verdict: 'not_ready', failureCategory: null,
+      summary: 'status=completed, verdict=not_ready, iterations=1, blockers=1',
     }]);
   });
 
@@ -301,7 +392,175 @@ describe('review-gate-remediation-cli (HOK-3547)', () => {
     });
     assert.deepEqual(JSON.parse(output), [{
       taskId: 'HOK-3604', passes: false, hasFinalEvidence: false, infraFailure: true,
-      fixableBlockers: false, verdict: null,
+      fixableBlockers: false, verdict: null, failureCategory: null,
+      summary: 'status=completed, verdict=missing, iterations=missing, blockers=missing',
     }]);
+  });
+});
+
+describe('HOK-3753 incident replay', () => {
+  const fixture = JSON.parse(readFileSync(join(REPO_ROOT,
+    'tests/fixtures/incident-replay/real/hok3442-review-blocker-closure/review.json'), 'utf8')) as {
+    obligations: ReviewBlockerObligation[];
+    reviewIterations: ReviewIterationRecord[];
+  };
+  const afterFix = 'rb-f976238f9200';
+  const contradictory = 'rb-b18a8e9b4db4';
+  const evidence = 'Verified the current head against the approved plan and the task packet.';
+  const model = buildExecutedIdentity({
+    role: 'substantive_analysis', requestedModel: 'gpt-6-luna', resolvedModel: 'gpt-6-luna',
+    agent: 'codex-cli', source: 'artifact',
+  });
+
+  it('closes verified fixes, rejects round-six non-findings, and holds a disputed requirement', async () => {
+    assert.equal(fixture.reviewIterations.length, 7);
+    assert.equal(fixture.obligations.length, 21);
+    const historical = review('completed', {
+      type: 'review', reviewIterations: fixture.reviewIterations, priorBlockers: fixture.obligations,
+    });
+    assert.ok(validateSeamArtifactValue('stage-result', historical).ok);
+
+    const round6 = fixture.reviewIterations[5];
+    const malformed = validateReviewContract({
+      verdict: 'not_ready',
+      codeReviewFindings: round6.findings,
+      substantiveAnalysisIdentity: model,
+      blockerAccounts: fixture.obligations.map(({ id }) => ({ id, status: 'open', evidence })),
+    }, fixture.obligations);
+    assert.equal(malformed.failureCategory, 'review-malformed-response');
+    assert.deepEqual(malformed.codeReviewFindings, []);
+    assert.deepEqual(malformed.substantiveAnalysisIdentity, model);
+    assert.equal(classifyFailure({
+      stage: 'review', failureKind: malformed.failureCategory,
+      executionEvidence: { source: 'provider-response', model: model.resolvedModel },
+    }).attribution, 'model');
+
+    const dir = featureDir();
+    writeReviewBlockerObligations(dir, fixture.obligations);
+    await recordCoderReviewDispute(dir, contradictory,
+      'The operator decision in plan.md section 2 supersedes the seven-kind requirement.');
+    const head = 'e'.repeat(40);
+    const blockerAccounts = fixture.obligations.map(({ id }) => ({
+      id, status: id === contradictory ? 'open' as const : id === afterFix ? 'fixed' as const : 'withdrawn' as const,
+      evidence,
+    }));
+    const tool = { ...fixture.reviewIterations[6], headSha: head, findings: [], blockerAccounts, priorBlockers: readReviewBlockerObligations(dir) };
+    await writeStageResult(dir, review('completed', {
+      type: 'review', reviewHeadSha: head, reviewIterations: [tool],
+    }));
+    const recorded = await readStageResult(dir, 'review');
+    assert.deepEqual(extractReviewOutcome(recorded, head)?.openPriorBlockers?.map(({ id }) => id), [contradictory]);
+    const cli = join(REPO_ROOT, 'tools', 'review-gate-remediation-cli.ts');
+    assert.equal(execFileSync(process.execPath, ['--import', 'tsx', cli, 'decide', '--state-dir', dir, '--head-sha', head],
+      { cwd: REPO_ROOT, encoding: 'utf8' }).trim(), 'operator-decision');
+    assert.deepEqual((await recordReviewBlockerObligations(dir, head)).map(({ id }) => id), [contradictory]);
+
+    const adjudicated = readReviewBlockerObligations(dir).map((entry) => ({
+      ...entry, dispute: { actor: 'operator' as const, evidence: 'The approved plan calls for every inbox kind.' },
+    }));
+    writeReviewBlockerObligations(dir, adjudicated);
+    const reopened = validateReviewContract({
+      verdict: 'not_ready', codeReviewFindings: [],
+      blockerAccounts: [{ id: contradictory, status: 'open', evidence }],
+    }, readReviewBlockerObligations(dir));
+    assert.equal(reopened.failureCategory, 'review-malformed-response');
+    const accepted = validateReviewContract({
+      verdict: 'ready', codeReviewFindings: [],
+      blockerAccounts: [{ id: contradictory, status: 'withdrawn', evidence }],
+    }, readReviewBlockerObligations(dir));
+    assert.equal(accepted.verdict, 'ready');
+
+    const iteration = { ...tool, iteration: 8, verdict: accepted.verdict, blockerAccounts: accepted.blockerAccounts, priorBlockers: adjudicated };
+    await writeStageResult(dir, review('completed', {
+      type: 'review', reviewHeadSha: head, reviewIterations: [iteration],
+    }));
+    assert.equal(await applyReviewBlockerObligations(dir, head), true);
+    assert.equal(readReviewBlockerObligations(dir).length, 0);
+  });
+});
+
+describe('full-finding handoff (HOK-3779)', () => {
+  const FULL = {
+    location: 'shared/lib/a.ts:10', category: 'correctness', severity: 'blocker' as const, description: 'off by one',
+    requirementAnchor: 'REQ-F2', observedBehavior: 'returns 9 for 10 items', evidence: 'test x fails', proposedFix: 'use <=',
+    disposition: 'open' as const,
+  };
+  const withFindings = (findings: unknown[]) => review('completed', {
+    type: 'review', exitCode: 1, verdict: 'not_ready', iterations: 1, blockerCount: findings.length, reviewHeadSha: HEAD,
+    reviewIterations: [{ source: 'tool', iteration: 1, recordedAt: '2026-12-01T15:29:00.000Z', headSha: HEAD, verdict: 'not_ready', findings }],
+  });
+
+  it('carries the four fields exactly and keeps the id', () => {
+    const [entry] = openReviewBlockers(withFindings([FULL]), HEAD);
+    assert.equal(entry.requirementAnchor, 'REQ-F2');
+    assert.equal(entry.observedBehavior, 'returns 9 for 10 items');
+    assert.equal(entry.evidence, 'test x fails');
+    assert.equal(entry.proposedFix, 'use <=');
+    assert.equal(entry.id, reviewBlockerId(FULL));
+  });
+
+  it('omits absent, empty and non-string fields', () => {
+    const [entry] = openReviewBlockers(withFindings([{ ...FULL, observedBehavior: undefined, evidence: '', proposedFix: 42 }]), HEAD);
+    assert.equal(entry.requirementAnchor, 'REQ-F2');
+    for (const key of ['observedBehavior', 'evidence', 'proposedFix']) assert.equal(Object.hasOwn(entry, key), false, key);
+  });
+
+  it('keeps the first entry evidence when the same blocker is reported twice', () => {
+    const both = openReviewBlockers(withFindings([{ ...FULL, evidence: 'A' }, { ...FULL, evidence: 'B' }]), HEAD);
+    assert.deepEqual(both.map((entry) => entry.evidence), ['A']);
+    const noneFirst = openReviewBlockers(withFindings([{ ...FULL, evidence: undefined }, { ...FULL, evidence: 'B' }]), HEAD);
+    assert.equal(noneFirst.length, 1);
+    assert.equal(Object.hasOwn(noneFirst[0], 'evidence'), false);
+    assert.equal(openReviewBlockers(withFindings([FULL, { ...FULL, location: 'shared/lib/b.ts:1' }]), HEAD).length, 2);
+  });
+
+  it('renders the fields JSON-quoted for both audiences, scope first for the coder', () => {
+    const obligations = openReviewBlockers(withFindings([FULL]), HEAD);
+    const reviewer = formatReviewBlockerObligations(obligations, 'reviewer');
+    const coder = formatReviewBlockerObligations(obligations, 'coder', 'SCOPE: amend the plan');
+    for (const text of [reviewer, coder]) {
+      for (const value of ['REQ-F2', 'returns 9 for 10 items', 'test x fails', 'use <=']) assert.ok(text.includes(JSON.stringify(value)), value);
+    }
+    assert.ok(coder.startsWith('SCOPE: amend the plan'));
+    assert.ok(coder.includes(obligations[0].id));
+    assert.equal(formatReviewBlockerObligations([], 'coder'), '');
+    assert.equal(formatReviewBlockerObligations([], 'coder', 'SCOPE only'), 'SCOPE only');
+  });
+
+  it('renders an old obligation without field lines or placeholders', () => {
+    const text = formatReviewBlockerObligations([{ id: 'rb-1', description: 'old' }], 'coder');
+    assert.doesNotMatch(text, /Requirement|Observed|Evidence|Proposed fix/);
+  });
+
+  it('reads a pre-change ledger unchanged and treats it as the same review input', () => {
+    const dir = featureDir();
+    const old: ReviewBlockerObligation[] = [{ id: reviewBlockerId(FULL), location: FULL.location, category: FULL.category, description: FULL.description }];
+    writeReviewBlockerObligations(dir, old);
+    const path = reviewBlockerObligationsPath(dir);
+    const before = readFileSync(path, 'utf8');
+    const read = readReviewBlockerObligations(dir);
+    assert.deepEqual(read, old);
+    assert.equal(readFileSync(path, 'utf8'), before);
+  });
+
+  it('prints one coder assignment from the CLI, and exits 2 naming a missing artifact', () => {
+    const dir = featureDir();
+    const cli = join(REPO_ROOT, 'tools', 'review-gate-remediation-cli.ts');
+    const run = (...args: string[]) => spawnSync(process.execPath, ['--import', 'tsx', cli, 'coder-assignment', ...args], { cwd: REPO_ROOT, encoding: 'utf8' });
+    const obligations = openReviewBlockers(withFindings([FULL]), HEAD);
+    const file = join(dir, 'result.json');
+    writeFileSync(file, JSON.stringify({ artifacts: { openBlockers: obligations } }));
+    const scope = JSON.stringify({ offendingPaths: ['docs/x.md'], reason: 'out of plan', findings: [{ message: 'refused' }] });
+    const ok = run('--result-file', file, '--scope-evidence', scope);
+    assert.equal(ok.status, 0);
+    assert.equal(ok.stdout.trimEnd(), formatReviewBlockerObligations(obligations, 'coder', ok.stdout.slice(0, ok.stdout.indexOf('\n\n'))));
+    assert.ok(ok.stdout.includes('docs/x.md') && ok.stdout.includes(obligations[0].id) && ok.stdout.includes('"use <="'));
+    assert.ok(ok.stdout.indexOf('docs/x.md') < ok.stdout.indexOf(obligations[0].id), 'scope first');
+    writeFileSync(file, JSON.stringify({ artifacts: { openBlockers: [] } }));
+    const empty = run('--result-file', file);
+    assert.deepEqual([empty.status, empty.stdout], [0, '']);
+    const missing = run('--result-file', join(dir, 'nope.json'));
+    assert.equal(missing.status, 2);
+    assert.match(missing.stderr, /cannot read artifacts: .*nope\.json/);
   });
 });

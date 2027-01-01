@@ -1,5 +1,8 @@
 ---
 title: Ready remediation disposition
+rule: Never infer "remediation in flight" from running + same head or pane activity; read the disposition.
+guard: tools/check-ready-remediation-disposition.ts
+group: queue
 ---
 
 # Ready remediation disposition
@@ -17,3 +20,21 @@ completion markers and the schema-validated JSON stage result. Review can
 publish terminal JSON without a marker. A pre-probe running snapshot must
 never overwrite a completed result as interrupted. The synchronous recheck
 uses the same parser and schema validation as `readStageResult`.
+
+**Consumed handoff (HOK-3801).** A head already published through the one
+seam no longer returns `advanced` *or* `settled` on the next read — it reads
+`inactive` (`head-handed-off`) instead, so the historical agent-exited fact
+can never re-settle a consumed head. `recordRemediationHandoff`
+(`shared/lib/stage-agent-disposition.ts`) is called by `tools/publish-stage-head.ts`
+after every successful remediation/conflict publish — including the
+already-published no-op — and writes a distinct field (`.ready-result.json`
+`artifacts.remediationHandedOffHead`, or the conflict marker's
+`detail.handedOffHead`) to the real published SHA, never a placeholder: a
+placeholder write there reproduces the HOK-3786/HOK-3768 repeat-publish
+incident one layer up. The original launch-identity field
+(`remediationLaunchHead` / `detail.launchHead`) is left untouched, so
+`decideStageAgentDisposition` checks the handed-off head before it ever
+reaches the `advanced`/`settled` branches. The write is `await`ed before the
+CLI's `process.exit` — an un-awaited write races the exit and is dropped.
+Covered by `shared/lib/stage-agent-disposition.test.ts` and
+`tools/publish-stage-head.test.ts` (the handoff-head regression).

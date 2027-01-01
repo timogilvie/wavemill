@@ -175,6 +175,15 @@ printf '## Key Files\n- packet.ts\n' > "$STATE/task-packet-details.md"
 assert_eq "changed packet reads pending" "1" "$(gate_rc)"
 harness_wait_job "$JOB_ID"
 
+echo "=== 9b. approval refreshes the declared scope without an edit ==="
+harness_tool_set compute-in-flight-touch-set.ts 0 '{"files":["approved.ts"],"declaredSource":"contract"}'
+printf '%s\n' '{"approvedAt":"2026-12-18T18:22:41Z","approver":"human"}' > "$STATE/.plan-packet-hash"
+gate_files > "$HARNESS_DIR/approval.out"
+assert_eq "approval refresh is pending" "1" "$GATE_RC"
+assert_eq "pre-approval scope is not served" "[]" "$(cat "$HARNESS_DIR/approval.out")"
+harness_wait_job "$JOB_ID"
+assert_eq "approved scope replaces pre-approval scope" '["approved.ts"]' "$(gate_files | jq -c '.')"
+
 echo "=== 10. exhausted budget is unknown; a moved base retries ==="
 new_case
 harness_tool_set compute-in-flight-touch-set.ts 0 '{"files":["shared/lib/a.ts"]}'
@@ -209,7 +218,7 @@ git -C "$REPO_DIR" worktree add -q -b task "$WT" "$HEAD_SHA"
 STATE="$WT/features/task"
 mkdir -p "$STATE"
 printf '## Files to Modify\n- `shared/lib/foo.ts`\n' > "$STATE/plan.md"
-wavemill_run_tsx_tool() { (cd "$HARNESS_REPO_DIR" && node --import tsx "$@"); }
+wavemill_run_tool() { (cd "$HARNESS_REPO_DIR" && node --experimental-strip-types --no-warnings "$@"); }
 gate_files >/dev/null
 harness_wait_job "$JOB_ID"
 assert_eq "declared file is in flight before the first commit" '["shared/lib/foo.ts"]' "$(gate_files | jq -c '.')"

@@ -57,6 +57,34 @@ test('zero-record launch-priority model beats incumbent challengers', () => {
   assert.equal(result.coverageCount, 0);
 });
 
+// gpt-6.3-astra was released 2026-12-11 and has no launch-priority row.
+function pickWithNewFrontier(frontierRecords: number, now: string, openRecords = 500) {
+  return selectLeastUsedChallenger({
+    stage: 'implementation',
+    primaryModel: 'claude-sonnet-4-6',
+    candidates: ['gpt-6.3-astra', 'gpt-5.4', 'qwen3-coder'],
+    coverage: makeCoverage({ implementation: { 'gpt-6.3-astra': frontierRecords, 'qwen3-coder': openRecords } }),
+    rotationSeed: 'new-frontier',
+    launchPriorityByAlias,
+    nowMs: Date.parse(now),
+  });
+}
+
+test('a new frontier model with fewer records beats a well-covered open-weight model', () => {
+  assert.equal(pickWithNewFrontier(0, '2026-12-30').model, 'gpt-6.3-astra');
+  assert.equal(pickWithNewFrontier(24, '2026-12-30').model, 'gpt-6.3-astra');
+});
+
+test('a new frontier model gets no head start over a less-covered open-weight model', () => {
+  assert.equal(pickWithNewFrontier(10, '2026-12-30', 3).model, 'qwen3-coder');
+});
+
+test('a frontier model is an incumbent again at 25 stage records or 90 days', () => {
+  assert.equal(pickWithNewFrontier(25, '2026-12-30').model, 'qwen3-coder');
+  assert.equal(pickWithNewFrontier(0, '2027-03-10').model, 'gpt-6.3-astra');
+  assert.equal(pickWithNewFrontier(0, '2027-03-12').model, 'qwen3-coder');
+});
+
 test('least-used nonzero challenger wins when no zero-record candidates remain', () => {
   const result = selectLeastUsedChallenger({
     stage: 'implementation',

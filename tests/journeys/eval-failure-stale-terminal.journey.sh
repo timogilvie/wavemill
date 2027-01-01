@@ -36,7 +36,7 @@ stale_marker_path() {
 stale_record_survived_relaunch() {
   local marker
   [[ "$STALE_SEEDED" == "1" ]] || return 1
-  grep -q "challenge eval retrying for $ISSUE:" "$JOURNEY_TMP/logs/status.log" 2>/dev/null || return 1
+  journey_mill_logged "challenge eval retrying for $ISSUE:" || return 1
   marker="$(stale_marker_path)"
   [[ -f "$marker" ]] || return 1
   [[ "$(jq -r '.detail.runId // ""' "$marker" 2>/dev/null)" == *"$STALE_RUN_SUFFIX" ]]
@@ -99,7 +99,7 @@ stale_verdict_was_not_applied() {
   [[ "$reason" == "0" ]] || return 1
   [[ ! -f "$WORKTREE_ROOT/$PRIMARY_SLUG/features/$PRIMARY_SLUG/.challenge-aborted.json" ]] || return 1
   [[ -z "$(jq -r '(.challengePairAbortions // {}) | length | select(. > 0)' "$STATE_FILE" 2>/dev/null)" ]] || return 1
-  ! grep -q 'terminal_stage_failure:\|invalid_challenge:' "$JOURNEY_TMP/logs/status.log" 2>/dev/null
+  ! grep -qE 'terminal_stage_failure:|invalid_challenge:' <<<"$(journey_mill_log)"
 }
 
 journey_post_assertions() {

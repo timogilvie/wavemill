@@ -1,3 +1,9 @@
+---
+title: Launchable-issue predicate
+rule: "`isLaunchableIssue` (`workflow-classifier.ts`) alone decides if a Linear issue is launchable."
+guard: tools/check-launchable-issue.ts
+group: ops
+---
 # Launchable-Issue Predicate (HOK-3717)
 
 ## Rule

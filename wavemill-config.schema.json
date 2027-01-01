@@ -784,6 +784,9 @@
             },
             "additionalProperties": false
         },
+        "relatedTests": {
+            "$ref": "#/definitions/relatedTests"
+        },
         "taskSize": {
             "type": "object",
             "description": "Holds an expanded task whose recorded size estimate exceeds these limits, so the operator splits it before it launches (HOK-3469).",
@@ -4254,13 +4257,13 @@
         },
         "relatedTests": {
             "type": "object",
-            "description": "Local related-test runner coordination and selection limits (HOK-3525).",
+            "description": "Local related-test runner coordination and selection limits (HOK-3525, HOK-3687, HOK-3787).",
             "properties": {
-                "maxLocalTests": {
+                "maxLocalCiSeconds": {
                     "type": "integer",
                     "minimum": 1,
-                    "default": 40,
-                    "description": "Selection threshold above which transitive dependents are deferred to PR CI while focused checks remain local."
+                    "default": 120,
+                    "description": "CI seconds (from tests/ci-test-weights.json) of related tests the selector runs locally, strongest relation and cheapest first; changed tests, changed journeys, preflight and the smoke journey always run and do not count. The rest are deferred to PR CI. Also used as the timeout for the pre-publish CI check (HOK-3787): run-ci-required.sh kills the full run after this many seconds and defers to PR CI."
                 },
                 "heavyTestThreshold": {
                     "type": "integer",
@@ -4271,7 +4274,7 @@
                 "maxHeavyRuns": {
                     "type": "integer",
                     "minimum": 1,
-                    "default": 2,
+                    "default": 1,
                     "description": "Maximum simultaneous heavy related-test runs for this repository on a host."
                 },
                 "lockWaitSeconds": {

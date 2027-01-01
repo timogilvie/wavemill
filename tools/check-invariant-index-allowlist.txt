@@ -1,0 +1,1 @@
+CLAUDE.md 6  # pre-existing contextual invariant mentions in Test Discovery, State Mutation, and incident sections; not part of the removed index block; HOK-3786

@@ -71,10 +71,6 @@ ready_failed_once() {
   [[ "$SAW_READY_FAILED" == "1" ]]
 }
 pr_merged() { ci_tick; journey_pr_merged; }
-mill_log_count() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "$1" || true
-}
 
 journey_start_monitor
 journey_set_tick_budget 75
@@ -93,9 +89,9 @@ echo "assertions:"
 journey_assert "the one-tick Ready failure really happened (ready:failed observed)" \
   test "$SAW_READY_FAILED" = "1"
 journey_assert "the generic non-remediable Ready failure never launched remediation" \
-  test "$(mill_log_count "Launched ready remediation")" = "0"
+  test "$(journey_mill_log_count "Launched ready remediation")" = "0"
 journey_assert "no 'Remediation exhausted' at any point" \
-  test "$(mill_log_count "Remediation exhausted")" = "0"
+  test "$(journey_mill_log_count "Remediation exhausted")" = "0"
 journey_assert_landed "$ISSUE"
 
 # journey_finish asserts no .needs-attention at any tick (JOURNEY_EXPECT_ATTENTION=0).

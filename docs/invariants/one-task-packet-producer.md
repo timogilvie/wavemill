@@ -1,5 +1,8 @@
 ---
 title: One task-packet producer
+rule: The controller prepares the packet and post-expansion route; planner prompts only read them.
+guard: tools/check-one-task-packet-producer.ts
+group: coding
 ---
 
 # One task-packet producer

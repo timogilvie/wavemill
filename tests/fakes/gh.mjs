@@ -642,6 +642,18 @@ function api(state, now) {
     const pr = state.prs[pull[1]];
     if (!pr) fail('gh: Not Found (HTTP 404)');
     if (pull[3]) return () => emit([], flags, { projectFields: false });
+    if (method === 'PATCH' && !pull[3]) {
+      // REST PR update (updatePullRequest): JSON payload on stdin, or -f/-F fields.
+      let payload = {};
+      try { payload = JSON.parse(stdinText || '{}'); } catch { /* fall through to fields */ }
+      for (const f of many(flags, '-f', '-F', '--field', '--raw-field').map(String)) {
+        const eq = f.indexOf('=');
+        if (eq > 0) payload[f.slice(0, eq)] = f.slice(eq + 1);
+      }
+      if (typeof payload.title === 'string') pr.title = payload.title;
+      if (typeof payload.body === 'string') pr.body = payload.body;
+      pr.updatedAt = now;
+    }
     const v = view(state, pr, { observe: false });
     return () => emit({
       number: v.number,

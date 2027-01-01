@@ -140,7 +140,7 @@ home="$TEST_TMP/reused-home"
 mkdir -p "$home/.claude"
 jq -n --arg k "$KEY_TAIL" '{userID: "keep-me", customApiKeyResponses: {approved: [], rejected: [$k]}, projects: {"/other": {hasTrustDialogAccepted: true}}}' > "$home/.claude.json"
 printf '{"theme":"light"}\n' > "$home/.claude/settings.json"
-( cd "$WORK_DIR" && HOME="$home" ANTHROPIC_API_KEY="$WMFRS_KEY" bash -c "set -euo pipefail; $(agent_claude_isolated_home_seed_snippet)" )
+( cd "$WORK_DIR" && HOME="$home" ANTHROPIC_API_KEY="$WMFRS_KEY" bash -c "set -euo pipefail; $(agent_claude_start_precondition_snippet)" )
 if [[ "$(jq -r '.userID' "$home/.claude.json")" == "keep-me" && "$(jq -r '.projects["/other"].hasTrustDialogAccepted' "$home/.claude.json")" == "true" ]]; then
   pass "existing config is preserved"
 else
@@ -160,7 +160,7 @@ fi
 echo ""
 echo "=== a corrupt first-run record never fails the launch ==="
 printf 'not json' > "$home/.claude.json"
-if ( cd "$WORK_DIR" && HOME="$home" bash -c "set -euo pipefail; $(agent_claude_isolated_home_seed_snippet)" ) 2>/dev/null; then
+if ( cd "$WORK_DIR" && HOME="$home" bash -c "set -euo pipefail; $(agent_claude_start_precondition_snippet)" ) 2>/dev/null; then
   pass "seed lines exit 0 on an unparseable .claude.json"
 else
   fail "corrupt record" "seed lines failed the launcher"

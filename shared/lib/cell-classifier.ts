@@ -61,7 +61,7 @@ const PATH_SIGNALS: ReadonlyArray<{
     layer: 'wiring',
     lens: 'correctness',
     weight: 2,
-    pattern: /(?:^|[/._-])(index|main|app|server|entry|entrypoint|cli|bin|launch|startup)(\.[a-z]+)?$/i,
+    pattern: /(?:^|[/._-])(index|main|app|server|entry|entrypoint|cli|bin|launch|startup)(\.[a-z]+)?$/i, // allow-human-touch: filename classification, not transcript touch judgment
   },
   {
     id: 'lifecycle_or_error_path',

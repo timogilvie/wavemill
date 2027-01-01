@@ -59,6 +59,15 @@ export const INCIDENT_REPLAY_FAULTS = [
   // result and no blocked-completion note — a voluntary stop. Attributed to
   // the model when executed-model evidence is present.
   'coding_stopped_incomplete',
+  // HOK-3746: a settled-without-result exit, any stage. Typed `exitEvidence`
+  // (sessionStarted / ownTurnEnded) decides harness-fault vs model-fault —
+  // never the stamp's prose. Covers HOK-3688's 14:38 review exit and
+  // HOK-3442's never-started coding attempts.
+  'coding_exited_without_result',
+  // HOK-3746: a review agent ended its own turn without a verdict — the
+  // review-stage counterpart of `coding_stopped_incomplete`. Covers HOK-3688's
+  // 14:32 review voluntary stop.
+  'review_no_output',
   // sentinel: the "no fault" control used by the harness's own canary.
   'control_no_fault',
 ] as const;
@@ -109,6 +118,8 @@ export interface IncidentReplayFixture {
     lastProgressAt?: string | null;
     /** HOK-3512: the saved route's launch validation, passed to the controller intact. */
     contract?: RecoveryContractValidation;
+    /** HOK-3746: typed exit facts for kind detection (sessionStarted / ownTurnEnded). */
+    exitEvidence?: { sessionStarted?: boolean | null; ownTurnEnded?: boolean };
   };
   convergence: {
     mustMerge?: boolean;
@@ -324,6 +335,8 @@ export interface FaultModel {
   lastProgressAt?: string | null;
   /** HOK-3512: the saved route's launch validation, when the fixture records one. */
   contract?: RecoveryContractValidation;
+  /** HOK-3746: typed exit facts for kind detection (sessionStarted / ownTurnEnded). */
+  exitEvidence?: { sessionStarted?: boolean | null; ownTurnEnded?: boolean };
 }
 
 /**
@@ -346,6 +359,7 @@ export function faultModelFromFixture(fixture: IncidentReplayFixture): FaultMode
     ...(f.harnessHold ? { harnessHold: f.harnessHold } : {}),
     ...(f.lastProgressAt !== undefined ? { lastProgressAt: f.lastProgressAt } : {}),
     ...(f.contract ? { contract: f.contract } : {}),
+    ...(f.exitEvidence ? { exitEvidence: f.exitEvidence } : {}),
   };
 }
 
@@ -395,6 +409,7 @@ function replayRecoveryTick(
     stage,
     failureKind: model.failureKind ?? null,
     detail: model.detail ?? '',
+    exitEvidence: model.exitEvidence ?? undefined,
   });
   // The bounded-retry verdict is a pure read; only the chosen action mutates
   // the bucket below. The controller ranks terminal / code-failure / retryable
@@ -830,6 +845,7 @@ export async function runRealFixture(fixturePath: string): Promise<RealFixtureRu
         survivesRelaunches: fixture.failure.survivesRelaunches,
         ...(fixture.failure.progressing !== undefined ? { progressing: fixture.failure.progressing } : {}),
         ...(fixture.failure.contract ? { contract: fixture.failure.contract } : {}),
+        ...(fixture.failure.exitEvidence ? { exitEvidence: fixture.failure.exitEvidence } : {}),
       },
       convergence: fixture.convergence,
     };

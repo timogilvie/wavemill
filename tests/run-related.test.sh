@@ -7,7 +7,8 @@
 #
 # Then exercises --list, --dry-run, mill-core journey selection (smoke +
 # changed journeys, --all-journeys, --no-journeys), execution coordination,
-# and the [FAIL] truncation path. All writes go to the mktemp tree (no tracked
+# the selector's local time budget, diff-scoped shell function hits, and the
+# [FAIL] truncation path. All writes go to the mktemp tree (no tracked
 # repo paths), satisfying the HOK-3157 tracked-tree guard.
 
 set -euo pipefail
@@ -26,7 +27,7 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/wm-run-related-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 FAKE_REPO="$TMP/repo"
-mkdir -p "$FAKE_REPO/shared/lib" "$FAKE_REPO/tools/related-tests" "$FAKE_REPO/tests"
+mkdir -p "$FAKE_REPO/shared/lib" "$FAKE_REPO/tools/related-tests" "$FAKE_REPO/tests" "$FAKE_REPO/tests/fakes"
 git -C "$FAKE_REPO" init -q
 
 # TS graph: a.ts imports b.ts; tests/a.test.ts imports a.ts
@@ -69,6 +70,7 @@ cp "$REPO_ROOT/tools/related-tests/select-core.ts" "$FAKE_REPO/tools/related-tes
 cp "$REPO_ROOT/tools/related-tests/build-ts-graph.ts" "$FAKE_REPO/tools/related-tests/"
 cp "$REPO_ROOT/shared/lib/test-discovery.ts" "$FAKE_REPO/shared/lib/"
 cp "$REPO_ROOT/tests/run-related.sh" "$FAKE_REPO/tests/"
+cp "$REPO_ROOT/tests/fakes/run-limit.sh" "$FAKE_REPO/tests/fakes/"
 cp "$REPO_ROOT/shared/lib/related-test-coordinator.sh" "$FAKE_REPO/shared/lib/"
 cp "$REPO_ROOT/shared/lib/state-lock.sh" "$FAKE_REPO/shared/lib/"
 cp "$REPO_ROOT/shared/lib/process-identity.sh" "$FAKE_REPO/shared/lib/"
@@ -311,6 +313,10 @@ else
   fail "sorted" "output not sorted:\n$OUT1\n---sorted---\n$SORTED"
 fi
 
+# Remove z.test.ts (added for the sorted test) so coordinator tests see exactly
+# one test file importing b.ts; the count checks below rely on a single file.
+rm "$FAKE_REPO/tests/z.test.ts"
+
 echo "=== same-worktree duplicate attaches to one execution ==="
 cat > "$TMP/executor.sh" <<'EOF'
 #!/usr/bin/env bash
@@ -403,10 +409,12 @@ else
   fail "stale worktree owner" "exit=$STALE_RC output=$(cat "$TMP/stale-owner.log")"
 fi
 
-echo "=== sibling worktrees admit only two heavy runs ==="
+echo "=== sibling worktrees admit only one heavy run at a time ==="
 for i in $(seq 1 10); do
   printf 'import "../shared/lib/b.ts";\n' > "$FAKE_REPO/tests/heavy-$i.test.ts"
 done
+# Cheap weights keep all ten under the selector's local time budget.
+printf '{"version":1,"defaultMs":100,"suites":{}}\n' > "$FAKE_REPO/tests/ci-test-weights.json"
 git -C "$FAKE_REPO" add .
 git -C "$FAKE_REPO" -c user.name=test -c user.email=test@example.invalid commit -qm fixture
 FAKE_SIBLING_A="$TMP/repo-sibling-a"
@@ -449,32 +457,13 @@ for pid in "${HEAVY_PIDS[@]}"; do wait "$pid" || HEAVY_FAILURE=1; done
 set -e
 MAX_ACTIVE="$(cat "$RELATED_TEST_COORD_ROOT/max-active" 2>/dev/null || true)"
 HEAVY_ROOT_COUNT="$(awk '{print $2}' "$RELATED_TEST_COORD_ROOT/heavy-roots" | sort -u | wc -l | tr -d ' ')"
-if [[ -z "${HEAVY_FAILURE:-}" && "$MAX_ACTIVE" -eq 2 && "$HEAVY_ROOT_COUNT" -eq 1 ]]; then
-  pass "same-user sibling worktrees share one coordinator root and its two-run heavy cap"
+if [[ -z "${HEAVY_FAILURE:-}" && "$MAX_ACTIVE" -eq 1 && "$HEAVY_ROOT_COUNT" -eq 1 ]]; then
+  pass "same-user sibling worktrees share one coordinator root and its one-run heavy cap"
 else
   fail "heavy run cap" "max=${MAX_ACTIVE:-missing} failure=${HEAVY_FAILURE:-0} roots=$(tr '\n' ' ' < "$RELATED_TEST_COORD_ROOT/heavy-roots") logs=$(cat "$TMP/heavy-repo.log" "$TMP/heavy-repo-sibling-a.log" "$TMP/heavy-repo-sibling-b.log")"
 fi
 
-echo "=== oversized selection obeys the local execution ceiling ==="
-for i in $(seq 1 41); do
-  printf 'import "../shared/lib/b.ts";\n' > "$FAKE_REPO/tests/oversized-$i.test.ts"
-done
-set +e
-OUT="$(
-  cd "$FAKE_REPO"
-  WAVEMILL_RUN_RELATED_SCAN_ROOTS="$FAKE_REPO/shared:$FAKE_REPO/tools:$FAKE_REPO/tests" \
-    RELATED_TEST_COORD_ROOT="$RELATED_TEST_COORD_ROOT" \
-    bash "$FAKE_REPO/tests/run-related.sh" shared/lib/b.ts 2>&1
-)"
-OVERSIZED_RC=$?
-set -e
-if [[ "$OVERSIZED_RC" -eq 0 ]] && grep -q 'oversized selection: total=' <<< "$OUT" && grep -q '\[OK\] all 40 local tests passed' <<< "$OUT"; then
-  pass "oversized selection defers transitive suite to PR CI"
-else
-  fail "oversized selection" "exit=$OVERSIZED_RC output=$OUT"
-fi
-
-echo "=== oversized focused failure remains a local failure ==="
+echo "=== changed tests are never deferred; their failure stays local ==="
 for i in $(seq 1 41); do
   printf 'export const direct_%s = %s;\n' "$i" "$i" > "$FAKE_REPO/tests/direct-$i.test.ts"
 done
@@ -493,20 +482,72 @@ OUT="$(
 FOCUSED_FAILURE_RC=$?
 set -e
 if [[ "$FOCUSED_FAILURE_RC" -eq 1 ]] && grep -q '\[FAIL\] node --test' <<< "$OUT"; then
-  pass "oversized focused failure remains a local failure"
+  pass "41 changed tests all run locally and their failure fails the run"
 else
-  fail "oversized focused failure" "exit=$FOCUSED_FAILURE_RC output=$OUT"
+  fail "changed tests run locally" "exit=$FOCUSED_FAILURE_RC output=$OUT"
+fi
+
+echo "=== the selector's time budget bounds a shell-only change ==="
+FAKE_REPO3="$TMP/repo3"
+mkdir -p "$FAKE_REPO3/shared/lib" "$FAKE_REPO3/tools/related-tests" "$FAKE_REPO3/tests" "$FAKE_REPO3/tests/fakes"
+cp "$REPO_ROOT/tools/related-tests/"*.ts "$FAKE_REPO3/tools/related-tests/"
+cp "$REPO_ROOT/shared/lib/test-discovery.ts" "$FAKE_REPO3/shared/lib/"
+cp "$REPO_ROOT/tests/run-related.sh" "$FAKE_REPO3/tests/"
+cp "$REPO_ROOT/tests/fakes/run-limit.sh" "$FAKE_REPO3/tests/fakes/"
+printf '#!/usr/bin/env bash\nfn_alpha_one() {\n  echo alpha\n}\n\nfn_beta_two() {\n  echo beta\n}\n' \
+  > "$FAKE_REPO3/shared/lib/budget-lib.sh"
+for i in 1 2 3 4; do
+  printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../shared/lib/budget-lib.sh"\n' > "$FAKE_REPO3/tests/budget-dep-$i.test.sh"
+done
+printf '#!/usr/bin/env bash\necho changed\n' > "$FAKE_REPO3/tests/changed-heavy.test.sh"
+# 4 x 40 s of basename references exceed the 120 s default budget; the
+# changed test costs more than the whole budget and still runs.
+printf '%s\n' '{"version":1,"defaultMs":1000,"suites":{"shell":{' \
+  '"budget-dep-1.test.sh":40000,"budget-dep-2.test.sh":40000,' \
+  '"budget-dep-3.test.sh":40000,"budget-dep-4.test.sh":40000,' \
+  '"changed-heavy.test.sh":500000}}}' > "$FAKE_REPO3/tests/ci-test-weights.json"
+git -C "$FAKE_REPO3" init -q
+git -C "$FAKE_REPO3" add .
+git -C "$FAKE_REPO3" -c user.name=test -c user.email=test@example.invalid commit -qm fixture
+run_in_fake3() {
+  ( cd "$FAKE_REPO3" && WAVEMILL_RUN_RELATED_SCAN_ROOTS="$FAKE_REPO3/shared:$FAKE_REPO3/tools:$FAKE_REPO3/tests" \
+      bash "$FAKE_REPO3/tests/run-related.sh" "$@" 2>&1 )
+}
+OUT="$(run_in_fake3 --dry-run --base HEAD shared/lib/budget-lib.sh tests/changed-heavy.test.sh)"
+LISTED="$(run_in_fake3 --list --base HEAD shared/lib/budget-lib.sh tests/changed-heavy.test.sh)"
+BUDGET_DEPS="$(grep -c '^tests/budget-dep-' <<< "$LISTED" || true)"
+if [[ "$BUDGET_DEPS" -eq 3 ]] \
+  && grep -q '^\[run-related\] local budget 120s: .* deferred 1 entries to PR CI' <<< "$OUT" \
+  && grep -q '\[changed-test\] tests/changed-heavy.test.sh' <<< "$OUT" \
+  && grep -q '\[preflight\] __preflight__' <<< "$OUT"; then
+  pass "budget keeps 3 of 4 basename references (120 s), defers one, keeps changed test and preflight"
+else
+  fail "time budget" "budget-deps=$BUDGET_DEPS output=$OUT"
+fi
+
+echo "=== shell-fn follows the functions the diff touches ==="
+# Callers that reach the functions without naming the file.
+printf '#!/usr/bin/env bash\nfn_alpha_one\n' > "$FAKE_REPO3/tests/uses-alpha.test.sh"
+printf '#!/usr/bin/env bash\nfn_beta_two\n' > "$FAKE_REPO3/tests/uses-beta.test.sh"
+printf '#!/usr/bin/env bash\nfn_alpha_one() {\n  echo alpha changed\n}\n\nfn_beta_two() {\n  echo beta\n}\n' \
+  > "$FAKE_REPO3/shared/lib/budget-lib.sh"
+OUT="$(run_in_fake3 --dry-run --base HEAD shared/lib/budget-lib.sh)"
+if grep -q '\[shell-fn:fn_alpha_one\] tests/uses-alpha.test.sh' <<< "$OUT" && ! grep -q 'uses-beta' <<< "$OUT"; then
+  pass "touching fn_alpha_one selects its caller, not callers of fn_beta_two"
+else
+  fail "diff-scoped shell-fn" "output=$OUT"
 fi
 
 echo "=== [FAIL] output truncates to first 20 lines ==="
 # Create a shell test that fails with 100 lines of output, drive run-related
 # with WAVEMILL_RUN_RELATED_FAKE_RUNNER unset so the real runner executes.
 FAKE_REPO2="$TMP/repo2"
-mkdir -p "$FAKE_REPO2/shared/lib" "$FAKE_REPO2/tools/related-tests" "$FAKE_REPO2/tests"
+mkdir -p "$FAKE_REPO2/shared/lib" "$FAKE_REPO2/tools/related-tests" "$FAKE_REPO2/tests" "$FAKE_REPO2/tests/fakes"
 git -C "$FAKE_REPO2" init -q
 cp "$REPO_ROOT/tools/related-tests/"*.ts "$FAKE_REPO2/tools/related-tests/"
 cp "$REPO_ROOT/shared/lib/test-discovery.ts" "$FAKE_REPO2/shared/lib/"
 cp "$REPO_ROOT/tests/run-related.sh" "$FAKE_REPO2/tests/"
+cp "$REPO_ROOT/tests/fakes/run-limit.sh" "$FAKE_REPO2/tests/fakes/"
 cp "$REPO_ROOT/shared/lib/related-test-coordinator.sh" "$FAKE_REPO2/shared/lib/"
 cp "$REPO_ROOT/shared/lib/state-lock.sh" "$FAKE_REPO2/shared/lib/"
 cp "$REPO_ROOT/shared/lib/process-identity.sh" "$FAKE_REPO2/shared/lib/"
@@ -527,7 +568,7 @@ chmod +x "$FAKE_REPO2/tests/loud.test.sh"
 OUT="$(
   cd "$FAKE_REPO2"
   WAVEMILL_RUN_RELATED_SCAN_ROOTS="$FAKE_REPO2/shared:$FAKE_REPO2/tests" \
-    bash "$FAKE_REPO2/tests/run-related.sh" shared/lib/subject.sh 2>&1 || true
+    bash "$FAKE_REPO2/tests/run-related.sh" --time-limit-seconds 300 shared/lib/subject.sh 2>&1 || true
 )"
 # Count LOUD-OUTPUT-LINE occurrences in reported output; must be <= 20
 COUNT=$(printf '%s\n' "$OUT" | grep -c 'LOUD-OUTPUT-LINE' || true)

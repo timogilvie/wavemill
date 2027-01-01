@@ -244,7 +244,10 @@ _term_tmux_split() {
       --horizontal) args+=(-h); shift ;;
       --vertical) args+=(-v); shift ;;
       --full) args+=(-f); shift ;;
-      --percent) args+=(-p "$2"); shift 2 ;;
+      --before) args+=(-b); shift ;;
+      --detached) args+=(-d); shift ;;
+      # `-l N%`, never `-p N`: tmux 3.4 rejects -p with no client attached.
+      --percent) args+=(-l "$2%"); shift 2 ;;
       --cwd) args+=(-c "$2"); shift 2 ;;
       --print-handle) args+=(-P -F '#{pane_id}'); shift ;;
       --) shift; break ;;
@@ -274,7 +277,9 @@ _term_tmux_list_panes() {
 }
 
 _term_tmux_kill_session() {
-  tmux kill-session -t "=${1:?session required}"
+  local target="${1:?session required}"
+  [[ "$target" == =* ]] || target="=$target"
+  tmux kill-session -t "$target"
 }
 
 _term_tmux_kill_window() {

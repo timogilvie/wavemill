@@ -40,11 +40,19 @@ test('llama-4-scout is held out after live coding challenge failures', () => {
 
 test('the hold list stays deliberate', () => {
   // Every entry costs the fleet a model, so keep the set small and reviewed.
-  assert.ok(DISABLED_MODEL_IDS.size <= 5, `unexpectedly large hold list: ${DISABLED_MODEL_IDS.size}`);
+  assert.ok(DISABLED_MODEL_IDS.size <= 6, `unexpectedly large hold list: ${DISABLED_MODEL_IDS.size}`);
 });
 
 test('non-string input is not treated as disabled', () => {
   assert.equal(isDisabledModel(undefined), false);
   assert.equal(isDisabledModel(null), false);
   assert.equal(isDisabledModel(''), false);
+});
+
+test('gpt-6-luna is held out of every selection path after the December review-loop data', () => {
+  assert.equal(isDisabledModel('gpt-6-luna'), true);
+  assert.deepEqual(
+    filterDisabledModels(['gpt-6-luna', 'gpt-6-sol', 'claude-sonnet-5']),
+    ['gpt-6-sol', 'claude-sonnet-5'],
+  );
 });

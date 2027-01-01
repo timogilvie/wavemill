@@ -320,10 +320,17 @@ jobs:
     name: Check Lifecycle Paths
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       lifecycle: ${{ steps.filter.outputs.lifecycle == 'true' }}
       openrouter_alias_audit: ${{ steps.filter.outputs.openrouter_alias_audit == 'true' }}
       journeys: ${{ steps.filter.outputs.journeys == 'true' }}
+      critical: ${{ steps.filter.outputs.critical == 'true' }}
+      changed_count: ${{ steps.filter.outputs.all_paths_count }}
+      docs_count: ${{ steps.filter.outputs.docs_count }}
+      changed_journeys: ${{ steps.filter.outputs.changed_journeys_files }}
 
     steps:
       - name: Checkout
@@ -335,6 +342,7 @@ jobs:
         id: filter
         uses: dorny/paths-filter@6852f92c20ea7fd3b0c25de3b5112db3a98da050 # v3
         with:
+          list-files: json
           filters: |
             lifecycle:
               # Core controller loop and phase transitions
@@ -418,7 +426,42 @@ jobs:
               - 'tools/prompts/**'
               - 'tests/journeys/**'
               - 'tests/fakes/**'
+              - 'tests/ci-test-weights.json'
               - '.github/workflows/ci.yml'
+            all_paths:
+              - '**'
+            docs:
+              - 'docs/**'
+              - 'README.md'
+              - 'CHANGELOG.md'
+            changed_journeys:
+              - added|modified: 'tests/journeys/*.journey.sh'
+            critical:
+              - '.github/**'
+              - '.wavemill-config.json'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'wavemill'
+              - 'shared/lib/wavemill-mill.sh'
+              - 'shared/lib/tend-*'
+              - 'shared/lib/merge-*'
+              - 'shared/lib/ready-*'
+              - 'shared/lib/workflow-state*'
+              - 'shared/hooks/**'
+              - 'tools/tend.ts'
+              - 'tools/ready.ts'
+              - 'tools/rework-risk-journeys*'
+              - 'tools/discover-tests.ts'
+              - 'tools/partition-tests.ts'
+              - 'shared/lib/test-discovery.ts'
+              - 'shared/lib/test-partitioner.ts'
+              - 'tests/ci-test-weights.json'
+              - 'tests/journeys/run-journeys.sh'
+              - 'tests/journeys/harness.sh'
+              - 'tests/journeys/lib/**'
+              - 'tests/journeys/fixtures/**'
+              - 'tests/journeys/timing.*'
+              - 'tests/fakes/**'
             openrouter_alias_audit:
               - 'shared/fixtures/model-registry.v1.json'
               - 'shared/lib/disabled-models.ts'
@@ -429,97 +472,150 @@ jobs:
               - 'tools/check-openrouter-alias-audit-ci.test.ts'
               - '.github/workflows/ci.yml'
 
-  # Golden journeys (HOK-3227): the real monitor loop + tend driving one task
-  # from backlog to merged and reaped against the shared fakes (tests/fakes/).
-  # One journey per matrix leg so the suite adds ~0 to CI wall-clock; each
-  # journey declares its own monitor-tick budget (journey_set_tick_budget,
-  # enforced by the harness), and the job `timeout-minutes` below is the only
-  # wall-clock hang backstop. Runs on mill-core changes, on promotion (auto/integration ->
-  # main), nightly, and on demand; legs always report a conclusion, and the
-  # "Golden Journeys" aggregator below is the required check and publishes the
-  # merged `timing-journeys` artifact.
-  journeys:
-    name: Golden Journey (${{ matrix.journey }})
+  journey-policy:
+    name: Golden Journey Policy
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 4
     needs: check-paths
-    if: always()
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      coverage: ${{ steps.policy.outputs.coverage }}
+      candidate: ${{ steps.policy.outputs.candidate }}
+      journeys: ${{ steps.policy.outputs.journeys }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          # Paused mode looks back over the last ten merges for a full journey run.
+          fetch-depth: 10
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Choose journey coverage
+        id: policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOURNEY_PATHS: ${{ needs.check-paths.outputs.journeys }}
+          CRITICAL_PATHS: ${{ needs.check-paths.outputs.critical }}
+          CHANGED_FILE_COUNT: ${{ needs.check-paths.outputs.changed_count }}
+          DOC_FILE_COUNT: ${{ needs.check-paths.outputs.docs_count }}
+          CHANGED_JOURNEYS: ${{ needs.check-paths.outputs.changed_journeys }}
+          REWORK_RISK_JOURNEYS_MODE: ${{ vars.REWORK_RISK_JOURNEYS_MODE }}
+        run: node tools/rework-risk-journeys.ts
+
+  # Golden journeys (HOK-3227, HOK-3689): the real monitor loop + tend driving one task
+  # from backlog to merged and reaped against the shared fakes (tests/fakes/).
+  # Suite membership is auto-discovered from tests/journeys/*.journey.sh; adding a
+  # journey file is enough — no other file must be edited (HOK-3689). Journeys run in
+  # weighted shards (recalibrate with docs/ci-test-timings.md); each journey
+  # declares its own monitor-tick budget
+  # (journey_set_tick_budget, enforced by the harness), and the job
+  # `timeout-minutes` is the wall-clock hang backstop. The policy job chooses
+  # the full matrix or focused coverage. The required "Golden Journeys" job
+  # verifies the selection and publishes the merged timing artifact.
+  journeys:
+    name: Golden Journey (shard ${{ matrix.shard }}/29)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: journey-policy
+    if: needs.journey-policy.outputs.coverage == 'full'
     strategy:
       fail-fast: false
       matrix:
-        journey: [endpoint-qualification, native-planning-synthesis, defect-escalation, eval-failure-exhaustion, eval-failure-stale-terminal, incident-currentness, challenger-contract-recovery, native-ownership-recovery, native-arm-evidence, coding-retry-input-budget, recovery-route-refusal, recovery-route-refusal-missing-window, agent-killed-mid-stage, stray-stub-launch-in-coder, picker-pending-touch-set, happy-path, monitor-supervisor-recovery, monitor-undefined-function, mill-owned-output-reap, intent-apply-ack-fault, review-tool-report, head-move-publication, gh-lag-after-push, errored-with-pr, inputs-ready-before-approval, inputs-exhaustion, approve-plan-attention-item, mid-flight-base-conflict, post-ready-base-conflict, tend-rebase-conflict-single-comment, challenge-pair-eval, retired-challenger-lost-stamp, generated-file-eval, ready-fail-remediate, ready-one-tick-failure, ready-failure-disposition, handoff-publish-refused, ready-remediation-same-head, controller-writes-dont-reset-stall, stage-exit-settle, terminal-delivered-reap, post-merge-eval-reap, agent-idle-background-job, operator-abort-mid-coding, operator-abort, grounded-overlap, native-coder-budget-exhaustion, native-harness-hang, native-slow-verification, escalation-override-record, queue-events-emitted, dependency-install-drift, stage-silent-stall, observer-attention-push, required-files-review-scope, mill-opens-task-pr, agent-killed-mid-review, review-no-usable-verdict, review-final-verification, challenger-dirty-handoff-exhaustion, transient-agent-error-retries, held-cleanup-verdict, terminal-merged-archive-reap, review-scope-companion, review-scope-finding, review-blocker-finding, codex-model-retirement-prompt, codex-model-retirement-planner-prompt, codex-model-retirement-ready-prompt, re-review-no-pr-routed-reviewer, review-error-no-pr-recovery, review-prompt-contract, review-tool-infra-error]
-    env:
-      RUN_JOURNEYS: ${{ needs.check-paths.outputs.journeys == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.head_ref == 'auto/integration' && github.base_ref == 'main') }}
-
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
     steps:
-      - name: Fail if change detection did not succeed
-        if: needs.check-paths.result != 'success'
-        run: |
-          echo "::error::check-paths did not succeed (${{ needs.check-paths.result }}); cannot determine journey relevance."
-          exit 1
-
-      - name: Report skip
-        if: env.RUN_JOURNEYS != 'true'
-        run: echo "No mill-core changes detected; golden journeys not required for this change."
-
       - name: Checkout
-        if: env.RUN_JOURNEYS == 'true'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
       - name: Setup
-        if: env.RUN_JOURNEYS == 'true'
         uses: ./.github/actions/setup
         with:
           packages: jq tmux
 
-      - name: Run journey
-        if: env.RUN_JOURNEYS == 'true'
+      - name: Run journeys shard
         env:
           JOURNEY_ARTIFACT_DIR: ${{ runner.temp }}/journey-artifacts
         run: |
-          start=$(date +%s)
           rc=0
-          bash tests/journeys/run-journeys.sh "${{ matrix.journey }}" || rc=$?
-          # One TimingDoc test entry (tools/ci-test-timings.ts shape). Wall-clock
-          # elapsed is reported for the weights manifest, not a gate (HOK-3425).
-          jq -n --arg id "${{ matrix.journey }}" --argjson ms "$(( ($(date +%s) - start) * 1000 ))" \
-            --arg result "$([[ $rc == 0 ]] && echo pass || echo fail)" \
-            '{id: $id, elapsedMs: $ms, result: $result}' \
-            > "timing-journeys-${{ matrix.journey }}.json"
+          bash tests/journeys/run-journeys.sh \
+            --shard ${{ matrix.shard }}/29 \
+            --timing-out "timing-journeys-shard-${{ matrix.shard }}.json" || rc=$?
           exit "$rc"
 
       - name: Upload journey artifacts on failure
-        if: env.RUN_JOURNEYS == 'true' && failure()
+        if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: journey-failure-${{ matrix.journey }}
+          name: journey-failure-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/journey-artifacts
           if-no-files-found: ignore
           retention-days: 7
 
       - name: Upload journey timing
-        if: env.RUN_JOURNEYS == 'true' && always()
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: timing-journeys-${{ matrix.journey }}
-          path: timing-journeys-${{ matrix.journey }}.json
+          name: timing-journeys-shard-${{ matrix.shard }}
+          path: timing-journeys-shard-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  focused-journeys:
+    name: Focused Golden Journeys
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: journey-policy
+    if: needs.journey-policy.outputs.coverage == 'focused'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: ./.github/actions/setup
+        with:
+          packages: jq tmux
+      - name: Run selected journeys
+        env:
+          JOURNEYS: ${{ needs.journey-policy.outputs.journeys }}
+          JOURNEY_ARTIFACT_DIR: ${{ runner.temp }}/journey-artifacts
+        run: |
+          jq -e 'type == "array" and length > 0 and all(.[]; type == "string" and test("^[A-Za-z0-9][A-Za-z0-9_-]*$"))' <<< "$JOURNEYS" >/dev/null
+          mapfile -t names < <(jq -r '.[]' <<< "$JOURNEYS")
+          bash tests/journeys/run-journeys.sh --timing-out timing-journeys-focused.json "${names[@]}"
+      - name: Upload journey artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: journey-failure-focused
+          path: ${{ runner.temp }}/journey-artifacts
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload journey timing
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: timing-journeys-focused
+          path: timing-journeys-focused.json
           if-no-files-found: ignore
           retention-days: 7
 
   # Single required status check for the journey matrix. Branch protection
   # requires "Golden Journeys", so adding a journey to the matrix never needs a
-  # protection change. Legs that skip (no mill-core changes) report success.
+  # protection change. The required job checks the decision and chosen suite.
   # The name is load-bearing; rename only alongside the protection rule.
   journeys-required:
     name: Golden Journeys
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: always()
-    needs: [journeys]
+    needs: [journey-policy, journeys, focused-journeys]
 
     steps:
       - name: Report journey results
-        run: echo "journeys=${{ needs.journeys.result }}"
+        env:
+          COVERAGE: ${{ needs.journey-policy.outputs.coverage }}
+          FULL_RESULT: ${{ needs.journeys.result }}
+          FOCUSED_RESULT: ${{ needs.focused-journeys.result }}
+        run: echo "coverage=$COVERAGE full=$FULL_RESULT focused=$FOCUSED_RESULT"
 
       - name: Download per-journey timings
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -547,7 +643,7 @@ jobs:
             exit 0
           fi
           jq -s --arg runId "${{ github.run_id }}" --arg sha "${{ github.sha }}" \
-            '{suite: "journeys", shard: "all", runId: $runId, sha: $sha, generatedAt: (now | todate), tests: .}' \
+            '{suite: "journeys", shard: "all", runId: $runId, sha: $sha, generatedAt: (now | todate), tests: [.[].tests[]]}' \
             "${files[@]}" > timing-journeys.json
           jq -r '.tests[] | "\(.id): \(.elapsedMs / 1000)s (\(.result))"' timing-journeys.json
           echo "present=true" >> "$GITHUB_OUTPUT"
@@ -560,10 +656,45 @@ jobs:
           path: timing-journeys.json
           retention-days: 7
 
-      - name: Fail unless every journey succeeded
-        if: needs.journeys.result != 'success'
+      - name: Compare the shadow selection with full results
+        if: needs.journey-policy.outputs.coverage == 'full' && needs.journey-policy.outputs.candidate == 'focused'
+        env:
+          JOURNEYS: ${{ needs.journey-policy.outputs.journeys }}
+          FULL_RESULT: ${{ needs.journeys.result }}
         run: |
-          echo "::error::One or more golden journeys did not succeed (${{ needs.journeys.result }})."
+          {
+            echo "### Focused coverage in shadow mode"
+            if [[ -f timing-journeys.json ]]; then
+              missed="$(jq -r --argjson names "$JOURNEYS" '
+                .tests[] | select(.result != "pass") | .id as $id
+                | select(all($names[]; ("journeys/" + . + ".journey.sh") != $id)) | $id
+              ' timing-journeys.json)"
+              if [[ -n "$missed" ]]; then
+                printf 'Failures outside the focused suite:\n\n%s\n' "$missed"
+              elif [[ "$FULL_RESULT" == success ]]; then
+                echo "No failures outside the focused suite."
+              else
+                echo "Inconclusive. The full suite did not complete successfully."
+              fi
+            else
+              echo "Inconclusive. Journey timings were unavailable."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Require the selected journey coverage to pass
+        if: always()
+        env:
+          POLICY_RESULT: ${{ needs.journey-policy.result }}
+          COVERAGE: ${{ needs.journey-policy.outputs.coverage }}
+          FULL_RESULT: ${{ needs.journeys.result }}
+          FOCUSED_RESULT: ${{ needs.focused-journeys.result }}
+        run: |
+          if [[ "$POLICY_RESULT" == success ]]; then
+            case "$COVERAGE:$FULL_RESULT:$FOCUSED_RESULT" in
+              full:success:skipped|focused:skipped:success|none:skipped:skipped) exit 0 ;;
+            esac
+          fi
+          echo "::error::Selected journey coverage did not pass (policy=$POLICY_RESULT, coverage=$COVERAGE, full=$FULL_RESULT, focused=$FOCUSED_RESULT)."
           exit 1
 
   lifecycle-integration:

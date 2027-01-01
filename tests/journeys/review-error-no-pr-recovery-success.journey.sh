@@ -19,8 +19,12 @@ journey_command "select 1"
 phase_is() { [[ "$(journey_task_field "$ISSUE" phase)" == "$1" ]]; }
 review_runs() { cat "$(journey_feature_dir "$ISSUE")/.journey-review-runs" 2>/dev/null || echo 0; }
 review_succeeded() {
-  (( $(review_runs) >= 2 )) &&
-    [[ "$(jq -r '.artifacts.verdict // ""' "$(journey_feature_dir "$ISSUE")/.review-result.json" 2>/dev/null)" == "ready" ]]
+  local dir head
+  (( $(review_runs) >= 2 )) || return 1
+  dir="$(journey_feature_dir "$ISSUE")"
+  head="$(git -C "$dir" rev-parse HEAD)"
+  node "$JOURNEY_INSTALL_DIR/tools/review-gate-remediation-cli.ts" decide-ready --state-dir "$dir" --head-sha "$head" |
+    jq -e '.passes and .verdict == "ready"' >/dev/null
 }
 journey_wait_until "$ISSUE" 5 "task launched into planning" phase_is planning
 journey_wait_until "$ISSUE" 8 "coding launched" phase_is coding
@@ -30,6 +34,6 @@ journey_wait_until "$ISSUE" 8 "successful recovered review left review phase" ph
 
 feature_dir="$(journey_feature_dir "$ISSUE")"
 journey_assert "automatic recovery audit records null PR" jq -e '.prNumber == null' "$feature_dir/.review-rerun-request.json"
-journey_assert "recovered review is ready with no blockers" jq -e '.artifacts.verdict == "ready" and .artifacts.blockerCount == 0' "$feature_dir/.review-result.json"
+journey_assert "recovered tool verdict passes the review gate" review_succeeded
 journey_assert_no_unhandled_fake_calls
 journey_finish

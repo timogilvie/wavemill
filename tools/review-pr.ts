@@ -3,7 +3,7 @@ import { runTool } from '../shared/lib/tool-runner.ts';
 import { errorMessage } from '../shared/lib/error-utils.ts';
 import { getPullRequest } from '../shared/lib/github.js';
 import { fetchPrDiff } from '../shared/lib/pr-diff-provider.ts';
-import { findTaskPacket, findPlan, gatherDesignContext, analyzeDiffMetadata, type ReviewContext } from '../shared/lib/review-context-gatherer.ts';
+import { findReviewTaskContext, gatherDesignContext, analyzeDiffMetadata, type ReviewContext } from '../shared/lib/review-context-gatherer.ts';
 import { runReview, type ReviewResult, type ReviewFinding, type ReviewerPersona } from '../shared/lib/review-engine.ts';
 import { CYAN, GREEN, YELLOW, RED, BOLD, DIM, NC } from '../shared/lib/colors.ts';
 
@@ -224,11 +224,10 @@ The review focuses on major issues:
       console.log(`   ${diff.split('\n').length} lines\n`);
 
       console.log('📋 Gathering context...');
-      const taskPacket = findTaskPacket(pr.headRefName, repoDir);
-      const plan = findPlan(pr.headRefName, repoDir);
+      const taskContext = findReviewTaskContext(pr.headRefName, repoDir);
       const designContext = gatherDesignContext(repoDir);
-      console.log(`   Task packet: ${taskPacket ? '✓ found' : '✗ not found'}`);
-      console.log(`   Plan: ${plan ? '✓ found' : '✗ not found'}`);
+      console.log(`   Task packet: ${taskContext.taskPacket ? '✓ found' : '✗ not found'}`);
+      console.log(`   Plan: ${taskContext.plan ? '✓ found' : '✗ not found'}`);
       console.log(`   Design context: ${designContext ? '✓ found' : '✗ not found'}`);
       console.log('');
 
@@ -236,8 +235,7 @@ The review focuses on major issues:
 
       const context: ReviewContext = {
         diff,
-        taskPacket,
-        plan,
+        ...taskContext,
         designContext,
         metadata: {
           branch: pr.headRefName,

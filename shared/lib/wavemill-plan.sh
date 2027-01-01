@@ -52,7 +52,7 @@ main() {
     list_args+=("--project" "$PROJECT_NAME")
   fi
 
-  INITIATIVES_JSON=$(npx tsx "${list_args[@]}" 2>/dev/null)
+  INITIATIVES_JSON=$(wavemill_run_tool "${list_args[@]}" 2>/dev/null)
 
   if [[ -z "$INITIATIVES_JSON" ]] || [[ "$INITIATIVES_JSON" == "[]" ]]; then
     log "No initiatives found."
@@ -131,7 +131,7 @@ main() {
   fi
   decompose_args+=("${extra_args[@]}")
 
-  npx tsx "${decompose_args[@]}"
+  wavemill_run_tool "${decompose_args[@]}"
 
   echo ""
   log "Plan complete!"

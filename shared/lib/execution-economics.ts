@@ -352,6 +352,7 @@ function normalizeSession(
       // not needed by any current reader beyond its availability flag.
       value: null,
       provenance: session.harness === 'codex'
+        // allow-human-touch: execution economics field label, not touch classification
         ? 'codex.session_meta.originator'
         // allow-human-touch: cost/usage provenance label, not touch classification
         : 'claude_code.promptSource',

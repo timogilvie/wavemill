@@ -57,7 +57,7 @@ TOOLS_DIR="$REPO_DIR/tools"
 WARNINGS=""
 log_warn() { WARNINGS+="$*"$'\n'; }
 # Run the tool from the repo root, mirroring the production helper's cwd.
-wavemill_run_tsx_tool() { (cd "$REPO_DIR" && node "$@"); }
+wavemill_run_tool() { (cd "$REPO_DIR" && node "$@"); }
 
 # Build a worktree-shaped repo: integration base, task branch, committed work.
 WT="$TEST_TMP/worktree"

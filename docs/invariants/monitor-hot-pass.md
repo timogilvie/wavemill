@@ -1,5 +1,8 @@
 ---
 title: Monitor hot pass
+rule: New slow ready-path reads are tracked jobs; new per-task PR reads try the cache first.
+guard: none
+group: task
 ---
 
 # Monitor hot pass

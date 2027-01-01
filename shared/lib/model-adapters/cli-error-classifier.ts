@@ -34,6 +34,8 @@ const QUOTA_PATTERNS: RegExp[] = [
 ];
 const AUTH_PATTERNS: RegExp[] = [
   /\b401\b|\b403\b|unauthori[sz]ed|invalid api key|authentication|permission denied|forbidden/i,
+  // Claude CLI with no token and no stored login (HOK-3769).
+  /not logged in|please run \/login/i,
 ];
 const TRANSIENT_PATTERNS: RegExp[] = [
   /etimedout|timed out|timeout|econnreset|econnrefused|enotfound|socket hang up|temporar(?:y|ily)|overloaded|unavailable|server_error|\b5\d\d\b/i,
@@ -43,7 +45,7 @@ const TRANSIENT_PATTERNS: RegExp[] = [
 const LEGACY_QUOTA_WORDING =
   /\b(429|rate[_ -]?limit(?:[_ -]?(?:exceeded|error))?|quota|resource_exhausted|insufficient_quota|too many requests)\b/i;
 const LEGACY_AUTH_WORDING =
-  /\b(401|403|authentication(?:_error)?|unauthorized|forbidden|invalid[_ ]api[_ ]key|permission denied)\b/i;
+  /\b(401|403|authentication(?:_error)?|unauthorized|forbidden|invalid[_ ]api[_ ]key|permission denied|not logged in)\b|please run \/login/i;
 const TIMEOUT_WORDING = /\b(etimedout|timed out|timeout|inactivity)\b/i;
 
 /** Extract a `retry-after`/`reset_at` instant from a transport message. */

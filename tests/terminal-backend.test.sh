@@ -80,13 +80,14 @@ assert_argv "new_session" "[new-session][-d][-s][wm][-n][control][-c][/repo][bas
   term_new_session wm --window control --cwd /repo -- bash -l
 assert_argv "new_window" "[new-window][-d][-t][=wm][-n][HOK-1-x][-c][/wt][-P][-F][#{window_id}][claude]" -- \
   term_new_window wm HOK-1-x --cwd /wt --print-handle -- claude
-assert_argv "split" "[split-window][-t][wm:0][-h][-f][-p][30][-c][/wt][-P][-F][#{pane_id}][bash]" -- \
+assert_argv "split" "[split-window][-t][wm:0][-h][-f][-l][30%][-c][/wt][-P][-F][#{pane_id}][bash]" -- \
   term_split wm:0 --horizontal --full --percent 30 --cwd /wt --print-handle -- bash
 assert_argv "list_sessions" "[list-sessions][-F][#{session_name}]" -- term_list_sessions
 assert_argv "list_windows" "[list-windows][-t][=wm][-F][#{window_id}|#{window_name}]" -- term_list_windows wm
 assert_argv "list_panes all" "[list-panes][-a][-F][#{pane_id}]" -- term_list_panes --all
 assert_argv "list_panes target" "[list-panes][-t][@3][-F][#{pane_id}]" -- term_list_panes @3
 assert_argv "kill_session" "[kill-session][-t][=wm]" -- term_kill_session wm
+assert_argv "kill_session with = prefix" "[kill-session][-t][=wm]" -- term_kill_session =wm
 assert_argv "kill_window" "[kill-window][-t][@3]" -- term_kill_window @3
 assert_argv "kill_pane" "[kill-pane][-t][%7]" -- term_kill_pane %7
 assert_argv "respawn" "[respawn-pane][-k][-t][@3][-c][/wt][claude]" -- term_respawn @3 --kill --cwd /wt -- claude

@@ -1,5 +1,8 @@
 ---
 title: Behavioural tests
+rule: "Tests assert against *behaviour*, not against the source text of `shared/lib/**` or `tools/**`."
+guard: tools/check-source-text-assertions.ts
+group: testing
 ---
 
 # Behavioural tests

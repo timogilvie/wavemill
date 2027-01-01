@@ -6,32 +6,7 @@
 - Any text before or after the JSON object
 - Comments or notes outside the JSON structure
 
-Your response must be parseable by JSON.parse() and match this exact schema:
-
-```json
-{
-  "verdict": "ready" | "not_ready",
-  "codeReviewFindings": [],
-  "uiFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "component.tsx:line",
-      "category": "consistency" | "component_library" | "console_errors" | "responsive" | "style_guide" | "design_quality",
-      "description": "string"
-    }
-  ]
-}
-```
-
-If you have no findings, return:
-```json
-{
-  "verdict": "ready",
-  "codeReviewFindings": [],
-  "uiFindings": []
-}
-```
-
+{{REVIEW_RESPONSE_CONTRACT}}
 
 ## Dismissed findings (audited false positives)
 
@@ -48,7 +23,6 @@ A finding may additionally carry a **dismissal** when you identified a potential
 Rules:
 - Keep the dismissed finding in the output — never silently drop a disproved finding. Dismissals are audited.
 - A dismissal without a non-blank `dismissalJustification` is rejected and the finding remains blocking.
-- Only *undismissed* blockers count toward the verdict: use `"not_ready"` when at least one undismissed blocker remains; if every blocker is dismissed (or none exist), use `"ready"`.
 - Dismiss only findings you actually disproved with specific reasoning or verification — never to lower the count.
 
 ---
@@ -70,8 +44,8 @@ Your approach: Evaluate whether the UI demonstrates **design thinking** and atte
 This prompt expects the following parameters to be substituted:
 
 - **`{{DIFF}}`** (required) - The git diff content to review
-- **`{{PLAN_CONTEXT}}`** (optional) - The implementation plan document for context
-- **`{{TASK_PACKET_CONTEXT}}`** (optional) - The task packet specification for requirements
+- **`{{TASK_REQUIREMENTS}}`** - Effective task contract and requirement sources
+- **`{{ADDITIONAL_REVIEW_CONTEXT}}`** - Review evidence and prior blocker accounts
 - **`{{DESIGN_CONTEXT}}`** (required for this persona) - Design artifacts (Tailwind config, component libraries, design guides)
 
 ---
@@ -229,13 +203,11 @@ The "Does it feel polished?" check — subjective but important.
 {{DIFF}}
 ```
 
-### Implementation Plan
+### Task requirements
 
-{{PLAN_CONTEXT}}
+{{TASK_REQUIREMENTS}}
 
-### Task Packet
-
-{{TASK_PACKET_CONTEXT}}
+{{ADDITIONAL_REVIEW_CONTEXT}}
 
 ### Design Context
 
@@ -243,36 +215,10 @@ The "Does it feel polished?" check — subjective but important.
 
 ---
 
-## Output Format
-
-**REMINDER**: Return ONLY the JSON object below. No markdown fences, no explanations, no conversational text.
-
-Return your review as a JSON object with this exact structure:
-
-```json
-{
-  "verdict": "ready" | "not_ready",
-  "codeReviewFindings": [],
-  "uiFindings": [
-    {
-      "severity": "blocker" | "warning",
-      "location": "component.tsx:line",
-      "category": "consistency" | "component_library" | "console_errors" | "responsive" | "style_guide" | "design_quality",
-      "description": "Clear description of the design issue and actionable suggestion for improvement"
-    }
-  ]
-}
-```
-
 ### Severity Levels
 
 - **`blocker`** - Critical design issue. Breaks accessibility, brand guidelines, or creates unusable UI. Must be fixed before merge.
 - **`warning`** - Design improvement opportunity. Would make UI more polished or consistent but not critical.
-
-### Verdict
-
-- **`ready`** - No critical design issues found. UI meets quality bar. Warnings are polish opportunities.
-- **`not_ready`** - One or more critical design issues found. Must be fixed before merge.
 
 ### Category Guidelines
 
@@ -289,6 +235,7 @@ Return your review as a JSON object with this exact structure:
 
 ### Example 1: Design Quality Issues
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "not_ready",
@@ -298,7 +245,9 @@ Return your review as a JSON object with this exact structure:
       "severity": "blocker",
       "location": "src/components/Hero.tsx:34",
       "category": "responsive",
-      "description": "Fixed width w-96 on hero section will overflow on mobile (320px screens). Use w-full sm:w-96 or w-full max-w-md for responsive behavior."
+      "description": "Fixed width w-96 on hero section will overflow on mobile (320px screens). Use w-full sm:w-96 or w-full max-w-md for responsive behavior.",
+      "requirementAnchor": "Design acceptance §3 requires no horizontal overflow at 320 px.",
+      "observedBehavior": "Fixed width w-96 on hero section will overflow on mobile (320px screens). Use w-full sm:w-96 or w-full max-w-md for responsive behavior."
     },
     {
       "severity": "warning",
@@ -318,22 +267,26 @@ Return your review as a JSON object with this exact structure:
       "category": "design_quality",
       "description": "Modal title (text-base) has same size as body text. Weak visual hierarchy. Increase title to text-xl or text-2xl and use font-semibold for emphasis."
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 2: No Design Issues
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "ready",
   "codeReviewFindings": [],
-  "uiFindings": []
+  "uiFindings": [],
+  "blockerAccounts": []
 }
 ```
 
 ### Example 3: Polish Opportunities
 
+<!-- review-example: first-review -->
 ```json
 {
   "verdict": "ready",
@@ -351,7 +304,8 @@ Return your review as a JSON object with this exact structure:
       "category": "design_quality",
       "description": "Modal appears instantly without animation. Consider adding fade-in with opacity transition for more refined UX."
     }
-  ]
+  ],
+  "blockerAccounts": []
 }
 ```
 

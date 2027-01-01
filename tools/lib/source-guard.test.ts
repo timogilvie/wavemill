@@ -9,6 +9,10 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   checkGuardSource,
+  classifyAllowlistEdit,
+  collectDeclaredAllowlistFiles,
+  isGuardAllowlistPath,
+  isAllowlistShrink,
   formatGuardResult,
   isCommentLine,
   parseGuardAllowlist,
@@ -159,6 +163,96 @@ describe('parseGuardAllowlist', () => {
   });
 });
 
+describe('classifyAllowlistEdit', () => {
+  const row = (path: string, count?: number, reason = 'reason') =>
+    `${path}${count === undefined ? '' : ` ${count}`}  # ${reason}`;
+
+  it('classifies removal, addition, lowering, raising, and reason-only edits', () => {
+    assert.deepEqual(classifyAllowlistEdit(
+      [row('removed.ts', 1), row('lowered.ts', 4), row('raised.ts', 2), row('reason.ts', 3)].join('\n'),
+      [row('lowered.ts', 2), row('raised.ts', 5), row('reason.ts', 3, 'updated') , row('added.ts', 1)].join('\n'),
+    ), [
+      { target: 'added.ts', kind: 'added' },
+      { target: 'lowered.ts', kind: 'lowered' },
+      { target: 'raised.ts', kind: 'raised' },
+      { target: 'reason.ts', kind: 'reason-only' },
+      { target: 'removed.ts', kind: 'removed' },
+    ]);
+  });
+
+  it('fails closed for malformed rows and duplicate targets, with sorted output', () => {
+    assert.deepEqual(classifyAllowlistEdit(
+      'z.ts 2  # valid\ndup.ts 2  # first\ndup.ts 1  # duplicate',
+      'z.ts 1  # valid\ndup.ts 1  # first\nmalformed.ts nope  # invalid',
+    ), [
+      { target: 'dup.ts', kind: 'added' },
+      { target: 'malformed.ts', kind: 'added' },
+      { target: 'z.ts', kind: 'lowered' },
+    ]);
+  });
+
+  it('collapses a malformed row and valid row for the same target into one fail-closed edit', () => {
+    assert.deepEqual(classifyAllowlistEdit(
+      'same.ts 2  # valid',
+      'same.ts 1  # valid\nsame.ts nope  # malformed duplicate',
+    ), [{ target: 'same.ts', kind: 'added' }]);
+  });
+
+  it('ignores an unrelated malformed row that is unchanged, so it never blocks a genuine shrink', () => {
+    assert.deepEqual(classifyAllowlistEdit(
+      'shrink.ts 2  # valid\nstale.ts nope  # pre-existing malformed row, untouched',
+      'shrink.ts 1  # valid\nstale.ts nope  # pre-existing malformed row, untouched',
+    ), [{ target: 'shrink.ts', kind: 'lowered' }]);
+  });
+
+  it('classifies whole-file removal and count/unbounded transitions', () => {
+    assert.deepEqual(classifyAllowlistEdit(
+      [row('whole.ts'), row('to-count.ts'), row('to-unbounded.ts', 7)].join('\n'),
+      [row('to-count.ts', 4), row('to-unbounded.ts')].join('\n'),
+    ), [
+      { target: 'to-count.ts', kind: 'lowered' },
+      { target: 'to-unbounded.ts', kind: 'raised' },
+      { target: 'whole.ts', kind: 'removed' },
+    ]);
+  });
+
+  it('omits unchanged rows and recognizes registered allowlist paths', () => {
+    assert.deepEqual(classifyAllowlistEdit(row('same.ts', 2), row('same.ts', 2)), []);
+    assert.equal(isGuardAllowlistPath('tools/retry-sentinel-allowlist.txt'), true);
+    assert.equal(isGuardAllowlistPath('tests/marker-clear-allowlist.txt'), true);
+    assert.equal(isGuardAllowlistPath('tools/not-registered-allowlist.txt'), false);
+    assert.equal(isGuardAllowlistPath('tools/guard-allowlist.md'), false);
+    assert.equal(isAllowlistShrink('removed'), true);
+    assert.equal(isAllowlistShrink('lowered'), true);
+    assert.equal(isAllowlistShrink('raised'), false);
+  });
+});
+
+describe('collectDeclaredAllowlistFiles', () => {
+  it('finds a GuardSpec allowlistFile literal and a shell twin literal, skipping tests and excluded prefixes', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'declared-allowlists-'));
+    try {
+      const write = (relPath: string, contents: string) => {
+        const fullPath = join(repo, relPath);
+        mkdirSync(dirname(fullPath), { recursive: true });
+        writeFileSync(fullPath, contents);
+      };
+      execFileSync('git', ['init', '-q'], { cwd: repo });
+      write('shared/lib/some-guard.ts', "export const SPEC = { allowlistFile: 'tools/some-allowlist.txt' };\n");
+      write('shared/lib/some-guard.test.ts', "export const SPEC = { allowlistFile: 'tools/test-only-allowlist.txt' };\n");
+      write('features/x/plan.ts', "const allowlistFile = 'tools/excluded-allowlist.txt';\n");
+      write('tests/check-foo-sites.test.sh', '#!/usr/bin/env bash\nALLOWLIST="$SCRIPT_DIR/foo-sites-allowlist.txt"\n');
+      execFileSync('git', ['add', '.'], { cwd: repo });
+      assert.deepEqual(
+        [...collectDeclaredAllowlistFiles(repo)].sort(),
+        ['tests/foo-sites-allowlist.txt', 'tools/some-allowlist.txt'],
+      );
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('runSourceGuard', () => {
   let repo: string;
 
@@ -200,6 +294,24 @@ describe('runSourceGuard', () => {
     assert.deepEqual(summary(), ['shared/lib/bad.ts:1:ts-forbidden']);
     assert.equal(result.scannedFiles, 1);
     assert.equal(result.ok, false);
+  });
+
+  it('throws for an allowlistFile no GuardSpec declares, only when scanning the real repo root', () => {
+    const unregisteredSpec: GuardSpec = {
+      name: 'unregistered-probe',
+      findingNoun: 'probe finding(s)',
+      suppressionMarker: 'allow-unregistered-probe',
+      allowlistFile: 'tools/not-registered-allowlist.txt',
+      invariantPaths: [],
+      patterns: [],
+      remediation: [],
+    };
+    assert.throws(
+      () => runSourceGuard(unregisteredSpec, repoRoot),
+      /^Error: unregistered guard allowlist: tools\/not-registered-allowlist\.txt; add it to GUARD_ALLOWLIST_PATHS$/,
+    );
+    // A tmp repo (not the checked-out root) is never scanned for registration.
+    assert.deepEqual(runSourceGuard(unregisteredSpec, repo).findings, []);
   });
 
   it('includeTests: true scans *.test.* files; testsOnly: true scans ONLY *.test.*', () => {

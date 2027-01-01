@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-JOURNEY_REPO_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-exec > "$JOURNEY_REPO_DIR/hok3451-journey.log" 2>&1
+LOG_DIR="${JOURNEY_ARTIFACT_DIR:-${TMPDIR:-/tmp}}"
+mkdir -p "$LOG_DIR"
+LOG_FILE="$LOG_DIR/planner-expanded-route-comparison.log"
+exec > "$LOG_FILE" 2>&1
 set -x
 # Golden journey (HOK-3451): a planner-stage challenge pair defers its
 # challenger on awaiting_expanded_route, materialises once the expanded route
@@ -80,7 +82,7 @@ journey_post_assertions() {
   # re-select), so the deleted phantom-pair warning and its
   # challenger_never_launched write must never appear.
   journey_assert "no phantom-pair warning (deleted challenger_never_launched guard) during finalization" \
-    bash -c '! grep -q "no challenger arm exists" "$1"' _ "$JOURNEY_TMP/logs/status.log"
+    journey_mill_not_logged "no challenger arm exists"
 }
 
 source "$(dirname "$0")/challenge-pair-eval.journey.sh"

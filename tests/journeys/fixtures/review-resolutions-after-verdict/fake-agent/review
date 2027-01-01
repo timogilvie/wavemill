@@ -3,12 +3,8 @@
 #
 # Review 1: the tool records not_ready with one blocker; that blocker becomes
 # an obligation and coding fixes it.
-# Review 2: ordered like the real review prompt (steps 0 and 4). The tool
-# writes its ready verdict first; the agent keeps working for three monitor
-# passes and only then records blockerResolutions and the PR text, and exits.
-# The mill must not decide the refusal while this reviewer is in flight.
-# Any later review accounts for the obligations at once, so a regressed mill
-# shows up as an extra review launch, not a hang.
+# Review 2 writes its tool account with the ready verdict. PR metadata
+# follows three monitor passes later, as it does in a real CLI review.
 count_file="$FEATURE_DIR/.journey-review-count"
 count=$(( $(cat "$count_file" 2>/dev/null || echo 0) + 1 ))
 printf '%s\n' "$count" > "$count_file"
@@ -17,24 +13,18 @@ head_sha="$(git rev-parse HEAD)"
 printf '%s review-launch issue=%s n=%s obligations=%s head=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$count" "$obligations" "$head_sha" >> "$FAKE_AGENT_LOG"
 
 record_review_text() {
-  local resolutions="$1" artifacts
-  artifacts="$(jq -cn --arg head "$head_sha" --argjson resolutions "$resolutions" --arg issue "$WAVEMILL_ISSUE" \
+  local artifacts
+  artifacts="$(jq -cn --arg issue "$WAVEMILL_ISSUE" \
     '{type:"review",prTitle:($issue + ": journey change"),
-      prBody:("## Summary\n- journey\n\n<!-- wavemill-meta\ntask: " + $issue + "\n-->\n"),
-      reviewHeadSha:$head}
-     + (if ($resolutions | length) > 0 then {blockerResolutions:$resolutions} else {} end)')"
+      prBody:("## Summary\n- journey\n\n<!-- wavemill-meta\ntask: " + $issue + "\n-->\n")}')"
   run_tool stage-result-cli.ts update "$FEATURE_DIR" review --notes "Review recorded" --artifacts "$artifacts"
-}
-resolutions_for_ledger() {
-  jq -c '[.obligations[]? | {id, status:"fixed", evidence:"journey-output.txt now records the remediation line; verified with cat"}]' \
-    "$FEATURE_DIR/.review-blocker-obligations.json" 2>/dev/null || echo '[]'
 }
 
 case "$count" in
   1)
     fake_append_tool_review_iteration not_ready \
       '[{"location":"journey-output.txt:1","category":"correctness","severity":"blocker","description":"Journey blocker: record the remediation line.","disposition":"open"}]'
-    record_review_text '[]'
+    record_review_text
     ;;
   2)
     fake_append_tool_review_iteration ready '[]'
@@ -46,12 +36,12 @@ case "$count" in
       (( current_tick >= target_tick )) && break
       sleep 0.25
     done
-    record_review_text "$(resolutions_for_ledger)"
+    record_review_text
     read -r resolved_tick _ < "$WAVEMILL_TICK_CLOCK_FILE"
-    printf '%s review-resolutions issue=%s n=2 tick=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$resolved_tick" >> "$FAKE_AGENT_LOG"
+    printf '%s review-metadata issue=%s n=2 tick=%s\n' "$(date -u +%FT%TZ)" "$WAVEMILL_ISSUE" "$resolved_tick" >> "$FAKE_AGENT_LOG"
     ;;
   *)
     fake_append_tool_review_iteration ready '[]'
-    record_review_text "$(resolutions_for_ledger)"
+    record_review_text
     ;;
 esac

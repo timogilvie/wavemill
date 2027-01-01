@@ -91,10 +91,6 @@ fix_pushed() {
   [[ "$CI_LAST" == */SUCCESS ]]
 }
 pr_merged() { ci_tick; journey_pr_merged; }
-mill_log_count() {
-  sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$JOURNEY_TMP/logs/monitor.out" "$JOURNEY_TMP/logs/status.log" 2>/dev/null \
-    | grep -c "$1" || true
-}
 
 journey_start_monitor
 journey_set_tick_budget 85
@@ -133,11 +129,11 @@ journey_assert "the remediation prompt carried the failing check" \
 journey_assert "the retired failed-ready-recheck budget never reappears (HOK-3371)" \
   bash -c '[[ "$1" == "absent" && "$2" == "absent" ]]' _ "$LEGACY_SENTINELS_AT_REMEDIATION" "$LEGACY_SENTINELS_AFTER_FIX"
 journey_assert "no untyped github-api transition default ever reached the mill log (HOK-3371)" \
-  test "$(mill_log_count "github-api transition failed")" = "0"
+  test "$(journey_mill_log_count "github-api transition failed")" = "0"
 journey_assert "Ready logged the remediation launch" \
-  bash -c '(( $1 >= 1 ))' _ "$(mill_log_count "Launched ready remediation (attempt 1/")"
+  bash -c '(( $1 >= 1 ))' _ "$(journey_mill_log_count "Launched ready remediation (attempt 1/")"
 journey_assert "no 'Ready remediation exhausted' at any point" \
-  test "$(mill_log_count "Ready remediation exhausted")" = "0"
+  test "$(journey_mill_log_count "Ready remediation exhausted")" = "0"
 journey_assert "the red head never merged (merge commit carries the fix)" \
   bash -c 'git --git-dir "$1" show "refs/heads/$2:journey-output.txt" | grep -qx "$3"' \
     _ "$FAKE_GH_ORIGIN" "$JOURNEY_INTEGRATION_BRANCH" "$FIX_LINE"

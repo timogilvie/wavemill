@@ -20,6 +20,7 @@ import {
 } from '../shared/lib/native-agent/coding-certification.ts';
 import { PATCH_CODING_SMOKE_SUITE_REVISION } from '../shared/lib/native-agent/smoke.ts';
 import { listEffectiveModelsForStage } from '../shared/lib/effective-models.ts';
+import { newFrontierPriority } from '../shared/lib/challenge-coverage-selector.ts';
 import { claimReservation, recordSelectionOutcome } from '../shared/lib/challenge-selection-health.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -182,6 +183,15 @@ function makeRepo(coderHistory: string[], opts: {
         apiKeyEnv: 'TEST_RESOLVE_OPENROUTER_KEY',
       },
     },
+    // Newly released Claude and GPT models compete with the natives these
+    // fixtures expect to win. Which ones are new depends on today's date.
+    modelExclusions: Object.keys(DEFAULT_MODEL_REGISTRY.models)
+      .filter((model) => newFrontierPriority(model, 0) && !primaryModels.includes(model))
+      .map((model) => ({
+        model,
+        stages: ['planning', 'coding', 'review'],
+        reason: 'new frontier model kept out of the fixture pool',
+      })),
   }), 'utf-8');
   writeFileSync(join(repoDir, '.env'), 'TEST_RESOLVE_OPENROUTER_KEY=test-key\n', 'utf-8');
   for (const alias of aliases) {
@@ -586,13 +596,13 @@ describe('resolve-challenge-task CLI', () => {
   it('uses expanded planner route for planner-stage challenge intent', () => {
     const repoDir = makeRepo([], {
       aliases: [],
-      primaryModels: ['gpt-6.1-terra', 'claude-opus-4-7', 'claude-haiku-4-5-20251001'],
+      primaryModels: ['gpt-6-sol', 'claude-opus-4-7', 'claude-haiku-4-5-20251001'],
     });
     const featureDir = join(repoDir, 'features', 'hok-2586-planner');
     mkdirSync(featureDir, { recursive: true });
     writeFileSync(join(featureDir, '.initial-route.json'), JSON.stringify({
       planner: 'claude-haiku-4-5-20251001',
-      coder: 'gpt-6.1-terra',
+      coder: 'gpt-6-sol',
       reviewer: 'claude-sonnet-4-6',
       planDepth: 'light',
       codeDepth: 'medium',
@@ -601,7 +611,7 @@ describe('resolve-challenge-task CLI', () => {
     }), 'utf-8');
     writeFileSync(join(featureDir, '.post-expansion-route.json'), JSON.stringify({
       planner: 'claude-opus-4-7',
-      coder: 'gpt-6.1-terra',
+      coder: 'gpt-6-sol',
       reviewer: 'claude-sonnet-4-6',
       planDepth: 'deep',
       codeDepth: 'medium',
@@ -621,7 +631,7 @@ describe('resolve-challenge-task CLI', () => {
         '--issue', 'HOK-2586',
         '--slug', 'hok-2586-planner',
         '--title', 'Publish certification matrix',
-        '--primary-model', 'gpt-6.1-terra',
+        '--primary-model', 'gpt-6-sol',
         '--remaining-slots', '2',
         '--repo-dir', repoDir,
         '--feature-dir', featureDir,

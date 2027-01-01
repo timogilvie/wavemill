@@ -1,0 +1,11 @@
+# shellcheck shell=bash
+# First coder stays in flight (sleeping, no .coding-complete) until the
+# journey force-quits the mill and tears it down. The replayed launch after
+# resume uses the shared fake's normal completion contract.
+if [[ ! -f "$FEATURE_DIR/.journey-first-coding" ]]; then
+  touch "$FEATURE_DIR/.journey-first-coding"
+  echo 'coder in flight, waiting for quit'
+  sleep 300
+  return
+fi
+default_coding

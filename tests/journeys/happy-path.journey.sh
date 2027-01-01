@@ -53,7 +53,7 @@ journey_start_monitor
 journey_set_tick_budget 60
 # The operator picks the first backlog task, as from the mill prompt.
 journey_wait_until "$ISSUE" 5  "backlog offers $ISSUE" journey_backlog_offers "$ISSUE"
-workflow_visible() { grep -q 'workflow: direct (90%)' "$JOURNEY_TMP/logs/monitor.out" 2>/dev/null; }
+workflow_visible() { grep -q 'workflow: direct (90%)' "$(journey_dashboard_frame_path)" 2>/dev/null; }
 journey_wait_until "$ISSUE" 5 "workflow proposal appears in the picker" workflow_visible
 journey_command "select 1"
 

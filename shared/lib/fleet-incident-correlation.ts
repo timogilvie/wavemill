@@ -20,7 +20,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ArmFaultClass, ArmFaultExitEvidence } from './arm-failure-taxonomy.ts';
 import { classifyArmFault } from './arm-failure-taxonomy.ts';
-import { canonicalFailureKind, detectFailureKind } from './failure-policy.ts';
+import { canonicalFailureKind, resolveFailureKind } from './failure-policy.ts';
 import { classifyGitHubCallFailure } from './github.ts';
 import { parseBudgetExhaustedFact } from './native-agent/budget-exhaustion.ts';
 import { resolveNativeStageTimeSplit } from './native-agent/stage-time-split.ts';
@@ -233,12 +233,6 @@ function factFromAttempt(
   // Never let the correlation reader reinterpret an explicitly model/code
   // failure as an ambiguous shared endpoint failure.
   if (decision?.class === 'code-failure') return null;
-  // A current decision is typed evidence for this attempt.  Re-detecting
-  // from notes can change the cause key after the policy already classified
-  // it (for example when a later note is appended by the monitor).
-  const failureKind = typeof decision?.failureKind === 'string' && decision.failureKind.trim()
-    ? decision.failureKind.trim()
-    : detectFailureKind(detail);
   // Use exactly the evidence the arm-fault classifier owns. In particular,
   // a native budget stop's class is derived from its typed budget fact and
   // transcript split, while a settled coding attempt may prove a harness
@@ -248,6 +242,15 @@ function factFromAttempt(
   const exitEvidence = typeof attempt.artifacts?.exitEvidence === 'object' && attempt.artifacts.exitEvidence !== null
     ? attempt.artifacts.exitEvidence as ArmFaultExitEvidence
     : null;
+  // A current decision is typed evidence for this attempt. Re-detecting
+  // from notes can change the cause key after the policy already classified
+  // it (for example when a later note is appended by the monitor). HOK-3746:
+  // the kind itself is derived once, through `resolveFailureKind`, so a
+  // typed `exitEvidence` fact (not just a decision or detail text) can name
+  // `coding-exited-without-result` without re-parsing stamp wording here.
+  const failureKind = typeof decision?.failureKind === 'string' && decision.failureKind.trim()
+    ? decision.failureKind.trim()
+    : resolveFailureKind(stage, null, null, exitEvidence, null, detail);
   const faultClass = classifyArmFault({
     failureKind,
     detail,

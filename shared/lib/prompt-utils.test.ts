@@ -128,17 +128,18 @@ describe('fillPromptSlots', () => {
     // Regression: a 2.7 MB diff plus a plan and packet containing `$\`` produced a
     // 32 MB (8.2M-token) review prompt, failing review with native-context-window-exceeded.
     const template = readFileSync(new URL('../../tools/prompts/review-general.md', import.meta.url), 'utf8');
-    const diff = `diff --git a/x.json b/x.json\n${'+  "value": 1,\n'.repeat(20_000)}`;
+    const diffHeader = 'diff --git a/x.json b/x.json\n';
+    const diff = diffHeader + '+  "value": 1,\n'.repeat(20_000);
     const context = {
       diff,
-      plan: 'Use `$`-prefixed keys like $`ref` and $` again',
-      taskPacket: 'Packet with $` and $` and $&',
+      taskRequirements: 'Use `$`-prefixed keys like $`ref` and $` again. Packet with $` and $` and $&.',
       designContext: null,
       metadata: { branch: 'b', files: [], lineCount: 0, hasUiChanges: false },
     };
     const prompt = fillReviewPromptTemplate(template, context as never, true);
-    const overhead = template.length + context.plan.length + context.taskPacket.length;
-    expect(prompt.length).toBe(overhead + diff.length - '{{DIFF}}{{PLAN_CONTEXT}}{{TASK_PACKET_CONTEXT}}{{DESIGN_CONTEXT}}{{HIGH_BLAST_RADIUS_GUIDANCE}}'.length + 'null'.length);
+    const shortPrompt = fillReviewPromptTemplate(template, { ...context, diff: diffHeader } as never, true);
+    expect(prompt.length).toBe(shortPrompt.length + diff.length - diffHeader.length);
+    expect(prompt.split(context.taskRequirements).length - 1).toBe(1);
     expect(prompt.split(diff).length - 1).toBe(1);
     expect(prompt).toContain('- **`{{DIFF}}`** (required)');
     expect(prompt.indexOf(diff)).toBeGreaterThan(template.indexOf('\n{{DIFF}}\n') - 1 - '{{HIGH_BLAST_RADIUS_GUIDANCE}}'.length);

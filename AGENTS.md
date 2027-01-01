@@ -69,7 +69,7 @@ flag to save expanded task packets.
 
 ## Repository invariants and tests
 
-Read the invariant index in the Utilities section of `CLAUDE.md` — each line
+Read the invariant index from `.wavemill/context/invariant-index.md` — each line
 names one rule, its guard, and links the full text under `docs/invariants/` —
 before changing shared mill behavior, and follow its Test Discovery and Testing
 Patterns sections for test changes.

@@ -1,5 +1,8 @@
 ---
 title: Feature flags
+rule: "No new `WAVEMILL_*` flag without its doc row in the same PR."
+guard: tools/check-feature-flags.ts
+group: coding
 ---
 
 # Feature flags

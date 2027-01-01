@@ -1359,9 +1359,9 @@ test('routeStageAware with priors selects a zero-record allowlisted model end to
     assert.ok(decision);
     assert.equal(decision?.routingMode, 'stage-aware');
     // The globally certified pool supplies the highest-prior zero-record model.
-    assert.equal(decision?.planner, 'claude-fable-5');
-    assert.equal(decision?.coder, 'claude-fable-5');
-    assert.equal(decision?.reviewer, 'claude-fable-5');
+    assert.equal(decision?.planner, 'claude-fable-5-2');
+    assert.equal(decision?.coder, 'claude-fable-5-2');
+    assert.equal(decision?.reviewer, 'claude-fable-5-2');
   } finally {
     cleanup();
   }

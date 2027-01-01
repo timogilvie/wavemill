@@ -50,9 +50,7 @@ helper_file="$tmp/safe-cleanup-helper.sh"
   printf '\n'
   extract_function "$COMMON_SCRIPT" "wavemill_cleanup_run"
   printf '\n'
-  extract_function "$COMMON_SCRIPT" "wavemill_tool_path"
-  printf '\n'
-  extract_function "$COMMON_SCRIPT" "wavemill_run_tool"
+  cat "$(dirname "$COMMON_SCRIPT")/wavemill-run-tool.sh"
   printf '\n'
   printf 'declare -gA _WAVEMILL_CHANGE_ID_CACHE=()\n'
   extract_function "$COMMON_SCRIPT" "change_identity_fresh"

@@ -3,7 +3,9 @@ import test from 'node:test';
 import {
   createComment,
   createInitiativeDocument,
+  createProjectDocument,
   getInitiativeDocuments,
+  getProjectDocuments,
   listOpenIssuesByIdentifierPrefix,
   setIssueState,
   setIssuesState,
@@ -550,6 +552,103 @@ test('createInitiativeDocument throws LinearApiError when API returns success:fa
   try {
     await assert.rejects(
       () => createInitiativeDocument('init-uuid', { title: 't', content: 'c' }),
+      (err: unknown) => {
+        assert.ok(err instanceof Error);
+        assert.ok(err.message.includes('documentCreate'));
+        return true;
+      },
+    );
+  } finally {
+    restore();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Project document helpers (HOK-3775)
+// ---------------------------------------------------------------------------
+
+test('getProjectDocuments returns document nodes attached to the project', async () => {
+  process.env.LINEAR_API_KEY = 'test';
+  let captured: GraphQLPayload | null = null;
+  const restore = installFetchMock((payload) => {
+    captured = payload;
+    return {
+      project: {
+        documents: {
+          nodes: [
+            { id: 'doc-1', title: 'Mill daily record', content: 'body', updatedAt: '2026-12-23T00:00:00Z', url: 'https://linear.app/d/doc-1' },
+            { id: 'doc-2', title: 'something else' },
+          ],
+        },
+      },
+    };
+  });
+  try {
+    const docs = await getProjectDocuments('project-uuid');
+    assert.ok(captured, 'fetch must have been called');
+    assert.ok(captured!.query.includes('project(id: $id)'));
+    assert.ok(captured!.query.includes('documents'));
+    assert.deepEqual(captured!.variables, { id: 'project-uuid' });
+    assert.equal(docs.length, 2);
+    assert.equal(docs[0].id, 'doc-1');
+    assert.equal(docs[0].title, 'Mill daily record');
+  } finally {
+    restore();
+  }
+});
+
+test('getProjectDocuments returns an empty array when project has no documents', async () => {
+  process.env.LINEAR_API_KEY = 'test';
+  const restore = installFetchMock(() => ({ project: { documents: { nodes: [] } } }));
+  try {
+    const docs = await getProjectDocuments('project-uuid');
+    assert.deepEqual(docs, []);
+  } finally {
+    restore();
+  }
+});
+
+test('createProjectDocument sends DocumentCreateInput with projectId, title, content', async () => {
+  process.env.LINEAR_API_KEY = 'test';
+  let captured: GraphQLPayload | null = null;
+  const restore = installFetchMock((payload) => {
+    captured = payload;
+    return {
+      documentCreate: {
+        success: true,
+        document: { id: 'doc-new', url: 'https://linear.app/d/doc-new' },
+      },
+    };
+  });
+  try {
+    const result = await createProjectDocument('project-uuid', {
+      title: 'Mill daily record',
+      content: 'body markdown',
+    });
+    assert.ok(captured, 'fetch must have been called');
+    assert.ok(captured!.query.includes('documentCreate'));
+    assert.deepEqual(captured!.variables, {
+      input: {
+        projectId: 'project-uuid',
+        title: 'Mill daily record',
+        content: 'body markdown',
+      },
+    });
+    assert.equal(result.id, 'doc-new');
+    assert.equal(result.url, 'https://linear.app/d/doc-new');
+  } finally {
+    restore();
+  }
+});
+
+test('createProjectDocument throws LinearApiError when API returns success:false', async () => {
+  process.env.LINEAR_API_KEY = 'test';
+  const restore = installFetchMock(() => ({
+    documentCreate: { success: false, document: null },
+  }));
+  try {
+    await assert.rejects(
+      () => createProjectDocument('project-uuid', { title: 't', content: 'c' }),
       (err: unknown) => {
         assert.ok(err instanceof Error);
         assert.ok(err.message.includes('documentCreate'));
