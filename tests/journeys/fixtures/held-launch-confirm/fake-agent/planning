@@ -1,0 +1,12 @@
+# shellcheck shell=bash
+# The plan is what declares the shared file, so the two tasks overlap on it.
+default_planning
+cat > "$FEATURE_DIR/plan.md" <<PLAN
+# Plan: $WAVEMILL_ISSUE
+
+## Files to Modify
+- config/shared-file.ts
+
+## Steps
+1. Update config/shared-file.ts.
+PLAN

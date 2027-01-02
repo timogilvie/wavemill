@@ -1,0 +1,7 @@
+{
+  "identifier": "JRN-1",
+  "title": "Own the shared file in flight",
+  "description": "Edit `config/shared-file.ts` so candidates sharing it are held.",
+  "state": "Todo",
+  "project": "Journey"
+}

@@ -37,7 +37,12 @@ extract_function() {
 
 FUNCS_FILE="$TMP_DIR/funcs.sh"
 : > "$FUNCS_FILE"
-for fn in wavemill_hold_share_line wavemill_gate_held_selection wavemill_record_launch_override; do
+for fn in \
+    wavemill_hold_share_line \
+    wavemill_gate_held_selection \
+    wavemill_record_launch_override \
+    wavemill_stage_launch_override \
+    wavemill_flush_pending_launch_override; do
   extract_function "$COMMON_SCRIPT" "$fn" >> "$FUNCS_FILE"
   printf '\n' >> "$FUNCS_FILE"
 done
@@ -375,13 +380,46 @@ fi
 echo ""
 echo "=== wavemill_record_launch_override writes contract and emits event ==="
 FEATURE_DIR="$TMP_DIR/feature"
+mkdir -p "$FEATURE_DIR"
 OVERRIDE_JSON='{"issue":"HOK-9003","source":"interactive","answer":"y","at":"2027-01-01T00:00:00Z","holdReason":"conflicts_with_in_flight","files":["x.ts"],"conflictIssue":"HOK-9000","conflictPr":1703}'
-wavemill_record_launch_override "$FEATURE_DIR" "$OVERRIDE_JSON"
-if [[ -f "$FEATURE_DIR/.launch-override.json" ]]; then
-  pass "launch-override.json written"
+
+# Stub phase_config_write_stages: verifies that the launch override is passed
+# through and writes a canonical contract file so downstream assertions can
+# read it, exercising the recorder's failure path when the stub fails.
+phase_config_write_stages() {
+  local fd="$1"; shift
+  local payload=""
+  while (( $# > 0 )); do
+    case "$1" in
+      --launch-override) payload="$2"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+  [[ -n "$payload" ]] || return 1
+  # Write a minimal phase-config.json with the override at the top level.
+  jq -n --argjson lo "$payload" '{resolvedAt:"2027-01-01T00:00:00Z",launchOverride:$lo}' \
+    > "$fd/.phase-config.json" || return 1
+}
+
+if wavemill_record_launch_override "$FEATURE_DIR" "$OVERRIDE_JSON"; then
+  pass "record returns success when contract write succeeds"
 else
-  fail "launch-override.json written"
+  fail "record returns success when contract write succeeds"
 fi
+
+if [[ -f "$FEATURE_DIR/.phase-config.json" ]]; then
+  pass "phase-config.json written via contract writer"
+else
+  fail "phase-config.json written via contract writer"
+fi
+STORED_LO=$(jq -c '.launchOverride // empty' "$FEATURE_DIR/.phase-config.json" 2>/dev/null || printf '')
+EXPECTED_LO=$(jq -c . <<<"$OVERRIDE_JSON")
+if [[ "$STORED_LO" == "$EXPECTED_LO" ]]; then
+  pass "launchOverride persisted at phase-config top level"
+else
+  fail "launchOverride persisted (got '$STORED_LO')"
+fi
+
 if [[ -f "$FEATURE_DIR/.operator-events.jsonl" ]]; then
   pass "operator-events.jsonl appended"
 else
@@ -393,6 +431,49 @@ if [[ "$EVENT_KIND" == "launch-override" ]]; then
 else
   fail "operator event kind=launch-override (got '$EVENT_KIND')"
 fi
+
+echo ""
+echo "=== record refuses to mkdir a missing feature dir (Blocker 2) ==="
+MISSING_DIR="$TMP_DIR/worktree-never-created/features/slug"
+if wavemill_record_launch_override "$MISSING_DIR" "$OVERRIDE_JSON" 2>/dev/null; then
+  fail "missing feature dir: recorder must not succeed"
+else
+  pass "missing feature dir: recorder refuses without creating it"
+fi
+if [[ ! -e "$TMP_DIR/worktree-never-created" ]]; then
+  pass "missing feature dir: worktree dir not pre-created"
+else
+  fail "missing feature dir: recorder leaked a directory"
+fi
+
+echo ""
+echo "=== stage + flush apply the override after the worktree exists ==="
+STAGE_FEATURE_DIR="$TMP_DIR/staged-worktree/features/slug"
+export WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE="$TMP_DIR/pending.jsonl"
+: > "$WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE"
+wavemill_stage_launch_override "HOK-9003" "$OVERRIDE_JSON"
+if [[ -s "$WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE" ]] \
+    && [[ ! -e "$TMP_DIR/staged-worktree" ]]; then
+  pass "stage: wrote pending entry without pre-creating the worktree"
+else
+  fail "stage: pending entry or worktree state wrong"
+fi
+# Simulate the startup runner creating the worktree + feature dir, then flush.
+mkdir -p "$STAGE_FEATURE_DIR"
+wavemill_flush_pending_launch_override "$STAGE_FEATURE_DIR" "HOK-9003"
+if [[ -f "$STAGE_FEATURE_DIR/.phase-config.json" ]] \
+    && [[ -f "$STAGE_FEATURE_DIR/.operator-events.jsonl" ]]; then
+  pass "flush: contract and event written after feature dir exists"
+else
+  fail "flush: contract and event written after feature dir exists"
+fi
+if [[ ! -s "$WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE" ]]; then
+  pass "flush: pending entry consumed"
+else
+  fail "flush: pending entry consumed"
+fi
+unset WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE
+unset -f phase_config_write_stages
 
 echo ""
 echo "=== Totals ==="

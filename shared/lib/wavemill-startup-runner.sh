@@ -1298,6 +1298,14 @@ startup_run_task_phases() {
   mkdir -p "$feature_dir"
   reset_startup_phase_artifacts "$feature_dir"
 
+  # HOK-3309: apply any operator-accepted hold override staged by mill startup.
+  # The mill could not create this feature dir itself without pre-creating the
+  # worktree and confusing the runner's `git worktree add`, so the override
+  # lands on the persisted contract here once the feature dir exists.
+  if declare -F wavemill_flush_pending_launch_override >/dev/null 2>&1; then
+    wavemill_flush_pending_launch_override "$feature_dir" "$issue" 2>/dev/null || true
+  fi
+
   if [[ -n "$task_scorer_result_file" && -f "$task_scorer_result_file" ]]; then
     if jq -e '
       type == "object"

@@ -64,6 +64,7 @@ await runTool({
     'pair-id': { type: 'string', description: 'write: challenge pair id for the route override' },
     side: { type: 'string', description: 'write: challenge side for the route override' },
     reason: { type: 'string', description: 'write: route override reason' },
+    'launch-override': { type: 'string', description: 'write: JSON record for the accepted hold override (HOK-3309)' },
     json: { type: 'boolean', description: 'Emit JSON' },
   },
   async run({ args, positional }) {
@@ -91,7 +92,18 @@ await runTool({
       add('planning', args.planner, args['plan-depth'] ? { depth: args['plan-depth'] } : {});
       add('coding', args.coder, args['code-depth'] ? { depth: args['code-depth'] } : {});
       add('review', args.reviewer, args['review-mode'] ? { mode: args['review-mode'] } : {});
-      if (stages.length === 0) {
+      // HOK-3309: parse an optional launch-override JSON. With no stages and no
+      // override, the call is a no-op so the existing early-return still holds.
+      let launchOverride: Record<string, unknown> | undefined;
+      if (args['launch-override']) {
+        try {
+          const parsed = JSON.parse(args['launch-override']);
+          if (parsed && typeof parsed === 'object') launchOverride = parsed as Record<string, unknown>;
+        } catch (error) {
+          throw new Error(`--launch-override is not valid JSON: ${String(error)}`);
+        }
+      }
+      if (stages.length === 0 && !launchOverride) {
         printJson({ ok: true, stages: {} });
         return;
       }
@@ -112,6 +124,7 @@ await runTool({
             } as RouteOverrideInput,
           }
           : {}),
+        ...(launchOverride ? { launchOverride: launchOverride as never } : {}),
       });
       const refused = Object.values(result.stages).filter((stage) => stage.refusal);
       printJson({ ok: true, stages: result.stages });

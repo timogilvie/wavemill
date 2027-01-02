@@ -2008,26 +2008,20 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
     [[ -n "$line" ]] && TASKS+=("$line")
   done <<<"$SELECTED_LINES"
 
-  # HOK-3309: persist each approved held task's launchOverride on its own
-  # feature dir (creating it if needed) and record one operator event. The
-  # contract-file write is the durable record 8/9 reads; the event is the
-  # audit entry the operator log renders. An event-write failure is logged
-  # but the launch still proceeds (Section 5 rule).
+  # HOK-3309 (Blocker 2): stage each approved held task's launchOverride to a
+  # session-scoped pending file; the startup runner flushes it after creating
+  # the worktree and feature dir. Creating the feature dir here would pre-
+  # create the worktree directory and make the runner skip git worktree add,
+  # so the override is kept out-of-tree until the runner is ready.
   if [[ -n "${STARTUP_GATE_OVERRIDES_FILE:-}" && -s "${STARTUP_GATE_OVERRIDES_FILE}" ]] \
-      && declare -F wavemill_record_launch_override >/dev/null 2>&1; then
+      && declare -F wavemill_stage_launch_override >/dev/null 2>&1; then
+    export WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE="${WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE:-/tmp/${SESSION}-launch-overrides.jsonl}"
+    : > "$WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE"
     while IFS= read -r _override_line; do
       [[ -n "$_override_line" ]] || continue
       _override_issue="$(jq -r '.issue // empty' <<<"$_override_line" 2>/dev/null || printf '')"
       [[ -n "$_override_issue" ]] || continue
-      for _task_line in "${TASKS[@]}"; do
-        IFS='|' read -r _t_issue _t_slug _t_title <<<"$_task_line"
-        if [[ "$_t_issue" == "$_override_issue" && -n "$_t_slug" ]]; then
-          _feature_dir="${WORKTREE_ROOT}/${_t_slug}/features/${_t_slug}"
-          mkdir -p "$_feature_dir" 2>/dev/null || true
-          wavemill_record_launch_override "$_feature_dir" "$_override_line" 2>/dev/null || true
-          break
-        fi
-      done
+      wavemill_stage_launch_override "$_override_issue" "$_override_line" 2>/dev/null || true
     done <"$STARTUP_GATE_OVERRIDES_FILE"
     rm -f "$STARTUP_GATE_OVERRIDES_FILE"
     STARTUP_GATE_OVERRIDES_FILE=""

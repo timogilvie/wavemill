@@ -20302,6 +20302,11 @@ handle_enter_command() {
 
 handle_select_command() {
   local event="$1" free_slots="$2" select_from="$3"
+  # HOK-3309 (Blocker 3): mode the gate runs in. `interactive` is used by the
+  # Phase C prompt (stdin-readable) and defaults to `command-file` for every
+  # other caller (deferred drains, pre-frame new commands). Older callers
+  # that do not pass this argument still get command-file mode.
+  local mode="${4:-command-file}"
   local numbers_str selected_lines remaining_numbers unresolved_numbers blocked_numbers
   local n local_line sel_issue sel_slug sel_title _sel_area _sel_score _sel_blocked
   local launch_budget=0 launchable_count=0
@@ -20367,12 +20372,12 @@ handle_select_command() {
     number_by_id["$sel_issue"]="$n"
   done
 
-  # HOK-3309: filter held IDs through the shared gate. The monitor consumes
-  # events from the command file (non-interactive), so the gate treats this
-  # path as command-file mode: a held selection is refused unless --force is
-  # present on the event. Startup-picker selections go through the same gate
-  # in interactive mode (wavemill-mill.sh). Overrides go to a temp file so
-  # the subshell capture of approved IDs does not drop them.
+  # HOK-3309: filter held IDs through the shared gate. The Phase C prompt
+  # call site passes `interactive`, so held IDs prompt the operator for
+  # y/N/y! and acceptances are recorded. Other call sites (deferred drains,
+  # pre-frame new commands) pass `command-file`, so held IDs are refused
+  # unless `--force` is present. Overrides go to a temp file so the subshell
+  # capture of approved IDs does not drop them.
   local -a approved_ids=()
   local approved_id gate_out overrides_file=""
   if (( ${#resolved_ids[@]} > 0 )); then
@@ -20381,7 +20386,7 @@ handle_select_command() {
     [[ -n "$held_json_arg" ]] || held_json_arg='{}'
     gate_out="$(WAVEMILL_HELD_DETAILS_JSON="$held_json_arg" \
       WAVEMILL_GATE_OVERRIDES_FILE="$overrides_file" \
-      wavemill_gate_held_selection command-file "$force" "${resolved_ids[@]}")"
+      wavemill_gate_held_selection "$mode" "$force" "${resolved_ids[@]}")"
     while IFS= read -r approved_id; do
       [[ -n "$approved_id" ]] && approved_ids+=("$approved_id")
     done <<<"$gate_out"
@@ -20832,7 +20837,14 @@ execute_or_defer_monitor_command() {
         log_warn "Selection is no longer visible. Choose again from the current list"
         MONITOR_COMMAND_STATUS="invalid"
       else
-        handle_select_command "$event" "$free_slots" "$RENDERED_SELECT_FROM"
+        # HOK-3309 (Blocker 3): when the select comes from the Phase C prompt
+        # (MONITOR_COMMAND_SOURCE=interactive, set by that call site), the
+        # held-selection gate prompts and records acceptances; elsewhere
+        # (process_new_monitor_commands, process_deferred_monitor_commands)
+        # it behaves as non-interactive command-file input and requires
+        # `--force` to accept a held ID.
+        local _hsc_source="${MONITOR_COMMAND_SOURCE:-command-file}"
+        handle_select_command "$event" "$free_slots" "$RENDERED_SELECT_FROM" "$_hsc_source"
       fi
       ;;
     *)
@@ -25145,7 +25157,11 @@ RENDERED_HELD_DETAILS_JSON="{}"
             LAST_DISPLAY=""
           fi
         elif monitor_reply_is_task_command "$REPLY"; then
-          execute_or_defer_monitor_command "new" "$REPLY" "$MONITOR_PHASE_C_REPLY_OFFSET" "$free_slots" "$queue_plan_json" "$avail_unblocked" "$avail_blocked" "$select_from"
+          # HOK-3309 (Blocker 3): the Phase C prompt is the operator's own
+          # stdin-backed input site, so its select commands run the held-
+          # selection gate in interactive mode (y/N/y! accept; EOF means No).
+          MONITOR_COMMAND_SOURCE="interactive" \
+            execute_or_defer_monitor_command "new" "$REPLY" "$MONITOR_PHASE_C_REPLY_OFFSET" "$free_slots" "$queue_plan_json" "$avail_unblocked" "$avail_blocked" "$select_from"
           MONITOR_PHASE_C_REPLY_OFFSET=""
         elif [[ "$REPLY" =~ ^unknown\  ]]; then
           log_warn "Unknown input: $(render_unknown_input_for_log "${REPLY#unknown }")"

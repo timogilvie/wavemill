@@ -6044,21 +6044,40 @@ wavemill_gate_held_selection() {
 }
 
 # HOK-3309: wavemill_record_launch_override <feature_dir> <override_json>
-# Persists the override to the feature dir's .launch-override.json and
-# appends a `launch-override` operator event. Event-write failures are logged
-# but never suppress the contract write (the plan's failure-handling rule).
+# Persists the override to the task's `.phase-config.json` via the existing
+# contract writer (phase_config_write_stages → writePersistedContract) and
+# appends a `launch-override` operator event. The contract write is the
+# durable record Slice 8/9 consumes. Event-write failures are logged but
+# never suppress the contract write (Section 5 rule); a contract-write
+# failure follows the existing launch-failure log path and returns non-zero
+# so the caller can route to its own launch-failure handling.
 wavemill_record_launch_override() {
   local feature_dir="${1:?feature_dir required}"
   local override_json="${2:?override_json required}"
   local issue
   issue="$(jq -r '.issue // empty' <<<"$override_json" 2>/dev/null || printf '')"
   [[ -n "$issue" ]] || return 1
-  if declare -F task_dir_ensure >/dev/null 2>&1; then
-    task_dir_ensure "$feature_dir" || mkdir -p "$feature_dir"
-  else
-    mkdir -p "$feature_dir"
+  # The caller (startup/monitor) only invokes this after the task's feature
+  # dir has been created by the launch path — never create it here, because
+  # creating $WORKTREE_ROOT/<slug>/features/<slug> also creates the
+  # worktree dir and makes the startup runner skip its `git worktree add`.
+  [[ -d "$feature_dir" ]] || return 2
+  if declare -F phase_config_write_stages >/dev/null 2>&1; then
+    local contract_err="/tmp/wavemill-launch-override-contract-err.$$"
+    if ! phase_config_write_stages "$feature_dir" --launch-override "$override_json" \
+        >/dev/null 2>"$contract_err"; then
+      local err
+      err="$(cat "$contract_err" 2>/dev/null || printf '')"
+      rm -f "$contract_err" 2>/dev/null || true
+      if declare -F log_error >/dev/null 2>&1; then
+        log_error "[launch-override] contract write failed for $issue: $err"
+      else
+        printf '[launch-override] contract write failed for %s: %s\n' "$issue" "$err" >&2
+      fi
+      return 1
+    fi
+    rm -f "$contract_err" 2>/dev/null || true
   fi
-  printf '%s\n' "$override_json" > "$feature_dir/.launch-override.json"
   local detail
   detail="$(jq -c . <<<"$override_json" 2>/dev/null || printf 'launch-override')"
   if declare -F operator_event_record >/dev/null 2>&1; then
@@ -6075,6 +6094,47 @@ wavemill_record_launch_override() {
     rm -f /tmp/wavemill-launch-override-err.$$ 2>/dev/null || true
   fi
   return 0
+}
+
+# HOK-3309: wavemill_stage_launch_override <issue> <override_json>
+# Stashes an accepted override to a session-scoped JSONL (named by
+# WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE) without creating the task's
+# feature dir. The startup runner flushes each entry via
+# wavemill_record_launch_override once it has created the worktree and
+# feature dir (HOK-3309 Blocker 2: creating the feature dir here would
+# pre-create the worktree and break the runner's git worktree add).
+wavemill_stage_launch_override() {
+  local issue="${1:?issue required}"
+  local override_json="${2:?override_json required}"
+  local pending_file="${WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE:-}"
+  [[ -n "$pending_file" ]] || return 1
+  mkdir -p "$(dirname "$pending_file")" 2>/dev/null || true
+  printf '%s\n' "$override_json" >> "$pending_file"
+}
+
+# HOK-3309: wavemill_flush_pending_launch_override <feature_dir> <issue>
+# Reads the first matching entry from WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE
+# for <issue> and applies it via wavemill_record_launch_override; removes
+# the entry on success. No-ops silently when no entry or no pending file.
+wavemill_flush_pending_launch_override() {
+  local feature_dir="${1:?feature_dir required}"
+  local issue="${2:?issue required}"
+  local pending_file="${WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE:-}"
+  [[ -n "$pending_file" && -s "$pending_file" ]] || return 0
+  local tmp_remaining="${pending_file}.remaining.$$"
+  local applied=0 line line_issue
+  : > "$tmp_remaining"
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    line_issue="$(jq -r '.issue // empty' <<<"$line" 2>/dev/null || printf '')"
+    if (( applied == 0 )) && [[ "$line_issue" == "$issue" ]]; then
+      wavemill_record_launch_override "$feature_dir" "$line" || true
+      applied=1
+    else
+      printf '%s\n' "$line" >> "$tmp_remaining"
+    fi
+  done <"$pending_file"
+  mv -f "$tmp_remaining" "$pending_file" 2>/dev/null || rm -f "$tmp_remaining"
 }
 
 # HOK-3156 fail-closed check: after a challenge arm's route is written, assert

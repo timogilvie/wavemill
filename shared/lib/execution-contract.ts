@@ -287,6 +287,17 @@ export interface StageWriteOutcome {
  * appended to the route record first (HOK-3363), before the stage block (and
  * any top-level route fields the caller rewrites afterwards) move.
  */
+export interface LaunchOverrideRecord {
+  source: string;
+  answer: string;
+  at: string;
+  holdReason?: string;
+  files?: readonly string[];
+  conflictIssue?: string | null;
+  conflictPr?: number | null;
+  issue?: string;
+}
+
 export async function writePersistedContract(input: {
   featureDir: string;
   repoDir?: string;
@@ -296,6 +307,12 @@ export async function writePersistedContract(input: {
   replace?: boolean;
   forceModel?: string | null;
   routeOverride?: RouteOverrideInput;
+  /**
+   * HOK-3309: an optional operator-accepted hold override, written at the top
+   * level of `.phase-config.json`. Slice 8/9 reads `launchOverride` to tell a
+   * deliberate override from a planner selection.
+   */
+  launchOverride?: LaunchOverrideRecord;
 }): Promise<{ stages: Partial<Record<StageRole, StageWriteOutcome>> }> {
   const registry = input.registry ?? getEffectiveRegistry(input.repoDir);
   const now = new Date().toISOString();
@@ -336,6 +353,9 @@ export async function writePersistedContract(input: {
             ? { forceModel: input.forceModel }
             : { forceModel: current.forceModel ?? null }),
         };
+      if (input.launchOverride) {
+        base.launchOverride = { ...input.launchOverride };
+      }
       for (const stage of input.stages) {
         const resolution = resolutions.get(stage.stageRole)!;
         const existing = (input.replace || stage.reset)
