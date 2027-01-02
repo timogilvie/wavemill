@@ -5846,6 +5846,253 @@ phase_config_write_stages() {
     --feature-dir="$feature_dir" --repo="${REPO_DIR:-$PWD}" --json "$@"
 }
 
+# HOK-3309: wavemill_held_details_from_queue_plan <queue_plan_json>
+# Derives the { id -> { reason, detail } } hold map the gate consumes from
+# the queue plan JSON the picker was rendered against. The plan already
+# carries the held list; this helper is the consumer-side projection so the
+# gate does not depend on the picker retaining local state across frames.
+wavemill_held_details_from_queue_plan() {
+  local queue_plan="${1:-}"
+  if [[ -z "$queue_plan" ]]; then
+    printf '%s' '{}'
+    return 0
+  fi
+  local out
+  out=$(jq -c '(.held // []) | map({(.id): {reason: .reason, detail: (.detail // {})}}) | add // {}' <<<"$queue_plan" 2>/dev/null)
+  if [[ -z "$out" ]]; then
+    printf '%s' '{}'
+  else
+    printf '%s' "$out"
+  fi
+}
+
+# HOK-3309: wavemill_hold_share_line <info_json>
+# Renders the "is held: …" suffix for a gate prompt or refusal log. Reads
+# { reason, detail } from the picker's hold map so the same wording appears
+# in the picker, the gate prompt and the command-file refusal line.
+wavemill_hold_share_line() {
+  local info="${1:-}"
+  [[ -n "$info" ]] || { printf 'held'; return 0; }
+  local detail files_len first_file="" extra="" peer="" prnum=""
+  detail=$(jq -c '.detail // {}' <<<"$info" 2>/dev/null || printf '{}')
+  files_len=$(jq -r '(.files // []) | length' <<<"$detail" 2>/dev/null || printf '0')
+  peer=$(jq -r '.taskId // ""' <<<"$detail" 2>/dev/null || printf '')
+  prnum=$(jq -r '.prNumber // empty' <<<"$detail" 2>/dev/null || printf '')
+  if (( files_len > 0 )); then
+    first_file=$(jq -r '(.files | sort | .[0])' <<<"$detail" 2>/dev/null || printf '')
+    if (( files_len > 1 )); then
+      extra=" (+$((files_len - 1)) more)"
+    fi
+  fi
+  if [[ -n "$first_file" && -n "$peer" ]]; then
+    if [[ -n "$prnum" ]]; then
+      printf 'shares %s%s with %s (PR #%s)' "$first_file" "$extra" "$peer" "$prnum"
+    else
+      printf 'shares %s%s with %s' "$first_file" "$extra" "$peer"
+    fi
+  elif [[ -n "$peer" ]]; then
+    if [[ -n "$prnum" ]]; then
+      printf 'conflicts with %s (PR #%s)' "$peer" "$prnum"
+    else
+      printf 'conflicts with %s' "$peer"
+    fi
+  else
+    local reason
+    reason=$(jq -r '.reason // "held"' <<<"$info" 2>/dev/null || printf 'held')
+    printf '%s' "$reason"
+  fi
+}
+
+# HOK-3309: wavemill_gate_held_selection <mode> <force> <id...>
+#   mode:  interactive | command-file
+#   force: 0 | 1  (meaningful only in command-file mode)
+#
+# Reads the hold map from the env var WAVEMILL_HELD_DETAILS_JSON (the
+# GROUPED_HELD_DETAILS_JSON the picker publishes) and splits the selection
+# into "free" (unheld) and "held" IDs.
+#
+# - In interactive mode a held selection prints one line per held ID and a
+#   single default-No question; `y`/`yes` accepts the IDs named in this
+#   prompt and `y!` accepts every hold in the batch. Anything else, empty
+#   input, or EOF drops the held IDs.
+# - In command-file mode a held selection is refused with a logged reason
+#   unless `force` is 1; no read from stdin is attempted.
+#
+# Writes approved IDs (free then held, preserving operator order) on stdout,
+# one per line. When the env var WAVEMILL_GATE_OVERRIDES_FILE names a path
+# the gate appends one JSON line per approved held ID with { issue, source,
+# answer, at, holdReason, files, conflictIssue, conflictPr } to that file
+# (overrides are lost with stdout when the caller captures through a
+# subshell, so the file is the durable seam across shell boundaries).
+wavemill_gate_held_selection() {
+  local mode="${1:?mode required}"
+  local force="${2:?force required}"
+  shift 2
+  local -a ids=("$@")
+  # Empty/unset hold map defaults to the empty JSON object; inlining the
+  # default via parameter expansion would misparse the literal object.
+  local held_json="${WAVEMILL_HELD_DETAILS_JSON:-}"
+  [[ -n "$held_json" ]] || held_json='{}'
+  local overrides_file="${WAVEMILL_GATE_OVERRIDES_FILE:-}"
+  [[ -n "$overrides_file" ]] && : > "$overrides_file"
+
+  [[ "$mode" == "interactive" || "$mode" == "command-file" ]] || return 2
+
+  # Partition selection into free/held while preserving order.
+  local -a free_ids=() held_ids=()
+  local id info
+  for id in "${ids[@]}"; do
+    info=$(jq -c --arg id "$id" '.[$id] // empty' <<<"$held_json" 2>/dev/null || printf '')
+    if [[ -n "$info" ]]; then
+      held_ids+=("$id")
+    else
+      free_ids+=("$id")
+    fi
+  done
+
+  # No held IDs — fast path emits everything in order.
+  if (( ${#held_ids[@]} == 0 )); then
+    for id in "${ids[@]}"; do printf '%s\n' "$id"; done
+    return 0
+  fi
+
+  declare -A answer_by_id=()
+  local -a approved_held=()
+  local h share_line
+
+  if [[ "$mode" == "command-file" ]]; then
+    for h in "${held_ids[@]}"; do
+      info=$(jq -c --arg id "$h" '.[$id] // empty' <<<"$held_json" 2>/dev/null || printf '')
+      share_line="$(wavemill_hold_share_line "$info")"
+      if [[ "$force" == "1" ]]; then
+        approved_held+=("$h")
+        answer_by_id["$h"]="--force"
+      else
+        if declare -F log_warn >/dev/null 2>&1; then
+          log_warn "[launch-refusal] $h is held: $share_line — re-issue with --force to override"
+        else
+          printf '[launch-refusal] %s is held: %s — re-issue with --force to override\n' "$h" "$share_line" >&2
+        fi
+      fi
+    done
+  else
+    # Interactive mode: print the list once, then one default-No question.
+    # Prompt text goes to stderr so callers can capture approved IDs from
+    # stdout alone. The user sees stderr on the same terminal either way.
+    for h in "${held_ids[@]}"; do
+      info=$(jq -c --arg id "$h" '.[$id] // empty' <<<"$held_json" 2>/dev/null || printf '')
+      share_line="$(wavemill_hold_share_line "$info")"
+      if (( ${#held_ids[@]} == 1 )); then
+        printf '%s is held: %s. Launch anyway? [y/N]\n' "$h" "$share_line" >&2
+      else
+        printf '%s is held: %s\n' "$h" "$share_line" >&2
+      fi
+    done
+    if (( ${#held_ids[@]} > 1 )); then
+      printf 'Launch anyway? [y/N/y!]\n' >&2
+    fi
+    local answer=""
+    read -r answer || answer=""
+    local accept="no"
+    case "$answer" in
+      y|Y|yes|Yes|YES) accept="y" ;;
+      "y!"|"Y!") accept="y!" ;;
+      *) accept="no" ;;
+    esac
+    if [[ "$accept" != "no" ]]; then
+      for h in "${held_ids[@]}"; do
+        approved_held+=("$h")
+        answer_by_id["$h"]="$accept"
+      done
+    else
+      for h in "${held_ids[@]}"; do
+        if declare -F log >/dev/null 2>&1; then
+          log "info" "[launch-override] declined $h"
+        else
+          printf '[launch-override] declined %s\n' "$h" >&2
+        fi
+      done
+    fi
+  fi
+
+  # Build approved set and emit in operator order.
+  local approved_list=""
+  for h in "${approved_held[@]}"; do approved_list+=" $h "; done
+  for id in "${ids[@]}"; do
+    local is_free=false
+    local f
+    for f in "${free_ids[@]}"; do
+      [[ "$f" == "$id" ]] && { is_free=true; break; }
+    done
+    if [[ "$is_free" == "true" ]]; then
+      printf '%s\n' "$id"
+    elif [[ "$approved_list" == *" $id "* ]]; then
+      printf '%s\n' "$id"
+    fi
+  done
+
+  # Record one override line per approved held ID. Overrides go to the file
+  # named by WAVEMILL_GATE_OVERRIDES_FILE (the caller owns its lifetime) so
+  # the gate's side effects survive a subshell capture of stdout.
+  if (( ${#approved_held[@]} > 0 )) && [[ -n "$overrides_file" ]]; then
+    local now_iso
+    now_iso="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+    for h in "${approved_held[@]}"; do
+      info=$(jq -c --arg id "$h" '.[$id] // {}' <<<"$held_json" 2>/dev/null || printf '{}')
+      [[ -n "$info" ]] || info='{}'
+      local override
+      override=$(jq -cn \
+        --arg issue "$h" \
+        --arg source "$mode" \
+        --arg answer "${answer_by_id[$h]}" \
+        --arg at "$now_iso" \
+        --argjson info "$info" \
+        '{
+          issue: $issue,
+          source: $source,
+          answer: $answer,
+          at: $at,
+          holdReason: ($info.reason // ""),
+          files: ($info.detail.files // []),
+          conflictIssue: ($info.detail.taskId // null),
+          conflictPr: ($info.detail.prNumber // null)
+        }')
+      printf '%s\n' "$override" >> "$overrides_file"
+    done
+  fi
+  return 0
+}
+
+# HOK-3309: wavemill_record_launch_override <feature_dir> <override_json>
+# Persists the override to the feature dir's .launch-override.json and
+# appends a `launch-override` operator event. Event-write failures are logged
+# but never suppress the contract write (the plan's failure-handling rule).
+wavemill_record_launch_override() {
+  local feature_dir="${1:?feature_dir required}"
+  local override_json="${2:?override_json required}"
+  local issue
+  issue="$(jq -r '.issue // empty' <<<"$override_json" 2>/dev/null || printf '')"
+  [[ -n "$issue" ]] || return 1
+  task_dir_ensure "$feature_dir" || return 1
+  printf '%s\n' "$override_json" > "$feature_dir/.launch-override.json"
+  local detail
+  detail="$(jq -r '"\(.source) \(.answer) \(.holdReason)"' <<<"$override_json" 2>/dev/null || printf 'launch-override')"
+  if declare -F operator_event_record >/dev/null 2>&1; then
+    if ! operator_event_record "$feature_dir" "launch-override" "$issue" "$detail" 2>/tmp/wavemill-launch-override-err.$$; then
+      local err
+      err="$(cat /tmp/wavemill-launch-override-err.$$ 2>/dev/null || printf '')"
+      rm -f /tmp/wavemill-launch-override-err.$$ 2>/dev/null || true
+      if declare -F log_warn >/dev/null 2>&1; then
+        log_warn "[launch-override] event record failed for $issue: $err"
+      else
+        printf '[launch-override] event record failed for %s: %s\n' "$issue" "$err" >&2
+      fi
+    fi
+    rm -f /tmp/wavemill-launch-override-err.$$ 2>/dev/null || true
+  fi
+  return 0
+}
+
 # HOK-3156 fail-closed check: after a challenge arm's route is written, assert
 # it still differs from its sibling in exactly the varied stage. The sibling is
 # read from its own .routing-complete when that arm exists on disk, otherwise

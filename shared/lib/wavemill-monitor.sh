@@ -19914,6 +19914,7 @@ WAVEMILL_PANE_REPAINT_LAST_LINES=0  # line-count state for repaint helper
 SELECT_SHOW_ALL=false
 USING_GROUPED_VIEW=false
 RENDERED_SELECT_FROM=""
+RENDERED_HELD_DETAILS_JSON="{}"
 RENDERED_USING_GROUPED_VIEW=false
 GROUPED_SELECT_FROM=""
 GROUPED_DISPLAY=""
@@ -19925,6 +19926,7 @@ COMMAND_OFFSET_WARNED=false
 
 clear_task_list_display() {
   RENDERED_SELECT_FROM=""
+RENDERED_HELD_DETAILS_JSON="{}"
   RENDERED_USING_GROUPED_VIEW=false
   if (( TASK_LIST_RENDERED == 1 )); then
     printf '\033[H'  # return to the pane-absolute frame anchor (0,0)
@@ -20180,6 +20182,7 @@ invalidate_backlog_prompt_state() {
   SELECT_SHOW_ALL=false
   USING_GROUPED_VIEW=false
   RENDERED_SELECT_FROM=""
+RENDERED_HELD_DETAILS_JSON="{}"
   RENDERED_USING_GROUPED_VIEW=false
   clear_task_list_display
 }
@@ -20307,7 +20310,21 @@ handle_select_command() {
   MONITOR_COMMAND_DEFER_EVENT=""
   MONITOR_COMMAND_DEFER_REASON=""
 
-  numbers_str="${event#select }"
+  # HOK-3309: parse an optional `--force` token anywhere in the payload. A
+  # command-file line that carries --force approves held tasks; interactive
+  # selections go through the interactive gate instead and ignore the token.
+  local raw_payload="${event#select }"
+  local force=0
+  numbers_str=""
+  local tok
+  for tok in $raw_payload; do
+    if [[ "$tok" == "--force" ]]; then
+      force=1
+    else
+      numbers_str+="$tok "
+    fi
+  done
+  numbers_str="${numbers_str% }"
   if [[ -z "$numbers_str" ]]; then
     MONITOR_COMMAND_STATUS="invalid"
     return 0
@@ -20326,6 +20343,10 @@ handle_select_command() {
   blocked_numbers=()
   launch_budget=$free_slots
 
+  # HOK-3309: resolve numbers to IDs first so the gate can filter held IDs
+  # as one batch (one prompt, one refusal line) before anything launches.
+  local -a resolved_ids=()
+  declare -A line_by_id=()
   for n in $numbers_str; do
     if ! [[ "$n" =~ ^[0-9]+$ ]] || (( n == 0 )); then
       log_warn "Invalid selection: $n (must be a number)"
@@ -20341,17 +20362,61 @@ handle_select_command() {
       blocked_numbers+=("$n")
       continue
     fi
+    resolved_ids+=("$sel_issue")
+    line_by_id["$sel_issue"]="$local_line"
+  done
+
+  # HOK-3309: filter held IDs through the shared gate. The monitor consumes
+  # events from the command file (non-interactive), so the gate treats this
+  # path as command-file mode: a held selection is refused unless --force is
+  # present on the event. Startup-picker selections go through the same gate
+  # in interactive mode (wavemill-mill.sh). Overrides go to a temp file so
+  # the subshell capture of approved IDs does not drop them.
+  local -a approved_ids=()
+  local approved_id gate_out overrides_file=""
+  if (( ${#resolved_ids[@]} > 0 )); then
+    overrides_file="$(mktemp -t wavemill-launch-overrides.XXXXXX 2>/dev/null || printf '/tmp/wavemill-launch-overrides.%s' "$$")"
+    local held_json_arg="${RENDERED_HELD_DETAILS_JSON:-}"
+    [[ -n "$held_json_arg" ]] || held_json_arg='{}'
+    gate_out="$(WAVEMILL_HELD_DETAILS_JSON="$held_json_arg" \
+      WAVEMILL_GATE_OVERRIDES_FILE="$overrides_file" \
+      wavemill_gate_held_selection command-file "$force" "${resolved_ids[@]}")"
+    while IFS= read -r approved_id; do
+      [[ -n "$approved_id" ]] && approved_ids+=("$approved_id")
+    done <<<"$gate_out"
+  fi
+
+  for approved_id in "${approved_ids[@]+"${approved_ids[@]}"}"; do
     if (( launchable_count >= launch_budget )); then
-      remaining_numbers+=("$n")
-      continue
+      break
     fi
-    selected_lines+="${local_line}"$'\n'
+    local approved_line="${line_by_id[$approved_id]:-}"
+    [[ -n "$approved_line" ]] || continue
+    selected_lines+="${approved_line}"$'\n'
     launchable_count=$((launchable_count + 1))
   done
 
   if [[ -n "$selected_lines" ]]; then
     launch_selected_task_lines "$selected_lines" "$free_slots"
+    # HOK-3309: persist the override on each approved held task's contract
+    # (launch-override file + operator event). Event failures are logged but
+    # do not suppress the launch.
+    if [[ -n "$overrides_file" && -s "$overrides_file" ]]; then
+      local override_line override_issue override_feature_dir override_worktree override_slug
+      while IFS= read -r override_line; do
+        [[ -n "$override_line" ]] || continue
+        override_issue="$(jq -r '.issue // empty' <<<"$override_line" 2>/dev/null || printf '')"
+        [[ -n "$override_issue" ]] || continue
+        override_worktree="$(pass_task_field "$override_issue" worktree 2>/dev/null || printf '')"
+        override_slug="$(pass_task_field "$override_issue" slug 2>/dev/null || printf '')"
+        if [[ -n "$override_worktree" && -n "$override_slug" ]]; then
+          override_feature_dir="$override_worktree/features/$override_slug"
+          wavemill_record_launch_override "$override_feature_dir" "$override_line" 2>/dev/null || true
+        fi
+      done <"$overrides_file"
+    fi
   fi
+  [[ -n "$overrides_file" ]] && rm -f "$overrides_file"
 
   if (( ${#remaining_numbers[@]} > 0 )); then
     MONITOR_COMMAND_STATUS="deferred"
@@ -24778,6 +24843,7 @@ while :; do
 
       drain_command_events
       RENDERED_SELECT_FROM=""
+RENDERED_HELD_DETAILS_JSON="{}"
       RENDERED_USING_GROUPED_VIEW=false
       if [[ -z "$GROUPED_DISPLAY" ]]; then
         _queue_banner="$(queue_inference_degraded_banner 2>/dev/null || true)"
@@ -25010,6 +25076,11 @@ while :; do
           # Associate commands received during planning with the old frame.
           drain_command_events
           RENDERED_SELECT_FROM="$select_from"
+          if declare -F wavemill_held_details_from_queue_plan >/dev/null 2>&1; then
+            RENDERED_HELD_DETAILS_JSON="$(wavemill_held_details_from_queue_plan "${queue_plan_json:-}")"
+          else
+            RENDERED_HELD_DETAILS_JSON='{}'
+          fi
           RENDERED_USING_GROUPED_VIEW="$USING_GROUPED_VIEW"
           if [[ "$USING_GROUPED_VIEW" != true ]]; then
             _queue_banner="$(queue_inference_degraded_banner 2>/dev/null || true)"
@@ -25060,6 +25131,7 @@ while :; do
             echo "Enter number(s) to start (e.g. 1 3), 'q' to quit, or wait ${POLL_SECONDS}s to refresh:"
             SELECT_SHOW_ALL=true
             RENDERED_SELECT_FROM="$all_avail"
+            RENDERED_HELD_DETAILS_JSON="{}"
             RENDERED_USING_GROUPED_VIEW=false
           fi
         elif [[ "$REPLY" =~ ^[dD]$ ]]; then
