@@ -473,6 +473,68 @@ else
   fail "flush: pending entry consumed"
 fi
 unset WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE
+
+echo ""
+echo "=== rb-0d7019dfc1f1: log when hold data is unavailable ==="
+HOLD_LOG="$TMP_DIR/hold-log.txt"
+OUT=$(LOG_SINK="$HOLD_LOG" \
+  wavemill_gate_held_selection interactive 0 HOK-9001 HOK-9003 </dev/null 2>/dev/null)
+APPROVED=$(printf '%s' "$OUT" | tr '\n' ',' | sed 's/,$//')
+if [[ "$APPROVED" == "HOK-9001,HOK-9003" ]]; then
+  pass "unset hold map: every ID passes through unchecked"
+else
+  fail "unset hold map: every ID passes through (got '$APPROVED')"
+fi
+if grep -qF '[launch-override] hold data unavailable for HOK-9001; launching without hold check' "$HOLD_LOG" \
+    && grep -qF '[launch-override] hold data unavailable for HOK-9003; launching without hold check' "$HOLD_LOG"; then
+  pass "unset hold map: diagnostic logged for each ID"
+else
+  fail "unset hold map: diagnostic logged for each ID"
+  cat "$HOLD_LOG"
+fi
+HOLD_LOG2="$TMP_DIR/hold-log-2.txt"
+OUT=$(WAVEMILL_HELD_DETAILS_JSON='not json at all {' LOG_SINK="$HOLD_LOG2" \
+  wavemill_gate_held_selection interactive 0 HOK-9001 </dev/null 2>/dev/null)
+APPROVED=$(printf '%s' "$OUT" | tr '\n' ',' | sed 's/,$//')
+if [[ "$APPROVED" == "HOK-9001" ]] \
+    && grep -qF '[launch-override] hold data unavailable for HOK-9001; launching without hold check' "$HOLD_LOG2"; then
+  pass "malformed hold map: diagnostic logged and ID launched"
+else
+  fail "malformed hold map: diagnostic logged and ID launched"
+fi
+
+echo ""
+echo "=== rb-0ae70a10a0cd: concurrent flush preserves every entry ==="
+# Simulate two concurrent startup workers: worker A flushes HOK-9003,
+# worker B flushes HOK-9004. Without per-worker temp files and a lock, one
+# worker's rewrite silently overwrites the other (both used $$ = parent
+# shell PID). With the fix, each worker sees their entry applied and the
+# pending file drains to empty.
+export WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE="$TMP_DIR/pending-race.jsonl"
+: > "$WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE"
+OVERRIDE_9003=$(jq -cn --arg i HOK-9003 '{issue:$i,source:"interactive",answer:"y",at:"2027-01-01T00:00:00Z",holdReason:"conflicts_with_in_flight",files:["a.ts"],conflictIssue:"HOK-9000",conflictPr:1703}')
+OVERRIDE_9004=$(jq -cn --arg i HOK-9004 '{issue:$i,source:"interactive",answer:"y",at:"2027-01-01T00:00:00Z",holdReason:"conflicts_with_in_flight",files:["b.ts"],conflictIssue:"HOK-9000",conflictPr:1703}')
+printf '%s\n%s\n' "$OVERRIDE_9003" "$OVERRIDE_9004" > "$WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE"
+RACE_DIR_A="$TMP_DIR/race-a/features/a"
+RACE_DIR_B="$TMP_DIR/race-b/features/b"
+mkdir -p "$RACE_DIR_A" "$RACE_DIR_B"
+( wavemill_flush_pending_launch_override "$RACE_DIR_A" "HOK-9003" ) &
+PID_A=$!
+( wavemill_flush_pending_launch_override "$RACE_DIR_B" "HOK-9004" ) &
+PID_B=$!
+wait "$PID_A" "$PID_B"
+if [[ -f "$RACE_DIR_A/.phase-config.json" ]] && [[ -f "$RACE_DIR_B/.phase-config.json" ]]; then
+  pass "concurrent flush: both tasks recorded their override"
+else
+  fail "concurrent flush: both tasks recorded their override"
+  ls -la "$RACE_DIR_A" "$RACE_DIR_B" 2>/dev/null
+fi
+if [[ ! -s "$WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE" ]]; then
+  pass "concurrent flush: pending file drained"
+else
+  fail "concurrent flush: pending file drained (remaining: $(cat "$WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE"))"
+fi
+unset WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE
 unset -f phase_config_write_stages
 
 echo ""

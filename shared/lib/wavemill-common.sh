@@ -5911,12 +5911,37 @@ wavemill_gate_held_selection() {
   local -a ids=("$@")
   # Empty/unset hold map defaults to the empty JSON object; inlining the
   # default via parameter expansion would misparse the literal object.
+  # Task packet §5 (rb-0d7019dfc1f1): when the hold map is pending or not
+  # valid JSON the gate cannot decide whether any ID is held. Emit the
+  # required diagnostic so operators can tell a genuinely unheld selection
+  # from a selection that bypassed the hold check, then treat every ID as
+  # free and launch.
   local held_json="${WAVEMILL_HELD_DETAILS_JSON:-}"
-  [[ -n "$held_json" ]] || held_json='{}'
+  local hold_data_ok=1
+  if [[ -z "$held_json" ]]; then
+    hold_data_ok=0
+    held_json='{}'
+  elif ! jq -e . <<<"$held_json" >/dev/null 2>&1; then
+    hold_data_ok=0
+    held_json='{}'
+  fi
   local overrides_file="${WAVEMILL_GATE_OVERRIDES_FILE:-}"
   [[ -n "$overrides_file" ]] && : > "$overrides_file"
 
   [[ "$mode" == "interactive" || "$mode" == "command-file" ]] || return 2
+
+  if (( hold_data_ok == 0 )); then
+    local unavail_id
+    for unavail_id in "${ids[@]}"; do
+      if declare -F log >/dev/null 2>&1; then
+        log "info" "[launch-override] hold data unavailable for $unavail_id; launching without hold check"
+      else
+        printf '[launch-override] hold data unavailable for %s; launching without hold check\n' "$unavail_id" >&2
+      fi
+      printf '%s\n' "$unavail_id"
+    done
+    return 0
+  fi
 
   # Partition selection into free/held while preserving order.
   local -a free_ids=() held_ids=()
@@ -6116,25 +6141,53 @@ wavemill_stage_launch_override() {
 # Reads the first matching entry from WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE
 # for <issue> and applies it via wavemill_record_launch_override; removes
 # the entry on success. No-ops silently when no entry or no pending file.
+#
+# Concurrent startup workers flush their own issues from the same pending
+# file (startup-runner.sh runs worker_pool_run at WAVEMILL_STARTUP_CONCURRENCY,
+# default 4). The read-modify-write must be serialised under `flock` with a
+# per-worker temp file (rb-0ae70a10a0cd); `$$` in a backgrounded subshell
+# still reports the parent shell PID, so two workers would otherwise share
+# the same tmp path and clobber each other's rewrites — losing entries or
+# restoring an already-flushed one. The record call runs outside the lock
+# so the critical section stays small.
 wavemill_flush_pending_launch_override() {
   local feature_dir="${1:?feature_dir required}"
   local issue="${2:?issue required}"
   local pending_file="${WAVEMILL_PENDING_LAUNCH_OVERRIDES_FILE:-}"
   [[ -n "$pending_file" && -s "$pending_file" ]] || return 0
-  local tmp_remaining="${pending_file}.remaining.$$"
-  local applied=0 line line_issue
-  : > "$tmp_remaining"
-  while IFS= read -r line; do
-    [[ -n "$line" ]] || continue
-    line_issue="$(jq -r '.issue // empty' <<<"$line" 2>/dev/null || printf '')"
-    if (( applied == 0 )) && [[ "$line_issue" == "$issue" ]]; then
-      wavemill_record_launch_override "$feature_dir" "$line" || true
-      applied=1
-    else
-      printf '%s\n' "$line" >> "$tmp_remaining"
+
+  local lock_file="${pending_file}.lock"
+  local have_flock=0
+  command -v flock >/dev/null 2>&1 && have_flock=1
+
+  local matched_line=""
+  {
+    if (( have_flock )); then
+      flock 9 || true
     fi
-  done <"$pending_file"
-  mv -f "$tmp_remaining" "$pending_file" 2>/dev/null || rm -f "$tmp_remaining"
+    if [[ -s "$pending_file" ]]; then
+      local tmp_remaining
+      tmp_remaining="$(mktemp "${pending_file}.remaining.XXXXXX" 2>/dev/null)" \
+        || tmp_remaining="${pending_file}.remaining.${BASHPID:-$$}"
+      local applied=0 line line_issue
+      : > "$tmp_remaining"
+      while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        line_issue="$(jq -r '.issue // empty' <<<"$line" 2>/dev/null || printf '')"
+        if (( applied == 0 )) && [[ "$line_issue" == "$issue" ]]; then
+          matched_line="$line"
+          applied=1
+        else
+          printf '%s\n' "$line" >> "$tmp_remaining"
+        fi
+      done <"$pending_file"
+      mv -f "$tmp_remaining" "$pending_file" 2>/dev/null || rm -f "$tmp_remaining"
+    fi
+  } 9>>"$lock_file"
+
+  if [[ -n "$matched_line" ]]; then
+    wavemill_record_launch_override "$feature_dir" "$matched_line" || true
+  fi
 }
 
 # HOK-3156 fail-closed check: after a challenge arm's route is written, assert
