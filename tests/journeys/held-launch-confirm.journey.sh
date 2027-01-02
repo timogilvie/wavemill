@@ -36,7 +36,6 @@ fakes_linear_add_issue_from_file "$FIXTURES/task-b.json"
 journey_write_monitor_env
 printf 'PROJECT_NAME=Journey\n' >> "$MONITOR_ENV"
 PICKER_OUT="$(journey_dashboard_frame_path)"
-MILL_LOG="$JOURNEY_TMP/logs/monitor.out"
 
 picker_index_of() {
   grep -nE "[0-9]+\. $1 - " "$PICKER_OUT" 2>/dev/null | tail -1 | sed -E 's/^[0-9]+: *([0-9]+)\..*/\1/'
@@ -81,17 +80,17 @@ resolved_offset="$(picker_offset)"
 journey_wait_until "$CANDIDATE" 30 "$CANDIDATE is held naming the real overlap" candidate_held
 
 # --- Step 1: command-file without --force refuses the held selection. ---
-refusal_offset="$(wc -c < "$MILL_LOG" | tr -d ' ')"
+refusal_needle="[launch-refusal] $CANDIDATE is held: shares $SHARED_FILE with $IN_FLIGHT"
 cand_idx="$(picker_index_of "$CANDIDATE")"
 journey_command "select $cand_idx"
 
-candidate_refused() {
-  tail -c "+$(( refusal_offset + 1 ))" "$MILL_LOG" \
-    | grep -qE "\[launch-refusal\] $CANDIDATE is held:.*shares $SHARED_FILE.*with $IN_FLIGHT"
-}
+candidate_refused() { journey_mill_logged "$refusal_needle"; }
 journey_wait_until "$CANDIDATE" 12 "command-file refuses held selection" candidate_refused
-candidate_not_launched() { ! journey_task_field "$CANDIDATE" worktree >/dev/null 2>&1 \
-  || [[ -z "$(journey_task_field "$CANDIDATE" worktree 2>/dev/null || true)" ]]; }
+candidate_not_launched() {
+  local wt
+  wt="$(journey_task_field "$CANDIDATE" worktree 2>/dev/null || true)"
+  [[ -z "$wt" ]]
+}
 journey_assert "$CANDIDATE never launched without --force" candidate_not_launched
 
 # --- Step 2: command-file with --force launches and records the override. ---
