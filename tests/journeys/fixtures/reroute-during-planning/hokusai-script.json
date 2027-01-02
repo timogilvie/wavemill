@@ -1,0 +1,21 @@
+{
+  "default": {
+    "predictions": {
+      "recommended_strategy": {
+        "planner_model": "claude-sonnet-5",
+        "coder_model": "claude-haiku-5-5",
+        "reviewer_model": "claude-sonnet-5",
+        "plan_depth": "medium",
+        "code_depth": "medium",
+        "review_mode": "standard",
+        "estimated_cost_usd": 1.2,
+        "estimated_success_under_budget": 0.75,
+        "confidence": 0.72,
+        "objective": "lowest_cost",
+        "rationale": "Estimated lowest_cost strategy from journey fixture."
+      }
+    },
+    "metadata": { "request_id": "jrn-reroute-0001", "model_version": "production" },
+    "inference_log_id": "jrn-reroute-0001"
+  }
+}

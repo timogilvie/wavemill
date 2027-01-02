@@ -1,0 +1,42 @@
+{
+  "comment": "HOK-3811 golden (REQ-F7): output of apply_expanded_route_if_present when the expanded route has no stageRoutes (pre-HOK-3363 fallback). Non-deterministic fields are replaced with placeholders by the test before compare: <FEATURE_DIR>/.post-expansion-route.json for the applied path and <APPLIED_AT> for the ISO timestamp.",
+  "routingComplete": {
+    "planner": "expanded-planner",
+    "coder": "expanded-coder",
+    "reviewer": "expanded-reviewer",
+    "planDepth": "light",
+    "codeDepth": "medium",
+    "reviewMode": "static",
+    "reviewRecommended": "static",
+    "provenance": {
+      "source": "expanded",
+      "appliedFrom": "<FEATURE_DIR>/.post-expansion-route.json",
+      "appliedAt": "<APPLIED_AT>"
+    }
+  },
+  "phaseConfig": {
+    "planning": {
+      "model": "expanded-planner",
+      "depth": "light",
+      "stageRole": "planning",
+      "challengeSide": null,
+      "selectedAt": "2026-05-01T00:00:00Z"
+    },
+    "coding": {
+      "model": "expanded-coder",
+      "depth": "medium",
+      "stageRole": "coding",
+      "challengeSide": null,
+      "selectedAt": "2026-05-01T00:00:00Z"
+    },
+    "review": {
+      "model": "expanded-reviewer",
+      "mode": "static",
+      "stageRole": "review",
+      "challengeSide": null,
+      "selectedAt": "2026-05-01T00:00:00Z"
+    },
+    "resolvedAt": "2026-05-01T00:00:00Z",
+    "forceModel": null
+  }
+}

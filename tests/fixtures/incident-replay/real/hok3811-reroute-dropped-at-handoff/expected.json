@@ -1,0 +1,5 @@
+{
+  "launchedCoder": "claude-sonnet-5-5",
+  "handoffOverridesAppended": 0,
+  "notes": "After the fix, the handoff honours the operator reroute recorded at 22:47:21.964Z. No extra override is appended because the override is already in the record (handoffOverridesAppended=0). Before the fix, launchedCoder was claude-haiku-5-5 (the router's answer)."
+}

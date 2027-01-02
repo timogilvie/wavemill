@@ -21,7 +21,7 @@ This note documents the current Wavemill routing lifecycle and the runtime contr
 
 Stage route ownership — plan of record (see the Linear doc "Stage route ownership — plan of record"):
 
-1. **Every override of a decided stage model reaches the route record.** A write that replaces a stage's decided model appends a typed override to `stageRoutes` through `appendRouteOverrideToFeatureDir` (HOK-3363); a same-model write is a no-op. The reseal, the launch reroutes, and `reroute-task` all append.
+1. **Every override of a decided stage model reaches the route record, and survives the handoff.** A write that replaces a stage's decided model appends a typed override to `stageRoutes` through `appendRouteOverrideToFeatureDir` (HOK-3363); a same-model write is a no-op. The reseal, the launch reroutes, and `reroute-task` all append. At the plan→code handoff, `writeExpandedRouteCarryingOverrides` carries operator overrides forward so no override is lost when the expanded route is written (HOK-3811). The handoff reader `apply_expanded_route_if_present` reads `stageRoutes.<role>.executed` — not the top-level field — as the operative model for each stage. Guard: `tools/check-stage-route-handoff.ts`.
 2. **One stage executor.** "Which agent and provider run this model?" is answered only by `resolveStageExecutor` (`shared/lib/model-agent-resolution.ts`): (model, stage, effective registry) → `{agent, provider}`. The provider is a function of the resolved agent, never a second model lookup (HOK-3511).
 3. **Writers and the challenge intent carry models only.** Every `.phase-config.json` stage block is written by `writePersistedContract` (shell: `phase_config_write_stages`), which derives the executor itself. An enriched challenge intent names models; agents in an intent are read-tolerated legacy data, never written and never trusted.
 4. **A stage that executed keeps the route it ran with.** Re-routing (expanded route, reseal) never rewrites an executed stage's recorded model, depth, or `selectedAt` (HOK-3156 fix #2).
@@ -175,7 +175,10 @@ When blocked, the controller logs the artifact reason and clears `.plan-approved
 The authoritative execution route is the route consumed by coding, review, resume, challenge follow-on behavior, and eval context that claims to represent the execution workflow.
 
 - Before expansion succeeds, the authoritative execution route is the bootstrap route.
-- After expansion succeeds, the authoritative execution route must equal the expanded route.
+- After expansion succeeds, the route record (`stageRoutes.<role>.executed`) is the authoritative
+  source for which model runs at each stage; the top-level fields (`coder`, `planner`, `reviewer`)
+  record Hokusai's recommendation. Every override — operator, launchability, challenge, selector —
+  reaches the record and survives the handoff via `writeExpandedRouteCarryingOverrides` (HOK-3811).
 - `FORCE_MODEL` remains a higher-priority operator override than either persisted route.
 
 ## Authoritative Promotion Point

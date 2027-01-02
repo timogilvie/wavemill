@@ -1,0 +1,3 @@
+# Allowlist for the stage-route-handoff guard (HOK-3811).
+# Format: <repo-relative path> [<max findings>]  # <reason>
+# An entry without a reason is not honoured (requireAllowlistReason: true).
