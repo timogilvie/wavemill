@@ -1,6 +1,6 @@
 #!/usr/bin/env -S npx tsx
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { stdin as input } from 'node:process';
 import {
@@ -10,7 +10,7 @@ import {
   tasksFromPlan,
   type ExpandedRouteTask,
 } from '../shared/lib/route-batch.ts';
-import type { RouteInputKind, RouteSource } from '../shared/lib/route-artifact.ts';
+import { writeExpandedRouteCarryingOverrides, type RouteInputKind, type RouteSource } from '../shared/lib/route-artifact.ts';
 import { routerLogVerboseEnabled } from '../shared/lib/router-log.ts';
 import { runTool } from '../shared/lib/tool-runner.ts';
 import { BUDGET_CLI_OPTIONS, parseCliBudget } from '../shared/lib/budget-source.ts';
@@ -198,7 +198,10 @@ runTool({
         }
 
         mkdirSync(dirname(resolve(result.outputFile)), { recursive: true });
-        writeFileSync(result.outputFile, `${JSON.stringify(result.decision, null, 2)}\n`, 'utf-8');
+        await writeExpandedRouteCarryingOverrides(
+          result.input.featureDir ?? dirname(result.outputFile),
+          result.decision,
+        );
         if (routerLogVerboseEnabled()) {
           const routeSignature = formatRouteSignature(result.decision);
           if (result.cache_hit) {

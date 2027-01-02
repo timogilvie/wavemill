@@ -3422,8 +3422,9 @@ EOF
 
   # challengeStage intentionally absent; refresh block may fire but its npx
   # call fails gracefully, leaving challenge_coder unchanged. The route
-  # writer's own spawn (recovery-contract.ts, HOK-3511) must keep working, so
-  # the stub fails every tool except that one.
+  # writer's own spawn (recovery-contract.ts, HOK-3511) and the route-record
+  # reader (read-route-record.ts, HOK-3811) must keep working, so the stub
+  # fails every tool except those two.
   overrides="$(harness_common_route_overrides)
     is_challenge_task() { return 0; }
     TOOLS_DIR=\"/tmp/\${SESSION}-\${ISSUE}-tools\"
@@ -3431,6 +3432,10 @@ EOF
     wavemill_run_tool() {
       if [[ \"\${1:-}\" == *recovery-contract.ts ]]; then
         node --experimental-strip-types --no-warnings \"$REPO_DIR/tools/recovery-contract.ts\" \"\${@:2}\"
+        return \$?
+      fi
+      if [[ \"\${1:-}\" == *read-route-record.ts ]]; then
+        node --experimental-strip-types --no-warnings \"$REPO_DIR/tools/read-route-record.ts\" \"\${@:2}\"
         return \$?
       fi
       return 1

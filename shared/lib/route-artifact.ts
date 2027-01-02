@@ -8,8 +8,12 @@ import type { RoutePrediction } from './eval-schema.ts';
 import { mutateJsonState } from './state-mutex.ts';
 import {
   appendStageOverride,
+  finalizeStageRoutes,
   hokusaiJoinKey,
+  parseRouteOverride,
   parseStageRoutes,
+  seedStageRoutes,
+  type RouteOverride,
   type RouteOverrideInput,
   type RouteStageRole,
   type StageRoutes,
@@ -957,6 +961,143 @@ export async function appendRouteOverrideToFeatureDir(
     return { ...current, stageRoutes: next };
   });
   return outcome;
+}
+
+export interface RecordedStageModel {
+  model: string;
+  source: 'post-expansion' | 'initial';
+}
+
+/**
+ * The one reader of the executed model from the route-record artifact
+ * (HOK-3811). Reads `stageRoutes[role].executed` from `.post-expansion-route.json`
+ * first, then `.initial-route.json`. Returns null when no artifact is present
+ * (pre-HOK-3363 feature dir). Throws on malformed JSON or an inconsistent
+ * record (overrides present but executed missing).
+ *
+ * Exposed to shell as `route_record_executed_model` via `wavemill_run_tool`.
+ */
+export function readRecordedStageModel(
+  featureDir: string,
+  role: RouteStageRole,
+): RecordedStageModel | null {
+  const candidates: Array<{ name: string; source: RecordedStageModel['source'] }> = [
+    { name: '.post-expansion-route.json', source: 'post-expansion' },
+    { name: '.initial-route.json', source: 'initial' },
+  ];
+  for (const { name, source } of candidates) {
+    const filePath = join(featureDir, name);
+    if (!existsSync(filePath)) continue;
+    let raw: string;
+    try {
+      raw = readFileSync(filePath, 'utf-8');
+    } catch {
+      continue;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (error) {
+      throw new Error(`route record ${filePath} contains malformed JSON: ${String(error)}`);
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+    const artifact = parsed as Record<string, unknown>;
+    const stageRoutes = parseStageRoutes(artifact.stageRoutes);
+    if (!stageRoutes) continue;
+    const record = stageRoutes[role];
+    const executed = typeof record.executed === 'string' && record.executed.trim() ? record.executed : undefined;
+    if (!executed) {
+      if (record.overrides.length > 0) {
+        throw new Error(`route record for ${role} in ${filePath} has overrides but no executed model`);
+      }
+      continue;
+    }
+    return { model: executed, source };
+  }
+  return null;
+}
+
+/**
+ * The one writer of `.post-expansion-route.json` (HOK-3811). Writes the
+ * artifact in one `mutateJsonState` read-modify-write under the state lock,
+ * carrying forward any operator overrides already on disk so an operator
+ * reroute written before or during the route job is never lost.
+ *
+ * Only operator-source overrides are carried. Automatic overrides (escalation,
+ * launchability, challenge) were made for the specific decision that triggered
+ * them; the fresh expanded route already carries its own automatic overrides.
+ * Replaying a stale automatic override would let it beat Hokusai's newer answer
+ * (see HOK-3687 scenario documented in plan.md).
+ */
+export async function writeExpandedRouteCarryingOverrides(
+  featureDir: string,
+  decision: WorkflowRouteDecision,
+): Promise<void> {
+  const outputPath = join(featureDir, '.post-expansion-route.json');
+  await mutateJsonState<Record<string, unknown>>(
+    outputPath,
+    (current) => {
+      // Collect operator overrides already on disk, de-duped by identity key.
+      const seenKeys = new Set<string>();
+      const operatorOverrides = new Map<RouteStageRole, RouteOverride[]>();
+      for (const role of ['planner', 'coder', 'reviewer'] as RouteStageRole[]) {
+        operatorOverrides.set(role, []);
+      }
+
+      const collectFrom = (artifact: Record<string, unknown>): void => {
+        const routes = parseStageRoutes(artifact.stageRoutes);
+        if (!routes) return;
+        for (const role of ['planner', 'coder', 'reviewer'] as RouteStageRole[]) {
+          for (const override of routes[role].overrides) {
+            if (override.source !== 'operator') continue;
+            const key = `${role}:${override.at}:${override.from}:${override.to}:${override.reason}`;
+            if (seenKeys.has(key)) continue;
+            seenKeys.add(key);
+            operatorOverrides.get(role)!.push(override);
+          }
+        }
+      };
+
+      // Current on-disk `.post-expansion-route.json` first (may be empty on first write).
+      collectFrom(current);
+
+      // Then `.initial-route.json` for overrides placed before the route job ran.
+      const initialPath = join(featureDir, '.initial-route.json');
+      if (existsSync(initialPath)) {
+        try {
+          const raw = readFileSync(initialPath, 'utf-8');
+          const parsed = JSON.parse(raw) as Record<string, unknown>;
+          collectFrom(parsed);
+        } catch {
+          // Non-fatal: if the initial route can't be read, carry what we have.
+        }
+      }
+
+      // Sort all collected operator overrides by `at` for deterministic replay order.
+      for (const role of ['planner', 'coder', 'reviewer'] as RouteStageRole[]) {
+        operatorOverrides.get(role)!.sort((a, b) => a.at.localeCompare(b.at));
+      }
+
+      // Build the new artifact from the fresh decision.
+      const finalized = finalizeStageRoutes(decision);
+      let routes: StageRoutes = finalized.stageRoutes ?? seedStageRoutes(finalized);
+
+      // Replay operator overrides onto the fresh stageRoutes in timestamp order.
+      for (const role of ['planner', 'coder', 'reviewer'] as RouteStageRole[]) {
+        for (const override of operatorOverrides.get(role)!) {
+          const input: RouteOverrideInput = parseRouteOverride(override) as RouteOverrideInput;
+          if (!input) continue;
+          routes = appendStageOverride(routes, role, override.to, input);
+        }
+      }
+
+      return {
+        ...(finalized as unknown as Record<string, unknown>),
+        stageRoutes: routes,
+      };
+    },
+    { createIfMissing: true, initial: {} as Record<string, unknown> },
+  );
 }
 
 export function buildRouteLifecycleProvenance(
