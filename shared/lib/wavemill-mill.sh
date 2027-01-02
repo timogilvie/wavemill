@@ -1980,7 +1980,7 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
       && [[ -n "${GROUPED_HELD_DETAILS_JSON:-}" ]] \
       && declare -F wavemill_gate_held_selection >/dev/null 2>&1 \
       && [[ -n "$SELECTED_LINES" ]]; then
-    local -a _gate_selected_ids=()
+    declare -a _gate_selected_ids=()
     declare -A _gate_line_by_id=()
     while IFS= read -r _gate_line; do
       [[ -n "$_gate_line" ]] || continue
