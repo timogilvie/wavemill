@@ -6053,11 +6053,7 @@ wavemill_record_launch_override() {
   local issue
   issue="$(jq -r '.issue // empty' <<<"$override_json" 2>/dev/null || printf '')"
   [[ -n "$issue" ]] || return 1
-  if declare -F task_dir_ensure >/dev/null 2>&1; then
-    task_dir_ensure "$feature_dir" || mkdir -p "$feature_dir"
-  else
-    mkdir -p "$feature_dir"
-  fi
+  task_dir_ensure "$feature_dir" || return 1
   printf '%s\n' "$override_json" > "$feature_dir/.launch-override.json"
   local detail
   detail="$(jq -r '"\(.source) \(.answer) \(.holdReason)"' <<<"$override_json" 2>/dev/null || printf 'launch-override')"
