@@ -1977,30 +1977,31 @@ if [[ "$SKIP_BACKLOG_SELECTION" != "true" ]]; then
   # the picker does not number them for auto-pick.
   if [[ "$WAVE_LAUNCH_USED" != "true" ]] \
       && [[ -n "$SELECTED" ]] \
-      && [[ -n "${GROUPED_HELD_DETAILS_JSON:-}" ]] \
       && declare -F wavemill_gate_held_selection >/dev/null 2>&1 \
+      && declare -F wavemill_held_details_from_queue_plan >/dev/null 2>&1 \
       && [[ -n "$SELECTED_LINES" ]]; then
-    declare -a _gate_selected_ids=()
-    declare -A _gate_line_by_id=()
-    while IFS= read -r _gate_line; do
-      [[ -n "$_gate_line" ]] || continue
-      _gate_id="${_gate_line%%|*}"
-      _gate_selected_ids+=("$_gate_id")
-      _gate_line_by_id["$_gate_id"]="$_gate_line"
-    done <<<"$SELECTED_LINES"
-    if (( ${#_gate_selected_ids[@]} > 0 )); then
-      STARTUP_GATE_OVERRIDES_FILE="$(mktemp -t wavemill-startup-overrides.XXXXXX 2>/dev/null || printf '/tmp/wavemill-startup-overrides.%s' "$$")"
-      _gate_held_json_arg="${GROUPED_HELD_DETAILS_JSON:-}"
-      [[ -n "$_gate_held_json_arg" ]] || _gate_held_json_arg='{}'
-      _gate_out="$(WAVEMILL_HELD_DETAILS_JSON="$_gate_held_json_arg" \
-        WAVEMILL_GATE_OVERRIDES_FILE="$STARTUP_GATE_OVERRIDES_FILE" \
-        wavemill_gate_held_selection interactive 0 "${_gate_selected_ids[@]}")"
-      _gate_filtered=""
-      while IFS= read -r _gate_approved; do
-        [[ -n "$_gate_approved" ]] || continue
-        _gate_filtered+="${_gate_line_by_id[$_gate_approved]:-}"$'\n'
-      done <<<"$_gate_out"
-      SELECTED_LINES="${_gate_filtered%$'\n'}"
+    _gate_held_json_arg="$(wavemill_held_details_from_queue_plan "${STARTUP_QUEUE_PLAN:-}")"
+    if [[ -n "$_gate_held_json_arg" && "$_gate_held_json_arg" != "{}" ]]; then
+      declare -a _gate_selected_ids=()
+      declare -A _gate_line_by_id=()
+      while IFS= read -r _gate_line; do
+        [[ -n "$_gate_line" ]] || continue
+        _gate_id="${_gate_line%%|*}"
+        _gate_selected_ids+=("$_gate_id")
+        _gate_line_by_id["$_gate_id"]="$_gate_line"
+      done <<<"$SELECTED_LINES"
+      if (( ${#_gate_selected_ids[@]} > 0 )); then
+        STARTUP_GATE_OVERRIDES_FILE="$(mktemp -t wavemill-startup-overrides.XXXXXX 2>/dev/null || printf '/tmp/wavemill-startup-overrides.%s' "$$")"
+        _gate_out="$(WAVEMILL_HELD_DETAILS_JSON="$_gate_held_json_arg" \
+          WAVEMILL_GATE_OVERRIDES_FILE="$STARTUP_GATE_OVERRIDES_FILE" \
+          wavemill_gate_held_selection interactive 0 "${_gate_selected_ids[@]}")"
+        _gate_filtered=""
+        while IFS= read -r _gate_approved; do
+          [[ -n "$_gate_approved" ]] || continue
+          _gate_filtered+="${_gate_line_by_id[$_gate_approved]:-}"$'\n'
+        done <<<"$_gate_out"
+        SELECTED_LINES="${_gate_filtered%$'\n'}"
+      fi
     fi
   fi
 

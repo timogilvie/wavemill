@@ -25076,8 +25076,8 @@ RENDERED_HELD_DETAILS_JSON="{}"
           # Associate commands received during planning with the old frame.
           drain_command_events
           RENDERED_SELECT_FROM="$select_from"
-          if [[ -n "${GROUPED_HELD_DETAILS_JSON:-}" ]]; then
-            RENDERED_HELD_DETAILS_JSON="$GROUPED_HELD_DETAILS_JSON"
+          if declare -F wavemill_held_details_from_queue_plan >/dev/null 2>&1; then
+            RENDERED_HELD_DETAILS_JSON="$(wavemill_held_details_from_queue_plan "${queue_plan_json:-}")"
           else
             RENDERED_HELD_DETAILS_JSON='{}'
           fi

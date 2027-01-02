@@ -5846,6 +5846,26 @@ phase_config_write_stages() {
     --feature-dir="$feature_dir" --repo="${REPO_DIR:-$PWD}" --json "$@"
 }
 
+# HOK-3309: wavemill_held_details_from_queue_plan <queue_plan_json>
+# Derives the { id -> { reason, detail } } hold map the gate consumes from
+# the queue plan JSON the picker was rendered against. The plan already
+# carries the held list; this helper is the consumer-side projection so the
+# gate does not depend on the picker retaining local state across frames.
+wavemill_held_details_from_queue_plan() {
+  local queue_plan="${1:-}"
+  if [[ -z "$queue_plan" ]]; then
+    printf '%s' '{}'
+    return 0
+  fi
+  local out
+  out=$(jq -c '(.held // []) | map({(.id): {reason: .reason, detail: (.detail // {})}}) | add // {}' <<<"$queue_plan" 2>/dev/null)
+  if [[ -z "$out" ]]; then
+    printf '%s' '{}'
+  else
+    printf '%s' "$out"
+  fi
+}
+
 # HOK-3309: wavemill_hold_share_line <info_json>
 # Renders the "is held: …" suffix for a gate prompt or refusal log. Reads
 # { reason, detail } from the picker's hold map so the same wording appears

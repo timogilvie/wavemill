@@ -20,12 +20,8 @@
 #                         first non-empty line is "Next tasks:" (or
 #                         "Next tasks (slots full):" when free_slots == 0)
 # Writes:
-#   GROUPED_DISPLAY          - complete frame body
-#   GROUPED_SELECT_FROM      - newline-joined candidate records in display order
-#   GROUPED_HELD_DETAILS_JSON - JSON object mapping selectable held ID ->
-#                              { reason, detail } so the hand-launch gate
-#                              (HOK-3309) can look up a selected held task's
-#                              file, conflict issue and PR without re-deriving.
+#   GROUPED_DISPLAY     - complete frame body
+#   GROUPED_SELECT_FROM - newline-joined candidate records in display order
 # Exit:
 #   0 on success, 1 when nothing is rendered or queue_plan_json is invalid.
 
@@ -615,22 +611,4 @@ render_launch_set_picker() {
 
   GROUPED_SELECT_FROM="${select_lines%$'\n'}"
   GROUPED_DISPLAY="${output%$'\n'}"
-
-  # HOK-3309: publish the hold reason+detail for every selectable held ID so
-  # the hand-launch gate can read it without recomputing. Unnumbered rows
-  # (oversized_task split-first) are omitted because they are not selectable.
-  local held_details_json='{}'
-  while IFS= read -r rec; do
-    [[ -n "$rec" ]] || continue
-    local sel_id="${rec%%|*}"
-    local sel_key
-    sel_key="$(printf '%s' "$sel_id" | tr '[:lower:]' '[:upper:]')"
-    local held_reason="${held_reason_by_id[$sel_key]:-}"
-    [[ -n "$held_reason" ]] || continue
-    local held_detail="${held_detail_by_id[$sel_key]:-}"
-    [[ -n "$held_detail" ]] || held_detail='{}'
-    held_details_json=$(jq -c --arg id "$sel_id" --arg reason "$held_reason" --argjson detail "$held_detail" \
-      '. + {($id): {reason: $reason, detail: $detail}}' <<<"$held_details_json" 2>/dev/null || printf '%s' "$held_details_json")
-  done <<<"${GROUPED_SELECT_FROM}"
-  GROUPED_HELD_DETAILS_JSON="$held_details_json"
 }
