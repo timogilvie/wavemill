@@ -6060,7 +6060,7 @@ wavemill_record_launch_override() {
   fi
   printf '%s\n' "$override_json" > "$feature_dir/.launch-override.json"
   local detail
-  detail="$(jq -r '"\(.source) \(.answer) \(.holdReason)"' <<<"$override_json" 2>/dev/null || printf 'launch-override')"
+  detail="$(jq -c . <<<"$override_json" 2>/dev/null || printf 'launch-override')"
   if declare -F operator_event_record >/dev/null 2>&1; then
     if ! operator_event_record "$feature_dir" "launch-override" "$issue" "$detail" 2>/tmp/wavemill-launch-override-err.$$; then
       local err

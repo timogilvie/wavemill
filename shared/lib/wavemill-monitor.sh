@@ -20346,7 +20346,7 @@ handle_select_command() {
   # HOK-3309: resolve numbers to IDs first so the gate can filter held IDs
   # as one batch (one prompt, one refusal line) before anything launches.
   local -a resolved_ids=()
-  declare -A line_by_id=()
+  declare -A line_by_id=() number_by_id=()
   for n in $numbers_str; do
     if ! [[ "$n" =~ ^[0-9]+$ ]] || (( n == 0 )); then
       log_warn "Invalid selection: $n (must be a number)"
@@ -20364,6 +20364,7 @@ handle_select_command() {
     fi
     resolved_ids+=("$sel_issue")
     line_by_id["$sel_issue"]="$local_line"
+    number_by_id["$sel_issue"]="$n"
   done
 
   # HOK-3309: filter held IDs through the shared gate. The monitor consumes
@@ -20388,7 +20389,8 @@ handle_select_command() {
 
   for approved_id in "${approved_ids[@]+"${approved_ids[@]}"}"; do
     if (( launchable_count >= launch_budget )); then
-      break
+      remaining_numbers+=("${number_by_id[$approved_id]}")
+      continue
     fi
     local approved_line="${line_by_id[$approved_id]:-}"
     [[ -n "$approved_line" ]] || continue
@@ -20407,6 +20409,7 @@ handle_select_command() {
         [[ -n "$override_line" ]] || continue
         override_issue="$(jq -r '.issue // empty' <<<"$override_line" 2>/dev/null || printf '')"
         [[ -n "$override_issue" ]] || continue
+        [[ "$selected_lines" == *"${line_by_id[$override_issue]}"* ]] || continue
         override_worktree="$(pass_task_field "$override_issue" worktree 2>/dev/null || printf '')"
         override_slug="$(pass_task_field "$override_issue" slug 2>/dev/null || printf '')"
         if [[ -n "$override_worktree" && -n "$override_slug" ]]; then
@@ -20421,6 +20424,7 @@ handle_select_command() {
   if (( ${#remaining_numbers[@]} > 0 )); then
     MONITOR_COMMAND_STATUS="deferred"
     MONITOR_COMMAND_DEFER_EVENT="select ${remaining_numbers[*]}"
+    (( force )) && MONITOR_COMMAND_DEFER_EVENT+=" --force"
     MONITOR_COMMAND_DEFER_REASON="no_slots_available"
     return 0
   fi
